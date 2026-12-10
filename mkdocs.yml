@@ -50,6 +50,7 @@ nav:
     - AI agents (MCP): mcp.md
     - Troubleshooting: troubleshooting.md
     - Simulator fidelity: sim_fidelity.md
+    - Dielectric breakdown: dielectric_breakdown.md
   - Citation: citation.md
   - Contributing: https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/CONTRIBUTING.md
   - Changelog: https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/CHANGELOG.md
