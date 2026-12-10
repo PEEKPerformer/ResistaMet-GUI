@@ -1,0 +1,19 @@
+{
+  "resource": "GPIB0::26::INSTR",
+  "sample_id": "oxide-001",
+  "operator": "Shreejal",
+  "output_directory": "breakdown-runs/oxide-001-run-002",
+  "measurement": {
+    "start_v": 0.0,
+    "stop_v": 2.0,
+    "step_v": 0.1,
+    "compliance_a": 1e-7,
+    "threshold_a": 1e-9,
+    "settle_s": 1.0,
+    "samples_per_step": 5,
+    "sample_interval_s": 0.1,
+    "hold_s": 10.0,
+    "nplc": 1.0
+  },
+  "hermes": null
+}
