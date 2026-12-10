@@ -14,6 +14,11 @@ set and the current is at least half the limit. The bit alone, with the current
 far below the limit, is counted in ``compliance_flags_ignored`` and the run
 goes on; on the bench a 2450 in SCPI2400 mode set it at 6 pA under a 100 nA
 limit.
+
+Command sets: a 2450 in **SCPI2400** (Model 2400 emulation) or native
+**SCPI** mode, chosen by what ``*LANG?`` answers; the run never changes it.
+Emulation has no current range below 1 uA. Native SCPI adds the 10 nA and
+100 nA ranges, which a nA-level leakage threshold needs to be accurate.
 """
 import argparse
 import csv
@@ -36,6 +41,10 @@ ZERO_VOLTAGE_V = 1e-9
 COMPLIANCE_CURRENT_FRACTION = 0.99
 #: With the compliance bit set, |I| must reach this fraction of the limit to abort.
 COMPLIANCE_BIT_CURRENT_FRACTION = 0.5
+#: Lowest current range in each command set. SCPI2400 emulates a 2400 (1 uA);
+#: native SCPI reaches the 2450's 10 nA range.
+LOWEST_CURRENT_RANGE_A = {'SCPI2400': 1e-6, 'SCPI': 10e-9}
+NATIVE_CURRENT_RANGES_A = (10e-9, 100e-9, 1e-6, 10e-6, 100e-6, 1e-3, 10e-3, 100e-3, 1.0)
 
 
 @dataclass(frozen=True)
@@ -51,6 +60,10 @@ class BreakdownConfig:
     hold_s: float = 10.0
     nplc: float = 1.0
     confirm_readings: int = 3
+    #: 0 = autorange. In native SCPI autorange goes down to
+    #: autorange_low_a; a positive value fixes the measure range.
+    current_range_a: float = 0.0
+    autorange_low_a: float = 10e-9
 
     def validate(self):
         for key, value in asdict(self).items():
@@ -77,6 +90,13 @@ class BreakdownConfig:
         if self.confirm_readings > self.samples_per_step:
             raise ValueError("confirm_readings cannot exceed samples_per_step: "
                              "the trigger could never be reached")
+        if self.current_range_a < 0 or self.current_range_a > 1.05:
+            raise ValueError("Current range must be 0 (auto) or up to 1.05 A")
+        if 0 < self.current_range_a < self.compliance_a:
+            raise ValueError("A fixed current range must be at least the compliance, "
+                             "or compliance cannot be measured")
+        if not 10e-9 <= self.autorange_low_a <= 1.05:
+            raise ValueError("Autorange lower limit must be between 10 nA and 1.05 A")
         if not 0.01 <= self.nplc <= 10:
             raise ValueError("NPLC must be between 0.01 and 10")
         if (self.stop_v - self.start_v) / self.step_v > 100000:
@@ -150,8 +170,54 @@ def is_compliance(current, status, compliance_a):
             and abs(current) >= COMPLIANCE_BIT_CURRENT_FRACTION * compliance_a)
 
 
+def check_range_for_language(config, language):
+    """Refuse a fixed or autorange-low range the command set cannot reach."""
+    lowest = LOWEST_CURRENT_RANGE_A[language]
+    if 0 < config.current_range_a < lowest * 0.999:
+        raise ValueError(
+            f"A {config.current_range_a:g} A range needs the 2450's native SCPI command set; "
+            f"in {language} the lowest current range is {lowest:g} A. "
+            "Switch the instrument with MENU > System > Settings > Command Set > SCPI.")
+
+
+def configure_native(smu, config):
+    """Native 2450 SCPI: source V, sense I, 2-wire, output level 0. Output stays off."""
+    smu.write(':SOUR:FUNC VOLT')
+    smu.write(f':SOUR:VOLT:RANG {max(config.stop_v, 0.02)}')
+    smu.write(':SOUR:VOLT 0')
+    smu.write(f':SOUR:VOLT:ILIM {config.compliance_a}')
+    smu.write(':SENS:FUNC "CURR"')
+    smu.write(':SENS:CURR:RSEN OFF')
+    if config.current_range_a > 0:
+        smu.write(f':SENS:CURR:RANG {config.current_range_a}')
+    else:
+        smu.write(':SENS:CURR:RANG:AUTO ON')
+        smu.write(f':SENS:CURR:RANG:AUTO:LLIM {config.autorange_low_a}')
+    smu.write(f':SENS:CURR:NPLC {config.nplc}')
+    smu.write(':SENS:CURR:AZER ON')
+
+
+def read_native(smu):
+    """(measured V, I, status) from a native-SCPI 2450; status bit 3 = limit tripped."""
+    fields = smu.query(':READ? "defbuffer1", SOUR, READ').strip().split(',')
+    if len(fields) != 2:
+        raise ValueError(f"Expected SOUR,READ; got {fields!r}")
+    measured_v, current = map(float, fields)
+    tripped = smu.query(':SOUR:VOLT:ILIM:TRIP?').strip()
+    status = KEITHLEY_STAT_BIT_COMPLIANCE if tripped in ('1', 'ON') else 0
+    return measured_v, current, float(status)
+
+
+def read_scpi2400(smu):
+    """(measured V, I, status) from a 2450 in SCPI2400 mode."""
+    fields = smu.query(':READ?').strip().split(',')
+    if len(fields) != 3:
+        raise ValueError(f"Expected VOLT,CURR,STAT; got {fields!r}")
+    return tuple(map(float, fields))
+
+
 def configure_source_voltage(smu, config):
-    """Source V, sense I, 2-wire, output level 0. Output stays off."""
+    """SCPI2400: source V, sense I, 2-wire, output level 0. Output stays off."""
     smu.write(':SYST:RSEN OFF')
     smu.write(":SENS:FUNC 'CURR:DC'")
     smu.write(':SOUR:FUNC VOLT')
@@ -159,7 +225,10 @@ def configure_source_voltage(smu, config):
     smu.write(f':SOUR:VOLT:RANG {max(config.stop_v, 0.2)}')
     smu.write(':SOUR:VOLT 0')
     smu.write(f':SENS:CURR:PROT {config.compliance_a}')
-    smu.write(':SENS:CURR:RANG:AUTO ON')
+    if config.current_range_a > 0:
+        smu.write(f':SENS:CURR:RANG {config.current_range_a}')
+    else:
+        smu.write(':SENS:CURR:RANG:AUTO ON')
     smu.write(f':SENS:CURR:NPLC {config.nplc}')
     smu.write(':FORM:ELEM VOLT,CURR,STAT')
     smu.write(':TRIG:COUN 1')
@@ -182,7 +251,7 @@ def _create_run_directory(requested):
 
 def run_breakdown(smu, config, output_directory, *, sample_id, operator,
                   capacitance=None, stop_event=None, on_reading=None):
-    """Run on a connected, exclusively owned Keithley2450 SCPI2400 wrapper.
+    """Run on a connected, exclusively owned Keithley 2450 (SCPI2400 or native SCPI).
 
     Stop the ramp on the first |I| >= threshold (before further averaging).
     Hold that voltage for hold_s and report the actual current mean/std, not
@@ -214,6 +283,8 @@ def run_breakdown(smu, config, output_directory, *, sample_id, operator,
             meta['outcome'] = 'cancelled'
             raise Halt()
 
+    reader = read_scpi2400
+
     def check_errors():
         reply = smu.query(':SYST:ERR?').strip()
         if int(reply.split(',')[0]) != 0:
@@ -227,10 +298,7 @@ def run_breakdown(smu, config, output_directory, *, sample_id, operator,
 
             def read(voltage, phase):
                 wait(0)
-                fields = smu.query(':READ?').strip().split(',')
-                if len(fields) != 3:
-                    raise ValueError(f"Expected VOLT,CURR,STAT; got {fields!r}")
-                measured_v, current, status_float = map(float, fields)
+                measured_v, current, status_float = reader(smu)
                 if (not all(math.isfinite(x) for x in (measured_v, current, status_float))
                         or abs(measured_v) >= 9e36 or abs(current) >= 9e36
                         or not status_float.is_integer() or status_float < 0):
@@ -249,7 +317,7 @@ def run_breakdown(smu, config, output_directory, *, sample_id, operator,
                     meta['compliance_flags_ignored'] += 1
                 return current
 
-            # Establish command language before sending 2400 configuration commands.
+            # Establish the command language before sending any configuration.
             meta['instrument_idn'] = smu.query('*IDN?').strip()
             identity = meta['instrument_idn'].upper().split(',')
             if (len(identity) < 2 or 'KEITHLEY' not in identity[0]
@@ -259,14 +327,21 @@ def run_breakdown(smu, config, output_directory, *, sample_id, operator,
                     f"{meta['instrument_idn']!r}")
             language = smu.query('*LANG?').strip().strip('"').upper()
             meta['command_language'] = language
-            if language != 'SCPI2400':
+            if language not in LOWEST_CURRENT_RANGE_A:
                 raise ValueError(
-                    f"Expected SCPI2400 language, got {language!r}. "
-                    "Verify the selected GPIB device is your 2450 in SCPI2400 mode.")
+                    f"Expected SCPI2400 or SCPI language, got {language!r}. "
+                    "Verify the selected GPIB device is your 2450 and not in TSP mode.")
+            if language == 'SCPI' and 'MODEL 2450' not in identity[1]:
+                raise ValueError("Native SCPI is supported only on a Model 2450")
+            check_range_for_language(config, language)
             smu.write(':OUTP OFF')
             smu.write('*RST')
             smu.write('*CLS')
-            configure_source_voltage(smu, config)
+            if language == 'SCPI':
+                configure_native(smu, config)
+                reader = read_native
+            else:
+                configure_source_voltage(smu, config)
             check_errors()
             wait(0)
             smu.write(':OUTP ON')
