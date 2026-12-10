@@ -9,14 +9,16 @@
     "start_v": 0.0,
     "stop_v": 2.0,
     "step_v": 0.1,
-    "compliance_a": 1e-7,
-    "threshold_a": 1e-9,
+    "compliance_a": 1e-07,
+    "threshold_a": 1e-09,
     "settle_s": 1.0,
     "samples_per_step": 5,
     "confirm_readings": 3,
     "sample_interval_s": 0.1,
     "hold_s": 10.0,
-    "nplc": 1.0
+    "nplc": 1.0,
+    "current_range_a": 0.0,
+    "autorange_low_a": 1e-08
   },
   "hermes": null
 }

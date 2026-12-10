@@ -133,6 +133,17 @@ class BreakdownTab(QWidget):
                            'applied voltage, needed to trigger. Readings at 0 V never count.')
         self.fields['confirm_readings'] = confirm
         form.addRow('Readings to confirm trigger', confirm)
+        self.current_range = QComboBox()
+        for name, value in [('Auto', 0.0), ('10 nA (native SCPI)', 10e-9),
+                            ('100 nA (native SCPI)', 100e-9), ('1 µA', 1e-6),
+                            ('10 µA', 10e-6), ('100 µA', 100e-6), ('1 mA', 1e-3),
+                            ('10 mA', 10e-3), ('100 mA', 100e-3), ('1 A', 1.0)]:
+            self.current_range.addItem(name, value)
+        self.current_range.setToolTip(
+            'Current measure range. 10 nA and 100 nA need the 2450 in native SCPI mode '
+            '(MENU > System > Settings > Command Set > SCPI). Auto goes down to 10 nA '
+            'in native SCPI and to 1 µA in SCPI2400 mode.')
+        form.addRow('Current range', self.current_range)
         self.output = QLineEdit()
         self.output.setPlaceholderText('Default: <data folder>/<user>/<time>_<sample>_BRK')
         form.addRow('Output folder', self._browse_row(self.output, directory=True))
@@ -258,7 +269,9 @@ class BreakdownTab(QWidget):
         return row
 
     def document(self):
-        config = BreakdownConfig(**{key: widget.value() for key, widget in self.fields.items()})
+        values = {key: widget.value() for key, widget in self.fields.items()}
+        values['current_range_a'] = self.current_range.currentData()
+        config = BreakdownConfig(**values)
         config.validate()
         measurement, file_settings = self._machine_settings()
         resource = (measurement.get('gpib_address') or '').strip()
@@ -304,7 +317,12 @@ class BreakdownTab(QWidget):
         # A saved output folder is used only if it was chosen explicitly.
         self.output.setText(document.get('output_directory_override') or '')
         for key, value in asdict(config).items():
-            self.fields[key].setValue(value)
+            if key in self.fields:
+                self.fields[key].setValue(value)
+        range_index = self.current_range.findData(config.current_range_a)
+        if range_index < 0:
+            raise ValueError('Current range must be Auto or one of the listed ranges')
+        self.current_range.setCurrentIndex(range_index)
         self.hermes_path.setText(hermes.get('path', ''))
         self.cap_column.setText(hermes.get('capacitance_column', 'Cp (pF)'))
         self.cap_units.setCurrentIndex(unit_index)

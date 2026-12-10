@@ -193,6 +193,15 @@ class BreakdownGuiTests(unittest.TestCase):
         warning.assert_called_once()
         self.assertFalse(self.window.measurement_running)
 
+    def test_current_range_roundtrip(self):
+        self.tab.fields['compliance_a'].setValue(1e-7)
+        self.tab.current_range.setCurrentIndex(self.tab.current_range.findData(100e-9))
+        document = self.tab.document()
+        self.assertEqual(document['measurement']['current_range_a'], 100e-9)
+        self.tab.current_range.setCurrentIndex(0)
+        self.tab.apply_document(json.loads(json.dumps(document)))
+        self.assertEqual(self.tab.current_range.currentData(), 100e-9)
+
     def test_close_waits_for_shutdown(self):
         from unittest.mock import Mock
         worker = Mock()

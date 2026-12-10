@@ -11,11 +11,34 @@ server or the desktop app.
 
 ## Instrument
 
-A Keithley 2450 in **SCPI2400** mode. Before the output is turned on, the run
-checks that `*IDN?` names a Keithley MODEL 2450 or 2400 and that `*LANG?`
-answers `SCPI2400`. It does not change the language or reboot the
-instrument. Envelope limits: 0 to 200 V, compliance up to 1.05 A, and at
-most 22 W.
+A Keithley 2450 in **SCPI2400** (Model 2400 emulation) or native **SCPI**
+mode. The run reads `*IDN?` and `*LANG?` before turning the output on and
+uses the matching commands. It never changes the command set. TSP is
+refused. Envelope limits: 0 to 200 V, compliance up to 1.05 A, and at most
+22 W.
+
+| Command set | Lowest current range | Use when |
+| --- | --- | --- |
+| SCPI2400 | 1 µA (spec offset about ±0.3 nA) | the rest of ResistaMet runs on the same instrument |
+| SCPI (native) | 10 nA (spec offset about ±0.05 nA) | the leakage threshold is near 1 nA |
+
+**Current range** in the tab is Auto, or a fixed range from 10 nA to 1 A.
+In native SCPI, Auto goes down to 10 nA. In SCPI2400 it stops at 1 µA, and
+the run refuses a 10 nA or 100 nA range. A fixed range must be at least the
+compliance.
+
+To switch the 2450 to native SCPI, press **MENU**, then under **System**
+choose **Settings**, set **Command Set** to **SCPI**, and confirm the
+reboot. Remotely, send `*LANG SCPI` and reboot. `*LANG SCPI2400` and a
+reboot switch it back. The other ResistaMet modes speak only SCPI2400, so
+switch back before using them.
+
+In native SCPI the run uses `:SOUR:VOLT:ILIM` for the current limit,
+`:SENS:CURR:RANG` or `:SENS:CURR:RANG:AUTO:LLIM` for the range, and
+`:READ? "defbuffer1", SOUR, READ` for readings. After every reading it
+queries `:SOUR:VOLT:ILIM:TRIP?`, and a trip is recorded as status bit 3, so
+the compliance rule below is the same in both modes. These native commands
+have not yet been run on the bench.
 
 The address, VISA backend and GPIB interface come from **Settings**, the same
 as every other mode. The run takes the instrument lock

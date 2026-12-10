@@ -249,5 +249,59 @@ class BreakdownTests(unittest.TestCase):
         self.assertLess(smu.commands.index(':SOUR:VOLT 0'), smu.commands.index(':OUTP ON'))
 
 
+    # --- Native 2450 SCPI ---
+
+    def test_native_scpi_uses_native_commands_and_low_range(self):
+        smu = FakeSMU(['0,0,0', '1,2e-11,0', '2,0,0', '3,0,0'], language='SCPI')
+        result, _ = self.run_experiment(smu, self.config(current_range_a=10e-9,
+                                                         compliance_a=10e-9))
+        self.assertEqual(result['outcome'], 'maximum_voltage')
+        self.assertEqual(result['command_language'], 'SCPI')
+        self.assertIn(':SOUR:VOLT:ILIM 1e-08', smu.commands)
+        self.assertIn(':SENS:CURR:RANG 1e-08', smu.commands)
+        self.assertNotIn(':FORM:ELEM VOLT,CURR,STAT', smu.commands)
+        self.assertNotIn(':SENS:CURR:PROT 1e-08', smu.commands)
+
+    def test_native_autorange_reaches_10na(self):
+        smu = FakeSMU(['0,0,0'], language='SCPI')
+        self.run_experiment(smu, self.config(stop_v=0))
+        self.assertIn(':SENS:CURR:RANG:AUTO:LLIM 1e-08', smu.commands)
+
+    def test_native_trigger_and_hold(self):
+        smu = FakeSMU(['0,0,0', '1,2e-9,0', '1,3e-9,0', '1,4e-9,0'], language='SCPI')
+        result, _ = self.run_experiment(smu)
+        self.assertEqual(result['outcome'], 'threshold_reached')
+        self.assertAlmostEqual(result['hold_statistics']['mean_a'], 3.5e-9)
+
+    def test_native_limit_trip_is_compliance(self):
+        smu = FakeSMU(['0,1e-6,8'], language='SCPI')
+        result, _ = self.run_experiment(smu)
+        self.assertEqual(result['outcome'], 'compliance')
+
+    def test_native_requires_2450_identity(self):
+        smu = FakeSMU(language='SCPI', idn='KEITHLEY INSTRUMENTS,MODEL 2400,1,C30')
+        with tempfile.TemporaryDirectory() as directory, self.assertRaises(ValueError):
+            run_breakdown(smu, self.config(), directory + '/run', sample_id='a', operator='b')
+        self.assertNotIn(':OUTP ON', smu.commands)
+
+    def test_sub_microamp_range_refused_in_emulation(self):
+        smu = FakeSMU()
+        with tempfile.TemporaryDirectory() as directory, \
+                self.assertRaisesRegex(ValueError, 'native SCPI'):
+            run_breakdown(smu, self.config(current_range_a=100e-9, compliance_a=1e-7),
+                          directory + '/run', sample_id='a', operator='b')
+        self.assertNotIn(':OUTP ON', smu.commands)
+
+    def test_fixed_range_below_compliance_rejected(self):
+        with self.assertRaises(ValueError):
+            self.config(current_range_a=10e-9, compliance_a=1e-7).validate()
+
+    def test_tsp_still_refused(self):
+        smu = FakeSMU(language='TSP')
+        with tempfile.TemporaryDirectory() as directory, self.assertRaises(ValueError):
+            run_breakdown(smu, self.config(), directory + '/run', sample_id='a', operator='b')
+        self.assertNotIn(':OUTP ON', smu.commands)
+
+
 if __name__ == '__main__':
     unittest.main()
