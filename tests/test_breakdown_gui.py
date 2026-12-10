@@ -14,10 +14,10 @@ from PySide6.QtGui import QCloseEvent
 
 from resistamet_gui.config import ConfigManager
 from resistamet_gui.ui.main_window import ResistanceMeterApp
-from test_breakdown import FakeSMU
+from tests.fakes.breakdown_smu import FakeBreakdownSMU
 
 
-class ConnectedFake(FakeSMU):
+class ConnectedFake(FakeBreakdownSMU):
     def connect(self):
         return self
 
@@ -50,6 +50,8 @@ class BreakdownGuiTests(unittest.TestCase):
         self.tab.fields['hold_s'].setValue(0.002)
         self.tab.fields['sample_interval_s'].setValue(0.001)
         self.tab.fields['samples_per_step'].setValue(1)
+        self.tab.fields['confirm_readings'].setValue(1)
+        self.window.user_settings['measurement']['gpib_address'] = 'GPIB0::26::INSTR'
 
     def tearDown(self):
         worker = self.window.measurement_worker
@@ -82,19 +84,21 @@ class BreakdownGuiTests(unittest.TestCase):
             self.tab.start_button.click()
             self.assertTrue(self.window.measurement_running)
             self.assertFalse(self.window.tab_sweep.start_button.isEnabled())
-            self.assertFalse(self.tab.resource.isEnabled())
+            self.assertFalse(self.tab.output.isEnabled())
             self.wait_finished()
         self.assertEqual(self.tab.result['outcome'], 'maximum_voltage')
         self.assertTrue(fake.closed)
         self.assertTrue(self.window.tab_sweep.start_button.isEnabled())
-        self.assertTrue(self.tab.resource.isEnabled())
+        self.assertTrue(self.tab.output.isEnabled())
         self.assertTrue(self.tab.open_folder.isEnabled())
         self.assertEqual(len(self.tab.rows), 1)
         metadata = Path(self.tab.result['output_directory']) / 'metadata.json'
         self.assertEqual(json.loads(metadata.read_text())['sample_id'], 'oxide-test')
 
     def test_hold_plot_and_statistics(self):
-        fake = ConnectedFake(['0,2e-9,0'] * 50)
+        self.tab.fields['stop_v'].setValue(1)
+        self.tab.fields['step_v'].setValue(1)
+        fake = ConnectedFake(['0,0,0'] + ['1,2e-9,0'] * 50)
         with patch('resistamet_gui.ui.breakdown_tab.Keithley2400', return_value=fake):
             self.window.start_breakdown_measurement()
             self.wait_finished()
@@ -114,7 +118,8 @@ class BreakdownGuiTests(unittest.TestCase):
         self.assertTrue(self.tab.start_button.isEnabled())
 
     def test_invalid_settings_do_not_connect(self):
-        self.tab.resource.clear()
+        self.window.user_settings['measurement']['gpib_address'] = ''
+
         with patch('resistamet_gui.ui.breakdown_tab.Keithley2400') as instrument, \
                 patch.object(QMessageBox, 'warning'):
             self.window.start_breakdown_measurement()
@@ -158,6 +163,35 @@ class BreakdownGuiTests(unittest.TestCase):
             self.window.load_profile_to_mode()
             self.assertEqual(load.call_count, 1)
             self.window.measurement_running = False
+
+    def test_address_comes_from_settings(self):
+        fake = ConnectedFake(['0,0,0'])
+        with patch('resistamet_gui.ui.breakdown_tab.Keithley2400', return_value=fake) as instrument:
+            self.window.start_breakdown_measurement()
+            self.wait_finished()
+        self.assertEqual(instrument.call_args[0][0], 'GPIB0::26::INSTR')
+        self.assertEqual(self.tab.resource.text(), 'GPIB0::26::INSTR')
+
+    def test_default_output_is_user_data_folder(self):
+        self.tab.output.clear()
+        data = Path(self.temporary.name) / 'data'
+        self.window.user_settings['file']['data_directory'] = str(data)
+        document = self.tab.document()
+        self.assertTrue(Path(document['output_directory']).is_relative_to(data / 'gui_test'))
+        self.assertTrue(document['output_directory'].endswith('_oxide-test_BRK'))
+
+    def test_instrument_lock_refuses_second_holder(self):
+        from resistamet_gui.session.instrument_lock import hold_instrument
+        with hold_instrument('GPIB0::26::INSTR', wait_s=0), \
+                patch('resistamet_gui.ui.breakdown_tab.Keithley2400') as instrument, \
+                patch.object(QMessageBox, 'warning') as warning, \
+                patch('resistamet_gui.ui.main_window.HeldInstrument',
+                      side_effect=__import__('resistamet_gui.session.instrument_lock',
+                                             fromlist=['InstrumentBusy']).InstrumentBusy('busy')):
+            self.window.start_breakdown_measurement()
+        instrument.assert_not_called()
+        warning.assert_called_once()
+        self.assertFalse(self.window.measurement_running)
 
     def test_close_waits_for_shutdown(self):
         from unittest.mock import Mock

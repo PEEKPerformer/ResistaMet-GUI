@@ -24,7 +24,7 @@ from ..config import ConfigManager
 from ..resources import app_icon
 from ..schema.map_session import MapSession
 from ..schema.resolve import resolve_run_settings
-from ..session.instrument_lock import InstrumentBusy, hold_instrument
+from ..session.instrument_lock import HeldInstrument, InstrumentBusy, hold_instrument
 from ..session.samples import fixed_range_for
 from ..constants import (
     __version__,
@@ -37,6 +37,7 @@ from .canvas import HistogramCanvas, IVCanvas, PgLiveCanvas
 from .widgets import EngineeringSpinBox, NoScrollSpinBox, NoScrollIntSpinBox, VdpSampleDiagram, VdpProtocolFilmstrip, VdpPerGeometryBarChart, format_engineering, format_readout_html, format_with_uncertainty, precision_for_nplc
 from .dialogs import SettingsDialog, UserSelectionDialog
 from .visa_helpers import configured_resource_manager, query_idn
+from .breakdown_tab import BreakdownTab, BreakdownWorker
 
 
 def _is_finite(value) -> bool:
@@ -144,6 +145,8 @@ class ResistanceMeterApp(QMainWindow):
         self.main_tabs.addTab(self.tab_four_point, "4-Point Probe")
         self.main_tabs.addTab(self.tab_sweep, "I-V Sweep")
         self.main_tabs.addTab(self.tab_vdp, "Van der Pauw")
+        self.tab_breakdown = BreakdownTab(self)
+        self.main_tabs.addTab(self.tab_breakdown, "Dielectric Breakdown")
 
         # Register tabs whose sampling_rate spinbox should be dynamically
         # capped by the Keithley timing model. Sweep is excluded — its
@@ -1802,6 +1805,9 @@ class ResistanceMeterApp(QMainWindow):
     def save_profile_for_mode(self):
         mode_widget = self.main_tabs.currentWidget()
         mode = getattr(mode_widget, 'mode', None)
+        if mode == 'breakdown':
+            self.tab_breakdown.save_settings()
+            return
         if mode not in ('resistance', 'source_v', 'source_i', 'four_point'):
             QMessageBox.warning(self, "Save Profile", "Please switch to a measurement tab to save a profile.")
             return
@@ -1820,6 +1826,10 @@ class ResistanceMeterApp(QMainWindow):
     def load_profile_to_mode(self):
         mode_widget = self.main_tabs.currentWidget()
         mode = getattr(mode_widget, 'mode', None)
+        if mode == 'breakdown':
+            if not self.measurement_running:
+                self.tab_breakdown.load_settings()
+            return
         if mode not in ('resistance', 'source_v', 'source_i', 'four_point'):
             QMessageBox.warning(self, "Load Profile", "Please switch to a measurement tab to load a profile.")
             return
@@ -2086,6 +2096,7 @@ class ResistanceMeterApp(QMainWindow):
                 if key not in before or not same(before[key], after[key])}
 
     def get_widget_for_mode(self, mode: str) -> Optional[QWidget]:
+        if mode == 'breakdown': return self.tab_breakdown
         if mode == 'resistance': return self.tab_resistance
         if mode == 'source_v': return self.tab_voltage_source
         if mode == 'source_i': return self.tab_current_source
@@ -2396,6 +2407,69 @@ class ResistanceMeterApp(QMainWindow):
         self._readout_buffer = deque(maxlen=maxlen)
         self._readout_latest_is_bd = False
         self._readout_timer.start()
+
+    def start_breakdown_measurement(self):
+        if self.measurement_running:
+            QMessageBox.warning(self, 'Measurement Active', 'Stop the active measurement first.')
+            return
+        if not self.current_user:
+            QMessageBox.warning(self, 'No User Selected', 'Please select or create a user first.')
+            return
+        sample = self._require_sample_name()
+        if not sample:
+            return
+        tab = self.tab_breakdown
+        try:
+            document = tab.document()
+        except Exception as error:
+            QMessageBox.warning(self, 'Breakdown settings', str(error))
+            return
+        # The same touch-safety check as voltage-source mode, at the ramp's top.
+        settings = dict(self.user_settings or {})
+        measurement = dict(settings.get('measurement', {}))
+        measurement['vsource_voltage'] = document['measurement']['stop_v']
+        settings['measurement'] = measurement
+        if not self._confirm_voltage_safety('source_v', settings):
+            return
+        # Take the instrument before starting, so a refusal is immediate and
+        # no other ResistaMet process can talk to it during the run.
+        try:
+            held = HeldInstrument(document['resource'])
+        except InstrumentBusy as error:
+            QMessageBox.warning(self, 'Instrument busy', str(error))
+            return
+        self.active_mode = 'breakdown'
+        self.measurement_running = True
+        self.set_controls_for_mode('breakdown', running=True)
+        self.set_all_controls_enabled(False, except_mode='breakdown')
+        self.sample_input.setEnabled(False)
+        self.change_user_button.setEnabled(False)
+        self.shortcut_mark.setEnabled(False)
+        tab.begin()
+        self._readout_buffer.clear()
+        self.measurement_worker = BreakdownWorker(document, self, instrument_lock=held)
+        self.measurement_worker.reading.connect(tab.accept_reading)
+        self.measurement_worker.status.connect(tab.set_status)
+        self.measurement_worker.completed.connect(tab.accept_result)
+        self.measurement_worker.failed.connect(tab.accept_error)
+        self.measurement_worker.finished.connect(self._breakdown_finished)
+        self.log_status(f'Starting dielectric breakdown test for {sample}.')
+        self.measurement_worker.start()
+
+    def _breakdown_finished(self):
+        tab = self.tab_breakdown
+        worker = self.measurement_worker
+        tab.plot_timer.stop()
+        tab.refresh_plots()
+        status = tab.last_status
+        if worker and worker.stop_event.is_set() and tab.result is None and status != 'Error':
+            status = 'Cancelled'
+        self.reset_ui_after_measurement()
+        tab.set_status(status)
+        if tab.result:
+            self.log_status(f"Breakdown {tab.result['outcome']}. Saved: {tab.result['output_directory']}")
+        if worker:
+            worker.deleteLater()
 
     def stop_current_measurement(self):
         if self.measurement_worker and self.measurement_running:
@@ -3118,7 +3192,7 @@ class ResistanceMeterApp(QMainWindow):
                     getattr(widget, attr).setEnabled(True)
 
     def set_all_controls_enabled(self, enabled: bool, except_mode: Optional[str] = None):
-        for mode in ['resistance', 'source_v', 'source_i', 'four_point', 'sweep', 'vdp']:
+        for mode in ['resistance', 'source_v', 'source_i', 'four_point', 'sweep', 'vdp', 'breakdown']:
             if mode == except_mode: continue
             widget = self.get_widget_for_mode(mode)
             if widget:
@@ -3449,6 +3523,9 @@ class ResistanceMeterApp(QMainWindow):
         tab = self.main_tabs.currentWidget()
         if tab is None:
             return None
+        if getattr(tab, 'mode', None) == 'breakdown':
+            from types import SimpleNamespace
+            return SimpleNamespace(plot_widget=tab.plot_tabs.currentWidget()), 'pg'
         # I-V sweep tab: matplotlib IVCanvas. Prefer the explicit attr over
         # the 'canvas' alias so the kind classification stays unambiguous.
         if getattr(tab, 'iv_canvas', None) is not None:
@@ -3738,6 +3815,9 @@ class ResistanceMeterApp(QMainWindow):
 
     def test_instrument_connection(self):
         """Quick connection test — queries *IDN? at the configured GPIB address."""
+        if self.measurement_running:
+            QMessageBox.warning(self, 'Measurement Active', 'Stop the active measurement before testing a connection.')
+            return
         if not self.user_settings:
             QMessageBox.warning(self, "No Settings", "Please select a user first.")
             return
@@ -3778,6 +3858,10 @@ class ResistanceMeterApp(QMainWindow):
                 if self.measurement_worker:
                     self.measurement_worker.stop_measurement()
                     if not self.measurement_worker.wait(2000):
+                        if self.active_mode == 'breakdown':
+                            self.log_status('Waiting for breakdown shutdown. Close again after the worker stops.', color='orange')
+                            event.ignore()
+                            return
                         self.log_status("Worker did not stop gracefully. Forcing exit.", color="red")
                 event.accept()
             else:
