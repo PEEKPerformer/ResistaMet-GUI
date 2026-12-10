@@ -2,6 +2,18 @@
 
 The threshold is an operational leakage criterion, not proof of physical breakdown.
 All quantities use SI units. No instrument output is enabled by importing this file.
+
+Trigger rule: ``confirm_readings`` consecutive readings at one voltage step,
+each with the leakage current flowing in the direction of the applied voltage
+and ``|I| >= threshold_a``. Readings at 0 V never count: whatever flows there
+is residual charge leaving the sample, not leakage driven by the source.
+
+Compliance: the run aborts when the current reaches the compliance limit
+(``|I| >= 0.99 * compliance_a``), or when the status word's compliance bit is
+set and the current is at least half the limit. The bit alone, with the current
+far below the limit, is counted in ``compliance_flags_ignored`` and the run
+goes on; on the bench a 2450 in SCPI2400 mode set it at 6 pA under a 100 nA
+limit.
 """
 import argparse
 import csv
@@ -16,6 +28,15 @@ import statistics
 import threading
 import time
 
+from .constants import KEITHLEY_STAT_BIT_COMPLIANCE
+
+#: Readings with |V_set| below this are treated as 0 V and never trigger.
+ZERO_VOLTAGE_V = 1e-9
+#: |I| at or above this fraction of the limit is compliance whatever the bit says.
+COMPLIANCE_CURRENT_FRACTION = 0.99
+#: With the compliance bit set, |I| must reach this fraction of the limit to abort.
+COMPLIANCE_BIT_CURRENT_FRACTION = 0.5
+
 
 @dataclass(frozen=True)
 class BreakdownConfig:
@@ -29,6 +50,7 @@ class BreakdownConfig:
     sample_interval_s: float = 0.1
     hold_s: float = 10.0
     nplc: float = 1.0
+    confirm_readings: int = 3
 
     def validate(self):
         for key, value in asdict(self).items():
@@ -48,6 +70,13 @@ class BreakdownConfig:
                 or not isinstance(self.samples_per_step, int)
                 or self.samples_per_step < 1):
             raise ValueError("samples_per_step must be a positive integer")
+        if (isinstance(self.confirm_readings, bool)
+                or not isinstance(self.confirm_readings, int)
+                or self.confirm_readings < 1):
+            raise ValueError("confirm_readings must be a positive integer")
+        if self.confirm_readings > self.samples_per_step:
+            raise ValueError("confirm_readings cannot exceed samples_per_step: "
+                             "the trigger could never be reached")
         if not 0.01 <= self.nplc <= 10:
             raise ValueError("NPLC must be between 0.01 and 10")
         if (self.stop_v - self.start_v) / self.step_v > 100000:
@@ -96,6 +125,47 @@ def _summary(values):
                 min_a=min(values), max_a=max(values)) if values else None
 
 
+def default_run_directory(data_directory, username, sample_id, timestamp=None):
+    """``<data_directory>/<user>/<stamp>_<sample>_BRK``, as the other modes name runs."""
+    from .session.run_files import sanitize_path_component
+    stamp = int(time.time()) if timestamp is None else int(timestamp)
+    return (Path(data_directory) / sanitize_path_component(username or 'unknown')
+            / f"{stamp}_{sanitize_path_component(sample_id or 'sample')}_BRK")
+
+
+def counts_toward_trigger(set_voltage, current, threshold_a):
+    """True when one reading is leakage over threshold driven by the source."""
+    if abs(set_voltage) < ZERO_VOLTAGE_V:
+        return False
+    if abs(current) < threshold_a:
+        return False
+    return (current > 0) == (set_voltage > 0)
+
+
+def is_compliance(current, status, compliance_a):
+    """Real compliance, judged on the current as well as the status bit."""
+    if abs(current) >= COMPLIANCE_CURRENT_FRACTION * compliance_a:
+        return True
+    return (bool(status & KEITHLEY_STAT_BIT_COMPLIANCE)
+            and abs(current) >= COMPLIANCE_BIT_CURRENT_FRACTION * compliance_a)
+
+
+def configure_source_voltage(smu, config):
+    """Source V, sense I, 2-wire, output level 0. Output stays off."""
+    smu.write(':SYST:RSEN OFF')
+    smu.write(":SENS:FUNC 'CURR:DC'")
+    smu.write(':SOUR:FUNC VOLT')
+    smu.write(':SOUR:VOLT:MODE FIX')
+    smu.write(f':SOUR:VOLT:RANG {max(config.stop_v, 0.2)}')
+    smu.write(':SOUR:VOLT 0')
+    smu.write(f':SENS:CURR:PROT {config.compliance_a}')
+    smu.write(':SENS:CURR:RANG:AUTO ON')
+    smu.write(f':SENS:CURR:NPLC {config.nplc}')
+    smu.write(':FORM:ELEM VOLT,CURR,STAT')
+    smu.write(':TRIG:COUN 1')
+    smu.write(':SYST:AZER:STAT ON')
+
+
 def _create_run_directory(requested):
     """Atomically reserve a fresh directory without overwriting previous runs."""
     requested = Path(requested)
@@ -122,13 +192,16 @@ def run_breakdown(smu, config, output_directory, *, sample_id, operator,
     config.validate()
     stop = stop_event if stop_event is not None else threading.Event()
     output = _create_run_directory(output_directory)
-    meta = dict(schema_version=1, sample_id=sample_id, operator=operator,
+    meta = dict(schema_version=2, sample_id=sample_id, operator=operator,
                 started_utc=datetime.now(timezone.utc).isoformat(),
                 parameters=asdict(config), capacitance=capacitance,
                 output_directory=str(output.resolve()),
-                criterion='first abs(current_a) >= threshold_a',
+                criterion=(f'{config.confirm_readings} consecutive readings at one step '
+                           'with V_set != 0, sign(I) == sign(V_set) and '
+                           'abs(current_a) >= threshold_a'),
                 outcome='error', steps=[], threshold_voltage_v=None,
-                hold_statistics=None, shutdown_errors=[])
+                hold_statistics=None, compliance_flags_ignored=0,
+                shutdown_errors=[])
     started = time.monotonic()
     hold_values = []
     threshold_voltage = None
@@ -167,11 +240,13 @@ def run_breakdown(smu, config, output_directory, *, sample_id, operator,
                        measured_v, current, status]
                 writer.writerow(row)
                 file.flush()
-                if status & (1 << 3):
-                    meta['outcome'] = 'compliance'
-                    raise Halt()
                 if on_reading:
                     on_reading(row)
+                if is_compliance(current, status, config.compliance_a):
+                    meta['outcome'] = 'compliance'
+                    raise Halt()
+                if status & KEITHLEY_STAT_BIT_COMPLIANCE:
+                    meta['compliance_flags_ignored'] += 1
                 return current
 
             # Establish command language before sending 2400 configuration commands.
@@ -191,27 +266,26 @@ def run_breakdown(smu, config, output_directory, *, sample_id, operator,
             smu.write(':OUTP OFF')
             smu.write('*RST')
             smu.write('*CLS')
-            smu.setup_source_voltage(max(config.stop_v, 0.2), config.compliance_a,
-                                     config.nplc, True)
-            smu.write(':SOUR:VOLT:MODE FIX')
-            smu.write(':SOUR:VOLT 0')
-            smu.write(':TRIG:COUN 1')
-            smu.write(':SYST:AZER:STAT ON')
+            configure_source_voltage(smu, config)
             check_errors()
             wait(0)
             smu.write(':OUTP ON')
             index = 0
             while True:
-                voltage = min(config.start_v + index * config.step_v, config.stop_v)
+                # Rounded so 0.1 V steps are sent and saved as 0.6, not 0.6000000000000001.
+                voltage = round(min(config.start_v + index * config.step_v, config.stop_v), 9)
                 wait(0)
                 smu.write(f':SOUR:VOLT {voltage}')
                 check_errors()
                 wait(config.settle_s)
                 currents = []
+                over = 0
                 for _ in range(config.samples_per_step):
                     current = read(voltage, 'step')
                     currents.append(current)
-                    if abs(current) >= config.threshold_a:
+                    over = (over + 1 if counts_toward_trigger(voltage, current, config.threshold_a)
+                            else 0)
+                    if over >= config.confirm_readings:
                         threshold_voltage = voltage
                         meta['threshold_voltage_v'] = voltage
                         break
@@ -260,16 +334,20 @@ def main():
     config.validate()
     capacitance = import_hermes_csv(**document['hermes']) if document.get('hermes') else None
     from .instrument import Keithley2400
-    smu = Keithley2400(document['resource']).connect()
-    try:
-        result = run_breakdown(smu, config, document['output_directory'],
-                               sample_id=document['sample_id'],
-                               operator=document['operator'], capacitance=capacitance)
-        print(json.dumps(result, indent=2))
-        if result['shutdown_errors']:
-            raise RuntimeError('Instrument shutdown was not confirmed; see metadata.json')
-    finally:
-        smu.close()
+    from .session.instrument_lock import hold_instrument
+    with hold_instrument(document['resource']):
+        smu = Keithley2400(document['resource'],
+                           visa_library=document.get('visa_library', ''),
+                           gpib_interface=document.get('gpib_interface', '')).connect()
+        try:
+            result = run_breakdown(smu, config, document['output_directory'],
+                                   sample_id=document['sample_id'],
+                                   operator=document['operator'], capacitance=capacitance)
+            print(json.dumps(result, indent=2))
+            if result['shutdown_errors']:
+                raise RuntimeError('Instrument shutdown was not confirmed; see metadata.json')
+        finally:
+            smu.close()
 
 
 if __name__ == '__main__':

@@ -1,8 +1,10 @@
 {
   "resource": "GPIB0::26::INSTR",
+  "visa_library": "",
+  "gpib_interface": "",
   "sample_id": "oxide-001",
   "operator": "Shreejal",
-  "output_directory": "breakdown-runs/oxide-001-run-002",
+  "output_directory": "measurement_data/Shreejal/oxide-001_BRK",
   "measurement": {
     "start_v": 0.0,
     "stop_v": 2.0,
@@ -11,6 +13,7 @@
     "threshold_a": 1e-9,
     "settle_s": 1.0,
     "samples_per_step": 5,
+    "confirm_readings": 3,
     "sample_interval_s": 0.1,
     "hold_s": 10.0,
     "nplc": 1.0

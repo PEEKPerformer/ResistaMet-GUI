@@ -1,141 +1,103 @@
-# Dielectric leakage threshold extension
+# Dielectric breakdown (leakage threshold)
 
-This workspace is a source snapshot of PEEKPerformer/ResistaMet-GUI main,
-downloaded 2026-11-02 (upstream version 1.13.1). It is not a published GitHub fork.
-The experiment is available in the existing application's **Dielectric Breakdown**
-tab as well as through the command-line backend. Existing measurement modes
-remain available.
+A host-stepped voltage ramp that stops when the leakage current through a
+dielectric crosses a threshold, then holds that voltage and averages fresh
+readings. The result is an operational **leakage threshold voltage**, not
+proof of physical breakdown.
+
+It runs in the PySide6 window (**Dielectric Breakdown** tab) and from the
+command line. It is not yet available through the localhost API, the MCP
+server or the desktop app.
+
+## Instrument
+
+A Keithley 2450 in **SCPI2400** mode. Before the output is turned on, the run
+checks that `*IDN?` names a Keithley MODEL 2450 or 2400 and that `*LANG?`
+answers `SCPI2400`. It does not change the language or reboot the
+instrument. Envelope limits: 0 to 200 V, compliance up to 1.05 A, and at
+most 22 W.
+
+The address, VISA backend and GPIB interface come from **Settings**, the same
+as every other mode. The run takes the instrument lock
+(`~/.resistamet/locks`) for its whole length, so no other ResistaMet window or
+script can talk to the SMU at the same time.
 
 ## GUI
 
-Launch `python resistamet-gui.py` from the repository folder, select your user,
-enter the sample name at the top, and open **Dielectric Breakdown**. Restart an
-already open application to load the new tab. This updates the Python source
-application; an independently packaged executable must be rebuilt separately.
+1. Select a user and enter the sample name at the top of the window.
+2. Open **Dielectric Breakdown**, then set the voltage ramp, threshold,
+   compliance, settling, NPLC, readings per step, readings to confirm, and
+   hold.
+3. Optionally, pick a Hermes capacitance CSV and use **Check capacitance
+   import** to preview it.
+4. Press **Start Breakdown Test**. **Stop** cancels at the next wait, and the
+   output is always turned off and set to 0 V.
 
-The tab initially loads `breakdown.example.json` from the working directory
-when available. Its form controls are the settings used for the run; editing
-them does not silently change that example file. Load/Save settings buttons
-and the existing Profiles menu support the same JSON experiment format. The
-selected GUI user supplies the exported operator name, and the top sample
-field supplies the sample identifier.
+**Load / Save settings** (and the Profiles menu) read and write the JSON
+format below. A settings file does not change the instrument address.
 
-Set the instrument address, voltage limits, step, current threshold/compliance,
-settling, NPLC, readings per step and hold duration. Select an optional Hermes
-CSV and its capacitance column/units, separator and sample filter. **Check
-capacitance import** previews the matching row count and mean before starting.
-Start/Stop runs in a background thread so the interface remains responsive.
-Other measurement modes cannot start until that worker has finished closing
-its instrument connection. Closing the window waits for shutdown and keeps
-the window open if the worker has not finished.
+## Measurement rules
 
-The right panel shows signed current versus elapsed time or measured voltage,
-with step and hold readings distinguished. Results include the individual
-reading trigger voltage and hold statistics. The existing **File > Save Plot**
-exports the currently selected breakdown plot. **Open saved results** opens the
-actual run directory containing CSV and JSON. Existing run directories are
-preserved; numeric suffixes are added automatically on repeated runs.
+- **Steps.** `start_v`, then `start_v + n * step_v`, up to and including
+  `stop_v`, rounded to 1 nV. After `settle_s`, up to `samples_per_step`
+  readings are taken at each step, `sample_interval_s` apart.
+- **Trigger.** The ramp stops at the first step with `confirm_readings`
+  **consecutive** readings where all of the following hold:
+    - the set voltage is not 0 V,
+    - the current flows in the direction of the applied voltage, and
+    - `|I| >= threshold_a`.
 
-## Exact edit points in the upstream application
+  Readings at 0 V, and current that flows against the source (residual
+  charge discharging), never count. `confirm_readings` must not exceed
+  `samples_per_step`. Use `1` for the old single-reading behaviour.
+- **Hold.** At the trigger voltage, fresh readings are taken for `hold_s`.
+  Their mean and sample standard deviation are reported.
+- **Compliance.** The run aborts with outcome `compliance` when
+  `|I| >= 0.99 * compliance_a`, or when status bit 3 is set **and**
+  `|I| >= 0.5 * compliance_a`. When the bit is set with the current far below
+  the limit, the run counts it in `compliance_flags_ignored` and continues.
+  On the bench, a 2450 in SCPI2400 mode set the bit at 6 pA under a 100 nA
+  limit.
+- **Outcomes:** `threshold_reached`, `maximum_voltage`, `compliance`,
+  `cancelled` or `error`.
 
-| File | Functions/classes | Purpose |
-| --- | --- | --- |
-| `resistamet_gui/instrument.py` | `VisaInstrument.connect`, `write`, `query`, `close`; `Keithley2400.detect_model`, `setup_source_voltage` | Reuse the VISA connection and voltage/current setup for the 2450 in SCPI2400. The new backend calls `setup_source_voltage` with the maximum voltage range, then returns the level to zero before enabling output. |
-| `resistamet_gui/workers.py` | `MeasurementWorker.__init__`, `run`, `stop_measurement`, `_cleanup` | Existing QThread orchestration. A GUI integration should add a dedicated worker around `run_breakdown`, with its own `threading.Event` and a Stop button setting that event. Avoid concurrent ownership of the instrument by existing workers. Do not reuse the preset sweep branch: it does not check every individual reading before advancing voltage. |
-| `resistamet_gui/ui/main_window.py` | `init_ui`, `create_tab_widget`, `create_sweep_tab`, `gather_settings_for_mode`, `start_measurement`, `stop_current_measurement`, `on_measurement_complete`, `reset_ui_after_measurement` | Add/register a breakdown tab, fields for configuration below, Hermes file/column selection, and signals for reading/status/completion/error. `create_sweep_tab` is a layout reference. Existing mode whitelists and mode dispatch must be extended if sharing that machinery. |
-| `resistamet_gui/data_export.py` | `get_column_config`, `build_metadata`, `make_exporter`; exporter `write_row` and `finalize` | Extend these if routing breakdown into the GUI's shared CSV/HDF5 formats. Preserve final threshold/outcome and hold statistics at finalization. The implemented backend instead writes separate raw CSV and JSON files directly. |
-| `resistamet_gui/_simulator.py` | Simulator instrument command/read handling | Optional future GUI simulation: a resistor-only simulator does not validate nonlinear dielectric leakage. The extension's tests use a dedicated scripted SMU fake instead. |
+## Outputs
 
-## Implemented files and functions
+By default each run goes to `<data folder>/<user>/<unix time>_<sample>_BRK/`,
+beside the user's other runs. The **Output folder** field overrides this.
+Existing folders are never overwritten: `-001`, `-002` and so on are
+appended.
 
-`resistamet_gui/breakdown.py` contains:
+- `readings.csv` holds `elapsed_s, phase, set_voltage_v, measured_voltage_v,
+  current_a, status` for every valid reading, including the one that ended
+  the run.
+- `metadata.json` (schema 2) holds the parameters, sample, operator,
+  `*IDN?`, language, UTC times, the trigger rule, per-step statistics, the
+  trigger voltage, hold statistics, `compliance_flags_ignored`, outcome,
+  capacitance provenance and shutdown errors.
 
-- `BreakdownConfig.validate`: finite values, positive timing/steps, a bounded
-  positive voltage ramp, sample counts and a conservative 2450 source envelope.
-- `import_hermes_csv`: explicitly mapped UTF-8 CSV import, optional exact sample
-  selection, unit conversion to farads, original columns and SHA-256 provenance.
-- `run_breakdown`: configure, step, settle, read, threshold detection, hold,
-  statistics, compliance stop, cancellation, cleanup and partial/final export.
-- `main`: JSON configuration and the existing `Keithley2400` connection wrapper.
+## Command line
 
-`tests/test_breakdown.py` and `tests/test_breakdown_gui.py` cover backend behavior
-and the integrated window/worker lifecycle without physical hardware.
-
-## Run
-
-Use a Python environment with the upstream package dependencies installed. From
-the repository directory:
-
-```powershell
-python -m pip install -e .
+```bash
 python -m resistamet_gui.breakdown breakdown.example.json
 ```
 
-First edit `breakdown.example.json`: VISA address, sample/operator, a **new** output
-directory, voltage limits/compliance appropriate to your experiment, and the
-Hermes mapping. Its 5 V maximum and 100 nA compliance are illustrative settings,
-not a validated protocol for your sample. `hermes` can be `null` to omit import.
-There is no automatic Hermes acquisition or switching of the probe connection.
+See `breakdown.example.json` for the format. Its values are illustrative and
+are not a validated protocol. Settings files saved before `confirm_readings`
+existed load in the GUI with `confirm_readings = 1`.
 
-No Hermes example export was supplied. The provided headers are examples, not
-claimed Hermes defaults. For a CSV with `Cp (pF)`, use `scale_to_f: 1e-12`; for
-farads use 1. Other columns (frequency, Q, AC amplitude, bias, etc.) are retained
-as source strings. Remove both sample-filter fields if the source has no sample
-column, and check that its rows belong to the chosen sample. The arithmetic
-capacitance mean covers the selected rows; it is not a fitted capacitance value
-and should not combine unrelated frequencies/biases. Non-CSV exports need a
-format-specific adapter in `import_hermes_csv`.
+## Hermes capacitance import
 
-The 2450 must already be in **SCPI2400** mode. The backend verifies `*LANG?`;
-it does not change language or reboot the instrument. A Keithley MODEL 2400
-identity is accepted only with a confirmed SCPI2400 language response; the
-identity alone does not establish the physical model. See the manufacturer
-[2450 Reference Manual](https://download.tek.com/manual/2450-901-01E_Sept_2019_Ref.pdf),
-section 2 and the Model 2400 compatibility appendix. Native SCPI and TSP are
-different command sets.
+Optional: `{"path", "capacitance_column", "scale_to_f", "delimiter",
+"sample_column", "sample_id"}`. Use `scale_to_f` 1e-12 for pF. The import
+keeps the original columns and records the file's SHA-256. The value is an
+arithmetic mean over the selected rows, so don't mix frequencies or biases.
 
-## Measurement semantics
+## Tests
 
-The ramp stops on the **first valid individual reading with |I| >= 1 nA** by
-default, for either leakage polarity. `samples_per_step` limits the number of
-below-threshold readings collected at each voltage, and their signed mean/std
-are saved. A threshold crossing interrupts that collection immediately, so a
-spike can trigger the hold. This deliberately avoids continuing to higher
-voltage after a single over-threshold reading. Settling time and NPLC are
-configurable; no software threshold promises real-time current limiting.
-
-Once triggered, voltage stays at the triggering setpoint while fresh currents
-are acquired for `hold_s`. It does **not** force current to stay at 1 nA. Exported
-hold mean and sample standard deviation use those fresh signed readings; the
-trigger reading is retained in the raw step data. Read latency/NPLC add to the
-requested sample interval, and a final read can finish after the hold deadline.
-
-The last bounded voltage is included even when step size does not divide the
-span. There is no automatic reverse ramp. A compliance status at any phase
-aborts rather than being reported as a valid threshold result. On completion,
-cancellation or an exception, output-off and zero-level commands are attempted
-independently. Shutdown communication errors are recorded; the CLI reports
-them as a failure. Do not run another GUI measurement against the same SMU.
-
-These are unvalidated hardware commands until tested on your actual 2450. The
-software records a leakage threshold voltage, not independently proven physical
-dielectric breakdown. Current compliance remains an instrument limit separate
-from the 1 nA software criterion.
-
-## Outputs and verification
-
-Each new run directory contains `readings.csv` (elapsed time, phase, set voltage,
-measured voltage, signed current and status for every valid reading) and
-`metadata.json` (parameters, sample/operator, IDN/language, start/end UTC,
-capacitance provenance, per-step statistics, triggering voltage, hold statistics,
-termination reason and shutdown errors). Valid readings are flushed during
-acquisition. Metadata is finalized on ordinary exceptions and cancellation;
-process termination or power loss can still prevent finalization.
-
-```powershell
-python -m unittest discover -s tests -p "test_breakdown*.py" -v
+```bash
+pytest tests/test_breakdown.py tests/test_breakdown_gui.py
 ```
 
-The tests run on Python 3.14.7 and include offscreen GUI integration with scripted
-instrument fakes. Physical hardware was not exercised during GUI development.
-No real device output was enabled during implementation/testing.
+The tests use a scripted SMU (`tests/fakes/breakdown_smu.py`) and offscreen
+Qt, and they include cases taken from five bench runs on a 2450.

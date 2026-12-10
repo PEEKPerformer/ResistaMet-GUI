@@ -14,7 +14,9 @@ from PySide6.QtWidgets import (
 )
 import pyqtgraph as pg
 
-from ..breakdown import BreakdownConfig, import_hermes_csv, run_breakdown
+from ..breakdown import (
+    BreakdownConfig, default_run_directory, import_hermes_csv, run_breakdown,
+)
 from ..instrument import Keithley2400
 from .widgets import EngineeringSpinBox
 
@@ -25,9 +27,11 @@ class BreakdownWorker(QThread):
     completed = Signal(dict)
     failed = Signal(str)
 
-    def __init__(self, document, parent=None):
+    def __init__(self, document, parent=None, instrument_lock=None):
         super().__init__(parent)
         self.document = document
+        #: A HeldInstrument the window took before starting, released here.
+        self.instrument_lock = instrument_lock
         self.stop_event = threading.Event()
         self.filename = ''
 
@@ -46,7 +50,9 @@ class BreakdownWorker(QThread):
             if self.stop_event.is_set():
                 return
             self.status.emit(f"Connecting to {document['resource']}...")
-            smu = Keithley2400(document['resource'])
+            smu = Keithley2400(document['resource'],
+                               visa_library=document.get('visa_library', ''),
+                               gpib_interface=document.get('gpib_interface', ''))
             smu.connect()
             self.status.emit('Measuring: voltage steps, then threshold hold')
             result = run_breakdown(
@@ -68,6 +74,8 @@ class BreakdownWorker(QThread):
                     smu.close()
                 except Exception as error:
                     self.failed.emit(f'Connection close failed: {error}')
+            if self.instrument_lock is not None:
+                self.instrument_lock.release()
 
 
 class BreakdownTab(QWidget):
@@ -93,7 +101,9 @@ class BreakdownTab(QWidget):
         form_widget = QWidget()
         form = QFormLayout(form_widget)
         self.param_layout = form
-        self.resource = QLineEdit('GPIB0::26::INSTR')
+        # The address is the one in Settings, as for every other mode.
+        self.resource = QLabel('—')
+        self.resource.setToolTip('Change the instrument address in Settings.')
         form.addRow('Instrument address', self.resource)
         self.fields = {}
         specifications = [
@@ -116,7 +126,15 @@ class BreakdownTab(QWidget):
         count.setValue(5)
         self.fields['samples_per_step'] = count
         form.addRow('Readings per voltage step', count)
-        self.output = QLineEdit('breakdown-runs/experiment')
+        confirm = QSpinBox()
+        confirm.setRange(1, 100000)
+        confirm.setValue(3)
+        confirm.setToolTip('Consecutive readings over threshold, in the direction of the '
+                           'applied voltage, needed to trigger. Readings at 0 V never count.')
+        self.fields['confirm_readings'] = confirm
+        form.addRow('Readings to confirm trigger', confirm)
+        self.output = QLineEdit()
+        self.output.setPlaceholderText('Default: <data folder>/<user>/<time>_<sample>_BRK')
         form.addRow('Output folder', self._browse_row(self.output, directory=True))
         self.hermes_path = QLineEdit()
         self.hermes_path.setPlaceholderText('Optional capacitance CSV')
@@ -207,12 +225,17 @@ class BreakdownTab(QWidget):
         self.plot_timer.setInterval(100)
         self.plot_timer.timeout.connect(self.refresh_plots)
 
-        example = Path('breakdown.example.json')
-        if example.is_file():
-            try:
-                self.apply_document(json.loads(example.read_text(encoding='utf-8-sig')))
-            except Exception as error:
-                self.summary.setText(f'Could not load example settings: {error}')
+    def _machine_settings(self):
+        settings = getattr(self.window, 'user_settings', None) or {}
+        return settings.get('measurement', {}), settings.get('file', {})
+
+    def refresh_instrument_address(self):
+        measurement, _ = self._machine_settings()
+        self.resource.setText(measurement.get('gpib_address') or '—')
+
+    def showEvent(self, event):
+        self.refresh_instrument_address()
+        super().showEvent(event)
 
     def _browse_row(self, edit, directory=False):
         row = QWidget()
@@ -237,8 +260,15 @@ class BreakdownTab(QWidget):
     def document(self):
         config = BreakdownConfig(**{key: widget.value() for key, widget in self.fields.items()})
         config.validate()
-        if not self.resource.text().strip() or not self.output.text().strip():
-            raise ValueError('Instrument address and output folder are required')
+        measurement, file_settings = self._machine_settings()
+        resource = (measurement.get('gpib_address') or '').strip()
+        if not resource:
+            raise ValueError('Set the instrument address in Settings first')
+        self.resource.setText(resource)
+        sample_id = self.window.sample_input.text().strip()
+        operator = self.window.current_user or ''
+        output = self.output.text().strip() or str(default_run_directory(
+            file_settings.get('data_directory') or 'measurement_data', operator, sample_id))
         hermes = None
         if self.hermes_path.text().strip():
             hermes = dict(path=self.hermes_path.text().strip(),
@@ -251,22 +281,28 @@ class BreakdownTab(QWidget):
                     raise ValueError('Enter a sample filter value')
                 hermes.update(sample_column=self.sample_column.text().strip(),
                               sample_id=self.sample_filter.text().strip())
-        return dict(resource=self.resource.text().strip(),
-                    sample_id=self.window.sample_input.text().strip(),
-                    operator=self.window.current_user or '',
-                    output_directory=self.output.text().strip(),
+        return dict(resource=resource,
+                    visa_library=measurement.get('visa_library', ''),
+                    gpib_interface=measurement.get('gpib_interface', ''),
+                    sample_id=sample_id, operator=operator,
+                    output_directory=output,
+                    output_directory_override=self.output.text().strip(),
                     measurement=asdict(config), hermes=hermes)
 
     def apply_document(self, document):
-        config = BreakdownConfig(**document['measurement'])
+        measurement = dict(document['measurement'])
+        # Settings saved before confirm_readings existed triggered on one reading.
+        measurement.setdefault('confirm_readings', 1)
+        config = BreakdownConfig(**measurement)
         config.validate()
         hermes = document.get('hermes') or {}
         scale = hermes.get('scale_to_f', 1e-12)
         unit_index = self.cap_units.findData(scale)
         if unit_index < 0:
             raise ValueError('Capacitance scale must correspond to F, nF, pF or fF')
-        self.resource.setText(document['resource'])
-        self.output.setText(document['output_directory'])
+        # The address stays the one in Settings; a settings file does not change it.
+        # A saved output folder is used only if it was chosen explicitly.
+        self.output.setText(document.get('output_directory_override') or '')
         for key, value in asdict(config).items():
             self.fields[key].setValue(value)
         self.hermes_path.setText(hermes.get('path', ''))
