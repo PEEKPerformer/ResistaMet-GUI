@@ -39,7 +39,7 @@ import sys
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 try:
     import pyvisa
@@ -210,111 +210,100 @@ def _reset(t: _Tracer) -> None:
 
 # ----------------------------------------------------------- scenarios
 
-def scn_resistance(dev, ctx, cfg) -> Trace:
-    tr = _new_trace(
-        f"resistance_4wire_{_si(cfg['test_current'])}_into_{_si_ohm(ctx['dut'])}",
-        f"Resistance mode, 4-wire, {_si(cfg['test_current'])}A test current.",
-        **ctx,
-    )
-    t = _Tracer(dev, tr); _drain(dev); _reset(t)
-    t.write(":SYST:RSEN ON")
-    t.write(":SENS:FUNC:CONC OFF")
-    t.write(":SENS:FUNC 'RES'")
-    t.write(":SENS:RES:MODE MAN")
-    t.write(":SOUR:FUNC CURR")
-    t.write(f":SOUR:CURR:RANG {cfg['test_current']}")
-    t.write(f":SOUR:CURR {cfg['test_current']}")
-    t.write(":SENS:VOLT:PROT 5")
-    t.write(":SENS:RES:NPLC 1")
-    t.write(":SENS:RES:MODE AUTO")
-    t.write(":FORM:ELEM RES,STAT")
-    t.write(":OUTP ON"); time.sleep(0.5)
-    for _ in range(3):
-        t.query(":READ?"); time.sleep(0.1)
+@dataclass(frozen=True)
+class Mode:
+    """One mode's configuration, and how many readings to take with it."""
+    key: str
+    name: str
+    description: str
+    setup: tuple
+    reads: int
+
+
+def _modes(cfg: dict, dut_label: str) -> list:
+    modes = [
+        Mode(
+            "resistance_4wire",
+            f"resistance_4wire_{_si(cfg['test_current'])}_into_{dut_label}",
+            f"Resistance mode, 4-wire, {_si(cfg['test_current'])}A test current.",
+            (":SYST:RSEN ON",
+             ":SENS:FUNC:CONC OFF",
+             ":SENS:FUNC 'RES'",
+             ":SENS:RES:MODE MAN",
+             ":SOUR:FUNC CURR",
+             f":SOUR:CURR:RANG {cfg['test_current']}",
+             f":SOUR:CURR {cfg['test_current']}",
+             ":SENS:VOLT:PROT 5",
+             ":SENS:RES:NPLC 1",
+             ":SENS:RES:MODE AUTO",
+             ":FORM:ELEM RES,STAT"),
+            reads=3,
+        ),
+        Mode(
+            "source_v",
+            f"source_v_{_si(cfg['source_v_value'])}V_into_{dut_label}",
+            f"Voltage source mode, {cfg['source_v_value']}V into the DUT.",
+            (":SYST:RSEN ON",
+             ":SENS:FUNC:CONC OFF",
+             ":SENS:FUNC 'CURR:DC'",
+             ":SOUR:FUNC VOLT",
+             f":SOUR:VOLT:RANG {cfg['source_v_range']}",
+             f":SOUR:VOLT {cfg['source_v_value']}",
+             f":SENS:CURR:PROT {cfg['compliance_out_i_limit']}",
+             ":SENS:CURR:RANG:AUTO ON",
+             ":SENS:CURR:NPLC 1",
+             ":FORM:ELEM VOLT,CURR,STAT"),
+            reads=3,
+        ),
+        Mode(
+            "source_i",
+            f"source_i_{_si(cfg['source_i_value'])}A_into_{dut_label}",
+            f"Current source mode, {_si(cfg['source_i_value'])}A into the DUT.",
+            (":SYST:RSEN ON",
+             ":SENS:FUNC:CONC OFF",
+             ":SENS:FUNC 'VOLT:DC'",
+             ":SOUR:FUNC CURR",
+             f":SOUR:CURR:RANG {cfg['source_i_range']}",
+             f":SOUR:CURR {cfg['source_i_value']}",
+             ":SENS:VOLT:PROT 5",
+             ":SENS:VOLT:RANG:AUTO ON",
+             ":SENS:VOLT:NPLC 1",
+             ":FORM:ELEM VOLT,CURR,STAT"),
+            reads=3,
+        ),
+        Mode(
+            "compliance_v_in_compliance",
+            f"compliance_v_in_compliance_{dut_label}",
+            f"Compliance hit: {cfg['compliance_in_v']}V source with "
+            f"{_si(cfg['compliance_in_i_limit'])}A current limit. STAT bit 3 expected set.",
+            (":SYST:RSEN ON",
+             ":SENS:FUNC:CONC OFF",
+             ":SENS:FUNC 'CURR:DC'",
+             ":SOUR:FUNC VOLT",
+             f":SOUR:VOLT:RANG {cfg['compliance_in_v_range']}",
+             f":SOUR:VOLT {cfg['compliance_in_v']}",
+             f":SENS:CURR:PROT {cfg['compliance_in_i_limit']}",
+             f":SENS:CURR:RANG {cfg['compliance_in_i_range']}",
+             ":SENS:CURR:NPLC 1",
+             ":FORM:ELEM VOLT,CURR,STAT"),
+            reads=1,
+        ),
+    ]
+    return modes
+
+
+def _measure(t: _Tracer, mode: Mode) -> None:
+    for cmd in mode.setup:
+        t.write(cmd)
+    t.write(":OUTP ON")
+    time.sleep(0.5)
+    for _ in range(mode.reads):
+        t.query(":READ?")
+        time.sleep(0.1)
     t.write(":OUTP OFF")
-    return tr
 
 
-def scn_source_v(dev, ctx, cfg) -> Trace:
-    tr = _new_trace(
-        f"source_v_{_si(cfg['source_v_value'])}V_into_{_si_ohm(ctx['dut'])}",
-        f"Voltage source mode, {cfg['source_v_value']}V into the DUT.",
-        **ctx,
-    )
-    t = _Tracer(dev, tr); _drain(dev); _reset(t)
-    t.write(":SYST:RSEN ON")
-    t.write(":SENS:FUNC:CONC OFF")
-    t.write(":SENS:FUNC 'CURR:DC'")
-    t.write(":SOUR:FUNC VOLT")
-    t.write(f":SOUR:VOLT:RANG {cfg['source_v_range']}")
-    t.write(f":SOUR:VOLT {cfg['source_v_value']}")
-    t.write(f":SENS:CURR:PROT {cfg['compliance_out_i_limit']}")
-    t.write(":SENS:CURR:RANG:AUTO ON")
-    t.write(":SENS:CURR:NPLC 1")
-    t.write(":FORM:ELEM VOLT,CURR,STAT")
-    t.write(":OUTP ON"); time.sleep(0.5)
-    for _ in range(3):
-        t.query(":READ?"); time.sleep(0.1)
-    t.write(":OUTP OFF")
-    return tr
-
-
-def scn_source_i(dev, ctx, cfg) -> Trace:
-    tr = _new_trace(
-        f"source_i_{_si(cfg['source_i_value'])}A_into_{_si_ohm(ctx['dut'])}",
-        f"Current source mode, {_si(cfg['source_i_value'])}A into the DUT.",
-        **ctx,
-    )
-    t = _Tracer(dev, tr); _drain(dev); _reset(t)
-    t.write(":SYST:RSEN ON")
-    t.write(":SENS:FUNC:CONC OFF")
-    t.write(":SENS:FUNC 'VOLT:DC'")
-    t.write(":SOUR:FUNC CURR")
-    t.write(f":SOUR:CURR:RANG {cfg['source_i_range']}")
-    t.write(f":SOUR:CURR {cfg['source_i_value']}")
-    t.write(":SENS:VOLT:PROT 5")
-    t.write(":SENS:VOLT:RANG:AUTO ON")
-    t.write(":SENS:VOLT:NPLC 1")
-    t.write(":FORM:ELEM VOLT,CURR,STAT")
-    t.write(":OUTP ON"); time.sleep(0.5)
-    for _ in range(3):
-        t.query(":READ?"); time.sleep(0.1)
-    t.write(":OUTP OFF")
-    return tr
-
-
-def scn_compliance_in(dev, ctx, cfg) -> Trace:
-    tr = _new_trace(
-        f"compliance_v_in_compliance_{_si_ohm(ctx['dut'])}",
-        f"Compliance hit: {cfg['compliance_in_v']}V source with "
-        f"{_si(cfg['compliance_in_i_limit'])}A current limit. STAT bit 3 expected set.",
-        **ctx,
-    )
-    t = _Tracer(dev, tr); _drain(dev); _reset(t)
-    t.write(":SYST:RSEN ON")
-    t.write(":SENS:FUNC:CONC OFF")
-    t.write(":SENS:FUNC 'CURR:DC'")
-    t.write(":SOUR:FUNC VOLT")
-    t.write(f":SOUR:VOLT:RANG {cfg['compliance_in_v_range']}")
-    t.write(f":SOUR:VOLT {cfg['compliance_in_v']}")
-    t.write(f":SENS:CURR:PROT {cfg['compliance_in_i_limit']}")
-    t.write(f":SENS:CURR:RANG {cfg['compliance_in_i_range']}")
-    t.write(":SENS:CURR:NPLC 1")
-    t.write(":FORM:ELEM VOLT,CURR,STAT")
-    t.write(":OUTP ON"); time.sleep(0.5)
-    t.query(":READ?")
-    t.write(":OUTP OFF")
-    return tr
-
-
-def scn_quirk_auto_ohms(dev, ctx, cfg) -> Trace:
-    tr = _new_trace(
-        "quirk_auto_ohms_rejects_source",
-        "Documented 2400-family quirk: after :SENS:FUNC 'RES', auto-ohms is ON "
-        "and rejects :SOUR:CURR* / :SENS:VOLT:PROT with error 825.",
-        **ctx,
-    )
-    t = _Tracer(dev, tr); _drain(dev); _reset(t)
+def _quirk_auto_ohms(t: _Tracer) -> None:
     t.write(":SENS:FUNC 'RES'")
     t.query(":SYST:ERR?")
     t.write(":SOUR:CURR 1e-3")
@@ -323,43 +312,52 @@ def scn_quirk_auto_ohms(dev, ctx, cfg) -> Trace:
     t.query(":SYST:ERR?")
     t.write(":SOUR:CURR 1e-3")
     t.query(":SYST:ERR?")
-    return tr
 
 
-def scn_quirk_form_elem(dev, ctx, cfg) -> Trace:
-    tr = _new_trace(
-        "quirk_form_elem_canonical_order",
-        "Documented quirk: FORM:ELEM argument order is silently re-ordered "
-        "to canonical VOLT,CURR,RES,TIME,STAT.",
-        **ctx,
-    )
-    t = _Tracer(dev, tr); _drain(dev); _reset(t)
+def _quirk_form_elem(t: _Tracer) -> None:
     t.write(":FORM:ELEM CURR,VOLT,STAT")
     t.query(":FORM:ELEM?")
     t.write(":FORM:ELEM STAT,RES,VOLT")
     t.query(":FORM:ELEM?")
-    return tr
 
 
-def scn_baseline_reset(dev, ctx, cfg) -> Trace:
-    tr = _new_trace(
-        "baseline_reset_state",
-        "Default settings after *RST — used to verify model-level defaults match.",
-        **ctx,
-    )
-    t = _Tracer(dev, tr); _drain(dev); _reset(t)
+def _baseline_reset(t: _Tracer) -> None:
     for q in (":SYST:LFR?", ":SYST:RSEN?", ":SENS:FUNC?", ":SENS:FUNC:CONC?",
               ":SENS:RES:MODE?", ":SOUR:FUNC?", ":SOUR:VOLT?", ":SOUR:CURR?",
               ":TRIG:COUN?", ":FORM:ELEM?", ":OUTP?", ":OUTP:SMOD?"):
         t.query(q)
-    return tr
 
 
-SCENARIOS = [
-    scn_baseline_reset,
-    scn_resistance, scn_source_v, scn_source_i, scn_compliance_in,
-    scn_quirk_auto_ohms, scn_quirk_form_elem,
-]
+def scenarios(dut: float) -> list:
+    """(name, description, body) for every scenario of this capture."""
+    modes = _modes(_DUT_SCENARIOS[dut], _si_ohm(dut))
+    plan = [
+        ("baseline_reset_state",
+         "Default settings after *RST — used to verify model-level defaults match.",
+         _baseline_reset),
+    ]
+    for mode in modes:
+        plan.append((mode.name, mode.description,
+                     lambda t, mode=mode: _measure(t, mode)))
+    plan += [
+        ("quirk_auto_ohms_rejects_source",
+         "Documented 2400-family quirk: after :SENS:FUNC 'RES', auto-ohms is ON "
+         "and rejects :SOUR:CURR* / :SENS:VOLT:PROT with error 825.",
+         _quirk_auto_ohms),
+        ("quirk_form_elem_canonical_order",
+         "Documented quirk: FORM:ELEM argument order is silently re-ordered "
+         "to canonical VOLT,CURR,RES,TIME,STAT.",
+         _quirk_form_elem),
+    ]
+    return plan
+
+
+def capture(dev, trace: Trace, body: Callable) -> None:
+    """Run one scenario into ``trace``."""
+    t = _Tracer(dev, trace)
+    _drain(dev)
+    _reset(t)
+    body(t)
 
 
 def _si(value: float) -> str:
@@ -508,7 +506,6 @@ def main() -> int:
     if not _polarity_check(dev, dut_ohms) and not args.skip_polarity_check:
         sys.exit(1)
 
-    cfg = _DUT_SCENARIOS[dut_ohms]
     ctx = dict(idn=idn, spec=spec, serial=serial, dut=dut_ohms)
 
     out_dir = args.output_dir or Path(
@@ -519,11 +516,11 @@ def main() -> int:
 
     n_ok = n_fail = 0
     try:
-        for scn in SCENARIOS:
-            name = scn.__name__.removeprefix("scn_")
+        for name, description, body in scenarios(dut_ohms):
             print(f"  capturing {name}...", end=" ", flush=True)
             try:
-                trace = scn(dev, ctx, cfg)
+                trace = _new_trace(name, description, **ctx)
+                capture(dev, trace, body)
                 target = out_dir / f"{trace.name}.json"
                 target.write_text(trace.to_json() + "\n", encoding="utf-8")
                 print(f"ok ({len(trace.events)} events)")
