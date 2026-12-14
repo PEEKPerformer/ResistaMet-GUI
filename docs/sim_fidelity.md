@@ -166,12 +166,33 @@ RESISTAMET_HARDWARE_ADDR=GPIB0::24::INSTR pytest tests/hardware/ -v
 ## Community cross-model submissions
 
 Anyone with a Keithley 2400-family instrument can run
-``scripts/community_capture.py`` against a 100 Ω, 10 kΩ, or 1 MΩ
-4-wire Kelvin reference DUT and submit the resulting SCPI traces via
+``scripts/community_capture.py`` and submit the resulting SCPI traces via
 the ``Keithley compatibility`` issue template. Accepted submissions
 land under ``tests/fixtures/scpi_traces_community/<model>_<serial>/``
 and are automatically replayed through the simulator by
 ``tests/test_community_traces.py`` on every CI run.
+
+What a capture holds:
+
+- **With nothing wired** (``--dut none``) the output stays off. The
+  capture records the defaults after ``*RST``, two documented quirks, and
+  each mode's configuration with ``:SYST:ERR?`` after every command
+  (``accepts_<mode>.json``).
+- **With a 100 Ω, 10 kΩ, or 1 MΩ 4-wire Kelvin reference DUT** it adds a
+  few readings in each mode. The 1 MΩ capture includes 50 nA under a
+  100 nA limit, where the compliance bit must stay clear.
+- **Every trace ends with the instrument's error queue**, so a command
+  the instrument refused is in the file. Traces without a
+  ``captured_by`` field are from the first version of the script, which
+  did not record it.
+- **A scenario that stops early** (a read that times out) is written
+  with the reason in its ``error`` field. The replay skips such a trace:
+  it records what the instrument did, not a run the simulator can follow.
+- **A 2450** is captured in its SCPI2400 command set. The script asks
+  ``*LANG?`` only where an answer is expected (a 2400-family instrument
+  does not know the command), records the answer as
+  ``command_language``, and sends nothing else to an instrument in
+  another command set.
 
 When a submitted trace fails the simulator, that's evidence of real
 cross-model variance — the maintainers either update the simulator to

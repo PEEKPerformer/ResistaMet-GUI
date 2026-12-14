@@ -8,20 +8,31 @@ cross-model fidelity coverage.
 
 Usage:
     pip install pyvisa pyvisa-py
-    python community_capture.py             # auto-detect + interactive
+    python community_capture.py                 # auto-detect + interactive
+    python community_capture.py --dut none      # nothing wired; output stays off
     python community_capture.py --address GPIB0::24::INSTR --dut 100
 
 What it does:
-    1. Lists VISA resources, picks (or prompts for) a Keithley 2400-family
-       instrument.
-    2. Reads *IDN?, identifies model + firmware.
+    1. Lists VISA resources, picks (or prompts for) a Keithley instrument.
+    2. Reads *IDN?. On an instrument that has a command-set switch (a 2450)
+       it reads *LANG? too, and stops there unless the answer is SCPI2400:
+       every command below is from the Model 2400 command set.
     3. Asks which reference DUT is wired (100Ω, 10kΩ, or 1MΩ recommended;
-       4-wire Kelvin connection).
-    4. Runs a polarity sanity check — refuses to capture if the magnitude
-       is wrong.
-    5. Runs an appropriate scenario set for that DUT.
-    6. Writes JSON traces to ./scpi_traces_<model>_<serial>/.
-    7. Prints instructions for opening an issue with the traces attached.
+       4-wire Kelvin connection), or none.
+    4. With a DUT, runs a polarity sanity check — refuses to capture if the
+       magnitude is wrong.
+    5. Captures, with the output off: the defaults after *RST, two documented
+       quirks, and each mode's configuration with the error queue read after
+       every command. This much needs nothing wired (--dut none).
+    6. With a DUT, captures the same configurations with the output on and a
+       few readings.
+    7. Writes JSON traces to ./scpi_traces_<model>_<serial>_<dut>/.
+    8. Prints instructions for opening an issue with the traces attached.
+
+Every trace ends with the instrument's error queue (:SYST:ERR? until it is
+empty), so a command the instrument refused is in the file. A scenario that
+stops early (a read that times out, say) is still written, with the reason
+in its "error" field and the events up to that point.
 
 The captured traces will be reviewed before merge. They become part of the
 project's cross-model validation corpus, helping ensure the simulator
@@ -50,10 +61,25 @@ except ImportError:
         "(also install NI-VISA or a backend if you don't already have one)"
     )
 
+#: Raised when the trace files gain a field or the scenarios change, so a
+#: reader can tell what a file does and does not record. 1 (unmarked) did
+#: not record the error queue or the command set.
+CAPTURE_VERSION = 2
+
+#: ``--dut`` value for a capture with nothing wired.
+NO_DUT = "none"
+
+#: The command set every scenario is written in.
+EMULATION = "SCPI2400"
+
+#: Entries read from the error queue before giving up on emptying it.
+MAX_ERRORS = 20
+
 
 # --------------------------------------------------------- model spec table
 # Mirrors resistamet_gui.instrument._MODELS — kept in sync manually so this
 # script remains self-contained and runnable without the project installed.
+# tests/test_community_capture.py fails when the two differ.
 
 @dataclass(frozen=True)
 class ModelSpec:
@@ -84,13 +110,52 @@ def parse_model(idn: str) -> tuple[Optional[ModelSpec], Optional[str]]:
     """
     if not idn:
         return None, None
-    m = re.search(r"MODEL\s+(\d{4})\s*,\s*(\S+)", idn, re.IGNORECASE)
+    m = re.search(r"MODEL\s+(\d{4})\s*,\s*([^,\s]+)", idn, re.IGNORECASE)
     if not m:
         return None, None
     return _MODELS.get(m.group(1)), m.group(2)
 
 
+# ----------------------------------------------------------- command set
+
+def has_command_set_switch(idn: str) -> bool:
+    """Whether this instrument is worth asking ``*LANG?``.
+
+    A 2400-family instrument does not know the command: it queues error -113
+    and sends nothing, so the read runs to its timeout, and some GPIB adapters
+    do not recover from a timed-out read without a replug. So the question is
+    asked only where an answer is expected: the IDN names a 2450/2460/2461/
+    2470, or its firmware field is a dotted version ("1.7.12b") where the
+    2400 family's reads "C30   Mar 17 2006 ...".
+    """
+    if re.search(r"MODEL\s+24[5-7]\d", idn, re.IGNORECASE):
+        return True
+    fields = idn.split(",")
+    return len(fields) > 3 and re.match(r"\s*\d+\.\d+", fields[3]) is not None
+
+
+def command_language(dev, idn: str) -> Optional[str]:
+    """What ``*LANG?`` answers, upper-case, or None when it was not asked or
+    not answered."""
+    if not has_command_set_switch(idn):
+        return None
+    patient = dev.timeout
+    dev.timeout = 2000
+    try:
+        reply = dev.query("*LANG?").strip().strip('"').upper()
+    except Exception:
+        reply = ""
+        try:
+            dev.clear()
+        except Exception:
+            pass
+    finally:
+        dev.timeout = patient
+    return reply or None
+
+
 # ----------------------------------------------------------- trace format
+# The fields tests/fakes/trace_format.py reads. Keep the two in step.
 
 @dataclass
 class TraceEvent:
@@ -107,7 +172,13 @@ class Trace:
     model: Optional[str]
     serial: Optional[str]
     captured_at: str
-    dut_resistance_ohms: float
+    #: None for a capture with nothing wired.
+    dut_resistance_ohms: Optional[float]
+    #: What *LANG? answered; None where it was not asked (2400 family).
+    command_language: Optional[str] = None
+    captured_by: str = f"community_capture.py v{CAPTURE_VERSION}"
+    #: Why the scenario stopped early; None when it ran to its end.
+    error: Optional[str] = None
     events: list = field(default_factory=list)
 
     def to_json(self) -> str:
@@ -115,13 +186,25 @@ class Trace:
 
 
 class _Tracer:
+    """Sends to the instrument and records what was sent and answered."""
+
     def __init__(self, dev, trace: Trace):
         self._dev = dev
         self.trace = trace
+        #: True from the moment :OUTP ON is about to be sent.
+        self.output_on = False
+        #: What _read_errors found in the error queue, in order.
+        self.errors = []
 
     def write(self, cmd):
+        head = cmd.strip().upper()
+        if head.startswith(":OUTP ON"):
+            self.output_on = True
         self.trace.events.append(TraceEvent(op="write", cmd=cmd))
-        return self._dev.write(cmd)
+        result = self._dev.write(cmd)
+        if head.startswith(":OUTP OFF"):
+            self.output_on = False
+        return result
 
     def query(self, cmd):
         r = self._dev.query(cmd).strip()
@@ -179,33 +262,53 @@ _DUT_SCENARIOS = {
         compliance_out_i_range=10e-6,
         sweep_stop=1.0,
         sweep_step=0.25,
+        # 50 mV across 1 MΩ is 50 nA, half of a 100 nA limit: a low current
+        # under a low limit, where the compliance bit must stay clear.
+        low_limit_v=0.05,
+        low_limit_v_range=0.2,
+        low_limit_i_limit=100e-9,
     ),
 }
+
+#: The configurations sent when nothing is wired: the smallest levels.
+_NO_DUT_CONFIG = _DUT_SCENARIOS[1_000_000.0]
 
 
 # ----------------------------------------------------------- VISA helpers
 
+def _no_error(reply: str) -> bool:
+    return reply.startswith(("0,", "+0,"))
+
+
 def _drain(dev) -> None:
-    while True:
-        if dev.query(":SYST:ERR?").strip().startswith(("0,", "+0,")):
+    """Empty the error queue without recording it: what is in it before a
+    scenario starts is not that scenario's."""
+    for _ in range(MAX_ERRORS):
+        if _no_error(dev.query(":SYST:ERR?").strip()):
             return
 
 
-def _new_trace(name: str, desc: str, *, idn: str, spec: Optional[ModelSpec],
-                serial: Optional[str], dut: float) -> Trace:
-    return Trace(
-        name=name, description=desc, instrument_idn=idn,
-        model=spec.model if spec else None,
-        serial=serial,
-        captured_at=_dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
-        dut_resistance_ohms=dut,
-    )
+def _read_errors(t: _Tracer) -> None:
+    """Read the error queue into the trace until it is empty, and note what
+    was in it on ``t.errors``."""
+    for _ in range(MAX_ERRORS):
+        reply = t.query(":SYST:ERR?")
+        if _no_error(reply):
+            return
+        t.errors.append(reply)
 
 
 def _reset(t: _Tracer) -> None:
     t.write("*RST")
     time.sleep(0.5)
     t.write("*CLS")
+
+
+def _output_off(dev) -> None:
+    try:
+        dev.write(":OUTP OFF")
+    except Exception:
+        pass
 
 
 # ----------------------------------------------------------- scenarios
@@ -289,6 +392,26 @@ def _modes(cfg: dict, dut_label: str) -> list:
             reads=1,
         ),
     ]
+    if "low_limit_v" in cfg:
+        modes.append(Mode(
+            "source_v_low_limit",
+            f"source_v_{_si(cfg['low_limit_v'])}V_{_si(cfg['low_limit_i_limit'])}A_limit"
+            f"_into_{dut_label}",
+            f"Low current under a low limit: {_si(cfg['low_limit_v'])}V into the DUT "
+            f"with a {_si(cfg['low_limit_i_limit'])}A current limit. "
+            "STAT bit 3 expected clear.",
+            (":SYST:RSEN ON",
+             ":SENS:FUNC:CONC OFF",
+             ":SENS:FUNC 'CURR:DC'",
+             ":SOUR:FUNC VOLT",
+             f":SOUR:VOLT:RANG {cfg['low_limit_v_range']}",
+             f":SOUR:VOLT {cfg['low_limit_v']}",
+             f":SENS:CURR:PROT {cfg['low_limit_i_limit']}",
+             ":SENS:CURR:RANG:AUTO ON",
+             ":SENS:CURR:NPLC 1",
+             ":FORM:ELEM VOLT,CURR,STAT"),
+            reads=3,
+        ))
     return modes
 
 
@@ -301,6 +424,14 @@ def _measure(t: _Tracer, mode: Mode) -> None:
         t.query(":READ?")
         time.sleep(0.1)
     t.write(":OUTP OFF")
+
+
+def _accept(t: _Tracer, mode: Mode) -> None:
+    """The mode's configuration with the output off, asking for errors after
+    every command, so a refused command is next to its refusal."""
+    for cmd in mode.setup:
+        t.write(cmd)
+        _read_errors(t)
 
 
 def _quirk_auto_ohms(t: _Tracer) -> None:
@@ -328,18 +459,15 @@ def _baseline_reset(t: _Tracer) -> None:
         t.query(q)
 
 
-def scenarios(dut: float) -> list:
-    """(name, description, body) for every scenario of this capture."""
-    modes = _modes(_DUT_SCENARIOS[dut], _si_ohm(dut))
+def scenarios(dut: Optional[float]) -> list:
+    """(name, description, body) for every scenario of this capture, the
+    output-off ones first. ``dut`` is None when nothing is wired."""
+    cfg = _DUT_SCENARIOS[dut] if dut is not None else _NO_DUT_CONFIG
+    modes = _modes(cfg, _si_ohm(dut) if dut is not None else "no_dut")
     plan = [
         ("baseline_reset_state",
          "Default settings after *RST — used to verify model-level defaults match.",
          _baseline_reset),
-    ]
-    for mode in modes:
-        plan.append((mode.name, mode.description,
-                     lambda t, mode=mode: _measure(t, mode)))
-    plan += [
         ("quirk_auto_ohms_rejects_source",
          "Documented 2400-family quirk: after :SENS:FUNC 'RES', auto-ohms is ON "
          "and rejects :SOUR:CURR* / :SENS:VOLT:PROT with error 825.",
@@ -349,15 +477,47 @@ def scenarios(dut: float) -> list:
          "to canonical VOLT,CURR,RES,TIME,STAT.",
          _quirk_form_elem),
     ]
+    for mode in modes:
+        plan.append((
+            f"accepts_{mode.key}",
+            f"The '{mode.key}' configuration with the output off, "
+            ":SYST:ERR? after every command.",
+            lambda t, mode=mode: _accept(t, mode),
+        ))
+    if dut is not None:
+        for mode in modes:
+            plan.append((mode.name, mode.description,
+                         lambda t, mode=mode: _measure(t, mode)))
     return plan
 
 
-def capture(dev, trace: Trace, body: Callable) -> None:
-    """Run one scenario into ``trace``."""
+def capture(dev, trace: Trace, body: Callable) -> list:
+    """Run one scenario into ``trace``; return the errors the instrument
+    reported that the scenario did not ask for itself.
+
+    Never raises for a scenario that goes wrong: the reason goes in
+    ``trace.error``, the output is turned off, and the error queue is still
+    read, because that is where the instrument says why.
+    """
     t = _Tracer(dev, trace)
-    _drain(dev)
-    _reset(t)
-    body(t)
+    try:
+        _drain(dev)
+        _reset(t)
+        body(t)
+    except Exception as e:
+        trace.error = f"{type(e).__name__}: {e}"
+    finally:
+        if t.output_on:
+            try:
+                t.write(":OUTP OFF")
+            except Exception:
+                pass
+    try:
+        _read_errors(t)
+    except Exception as e:
+        if trace.error is None:
+            trace.error = f"reading the error queue: {type(e).__name__}: {e}"
+    return t.errors
 
 
 def _si(value: float) -> str:
@@ -386,7 +546,7 @@ def _select_resource(rm) -> str:
     resources = rm.list_resources()
     keithleys = []
     for r in resources:
-        if "GPIB" not in r and "USB" not in r:
+        if not any(bus in r for bus in ("GPIB", "USB", "TCPIP")):
             continue
         try:
             d = rm.open_resource(r)
@@ -438,15 +598,17 @@ def _polarity_check(dev, dut_ohms: float) -> bool:
     dev.write(":SENS:RES:NPLC 1")
     dev.write(":SENS:RES:MODE AUTO")
     dev.write(":FORM:ELEM RES,STAT")
-    dev.write(":OUTP ON"); time.sleep(0.5)
     readings = []
-    for _ in range(3):
-        try:
-            r = float(dev.query(":READ?").split(",")[0])
-        except Exception:
-            r = float("nan")
-        readings.append(r); time.sleep(0.1)
-    dev.write(":OUTP OFF")
+    try:
+        dev.write(":OUTP ON"); time.sleep(0.5)
+        for _ in range(3):
+            try:
+                r = float(dev.query(":READ?").split(",")[0])
+            except Exception:
+                r = float("nan")
+            readings.append(r); time.sleep(0.1)
+    finally:
+        _output_off(dev)
     avg = sum(readings) / len(readings)
     print(f"  reading: {avg:.2f} ohm  (expected ~{dut_ohms:g})")
     if avg < 0:
@@ -461,16 +623,67 @@ def _polarity_check(dev, dut_ohms: float) -> bool:
     return True
 
 
-def main() -> int:
+def _dut_argument(text: str):
+    if text.strip().lower() == NO_DUT:
+        return NO_DUT
+    try:
+        value = float(text)
+    except ValueError:
+        value = None
+    if value not in _DUT_SCENARIOS:
+        raise argparse.ArgumentTypeError(
+            f"choose 100, 10000, 1000000 or {NO_DUT}, not {text!r}")
+    return value
+
+
+def _ask_dut():
+    print("\nWhich reference DUT is wired (4-wire Kelvin)?")
+    print("  [1] 100 Ω  (mA / 0.1 V regime)")
+    print("  [2] 10 kΩ  (100 µA / 1 V regime)")
+    print("  [3] 1 MΩ   (µA / 1 V regime)")
+    print("  [4] none   (the output stays off; nothing needs to be wired)")
+    choice = input("Choice [1-4]: ").strip()
+    dut = {"1": 100.0, "2": 10_000.0, "3": 1_000_000.0, "4": NO_DUT}.get(choice)
+    if dut is None:
+        sys.exit("Invalid choice.")
+    return dut
+
+
+def _fresh_directory(wanted: Path) -> Path:
+    """``wanted``, or the first of ``wanted-2``, ``wanted-3``... that holds no
+    files: an earlier capture is never written over."""
+    candidate, n = wanted, 2
+    while candidate.exists() and any(candidate.iterdir()):
+        candidate = wanted.with_name(f"{wanted.name}-{n}")
+        n += 1
+    return candidate
+
+
+def _wrong_command_set(language: str) -> str:
+    return (
+        f"\nThis instrument is using its {language} command set. Every command "
+        f"this capture sends is\nfrom the Model 2400 command set ({EMULATION}), "
+        "so it stops here.\n"
+        "  To switch: MENU > System > Settings > Command Set > SCPI 2400,\n"
+        f"  or send *LANG {EMULATION}; then turn the instrument off and on.\n"
+        "Only *IDN? and *LANG? were sent. Please include both answers if you "
+        "open an issue."
+    )
+
+
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--address", help="VISA resource (e.g. GPIB0::24::INSTR). Auto-detect if omitted.")
-    parser.add_argument("--dut", type=float, choices=sorted(_DUT_SCENARIOS),
-                         help="DUT resistance in ohms (100, 10000, or 1000000). Prompt if omitted.")
+    parser.add_argument("--dut", type=_dut_argument, default=None,
+                         help="DUT resistance in ohms (100, 10000, or 1000000), or "
+                              f"'{NO_DUT}' to capture with nothing wired and the output "
+                              "off. Prompt if omitted.")
     parser.add_argument("--output-dir", type=Path, default=None,
-                         help="Where to write JSON traces. Default: ./scpi_traces_<model>_<serial>/")
+                         help="Where to write JSON traces. Default: "
+                              "./scpi_traces_<model>_<serial>_<dut>/")
     parser.add_argument("--skip-polarity-check", action="store_true",
                          help="Don't refuse if the polarity check looks wrong (advanced).")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     rm = pyvisa.ResourceManager()
     addr = args.address or _select_resource(rm)
@@ -481,71 +694,86 @@ def main() -> int:
     except Exception:
         pass
 
-    idn = dev.query("*IDN?").strip()
-    spec, serial = parse_model(idn)
-    print(f"\nIDN: {idn}")
-    if spec is None:
-        print(f"  WARNING: model not in known table — will still capture, but please")
-        print(f"  include the IDN in your submission so we can add the spec.")
-    else:
-        print(f"  Model: {spec.model}  family: {spec.family}  "
-              f"max V/I: {spec.max_source_v:g}V / {spec.max_source_i:g}A")
-
-    if args.dut is None:
-        print("\nWhich reference DUT is wired (4-wire Kelvin)?")
-        print("  [1] 100 Ω  (mA / 0.1 V regime)")
-        print("  [2] 10 kΩ  (100 µA / 1 V regime)")
-        print("  [3] 1 MΩ   (µA / 1 V regime)")
-        choice = input("Choice [1-3]: ").strip()
-        dut_ohms = {"1": 100.0, "2": 10_000.0, "3": 1_000_000.0}.get(choice)
-        if dut_ohms is None:
-            sys.exit("Invalid choice.")
-    else:
-        dut_ohms = args.dut
-
-    if not _polarity_check(dev, dut_ohms) and not args.skip_polarity_check:
-        sys.exit(1)
-
-    ctx = dict(idn=idn, spec=spec, serial=serial, dut=dut_ohms)
-
-    out_dir = args.output_dir or Path(
-        f"scpi_traces_{spec.model if spec else 'unknown'}_{serial or 'unknown'}"
-    )
-    out_dir.mkdir(parents=True, exist_ok=True)
-    print(f"\nWriting traces to {out_dir}/\n")
-
-    n_ok = n_fail = 0
+    written = 0
+    n_ok = n_stopped = n_with_errors = 0
+    #: False while only *IDN? and *LANG? have been sent: an instrument in
+    #: another command set is left exactly as it was found.
+    configured = False
     try:
+        idn = dev.query("*IDN?").strip()
+        spec, serial = parse_model(idn)
+        print(f"\nIDN: {idn}")
+        if spec is None:
+            print("  WARNING: model not in known table — will still capture, but please")
+            print("  include the IDN in your submission so we can add the spec.")
+        else:
+            print(f"  Model: {spec.model}  family: {spec.family}  "
+                  f"max V/I: {spec.max_source_v:g}V / {spec.max_source_i:g}A")
+
+        language = command_language(dev, idn)
+        if language is not None:
+            print(f"  Command set (*LANG?): {language}")
+            if language != EMULATION:
+                print(_wrong_command_set(language))
+                return 2
+
+        dut = args.dut if args.dut is not None else _ask_dut()
+        dut_ohms = None if dut == NO_DUT else dut
+        configured = True
+        if dut_ohms is None:
+            print("\nNo DUT: the output stays off for the whole capture.")
+        elif not _polarity_check(dev, dut_ohms) and not args.skip_polarity_check:
+            return 1
+
+        label = _si_ohm(dut_ohms) if dut_ohms is not None else "no_dut"
+        out_dir = _fresh_directory(args.output_dir or Path(
+            f"scpi_traces_{spec.model if spec else 'unknown'}_{serial or 'unknown'}_{label}"
+        ))
+        out_dir.mkdir(parents=True, exist_ok=True)
+        print(f"\nWriting traces to {out_dir}/\n")
+
         for name, description, body in scenarios(dut_ohms):
             print(f"  capturing {name}...", end=" ", flush=True)
-            try:
-                trace = _new_trace(name, description, **ctx)
-                capture(dev, trace, body)
-                target = out_dir / f"{trace.name}.json"
-                target.write_text(trace.to_json() + "\n", encoding="utf-8")
+            trace = Trace(
+                name=name, description=description, instrument_idn=idn,
+                model=spec.model if spec else None, serial=serial,
+                captured_at=_dt.datetime.now(_dt.timezone.utc)
+                .isoformat(timespec="seconds").replace("+00:00", "Z"),
+                dut_resistance_ohms=dut_ohms, command_language=language,
+            )
+            errors = capture(dev, trace, body)
+            (out_dir / f"{name}.json").write_text(trace.to_json() + "\n", encoding="utf-8")
+            written += 1
+            if trace.error:
+                print(f"STOPPED: {trace.error}")
+                n_stopped += 1
+            else:
                 print(f"ok ({len(trace.events)} events)")
                 n_ok += 1
-            except Exception as e:
-                print(f"FAIL: {type(e).__name__}: {e}")
-                n_fail += 1
-                try: dev.write(":OUTP OFF"); dev.write("*CLS")
-                except Exception: pass
+            if errors:
+                n_with_errors += 1
+            for error in errors:
+                print(f"      instrument error: {error}")
     finally:
-        try: dev.write(":OUTP OFF")
-        except Exception: pass
+        if configured:
+            _output_off(dev)
         dev.close()
         rm.close()
 
-    print(f"\nDone. {n_ok} ok / {n_fail} failed")
-    if n_fail == 0:
-        print(f"\nTo submit your traces:")
+    print(f"\nDone. {n_ok} complete / {n_stopped} stopped early; "
+          f"{n_with_errors} with instrument errors")
+    if written:
+        if n_stopped or n_with_errors:
+            print("\nA stopped scenario or an instrument error is what this capture is for:")
+            print("it shows where this instrument differs. Please submit it as it is.")
+        print("\nTo submit your traces:")
         print(f"  1. Zip the directory: {out_dir}")
-        print(f"  2. Open an issue at:")
-        print(f"     https://github.com/PEEKPerformer/ResistaMet-GUI/issues/new"
-              f"?template=keithley_compatibility.yml")
-        print(f"  3. Attach the zip; fill in IDN and DUT info.")
-        print(f"\nThank you for helping validate ResistaMet across the 2400 family!")
-    return 0 if n_fail == 0 else 1
+        print("  2. Open an issue at:")
+        print("     https://github.com/PEEKPerformer/ResistaMet-GUI/issues/new"
+              "?template=keithley_compatibility.yml")
+        print("  3. Attach the zip; fill in IDN and DUT info.")
+        print("\nThank you for helping validate ResistaMet across the 2400 family!")
+    return 0 if n_stopped == 0 else 1
 
 
 if __name__ == "__main__":

@@ -47,19 +47,16 @@ def _community_traces():
     ]
 
 
-@pytest.mark.parametrize("trace_path", _community_traces())
-def test_community_trace_replays_through_fake(trace_path):
-    trace = Trace.read(trace_path)
-    # Use the trace's recorded model when it's part of the schema, otherwise
-    # default to the bench reference.
-    raw = trace_path.read_text(encoding="utf-8")
-    fake_kwargs = {"dut_resistance_ohms": trace.dut_resistance_ohms}
-    if '"model": "' in raw:
-        # Community trace format includes a model field — parse it out
-        import json as _json
-        data = _json.loads(raw)
-        if data.get("model"):
-            fake_kwargs["model"] = data["model"]
+def replay_through_fake(trace: Trace) -> None:
+    """Send the trace's commands to a FakeKeithley of its model and DUT, and
+    fail where the fake answers differently from the instrument."""
+    fake_kwargs = {}
+    if trace.dut_resistance_ohms is not None:
+        # None: captured with nothing wired and the output off, so the DUT
+        # the fake is given never comes into it.
+        fake_kwargs["dut_resistance_ohms"] = trace.dut_resistance_ohms
+    if trace.model:
+        fake_kwargs["model"] = trace.model
     fake = FakeKeithley(**fake_kwargs)
 
     for i, ev in enumerate(trace.events):
@@ -77,6 +74,15 @@ def test_community_trace_replays_through_fake(trace_path):
                 _compare_value_query(ev.response, response, ev.cmd)
         else:
             pytest.fail(f"event {i}: unknown op {ev.op!r}")
+
+
+@pytest.mark.parametrize("trace_path", _community_traces())
+def test_community_trace_replays_through_fake(trace_path):
+    trace = Trace.read(trace_path)
+    if trace.error:
+        pytest.skip(f"the capture stopped early ({trace.error}); "
+                    "it records what the instrument did, not a replayable run")
+    replay_through_fake(trace)
 
 
 def test_community_dir_exists():

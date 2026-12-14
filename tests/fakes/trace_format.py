@@ -30,12 +30,22 @@ class Trace:
     description: str
     instrument_idn: str
     captured_at: str             # ISO 8601 date or datetime
-    dut_resistance_ohms: float
+    # None in a community capture taken with nothing wired (--dut none).
+    dut_resistance_ohms: Optional[float]
     events: list[TraceEvent] = field(default_factory=list)
     # Optional metadata recorded by the community capture script. The original
-    # bench captures predate these fields and load with both as None.
+    # bench captures predate these fields and load with all of them as None.
     model: Optional[str] = None
     serial: Optional[str] = None
+    # What *LANG? answered (a 2450 emulating a 2400 says "SCPI2400"); None
+    # where the script did not ask, which is every 2400-family instrument.
+    command_language: Optional[str] = None
+    # "community_capture.py v2" and later. Files without it do not record
+    # the error queue, so they cannot show a command the instrument refused.
+    captured_by: Optional[str] = None
+    # Why the scenario stopped early. Such a trace is evidence of what the
+    # instrument did, not a sequence the simulator can be replayed against.
+    error: Optional[str] = None
 
     def to_json(self) -> str:
         payload = asdict(self)

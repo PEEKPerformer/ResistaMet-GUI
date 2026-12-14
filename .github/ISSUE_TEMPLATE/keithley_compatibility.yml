@@ -9,9 +9,10 @@ body:
         Thanks for helping validate ResistaMet-GUI across the Keithley 2400 family!
 
         **Before submitting**:
-        1. Run `scripts/community_capture.py` against your instrument with one of the
-           recommended DUTs (100 Ω, 10 kΩ, or 1 MΩ in 4-wire Kelvin connection).
-        2. Zip the output directory it produces (`scpi_traces_<model>_<serial>/`).
+        1. Run `scripts/community_capture.py` against your instrument: with one of the
+           recommended DUTs (100 Ω, 10 kΩ, or 1 MΩ in 4-wire Kelvin connection), or with
+           `--dut none` if nothing is wired (the output stays off).
+        2. Zip the output directory it produces (`scpi_traces_<model>_<serial>_<dut>/`).
         3. Attach the zip below and fill in the rest of this form.
 
         Submitted traces are reviewed before merge. If your instrument exposes
@@ -54,6 +55,7 @@ body:
         - 100 Ω (4-wire Kelvin)
         - 10 kΩ (4-wire Kelvin)
         - 1 MΩ (4-wire Kelvin)
+        - none (`--dut none`, output off)
         - other (specify in additional context)
     validations:
       required: true
@@ -62,7 +64,7 @@ body:
     id: dut_measured
     attributes:
       label: DUT measured value
-      description: The actual measured resistance from the polarity check (typically within ±1% of nominal).
+      description: The actual measured resistance from the polarity check (typically within ±1% of nominal). Write "n/a" for a capture with no DUT.
       placeholder: "99.53 Ω"
     validations:
       required: true

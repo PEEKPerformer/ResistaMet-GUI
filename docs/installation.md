@@ -136,11 +136,12 @@ The other models in the table should work — the 2400-family SCPI surface is la
 
 ### Help validate cross-model fidelity
 
-If you have a different Keithley 2400-family instrument and a precision reference resistor in 4-wire Kelvin (100 Ω, 10 kΩ, or 1 MΩ recommended), please consider running:
+If you have a different Keithley 2400-family instrument, please consider running:
 
 ```bash
 pip install pyvisa pyvisa-py
-python scripts/community_capture.py
+python scripts/community_capture.py --dut none   # nothing wired; the output stays off
+python scripts/community_capture.py              # with a reference resistor
 ```
 
-The script auto-detects the GPIB instrument, runs a polarity sanity check, captures a small set of representative SCPI traces, and prints instructions for opening an issue with the output zip attached. Each accepted submission becomes one row of cross-model validation in `tests/fixtures/scpi_traces_community/` and runs in CI on every push. See [Simulator Fidelity](sim_fidelity.md) for the full validation methodology.
+The first form needs no wiring: it records the instrument's defaults and whether it accepts each mode's configuration. The second needs a precision reference resistor in 4-wire Kelvin (100 Ω, 10 kΩ, or 1 MΩ recommended) and adds readings. The script auto-detects the instrument, runs a polarity sanity check when a resistor is wired, records the instrument's error queue in every trace, and prints instructions for opening an issue with the output zip attached. A 2450 must be in its SCPI2400 command set; in another one the script says how to switch and sends nothing. Each accepted submission becomes one row of cross-model validation in `tests/fixtures/scpi_traces_community/` and runs in CI on every push. See [Simulator Fidelity](sim_fidelity.md) for the full validation methodology.
