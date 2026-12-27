@@ -281,7 +281,13 @@ class VdpRun:
                 refused = True
                 return
 
-            self._connect_and_configure()
+            self._connect()
+            self._configure()
+            # A stop during the connect and configure: no file for a run that
+            # measured nothing. The output has not been on.
+            if self._control.stopped():
+                raise _VdpAborted()
+            self._open_output_file()
             self._run_geometries()
             self._compute_and_emit_result()
         except (RunStopped, _VdpAborted):
@@ -319,10 +325,7 @@ class VdpRun:
                 'output_verified': self._output_verified,
             })
 
-    def _connect_and_configure(self) -> None:
-        # Lazy imports to avoid a Qt-load-time cost when vdP isn't used.
-        from ..calculations_vdp import f76_geometries  # noqa: F401  (touched in _run_geometries)
-
+    def _connect(self) -> None:
         measurement = self.settings['measurement']
         gpib = measurement['gpib_address']
         visa_library = measurement.get('visa_library', '')
@@ -351,6 +354,8 @@ class VdpRun:
         except Exception:
             pass
 
+    def _configure(self) -> None:
+        measurement = self.settings['measurement']
         i_mag = abs(float(measurement['vdp_current']))
         v_comp = float(measurement['vdp_voltage_compliance'])
         nplc = float(measurement.get('nplc', 1.0))
@@ -424,15 +429,11 @@ class VdpRun:
         #: the instrument was on, not the one the reading would fit.
         self._v_fixed_range = None if auto_range else v_comp
 
-        # A stop during the connect and configure: no file for a run that
-        # measured nothing. The output has not been on.
-        if self._control.stopped():
-            raise _VdpAborted()
-
-        # Output data file via the configured exporter.
+    def _open_output_file(self) -> None:
+        measurement = self.settings['measurement']
         base_path = create_base_path(
             self.settings['file']['data_directory'], self.username,
-            self.sample_name, self.MODE, f"{i_mag*1000:.2f}mA",
+            self.sample_name, self.MODE, f"{self._i_mag*1000:.2f}mA",
         )
 
         columns, units = get_column_config(self.MODE, measurement)
