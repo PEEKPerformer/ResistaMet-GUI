@@ -1,0 +1,29 @@
+.select {
+  width: calc(var(--figures) * 0.5em + 40px);
+  height: 100%;
+  padding: 0 32px 0 var(--space-3);
+  appearance: none;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+/* The ring is the well's. */
+.select:focus-visible {
+  outline: none;
+}
+
+.select option {
+  background: var(--well);
+  color: var(--ink);
+}
+
+.mark {
+  position: absolute;
+  right: var(--space-3);
+  width: 11px;
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 1.6;
+  pointer-events: none;
+}
