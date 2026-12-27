@@ -24,7 +24,8 @@ from ..config import ConfigManager
 from ..resources import app_icon
 from ..schema.map_session import MapSession
 from ..schema.resolve import resolve_run_settings
-from ..session.instrument_lock import InstrumentBusy, hold_instrument
+from ..session import cable_null
+from ..session.instrument_lock import InstrumentBusy
 from ..session.samples import fixed_range_for
 from ..constants import (
     __version__,
@@ -3658,39 +3659,28 @@ class ResistanceMeterApp(QMainWindow):
         visa_library = self.user_settings['measurement'].get('visa_library', '')
         gpib_interface = self.user_settings['measurement'].get('gpib_interface', '')
         try:
-            from ..instrument import Keithley2400
-            with hold_instrument(addr, wait_s=0):
-                k = Keithley2400(addr, visa_library=visa_library, gpib_interface=gpib_interface).connect()
-                k.write("*RST"); import time; time.sleep(0.5)
-                k.write("*CLS")
-                k.write(":SENS:FUNC:CONC OFF")
-                k.write(":SENS:FUNC 'RES'")
-                k.write(":SENS:RES:MODE MAN")
-                k.write(":SOUR:FUNC CURR")
-                test_current = self.tab_resistance.res_test_current.value()
-                k.write(f":SOUR:CURR:RANG {abs(test_current)}")
-                k.write(f":SOUR:CURR {test_current}")
-                k.write(":SENS:VOLT:PROT 5")
-                k.write(":SENS:RES:NPLC 10")  # high accuracy for null
-                k.write(":FORM:ELEM RES")
-                k.write(":OUTP ON"); time.sleep(0.5)
-                ref = float(k.query(":READ?").strip().split(',')[0])
-                k.write(":OUTP OFF")
-                k.close()
-
-            if not np.isfinite(ref) or ref < 0:
-                QMessageBox.warning(self, "Null Failed", f"Invalid reading: {ref}. Ensure probes are shorted.")
-                return
-
-            # Store in settings (software subtraction — 2400 series lacks :SENS:RES:REL)
-            self.user_settings['measurement']['res_cable_null'] = ref
-            ohm = '\u03a9'
-            self._refresh_cable_null_label()
-            self.log_status(f"Cable null set: {format_engineering(ref, ohm)} (software subtraction)", color="darkGreen")
+            null = cable_null.measure(addr, self.tab_resistance.res_test_current.value(),
+                                      visa_library, gpib_interface)
         except InstrumentBusy as e:
             QMessageBox.warning(self, "Busy", str(e))
-        except Exception as e:
-            QMessageBox.critical(self, "Null Failed", f"Error during cable null: {e}")
+            return
+        if not null.output_off:
+            message = "Instrument output may still be ON \u2014 check the front panel."
+            self.log_status(message, color="red")
+            QMessageBox.critical(self, "Output Not Confirmed Off", message)
+        if null.error is not None:
+            QMessageBox.critical(self, "Null Failed", f"Error during cable null: {null.error}")
+            return
+        ref = null.resistance
+        if not np.isfinite(ref) or ref < 0:
+            QMessageBox.warning(self, "Null Failed", f"Invalid reading: {ref}. Ensure probes are shorted.")
+            return
+
+        # Store in settings (software subtraction — 2400 series lacks :SENS:RES:REL)
+        self.user_settings['measurement']['res_cable_null'] = ref
+        ohm = '\u03a9'
+        self._refresh_cable_null_label()
+        self.log_status(f"Cable null set: {format_engineering(ref, ohm)} (software subtraction)", color="darkGreen")
 
     def _clear_cable_null(self):
         """Remove cable null reference."""
