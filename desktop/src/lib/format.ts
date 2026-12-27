@@ -56,7 +56,7 @@ export function axisLabels(ticks: number[], unit = ""): string[] {
   // The spacing's own decimals are not always enough: ticks step by 2.5 as
   // well as 1, 2 and 5, and 2.5 at zero decimals reads "3". Add decimals
   // until every label is its tick, to within floating-point noise.
-  const noise = Number.isFinite(spacing) ? spacing * 1e-6 : 0;
+  const noise = (Number.isFinite(spacing) ? spacing : largest / scale) * 1e-6;
   while (decimals < 10 && scaled.some((v) => Math.abs(Number(v.toFixed(decimals)) - v) > noise)) decimals += 1;
   const suffix = prefix + unit ? ` ${prefix}${unit}` : "";
   return scaled.map((v) => (Math.abs(v) < 0.5 * 10 ** -decimals ? (0).toFixed(decimals) : v.toFixed(decimals)) + suffix);
