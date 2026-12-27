@@ -50,7 +50,8 @@ function prepare(schema, { exact }) {
       return;
     }
     if (node && typeof node === "object") {
-      delete node.title;
+      // Text is pydantic's title; a schema is a field that is called "title".
+      if (typeof node.title === "string") delete node.title;
       if (exact && node.additionalProperties === true) delete node.additionalProperties;
       for (const value of Object.values(node)) walk(value);
     }
