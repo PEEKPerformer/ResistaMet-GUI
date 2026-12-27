@@ -24,6 +24,8 @@ import time
 from dataclasses import dataclass, replace
 from typing import Optional
 
+from .data_export import effective_filter_type
+
 
 def _steady_clock():
     """The system's clock that is never set and keeps counting during sleep.
@@ -128,7 +130,7 @@ class TimingSettings:
             nplc=float(m.get('nplc', 1.0)),
             auto_zero=str(m.get('auto_zero', 'on')),
             filter_enabled=bool(m.get('filter_enabled', True)),
-            filter_type=str(m.get('filter_type', 'repeat')),
+            filter_type=effective_filter_type(mode, m),
             filter_count=int(m.get('filter_count', 10)),
             offset_comp=offset_comp,
         )

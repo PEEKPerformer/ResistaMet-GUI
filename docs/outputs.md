@@ -210,7 +210,7 @@ A file that was cut short shows it:
 | `line_frequency_hz` | The mains frequency as the instrument gives it: with `nplc`, the integration time in seconds. Empty when it was not asked (van der Pauw) or did not answer |
 | `nplc` | Integration time, in power-line cycles |
 | `sampling_rate_hz`, `settling_time_s` | The timing asked for. A sweep has its own step delay (`params.delay_s`) and a van der Pauw run its own settling (`params.settling_s`) |
-| `filter.enabled`, `filter.type`, `filter.count` | The instrument's averaging filter (`:SENS:AVER`) as sent. When it is on, every row is the mean of `filter.count` conversions. A van der Pauw or delta run always uses `repeat`: a moving filter would average the two polarities together |
+| `filter.enabled`, `filter.type`, `filter.count` | The instrument's averaging filter (`:SENS:AVER`) as sent. When it is on, every row is the mean of `filter.count` conversions. A sweep, a van der Pauw run and a delta run always use `repeat`: a moving filter would average each point with the points before it, or the two polarities together. A `moving` that was set and not used is in `not_used.filter.type` |
 | `params.*` | The settings that were in force, as asked for; per mode below |
 | `params.auto_zero`, `params.stop_on_compliance` | In every mode |
 | `not_used.*` | Settings the run was given that had no part in it, each with the reason: `not_used.test_current_A: 0.001 (auto range chooses its own; see current_used)`. They are text on purpose |

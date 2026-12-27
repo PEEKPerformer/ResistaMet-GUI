@@ -78,7 +78,7 @@ Applied to the Resistance tab on launch; the tab itself has live widgets that ov
 | Setting | Default | Notes |
 |---|---|---|
 | **Enable Hardware Filter** | `True` | Use the Keithley's built-in averaging filter (see [Concepts → Hardware averaging filter](concepts.md#hardware-averaging-filter)) |
-| **Filter Type** | `repeat` | `repeat` (N readings → 1 result, then repeat) or `moving` (running average) |
+| **Filter Type** | `repeat` | `repeat` (N readings → 1 result, then repeat) or `moving` (running average). A sweep, van der Pauw and four-point with current reversal always repeat |
 | **Filter Count** | `5` | `1 – 100` |
 | **Enhanced accuracy in Resistance mode** | `True` | Offset-compensated ohms. See [Concepts → Enhanced R mode](concepts.md#enhanced-r-mode). |
 | **Touch-safety warn threshold** (`safety_voltage_warn_v`) | `30 V` | `0 – 1100 V`. Voltage at or above this triggers the warning before run start. `0` disables. It and the two silence keys below belong to the profile: an API run request cannot override any of them. See [Concepts → Touch-safety warning](concepts.md#touch-safety-warning). |

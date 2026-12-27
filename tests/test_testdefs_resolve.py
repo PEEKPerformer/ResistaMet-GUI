@@ -5,7 +5,7 @@ import pytest
 
 from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.testdefs.builtin import (
-    FILM_SHEET_RESISTANCE, PIEZORESISTIVE, STANDARD_RESISTOR)
+    FILM_SHEET_RESISTANCE, IV_CONTACT_CHECK, PIEZORESISTIVE, STANDARD_RESISTOR)
 from resistamet_gui.testdefs.resolve import resolve_test_run
 
 RESISTOR = {'nominal_ohm': 100.0, 'tolerance_pct': 0.01}
@@ -45,6 +45,11 @@ class TestOrder:
     def test_sending_the_fixed_value_back_is_no_departure(self, profile):
         resolved = resolve_test_run(profile, PIEZORESISTIVE,
                                     overrides={'res_cable_null': 0, 'filter_enabled': False})
+        assert resolved.settings['test']['departures'] == {}
+
+    def test_what_the_run_does_not_do_is_no_departure(self, profile):
+        """A sweep repeats whatever is set."""
+        resolved = resolve_test_run(profile, IV_CONTACT_CHECK, overrides={'filter_type': 'moving'})
         assert resolved.settings['test']['departures'] == {}
 
     def test_a_request_is_held_to_the_same_rules_as_without_a_test(self, profile):

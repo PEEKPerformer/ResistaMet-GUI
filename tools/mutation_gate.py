@@ -220,6 +220,8 @@ MUTATIONS: Tuple[Mutation, ...] = (
     M('source-V: current limit never sent', CONFIGURE,
       'keithley.write(f":SENS:CURR:PROT {current_compliance}")', 'pass',
       T_SCPI + '[source_v_auto]'),
+    M('sweep: a moving filter is sent', 'data_export.py', "if mode == 'sweep':", 'if False:',
+      'test_run_header.py::TestASweepUsesARepeatFilter'),
 
     # ------------------------------------------------ what an agent may ask
     M('sweep judged by its stop alone', SAFETY,

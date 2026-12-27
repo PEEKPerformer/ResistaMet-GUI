@@ -13,6 +13,7 @@ import pytest
 
 from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.data_export import AUX_LOG_MODES, _flatten_metadata, parse_metadata
+from resistamet_gui.schema.resolve import resolve_run_settings
 from resistamet_gui.schema.settings_common import AuxSensorSettings, InstrumentSettings
 from resistamet_gui.schema.settings_modes import MODE_MODELS
 from resistamet_gui.session import ListSink, MeasurementSession, cable_null
@@ -180,6 +181,23 @@ class TestResistanceInAutoRange:
         assert not [key for key in meta if key.startswith('not_used.')]
         # 5 V / 1 mA is 5 kohm: the 20 kohm range, on the 1 mA source range.
         assert (meta['range.source_A'], meta['range.measure_ohm']) == (1e-3, 2e4)
+
+
+class TestASweepUsesARepeatFilter:
+    def test_a_moving_one_that_is_set_is_not_sent_and_the_file_says_so(self, fake_rm, tmp_path):
+        settings = _profile(tmp_path, filter_enabled=True, filter_type='moving', filter_count=7)
+        path = _run('sweep', settings)
+        filter_sent = [cmd for op, cmd in fake_rm.opened[-1].command_log if ':AVER' in cmd]
+        assert filter_sent == [':SENS:AVER:TCON REP', ':SENS:AVER:COUN 7', ':SENS:AVER ON']
+        meta = parse_metadata(path)
+        assert (meta['filter.type'], meta['filter.count']) == ('repeat', 7)
+        assert meta['not_used.filter.type'] == (
+            'moving (it would average each point with the points before it)')
+        said = resolve_run_settings(settings, 'sweep', {}).warnings
+        assert [warning.keys for warning in said] == [['filter_type']]
+        # In the log what was said before the run, once.
+        logged = [meta[key] for key in meta if key.startswith('warnings.') and key.endswith('.message')]
+        assert logged == [said[0].message]
 
 
 class TestTheRangesInForce:

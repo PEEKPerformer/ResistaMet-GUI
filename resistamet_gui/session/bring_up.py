@@ -6,7 +6,8 @@ is the behaviour, and a change to it is bench work first.
 import time
 
 from ..connection import unsupported_model
-from ..data_export import effective_filter_type
+from ..data_export import effective_filter_type, why_not_moving
+from ..formatting import repeat_filter_note
 from ..instrument import limits_of
 from .control import RunStopped
 from .run_state import Instrument
@@ -93,16 +94,6 @@ def reset(keithley, events, auto_zero, output_in_doubt: bool) -> None:
     keithley.write(":OUTP:SMOD HIMP")
 
 
-#: What a run that reverses its current says when the profile asks for a moving
-#: filter: that one would average the two polarities together.
-_USES_A_REPEAT_FILTER = {
-    'four_point': "Warning: Delta mode reads two polarities per sample; "
-                  "using a repeat filter instead of the moving filter.",
-    'vdp': "The profile asks for a moving filter; a van der Pauw run uses a repeat filter "
-           "(a moving one would average the two current polarities together).",
-}
-
-
 def turn_filter_on(keithley, events, mode, measurement) -> str:
     """The hardware averaging filter (:SENS:AVER on the 2400 series, not a
     per-function path). Returns what it is now.
@@ -111,9 +102,9 @@ def turn_filter_on(keithley, events, mode, measurement) -> str:
     says what was sent.
     """
     ftype = effective_filter_type(mode, measurement).upper()[:3]
-    requested = str(measurement.get('filter_type', 'repeat')).upper()[:3]
-    if ftype != requested:
-        events.warn('filter_type_overridden', _USES_A_REPEAT_FILTER[mode])
+    why = why_not_moving(mode, measurement)
+    if why:
+        events.warn('filter_type_overridden', repeat_filter_note(why))
     fcount = int(measurement.get('filter_count', 10))
     keithley.write(f":SENS:AVER:TCON {ftype}")
     keithley.write(f":SENS:AVER:COUN {fcount}")

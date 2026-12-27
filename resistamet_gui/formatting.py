@@ -61,6 +61,12 @@ def four_point_power_warning(worst_case_w: float, warn_w: float, source_current:
             f"to bring it under.")
 
 
+def repeat_filter_note(why: str) -> str:
+    """Said before a run (``schema/resolve.py``) and in its log, when it does not
+    use the moving filter that is set (``data_export.why_not_moving``)."""
+    return f"This run uses a repeat filter. A moving one is set: {why}."
+
+
 #: Said before a run (``schema/resolve.py``) and in its log. It is a warning and
 #: not a refusal: the PySide6 window has always taken the null off here too, and
 #: a fixture can have a zero of its own.

@@ -14,7 +14,7 @@ from ..accuracy import range_holding
 from ..build_info import build_info
 from ..calculations import four_point_method
 from ..calculations_sweep import points_one_way
-from ..data_export import AUX_LOG_MODES, _format_scalar, effective_filter_type
+from ..data_export import AUX_LOG_MODES, _format_scalar, effective_filter_type, why_not_moving
 from ..simulator import is_simulating
 from .cable_null import last_measured
 from .run_log import RunLog, local_time
@@ -70,9 +70,6 @@ _METHOD = Line('params.method', lambda run: four_point_method(run.m))
 _TIMED = _unless(lambda run: run.mode not in ('sweep', 'vdp'), "this mode has a timing of its own")
 _STOPS = _unless(lambda run: run.mode != 'sweep' or run.m.get('sweep_direction') == 'up_down',
                  "a sweep leg cannot be cut short")
-_REVERSES = _unless(
-    lambda run: str(run.m.get('filter_type')) == effective_filter_type(run.mode, run.m),
-    "it would average +I and -I together")
 _FILTER = _unless(_on('filter_enabled'), "the filter is off")
 _MANUAL = _unless(lambda run: not run.m.get('res_auto_range'),
                   "auto range chooses its own; see current_used")
@@ -128,7 +125,8 @@ _EVERY_MODE = (
     # compared without it.
     Line('filter.enabled', _on('filter_enabled')),
     Line('filter.type', lambda run: effective_filter_type(run.mode, run.m), _FILTER),
-    Line('filter.type', 'filter_type', lambda run: _FILTER(run) or _REVERSES(run)),
+    Line('filter.type', 'filter_type',
+         lambda run: _FILTER(run) or why_not_moving(run.mode, run.m)),
     Line('filter.count', 'filter_count', _FILTER),
     Line('params.auto_zero', 'auto_zero'),
     Line('params.stop_on_compliance', 'stop_on_compliance', _STOPS),

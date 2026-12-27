@@ -36,7 +36,9 @@ from pydantic import BaseModel, ConfigDict
 from ..calculations import four_point_power_level, four_point_worst_case_power_w
 from ..calculations_sweep import points_one_way
 from ..constants import MAX_SWEEP_POINTS, MODE_DISPLAY_NAMES, MODE_TIMING_OVERRIDES
-from ..formatting import CABLE_NULL_IN_4_WIRE, format_power, four_point_power_warning
+from ..data_export import why_not_moving
+from ..formatting import (CABLE_NULL_IN_4_WIRE, format_power, four_point_power_warning,
+                          repeat_filter_note)
 from .settings_common import (
     AgentLimitSettings,
     AuxSensorSettings,
@@ -472,8 +474,8 @@ def _sweep_points(m_cfg: Dict[str, Any]) -> Optional[int]:
 
 def _vdp_wiring_s(m_cfg: Dict[str, Any]) -> float:
     """About how long the output is on at one wiring: at each polarity the
-    settling, then the readings. The filter always repeats there."""
-    reading_s = 1.0 / _max_rate_hz({**m_cfg, 'filter_type': 'repeat'}, 'vdp')
+    settling, then the readings."""
+    reading_s = 1.0 / _max_rate_hz(m_cfg, 'vdp')
     return 2 * (float(m_cfg['vdp_settling_s'])
                 + int(m_cfg['vdp_readings_per_polarity']) * reading_s)
 
@@ -569,12 +571,9 @@ def _warnings(m_cfg: Dict[str, Any], mode: str, failed: set,
             message="A sweep leg cannot be cut short: \"Stop at the limit\" "
             + ("only skips the leg back." if m_cfg.get('sweep_direction') == 'up_down'
                else "has no effect on a sweep of one leg.")))
-    if mode == 'sweep' and m_cfg.get('filter_enabled') and m_cfg.get('filter_type') == 'moving':
-        # User's manual 7-9: not recommended for a sweep, "may yield incorrect results".
-        warnings.append(SettingsWarning(
-            keys=['filter_type'],
-            message="A moving filter averages each point of a sweep with the points before it. "
-                    "Repeat reads every point afresh."))
+    why = why_not_moving(mode, m_cfg)
+    if why and m_cfg.get('filter_enabled'):
+        warnings.append(SettingsWarning(keys=['filter_type'], message=repeat_filter_note(why)))
     if (mode == 'resistance' and m_cfg.get('res_measurement_type') == '4-wire'
             and m_cfg.get('res_cable_null')):
         warnings.append(SettingsWarning(keys=['res_cable_null', 'res_measurement_type'],

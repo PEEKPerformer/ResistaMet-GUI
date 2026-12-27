@@ -442,21 +442,30 @@ def get_column_config(mode: str, measurement_settings: Optional[Dict[str, Any]] 
     return (cols, units)
 
 
-def effective_filter_type(mode: str, measurement_settings: Dict[str, Any]) -> str:
-    """The averaging filter type a run sends: ``'repeat'`` or ``'moving'``.
+def why_not_moving(mode: str, measurement_settings: Dict[str, Any]) -> str:
+    """Why a run does not use the moving filter that is set; '' when it does,
+    or when none is.
 
     A moving filter averages the last N conversions whatever the source was
     doing during them. A four-point delta reading and a van der Pauw reading
-    are each the difference of two polarities read one after the other, so a
-    moving stack would average the two polarities together and return a
-    voltage near zero. Those runs use a repeat filter, which starts afresh on
-    every reading, whatever the profile says.
+    are each the difference of two polarities read one after the other, and
+    would come out near zero; a sweep changes its source before every point
+    (2400 user's manual, 7-9: "may yield incorrect results").
     """
-    requested = str(measurement_settings.get('filter_type', 'repeat')).lower()
-    kind = 'moving' if requested.startswith('mov') else 'repeat'
-    reverses = mode == 'vdp' or (
-        mode == 'four_point' and bool(measurement_settings.get('fpp_delta_mode', False)))
-    return 'repeat' if reverses else kind
+    if not str(measurement_settings.get('filter_type', 'repeat')).lower().startswith('mov'):
+        return ''
+    if mode == 'sweep':
+        return "it would average each point with the points before it"
+    if mode == 'vdp' or mode == 'four_point' and measurement_settings.get('fpp_delta_mode'):
+        return "it would average +I and -I together"
+    return ''
+
+
+def effective_filter_type(mode: str, measurement_settings: Dict[str, Any]) -> str:
+    """The averaging filter type a run sends: ``'repeat'``, which starts afresh
+    on every reading, or ``'moving'``."""
+    moving = str(measurement_settings.get('filter_type', 'repeat')).lower().startswith('mov')
+    return 'moving' if moving and not why_not_moving(mode, measurement_settings) else 'repeat'
 
 
 # --------------------------------- File names --------------------------------
