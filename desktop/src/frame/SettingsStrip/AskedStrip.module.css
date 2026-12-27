@@ -38,10 +38,6 @@
   font-weight: 600;
 }
 
-.strip > button {
-  margin-left: auto;
-}
-
 @media (max-width: 1199px) {
   .strip,
   .asked {
