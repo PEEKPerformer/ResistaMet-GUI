@@ -237,7 +237,7 @@ Follows a resistance at a steady current and gives its change from start to end.
 
 - `res_auto_range` = off. A change of range during the run puts a step in the readings that is not the sample's.
 - `filter_type` = repeat. A moving filter carries earlier readings into later ones.
-- `res_cable_null` = 0. A lead resistance kept in the profile from another day would be subtracted from every reading.
+- `res_cable_null` = 0. A lead resistance kept in the profile from another day would be subtracted from every 2-wire reading.
 
 **Open settings**
 

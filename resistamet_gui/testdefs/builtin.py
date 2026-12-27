@@ -209,7 +209,7 @@ RESISTANCE_OVER_TIME = Definition(
         'filter_type': _REPEAT_FILTER,
         'res_cable_null': Fixed(value=0.0, reason=(
             "A lead resistance kept in the profile from another day would be subtracted from "
-            "every reading.")),
+            "every 2-wire reading.")),
     },
     open={
         'res_measurement_type': Open(suggested='4-wire', note=(

@@ -16,7 +16,7 @@ PUBLISHED = {
     'iv_contact_check v1':
         'sha256:14b9a6769192a02945f2b8eab30bf6ad583acbdb1fb0c476dada59201db2d20f',
     'resistance_over_time v1':
-        'sha256:4f7bf2299048012e4ee52934bc59cbeb3d79c0adcc66649ee6c8dc4557cc3848',
+        'sha256:d84346cb9dd0e22a553b254c5d728d6c37c57324f612054627bf8427a2d6a9ea',
     'piezoresistive_response v1':
         'sha256:c72907de86d082c2479950f703544f302d9adf8e397d82c0615a86bc60ba40c0',
     'piezoresistive_response_voltage v1':
