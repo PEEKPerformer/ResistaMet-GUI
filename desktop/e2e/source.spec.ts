@@ -71,8 +71,8 @@ test("a voltage that can hurt is named beside Start, before it is asked about", 
 test("a rate the settings cannot reach is said before the run, not found out from it", async ({ app }) => {
   await app.open({ operator: "Ada", sample: "film 3", view: "source_v" });
   await app.setField("Rate", "100");
-  await expect(app.main).toContainText(/At most [\d.]+\sHz with these settings\./);
+  await expect(app.main).toContainText(/Reads at about [\d.]+\sHz\./);
   await app.setField("Rate", "1");
-  await expect(app.main).not.toContainText("At most");
+  await expect(app.main).not.toContainText("Reads at about");
   await expect(app.startButton).toBeEnabled();
 });
