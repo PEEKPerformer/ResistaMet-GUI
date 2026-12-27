@@ -74,6 +74,13 @@ def measure(fake_rm, tmp_path, monkeypatch):
     return run
 
 
+#: The status word a reading comes with when the instrument does what the mode
+#: asks (tests/fixtures/scpi_traces: resistance_4wire_1ma_100ohm,
+#: source_v_1v_2wire_10kohm, four_point_1ma_into_100ohm, source_i_1ma_into_100ohm).
+WORD = {'resistance': 4236292, 'source_v': 21508, 'source_i': 35844, 'four_point': 4230148,
+        'sweep': 21508, 'vdp': 4230148}
+
+
 def _absurd(cell):
     """Half an overflow (a delta) or a thousand of them (V/I) is no better."""
     try:
@@ -83,44 +90,46 @@ def _absurd(cell):
     return math.isfinite(value) and abs(value) > 1e30
 
 
-
 @pytest.mark.parametrize('overflow', ['+9.900000E+37', '+9.910000E+37', '-9.900000E+37'])
-@pytest.mark.parametrize('mode, good, bad, column, value, flag', [
-    ('resistance', '0.1,1E-3,100,0', '0.1,1E-3,{},0', 'R_ohm', 'resistance', 'V_COMP'),
-    ('resistance', '0.1,1E-3,100,0', '{0},1E-3,{0},0', 'V_meas', 'voltage', 'V_COMP'),
-    ('source_v', '0.1,1E-3,0', '0.1,{},0', 'I_meas', 'current', 'I_COMP'),
-    ('source_i', '0.1,1E-3,0', '{},1E-3,0', 'V_meas', 'voltage', 'V_COMP'),
-    ('four_point', '0.1,1E-3,0', '{},1E-3,0', 'V', 'voltage', 'V_COMP'),
+@pytest.mark.parametrize('mode, good, bad, column, value', [
+    ('resistance', '0.1,1E-3,100', '0.1,1E-3,{}', 'R_ohm', 'resistance'),
+    ('resistance', '0.1,1E-3,100', '{0},1E-3,{0}', 'V_meas', 'voltage'),
+    ('source_v', '0.1,1E-3', '0.1,{}', 'I_meas', 'current'),
+    ('source_i', '0.1,1E-3', '{},1E-3', 'V_meas', 'voltage'),
+    ('four_point', '0.1,1E-3', '{},1E-3', 'V', 'voltage'),
 ])
-def test_a_continuous_row(measure, mode, good, bad, column, value, flag, overflow):
-    rows, sink = measure(mode, [good, bad.format(overflow), good])
+def test_a_continuous_row(measure, mode, good, bad, column, value, overflow):
+    word = f",{WORD[mode]}"
+    rows, sink = measure(mode, [good + word, bad.format(overflow) + word, good + word])
 
-    assert [row['compliance'] for row in rows] == ['OK', flag, 'OK']
+    assert [row['compliance'] for row in rows] == ['OK', 'OVERRANGE', 'OK']
     assert [math.isnan(float(row[column])) for row in rows] == [False, True, False]
     samples = [event.payload for event in sink.of_type('sample')]
-    assert math.isnan(samples[1]['values'][value]) and samples[1]['compliance'] == flag
-    # Once, as compliance: not as a reply that could not be read as well.
+    assert math.isnan(samples[1]['values'][value]) and samples[1]['compliance'] == 'OVERRANGE'
+    # Once, as the limit it is: not as a reply that could not be read as well.
     codes = [event.payload['code'] for event in sink.of_type('log')]
     assert codes.count('compliance') == 1 and 'invalid_reading' not in codes
 
 
 def test_a_manual_resistance_range(measure):
     """There compliance is judged on the voltage, which need not overflow."""
-    good = '0.1,1E-3,100,0'
-    rows, _ = measure('resistance', [good, '0.1,1E-3,9.9E37,0', good], res_auto_range=False)
-    assert [row['compliance'] for row in rows] == ['OK', 'V_COMP', 'OK']
+    word = WORD['resistance'] & ~(1 << 10)      # bit 10 is auto ohms
+    good = f'0.1,1E-3,100,{word}'
+    rows, _ = measure('resistance', [good, f'0.1,1E-3,9.9E37,{word}', good], res_auto_range=False)
+    assert [row['compliance'] for row in rows] == ['OK', 'OVERRANGE', 'OK']
     assert math.isnan(float(rows[1]['R_ohm']))
 
 
 @pytest.mark.parametrize('polarity', [0, 1])
 def test_one_polarity_of_a_delta_reading(measure, polarity):
     """(9.9e37 - V)/2 is below the overflow value and passed for a voltage."""
-    good = ['0.1,1E-3,0', '-0.1,-1E-3,0']
+    word = WORD['four_point']
+    good = [f'0.1,1E-3,{word}', f'-0.1,-1E-3,{word}']
     bad = list(good)
-    bad[polarity] = ['9.9E37,1E-3,0', '-9.9E37,-1E-3,0'][polarity]
+    bad[polarity] = [f'9.9E37,1E-3,{word}', f'-9.9E37,-1E-3,{word}'][polarity]
     rows, _ = measure('four_point', good + bad + good, fpp_delta_mode=True)
 
-    assert [row['compliance'] for row in rows] == ['OK', 'V_COMP', 'OK']
+    assert [row['compliance'] for row in rows] == ['OK', 'OVERRANGE', 'OK']
     assert math.isnan(float(rows[1]['V']))
     lost, kept = [('V_plus', 'V_minus'), ('V_minus', 'V_plus')][polarity]
     assert math.isnan(float(rows[1][lost]))
@@ -128,20 +137,23 @@ def test_one_polarity_of_a_delta_reading(measure, polarity):
 
 
 def test_a_point_of_either_leg_of_a_sweep(measure):
-    up, down = '0,0,0,0.5,9.91E37,0,1,1E-2,0', '1,1E-2,0,0.5,5E-3,0,0,-9.9E37,0'
+    word = WORD['sweep']
+    up = f'0,0,{word},0.5,9.91E37,{word},1,1E-2,{word}'
+    down = f'1,1E-2,{word},0.5,5E-3,{word},0,-9.9E37,{word}'
     rows, sink = measure('sweep', [up, down])
 
-    assert [row['compliance'] for row in rows] == ['OK', 'COMP', 'OK', 'OK', 'OK', 'COMP']
+    assert [row['compliance'] for row in rows] == ['OK', 'OVERRANGE', 'OK', 'OK', 'OK', 'OVERRANGE']
     assert [math.isnan(float(row['I_meas'])) for row in rows] == [False, True, False, False, False, True]
     assert [float(row['V_source']) for row in rows] == [0, 0.5, 1, 1, 0.5, 0]
     forward, reverse = (event.payload for event in sink.of_type('sweep_segment'))
-    assert math.isnan(forward['currents'][1]) and forward['compliance'] == ['OK', 'COMP', 'OK']
-    assert math.isnan(reverse['currents'][2]) and reverse['compliance'] == ['OK', 'OK', 'COMP']
+    assert math.isnan(forward['currents'][1]) and forward['compliance'] == ['OK', 'OVERRANGE', 'OK']
+    assert math.isnan(reverse['currents'][2]) and reverse['compliance'] == ['OK', 'OK', 'OVERRANGE']
 
 
 def test_a_van_der_pauw_geometry(measure):
-    rows, sink = measure('vdp', ['0.1,1E-3,0', '-0.1,-1E-3,0', '9.91E37,1E-3,0', '-0.1,-1E-3,0'])
-    assert [row['compliance'] for row in rows] == ['OK', 'V_COMP']
+    rows, sink = measure('vdp', [f'{reply},{WORD["vdp"]}' for reply in (
+        '0.1,1E-3', '-0.1,-1E-3', '9.91E37,1E-3', '-0.1,-1E-3')])
+    assert [row['compliance'] for row in rows] == ['OK', 'OVERRANGE']
     assert math.isnan(float(rows[1]['V_pos'])) and float(rows[1]['V_neg']) == -0.1
     assert math.isnan(sink.of_type('vdp_geometry_complete')[1].payload['v_pos'])
     assert sink.of_type('run_ended')[0].payload['reason'] == 'read_error'

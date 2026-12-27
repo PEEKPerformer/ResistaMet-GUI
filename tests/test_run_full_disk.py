@@ -173,8 +173,8 @@ class TestAnHdf5Run:
         pytest.importorskip('h5py')
 
     def test_that_does_not_fit_stays_a_finished_csv(self, run_with_room):
-        """Two rows and a footer are some 300 bytes, an HDF5 file several kB."""
-        ended = run_with_room('resistance', room=1000, stop_after=2, fmt='hdf5')
+        """Two rows and a footer are some 1.2 kB, an HDF5 file several kB."""
+        ended = run_with_room('resistance', room=2000, stop_after=2, fmt='hdf5')
         assert (ended.payload['reason'], ended.payload['ok']) == ('user_stop', True)
         assert ended.path.suffix == '.csv'
         assert ended.of_type('file_finalized')[0]['path'] == ended.payload['path']

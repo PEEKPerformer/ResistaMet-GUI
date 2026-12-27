@@ -18,13 +18,19 @@ from .test_session_sweep_failures import _settings, failing_rows  # noqa: F401 (
 COMPLIANCE = 8      # bit 3 of the status word
 
 
-def reply(points):
+#: The status word of a 2-wire reading by what is sourced, as recorded in
+#: scpi_traces/sweep_v_0_to_1v_5pts_into_10kohm and four_point_1ma_into_100ohm.
+WORD = {'voltage': 21508, 'current': 35844}
+
+
+def reply(points, sourced):
     """What ``:READ?`` returns for a sweep: voltage, current, status, in a row."""
-    return ','.join(f"{v:.6E},{i:.6E},{status:d}" for v, i, status in points)
+    return ','.join(f"{v:.6E},{i:.6E},{WORD[sourced] | bits:d}" for v, i, bits in points)
 
 
 def ohmic(r, steps, status=0):
-    """Points of a voltage sweep over ``steps`` on a resistor of ``r`` ohm."""
+    """Points of a voltage sweep over ``steps`` on a resistor of ``r`` ohm;
+    ``status``: the bits set besides those of a healthy reading."""
     return [(v, v / r, status) for v in steps]
 
 
@@ -38,7 +44,7 @@ def sweep(fake_rm, tmp_path, monkeypatch):
     query = FakeKeithley.query
 
     def run(*legs, on_read=lambda control: None, **measurement):
-        replies = [reply(leg) for leg in legs]
+        replies = [reply(leg, measurement.get('sweep_source', 'voltage')) for leg in legs]
         control, sink = RunControl(), ListSink()
 
         def answer(self, command):
