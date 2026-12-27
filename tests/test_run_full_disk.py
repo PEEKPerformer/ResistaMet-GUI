@@ -167,6 +167,31 @@ class TestTheDiskFillsAtTheFooter:
         assert len(ended.of_type('vdp_result')) == 1
 
 
+class TestAnHdf5Run:
+    @pytest.fixture(autouse=True)
+    def _h5py(self):
+        pytest.importorskip('h5py')
+
+    def test_that_does_not_fit_stays_a_finished_csv(self, run_with_room):
+        """Two rows and a footer are some 300 bytes, an HDF5 file several kB."""
+        ended = run_with_room('resistance', room=1000, stop_after=2, fmt='hdf5')
+        assert (ended.payload['reason'], ended.payload['ok']) == ('user_stop', True)
+        assert ended.path.suffix == '.csv'
+        assert ended.of_type('file_finalized')[0]['path'] == ended.payload['path']
+        assert len(ended.rows()) == 2
+        assert '# end_reason: user_stop' in ended.path.read_text(encoding='utf-8')
+        assert [p.name for p in ended.path.parent.iterdir()] == [ended.path.name]
+
+    def test_that_fits(self, run_with_room):
+        import h5py
+        ended = run_with_room('resistance', room=10 ** 6, stop_after=2, fmt='hdf5')
+        assert ended.path.suffix == '.h5'
+        with h5py.File(ended.path, 'r') as h5:
+            assert len(h5['data']) == 2
+            assert h5.attrs['end_reason'] == 'user_stop'
+        assert [p.name for p in ended.path.parent.iterdir()] == [ended.path.name]
+
+
 def test_with_room_enough_it_ends_well(run_with_room):
     """The limit, not the harness, is what fails the runs above."""
     ended = run_with_room('four_point', room=10 ** 6)

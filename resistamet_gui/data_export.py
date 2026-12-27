@@ -5,7 +5,8 @@ Pluggable backends for measurement-data export. A single ``make_exporter()``
 factory selects the implementation from the ``output`` config section:
 
 - ``csv`` (default)        single ``.csv`` with ``#``-prefixed metadata header
-- ``hdf5``                 single ``.h5``, gzip-compressed, metadata in attrs
+- ``hdf5``                 single ``.h5``, gzip-compressed, metadata in attrs;
+                           a ``.csv`` until finalize
 - ``csv+legacy_json``      pre-2.0 dual ``.csv`` + ``.json`` emit (back-compat)
 
 Compression is orthogonal to format: the CSV path can optionally be gzipped at
@@ -31,6 +32,7 @@ import os
 import re
 import shutil
 from datetime import datetime
+from itertools import islice
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union
 
@@ -51,7 +53,7 @@ def _csv_line(cells: Iterable[Any]) -> str:
     """
     line = io.StringIO()
     csv.writer(line).writerow(
-        [f"{cell:.10g}" if isinstance(cell, float) else str(cell) for cell in cells])
+        [f"{cell:.10g}" if isinstance(cell, float) else cell for cell in cells])
     return line.getvalue()
 
 # Continuous polling modes that support auxiliary-sensor co-logging. Sweep
@@ -725,7 +727,7 @@ class _DurableFile:
         self.path = path
         # 'x': never open an existing file for writing (_create_unused).
         self._file = open(path, 'xb', buffering=0)
-        self._size = 0  # of the whole pieces
+        self.size = 0  # of the whole pieces
         self._cut = False  # part of a failed piece may follow them
 
     def append(self, text: str) -> None:
@@ -744,11 +746,11 @@ class _DurableFile:
             except OSError as e:
                 logger.error(f"{self.path} may end in part of a row: {e}")
             raise
-        self._size += len(data)
+        self.size += len(data)
 
     def _take_back(self) -> None:
-        self._file.truncate(self._size)
-        self._file.seek(self._size)
+        self._file.truncate(self.size)
+        self._file.seek(self.size)
         self._cut = False
 
     def close(self) -> None:
@@ -853,6 +855,10 @@ class CsvExporter(_BaseExporter):
     bar message.
     """
 
+    #: Every name the run may end up under. All must be free when it starts:
+    #: finalize must not land on another run's file.
+    EXTENSIONS: Tuple[str, ...] = ('.csv', '.csv.gz')
+
     def __init__(
         self,
         base_path: Union[str, Path],
@@ -880,10 +886,8 @@ class CsvExporter(_BaseExporter):
         head = _metadata_line('resistamet_format_version', FORMAT_VERSION) + _metadata_block(metadata)
         if self.units:
             head += _metadata_line('units', ','.join(self.units))
-        # '.csv.gz' too: finalize may compress, and must not land on another
-        # run's compressed file.
         self.base_path, self._csv_file = _start_csv(
-            Path(base_path), ('.csv', '.csv.gz'), head + _csv_line(self.columns))
+            Path(base_path), self.EXTENSIONS, head + _csv_line(self.columns))
         self.csv_path = self._final_path = self._csv_file.path
 
     def write_row(self, row: List[Any]) -> None:
@@ -908,7 +912,7 @@ class CsvExporter(_BaseExporter):
         finally:
             self._csv_file.close()
 
-        self._final_path = self._maybe_compress()
+        self._final_path = self._archive(end_metadata or {})
         logger.info(f"Export finalized: {self._row_count} rows -> {self._final_path}")
         # Passive nudge: if the final artifact is an uncompressed .csv that's
         # crossed the notification threshold, tell the user. Compressed runs
@@ -927,7 +931,9 @@ class CsvExporter(_BaseExporter):
                 except Exception as e:
                     logger.debug(f"on_large_file callback raised (ignored): {e}")
 
-    def _maybe_compress(self) -> Path:
+    def _archive(self, end_metadata: Dict[str, Any]) -> Path:
+        """Turn the finished CSV into the file asked for. Returns its path:
+        the CSV's, when it is to stay or could not be replaced."""
         if self.compression == "never":
             return self.csv_path
         try:
@@ -995,7 +1001,7 @@ class CsvExporter(_BaseExporter):
         return self._row_count
 
 
-class Hdf5Exporter(_BaseExporter):
+class Hdf5Exporter(CsvExporter):
     """Single ``.h5`` with chunked gzip-compressed dataset and metadata in attrs.
 
     Lazy-imports ``h5py``; raises a clear ``ImportError`` if not installed.
@@ -1003,13 +1009,18 @@ class Hdf5Exporter(_BaseExporter):
     dtype, so mixed-type modes (vdP labels, compliance flags) work without
     a separate schema per mode. Numeric callers can re-cast on read.
 
-    Crash safety is weaker than the CSV's, and that is the format: rows reach
-    the file when ``flush()`` is called -- the run loop does that every
-    ``auto_save_interval`` seconds -- and HDF5 makes no promise that a file
-    whose writer was killed between flushes can be opened at all. A run that
-    must survive a hard kill row by row should be written as CSV.
+    Until finalize the run is the CSV that ``CsvExporter`` writes, with its
+    crash safety; finalize converts it. An HDF5 file cannot be written row by
+    row with that safety. Killed between flushes it cannot be opened at all.
+    Flushed after every row it still cannot be read if the kill lands in a
+    flush, which rewrites the chunk in place (7 of 60 tries). SWMR mode
+    orders its writes, but a file whose writer died stays marked as open and
+    needs ``h5clear`` before anything will read it.
+
+    A CSV that cannot be converted is kept, footer and all.
     """
 
+    EXTENSIONS = ('.csv', '.csv.gz', '.h5')
     DATASET_NAME = "data"
     CHUNK_ROWS = 1024
 
@@ -1028,93 +1039,66 @@ class Hdf5Exporter(_BaseExporter):
                 "Install with: pip install h5py"
             ) from e
         self._h5py = h5py
-
-        self._requested_base_path = Path(base_path)
         self.metadata = metadata
-        self.columns = list(columns)
-        self.units = list(units or [])
+        super().__init__(base_path, metadata, columns, units)
+        self._rows_start = self._csv_file.size
 
-        self._row_count = 0
-        self._finalized = False
+    def _archive(self, end_metadata: Dict[str, Any]) -> Path:
+        try:
+            return self._replace_csv('.h5', lambda path: self._write_h5(path, end_metadata))
+        except Exception as e:
+            logger.error(f"Could not convert {self.csv_path} to HDF5; the run stays in the CSV: {e}")
+            return self.csv_path
 
-        self._init_h5()
+    def _write_h5(self, path: Path, end_metadata: Dict[str, Any]) -> None:
+        import numpy as np
 
-    def _init_h5(self) -> None:
-        self._requested_base_path.parent.mkdir(parents=True, exist_ok=True)
-        # 'x': create, fail if it exists (_create_unused).
-        self.base_path, self._file = _create_unused(
-            self._requested_base_path, ('.h5',),
-            lambda base: self._h5py.File(_with_extension(base, '.h5'), 'x'))
-        self.h5_path = _with_extension(self.base_path, '.h5')
-        vlen_str = self._h5py.string_dtype(encoding='utf-8')
-        dtype = [(c, vlen_str) for c in self.columns]
-        self._dataset = self._file.create_dataset(
-            self.DATASET_NAME,
-            shape=(0,),
-            maxshape=(None,),
-            chunks=(self.CHUNK_ROWS,),
-            dtype=dtype,
-            compression='gzip',
-            compression_opts=6,
-        )
-        self._set_attrs(self.metadata)
-        if self.units:
-            self._file.attrs['units'] = self.units
-        self._file.attrs['columns'] = self.columns
-        self._file.attrs['resistamet_format_version'] = FORMAT_VERSION
+        text = self._h5py.string_dtype(encoding='utf-8')
+        dtype = np.dtype([(column, text) for column in self.columns])
+        # Built in memory: HDF5 that meets a full disk while closing a file
+        # does not only fail, it takes the process down with it (a segfault,
+        # h5py 3.16 with HDF5 2.0). About 130 bytes a row for five columns.
+        image = io.BytesIO()
+        with self._h5py.File(image, 'w') as h5:
+            dataset = h5.create_dataset(
+                self.DATASET_NAME,
+                shape=(self._row_count,),
+                maxshape=(None,),
+                chunks=(self.CHUNK_ROWS,),
+                dtype=dtype,
+                compression='gzip',
+                compression_opts=6,
+            )
+            self._set_attrs(h5, self.metadata)
+            if self.units:
+                h5.attrs['units'] = self.units
+            h5.attrs['columns'] = self.columns
+            h5.attrs['resistamet_format_version'] = FORMAT_VERSION
+            self._set_attrs(h5, end_metadata)
+            with open(self.csv_path, 'rb') as raw:
+                raw.seek(self._rows_start)
+                rows = csv.reader(io.TextIOWrapper(raw, encoding='utf-8', newline=''))
+                for start in range(0, self._row_count, self.CHUNK_ROWS):
+                    stop = min(start + self.CHUNK_ROWS, self._row_count)
+                    dataset[start:stop] = np.array(
+                        [tuple(row) for row in islice(rows, stop - start)], dtype=dtype)
+        with open(path, 'wb') as f:
+            f.write(image.getbuffer())
 
-    def _set_attrs(self, meta: Dict[str, Any]) -> None:
+    @staticmethod
+    def _set_attrs(h5, meta: Dict[str, Any]) -> None:
         for key, value in _flatten_metadata(meta):
             try:
                 if value is None:
-                    self._file.attrs[key] = ""
+                    h5.attrs[key] = ""
                 elif isinstance(value, (str, bool, int, float)):
-                    self._file.attrs[key] = value
+                    h5.attrs[key] = value
                 elif isinstance(value, (list, tuple)):
-                    self._file.attrs[key] = list(value)
+                    h5.attrs[key] = list(value)
                 else:
-                    self._file.attrs[key] = repr(value)
+                    h5.attrs[key] = repr(value)
             except (TypeError, ValueError):
-                self._file.attrs[key] = repr(value)
-
-    def write_row(self, row: List[Any]) -> None:
-        if self._finalized:
-            raise RuntimeError("Cannot write to finalized exporter")
-        new_size = self._row_count + 1
-        self._dataset.resize((new_size,))
-        record = tuple(
-            ("" if v is None else (f"{v:.10g}" if isinstance(v, float) else str(v)))
-            for v in row
-        )
-        self._dataset[self._row_count] = record
-        self._row_count = new_size
-
-    def flush(self, checkpoint: bool = True) -> None:
-        try:
-            self._file.flush()
-        except Exception as e:
-            logger.warning(f"Failed to flush HDF5: {e}")
-
-    def finalize(self, end_metadata: Optional[Dict[str, Any]] = None) -> None:
-        if self._finalized:
-            return
-        if end_metadata:
-            self._set_attrs(end_metadata)
-        try:
-            self._file.flush()
-            self._file.close()
-        except Exception as e:
-            logger.warning(f"Error closing HDF5: {e}")
-        self._finalized = True
-        logger.info(f"HDF5 export finalized: {self._row_count} rows -> {self.h5_path}")
-
-    @property
-    def output_paths(self) -> List[Path]:
-        return [self.h5_path]
-
-    @property
-    def row_count(self) -> int:
-        return self._row_count
+                h5.attrs[key] = repr(value)
 
 
 class LegacyDualExporter(_BaseExporter):

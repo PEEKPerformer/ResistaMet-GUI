@@ -15,7 +15,7 @@ import stat
 import pytest
 
 from resistamet_gui import data_export
-from resistamet_gui.data_export import CsvExporter, LegacyDualExporter, parse_metadata
+from resistamet_gui.data_export import CsvExporter, Hdf5Exporter, LegacyDualExporter, parse_metadata
 
 COLUMNS = ['elapsed_s', 'V', 'event']
 
@@ -76,8 +76,10 @@ def _rows(path):
         return list(csv.reader(line for line in handle if not line.startswith('#')))[1:]
 
 
-@pytest.fixture(params=[CsvExporter, LegacyDualExporter])
+@pytest.fixture(params=[CsvExporter, LegacyDualExporter, Hdf5Exporter])
 def exporter(request, tmp_path, disk):
+    if request.param is Hdf5Exporter:
+        pytest.importorskip('h5py')
     return request.param(tmp_path / 'run', {'sample': 's'}, COLUMNS)
 
 
@@ -140,8 +142,9 @@ class TestAnFsyncThatFails:
         """Some network and FUSE mounts answer every fsync this way."""
         fsync_error['errno'] = code
         exporter.write_row([0.5, 1.0, ''])
-        exporter.finalize({'end_reason': 'completed'})
         assert _rows(exporter.csv_path) == [['0.5', '1', '']]
+        exporter.finalize({'end_reason': 'completed'})
+        assert all(path.exists() for path in exporter.output_paths)
 
 
 class TestTheFooter:

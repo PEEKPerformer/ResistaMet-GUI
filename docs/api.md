@@ -280,7 +280,7 @@ log:cleanup, run_ended
 | `prompt` | `prompt_id`, `kind`, `options`, `requires_human`, `detail` | The run is blocked. |
 | `prompt_resolved` | `prompt_id`, `choice` (null when a stop or the timeout ended the wait), `answered_by` (always null at this commit) | |
 | `paused`, `resumed`, `stopping` | `reason` | As observed by the acquisition thread. |
-| `file_finalized` | `path`, `end_metadata` | File closed with its footer. |
+| `file_finalized` | `path`, `end_metadata` | File closed with its footer. `path` is the file as it is now: a compressed or HDF5 run was opened as a `.csv`. |
 | `acquisition_finished` | `mode` | The loop ended; cleanup follows. |
 | `run_ended` | `reason`, `ok`, `samples`, `duration_s`, `path`, `output_verified` | Always last. `output_verified` is false when the cleanup could not confirm the instrument output is off (its `:OUTP OFF` raised, or `:OUTP?` did not read back 0); a `log` with code `output_unverified` precedes it, and the source may still be on. |
 

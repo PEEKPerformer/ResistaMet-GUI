@@ -27,7 +27,7 @@ A four-point run that belongs to a map also refreshes `<map_id>_map.json` in the
 | Backend | Setting value | Files produced | Best for |
 |---|---|---|---|
 | **CSV** (default) | `csv` | `<base>.csv`, or `<base>.csv.gz` when compression applies | Excel / Origin / pandas. Human-readable. |
-| **HDF5** | `hdf5` | `<base>.h5` | Compact archival, attribute-encoded metadata. Always internally gzip-compressed. Requires optional `h5py`. |
+| **HDF5** | `hdf5` | `<base>.h5`; a `<base>.csv` until the run ends | Compact archival, attribute-encoded metadata. Always internally gzip-compressed. Requires optional `h5py`. |
 | **CSV + Legacy JSON** | `csv+legacy_json` | `<base>.csv` + `<base>.json` | Pipelines written against pre-2.0 ResistaMet. The CSV has only a column header row (no `#` metadata block); the JSON contains the metadata and a full data copy. |
 
 `<base>` is the name built above. Format version is `2.0` for the CSV and HDF5 backends, `1.0` for the legacy pair, and is recorded in the metadata so a reader can branch on it.
@@ -135,7 +135,11 @@ Value encoding in both blocks: booleans are `true` / `false`, a missing value is
 
 **Crash safety.** Each row is written and `fsync`'d as it arrives, before the next reading is taken. After a crash or a power cut the partial CSV is the recovery artifact: every row up to the crash, without the trailing block. The legacy backend also writes a `.json.tmp` checkpoint, which has the metadata its CSV lacks, every `auto_save_interval` seconds (Settings → File, default 60 s).
 
+An HDF5 run is written as the same CSV and converted when it ends, so a crash leaves a CSV here too. If the conversion fails, the run keeps the finished CSV.
+
 A row the disk does not take is reported, and whatever part of it got in is removed. Three in a row end the run as `write_error`; a van der Pauw run ends at the first.
+
+A file that was cut short shows it:
 
 - **No trailing block**: the run did not reach finalize, or its trailing block could not be written.
 - **No line break after the last row**: the file was cut in the middle of that row, and its last number may be short. Drop the row.
@@ -303,7 +307,7 @@ Only files in the user's own directory (not subdirectories) whose names contain 
 
 ## HDF5 layout
 
-Single dataset named `data` of compound dtype (every column as a variable-length UTF-8 string for type-mixing safety). Metadata lives in the file's `attrs` under the same dotted names the CSV uses (`params.source_current_A`, `effective.voltage_compliance_V_at_configure`, `spot.map_id`, `spot_stats.rs.mean`, …), plus `columns` and `units` attribute arrays and `resistamet_format_version`. End metadata is added to `attrs` at finalize. Chunked (1024 rows per chunk), gzip level 6.
+Single dataset named `data` of compound dtype (every column as a variable-length UTF-8 string for type-mixing safety). Metadata lives in the file's `attrs` under the same dotted names the CSV uses (`params.source_current_A`, `effective.voltage_compliance_V_at_configure`, `spot.map_id`, `spot_stats.rs.mean`, …), plus `columns` and `units` attribute arrays and `resistamet_format_version`. Chunked (1024 rows per chunk), gzip level 6.
 
 ### CSV and HDF5 parity
 
@@ -313,7 +317,8 @@ The two backends receive the same metadata dict, the same columns and the same r
 |---|---|---|
 | Metadata values | Text, re-typed by `parse_metadata` | Typed attributes (bool, int, float, str, list); `None` is stored as an empty string |
 | Floats in data rows | 10 significant figures | 10 significant figures, stored as strings |
-| Header / footer separation | Two `#` blocks | One flat `attrs` namespace; a run that did not finish lacks `ended_at` |
+| Header / footer separation | Two `#` blocks | One flat `attrs` namespace |
+| During the run, and after a crash | The file itself, whole up to the last row | The `.csv` it will be made from |
 | Compression | Optional gzip of the whole file at finalize | Always, internal |
 | Map assembly | Read | Read, if `h5py` is installed on the machine doing the reading; otherwise the run is listed under `skipped` |
 | Desktop app preview | `.csv` only; a `.csv.gz` is listed, not previewed | No (listed, not previewed) |
