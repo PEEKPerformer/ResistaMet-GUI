@@ -285,7 +285,7 @@ class MeasurementSession:
             try:
                 self._run_count += 1
                 run_id = f"run-{self._run_count}"
-                control = RunControl(run_id=run_id)
+                control = RunControl(run_id=run_id, started_by=started_by)
                 emitter = EventEmitter(self._record, run_id=run_id, clock=self._clock)
                 named = None if test is None else NamedTest(
                     test, resolved.settings, control, emitter, username, sample_name)

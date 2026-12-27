@@ -113,6 +113,31 @@ def _samples_without_a_prompt(sink):
     assert sink.of_type('prompt') == []
 
 
+class TestOnlyAPersonAnswersForAPersonsRun:
+    """The current finder's question is about the data. An agent may answer it
+    on a run of its own; on somebody else's it is that person's to answer."""
+
+    @pytest.mark.parametrize('starts,agent_may', [('ui', False), ('agent', True)])
+    def test_the_current_finders_question(self, ui, agent, fake_rm, starts, agent_may):
+        fake_rm._dut_r = 1e-3       # too little to read to four figures: it asks
+        {'ui': ui, 'agent': agent}[starts].post('/session/start', json={
+            'mode': 'four_point', 'username': 'alice', 'sample_name': 'wafer1',
+            'overrides': {'fpp_autoselect_current': True, 'fpp_samples': 2,
+                          'fpp_current': 1e-4, 'fpp_voltage_compliance': 5.0}})
+        assert _wait_for(lambda: _pending(ui) is not None)
+        prompt = _pending(ui)
+
+        answer = {'prompt_id': prompt['prompt_id'], 'choice': 'proceed'}
+        reply = agent.post('/session/prompt', json=answer)
+
+        assert prompt['kind'] == 'fpp_current_decision'
+        assert prompt['requires_human'] is not agent_may
+        assert reply.status_code == (200 if agent_may else 403)
+        if not agent_may:
+            assert ui.post('/session/prompt', json=answer).status_code == 200
+        assert _wait_for(lambda: ui.get('/session').json()['state'] == 'idle')
+
+
 class TestAnAgentsHazardousRunAlwaysAsks:
     def test_on_a_silenced_profile_it_waits_for_a_person(self, agent, ui, fake_rm, sink):
         _silence(ui)

@@ -387,7 +387,7 @@ A prompt is a decision the run cannot make. The run emits `prompt`, the session 
 
 A further kind, `cable_null_shorted`, is declared in the contract; no run raises it at this commit.
 
-These kinds are `requires_human: true`: they assert something only a person at the bench can know (the leads were moved, the voltage is understood, the resistor is connected). Only the `ui` role may answer them. Software that holds the `ui` token can answer them, and then it is making that assertion.
+These kinds are `requires_human: true`: they assert something only a person at the bench can know (the leads were moved, the voltage is understood, the resistor is connected). So is every question of a run a person started; the exception, [`fpp_current_decision`](settings.md#four-point-current-finder), is one an agent may answer on a run of its own. Only the `ui` role may answer them. Software that holds the `ui` token can answer them, and then it is making that assertion.
 
 `cancel` ends the run with reason `cancelled`, no instrument opened and no file. An unanswered prompt ends the run after `prompt_timeout_s` with reason `prompt_timeout`. A stop or abort releases the wait.
 

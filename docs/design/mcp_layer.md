@@ -126,6 +126,7 @@ off the instrument.
 | Refused (403) | Why |
 |---|---|
 | Answering a `requires_human` prompt | D4: an agent cannot know leads were rewired or that people are clear of a hazardous voltage |
+| Answering any prompt of a run a person started | the question was put to that person |
 | Changing the touch-safety keys in a profile | they decide whether a person is asked at all |
 | Changing the agent limits (M4) or `allow_agents` | an agent must not raise its own ceiling or let agents in |
 | Setting a VISA library path | a path is loaded into the backend process as code |

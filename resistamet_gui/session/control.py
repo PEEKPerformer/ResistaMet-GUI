@@ -56,11 +56,12 @@ class InvalidPromptChoice(ValueError):
 class RunControl:
     """Start/stop/pause state plus the operator's proceed gate."""
 
-    def __init__(self, run_id: Optional[str] = None):
+    def __init__(self, run_id: Optional[str] = None, started_by: Optional[str] = None):
         self._lock = threading.Lock()
         #: Prefixes every prompt id, so an answer composed for one run's
         #: prompt can never match the same prompt in the next run.
         self._run_id = run_id
+        self._started_by = started_by
         self._running = False
         self._paused = False
         #: Whether a pause would be kept. The sampling loop sets it, the only
@@ -192,7 +193,11 @@ class RunControl:
     def raise_prompt(self, kind: str, options: List[str],
                       requires_human: bool = True, detail: Optional[Dict[str, Any]] = None
                       ) -> PendingPrompt:
-        """Block the run on a decision. Returns the prompt to report."""
+        """Block the run on a decision. Returns the prompt to report.
+
+        ``requires_human`` False is for a question an agent may answer, and it
+        may on a run of its own only: any other run's are a person's.
+        """
         with self._lock:
             self._prompt_count += 1
             prompt_id = f"{kind}-{self._prompt_count}"
@@ -201,7 +206,8 @@ class RunControl:
             prompt = PendingPrompt(
                 prompt_id=prompt_id,
                 kind=kind, options=list(options),
-                requires_human=requires_human, detail=dict(detail or {}),
+                requires_human=requires_human or self._started_by != 'agent',
+                detail=dict(detail or {}),
             )
             self._prompt = prompt
             self._answer = self.answered_by = None
