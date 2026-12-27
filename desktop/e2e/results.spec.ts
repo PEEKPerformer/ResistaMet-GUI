@@ -35,6 +35,23 @@ test("a run just measured is at the top of the record with the number in its fil
   await expect(list(page).getByRole("row").nth(2)).toContainText("film 3");
 });
 
+test("beside a mode stand its runs of today, and one of them opens in the record", async ({ app, backend, page }) => {
+  await backend.leaveRuns("Ada", [recordedRun({ sample: "this morning", at: NOW - 1, mean: 101 }), recordedRun({ sample: "last week", at: NOW - 7 * DAY })]);
+  await app.open({ operator: "Ada", view: "resistance" });
+  const today = page.getByRole("region", { name: "Resistance, today's samples" });
+  await expect(today).toContainText("101.000 ± 0.050 Ω");
+  await expect(today).not.toContainText("last week");
+
+  await backend.call("POST", "/session/start", { mode: "resistance", username: "Ada", sample_name: "film 3" });
+  await expect.poll(async () => (await backend.call("GET", "/session/events?limit=5000")).events.filter((e: any) => e.type === "sample").length).toBeGreaterThan(5);
+  await backend.call("POST", "/session/stop");
+  await expect(today).toContainText("film 3");
+
+  await today.getByRole("button", { name: /this morning/ }).click();
+  await expect(card(page)).toContainText("this morning");
+  await expect(card(page)).toContainText("101.000 ± 0.050 Ω");
+});
+
 test("the arrow keys go through the runs and into a film, and Space ticks what is compared", async ({ app, backend, page }) => {
   await backend.leaveRuns("Ada", [
     recordedRun({ sample: "a", at: NOW - 10, mean: 100 }),
