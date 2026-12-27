@@ -123,14 +123,14 @@ class TestARunThatDiesBeforeItsInstrument:
 
     def test_an_instrument_held_elsewhere(self, fake_rm, profile):
         run, sink = self._continuous(profile)
-        from resistamet_gui.session import continuous_run
+        from resistamet_gui.session import run_base
         with hold_instrument(ADDRESS, wait_s=0):
-            original = continuous_run.HeldInstrument
-            continuous_run.HeldInstrument = lambda address: original(address, wait_s=0)
+            original = run_base.HeldInstrument
+            run_base.HeldInstrument = lambda address: original(address, wait_s=0)
             try:
                 run.execute()
             finally:
-                continuous_run.HeldInstrument = original
+                run_base.HeldInstrument = original
         assert _ended(sink) == [('instrument_busy', False)]
         assert [e.payload['code'] for e in sink.of_type('error')] == ['instrument_busy']
         assert fake_rm.opened == []

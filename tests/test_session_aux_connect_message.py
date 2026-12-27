@@ -2,7 +2,7 @@
 import pytest
 import pyvisa
 
-from resistamet_gui.session import continuous_run
+from resistamet_gui.session import aux_log
 from resistamet_gui.session.continuous_run import ContinuousRun
 from resistamet_gui.session.control import RunControl
 from resistamet_gui.session.emitter import EventEmitter, ListSink
@@ -61,7 +61,7 @@ class TestAuxConnectFailures:
     def test_a_visa_error(self, fake_rm, tmp_path, monkeypatch, code):
         def refuse(driver, address):
             raise pyvisa.errors.VisaIOError(code)
-        monkeypatch.setattr(continuous_run, 'make_sensor', refuse)
+        monkeypatch.setattr(aux_log, 'make_sensor', refuse)
         message = _aux_error(tmp_path, 'ASRL6::INSTR')
         assert message.startswith('Auxiliary sensor: ')
         assert 'ASRL6::INSTR' in message
@@ -70,7 +70,7 @@ class TestAuxConnectFailures:
     def test_the_sensor_s_own_complaint_is_passed_on(self, fake_rm, tmp_path, monkeypatch):
         def refuse(driver, address):
             raise RuntimeError("no channel description received")
-        monkeypatch.setattr(continuous_run, 'make_sensor', refuse)
+        monkeypatch.setattr(aux_log, 'make_sensor', refuse)
         assert 'no channel description received' in _aux_error(tmp_path, 'ASRL6::INSTR')
 
 

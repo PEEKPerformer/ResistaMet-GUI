@@ -1250,8 +1250,8 @@ class TestFourPointDeltaReadRetry:
     @staticmethod
     def _fail_first_delta_reads(monkeypatch, failures):
         """Make the first ``failures`` delta reads raise, then read normally."""
-        from resistamet_gui.session import continuous_run
-        real_read = continuous_run.read_delta_pair
+        from resistamet_gui.session import reading
+        real_read = reading.read_delta_pair
         state = {'calls': 0}
 
         def flaky(*args):
@@ -1260,7 +1260,7 @@ class TestFourPointDeltaReadRetry:
                 raise OSError(f"simulated delta failure {state['calls']}")
             return real_read(*args)
 
-        monkeypatch.setattr(continuous_run, 'read_delta_pair', flaky)
+        monkeypatch.setattr(reading, 'read_delta_pair', flaky)
         # The retries back off through RunControl.sleep, not time.sleep, so
         # there is nothing to patch for speed. Patching time.sleep made the
         # test's own event loop below spin without yielding, which starved

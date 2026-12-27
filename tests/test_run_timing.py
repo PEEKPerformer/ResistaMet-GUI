@@ -7,7 +7,7 @@ import pytest
 
 from resistamet_gui.constants import DEFAULT_SETTINGS, MAX_SWEEP_POINTS
 from resistamet_gui.session import ListSink
-from resistamet_gui.session.continuous_run import allow_for_reading_time, estimate_reading_time_s
+from resistamet_gui.session.reading import allow_for_reading_time, estimate_reading_time_s
 
 
 @pytest.fixture(autouse=True)
