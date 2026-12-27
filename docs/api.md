@@ -158,7 +158,7 @@ The next `identify` or run at that address turns the output off. For an instrume
 
 ## Routes
 
-Non-finite floats (an unmeasured temperature, an uncertainty that could not be computed) are `null` in every reply and event. Validation failures of a request body are FastAPI's standard 422.
+Non-finite floats (an unmeasured temperature, an uncertainty that could not be computed) are `null` in every reply and event. Validation failures of a request body are FastAPI's standard 422. A null character in any text, an integer no float holds and a name longer than the drive takes are a 422 on every route, with a sentence as `detail`.
 
 ### Session
 

@@ -1,5 +1,6 @@
 """Users, profiles, resolution and instrument discovery over HTTP."""
 import copy
+import json
 import time
 
 import pytest
@@ -635,6 +636,30 @@ class TestAddUser:
 
     def test_blank_name_is_rejected(self, client):
         assert client.post('/users', json={'username': '   '}).status_code == 422
+
+
+LONG, HUGE = 'a' * 5000, 10 ** 400
+
+
+@pytest.mark.parametrize('method,path,body', [
+    ('GET', '/results/file?path=%00', None),
+    ('GET', '/results/run?id=%00', None),
+    ('GET', f'/results/file?path={LONG}', None),
+    ('GET', f'/maps?user={LONG}', None),
+    ('POST', '/instruments/identify', {'address': LONG}),
+    ('POST', '/settings/resolve', {'mode': 'four_point', 'username': 'alice',
+                                   'overrides': {'fpp_diameter_cm': HUGE}}),
+    ('POST', '/session/start', {'mode': 'four_point', 'username': 'alice', 'sample_name': 's',
+                                'overrides': {'fpp_diameter_cm': -HUGE}}),
+    ('PATCH', '/profiles/alice', {'file': {'data_directory': 'a\x00b'}}),
+    ('PATCH', '/profiles/alice', {'file': {'data_directory': 'a\ud800b'}}),
+])
+def test_what_no_route_can_use_is_unprocessable(client, session, method, path, body):
+    response = client.request(method, path, content=json.dumps(body),
+                              headers={'Content-Type': 'application/json'})
+    assert response.status_code == 422, response.text
+    assert isinstance(response.json()['detail'], str)
+    assert session.state == 'idle'
 
 
 class TestProfileReplyShape:
