@@ -19,10 +19,10 @@ from ..data_export import (build_metadata, effective_filter_type, get_column_con
 from ..instrument import Keithley2400, humanize_connection_error
 from ..system_utils import SleepInhibitor
 from .configure import rejected_settings
-from .control import RunStopped
+from .control import OK_REASONS, RunStopped
 from .events import PAYLOAD_MODELS
 from .instrument_lock import HeldInstrument, InstrumentBusy
-from .run_files import create_base_path
+from .run_files import create_base_path, finalize_failure
 
 logger = logging.getLogger(__name__)
 
@@ -312,7 +312,7 @@ class VdpRun:
             reason = self._control.finish_reason or 'completed'
             self._events.emit('run_ended', {
                 'reason': reason,
-                'ok': not refused and reason in ('completed', 'user_stop'),
+                'ok': not refused and reason in OK_REASONS,
                 'samples': samples,
                 'duration_s': time.time() - self._start_time if self._start_time else 0.0,
                 'path': self.filename or None,
@@ -742,7 +742,8 @@ class VdpRun:
             self._events.emit('file_finalized', {
                 'path': self.filename, 'end_metadata': end_metadata})
         except Exception as e:
-            self._events.warn('finalize_failed', f"Warning: Error finalizing export - {str(e)}")
+            self._control.fail('write_error')
+            self._events.error('finalize_failed', 'file', finalize_failure(self.exporter, e))
 
     def _take_final_path(self) -> None:
         """After finalize: the file as it is now on disk.
