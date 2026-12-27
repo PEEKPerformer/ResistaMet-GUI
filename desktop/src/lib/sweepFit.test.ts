@@ -38,6 +38,18 @@ test("the measured quantity is regressed on the sourced one", () => {
   assert.ok(wrong.r - 100 > 5, `the other regression reads ${wrong.r}`);
 });
 
+test("the uncertainty of R is the slope's standard error, carried through 1/slope", () => {
+  // By hand, x = 0, 1, 2 and y = 0, 1, 3: slope 3/2, residuals 1/6, -1/3,
+  // 1/6, so SSR = 1/6 on one degree of freedom; Sxx = 2; u(slope) = sqrt(1/12).
+  const u = Math.sqrt(1 / 12);
+  const currentSourced = fitSweep([leg("forward", [0, 1, 3], [0, 1, 2])], "current").pooled!;
+  close(currentSourced.r, 1.5);
+  close(currentSourced.u, u);
+  const voltageSourced = fitSweep([leg("forward", [0, 1, 2], [0, 1, 3])], "voltage").pooled!;
+  close(voltageSourced.r, 2 / 3);
+  close(voltageSourced.u, u / 1.5 ** 2);
+});
+
 test("points in compliance are left out and counted", () => {
   const v = [0, 0.1, 0.2, 0.3, 0.4, 0.5];
   const i = [0, 0.001, 0.002, 0.003, 0.0035, 0.0035]; // clamps at 3.5 mA
