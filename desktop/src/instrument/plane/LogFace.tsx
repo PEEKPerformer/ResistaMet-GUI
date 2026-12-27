@@ -6,7 +6,7 @@ import { Ground } from "./Ground.tsx";
 import { flagOf, landingOf } from "./landing.ts";
 import { Asked, Dots, FlagMark, Labels, LastBox, Named, Needle, Notes } from "./layers.tsx";
 import { Lens } from "./Lens.tsx";
-import { lastReading, type Readings } from "./noiseLens.ts";
+import type { Readings } from "./noiseLens.ts";
 import { isReading, isReversal, operatingPoint, peakSource, type Ask, type Reading } from "./operating.ts";
 import { boxesOf, frameOf, hazardBands, px, type Frame } from "./planeGeometry.ts";
 import { planeDescription, type LastRun, type Output } from "./planeWords.ts";
@@ -35,15 +35,13 @@ export interface LargeProps extends PlaneState {
 export interface SmallProps extends PlaneState {
   /** The run's readings, newest last; the lens shows the end of them. */
   recent: Readings | null;
-  /** The same at the reversed current, when every reading is a pair. */
-  reversed?: Readings | null | undefined;
 }
 
 export const LargeFace = (props: LargeProps) => <LogFace {...props} recent={null} large />;
 export const SmallFace = (props: SmallProps) => <LogFace {...props} last={null} large={false} />;
 
 function LogFace(props: LargeProps & SmallProps & { large: boolean }) {
-  const { width, height, reported, output, reading, hazardV, recent, reversed = null, large } = props;
+  const { width, height, reported, output, reading, hazardV, recent, large } = props;
   const limits = useContent(props.limits);
   const ask = useContent(props.ask);
   const last = useContent(props.last);
@@ -70,10 +68,9 @@ function LogFace(props: LargeProps & SmallProps & { large: boolean }) {
   const shown: Ask | null = answered ? { ...ask, drive: { kind: "level", level: reading.i } } : ask;
   const boxes = answered ? boxesOf(shown!, envelope) : plan.boxes;
   const expected = reading === null && ask !== null && last !== null ? operatingPoint(ask, last.ohms) : null;
-  // The other half of a reversed pair: as measured, or as it is expected.
+  // The other half of a reversed pair, as it is expected.
   const met = reading ?? expected;
-  const opposite =
-    !isReversal(ask) || met === null ? null : ((reading && lastReading(reversed)) ?? { v: -met.v, i: -met.i });
+  const opposite = !isReversal(ask) || met === null ? null : { v: -met.v, i: -met.i };
   const landing = landingOf({ ask: shown, output, reading, last });
   const flag = landing === null ? null : flagOf(frame, envelope, landing, width);
   const confirmed = output !== "unknown";
@@ -116,7 +113,6 @@ function LogFace(props: LargeProps & SmallProps & { large: boolean }) {
         {recent !== null && reading !== null && (
           <Lens
             recent={recent}
-            reversed={reversed}
             u={reading.uV && reading.uI ? { v: reading.uV, i: reading.uI } : null}
             from={
               isReading(reading.v) && isReading(reading.i) ? { x: frame.x(reading.v), y: frame.y(reading.i) } : null

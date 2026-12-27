@@ -246,7 +246,6 @@ export const CASES: Record<string, PlaneProps> = {
     ask: reversal(1e-4, 5),
     reading: reading(0.01013, 1e-4, { ohms: 101.3, uV: 4e-6, uI: 5e-8 }),
     recent: readings(100, 0.010133, 2e-6, 1e-4, 1.5e-8),
-    reversed: readings(100, -0.010128, 2e-6, -1e-4, 1.5e-8, 11),
   }),
   "running-negative": small({
     ask: amps(-1e-3, 5),
