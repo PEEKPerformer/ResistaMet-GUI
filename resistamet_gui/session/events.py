@@ -443,6 +443,15 @@ class PromptPayload(EventModel):
     detail: Dict[str, Any] = Field(default_factory=dict)
 
 
+class JudgedPayload(EventModel):
+    """A quantity held to a limit, both in ``unit``: ``|value| <= limit``."""
+
+    what: str
+    value: float
+    limit: float
+    unit: str
+
+
 class TestResultPayload(EventModel):
     """What a test (``testdefs``) worked out from its run.
 
@@ -454,7 +463,9 @@ class TestResultPayload(EventModel):
     false and a value is kept for diagnosis only: the instrument reported a
     state the run did not ask for. ``values`` holds everything else the
     test's definition lists under ``records``, and the smallest and largest
-    voltage and current of the usable readings.
+    voltage and current of the usable readings. ``judged`` is what the result
+    is held to, and ``line`` the two ends of its fitted line in the
+    coordinates of the definition's ``plot``; each is None where there is none.
     """
 
     test_id: str
@@ -469,6 +480,8 @@ class TestResultPayload(EventModel):
     uncertainty: Optional[float] = None
     uncertainty_is: str = ''
     verdict: Optional[Literal['pass', 'fail']] = None
+    judged: Optional[JudgedPayload] = None
+    line: Optional[List[Tuple[float, float]]] = None
     values: Dict[str, Any] = Field(default_factory=dict)
 
 

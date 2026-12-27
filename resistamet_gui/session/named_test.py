@@ -211,7 +211,8 @@ class NamedTest:
         if self.definition.calculator is not None:
             self._result = self._calculate(end_metadata)
             added['test_result'] = {
-                **{key: value for key, value in self._result.items() if key != 'values'},
+                **{key: value for key, value in self._result.items()
+                   if key not in ('values', 'judged', 'line')},
                 **self._result['values']}
         return added
 
@@ -248,7 +249,7 @@ class NamedTest:
         reported: Dict[str, Any] = {
             'headline': self.definition.headline, 'valid': False, 'reason': '', 'value': None,
             'unit': '', 'uncertainty': None, 'uncertainty_is': '', 'verdict': None,
-            'values': dict(self._actual)}
+            'judged': None, 'line': None, 'values': dict(self._actual)}
         against = [said for said in self._state.values() if said != 'as set']
         try:
             result = CALCULATORS[self.definition.calculator].compute(self._measured)
@@ -271,6 +272,7 @@ class NamedTest:
                 'value': result.value, 'unit': result.unit, 'uncertainty': result.uncertainty,
                 'uncertainty_is': result.uncertainty_is,
                 'verdict': None if against else result.verdict,
+                'judged': result.judged and result.judged._asdict(), 'line': result.line,
                 'values': {**result.values, **self._actual}}
 
     def _write_instrument_log(self, path: str) -> Path:
