@@ -415,12 +415,14 @@ export interface SettingsWarning {
 }
 
 /**
- * One placement of the probe, as the client describes it.
+ * Bulk linear sweep, run by the instrument's own sweep engine.
  *
- * The position is optional -- a spot can be a label and nothing more -- but
- * ``x_mm`` and ``y_mm`` only mean something together. ``angle_deg`` is the
- * direction of the probe array, anticlockwise from +x; absent, the run uses
- * the ``fpp_array_angle_deg`` setting.
+ * Start, stop, step and compliance change unit with ``sweep_source``. Their
+ * ``ge``/``le`` are the wider of the two units' limits -- the PySide6 spin
+ * boxes', which do not follow the source -- and the validators below apply
+ * the limit of the unit the value is actually in. For a headless client
+ * the model is the only gate: without them a current-sourced sweep "to
+ * 200" validated, and 200 there is amperes.
  */
 export interface SweepSettings {
   /**

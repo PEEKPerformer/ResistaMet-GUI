@@ -70,10 +70,11 @@ function dedupeInterfaces(source) {
   // json-schema-to-typescript emits a nested model's interface wherever it is
   // referenced. Keep the first definition of each exported name.
   const seen = new Set();
-  const blocks = source.split(/\n(?=export )/);
+  // A block starts at its doc comment, or at `export` when it has none.
+  const blocks = source.split(/\n(?=\/\*\*)|(?<! \*\/)\n(?=export )/);
   const kept = [];
   for (const block of blocks) {
-    const match = block.match(/^export (?:interface|type) (\w+)/);
+    const match = block.match(/^export (?:interface|type) (\w+)/m);
     if (match) {
       if (seen.has(match[1])) continue;
       seen.add(match[1]);

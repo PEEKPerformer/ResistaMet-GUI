@@ -214,7 +214,12 @@ export interface PromptResolvedPayload {
 }
 
 /**
- * Paused, resumed or stopping, as observed by the acquisition thread.
+ * Always the last event of a run, whatever ended it.
+ *
+ * ``output_verified`` is False when the cleanup could not confirm the
+ * instrument output is off: its ``:OUTP OFF`` raised, or ``:OUTP?`` did not
+ * read back 0. The source may still be driving the sample; a ``log`` with
+ * code ``output_unverified`` says so before this event.
  */
 export interface RunEndedPayload {
   duration_s?: number;
@@ -300,12 +305,10 @@ export interface SpotCompletePayload {
   stats: SpotStats;
 }
 /**
- * One placement of the probe, as the client describes it.
+ * The statistics block of a four-point run, as its file footer has it.
  *
- * The position is optional -- a spot can be a label and nothing more -- but
- * ``x_mm`` and ``y_mm`` only mean something together. ``angle_deg`` is the
- * direction of the probe array, anticlockwise from +x; absent, the run uses
- * the ``fpp_array_angle_deg`` setting.
+ * ``n`` samples entered the statistics; ``n_excluded`` were in compliance
+ * and left out, because they record a bound rather than a measurement.
  */
 export interface SpotStats {
   end_reason?: string | null;
@@ -333,7 +336,7 @@ export interface QuantityStats {
 }
 
 /**
- * Paused, resumed or stopping, as observed by the acquisition thread.
+ * One completed sweep direction, returned by the instrument in bulk.
  */
 export interface SweepSegmentPayload {
   compliance?: string[];
