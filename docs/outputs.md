@@ -139,7 +139,9 @@ A reading the instrument could not make, which it reports as `9.9e37` or `9.91e3
 
 An HDF5 run is written as the same CSV and converted when it ends, so a crash leaves a CSV here too. If the conversion fails, the run keeps the finished CSV.
 
-A row the disk does not take is reported, and whatever part of it got in is removed. Three in a row end the run as `write_error`; a van der Pauw run ends at the first.
+On a drive that has no `fsync` (some network drives) a run says so when it starts, and a power cut can then cost its last rows.
+
+A row the disk does not take is tried once more, then reported, and whatever part of it got in is removed. Three in a row end the run as `write_error`; a van der Pauw run ends at the first.
 
 A file that was cut short shows it:
 

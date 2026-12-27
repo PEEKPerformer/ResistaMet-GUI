@@ -676,15 +676,6 @@ def _create_unused(base_path: Path, extensions: Tuple[str, ...],
 _FSYNC_UNSUPPORTED = (errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS)
 
 
-def _fsync(fd: int) -> None:
-    """``os.fsync``, raising when it fails but not where there is none."""
-    try:
-        os.fsync(fd)
-    except OSError as e:
-        if e.errno not in _FSYNC_UNSUPPORTED:
-            raise
-
-
 def _discard(path: Path) -> None:
     """Remove a temporary file; one that will not go is left, and logged."""
     try:
@@ -697,32 +688,38 @@ def _discard(path: Path) -> None:
 
 def _fsync_path(path: Path) -> None:
     with open(path, 'r+b') as f:
-        _fsync(f.fileno())
+        os.fsync(f.fileno())
 
 
 def _fsync_directory(path: Path) -> None:
-    """Put a new name in ``path`` on the disk. Windows cannot be asked to:
-    it opens no directory, and NTFS journals its names itself."""
+    """Put a new name in ``path`` on the disk, where that can be asked for.
+    Windows opens no directory, and NTFS journals its names itself; some
+    network mounts flush files and not directories."""
     if os.name == 'nt':
         return
     fd = os.open(path, os.O_RDONLY)
     try:
-        _fsync(fd)
+        os.fsync(fd)
+    except OSError as e:
+        if e.errno not in _FSYNC_UNSUPPORTED:
+            raise
     finally:
         os.close(fd)
 
 
-def _publish(part_path: Path, final_path: Path) -> None:
+def _publish(part_path: Path, final_path: Path, fsync: bool) -> None:
     """Give the finished ``part_path`` its final name, never over a file.
 
     Once this returns the file and its name are on the disk, so whatever it
     replaces may be deleted; if it raises there is no ``final_path`` of ours.
+    ``fsync`` is False on a drive that has none (``_DurableFile.fsyncs``).
 
     The name is taken with a hard link, which fails if it exists; where the
     file system has no hard links, with an exclusive create. The caller
     removes ``part_path``.
     """
-    _fsync_path(part_path)
+    if fsync:
+        _fsync_path(part_path)
     try:
         os.link(part_path, final_path)
     except FileExistsError:
@@ -732,16 +729,18 @@ def _publish(part_path: Path, final_path: Path) -> None:
             try:
                 shutil.copyfileobj(src, dst)
                 dst.flush()
-                _fsync(dst.fileno())
+                if fsync:
+                    os.fsync(dst.fileno())
             except BaseException:
                 dst.close()
                 final_path.unlink()
                 raise
-    try:
-        _fsync_directory(final_path.parent)
-    except BaseException:
-        final_path.unlink()
-        raise
+    if fsync:
+        try:
+            _fsync_directory(final_path.parent)
+        except BaseException:
+            final_path.unlink()
+            raise
 
 
 class _DurableFile:
@@ -761,6 +760,8 @@ class _DurableFile:
         self.path = path
         # 'x': never open an existing file for writing (_create_unused).
         self._file = open(path, 'xb', buffering=0)
+        #: False once the first piece has shown that this drive has no fsync.
+        self.fsyncs = True
         self.size = 0  # of the whole pieces
         self._cut = False  # part of a failed piece may follow them
 
@@ -782,7 +783,7 @@ class _DurableFile:
             rest = memoryview(data)
             while rest:
                 rest = rest[self._file.write(rest):]
-            _fsync(self._file.fileno())
+            self._fsync()
         except BaseException:
             self._cut = True
             try:
@@ -791,6 +792,23 @@ class _DurableFile:
                 logger.error(f"{self.path} may end in part of a row: {e}")
             raise
         self.size += len(data)
+
+    def _fsync(self) -> None:
+        """Flush to the drive. Only the first piece, the header, can find out
+        that the drive has no flush: after one has worked, any failure is a
+        failure. Windows answers every flush that fails with EBADF, so there
+        that counts as having none, or no run could start on such a drive.
+        """
+        if not self.fsyncs:
+            return
+        try:
+            os.fsync(self._file.fileno())
+        except OSError as e:
+            if self.size or e.errno not in _FSYNC_UNSUPPORTED + (errno.EBADF,):
+                raise
+            self.fsyncs = False
+            logger.warning(f"The drive of {self.path.parent} does not flush to disk ({e}): "
+                           f"a power cut can cost the last rows.")
 
     def _take_back(self) -> None:
         self._file.truncate(self.size)
@@ -1017,7 +1035,7 @@ class CsvExporter(_BaseExporter):
             # Another run's .csv holds its other names too.
             if base != self.base_path and _with_extension(base, '.csv').exists():
                 raise FileExistsError(str(base))
-            _publish(part_path, _with_extension(base, extension))
+            _publish(part_path, _with_extension(base, extension), self._csv_file.fsyncs)
 
         try:
             write(part_path)
@@ -1208,7 +1226,8 @@ class LegacyDualExporter(_BaseExporter):
         temp_path = _with_extension(self.base_path, '.json.tmp.writing')
         try:
             self._dump(document, temp_path)
-            _fsync_path(temp_path)
+            if self._csv_file.fsyncs:
+                _fsync_path(temp_path)
             os.replace(temp_path, _with_extension(self.base_path, '.json.tmp'))
         except BaseException:
             _discard(temp_path)
@@ -1239,7 +1258,7 @@ class LegacyDualExporter(_BaseExporter):
         part_path = _with_extension(self.base_path, '.json.part')
         try:
             self._dump(json_data, part_path)
-            _publish(part_path, self.json_path)
+            _publish(part_path, self.json_path, self._csv_file.fsyncs)
         finally:
             _discard(part_path)
 

@@ -80,10 +80,16 @@ def _rows(path):
 
 
 @pytest.fixture(params=[CsvExporter, LegacyDualExporter, Hdf5Exporter])
-def exporter(request, tmp_path, disk):
+def make(request, tmp_path, disk):
+    """Start an exporter of each kind, when called."""
     if request.param is Hdf5Exporter:
         pytest.importorskip('h5py')
-    return request.param(tmp_path / 'run', {'sample': 's'}, COLUMNS)
+    return lambda: request.param(tmp_path / 'run', {'sample': 's'}, COLUMNS)
+
+
+@pytest.fixture
+def exporter(make):
+    return make()
 
 
 class TestARowTheDiskDoesNotTake:
@@ -149,14 +155,48 @@ class TestAnFsyncThatFails:
         assert _rows(exporter.csv_path) == [['0.5', '1', ''], ['1.5', '2', ''], ['2.5', '3', '']]
         assert exporter.row_count == 3
 
-    @pytest.mark.parametrize('code', [errno.EINVAL, errno.ENOTSUP])
-    def test_a_file_system_without_fsync_is_not_a_failure(self, exporter, fsync_error, code):
-        """Some network and FUSE mounts answer every fsync this way."""
+
+class TestADriveThatHasNoFsync:
+    """Some network and FUSE mounts, and Windows drives whose driver does not
+    flush. Windows has one answer for every flush that fails, EBADF."""
+
+    @pytest.mark.parametrize('code', [errno.EINVAL, errno.ENOTSUP, errno.EBADF])
+    def test_a_run_goes_ahead_and_says_so_once(self, make, fsync_error, caplog, code):
         fsync_error['errno'] = code
-        exporter.write_row([0.5, 1.0, ''])
-        assert _rows(exporter.csv_path) == [['0.5', '1', '']]
+        exporter = make()
+        for row in range(3):
+            exporter.write_row([row * 0.5, 1.0, ''])
+        exporter.flush()
+        assert _rows(exporter.csv_path) == [['0', '1', ''], ['0.5', '1', ''], ['1', '1', '']]
         exporter.finalize({'end_reason': 'completed'})
         assert all(path.exists() for path in exporter.output_paths)
+        assert [record.levelname for record in caplog.records] == ['WARNING']
+        assert 'power cut' in caplog.text
+
+    def test_it_still_gets_the_file_it_asked_for(self, tmp_path, fsync_error):
+        fsync_error['errno'] = errno.EBADF
+        exporter = CsvExporter(tmp_path / 'run', {}, COLUMNS, compression='always')
+        exporter.write_row([0.5, 1.0, ''])
+        exporter.finalize({'end_reason': 'completed'})
+        assert [p.name for p in tmp_path.iterdir()] == ['run.csv.gz']
+
+    @pytest.mark.parametrize('code', [errno.EIO, errno.ENOSPC])
+    def test_a_disk_that_is_failing_is_not_one(self, make, tmp_path, fsync_error, code):
+        """A share that is full may say so only at the fsync."""
+        fsync_error['errno'] = code
+        with pytest.raises(OSError) as refused:
+            make()
+        assert refused.value.errno == code
+        assert list(tmp_path.iterdir()) == []
+
+    @pytest.mark.parametrize('code', [errno.EINVAL, errno.EBADF])
+    def test_the_header_decides(self, exporter, fsync_error, code):
+        """Where the first fsync worked, a later one that fails is a fault."""
+        exporter.write_row([0.5, 1.0, ''])
+        fsync_error['errno'] = code
+        with pytest.raises(OSError):
+            exporter.write_row([1.5, 2.0, ''])
+        assert exporter.row_count == 1
 
 
 class TestTheFooter:
