@@ -1,0 +1,325 @@
+"""The record of the lab's runs: every data file in some folders, as entries.
+
+A folder of thousands of files on a network drive cannot be read each time
+somebody types a letter in the search box, so what a file said is remembered
+for as long as the program runs, under the file's size and times. A file that
+has changed in any of them is read again. One changed in the last seconds is
+always read again: a drive that keeps whole seconds gives two versions of it
+the same time. Nothing is remembered on disk, and nothing is ever written to
+the data folder.
+
+Files are read newest first, and a listing does not wait for all of them: it
+says how many are still unread. A slow drive is asked for several at a time,
+but one is made sense of at a time: the processor is a run's too.
+
+Four-point runs of one map are one entry, a film with its spots under it.
+"""
+import logging
+import os
+import re
+import threading
+import time
+from concurrent.futures import Future, ThreadPoolExecutor, wait
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Tuple
+
+from ..schema.results import RunEntry, RunFigure
+from .old_files import from_the_name
+from .run_entry import NotARun, read_run
+from .run_text import Unreadable, read_ends
+from .spot_map import RUN_SUFFIXES, inter_spot_statistics, map_summary_path, spots_of
+
+logger = logging.getLogger(__name__)
+
+READERS = 8
+
+#: A listing answers after this long, whatever is still unread.
+WAIT_S = 1.0
+
+#: Longer than the coarsest time a file system keeps (FAT, 2 s).
+SETTLED_S = 3.0
+
+#: Words a mode is searched by, beside its own name.
+_MODE_WORDS = {'source_v': 'voltage source', 'source_i': 'current source',
+               'four_point': 'four-point 4pp film sheet resistance', 'sweep': 'i-v iv sweep',
+               'vdp': 'van der pauw vdp sheet resistance'}
+
+
+class Place(NamedTuple):
+    """A data directory, or one operator's folder in it."""
+
+    root: Path
+    folder: Optional[str] = None
+
+
+class _File(NamedTuple):
+    path: Path
+    folder: str
+    size: int
+    modified_ns: int
+    changed_ns: int
+
+    @property
+    def stamp(self) -> Tuple[int, int, int]:
+        return self.size, self.modified_ns, self.changed_ns
+
+    @property
+    def newest_first(self) -> Tuple[float, str]:
+        # The time in the name: a copied folder has every file's from today.
+        started = from_the_name(self.path.name)[0]
+        return -(started or self.modified_ns / 1e9), str(self.path)
+
+
+#: An entry, and what a map needs of its file's metadata.
+_Record = Tuple[RunEntry, Dict[str, Any]]
+
+
+class Listing(NamedTuple):
+    runs: List[RunEntry]
+    files: int
+    unread: int
+    missing: List[str]
+
+
+class RunIndex:
+    """What the files in the data folders say. Safe to ask from any thread."""
+
+    def __init__(self, going: Callable[[], Optional[str]] = lambda: None):
+        #: The path of the file a run is writing now, or None.
+        self._going = going
+        self._known: Dict[Path, Tuple[Tuple[int, int, int], _Record]] = {}
+        self._reading: Dict[Tuple[Path, Tuple[int, int, int]], Future] = {}
+        self._lock = threading.Lock()
+        self._making_sense = threading.Lock()
+        self._pool = ThreadPoolExecutor(READERS, thread_name_prefix='results')
+
+    def close(self) -> None:
+        """Leave the files that are still unread."""
+        self._pool.shutdown(wait=False, cancel_futures=True)
+
+    def listing(self, places: Iterable[Place], wait_s: Optional[float] = WAIT_S) -> Listing:
+        """Every run in ``places``, newest first, as far as the files have
+        been read after ``wait_s`` seconds (None: all of them)."""
+        files, missing = _scan(places)
+        known, reading = {}, {}
+        with self._lock:
+            for file in files:
+                stamp, record = self._known.get(file.path, (None, None))
+                if stamp == file.stamp:
+                    known[file.path] = record
+                else:
+                    reading[file.path] = self._read_soon(file)
+        wait(reading.values(), timeout=wait_s)
+        known.update((path, future.result()) for path, future in reading.items() if future.done())
+        unread = [file.path for file in files if file.path not in known]
+        records = [known[file.path] for file in files if known.get(file.path)]
+        return Listing(_with_films(records, unread), len(files), len(unread), missing)
+
+    def read(self, path: Path, root: Path) -> RunEntry:
+        """One run's entry, from its file as it is now."""
+        record = self._read(_file(path, _named(path.parent, root), path.stat()))
+        if record is None:
+            raise FileNotFoundError(str(path))
+        return record[0]
+
+    def _read_soon(self, file: _File) -> Future:
+        key = (file.path, file.stamp)
+        if key not in self._reading:
+            self._reading[key] = self._pool.submit(self._read_and_keep, file)
+        return self._reading[key]
+
+    def _read_and_keep(self, file: _File) -> Optional[_Record]:
+        try:
+            return self._read(file)
+        finally:
+            with self._lock:
+                self._reading.pop((file.path, file.stamp), None)
+
+    def _read(self, file: _File) -> Optional[_Record]:
+        """The file's record; None when it is no longer there."""
+        going = self._going()
+        try:
+            ends = read_ends(file.path)
+            with self._making_sense:
+                record = read_run(file.path, ends, file.folder, file.size, file.modified_ns / 1e9,
+                                  going is not None and os.path.realpath(going) == str(file.path))
+        except FileNotFoundError:
+            return None
+        except (Unreadable, NotARun, OSError) as exc:
+            record = _unreadable(file, str(exc))
+        except Exception as exc:
+            logger.exception("%s could not be read", file.path)
+            record = _unreadable(file, f"{type(exc).__name__}: {exc}")
+        if record[0].state != 'going' and self._settled(file):
+            with self._lock:
+                self._known[file.path] = file.stamp, record
+        return record
+
+    @staticmethod
+    def _settled(file: _File) -> bool:
+        """Whether a later change to the file is sure to show in its stamp."""
+        try:
+            now = _file(file.path, file.folder, file.path.stat())
+        except OSError:
+            return False
+        return now.stamp == file.stamp and time.time() - file.modified_ns / 1e9 > SETTLED_S
+
+
+def _file(path: Path, folder: str, info: os.stat_result) -> _File:
+    return _File(path, folder, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def _named(folder: Path, root: Path) -> str:
+    """A folder as the lab shares it: from the data directory down."""
+    return '' if folder == root else folder.relative_to(root).as_posix()
+
+
+def _scan(places: Iterable[Place]) -> Tuple[List[_File], List[str]]:
+    """The data files in ``places``, newest first, and the folders that could
+    not be looked in. Links are not followed: they lead out of the folder."""
+    found: Dict[Path, _File] = {}
+    missing = []
+
+    def look_in(folder: Path, root: Path) -> None:
+        name = _named(folder, root)
+        try:
+            with os.scandir(folder) as entries:
+                for entry in entries:
+                    if entry.is_dir(follow_symlinks=False):
+                        look_in(folder / entry.name, root)
+                    elif entry.name.endswith(RUN_SUFFIXES) and entry.is_file(follow_symlinks=False):
+                        path = folder / entry.name
+                        found.setdefault(path, _file(path, name, entry.stat(follow_symlinks=False)))
+        except OSError as exc:
+            logger.warning("%s could not be listed: %s", folder, exc)
+            missing.append(str(folder))
+
+    for root, folder in places:
+        if folder is None or not root.is_dir():
+            look_in(root, root)
+        elif (root / folder).is_dir():     # an operator's first run makes it
+            look_in(root / folder, root)
+    return sorted(found.values(), key=lambda file: file.newest_first), missing
+
+
+def _unreadable(file: _File, reason: str) -> _Record:
+    started, sample, mode = from_the_name(file.path.name)
+    modified = file.modified_ns / 1e9
+    return RunEntry(
+        id=str(file.path), name=file.path.name, folder=file.folder, size=file.size, modified=modified,
+        sample=sample or file.path.name, mode=mode, started_at=started or modified,
+        state='unreadable', error=reason, doubts=['not readable']), {}
+
+
+# ------------------------------------------------------------------ films
+
+def _with_films(records: List[_Record], unread: List[Path]) -> List[RunEntry]:
+    """The entries, with the runs of one map under one. ``records`` are newest
+    first, and a film stands where its newest spot does."""
+    entries: List[RunEntry] = []
+    films: Dict[Path, List[_Record]] = {}
+    for entry, about in records:
+        summary = _film_id(entry)
+        if summary is None:
+            entries.append(entry)
+        else:
+            if summary not in films:
+                films[summary] = []
+                entries.append(entry)
+            films[summary].append((entry, about))
+    incomplete = {path.parent for path in unread
+                  if from_the_name(path.name)[2] in ('four_point', None)}
+    return [entry if (summary := _film_id(entry)) is None
+            else _film(summary, films[summary], summary.parent in incomplete)
+            for entry in entries]
+
+
+def _film_id(entry: RunEntry) -> Optional[Path]:
+    """The path of the map's summary, which is one per film and no run's."""
+    if entry.spot is None:
+        return None
+    try:
+        return map_summary_path(Path(entry.id).parent, entry.spot.map_id)
+    except ValueError:
+        return None     # a map id somebody typed into the header
+
+
+def _film(summary: Path, records: List[_Record], incomplete: bool) -> RunEntry:
+    newest = records[0][0]
+    counted, _ = spots_of([(Path(entry.id), about) for entry, about in records])
+    files = {spot.file for spot in counted}
+    superseded = {name for spot in counted for name in spot.superseded}
+    spots = [_under_a_film(entry, entry.name in files, entry.name in superseded)
+             for entry, _ in sorted(records, key=lambda record: record[0].spot.index)]
+    without = sum(entry.state != 'going' and entry.name not in files | superseded for entry in spots)
+    doubts = [f"{without} spot{'s' if without > 1 else ''} without a result"] if without else []
+    figure = None
+    if incomplete:
+        doubts.append('still reading its spots')
+    elif len(counted) == 1:
+        figure = next(entry.figure for entry in spots if entry.name in files)
+    elif counted:
+        between = inter_spot_statistics([spot.stats.rs.mean for spot in counted])
+        figure = RunFigure(name='Sheet resistance', value=between.mean, unit='Ω/sq', quantity='r',
+                           sd=between.sd, n=between.n)
+    return newest.model_copy(update={
+        'id': str(summary), 'spots': spots, 'spot': None, 'duration_s': None, 'end_reason': None,
+        'size': sum(entry.size for entry in spots), 'figure': figure, 'doubts': doubts,
+        'state': 'going' if any(entry.state == 'going' for entry in spots) else 'finished',
+        'error': None})
+
+
+def _under_a_film(entry: RunEntry, counted: bool, superseded: bool) -> RunEntry:
+    return entry.model_copy(update={
+        'spot': entry.spot.model_copy(update={'counted': counted}),
+        'doubts': entry.doubts + (['measured again'] if superseded else [])})
+
+
+# ----------------------------------------------------------------- asking
+
+def matching(runs: Iterable[RunEntry], words: str = '', mode: Optional[str] = None,
+             test: Optional[str] = None, since: Optional[float] = None) -> List[RunEntry]:
+    """The runs with every one of ``words`` in their sample, operator, mode,
+    test, date or file name, of ``mode`` and ``test``, started since ``since``."""
+    wanted = words.casefold().split()
+    return [run for run in runs
+            if (mode is None or run.mode == mode)
+            and (test is None or (run.test is not None and run.test.id == test))
+            and (since is None or run.started_at >= since)
+            and (not wanted or _says(run, wanted))]
+
+
+def _says(run: RunEntry, wanted: List[str]) -> bool:
+    said = [run.sample, run.operator, run.folder, run.name, run.mode, _MODE_WORDS.get(run.mode or ''),
+            run.test and run.test.name, _date(run.started_at)]
+    for spot in run.spots:
+        said += [spot.sample, spot.name, spot.spot.label, spot.spot.map_id]
+    text = ' '.join(filter(None, said)).casefold()
+    return all(word in text for word in wanted)
+
+
+def _date(started_at: float) -> str:
+    """A day the ways people write one: ``2026-12-27 27 December 2026``."""
+    try:
+        day = datetime.fromtimestamp(started_at)
+    except (ValueError, OverflowError, OSError):
+        return ''
+    return f"{day:%Y-%m-%d} {day.day} {_MONTHS[day.month - 1]} {day.year}"
+
+
+_MONTHS = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
+           'September', 'October', 'November', 'December')
+
+
+def by_sample(runs: List[RunEntry]) -> List[RunEntry]:
+    """Newest first still, with the runs of one sample side by side. A name
+    spelt with other capitals or spaces is the same sample's."""
+    order: Dict[str, int] = {}
+    for run in runs:
+        order.setdefault(sample_key(run.sample), len(order))
+    return sorted(runs, key=lambda run: order[sample_key(run.sample)])
+
+
+def sample_key(sample: str) -> str:
+    return re.sub(r'[\s_]+', ' ', sample).strip().casefold()
