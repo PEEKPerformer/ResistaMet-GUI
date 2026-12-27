@@ -39,7 +39,8 @@ from .spot_map import write_map_summary
 from .spot_record import spot_record_from_settings
 from .spot_stats import SpotSamples, spot_statistics
 from .samples import (
-    build_row, fixed_range_for, parse_four_point, parse_resistance, parse_source_i, parse_source_v,
+    build_row, fixed_range_for, is_overflow, measured, parse_four_point, parse_resistance,
+    parse_source_i, parse_source_v, sweep_point,
 )
 
 logger = logging.getLogger(__name__)
@@ -309,9 +310,9 @@ class ContinuousRun:
                         stat = int(float(parts[i + 2])) if i + 2 < len(parts) else 0
                     except (ValueError, IndexError):
                         v, c, stat = float('nan'), float('nan'), 0
+                    v, c, comp_status = sweep_point(v, c, stat)
                     voltages.append(v)
                     currents.append(c)
-                    comp_status = 'COMP' if (stat & _STAT_BIT_COMPLIANCE) else 'OK'
                     comp_list.append(comp_status)
 
                     # Write each point to export
@@ -352,9 +353,9 @@ class ContinuousRun:
                             stat = int(float(parts2[i + 2])) if i + 2 < len(parts2) else 0
                         except (ValueError, IndexError):
                             v, c, stat = float('nan'), float('nan'), 0
+                        v, c, comp_status = sweep_point(v, c, stat)
                         rev_v.append(v)
                         rev_i.append(c)
-                        comp_status = 'COMP' if (stat & _STAT_BIT_COMPLIANCE) else 'OK'
                         rev_comp.append(comp_status)
                         self._write_sweep_row([len(voltages) + i // 3, v, c, comp_status])
                     points_summary = (f"{len(voltages) + len(rev_v)} points acquired "
@@ -1650,8 +1651,12 @@ class ContinuousRun:
         # Restore positive polarity for next cycle
         self.keithley.write(f":SOUR:CURR {i_mag}")
 
-        # Delta calculation: V_delta = (V+ - V-) / 2
-        v_delta = (v_plus - v_minus) / 2.0
+        # Delta calculation: V_delta = (V+ - V-) / 2. An overflow in either
+        # polarity is passed on as one, for the parser to flag: half of it
+        # would be taken for a voltage.
+        overflow = next((v for v in (v_plus, v_minus) if is_overflow(v)), None)
+        v_delta = (v_plus - v_minus) / 2.0 if overflow is None else overflow
+        v_plus, v_minus = measured(v_plus), measured(v_minus)
         # Per-polarity resistances per F84 §13.1. R_r negates I and V_minus
         # so a symmetric DUT gives R_f ≈ R_r > 0; thermal offset shows up
         # as a difference between them.

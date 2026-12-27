@@ -119,6 +119,33 @@ def test_a_manual_resistance_range(measure):
     assert math.isnan(float(rows[1]['R_ohm']))
 
 
+@pytest.mark.parametrize('polarity', [0, 1])
+def test_one_polarity_of_a_delta_reading(measure, polarity):
+    """(9.9e37 - V)/2 is below the overflow value and passed for a voltage."""
+    good = ['0.1,1E-3,0', '-0.1,-1E-3,0']
+    bad = list(good)
+    bad[polarity] = ['9.9E37,1E-3,0', '-9.9E37,-1E-3,0'][polarity]
+    rows, _ = measure('four_point', good + bad + good, fpp_delta_mode=True)
+
+    assert [row['compliance'] for row in rows] == ['OK', 'V_COMP', 'OK']
+    assert math.isnan(float(rows[1]['V']))
+    lost, kept = [('V_plus', 'V_minus'), ('V_minus', 'V_plus')][polarity]
+    assert math.isnan(float(rows[1][lost]))
+    assert float(rows[1][kept]) == [-0.1, 0.1][polarity]
+
+
+def test_a_point_of_either_leg_of_a_sweep(measure):
+    up, down = '0,0,0,0.5,9.91E37,0,1,1E-2,0', '1,1E-2,0,0.5,5E-3,0,0,-9.9E37,0'
+    rows, sink = measure('sweep', [up, down])
+
+    assert [row['compliance'] for row in rows] == ['OK', 'COMP', 'OK', 'OK', 'OK', 'COMP']
+    assert [math.isnan(float(row['I_meas'])) for row in rows] == [False, True, False, False, False, True]
+    assert [float(row['V_source']) for row in rows] == [0, 0.5, 1, 1, 0.5, 0]
+    forward, reverse = (event.payload for event in sink.of_type('sweep_segment'))
+    assert math.isnan(forward['currents'][1]) and forward['compliance'] == ['OK', 'COMP', 'OK']
+    assert math.isnan(reverse['currents'][2]) and reverse['compliance'] == ['OK', 'OK', 'COMP']
+
+
 def test_a_van_der_pauw_geometry(measure):
     rows, sink = measure('vdp', ['0.1,1E-3,0', '-0.1,-1E-3,0', '9.91E37,1E-3,0', '-0.1,-1E-3,0'])
     assert [row['compliance'] for row in rows] == ['OK', 'V_COMP']
