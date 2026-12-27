@@ -106,6 +106,15 @@ export interface ResultFile {
   modified: number;
 }
 
+export interface ResultPage {
+  root: string;
+  files: ResultFile[];
+  /** How many match, of which `files` is one page. */
+  total: number;
+  /** Data directories that are not there: an unmounted share, say. */
+  missing: string[];
+}
+
 export class ApiError extends Error {
   constructor(
     public readonly status: number,
@@ -249,13 +258,14 @@ export class ApiClient {
 
   // --- results -----------------------------------------------------------
 
-  results(user?: string | null): Promise<{ root: string; files: ResultFile[] }> {
-    const params = new URLSearchParams();
+  /** One page of the data files, newest first. `search` is words of the name. */
+  results({ user, search, offset = 0 }: { user: string | null; search: string; offset?: number }): Promise<ResultPage> {
+    const params = new URLSearchParams({ q: search, offset: String(offset) });
     if (user) params.set("user", user);
-    const query = params.toString();
-    return this.request("GET", `/results${query ? `?${query}` : ""}`);
+    return this.request("GET", `/results?${params}`);
   }
 
+  /** A run's CSV text, also when it is stored as .csv.gz or .h5. */
   async resultFile(path: string): Promise<string> {
     const response = await fetch(`${this.backend.url}/results/file?path=${encodeURIComponent(path)}`, {
       headers: { Authorization: `Bearer ${this.backend.token}` },
