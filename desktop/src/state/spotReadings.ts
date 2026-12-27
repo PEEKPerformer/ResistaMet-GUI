@@ -2,7 +2,8 @@
 // run's file, which does not change once the run is over, so each is asked for
 // once however often the map is read again.
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect } from "react";
+import { newStore, useStore } from "./store.ts";
 
 interface ReadingsSource {
   mapReadings(mapId: string, user: string, file: string): Promise<number[]>;
@@ -11,14 +12,9 @@ interface ReadingsSource {
 /** By file name: the readings, or null for a file that could not be read. */
 export type Readings = ReadonlyMap<string, number[] | null>;
 
-let known: Readings = new Map();
+const known = newStore<Readings>(new Map());
 const asked = new Set<string>();
-const listeners = new Set<() => void>();
-
-function keep(file: string, readings: number[] | null): void {
-  known = new Map(known).set(file, readings);
-  for (const listener of listeners) listener();
-}
+const keep = (file: string, readings: number[] | null): void => known.set(new Map(known.get()).set(file, readings));
 
 /** One after another: a map of thirty spots on a network share must not hold
  *  up the next Start. */
@@ -36,17 +32,12 @@ export async function loadReadings(api: ReadingsSource, mapId: string, user: str
   }
 }
 
-export function getReadings(): Readings {
-  return known;
-}
+export const getReadings = known.get;
 
 export function useSpotReadings(api: ReadingsSource, mapId: string | null, user: string | null, files: readonly string[]): Readings {
   const wanted = files.join("\n");
   useEffect(() => {
     if (mapId !== null && user !== null && wanted !== "") void loadReadings(api, mapId, user, wanted.split("\n"));
   }, [api, mapId, user, wanted]);
-  return useSyncExternalStore((listener) => {
-    listeners.add(listener);
-    return () => listeners.delete(listener);
-  }, getReadings);
+  return useStore(known);
 }

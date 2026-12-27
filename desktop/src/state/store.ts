@@ -59,9 +59,11 @@ export function stored(key: string, lasts: "local" | "session" = "local"): strin
   }
 }
 
-export function keepStored(key: string, text: string, lasts: "local" | "session" = "local"): void {
+/** Null takes it out. */
+export function keepStored(key: string, text: string | null, lasts: "local" | "session" = "local"): void {
   try {
-    storage(lasts).setItem(key, text);
+    if (text === null) storage(lasts).removeItem(key);
+    else storage(lasts).setItem(key, text);
   } catch {
     // see above
   }

@@ -10,12 +10,12 @@
 // sits on the sample (four numbers), its pixel size, its file name and its
 // SHA-256. Picking the same file again -- same hash -- puts it back.
 
-import { useSyncExternalStore } from "react";
 import type { ApiClient } from "../lib/api";
 import { ApiError } from "../lib/api";
 import type { MapImage } from "../generated/maps";
 import { initialRegistration, type Point, type Registration } from "../lib/map/geometry";
 import { placementFor, registrationBody, REGISTRATION_DEBOUNCE_MS, uploadRefusal } from "../lib/map/photoSync";
+import { keepStored, newStore, stored as storedText, useStore } from "./store.ts";
 
 /** What is kept about a photograph: everything but the pixels. */
 interface PhotoRecord {
@@ -47,7 +47,10 @@ export interface PhotoState {
 
 const KEY_PREFIX = "resistamet.map.photo.";
 
-let state: PhotoState = { photo: null, mapId: null, stored: null, error: null, server: "local", notice: null };
+const photos = newStore<PhotoState>({ photo: null, mapId: null, stored: null, error: null, server: "local", notice: null });
+const now = photos.get;
+const change = (part: Partial<PhotoState>): void => photos.set({ ...now(), ...part });
+export const useMapPhoto = () => useStore(photos);
 
 /** Who the image routes are asked as. null: nothing leaves the browser. */
 let backend: { api: ApiClient; user: string } | null = null;
@@ -60,33 +63,10 @@ let registrationTimer: ReturnType<typeof setTimeout> | undefined;
 export function setPhotoBackend(next: { api: ApiClient; user: string } | null): void {
   backend = next;
 }
-const listeners = new Set<() => void>();
-
-function publish(next: PhotoState): void {
-  state = next;
-  for (const listener of listeners) listener();
-}
-
-function getMapPhoto(): PhotoState {
-  return state;
-}
-
-export function useMapPhoto(): PhotoState {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    getMapPhoto,
-    getMapPhoto,
-  );
-}
 
 function readRecord(mapId: string): PhotoRecord | null {
   try {
-    const stored = localStorage.getItem(KEY_PREFIX + mapId);
-    if (!stored) return null;
-    const r = JSON.parse(stored) as Partial<PhotoRecord>;
+    const r = JSON.parse(storedText(KEY_PREFIX + mapId) ?? "{}") as Partial<PhotoRecord>;
     const reg = r.registration;
     if (
       typeof r.name !== "string" ||
@@ -111,17 +91,14 @@ function readRecord(mapId: string): PhotoRecord | null {
 }
 
 function persist(): void {
-  if (state.mapId === null) return;
-  try {
-    if (state.photo) {
-      const { name, sha256, naturalWidth, naturalHeight, registration, calibrated } = state.photo;
-      const record: PhotoRecord = { name, sha256, naturalWidth, naturalHeight, registration, calibrated };
-      localStorage.setItem(KEY_PREFIX + state.mapId, JSON.stringify(record));
-    } else if (state.stored === null) {
-      localStorage.removeItem(KEY_PREFIX + state.mapId);
-    }
-  } catch {
-    // storage full or unavailable; the photograph still works for this session
+  const { mapId, photo, stored } = now();
+  if (mapId === null) return;
+  if (photo) {
+    const { name, sha256, naturalWidth, naturalHeight, registration, calibrated } = photo;
+    const record: PhotoRecord = { name, sha256, naturalWidth, naturalHeight, registration, calibrated };
+    keepStored(KEY_PREFIX + mapId, JSON.stringify(record));
+  } else if (stored === null) {
+    keepStored(KEY_PREFIX + mapId, null);
   }
 }
 
@@ -140,6 +117,10 @@ function naturalSize(url: string): Promise<{ width: number; height: number }> {
   });
 }
 
+function forget(photo: PhotoState["photo"]): void {
+  if (photo) URL.revokeObjectURL(photo.url);
+}
+
 /** Load a photograph. `halfExtents` is the outline's, or null for a sample
  *  with no outline, where the photograph is the canvas and has no scale until
  *  the operator sets one. */
@@ -149,7 +130,7 @@ export async function addPhoto(file: File, halfExtents: Point | null): Promise<v
     const [size, sha256] = await Promise.all([naturalSize(url), sha256Hex(file)]);
     if (!(size.width > 0 && size.height > 0)) throw new Error("the image has no size");
     // The same file as before goes back where it was.
-    const known = state.stored ?? state.photo;
+    const known = now().stored ?? now().photo;
     const same = known !== null && sha256 !== null && known.sha256 === sha256 && known.naturalWidth === size.width && known.naturalHeight === size.height;
     const registration = same
       ? known.registration
@@ -157,9 +138,8 @@ export async function addPhoto(file: File, halfExtents: Point | null): Promise<v
         ? initialRegistration(halfExtents, size.width, size.height)
         : { mmPerPx: 1, centreXmm: 0, centreYmm: 0, rotationDeg: 0 };
     const calibrated = same ? known.calibrated : halfExtents !== null;
-    if (state.photo) URL.revokeObjectURL(state.photo.url);
-    publish({
-      ...state,
+    forget(now().photo);
+    change({
       photo: { file, url, name: file.name, sha256, naturalWidth: size.width, naturalHeight: size.height, registration, calibrated },
       stored: null,
       error: null,
@@ -167,39 +147,42 @@ export async function addPhoto(file: File, halfExtents: Point | null): Promise<v
       notice: null,
     });
     persist();
-    if (state.mapId !== null) dismissed.delete(state.mapId);
+    const { mapId } = now();
+    if (mapId !== null) dismissed.delete(mapId);
     void upload(false);
   } catch (e) {
     URL.revokeObjectURL(url);
-    publish({ ...state, error: `${file.name}: ${e instanceof Error ? e.message : String(e)}` });
+    change({ error: `${file.name}: ${e instanceof Error ? e.message : String(e)}` });
   }
 }
 
 export function removePhoto(): void {
-  if (state.photo) URL.revokeObjectURL(state.photo.url);
-  if (state.mapId !== null) dismissed.add(state.mapId);
-  publish({ ...state, photo: null, stored: null, error: null, server: "local", notice: null });
+  forget(now().photo);
+  const { mapId } = now();
+  if (mapId !== null) dismissed.add(mapId);
+  change({ photo: null, stored: null, error: null, server: "local", notice: null });
   persist();
 }
 
 /** Copy the loaded image beside the map's runs, then its placement. */
 async function upload(replace: boolean): Promise<void> {
-  const { photo, mapId } = state;
+  const { photo, mapId } = now();
   if (backend === null || photo === null || mapId === null) return;
   const { file } = photo;
-  const current = () => state.photo?.file === file && state.mapId === mapId;
+  const current = () => now().photo?.file === file && now().mapId === mapId;
   try {
     const stored = await backend.api.putMapImage(mapId, backend.user, file, file.type || "application/octet-stream", replace);
-    if (!current() || !state.photo) return;
+    const shown = now().photo;
+    if (!current() || !shown) return;
     // The backend's hash is of the bytes it holds, and is there even where
     // WebCrypto is not.
-    publish({ ...state, photo: { ...state.photo, sha256: stored.sha256 }, server: "stored", notice: null });
+    change({ photo: { ...shown, sha256: stored.sha256 }, server: "stored", notice: null });
     persist();
     await pushRegistration();
   } catch (e) {
     if (!current()) return;
     const refusal = uploadRefusal(e instanceof ApiError ? e.status : 0, e instanceof Error ? e.message : String(e));
-    publish({ ...state, server: refusal.conflict ? "conflict" : "local", notice: refusal.notice });
+    change({ server: refusal.conflict ? "conflict" : "local", notice: refusal.notice });
   }
 }
 
@@ -209,19 +192,19 @@ export function replaceStoredPhoto(): void {
 }
 
 async function pushRegistration(): Promise<void> {
-  const { photo, mapId } = state;
-  if (backend === null || photo === null || mapId === null || photo.sha256 === null || state.server !== "stored") return;
+  const { photo, mapId } = now();
+  if (backend === null || photo === null || mapId === null || photo.sha256 === null || now().server !== "stored") return;
   try {
     await backend.api.putMapRegistration(mapId, backend.user, registrationBody(photo, photo.sha256));
   } catch (e) {
-    if (state.photo?.file === photo.file) publish({ ...state, notice: `Placement kept in this browser only (${e instanceof Error ? e.message : String(e)}).` });
+    if (now().photo?.file === photo.file) change({ notice: `Placement kept in this browser only (${e instanceof Error ? e.message : String(e)}).` });
   }
 }
 
 /** Show the photograph the backend holds for this map, where it was put.
  *  Does nothing while an image is loaded or after the operator removed it. */
 export async function loadStoredPhoto(mapId: string, image: MapImage, halfExtents: Point | null): Promise<void> {
-  if (backend === null || state.photo !== null || state.mapId !== mapId || dismissed.has(mapId) || loading === mapId) return;
+  if (backend === null || now().photo !== null || now().mapId !== mapId || dismissed.has(mapId) || loading === mapId) return;
   loading = mapId;
   try {
     const blob = await backend.api.mapImage(mapId, backend.user);
@@ -229,11 +212,10 @@ export async function loadStoredPhoto(mapId: string, image: MapImage, halfExtent
     const url = URL.createObjectURL(file);
     try {
       const size = await naturalSize(url);
-      if (state.photo !== null || state.mapId !== mapId || dismissed.has(mapId)) throw new Error("superseded");
-      const placed = placementFor(image, size, state.stored, halfExtents);
-      publish({
-        ...state,
-        photo: { file, url, name: state.stored?.name ?? image.file, sha256: image.sha256, naturalWidth: size.width, naturalHeight: size.height, ...placed },
+      if (now().photo !== null || now().mapId !== mapId || dismissed.has(mapId)) throw new Error("superseded");
+      const placed = placementFor(image, size, now().stored, halfExtents);
+      change({
+        photo: { file, url, name: now().stored?.name ?? image.file, sha256: image.sha256, naturalWidth: size.width, naturalHeight: size.height, ...placed },
         stored: null,
         error: null,
         server: "stored",
@@ -252,11 +234,9 @@ export async function loadStoredPhoto(mapId: string, image: MapImage, halfExtent
 }
 
 export function setRegistration(patch: Partial<Registration>, calibrated?: boolean): void {
-  if (!state.photo) return;
-  publish({
-    ...state,
-    photo: { ...state.photo, registration: { ...state.photo.registration, ...patch }, calibrated: calibrated ?? state.photo.calibrated },
-  });
+  const { photo } = now();
+  if (!photo) return;
+  change({ photo: { ...photo, registration: { ...photo.registration, ...patch }, calibrated: calibrated ?? photo.calibrated } });
   persist();
   clearTimeout(registrationTimer);
   registrationTimer = setTimeout(() => void pushRegistration(), REGISTRATION_DEBOUNCE_MS);
@@ -266,19 +246,19 @@ export function setRegistration(patch: Partial<Registration>, calibrated?: boole
  *  start one; `fresh` says that is because the operator asked for a new map
  *  of the same sample, not because the sample changed. */
 export function followMap(mapId: string | null, fresh: boolean): void {
-  if (mapId === state.mapId) return;
-  if (mapId !== null && state.mapId === null && state.photo) {
+  if (mapId === now().mapId) return;
+  if (mapId !== null && now().mapId === null && now().photo) {
     // The photograph was there before the map's first run: it is this map's.
-    publish({ ...state, mapId });
+    change({ mapId });
     persist();
     void upload(false);
     return;
   }
-  if (mapId === null && fresh && state.photo) {
+  if (mapId === null && fresh && now().photo) {
     // A new map of the same sample keeps the photograph, as a draft.
-    publish({ ...state, mapId: null, stored: null, server: "local", notice: null });
+    change({ mapId: null, stored: null, server: "local", notice: null });
     return;
   }
-  if (state.photo) URL.revokeObjectURL(state.photo.url);
-  publish({ photo: null, mapId, stored: mapId === null ? null : readRecord(mapId), error: null, server: "local", notice: null });
+  forget(now().photo);
+  change({ photo: null, mapId, stored: mapId === null ? null : readRecord(mapId), error: null, server: "local", notice: null });
 }
