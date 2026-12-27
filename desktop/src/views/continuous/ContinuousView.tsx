@@ -77,7 +77,7 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
   const session = useSession();
   const ui = useUi();
   const run = useRun(mode);
-  const { overrides, resolved, onChange, locked, running: thisModeRunning } = run;
+  const { overrides, resolved, locked, running: thisModeRunning } = run;
   const { waiting, error, send } = run.commands;
   const { warning: spotWarning, pending: pendingSpot } = useSpots();
   const [windowS, setWindowS] = useState(300);
@@ -199,7 +199,7 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
         ) : null}
       </div>
 
-      <SettingsPanel mode={mode} values={panelValues} issues={run.panel.issues} disabled={locked} onChange={onChange}>
+      <SettingsPanel mode={mode} run={run} values={panelValues} issues={run.panel.issues}>
         {maxRate !== null && !rateBanner && !run.panel.isRun ? (
           <div className={styles.derived}>
             Max rate with these settings: <span className="num">{maxRate.toFixed(1)} Hz</span>

@@ -11,6 +11,7 @@ import type { PendingPrompt } from "../../lib/api";
 import { reasonText } from "../../lib/apiError";
 import { fppCurrentDecision, type FppCurrentDetail } from "../../lib/fppCurrentDecision";
 import { SILENCE_CHOICES, silenceFields, type SilenceChoice } from "../../lib/safetySilence";
+import { profileChanged } from "../../state/profileRevision";
 import { setView, useUi } from "../../state/ui";
 import { Button, Dialog, Notice } from "../ui";
 import styles from "./dialogs.module.css";
@@ -46,6 +47,8 @@ function useAnswer(prompt: PendingPrompt) {
     setError(null);
     try {
       await api.answerPrompt(prompt.prompt_id, choice, fields);
+      // A silence is saved to the profile with the answer.
+      if (Object.keys(fields).length > 0) profileChanged();
     } catch (e) {
       setError(reasonText(e));
     } finally {

@@ -31,6 +31,7 @@ import type { InstrumentInfo, Issue, Profile, VisaBackend } from "../../lib/api"
 import { ApiError } from "../../lib/api";
 import { useDataFolder } from "../../state/dataFolder";
 import { setIdentifiedInstrument, useSession } from "../../state/session";
+import { profileChanged } from "../../state/profileRevision";
 import { useRefused } from "../../state/refusedText";
 import { setTheme, useUi } from "../../state/ui";
 import { ErrorBoundary } from "../ErrorBoundary";
@@ -126,6 +127,7 @@ export function SettingsDialog({ onClose }: Props) {
       const updated = await api.patchProfile(ui.username, patch);
       setProfile(updated);
       setDraft(structuredClone(updated));
+      profileChanged();
       if (patch.measurement && ALLOW_AGENTS.key in patch.measurement) readAgentAccess();
       setSaved(true);
       setTimeout(() => setSaved(false), 1500);
@@ -150,6 +152,7 @@ export function SettingsDialog({ onClose }: Props) {
   const onMachineLocalStored = (stored: Profile) => {
     setProfile((p) => (p ? withMachineLocal(p, stored) : stored));
     setDraft((d) => withMachineLocal(d, stored));
+    profileChanged();
   };
 
   const measurement = draft.measurement ?? {};

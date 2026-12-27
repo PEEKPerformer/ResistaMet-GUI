@@ -3,27 +3,41 @@
 
 import type { ReactNode } from "react";
 import { FieldRow, SettingsForm } from "../../components/forms/SettingsForm";
-import { Panel } from "../../components/ui";
+import { Button, Panel } from "../../components/ui";
 import { FIELD_META, type Mode } from "../../generated/settings";
 import type { Issue } from "../../lib/api";
 import { MODE_FIELDS, MODE_TIMING, TIMING_FIELDS, type FieldGroup } from "../../lib/fields";
 import styles from "./runView.module.css";
+import type { Run } from "./useRun";
 
 interface Props {
   mode: Mode;
+  run: Pick<Run, "changed" | "reset" | "resets" | "locked" | "onChange">;
   /** The mode's own fields unless the view has reason to alter them. */
   groups?: FieldGroup[];
   values: Record<string, unknown>;
   issues: Issue[];
-  disabled: boolean;
-  onChange: (key: string, value: unknown) => void;
+  /** When the view has something to do before a value is stored. */
+  onChange?: (key: string, value: unknown) => void;
   children?: ReactNode;
 }
 
-export function SettingsPanel({ mode, groups = MODE_FIELDS[mode], values, issues, disabled, onChange, children }: Props) {
+export function SettingsPanel({ mode, run, groups = MODE_FIELDS[mode], values, issues, onChange = run.onChange, children }: Props) {
+  const disabled = run.locked;
   return (
     <aside className={styles.settings}>
-      <Panel title="Settings" bodyClassName={styles.settingsBody}>
+      <Panel
+        key={run.resets}
+        title="Settings"
+        bodyClassName={styles.settingsBody}
+        actions={
+          run.changed > 0 && !disabled ? (
+            <Button size="sm" variant="ghost" onClick={run.reset} title={`${run.changed} ${run.changed === 1 ? "value differs" : "values differ"} from the profile`}>
+              Reset to profile
+            </Button>
+          ) : undefined
+        }
+      >
         <SettingsForm mode={mode} groups={groups} values={values} onChange={onChange} issues={issues} disabled={disabled} />
         <div className={styles.sectionTitle}>Timing</div>
         {TIMING_FIELDS.filter((f) => MODE_TIMING[mode].includes(f.key)).map((spec) => (

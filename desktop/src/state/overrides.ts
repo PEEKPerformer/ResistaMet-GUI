@@ -1,42 +1,36 @@
 // The tab values: what an operator has dialled in per mode, on top of their
-// profile. The PySide6 app keeps these in the widgets; here they are a small
-// store so switching modes and back does not lose them, persisted to
-// localStorage so a restart does not either.
+// profile (lib/overridesModel.ts). The PySide6 app keeps these in the widgets;
+// here they are a small store so switching modes and back does not lose them,
+// persisted to localStorage so a restart does not either.
 //
 // They belong to the operator. The lab PC is shared, and the next person to
 // pick their name must get their own currents and compliance limits, not the
-// ones left on the tab. Every function here acts on the operator selected in
-// state/ui.ts unless told otherwise.
+// ones left on the tab.
 
 import { useSyncExternalStore } from "react";
 import type { Mode } from "../generated/settings";
-import {
-  overridesOf,
-  readStored,
-  resetToProfile,
-  seeded,
-  withOverride,
-  type AllOverrides,
-  type Overrides,
-} from "../lib/overridesModel";
+import { followingProfile, readTabs, readUntracked, resetToProfile, tabOf, withEdit, type AllTabs, type Overrides } from "../lib/overridesModel";
 import { getUi, useUi } from "./ui";
 
-// The store under "resistamet.overrides" was keyed by mode alone. Its values
-// are nobody's in particular, so it is not read.
-const STORAGE_KEY = "resistamet.overrides.v2";
+const STORAGE_KEY = "resistamet.overrides.v3";
+/** Values without the record of which were edited. The store before that was
+ *  keyed by mode alone; its values are nobody's in particular, so it is not
+ *  read. */
+const UNTRACKED_KEY = "resistamet.overrides.v2";
 
-function load(): AllOverrides {
+function load(): AllTabs {
   try {
-    return readStored(localStorage.getItem(STORAGE_KEY));
+    const stored = localStorage.getItem(STORAGE_KEY);
+    return stored !== null ? readTabs(stored) : readUntracked(localStorage.getItem(UNTRACKED_KEY));
   } catch {
     return {};
   }
 }
 
-let all: AllOverrides = load();
+let all: AllTabs = load();
 const listeners = new Set<() => void>();
 
-function publish(next: AllOverrides): void {
+function publish(next: AllTabs): void {
   if (next === all) return;
   all = next;
   try {
@@ -49,12 +43,10 @@ function publish(next: AllOverrides): void {
 
 const EMPTY: Overrides = {};
 
-const operator = (): string => getUi().username ?? "";
-
 /** The selected operator's values for a mode; follows a change of operator. */
 export function useOverrides(mode: Mode): Overrides {
   const user = useUi().username ?? "";
-  const snapshot = () => overridesOf(all, user, mode) ?? EMPTY;
+  const snapshot = () => tabOf(all, user, mode)?.values ?? EMPTY;
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
@@ -65,33 +57,18 @@ export function useOverrides(mode: Mode): Overrides {
   );
 }
 
+/** The selected operator changed a value on a tab. */
 export function setOverride(mode: Mode, key: string, value: unknown): void {
-  publish(withOverride(all, operator(), mode, key, value));
+  publish(withEdit(all, getUi().username ?? "", mode, key, value));
 }
 
-/** Seed missing keys from a profile without clobbering what was dialled in.
- *
- *  `username` is whose profile it is. A caller that fetched the profile
- *  should pass the name it asked for: the operator may have changed while
- *  the request was out, and one operator's profile must not seed another's
- *  tab. */
-export function seedOverrides(
-  mode: Mode,
-  keys: string[],
-  profileMeasurement: Overrides,
-  username: string = operator(),
-): void {
-  publish(seeded(all, username, mode, keys, profileMeasurement));
+/** `username`'s profile was read. The name is whose profile it is, not who is
+ *  selected: that may have changed while the request was out. */
+export function followProfile(mode: Mode, keys: readonly string[], profile: Overrides, username: string): void {
+  publish(followingProfile(all, username, mode, keys, profile));
 }
 
-/** Reset to profile: drop what was dialled in for this mode and take the
- *  profile's values, which is also how a profile edit reaches a tab that was
- *  seeded before it. */
-export function resetOverrides(
-  mode: Mode,
-  keys: string[],
-  profileMeasurement: Overrides,
-  username: string = operator(),
-): void {
-  publish(resetToProfile(all, username, mode, keys, profileMeasurement));
+/** Drop what was dialled in for this mode. */
+export function resetOverrides(mode: Mode, keys: readonly string[], profile: Overrides, username: string): void {
+  publish(resetToProfile(all, username, mode, keys, profile));
 }

@@ -9,9 +9,10 @@ import type { Resolved } from "../../lib/api";
 import { reasonText } from "../../lib/apiError";
 import { MODE_TIMING } from "../../lib/fields";
 import { askAfterRest } from "../../lib/latestAnswer";
-import type { Overrides } from "../../lib/overridesModel";
+import { changedCount, type Overrides } from "../../lib/overridesModel";
 import { WAITING, type SettingsCheck } from "../../lib/settingsCheck";
-import { seedOverrides, setOverride, useOverrides } from "../../state/overrides";
+import { followProfile, resetOverrides, setOverride, useOverrides } from "../../state/overrides";
+import { useProfileRevision } from "../../state/profileRevision";
 import { useSession } from "../../state/session";
 import { useUi } from "../../state/ui";
 
@@ -27,6 +28,12 @@ export interface ModeSettings {
   onChange: (key: string, value: unknown) => void;
   /** Read the profile and check again, after a failure. */
   retry: () => void;
+  /** How many of the tab's values are not the profile's. */
+  changed: number;
+  /** Put the tab back to the profile. */
+  reset: () => void;
+  /** Counts the resets: text a field refused goes with the rest. */
+  resets: number;
 }
 
 export function useModeSettings(mode: Mode): ModeSettings {
@@ -35,28 +42,28 @@ export function useModeSettings(mode: Mode): ModeSettings {
   const { backendReachable } = useSession();
   const overrides = useOverrides(mode);
   const [attempt, setAttempt] = useState(0);
+  const revision = useProfileRevision();
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
   // A backend that is back is asked again; one that is gone is not.
   const reachable = backendReachable !== false;
 
-  // Seed the tab from the profile once per (user, mode). `seeded` names the
-  // operator whose profile it has.
+  // What was not changed on the tab follows the profile: read when the view
+  // opens, and again after this window has saved to it.
   const keys = useMemo(() => [...Object.keys(FIELD_META[MODE_MODEL[mode]] ?? {}), ...MODE_TIMING[mode]], [mode]);
-  const [profile, setProfile] = useState<{ user: string; error: string | null } | null>(null);
+  const [profile, setProfile] = useState<{ user: string; measurement: Overrides; error: string | null } | null>(null);
   useEffect(() => {
     if (!username || !reachable) return;
-    // Seed the operator the profile was fetched for: by the time it answers,
-    // another may have been selected.
     return askAfterRest(
       () => api.profile(username),
       (stored) => {
-        seedOverrides(mode, keys, stored.measurement ?? {}, username);
-        setProfile({ user: username, error: null });
+        const measurement = stored.measurement ?? {};
+        followProfile(mode, keys, measurement, username);
+        setProfile({ user: username, measurement, error: null });
       },
-      (reason) => setProfile({ user: username, error: reasonText(reason) }),
+      (reason) => setProfile({ user: username, measurement: {}, error: reasonText(reason) }),
       0,
     );
-  }, [api, username, mode, keys, reachable, attempt]);
+  }, [api, username, mode, keys, reachable, attempt, revision]);
   const profileOf = profile?.user === username ? profile : null;
   const seeded = profileOf !== null && profileOf.error === null;
 
@@ -69,7 +76,7 @@ export function useModeSettings(mode: Mode): ModeSettings {
       (reason) => setAnswer({ user: username, check: { state: "failed", reason: reasonText(reason) } }),
       REST_MS,
     );
-  }, [api, mode, username, overrides, seeded, reachable, attempt]);
+  }, [api, mode, username, overrides, seeded, reachable, attempt, revision]);
 
   // One operator's answer says nothing about another's settings.
   const check: SettingsCheck = profileOf?.error
@@ -80,5 +87,21 @@ export function useModeSettings(mode: Mode): ModeSettings {
 
   const onChange = useCallback((key: string, value: unknown) => setOverride(mode, key, value), [mode]);
 
-  return { overrides, check, resolved: check.state === "answered" ? check.resolved : null, onChange, retry };
+  const [resets, setResets] = useState(0);
+  const reset = () => {
+    if (!seeded) return;
+    resetOverrides(mode, keys, profileOf.measurement, profileOf.user);
+    setResets((n) => n + 1);
+  };
+
+  return {
+    overrides,
+    check,
+    resolved: check.state === "answered" ? check.resolved : null,
+    onChange,
+    retry,
+    changed: seeded ? changedCount(overrides, profileOf.measurement) : 0,
+    reset,
+    resets,
+  };
 }

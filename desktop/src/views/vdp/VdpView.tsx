@@ -45,7 +45,7 @@ export function VdpView() {
   const api = useApi();
   const session = useSession();
   const run = useRun(MODE);
-  const { resolved, onChange, locked: running, running: thisRunning } = run;
+  const { resolved, locked: running, running: thisRunning } = run;
   const { waiting, error, send } = run.commands;
   const vdp = useVdp();
 
@@ -182,7 +182,7 @@ export function VdpView() {
         </div>
       </div>
 
-      <SettingsPanel mode={MODE} values={run.panel.values} issues={run.panel.issues} disabled={running} onChange={onChange} />
+      <SettingsPanel mode={MODE} run={run} values={run.panel.values} issues={run.panel.issues} />
     </div>
   );
 }

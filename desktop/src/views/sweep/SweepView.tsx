@@ -5,7 +5,7 @@
 // direction. The view shows the curve, the point count, and a least-squares
 // resistance across all points as a quick sanity check on an ohmic sample.
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Mode } from "../../generated/settings";
 import { MODE_FIELDS, MODE_LABEL } from "../../lib/fields";
 import { formatEngineering } from "../../lib/format";
@@ -47,6 +47,8 @@ export function SweepView() {
   // They reset to a conservative sweep for the new source instead, and the
   // view says so until the next edit.
   const [reset, setReset] = useState<string | null>(null);
+  // Reset to profile brings its own range back.
+  useEffect(() => setReset(null), [run.resets]);
   const onChange = useCallback(
     (key: string, value: unknown) => {
       if (key === "sweep_source" && value !== (overrides.sweep_source ?? "voltage")) {
@@ -165,7 +167,7 @@ export function SweepView() {
         </Panel>
       </div>
 
-      <SettingsPanel mode={MODE} groups={groups} values={panelValues} issues={run.panel.issues} disabled={running} onChange={onChange}>
+      <SettingsPanel mode={MODE} run={run} groups={groups} values={panelValues} issues={run.panel.issues} onChange={onChange}>
         {points !== null && !run.panel.isRun ? (
           <div className={styles.derived}>
             This sweep: <span className="num">{points}</span> points
