@@ -223,6 +223,7 @@ class TestResultsTheRunAlreadyHas:
         assert footer['test_result.value'] == footer['sweep_result.pooled.r']
         assert footer['test_result.uncertainty'] == footer['sweep_result.pooled.u_r']
         assert footer['params.direction'] == 'up_down'
+        assert bench.result['handed_on'] is True
 
     def test_a_file_that_lacks_a_row_has_no_verdict(self, bench, profile, monkeypatch):
         from resistamet_gui.data_export import _DurableFile
@@ -254,6 +255,7 @@ class TestStandardResistorCheck:
         assert len(_rows(path)) == 5
         assert bench.sink.of_type('run_ended')[-1].payload['reason'] == 'target_samples'
         assert (bench.result['valid'], bench.result['verdict']) == (True, 'pass')
+        assert bench.result['handed_on'] is False
 
     def test_the_deviation_can_be_followed_while_it_runs(self, bench, profile, monkeypatch):
         monkeypatch.setattr(named_test, 'SO_FAR_EVERY_S', 0.0)

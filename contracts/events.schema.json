@@ -2213,10 +2213,15 @@
         }
       },
       "additionalProperties": false,
-      "description": "What a test (``testdefs``) worked out from its run.\n\n``final`` true: the numbers in the file's footer (``test_result.*``),\nsent once the file is closed. False: the result so far, sent about once a\nsecond and with each step entered by hand, for a test that is worked out\nfrom the rows. ``value`` is the headline quantity and is None when\nthere is no result; ``reason`` then says why. A result with ``valid``\nfalse and a value is kept for diagnosis only: the instrument reported a\nstate the run did not ask for. ``values`` holds everything else the\ntest's definition lists under ``records``, and the smallest and largest\nvoltage and current of the usable readings. ``judged`` is what the result\nis held to, and ``line`` the two ends of its fitted line in the\ncoordinates of the definition's ``plot``; each is None where there is none.",
+      "description": "What a test (``testdefs``) worked out from its run.\n\n``final`` true: the numbers in the file's footer (``test_result.*``),\nsent once the file is closed. False: the result so far, sent about once a\nsecond and with each step entered by hand, for a test that is worked out\nfrom the rows. ``value`` is the headline quantity and is None when\nthere is no result; ``reason`` then says why. A result with ``valid``\nfalse and a value is kept for diagnosis only: the instrument reported a\nstate the run did not ask for. ``values`` holds everything else the\ntest's definition lists under ``records``, and the smallest and largest\nvoltage and current of the usable readings. ``judged`` is what the result\nis held to, and ``line`` the two ends of its fitted line in the\ncoordinates of the definition's ``plot``; each is None where there is none.\n``handed_on``: the value is the run's own result, which the run's other\nevents give too, and not one worked out for the test.",
       "properties": {
         "final": {
           "title": "Final",
+          "type": "boolean"
+        },
+        "handed_on": {
+          "default": false,
+          "title": "Handed On",
           "type": "boolean"
         },
         "headline": {

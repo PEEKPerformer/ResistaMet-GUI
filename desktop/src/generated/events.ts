@@ -559,9 +559,12 @@ export interface SweepSegmentPayload {
  * voltage and current of the usable readings. ``judged`` is what the result
  * is held to, and ``line`` the two ends of its fitted line in the
  * coordinates of the definition's ``plot``; each is None where there is none.
+ * ``handed_on``: the value is the run's own result, which the run's other
+ * events give too, and not one worked out for the test.
  */
 export interface TestResultPayload {
   final: boolean;
+  handed_on?: boolean;
   headline: string;
   judged?: JudgedPayload | null;
   line?: [number, number][] | null;

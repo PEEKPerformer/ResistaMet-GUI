@@ -466,6 +466,8 @@ class TestResultPayload(EventModel):
     voltage and current of the usable readings. ``judged`` is what the result
     is held to, and ``line`` the two ends of its fitted line in the
     coordinates of the definition's ``plot``; each is None where there is none.
+    ``handed_on``: the value is the run's own result, which the run's other
+    events give too, and not one worked out for the test.
     """
 
     test_id: str
@@ -480,6 +482,7 @@ class TestResultPayload(EventModel):
     uncertainty: Optional[float] = None
     uncertainty_is: str = ''
     verdict: Optional[Literal['pass', 'fail']] = None
+    handed_on: bool = False
     judged: Optional[JudgedPayload] = None
     line: Optional[List[Tuple[float, float]]] = None
     values: Dict[str, Any] = Field(default_factory=dict)

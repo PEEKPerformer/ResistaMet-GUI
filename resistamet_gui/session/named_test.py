@@ -150,8 +150,7 @@ class NamedTest:
             self._control.finish('target_samples')
 
     def _send_so_far(self) -> None:
-        """What the rows up to now come to, for a test that is worked out from
-        rows. The others hand on what the run itself finds at its end."""
+        """What the rows up to now come to, for a test that is worked out from rows."""
         calculator = CALCULATORS.get(self.definition.calculator)
         if calculator is None or not calculator.from_rows:
             return
@@ -235,7 +234,8 @@ class NamedTest:
     def _send(self, result: Dict[str, Any], final: bool, path: Optional[str] = None) -> None:
         self._events.emit('test_result', {
             'test_id': self.definition.id, 'test_version': self.definition.version,
-            'final': final, 'path': path, **result})
+            'final': final, 'path': path,
+            'handed_on': not CALCULATORS[self.definition.calculator].from_rows, **result})
 
     def _calculate(self, footer: Dict[str, Any]) -> Dict[str, Any]:
         """The result, or why there is none. A number the instrument's state

@@ -197,8 +197,6 @@ def vdp_f76(run: Measured) -> Result:
         uncertainty=result['sheet_resistance_uncertainty'],
         uncertainty_is="the instrument's one-year accuracy carried through the F76 "
                        "calculation (k = 1)",
-        judged=Judged("Reciprocity difference", result['asymmetry_pct'],
-                      F76_HOMOGENEITY_TOLERANCE_PCT, '%'),
         values={'reciprocity_difference_pct': result['asymmetry_pct'],
                 'reciprocity_limit_pct': F76_HOMOGENEITY_TOLERANCE_PCT})
 
@@ -316,7 +314,8 @@ class Calculator(NamedTuple):
     #: The modes whose rows it can read.
     modes: Tuple[str, ...]
     compute: Callable[[Measured], Result]
-    #: It reads the rows, so there is a result so far while the run goes.
+    #: It works its result out from the rows, so there is one so far while the
+    #: run goes. The others hand on the result the run gives at its end.
     from_rows: bool = False
 
 
