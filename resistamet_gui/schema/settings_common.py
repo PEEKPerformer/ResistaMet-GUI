@@ -98,12 +98,16 @@ class InstrumentSettings(SettingsModel):
     sampling_rate: float = Field(
         default=_M['sampling_rate'], ge=0.1, le=100.0,
         description="Readings per second asked for; the timing settings may allow fewer.")
-    settling_time: float = Field(default=_M['settling_time'], ge=0.0, le=10.0)
+    settling_time: float = Field(
+        default=_M['settling_time'], ge=0.0, le=10.0,
+        description="Wait between turning the output on and the first reading, in s.")
     auto_zero: Literal['on', 'once', 'off'] = Field(
         default=_M['auto_zero'],
         description="on: re-zero with every reading (slower, no drift); once: zero at the "
                     "start of the run; off: never.")
-    filter_enabled: bool = _M['filter_enabled']
+    filter_enabled: bool = Field(
+        default=_M['filter_enabled'],
+        description="The instrument averages filter_count conversions into each reading.")
     filter_type: Literal['repeat', 'moving'] = Field(
         default=_M['filter_type'],
         description="repeat: each reading averages filter_count new conversions; moving: "
@@ -163,7 +167,10 @@ class SafetySettings(SettingsModel):
     profile; a strict run request may not send any (``resolve.SAFETY_KEYS``).
     """
 
-    safety_voltage_warn_v: float = Field(default=_M['safety_voltage_warn_v'], ge=0.0, le=1100.0)
+    safety_voltage_warn_v: float = Field(
+        default=_M['safety_voltage_warn_v'], ge=0.0, le=1100.0,
+        description="A run that can put this voltage or more on the leads asks before its "
+                    "output turns on; 0 = never.")
     safety_voltage_warn_silenced: bool = _M['safety_voltage_warn_silenced']
     safety_voltage_warn_silenced_until: Optional[float] = Field(
         default=_M['safety_voltage_warn_silenced_until'], ge=0.0, allow_inf_nan=False)
@@ -201,16 +208,32 @@ class AgentLimitSettings(SettingsModel):
 class FileSettings(SettingsModel):
     """Where rows are written and how often they are flushed."""
 
-    auto_save_interval: int = Field(default=_F['auto_save_interval'], ge=1, le=3600)
-    data_directory: str = Field(default=_F['data_directory'], min_length=1)
+    auto_save_interval: int = Field(
+        default=_F['auto_save_interval'], ge=1, le=3600,
+        description="How often a run checks that its file is still where it was opened and, "
+                    "with the legacy JSON, writes that file's checkpoint, in s. Rows are on "
+                    "the disk as they are measured, whatever this says.")
+    data_directory: str = Field(
+        default=_F['data_directory'], min_length=1,
+        description="Each operator has a folder in it. One that is not a full path is inside "
+                    "the folder the program runs in.")
 
 
 class OutputSettings(SettingsModel):
     """Exporter selection; consumed by ``data_export.make_exporter``."""
 
-    format: Literal['csv', 'hdf5', 'csv+legacy_json'] = _O['format']
-    compression: Literal['never', 'always', 'auto'] = _O['compression']
-    compression_threshold_mb: float = Field(default=_O['compression_threshold_mb'], ge=0.0)
+    format: Literal['csv', 'hdf5', 'csv+legacy_json'] = Field(
+        default=_O['format'],
+        description="hdf5: the run is written as a CSV and converted when it ends, so a crash "
+                    "leaves a readable CSV; csv+legacy_json: a second file, as versions "
+                    "before 2.0 wrote it.")
+    compression: Literal['never', 'always', 'auto'] = Field(
+        default=_O['compression'],
+        description="Gzip a finished CSV, as .csv.gz; Excel and Origin do not open those "
+                    "directly. HDF5 files are always compressed inside.")
+    compression_threshold_mb: float = Field(
+        default=_O['compression_threshold_mb'], ge=0.0,
+        description="With compression auto, a CSV larger than this is gzipped, in MB.")
 
 
 class DisplaySettings(SettingsModel):
