@@ -1,7 +1,6 @@
 // Fixed states of the plane, one per case a view can hand it.
 
 import type { InstrumentLimits } from "../../src/instrument/plane/envelope.ts";
-import type { Leg } from "../../src/instrument/plane/ivGeometry.ts";
 import type { Reading } from "../../src/instrument/plane/operating.ts";
 import type { PlaneProps } from "../../src/instrument/plane/Plane.tsx";
 import { amps, reversal, sweep, volts } from "../../src/instrument/plane/asks.fixture";
@@ -79,7 +78,6 @@ const wafer = { name: "wafer A2", ohms: 102.47, ask: amps(1e-3, 5) };
 type Large = Extract<PlaneProps, { face: "large" }>;
 type Small = Extract<PlaneProps, { face: "small" }>;
 type Lamp = Extract<PlaneProps, { face: "lamp" }>;
-type Iv = Extract<PlaneProps, { face: "iv" }>;
 
 const L = { width: 844, height: 720 };
 const large = (more: Partial<Large>): Large => ({
@@ -119,69 +117,6 @@ const lamp = (more: Partial<Lamp>): Lamp => ({
   hazardV: 30,
   ...more,
 });
-
-/** A contact that bends upwards, swept there and back, cut off at the limit. */
-function contact(limit: number, points = 41): Leg[] {
-  const next = noise(5);
-  const leg = (direction: Leg["direction"], lag: number): Leg => {
-    const out = { direction, voltages: [] as number[], currents: [] as number[], compliance: [] as string[] };
-    for (let k = 0; k < points; k++) {
-      const v = (direction === "forward" ? 1 : -1) * (-1 + (2 * k) / (points - 1));
-      const i = (v / 213.2) * (1 + 0.55 * v * v) + lag * (1 - v * v) + 6e-6 * next();
-      const stopped = Math.abs(i) >= limit;
-      out.voltages.push(stopped ? Math.sign(v) * 0.912 : v);
-      out.currents.push(stopped ? Math.sign(i) * limit : i);
-      out.compliance.push(stopped ? "I_COMP" : "OK");
-    }
-    return out;
-  };
-  return [leg("forward", -4e-5), leg("reverse", 4e-5)];
-}
-
-/** The same curve on a sample that lets `share` of the current through. */
-function scaled(legs: Leg[], share: number): Leg[] {
-  return legs.map((leg) => ({ ...leg, currents: leg.currents.map((i) => i * share) }));
-}
-
-/** Current driven into something that switches: the voltage folds back. */
-function foldBack(): Leg {
-  const up = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7].map((v) => [v, v / 900]);
-  const back = [
-    [0.62, 0.0009],
-    [0.5, 0.0011],
-    [0.38, 0.0014],
-    [0.31, 0.0018],
-    [0.29, 0.0024],
-    [0.3, 0.0032],
-    [0.33, 0.0042],
-    [0.36, 0.005],
-  ];
-  const all = [...up, ...back] as [number, number][];
-  return {
-    direction: "forward",
-    voltages: all.map((p) => p[0]),
-    currents: all.map((p) => p[1]),
-    compliance: all.map(() => "OK"),
-  };
-}
-
-const iv = (more: Partial<Iv>): Iv => ({
-  face: "iv",
-  width: 1116,
-  height: 640,
-  ask: sweep("voltage", -1, 1, 6e-3),
-  reported: { limit: true },
-  legs: contact(6e-3),
-  live: false,
-  fits: [{ ohms: 213.2, offsetV: 0, label: "line, 213.2 \u03a9" }],
-  ...more,
-});
-
-/** Contacts measured before this one. */
-const EARLIER = [
-  { name: "contact B1", legs: scaled(contact(6e-3), 0.8) },
-  { name: "contact A4", legs: scaled(contact(6e-3).slice(0, 1), 0.45) },
-];
 
 export const CASES: Record<string, PlaneProps> = {
   ready: large({}),
@@ -264,27 +199,5 @@ export const CASES: Record<string, PlaneProps> = {
   "lamp-unknown": lamp({ output: "unknown" }),
   "lamp-2410-off": lamp({ limits: model("2410"), ask: null, output: "off", reading: null }),
   "lamp-small": lamp({ width: 77, height: 42 }),
-  iv: iv({}),
   "ready-sweep-millivolts": large({ ask: sweep("voltage", -0.1, 0.1, 1e-3), last: null }),
-  "iv-asked": iv({ legs: [], fits: [], reported: { limit: false } }),
-  "iv-one-leg": iv({ legs: contact(6e-3).slice(0, 1), live: true, fits: [] }),
-  "iv-far-from-limit": iv({
-    ask: sweep("voltage", 0, 1, 0.1),
-    legs: [contact(1)[0]!].map((leg) => ({
-      ...leg,
-      voltages: leg.voltages.map(Math.abs),
-      currents: leg.currents.map(Math.abs),
-    })),
-  }),
-  "iv-fold-back": iv({ ask: sweep("current", 0, 5e-3, 1), legs: [foldBack()], fits: [] }),
-  "iv-gap": iv({
-    legs: contact(6e-3).map((leg, k) =>
-      k === 0 ? { ...leg, currents: leg.currents.map((i, n) => (n >= 12 && n < 15 ? 9.9e37 : i)) } : leg,
-    ),
-  }),
-  "iv-1024": iv({ width: 640, height: 360 }),
-  "iv-behind": iv({ ghosts: EARLIER }),
-  "iv-log": iv({ log: { v: false, i: true }, ghosts: EARLIER }),
-  "iv-log-both": iv({ log: { v: true, i: true } }),
-  "iv-zoomed": iv({ view: { x: { min: 0.55, max: 0.95 }, y: { min: 3e-3, max: 6.4e-3 } } }),
 };
