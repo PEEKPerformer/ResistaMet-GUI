@@ -1,0 +1,21 @@
+.names {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(11em, 1fr));
+  gap: var(--space-3);
+  /* Room for the focus ring and the keys' lower edge. */
+  padding: 4px 4px 6px;
+}
+
+.names button {
+  justify-content: flex-start;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.add {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-2);
+  margin: var(--space-4) 4px var(--space-2);
+}

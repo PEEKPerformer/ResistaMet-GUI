@@ -1,6 +1,6 @@
 // Before there is a backend: it is starting, or it did not.
 
-import { Base, Key, Notice } from "../ui";
+import { Base, Key, Notice } from "../../ui";
 import styles from "./Startup.module.css";
 
 export function Startup({ error }: { error: string | null }) {

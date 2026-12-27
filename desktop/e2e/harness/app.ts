@@ -18,7 +18,7 @@ export interface Remembered {
 export class App {
   constructor(
     readonly page: Page,
-    private readonly backend: Pick<Backend, "url" | "token" | "addOperator">,
+    private readonly backend: Pick<Backend, "url" | "token" | "addOperator" | "call">,
   ) {}
 
   /** Open the app as a first launch, or as one whose operator has already
@@ -85,12 +85,11 @@ export class App {
   /** Pick a profile in the operator dialog, or make it if it is new. */
   async selectOperator(name: string): Promise<void> {
     if (!(await this.dialog.isVisible())) await this.rail.getByRole("button", { name: "Change operator" }).click();
-    await expect(this.dialog.getByText("Loading…")).toBeHidden();
-    const known = this.dialog.getByRole("button", { name, exact: true });
-    if (await known.isVisible()) {
-      await known.click();
+    const { users } = await this.backend.call("GET", "/users");
+    if (users.includes(name)) {
+      await this.dialog.getByRole("button", { name, exact: true }).click();
     } else {
-      await this.dialog.getByPlaceholder("New profile name").fill(name);
+      await this.dialog.getByRole("textbox", { name: /operator$/ }).fill(name);
       await this.dialog.getByRole("button", { name: "Add" }).click();
     }
     await expect(this.dialog).toBeHidden();

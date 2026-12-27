@@ -63,5 +63,5 @@ export async function replay(scene: Scene, page: Page): Promise<App> {
     await route.fulfill({ headers: { "access-control-allow-origin": "*" }, json });
   });
   await page.routeWebSocket(`${url.replace("http", "ws")}/**`, () => undefined);
-  return new App(page, { url, token: "recorded", addOperator: async () => undefined });
+  return new App(page, { url, token: "recorded", addOperator: async () => undefined, call: async () => undefined });
 }

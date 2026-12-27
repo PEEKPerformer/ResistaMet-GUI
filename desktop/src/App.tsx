@@ -3,15 +3,12 @@ import { AppProvider } from "./app/AppContext";
 import { AppRail } from "./app/AppRail";
 import { AppRunBar } from "./app/AppRunBar";
 import { ShellContext, useNewShell } from "./app/shell";
-import { Startup } from "./app/Startup";
-import { DataFolderDialog } from "./components/dialogs/DataFolderDialog";
-import { UserPicker } from "./components/dialogs/UserPicker";
+import { Launch } from "./app/launch/Launch";
+import { Startup } from "./app/launch/Startup";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Frame } from "./frame";
-import { shouldAskForDataFolder } from "./lib/dataFolder";
 import { runGoing } from "./lib/runState";
 import { followTheme } from "./lib/theme";
-import { dataFolderDismissed, dismissDataFolder, useDataFolder } from "./state/dataFolder";
 import { useSession } from "./state/session";
 import { useUi } from "./state/ui";
 import { VIEWS } from "./views/registry";
@@ -55,7 +52,7 @@ function Workspace() {
         // is open here is as it was left when it has its answer.
         over={
           <div hidden={status?.pending_prompt != null}>
-            <LaunchQuestions changing={changingOperator} onChanged={() => setChangingOperator(false)} />
+            <Launch changingOperator={changingOperator} onOperator={() => setChangingOperator(false)} />
           </div>
         }
       >
@@ -67,21 +64,4 @@ function Workspace() {
       </Frame>
     </ShellContext.Provider>
   );
-}
-
-/** What is asked before anything is measured: where the files go, and who is
- *  measuring. Never over a run, whose files are filed already. */
-function LaunchQuestions({ changing, onChanged }: { changing: boolean; onChanged: () => void }) {
-  const ui = useUi();
-  const going = runGoing(useSession().status);
-  const dataFolder = useDataFolder();
-  const [folderDismissed, setFolderDismissed] = useState(dataFolderDismissed);
-  if (dataFolder !== null && shouldAskForDataFolder(dataFolder, folderDismissed)) {
-    const close = () => {
-      dismissDataFolder();
-      setFolderDismissed(true);
-    };
-    return <DataFolderDialog state={dataFolder} onClose={close} />;
-  }
-  return !going && (changing || ui.username === null) ? <UserPicker onClose={onChanged} /> : null;
 }

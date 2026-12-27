@@ -7,7 +7,7 @@
 // backend gave rather than one it made up.
 
 import type { BackendInfo } from "./backend";
-import type { AgentLimitCheck, ClientInfo, Mode, RunRequest, SettingsWarning } from "../generated/settings";
+import type { AgentLimitCheck, ClientInfo, ConfigStatus, Mode, RunRequest, SettingsWarning } from "../generated/settings";
 import type { EventEnvelope } from "../generated/events";
 import type { InstrumentInfo, SessionStatus } from "../generated/session";
 import type { MapImage, MapImageRegistration, SpotMap, SpotPreflight, SpotPreflightRequest } from "../generated/maps";
@@ -193,6 +193,11 @@ export class ApiClient {
     return status;
   }
 
+  /** A person has looked at that instrument: its output is off. */
+  outputChecked(address: string): Promise<SessionStatus> {
+    return this.sessionRequest("POST", "/session/output-checked", { address });
+  }
+
   events(sinceSeq = 0, runId?: string, limit = 500): Promise<EventPage> {
     const params = new URLSearchParams({ since_seq: String(sinceSeq), limit: String(limit) });
     if (runId) params.set("run_id", runId);
@@ -213,6 +218,16 @@ export class ApiClient {
   }
 
   // --- settings ----------------------------------------------------------
+
+  /** Whether the settings files could be read. Asking again is trying again. */
+  configStatus(): Promise<ConfigStatus> {
+    return this.request("GET", "/config");
+  }
+
+  /** Go on with the defaults in place of a file that cannot be read. */
+  goOnWithDefaults(): Promise<ConfigStatus> {
+    return this.request("POST", "/config/acknowledge");
+  }
 
   users(): Promise<{ users: string[]; last_user: string | null }> {
     return this.request("GET", "/users");
