@@ -14,7 +14,7 @@ PUBLISHED = {
     'van_der_pauw v1':
         'sha256:4de17f3c1fea295ccbb2d0be9d469763236ad92ee8cc763b420abf040fd39b23',
     'iv_contact_check v1':
-        'sha256:df55437e5b0fa453b98f273e6d1e65334dae064ed1603c0c6273501198f4ff45',
+        'sha256:14b9a6769192a02945f2b8eab30bf6ad583acbdb1fb0c476dada59201db2d20f',
     'resistance_over_time v1':
         'sha256:4f7bf2299048012e4ee52934bc59cbeb3d79c0adcc66649ee6c8dc4557cc3848',
     'piezoresistive_response v1':

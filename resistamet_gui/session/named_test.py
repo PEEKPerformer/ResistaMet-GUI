@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from ..constants import KEITHLEY_COMPLIANCE_MAGIC_NUMBER as _OVERFLOW
-from ..testdefs.calculators import CALCULATORS, Leg, Measured, NoResult, Step
+from ..testdefs.calculators import CALCULATORS, Measured, NoResult, Step
 from ..testdefs.definition import Definition
 from ..testdefs.state import differs
 from .run_files import sanitize_path_component
@@ -149,16 +149,10 @@ class NamedTest:
 
     def _saw_sweep_segment(self, payload: Dict[str, Any]) -> None:
         self._compare_state(payload['status_word'])
-        volts, amps = [], []
         for v, i, compliance in zip(payload['voltages'], payload['currents'],
                                     payload['compliance']):
             if compliance == 'OK' and _usable(v) and _usable(i):
-                volts.append(v)
-                amps.append(i)
-            else:
-                self._measured.excluded += 1
-        self._measured.legs.append(Leg(payload['direction'], volts, amps))
-        self._note_actual(volts, amps)
+                self._note_actual([v], [i])
 
     def _saw_vdp_geometry_complete(self, payload: Dict[str, Any]) -> None:
         self._compare_state(payload['status_word'])
@@ -234,11 +228,15 @@ class NamedTest:
         try:
             result = CALCULATORS[self.definition.calculator].compute(self._measured)
         except NoResult as exc:
-            return {**reported, 'reason': str(exc)}
+            return {**reported, 'reason': str(exc), 'values': {**exc.values, **self._actual}}
         except Exception as exc:
             logger.exception("test %s: the calculation failed", self.definition.id)
             return {**reported, 'reason': f"the calculation failed: {exc}"}
         against = [said for said in self._state.values() if said != 'as set']
+        if footer.get('end_reason') == 'write_error':
+            # The calculators read the events, and an event is sent for a row
+            # the disk refused: nobody could work this number out from the file.
+            against.append("the data file lacks rows")
         if self._broken:
             against.append(self._broken)
         return {**reported, 'valid': not against, 'reason': '; '.join(against),

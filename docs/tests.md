@@ -207,7 +207,9 @@ Sweeps a small voltage through zero, up and back, to see whether the current fol
 - `n_excluded`: points left out: in compliance, or not a number
 - `offset`: measured quantity where the sourced one is zero
 - `offset_unit`: its unit
-- `worst_departure_pct`: largest distance of a point from the line, in % of the span measured
+- `nonlinearity_pct`: largest departure of a cubic through the points from the line, in % of the span measured
+- `curved`: whether scatter alone would give such a departure less than once in 100
+- `hysteresis_pct`: largest difference between the way up and the way back, in % of the span measured
 - `up_ohm`: resistance from the way up alone
 - `down_ohm`: resistance from the way back alone
 

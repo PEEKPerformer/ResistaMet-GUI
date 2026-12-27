@@ -9,7 +9,7 @@ from array import array
 import pytest
 
 from resistamet_gui.testdefs.calculators import (
-    Leg, Measured, NoResult, Step, fit_line, gauge_factor, iv_line, resistance_change,
+    Measured, NoResult, Step, fit_line, gauge_factor, iv_line, resistance_change,
     spot_mean, standard_resistor, vdp_f76)
 
 
@@ -162,47 +162,6 @@ class TestResistanceChange:
             resistance_change(_rows([(0, 1.0), (1, 1.0), (3, 1.0)], inputs={'window_s': 2.0}))
 
 
-class TestIvLine:
-    def _sweep(self, legs, source='voltage'):
-        return iv_line(Measured(settings={'sweep_source': source}, inputs={}, legs=legs))
-
-    def test_a_resistor_is_a_straight_line(self):
-        volts = [-1.0, 0.0, 1.0]
-        result = self._sweep([Leg('forward', volts, [v / 50.0 for v in volts])])
-        assert result.value == pytest.approx(50.0)
-        assert result.values['worst_departure_pct'] == pytest.approx(0.0, abs=1e-12)
-        assert result.values['down_ohm'] is None
-
-    def test_a_voltage_sweep_fits_current_on_voltage(self):
-        # TestLine's points as I (A) against V: slope 2.5 S, R = 0.4 ohm,
-        # u(R) = sqrt(1/12) / 2.5^2. The worst residual, 1/3 A, of a 5 A span.
-        result = self._sweep([Leg('forward', [0, 1, 2], [0, 2, 5])])
-        assert result.value == pytest.approx(0.4)
-        assert result.uncertainty == pytest.approx(math.sqrt(1 / 12) / 6.25)
-        assert result.values['worst_departure_pct'] == pytest.approx(100 / 15)
-        assert result.values['offset_unit'] == 'A'
-
-    def test_a_current_sweep_fits_voltage_on_current(self):
-        result = self._sweep([Leg('forward', [0, 2, 5], [0, 1, 2])], source='current')
-        assert result.value == pytest.approx(2.5)
-        assert result.values['offset_unit'] == 'V'
-
-    def test_each_direction_has_its_own_resistance(self):
-        volts = [-1.0, 0.0, 1.0]
-        result = self._sweep([Leg('forward', volts, [v / 50.0 for v in volts]),
-                              Leg('reverse', volts, [v / 40.0 for v in volts])])
-        assert result.values['up_ohm'] == pytest.approx(50.0)
-        assert result.values['down_ohm'] == pytest.approx(40.0)
-
-    def test_a_short_reads_zero(self):
-        result = self._sweep([Leg('forward', [0.0] * 3, [-1.0, 0.0, 1.0])], source='current')
-        assert result.value == 0.0
-
-    def test_an_open_circuit_is_no_result(self):
-        with pytest.raises(NoResult):
-            self._sweep([Leg('forward', [-1.0, 0.0, 1.0], [0.0, 0.0, 0.0])])
-
-
 class TestHandedOn:
     """The run's own numbers are passed through, or refused with its reason."""
 
@@ -215,3 +174,32 @@ class TestHandedOn:
         footer = {'vdp_result': {'valid': False, 'invalid_reason': 'compliance at V12,34'}}
         with pytest.raises(NoResult, match='compliance at V12,34'):
             vdp_f76(Measured({}, {}, footer=footer))
+
+    FIT = {'n': 11, 'in_compliance': 1, 'not_a_number': 2, 'r': 50.0, 'u_r': 0.5, 'offset': 1e-6,
+           'nonlinearity_pct': 0.3, 'curved': False}
+
+    def _sweep(self, **result):
+        return iv_line(Measured({}, {}, footer={'sweep_result': {'sourced': 'voltage', **result}}))
+
+    def test_a_sweeps_own_fit_is_the_result(self):
+        result = self._sweep(forward={**self.FIT, 'r': 49.0}, reverse={**self.FIT, 'r': 51.0},
+                             pooled=self.FIT, hysteresis_pct=2.0)
+        assert (result.value, result.uncertainty, result.unit) == (50.0, 0.5, 'Ω')
+        assert (result.values['n'], result.values['n_excluded']) == (11, 3)
+        assert (result.values['up_ohm'], result.values['down_ohm']) == (49.0, 51.0)
+        assert result.values['offset_unit'] == 'A'
+        assert result.values['nonlinearity_pct'] == 0.3 and result.values['curved'] is False
+
+    def test_directions_that_differ_are_no_one_value_but_both_are_kept(self):
+        with pytest.raises(NoResult, match='50 Ω up and 40 Ω back') as told:
+            self._sweep(forward=self.FIT, reverse={**self.FIT, 'r': 40.0})
+        assert told.value.values == {'up_ohm': 50.0, 'down_ohm': 40.0}
+
+    def test_an_open_circuit_is_no_result(self):
+        nothing = {**self.FIT, 'n': 3, 'r': math.nan}
+        with pytest.raises(NoResult, match='3 usable'):
+            self._sweep(forward=nothing, pooled=nothing)
+
+    def test_a_sweep_that_was_not_measured_is_no_result(self):
+        with pytest.raises(NoResult):
+            iv_line(Measured({}, {}))

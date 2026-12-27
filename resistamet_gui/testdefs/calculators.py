@@ -6,8 +6,8 @@ run measured and returns a :class:`Result`, or raises :class:`NoResult` with
 the reason there is none.
 
 Where the run already computes the quantity (a four-point spot's statistics,
-the van der Pauw result) the calculator hands that number on: there is one
-path to every number in a file.
+a sweep's fit, the van der Pauw result) the calculator hands that number on:
+there is one path to every number in a file.
 
 Pure: no Qt, no instrument, no I/O.
 """
@@ -21,7 +21,12 @@ from ..constants import F76_HOMOGENEITY_TOLERANCE_PCT
 
 
 class NoResult(Exception):
-    """The run gives no result; the message says why, for the file and the screen."""
+    """The run gives no result; the message says why, for the file and the screen.
+    ``values``: what it did give, by the names of the definition's records."""
+
+    def __init__(self, reason: str, values: Optional[Dict[str, Any]] = None):
+        super().__init__(reason)
+        self.values = values or {}
 
 
 class Step(NamedTuple):
@@ -29,14 +34,6 @@ class Step(NamedTuple):
 
     value: float
     at_s: float
-
-
-class Leg(NamedTuple):
-    """One direction of a sweep, without the points in compliance."""
-
-    direction: str
-    voltages: List[float]
-    currents: List[float]
 
 
 @dataclass
@@ -54,7 +51,6 @@ class Measured:
     resistance: array = field(default_factory=lambda: array('d'))
     resistance_unc: array = field(default_factory=lambda: array('d'))
     steps: List[Step] = field(default_factory=list)
-    legs: List[Leg] = field(default_factory=list)
     excluded: int = 0
     footer: Dict[str, Any] = field(default_factory=dict)
 
@@ -190,45 +186,34 @@ def vdp_f76(run: Measured) -> Result:
 
 
 def iv_line(run: Measured) -> Result:
-    """The resistance of an I-V sweep, and how far it is from a straight line.
+    """The resistance of an I-V sweep, as the run worked it out for its footer.
 
-    The measured quantity is fitted on the sourced one, because least squares
-    puts all the error in the quantity fitted: I on V for a voltage sweep,
-    where R = 1/slope and u(R) = u(slope)/slope^2; V on I for a current one.
-    Each direction is also fitted by itself: a sample that warms or charges
-    gives two different lines. There is no verdict: how straight is straight
+    ``calculations_sweep`` says how the line is fitted, when the two directions
+    count as one and what the non-linearity is. A sample that warms or charges
+    gives two different lines; then there is no one value, and the resistance
+    each way is what is left. There is no verdict: how straight is straight
     enough is the experiment's to say.
     """
-    voltage_sourced = run.settings.get('sweep_source') != 'current'
-
-    def line_through(legs: Sequence[Leg]) -> Tuple[Optional[Line], List[float]]:
-        volts = [v for leg in legs for v in leg.voltages]
-        amps = [i for leg in legs for i in leg.currents]
-        x, y = (volts, amps) if voltage_sourced else (amps, volts)
-        return fit_line(x, y), y
-
-    def resistance_of(line: Optional[Line]) -> Optional[float]:
-        if line is None or (voltage_sourced and line.slope == 0):
-            return None
-        return 1.0 / line.slope if voltage_sourced else line.slope
-
-    line, measured = line_through(run.legs)
-    resistance = resistance_of(line)
-    if resistance is None:
-        raise NoResult(f"{len(measured)} usable point(s) do not give a line")
-    span = max(measured) - min(measured)
-    by_direction = {leg.direction: resistance_of(line_through([leg])[0]) for leg in run.legs}
-    uncertainty = line.slope_se
-    if uncertainty is not None and voltage_sourced:
-        uncertainty /= line.slope ** 2
+    sweep = run.footer.get('sweep_result')
+    if sweep is None:
+        raise NoResult("no direction of the sweep was measured to its end")
+    up, back = sweep['forward'], sweep.get('reverse')
+    fits = [fit for fit in (up, back) if fit]
+    each_way = {'up_ohm': up['r'], 'down_ohm': back['r'] if back else None}
+    line = sweep.get('pooled')
+    if line is None and all(math.isfinite(fit['r']) for fit in fits):
+        raise NoResult(f"the two directions differ, {up['r']:.4g} Ω up and {back['r']:.4g} Ω "
+                       "back, so there is no one value", each_way)
+    if line is None or not math.isfinite(line['r']):
+        raise NoResult(f"{sum(fit['n'] for fit in fits)} usable point(s) do not give a line")
     return Result(
-        value=resistance, unit='Ω', uncertainty=uncertainty,
+        value=line['r'], unit='Ω', uncertainty=line['u_r'],
         uncertainty_is="standard error of the fitted slope; the instrument's accuracy is not in it",
-        values={'n': len(measured), 'n_excluded': run.excluded,
-                'offset': line.intercept, 'offset_unit': 'A' if voltage_sourced else 'V',
-                'worst_departure_pct': (100.0 * max(map(abs, line.residuals)) / span
-                                        if span else 0.0),
-                'up_ohm': by_direction.get('forward'), 'down_ohm': by_direction.get('reverse')})
+        values={'n': line['n'], 'n_excluded': line['in_compliance'] + line['not_a_number'],
+                'offset': line['offset'],
+                'offset_unit': 'V' if sweep['sourced'] == 'current' else 'A',
+                'nonlinearity_pct': line['nonlinearity_pct'], 'curved': line['curved'],
+                'hysteresis_pct': sweep.get('hysteresis_pct'), **each_way})
 
 
 def resistance_change(run: Measured) -> Result:

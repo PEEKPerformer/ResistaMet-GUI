@@ -217,7 +217,25 @@ class TestResultsTheRunAlreadyHas:
     def test_the_iv_check(self, bench, profile):
         footer = parse_metadata(bench.run(profile, IV_CONTACT_CHECK))
         assert footer['test_result.value'] == pytest.approx(100.0, rel=1e-4)
+        assert footer['test_result.value'] == footer['sweep_result.pooled.r']
+        assert footer['test_result.uncertainty'] == footer['sweep_result.pooled.u_r']
         assert footer['params.direction'] == 'up_down'
+
+    def test_a_file_that_lacks_a_row_has_no_verdict(self, bench, profile, monkeypatch):
+        from resistamet_gui.data_export import _DurableFile
+        append, rows = _DurableFile.append, []
+
+        def full_for_the_third(self, text):
+            if not text.startswith('#'):
+                rows.append(text)
+                if len(rows) == 3:
+                    raise OSError("No space left on device")
+            append(self, text)
+        monkeypatch.setattr(_DurableFile, 'append', full_for_the_third)
+        path = bench.run(profile, STANDARD_RESISTOR, TestStandardResistorCheck.INPUTS)
+        assert bench.result['verdict'] is None and bench.result['valid'] is False
+        assert 'lacks rows' in bench.result['reason']
+        assert parse_metadata(path)['test_result.valid'] is False
 
 
 class TestStandardResistorCheck:
