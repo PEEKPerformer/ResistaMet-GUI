@@ -1,0 +1,11 @@
+/* Sofia Sans Semi Condensed, the whole variable font as Google Fonts ships it
+   (google/fonts, ofl/sofiasanssemicondensed), recompressed as woff2. Its
+   licence, OFL.txt, lies beside it in public/ so that both reach every build. */
+
+@font-face {
+  font-family: "Sofia Sans Semi Condensed";
+  src: url("/fonts/sofia-sans-semi-condensed/SofiaSansSemiCondensed-wght.woff2") format("woff2");
+  font-weight: 1 1000;
+  font-style: normal;
+  font-display: block; /* it is on this disk: never a flash of another face */
+}

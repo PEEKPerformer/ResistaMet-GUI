@@ -15,6 +15,7 @@ const CONTENT_TYPE: Record<string, string> = {
   ".js": "text/javascript",
   ".css": "text/css",
   ".svg": "image/svg+xml",
+  ".woff2": "font/woff2",
 };
 
 async function contentSecurityPolicy(): Promise<string> {
