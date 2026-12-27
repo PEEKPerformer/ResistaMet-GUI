@@ -335,7 +335,7 @@ class TestUnreadableConfig:
         with caplog.at_level('ERROR', logger='resistamet_gui.config'):
             manager = ConfigManager(config_file=temp_config_file)
 
-        assert manager.load_failed is True
+        assert list(manager.unreadable) == [str(temp_config_file)]
         assert Path(temp_config_file).read_bytes() == truncated
         assert self._copies(temp_config_file) == []
         assert manager.get_users() == []
@@ -359,7 +359,7 @@ class TestUnreadableConfig:
 
         assert len(self._copies(temp_config_file)) == 1
         reloaded = ConfigManager(config_file=temp_config_file)
-        assert reloaded.load_failed is False
+        assert reloaded.unreadable == {}
         assert reloaded.get_users() == ["bob", "carol"]
 
     def test_json_that_is_not_a_config_counts_as_unreadable(self, temp_config_file):
@@ -367,12 +367,12 @@ class TestUnreadableConfig:
 
         manager = ConfigManager(config_file=temp_config_file)
 
-        assert manager.load_failed is True
+        assert list(manager.unreadable) == [str(temp_config_file)]
         assert Path(temp_config_file).read_text() == '[1, 2, 3]'
 
     def test_a_good_file_is_not_flagged(self, temp_config_file):
         ConfigManager(config_file=temp_config_file).add_user("alice")
-        assert ConfigManager(config_file=temp_config_file).load_failed is False
+        assert ConfigManager(config_file=temp_config_file).unreadable == {}
 
 
 class TestSaveRobustness:
@@ -991,7 +991,7 @@ class TestTwoManagers:
         good = Path(temp_config_file).read_bytes()
         Path(temp_config_file).write_bytes(good[:len(good) // 2])
         late = ConfigManager(config_file=temp_config_file)
-        assert late.load_failed
+        assert late.unreadable
         Path(temp_config_file).write_bytes(good)
 
         late.add_user('dave')
