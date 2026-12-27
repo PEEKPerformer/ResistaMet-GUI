@@ -1,4 +1,4 @@
-"""Fifteen minutes at the bench: is the instrument's own word what we take it for?
+"""Twenty minutes at the bench: is the instrument's own word what we take it for?
 
 Run it once on the 2420 and once on the 2400:
 
@@ -13,7 +13,7 @@ instrument raises its output to make up for the 0 V it senses (user's manual,
 2-7). The first two readings make sure that the resistor and the sense leads are
 there.
 
-Four parts, each PASS or FAIL per item:
+Five parts, each PASS or FAIL per item:
 
   words      The status word in the states no recording shows yet, the ones a
              run cannot be cut short on until it has been seen: on the 2400
@@ -24,6 +24,11 @@ Four parts, each PASS or FAIL per item:
              what *ESR? says.
   hands      Someone presses LOCAL, changes a setting, cycles the power.
   runs       Six short runs of the app itself.
+  last       What only a real instrument can say of a run: that a Stop just
+             before the output keeps it off, when a sweep's output goes off
+             after a Stop and after quitting, how long a leg takes against the
+             timing model, that :OUTP? is asked before anybody is told to move
+             a lead, and what auto range does in its first rows.
 
 And one only when asked for, with ``--only sense``: what happens without a sense
 lead. The output goes on with leads taken off, up to the lowest overvoltage
@@ -41,6 +46,7 @@ import copy
 import json
 import sys
 import tempfile
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -341,12 +347,12 @@ class Hands:
     """The person at the instrument, or the simulator's stand-in for one."""
 
     def __init__(self, simulated):
-        self._simulated = simulated
+        self.simulated = simulated
 
     def please(self, what: str, stand_in, then='Then press Enter here. ') -> str:
         print(f"\n>>>   {what}", flush=True)
-        if self._simulated is not None:
-            stand_in(self._simulated())
+        if self.simulated is not None:
+            stand_in(self.simulated())
             return ''
         return input(f'      {then}').strip()
 
@@ -426,27 +432,37 @@ RUNS = [
 ]
 
 
-def _run_of_the_app(report, args, mode, measurement):
-    """One of the app's own run procedures, start to file: how it ended, the
-    file's header and footer, and what to say of it."""
-    from resistamet_gui.data_export import parse_metadata
-    from resistamet_gui.session.continuous_run import ContinuousRun
-    from resistamet_gui.session.control import RunControl
-    from resistamet_gui.session.emitter import EventEmitter
-    from resistamet_gui.session.vdp_run import VdpRun
-
+def _profile(report, args, measurement):
     profile = copy.deepcopy(DEFAULT_SETTINGS)
     profile['measurement'].update({
         'gpib_address': args.address, 'visa_library': args.visa_library,
         'gpib_interface': args.gpib_interface, 'settling_time': 0.1, 'nplc': 1.0,
         'sampling_rate': 10.0, **measurement})
     profile['file']['data_directory'] = str(report.out / 'data')
-    control, seen = RunControl(), []
+    return profile
+
+
+def _run_of_the_app(report, args, mode, measurement, stop_at='', stop_after_s=0.0):
+    """One of the app's own run procedures, start to file: whether it ended well,
+    the file's header and footer, what to say of it, and its ``run_ended``.
+    ``stop_at``: a log code to press Stop at, ``stop_after_s`` later."""
+    from resistamet_gui.data_export import parse_metadata
+    from resistamet_gui.session.continuous_run import ContinuousRun
+    from resistamet_gui.session.control import RunControl
+    from resistamet_gui.session.emitter import EventEmitter
+    from resistamet_gui.session.vdp_run import VdpRun
+
+    profile, control, seen = _profile(report, args, measurement), RunControl(), []
 
     def follow(event):
         seen.append(event)
         if event.type == 'prompt':
             control.answer_prompt(event.payload['prompt_id'], 'proceed')
+        elif event.type == 'log' and event.payload['code'] == stop_at:
+            if stop_after_s:
+                threading.Timer(stop_after_s, control.finish, ['user_stop']).start()
+            else:
+                control.finish('user_stop')
         elif [e.type for e in seen].count('sample') >= 5:
             control.finish('user_stop')
     inputs = ('bench', 'bench', profile, control, EventEmitter(follow))
@@ -459,7 +475,7 @@ def _run_of_the_app(report, args, mode, measurement):
             and recorded.get('read_back.at_end') == 'as sent')
     return good, recorded, '; '.join(said) or (
         f"{ended['reason']}, {time.perf_counter() - began:.1f} s, "
-        f"read back at the end: {recorded.get('read_back.at_end')}")
+        f"read back at the end: {recorded.get('read_back.at_end')}"), ended
 
 
 def runs(keithley, report, args, _hands):
@@ -467,8 +483,139 @@ def runs(keithley, report, args, _hands):
     tested is that nothing stops it."""
     keithley.close()        # a run opens the instrument for itself
     for mode, measurement in RUNS:
-        good, _recorded, detail = _run_of_the_app(report, args, mode, measurement)
+        good, _recorded, detail, _ended = _run_of_the_app(report, args, mode, measurement)
         report.item(f"a {mode} run ends well, its state verified", good, detail)
+
+
+# ------------------------------------------------------------------------ last
+
+#: Seconds of the sweep leg that is stopped, and of the one that is quit.
+LEG_S = 15.0
+_SWEEP = {**dict(RUNS)['sweep'], 'sweep_stop': 0.1, 'filter_enabled': False}
+
+
+def _take(seconds):
+    """What a reading of the simulator does not do by itself."""
+    threading.Event().wait(seconds)
+
+
+def _timed(said, simulated):
+    """The app's instrument class, noting in ``said`` when each command was done."""
+    class Timed(Keithley2400):
+        def write(self, cmd):
+            result = super().write(cmd)
+            said.append((time.perf_counter(), cmd, None))
+            return result
+
+        def query(self, cmd):
+            began, model = time.perf_counter(), self.reading_time_s
+            if simulated:       # during the reading, which is then under way
+                self.dev.wait = lambda _seconds: _take(model)
+            answer = super().query(cmd)
+            now = time.perf_counter()
+            said.append((now, cmd, answer.strip()))
+            if cmd == ':READ?':
+                said.append((now, 'took', (now - began, model)))
+            return answer
+    return Timed
+
+
+def _off_after(said):
+    """Seconds from the end of the last reading to :OUTP? answered with 0, or None."""
+    read = [t for t, cmd, _ in said if cmd == ':READ?']
+    off = [t for t, cmd, answer in said
+           if cmd == ':OUTP?' and read and t > read[-1] and float(answer) == 0]
+    return off[0] - read[-1] if off else None
+
+
+def last(keithley, report, args, _people):
+    """What only a real instrument can say. Nothing here goes past what ``runs`` does."""
+    from resistamet_gui.session import run_base
+    from resistamet_gui.session.emitter import ListSink
+    from resistamet_gui.session.manager import MeasurementSession
+
+    keithley.close()        # a run opens the instrument for itself
+    app_s_own, said = run_base.Keithley2400, []
+    run_base.Keithley2400 = _timed(said, bool(args.simulate))
+    try:
+        # 'starting' is the last thing a run says before it turns its output on.
+        _good, _recorded, detail, ended = _run_of_the_app(
+            report, args, 'source_v', dict(RUNS)['source_v'], stop_at='starting')
+        commands = [cmd for _t, cmd, _answer in said]
+        asked = [answer for _t, cmd, answer in said if cmd == ':OUTP?']
+        report.item('a Stop just before the output keeps it off',
+                    ':OUTP ON' not in commands and ':READ?' not in commands
+                    and bool(asked) and float(asked[-1]) == 0 and ended['output_verified'],
+                    f":OUTP? {', '.join(asked)}; {detail}")
+
+        said.clear()
+        leg = {**_SWEEP, 'sweep_step': 0.1 / 29, 'sweep_delay': LEG_S / 30}
+        _good, _recorded, detail, ended = _run_of_the_app(
+            report, args, 'sweep', leg, stop_at='sweep_started', stop_after_s=LEG_S / 5)
+        off = _off_after(said)
+        report.item('a Stop in a leg turns the output off when the leg ends',
+                    ended['samples'] == 30 and ended['output_verified'] and off is not None
+                    and off < 2.0 and [cmd for _t, cmd, _a in said].count(':OUTP ON') == 1,
+                    f'off {off:.2f} s after the last reading; {detail}' if off is not None
+                    else detail)
+
+        said.clear()
+        sink = ListSink()
+        session = MeasurementSession(sink)
+        session.start(_profile(report, args, leg), 'sweep', 'bench', 'bench')
+        while session.state != 'idle' and session.status()['reading_ends_at'] is None:
+            time.sleep(0.01)
+        time.sleep(LEG_S / 5)
+        waits, began = [], time.perf_counter()
+        session.close(waiting=waits.append)         # as the backend does when it is quit
+        waited, off = time.perf_counter() - began, _off_after(said)
+        # Without a wait there was no leg to quit in, and nothing is shown.
+        report.item('quitting in a leg waits for it and turns the output off',
+                    session.state == 'idle' and bool(waits) and waited > LEG_S / 3
+                    and off is not None and off < 2.0
+                    and sink.of_type('run_ended')[-1].payload['output_verified'],
+                    f'gone after {waited:.1f} s, of the {waits[0]:.0f} s it had asked for; output '
+                    f'off {off:.2f} s after the last reading' if off is not None and waits else
+                    f'no leg was under way, or the output stayed on; gone after {waited:.1f} s')
+
+        for name, settings in (
+                ('1 PLC', {'sweep_step': 0.1 / 99}),
+                ('1 PLC averaged 5 times, 50 ms delay', {
+                    'sweep_step': 0.1 / 19, 'sweep_delay': 0.05, 'filter_enabled': True,
+                    'filter_type': 'moving', 'filter_count': 5})):
+            said.clear()
+            _run_of_the_app(report, args, 'sweep',
+                            {**_SWEEP, 'sweep_direction': 'up', **settings})
+            took = [answer for _t, cmd, answer in said if cmd == 'took']
+            real, model = took[0] if took else (0.0, float('nan'))      # which fits nothing
+            report.item(f'a leg takes as long as the timing model says: {name}',
+                        0.8 * model <= real <= 1.25 * model,
+                        f'{real:.2f} s, {model:.2f} s by the model')
+        # A moving one would average each point with the points before it.
+        kinds = [answer for _t, cmd, answer in said if cmd == ':SENS:AVER:TCON?']
+        report.item('a sweep repeats its filter, with a moving one in the profile',
+                    kinds and all(kind.upper().startswith('REP') for kind in kinds),
+                    f"it answers {', '.join(kinds) or 'nothing: it was not asked'}")
+
+        said.clear()
+        _good, _recorded, detail, _ended = _run_of_the_app(report, args, 'vdp', dict(RUNS)['vdp'])
+        asked = [answer for _t, cmd, answer in said if cmd == ':OUTP?']
+        report.item('the output is read back as off before each wiring is asked for',
+                    len(asked) >= 5 and not any(float(answer) for answer in asked),
+                    f":OUTP? {', '.join(asked)}; {detail}")
+
+        if not 220 <= args.ohms <= 1000:
+            print('SKIP  auto range in its first rows: it sources 1 mA from 220 Ohm to 1 kOhm, '
+                  'and 10 mA below')
+            return
+        good, recorded, detail, _ended = _run_of_the_app(report, args, 'resistance', {
+            'res_auto_range': True, 'res_measurement_type': '4-wire', 'res_offset_comp': False})
+        report.item('auto range changes its current in none of the first rows',
+                    good and recorded.get('current_used.changes') == 'none',
+                    f"{recorded.get('current_used.changes')}; first "
+                    f"{recorded.get('current_used.first_A')} A; {detail}")
+    finally:
+        run_base.Keithley2400 = app_s_own
 
 
 # ----------------------------------------------------------------------- sense
@@ -483,7 +630,7 @@ def sense(keithley, report, args, people):
     lowest = limits['protection_steps'][0]
 
     keithley.close()        # a run opens the instrument for itself
-    good, recorded, detail = _run_of_the_app(report, args, 'sweep', {
+    good, recorded, detail, _ended = _run_of_the_app(report, args, 'sweep', {
         **dict(RUNS)['sweep'], 'sweep_measurement_type': '4-wire'})
     held = recorded.get('effective.overvoltage_protection_V')
     report.item(f'a 4-wire voltage sweep runs under a protection of {lowest} V',
@@ -526,9 +673,10 @@ def sense(keithley, report, args, people):
 
 # ------------------------------------------------------------------------ main
 
-PARTS = {'words': words, 'settings': settings, 'hands': hands, 'runs': runs, 'sense': sense}
+PARTS = {'words': words, 'settings': settings, 'hands': hands, 'runs': runs, 'last': last,
+         'sense': sense}
 #: The rest is for ``--only``.
-USUAL = 'words,settings,hands,runs'
+USUAL = 'words,settings,hands,runs,last'
 
 
 def main(argv=None) -> int:
@@ -569,7 +717,7 @@ def main(argv=None) -> int:
                 print(f'Not an instrument this is for: {idn}')
                 return 2
             print(idn)
-            wrong = connected(keithley, args) if name in ('words', 'runs', 'sense') else ''
+            wrong = connected(keithley, args) if name in ('words', 'runs', 'last', 'sense') else ''
             if wrong:
                 report.item('the resistor is connected, 4-wire, at the front', False, wrong)
                 break

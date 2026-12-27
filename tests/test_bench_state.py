@@ -7,7 +7,7 @@ import pytest
 import pyvisa
 
 from resistamet_gui._simulator import FakeKeithley
-from resistamet_gui.session import current_finder
+from resistamet_gui.session import bring_up, current_finder
 
 SCRIPT = Path(__file__).parents[1] / 'scripts' / 'bench_state.py'
 
@@ -20,7 +20,14 @@ def bench(monkeypatch):
     monkeypatch.setattr(pyvisa, 'ResourceManager', pyvisa.ResourceManager)   # put back after
     monkeypatch.setattr('time.sleep', lambda seconds: None)
     monkeypatch.setattr(current_finder, 'FPP_AUTOSELECT_MIN_SETTLE_S', 0.0)
+    monkeypatch.setattr(module, 'LEG_S', 1.5)
     return module
+
+
+@pytest.fixture
+def at_once(bench, monkeypatch):
+    """Sweep legs that take no time."""
+    monkeypatch.setattr(bench, '_take', lambda seconds: None)
 
 
 def _run(bench, tmp_path, *arguments):
@@ -29,13 +36,15 @@ def _run(bench, tmp_path, *arguments):
     return code, {item['item']: item for item in items}
 
 
-def test_every_part_passes_on_a_healthy_instrument(bench, tmp_path):
+def test_every_part_passes_on_a_healthy_instrument(bench, tmp_path, capsys):
     code, items = _run(bench, tmp_path)
     assert [name for name, item in items.items() if not item['pass']] == []
-    assert code == 0 and len(items) > 40
+    assert code == 0 and len(items) > 46
+    # 10 mA into the 100 Ohm it is told of.
+    assert 'SKIP  auto range' in capsys.readouterr().out
 
 
-def test_the_output_is_never_on_with_more_than_a_volt_or_a_milliamp(bench, tmp_path,
+def test_the_output_is_never_on_with_more_than_a_volt_or_a_milliamp(bench, tmp_path, at_once,
                                                                    monkeypatch):
     """Looked at in the instrument, at every reading of every part."""
     seen = []
@@ -107,3 +116,36 @@ def test_its_traces_are_ones_the_other_tests_can_read(bench, tmp_path):
         assert Trace.read(path).events
         [(name, asked, words)] = read_trace(path)
         assert name == path.stem and words
+
+
+class TestWhatOnlyTheInstrumentCanSay:
+    """The last part, against instruments that say something else."""
+
+    def test_auto_range_where_it_keeps_to_a_milliamp(self, bench, tmp_path, at_once):
+        _code, items = _run(bench, tmp_path, '--only', 'last', '--ohms', '470')
+        item = items['auto range changes its current in none of the first rows']
+        assert item['pass'] and 'first 0.001 A' in item['detail']
+
+    def test_an_output_that_stays_on_is_seen(self, bench, tmp_path, monkeypatch):
+        """:OUTP OFF is not obeyed after a sweep."""
+        write = FakeKeithley.write
+        monkeypatch.setattr(FakeKeithley, 'write', lambda self, cmd: None if (
+            cmd == ':OUTP OFF' and self.state['outp']
+            and self.state['sour_volt_mode'] == 'SWE') else write(self, cmd))
+        _code, items = _run(bench, tmp_path, '--only', 'last')
+        assert not items['a Stop in a leg turns the output off when the leg ends']['pass']
+        assert not items['quitting in a leg waits for it and turns the output off']['pass']
+
+    def test_a_leg_that_is_over_before_it_was_quit_shows_nothing(self, bench, tmp_path,
+                                                                 at_once):
+        """Nor does it take the time that the model gives it."""
+        _code, items = _run(bench, tmp_path, '--only', 'last')
+        failed = [name for name, item in items.items() if not item['pass']]
+        assert 'quitting in a leg waits for it and turns the output off' in failed
+        assert len([name for name in failed if 'timing model' in name]) == 2
+
+    def test_a_sweep_with_a_moving_filter_is_seen(self, bench, tmp_path, at_once, monkeypatch):
+        monkeypatch.setattr(bring_up, 'effective_filter_type', lambda *_: 'moving')
+        _code, items = _run(bench, tmp_path, '--only', 'last')
+        item = items['a sweep repeats its filter, with a moving one in the profile']
+        assert not item['pass'] and 'MOV' in item['detail']
