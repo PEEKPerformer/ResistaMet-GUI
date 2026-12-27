@@ -63,3 +63,15 @@ test.describe("with a sense relay that does not follow", () => {
     await expect(notice.getByRole("button", { name: /again$/ })).toHaveCount(0);
   });
 });
+
+test("van der Pauw shows 4-wire as asked until a wiring has been read, and stops when it is not", async ({ app, backend }) => {
+  await app.open({ operator: "Ada", sample: "film 3", view: "vdp" });
+  await app.startRun();
+  await expect(item(app, "4-wire")).toHaveAttribute("data-state", "asked");
+  await app.measureWiring(1);
+  await expect(item(app, "4-wire")).toHaveAttribute("data-state", "reported");
+  // Pressed while the leads are being moved.
+  await backend.press("2-wire");
+  await app.main.getByRole("button", { name: /^Measure/ }).click();
+  await expect(app.main.getByRole("alert")).toContainText("Stopped: the instrument reports 2-wire.");
+});

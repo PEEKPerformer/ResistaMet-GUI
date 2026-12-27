@@ -11,7 +11,14 @@ import { useRunFacts } from "../../state/runFacts";
 import { useReadableSample } from "../../state/samples";
 import { useSession } from "../../state/session";
 
-export function RunReport({ mode, settings }: { mode: Mode; settings: Readonly<Record<string, unknown>> }) {
+interface Props {
+  mode: Mode;
+  settings: Readonly<Record<string, unknown>>;
+  /** The last reading's flag, where the mode's readings are not samples. */
+  flag?: string | null;
+}
+
+export function RunReport({ mode, settings, flag }: Props) {
   const session = useSession();
   const facts = useRunFacts(session.status?.run_id ?? null);
   const latest = useReadableSample();
@@ -25,7 +32,7 @@ export function RunReport({ mode, settings }: { mode: Mode; settings: Readonly<R
       items={reportedItems({
         asked: facts.asked ?? askedState(mode, settings),
         report: live ? facts.report : null,
-        flag: live ? (sample?.compliance ?? null) : null,
+        flag: live ? (flag ?? sample?.compliance ?? null) : null,
         limit: ask && limitText(ask),
       })}
     />
