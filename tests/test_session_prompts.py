@@ -244,6 +244,6 @@ class TestAStopIsNeverSwallowedByAPrompt:
         control, sink = RunControl(), ListSink()
         control.finish('user_stop')
         assert _returns_within(2.0, lambda: touch_safety.declined(
-            control, EventEmitter(sink), settings, mode, 'wafer1',
+            control, EventEmitter(sink), settings, mode, 'wafer1', 'alice',
             safety_ack='prompt', prompt_timeout_s=None)) is True
         assert sink.of_type('prompt') == [], "nobody is asked a question after Stop"

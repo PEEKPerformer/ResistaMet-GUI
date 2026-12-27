@@ -624,7 +624,7 @@ class ContinuousRun:
                 return
 
             if touch_safety.declined(self._control, self._events, self.settings, self.mode,
-                                     self.sample_name, self._safety_ack,
+                                     self.sample_name, self.username, self._safety_ack,
                                      self._prompt_timeout_s):
                 refused = True
                 # finish() keeps the first reason, so a timeout reports as one.

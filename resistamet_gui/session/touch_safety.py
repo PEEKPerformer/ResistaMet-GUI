@@ -15,7 +15,7 @@ from ..safety import (agent_threshold_v, is_potentially_hazardous, silence_note,
 
 
 def declined(control, events, settings: Dict[str, Any], mode: str, sample_name: str,
-             safety_ack: str, prompt_timeout_s: Optional[float]) -> bool:
+             username: str, safety_ack: str, prompt_timeout_s: Optional[float]) -> bool:
     """Ask, if this run has to. True = do not start it.
 
     ``safety_ack`` is ``'skip'`` (never ask), ``'prompt'`` (ask unless the
@@ -41,6 +41,12 @@ def declined(control, events, settings: Dict[str, Any], mode: str, sample_name: 
         'threshold_v': check.threshold_v,
         'reason': check.reason,
         'message': warning_message(check),
+        # Whose run this is. Whoever is at the window answers for it, and an
+        # agent, or a colleague, may be the one who asked for it.
+        'started_by': settings.get('started_by'),
+        'mode': mode,
+        'sample_name': sample_name,
+        'username': username,
     })
     events.emit('prompt', {
         'prompt_id': prompt.prompt_id, 'kind': prompt.kind,

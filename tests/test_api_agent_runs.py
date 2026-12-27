@@ -207,6 +207,29 @@ class TestAnAgentsHazardousRunAlwaysAsks:
         _end(ui)
 
 
+class TestTheQuestionSaysWhoseRunItIs:
+    """The person at the window may not have asked for it, nor know the sample."""
+
+    @pytest.mark.parametrize('who', ['ui', 'agent'])
+    @pytest.mark.parametrize('mode, overrides', [
+        ('source_v', {'vsource_voltage': 60.0}),
+        ('vdp', {'vdp_voltage_compliance': 60.0}),
+    ])
+    def test_in_the_detail_of_both_kinds_of_run(self, request, ui, fake_rm, sink, who, mode,
+                                                overrides):
+        client = request.getfixturevalue(who)
+        assert client.post('/session/start', json={
+            'mode': mode, 'username': 'alice', 'sample_name': 'wafer1',
+            'overrides': overrides}).status_code == 202
+        assert _wait_for(lambda: _pending(ui) is not None)
+
+        detail = _pending(ui)['detail']
+        assert {key: detail[key] for key in ('started_by', 'mode', 'sample_name', 'username')} \
+            == {'started_by': who, 'mode': mode, 'sample_name': 'wafer1', 'username': 'alice'}
+        assert sink.of_type('prompt')[0].payload['detail'] == detail
+        _end(ui)
+
+
 class TestTheServerStampsWhoStartedTheRun:
     @pytest.mark.parametrize('who', ['ui', 'agent'])
     def test_in_run_started_and_the_status(self, request, fake_rm, sink, who):
