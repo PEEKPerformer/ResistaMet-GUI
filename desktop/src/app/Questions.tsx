@@ -14,6 +14,7 @@ import { fppCurrentDecision, type FppCurrentDetail } from "../lib/fppCurrentDeci
 import { touchThreshold } from "../lib/outputState";
 import { plainDetail, words, type DetailLine } from "../lib/promptDetail";
 import { SILENCE_CHOICES, silenceFields, type SilenceChoice } from "../lib/safetySilence";
+import { touchSafety } from "../lib/touchSafety";
 import { profileChanged } from "../state/profileRevision";
 import { useSession } from "../state/session";
 import { setView } from "../state/ui";
@@ -59,20 +60,12 @@ function useAnswer(prompt: PendingPrompt) {
   return { answer, busy, error };
 }
 
-interface TouchSafetyDetail {
-  voltage_v?: number;
-  threshold_v?: number;
-  reason?: string;
-}
-
 function TouchSafety({ prompt }: { prompt: PendingPrompt }) {
   const { answer, busy, error } = useAnswer(prompt);
-  const { runs, runStartedBy, instrument } = useSession();
+  const { instrument, runStartedBy } = useSession();
   const { ask, measurement } = useOutput();
   const [silence, setSilence] = useState<SilenceChoice>("ask");
-  const { voltage_v: volts, threshold_v: threshold = 30, reason = "The voltage of this run" } = prompt.detail as TouchSafetyDetail;
-  const byAgent = runStartedBy === "agent";
-  const user = runs.going?.user;
+  const { volts, sample, reason, bounds, asker } = touchSafety({ started_by: runStartedBy, ...prompt.detail }, ask);
   const draw: Draw = (size) => (
     <Plane
       face="small"
@@ -88,14 +81,15 @@ function TouchSafety({ prompt }: { prompt: PendingPrompt }) {
   );
   return (
     <HazardPrompt
-      volts={volts === undefined ? "Above the touch threshold" : `${volts} V`}
-      sample={runs.going?.sample ?? "the sample"}
-      reason={`${reason} is at or above the ${threshold} V touch threshold.`}
-      asker={byAgent ? `an AI agent${user ? `, for ${user}` : ""}` : undefined}
+      volts={volts}
+      sample={sample}
+      bounds={bounds}
+      reason={reason}
+      asker={asker}
       draw={ask ? draw : undefined}
       silence={
         // It would spare the runs a person starts, never an agent's.
-        byAgent ? undefined : (
+        asker ? undefined : (
           <Segmented look="quiet" label="Next time" options={SILENCE_CHOICES} value={silence} onChange={setSilence} disabled={busy} />
         )
       }
