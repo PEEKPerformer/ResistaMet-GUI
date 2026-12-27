@@ -196,6 +196,11 @@ export class ApiClient {
     return this.sessionRequest("POST", "/session/mark", { step });
   }
 
+  /** Step `step`, counted from 1, was mistyped: out of the running result. */
+  withdrawStep(step: number): Promise<SessionStatus> {
+    return this.sessionRequest("POST", "/session/mark", { withdraw_step: step });
+  }
+
   async answerPrompt(
     promptId: string,
     choice: string,
@@ -343,6 +348,11 @@ export class ApiClient {
   async readGiven(file: File): Promise<RunDetail> {
     const response = await this.send("POST", `/results/given?name=${encodeURIComponent(file.name)}`, file, "application/octet-stream");
     return (await response.json()) as RunDetail;
+  }
+
+  /** The same of a finished run, or counts the step again. Its file stays. */
+  async changeStep(id: string, step: number, withdrawn: boolean, by: string): Promise<void> {
+    await this.request("POST", `/results/steps?id=${encodeURIComponent(id)}`, { step, withdrawn, by });
   }
 
   /** Open the run's folder on this PC, with its file selected. */

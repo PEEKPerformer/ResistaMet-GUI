@@ -26,8 +26,7 @@
   gap: var(--space-2);
 }
 
-.ready h1,
-.all h1 {
+.ready h1 {
   font-size: var(--type-title);
   font-weight: 700;
   line-height: 1.2;
@@ -300,15 +299,28 @@
   height: calc(var(--key-height) * 1.5);
 }
 
-.step ol {
+.steps {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 var(--space-4);
-  max-height: calc(var(--key-height) * 1.5);
-  overflow: hidden;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  max-height: calc(var(--key-height) * 1.6);
+  padding-block: var(--space-1);
+  overflow-y: auto;
 }
 
-.step small {
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.steps li[data-withdrawn="true"] b {
+  color: var(--ink-2);
+  text-decoration: line-through;
+}
+
+.steps small {
   color: var(--ink-2);
 }
 
@@ -365,14 +377,7 @@
   overflow-y: auto;
 }
 
-/* In a table whose cells keep to one line. */
-.purpose {
-  color: var(--ink-2);
+.all td,
+.all td button {
   white-space: normal;
-}
-
-.all header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
 }

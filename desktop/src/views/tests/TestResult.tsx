@@ -13,7 +13,7 @@ import { readout } from "../../lib/readout";
 import { useRunFacts } from "../../state/runFacts";
 import { originOf } from "../../state/samples";
 import { useSession } from "../../state/session";
-import { Notice, Readout } from "../../ui";
+import { Notice, Readout, Reason } from "../../ui";
 import type { NamedRun } from "./TestParts";
 import { Findings } from "./TestReady";
 import styles from "./tests.module.css";
@@ -41,6 +41,7 @@ export function TestResult({ test: { definition }, phase, result }: NamedRun & {
     );
   }
   const { headline, unit = "", value = null, uncertainty, uncertainty_is, reason, valid, verdict, judged } = result;
+  const withdrawn = (result.steps ?? []).filter((step) => step.withdrawn != null);
   const plot = live ? null : plotOf(definition.plot ?? null, result);
   return (
     <section className={styles.result} aria-label="Test result">
@@ -61,6 +62,7 @@ export function TestResult({ test: { definition }, phase, result }: NamedRun & {
       {value !== null && uncertainty && uncertainty_is ? <p className={styles.quiet}>± {uncertainty_is}</p> : null}
       {value !== null && !valid && !live ? <Notice tone="alarm" title={`Not valid: ${reason}`} /> : null}
       {record ? <Findings mode={definition.mode} record={record} against /> : null}
+      {withdrawn.length > 0 ? <Reason>{`Without ${withdrawn.length === 1 ? "a withdrawn step" : "withdrawn steps"}: ${withdrawn.map(({ value: at }) => `${at} ${definition.step?.unit ?? ""}`.trim()).join(", ")}`}</Reason> : null}
       {plot ? (
         <div className={styles.plot}>
           <XYPlot {...plot} about={{ ...originOf(runId), mode: definition.title }} />
