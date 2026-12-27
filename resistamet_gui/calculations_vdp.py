@@ -64,26 +64,6 @@ _GENERIC_READING_LABELS = (
 )
 
 
-class VdpConfiguration(NamedTuple):
-    """One measurement configuration in the F76 protocol.
-
-    label: F76 voltage label, e.g. "V_21,34".
-    source_high / source_low: contact numbers (1-4) for source current
-        entry / exit. F76's leading subscript pair AB means I enters A,
-        exits B.
-    sense_high / sense_low: contact numbers (1-4) for the voltmeter +/-
-        terminals. F76's trailing subscript pair CD means V_C - V_D.
-    group: "A" or "B" for the F76 base protocol; "A_recip" / "B_recip"
-        for the extended-reciprocity protocol's dual geometries.
-    """
-    label: str
-    source_high: int
-    source_low: int
-    sense_high: int
-    sense_low: int
-    group: str
-
-
 class VdpGeometry(NamedTuple):
     """One physical cabling configuration for a vdP measurement.
 
@@ -159,33 +139,6 @@ def f76_geometries() -> List[VdpGeometry]:
     ]
 
 
-def f76_configurations() -> List[VdpConfiguration]:
-    """Return the F76 protocol as 8 ordered measurement configurations.
-
-    F76 sec. 10.4 lists 8 voltages = 4 source-sense geometries x 2 current
-    polarities. rho_A (F76 eq. 1) is computed from the first 4 (group "A");
-    rho_B (F76 eq. 2) from the last 4 (group "B").
-
-    Note: at the level of unsigned adjacent-contact pairs, the base 8
-    already covers every (source pair, sense pair) Onsager-reciprocity
-    pairing with both current polarities. A future "cross-pair" protocol
-    using diagonal pairs (e.g. source {1,3}, sense {2,4}) would add
-    genuinely new physics; that is out of scope for v1.
-    """
-    return [
-        # F76 sec. 11.1: rho_A is computed from these four readings.
-        VdpConfiguration("V_21,34", 2, 1, 3, 4, "A"),
-        VdpConfiguration("V_12,34", 1, 2, 3, 4, "A"),
-        VdpConfiguration("V_32,41", 3, 2, 4, 1, "A"),
-        VdpConfiguration("V_23,41", 2, 3, 4, 1, "A"),
-        # rho_B from these four.
-        VdpConfiguration("V_43,12", 4, 3, 1, 2, "B"),
-        VdpConfiguration("V_34,12", 3, 4, 1, 2, "B"),
-        VdpConfiguration("V_14,23", 1, 4, 2, 3, "B"),
-        VdpConfiguration("V_41,23", 4, 1, 2, 3, "B"),
-    ]
-
-
 def vdp_wiring_resistance(v_pos: float, v_neg: float, current: float) -> float:
     """(V(+I) - V(-I)) / 2I of one geometry, in ohms.
 
@@ -255,55 +208,6 @@ def vdp_geometric_factor(q: float) -> float:
     return 0.5 * (lo + hi)
 
 
-def vdp_resistivity_pair(
-    v_pos: float,
-    v_neg: float,
-    v_perp_pos: float,
-    v_perp_neg: float,
-    current: float,
-    thickness_cm: float,
-    labels: Tuple[str, str, str, str] = _GENERIC_READING_LABELS,
-) -> Tuple[float, float, float]:
-    """Compute one of (rho_A, rho_B) per F76 eq. (1) or (2).
-
-    ``vdp_sheet_resistance_pair`` times the thickness; see it for the
-    readings and the checks on them.
-
-    Each group consists of two source-sense geometries, each measured at
-    +I and -I polarity. F76 eq. (1):
-
-        rho_A = (1.1331 * f_A * t / I)
-                * [V_21,34 - V_12,34 + V_32,41 - V_23,41]
-
-    with
-        Q_A = (V_21,34 - V_12,34) / (V_32,41 - V_23,41)
-
-    Args:
-        v_pos: first geometry, +I polarity (e.g. V_21,34 for group A).
-        v_neg: first geometry, -I polarity (e.g. V_12,34 for group A).
-        v_perp_pos: second geometry, +I polarity (e.g. V_32,41).
-        v_perp_neg: second geometry, -I polarity (e.g. V_23,41).
-        current: source current magnitude (A, positive).
-        thickness_cm: sample thickness (cm, positive).
-        labels: names of the four readings, in argument order, for the
-            error messages.
-
-    Returns:
-        (rho, Q, f). Q is normalized to >= 1.
-
-    Raises:
-        ValueError: if current or thickness is non-positive, if a reading
-            is not finite or is the instrument's overflow value, or if
-            either geometry reads the same at both polarities (Q is then
-            undefined). The message names the readings.
-    """
-    if thickness_cm <= 0:
-        raise ValueError("thickness must be > 0 cm; got %r" % (thickness_cm,))
-    rs, q, f = vdp_sheet_resistance_pair(v_pos, v_neg, v_perp_pos, v_perp_neg,
-                                         current, labels=labels)
-    return rs * thickness_cm, q, f
-
-
 def vdp_sheet_resistance_pair(
     v_pos: float,
     v_neg: float,
@@ -315,9 +219,17 @@ def vdp_sheet_resistance_pair(
     """One of (R_s,A, R_s,B): F76 eq. (1) or (2) divided by the thickness.
 
         R_s,A = (1.1331 * f_A / I) * [V_21,34 - V_12,34 + V_32,41 - V_23,41]
+        Q_A   = (V_21,34 - V_12,34) / (V_32,41 - V_23,41)
 
-    in Ohm/square, which needs no thickness. Arguments as
-    ``vdp_resistivity_pair`` without ``thickness_cm``.
+    in Ohm/square, which needs no thickness.
+
+    Args:
+        v_pos, v_neg: first geometry at +I and -I (V_21,34 and V_12,34 for
+            group A).
+        v_perp_pos, v_perp_neg: second geometry (V_32,41 and V_23,41).
+        current: source current magnitude (A, positive).
+        labels: names of the four readings, in that order, for the error
+            messages.
 
     Returns:
         (R_s, Q, f). Q is normalized to >= 1.
@@ -375,17 +287,12 @@ def vdp_sheet_resistance_pair(
     return rs, q, f
 
 
-_BASE_LABELS_A = ("V_21,34", "V_12,34", "V_32,41", "V_23,41")
-_BASE_LABELS_B = ("V_43,12", "V_34,12", "V_14,23", "V_41,23")
+# (+I label, -I label) of each physical geometry, in protocol order: the first
+# two are group A (F76 eq. 1), the others group B (eq. 2).
+_GEOMETRY_PAIRS = tuple((g.label_pos, g.label_neg) for g in f76_geometries())
+_BASE_LABELS_A = _GEOMETRY_PAIRS[0] + _GEOMETRY_PAIRS[1]
+_BASE_LABELS_B = _GEOMETRY_PAIRS[2] + _GEOMETRY_PAIRS[3]
 _REQUIRED_BASE_LABELS = _BASE_LABELS_A + _BASE_LABELS_B
-
-# (+I label, -I label) of each physical geometry, in protocol order.
-_GEOMETRY_PAIRS = (
-    ("V_21,34", "V_12,34"),
-    ("V_32,41", "V_23,41"),
-    ("V_43,12", "V_34,12"),
-    ("V_14,23", "V_41,23"),
-)
 
 
 def vdp_sign_problem(voltages: Mapping[str, float]) -> str:
@@ -468,16 +375,9 @@ def calculate_van_der_pauw(
         raise ValueError("thickness must be > 0 cm, or 0 when not given; got %r"
                          % (thickness_cm,))
 
-    rs_a, q_a, f_a = vdp_sheet_resistance_pair(
-        voltages["V_21,34"], voltages["V_12,34"],
-        voltages["V_32,41"], voltages["V_23,41"],
-        current, labels=_BASE_LABELS_A,
-    )
-    rs_b, q_b, f_b = vdp_sheet_resistance_pair(
-        voltages["V_43,12"], voltages["V_34,12"],
-        voltages["V_14,23"], voltages["V_41,23"],
-        current, labels=_BASE_LABELS_B,
-    )
+    (rs_a, q_a, f_a), (rs_b, q_b, f_b) = (
+        vdp_sheet_resistance_pair(*(voltages[label] for label in labels), current, labels=labels)
+        for labels in (_BASE_LABELS_A, _BASE_LABELS_B))
 
     # F76's check is |rho_A - rho_B| / rho_av; t cancels, so it is the same
     # on the sheet resistances, and holds whether or not t was given.
@@ -517,8 +417,6 @@ def calculate_van_der_pauw(
         valid=valid,
         invalid_reason=invalid_reason,
     )
-
-
 
 
 # ---------------------------------------------------------------------------
