@@ -172,11 +172,11 @@ class TestEveryExitAfterTheFileIsOpen:
 
     def test_a_stop_before_the_file_is_open_finalizes_nothing(self, fake_rm, tmp_path,
                                                                monkeypatch):
-        from resistamet_gui.session import vdp_run
+        from resistamet_gui.session import run_base
 
         def refuse(address, visa_library='', gpib_interface=''):
             raise OSError(f"no instrument at {address}")
-        monkeypatch.setattr(vdp_run, 'Keithley2400', refuse)
+        monkeypatch.setattr(run_base, 'Keithley2400', refuse)
         sink = _Driven(tmp_path).join()
         assert sink.of_type('file_finalized') == []
         assert sink.types()[-1] == 'run_ended'

@@ -10,7 +10,7 @@ import os
 
 import pytest
 
-from resistamet_gui.session import continuous_run, run_base, vdp_run
+from resistamet_gui.session import continuous_run, run_base
 from resistamet_gui.session.continuous_run import ContinuousRun
 from resistamet_gui.session.control import RunControl
 from resistamet_gui.session.emitter import EventEmitter, ListSink
@@ -94,13 +94,12 @@ class TestAStopBeforeTheRunBegins:
 class TestAStopWhileTheInstrumentIsBeingOpened:
     def test_during_the_wait_for_the_lock(self, fake_rm, tmp_path, kind, monkeypatch):
         run, control, sink = _build(kind, tmp_path)
-        module = vdp_run if kind == 'vdp' else run_base
-        held = module.HeldInstrument
+        held = run_base.HeldInstrument
 
         def stop_while_waiting(address):
             control.finish('user_stop')
             return held(address)
-        monkeypatch.setattr(module, 'HeldInstrument', stop_while_waiting)
+        monkeypatch.setattr(run_base, 'HeldInstrument', stop_while_waiting)
         run.execute()
 
         assert _ended(sink) == [('user_stop', False)]
@@ -109,14 +108,13 @@ class TestAStopWhileTheInstrumentIsBeingOpened:
 
     def test_during_the_connect(self, fake_rm, tmp_path, kind, monkeypatch):
         run, control, sink = _build(kind, tmp_path)
-        module = vdp_run if kind == 'vdp' else continuous_run
-        connect = module.Keithley2400.connect
+        connect = run_base.Keithley2400.connect
 
         def stop_while_connecting(self):
             connected = connect(self)
             control.finish('user_stop')
             return connected
-        monkeypatch.setattr(module.Keithley2400, 'connect', stop_while_connecting)
+        monkeypatch.setattr(run_base.Keithley2400, 'connect', stop_while_connecting)
         run.execute()
 
         assert _ended(sink) == [('user_stop', False)]
@@ -146,15 +144,14 @@ class TestAStopWhileAStepIsFailing:
     @pytest.mark.parametrize('kind', KINDS)
     def test_the_connect(self, fake_rm, tmp_path, kind, monkeypatch):
         run, control, sink = _build(kind, tmp_path)
-        monkeypatch.setattr(continuous_run.Keithley2400, 'connect', self._stop_and_fail(control))
+        monkeypatch.setattr(run_base.Keithley2400, 'connect', self._stop_and_fail(control))
         run.execute()
         self._check(sink, 'connect_failed')
 
     @pytest.mark.parametrize('kind', KINDS)
     def test_the_configure(self, fake_rm, tmp_path, kind, monkeypatch):
         run, control, sink = _build(kind, tmp_path)
-        module = vdp_run if kind == 'vdp' else continuous_run
-        monkeypatch.setattr(module, 'rejected_settings', self._stop_and_fail(control))
+        monkeypatch.setattr(run_base, 'rejected_settings', self._stop_and_fail(control))
         run.execute()
         self._check(sink, 'configure_failed')
         assert _files(tmp_path) == []
@@ -169,8 +166,7 @@ class TestAStopWhileAStepIsFailing:
     @pytest.mark.parametrize('kind', KINDS)
     def test_the_file(self, fake_rm, tmp_path, kind, monkeypatch):
         run, control, sink = _build(kind, tmp_path)
-        module = vdp_run if kind == 'vdp' else continuous_run
-        monkeypatch.setattr(module, 'create_base_path', self._stop_and_fail(control))
+        monkeypatch.setattr(run_base, 'create_base_path', self._stop_and_fail(control))
         run.execute()
         self._check(sink, 'file_create_failed')
 

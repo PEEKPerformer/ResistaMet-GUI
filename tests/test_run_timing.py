@@ -98,7 +98,7 @@ class TestTheSamplingRateIsTheOneAskedFor:
             clock.sleep(self.READ_S)
             return real(keithley)
         monkeypatch.setattr(FakeKeithley, '_compute_read', slow)
-        for module in (continuous_run, polling, reading, run_base):
+        for module in (polling, reading, run_base):
             monkeypatch.setattr(module, 'steady_clock', clock.time)
         monkeypatch.setattr(time, 'time', clock.time)
         monkeypatch.setattr(time, 'monotonic', clock.time)

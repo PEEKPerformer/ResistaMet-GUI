@@ -49,9 +49,8 @@ def _refuse(address, visa_library='', gpib_interface=''):
 
 @pytest.mark.parametrize('kind', ['continuous', 'vdp'])
 def test_a_stop_after_the_run_has_ended_adds_nothing(kind, tmp_path, monkeypatch):
-    from resistamet_gui.session import continuous_run, vdp_run
-    monkeypatch.setattr(continuous_run, 'Keithley2400', _refuse)
-    monkeypatch.setattr(vdp_run, 'Keithley2400', _refuse)
+    from resistamet_gui.session import run_base
+    monkeypatch.setattr(run_base, 'Keithley2400', _refuse)
     settings = {'measurement': {'gpib_address': '', 'vdp_current': 1e-3,
                                  'vdp_voltage_compliance': 5.0},
                 'file': {'data_directory': str(tmp_path)}}

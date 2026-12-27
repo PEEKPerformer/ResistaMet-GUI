@@ -18,9 +18,6 @@ class RunPlan:
     with no instrument opened.
     """
 
-    address: str
-    visa_library: str
-    gpib_interface: str
     #: From one reading's request to the next one's.
     sample_interval_s: float
     nplc: float
@@ -35,9 +32,6 @@ class RunPlan:
             sample_interval_s=1.0 / rate if rate > 0 else 0.1,
             nplc=measurement['nplc'],
             settling_time_s=measurement['settling_time'],
-            address=measurement['gpib_address'],
-            visa_library=measurement.get('visa_library', ''),
-            gpib_interface=measurement.get('gpib_interface', ''),
             auto_save_interval_s=file_settings['auto_save_interval'],
         )
 

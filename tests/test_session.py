@@ -146,12 +146,12 @@ class TestFileNames:
 
     @pytest.fixture
     def same_second(self, monkeypatch):
-        from resistamet_gui.session import continuous_run
-        real = continuous_run.create_base_path
+        from resistamet_gui.session import run_base
+        real = run_base.create_base_path
 
         def frozen(*args, **kwargs):
             return real(*args, timestamp=1789000000, **kwargs)
-        monkeypatch.setattr(continuous_run, 'create_base_path', frozen)
+        monkeypatch.setattr(run_base, 'create_base_path', frozen)
 
     def _run(self, session, sink, profile, run_number):
         session.start(_four_point(profile), 'four_point', 'wafer1', 'alice')
