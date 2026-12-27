@@ -18,7 +18,7 @@ from ..data_export import (build_metadata, effective_filter_type, get_column_con
                            make_exporter)
 from ..instrument import Keithley2400, humanize_connection_error
 from ..system_utils import SleepInhibitor
-from .configure import rejected_settings
+from .configure import current_label, rejected_settings
 from .control import OK_REASONS, RunStopped
 from .events import PAYLOAD_MODELS
 from .instrument_lock import HeldInstrument, InstrumentBusy
@@ -462,7 +462,7 @@ class VdpRun:
         measurement = self.settings['measurement']
         base_path = create_base_path(
             self.settings['file']['data_directory'], self.username,
-            self.sample_name, self.MODE, f"{self._i_mag*1000:.2f}mA",
+            self.sample_name, self.MODE, current_label(self._i_mag),
         )
 
         columns, units = get_column_config(self.MODE, measurement)
