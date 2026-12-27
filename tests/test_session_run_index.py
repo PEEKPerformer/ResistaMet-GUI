@@ -223,7 +223,7 @@ class TestAFilm:
         assert (other.spots, len(film.spots)) == ([], 3)
         # 440, 450, 460: mean 450, SD sqrt((100 + 0 + 100) / 2) = 10.
         assert (film.figure.value, film.figure.sd, film.figure.n, film.figure.u) == (450.0, 10.0, 3, None)
-        assert (film.sample, film.started_at, film.doubts) == ('wafer C', STARTED + 3, [])
+        assert (film.sample, film.started_at, film.doubts) == ('wafer C', STARTED + 3, ['all spots'])
 
     def test_a_spot_measured_again_counts_once(self, index, tmp_path, ana):
         write(ana, 'four_point', at=STARTED, **spot('film-1', 1, 999.0))

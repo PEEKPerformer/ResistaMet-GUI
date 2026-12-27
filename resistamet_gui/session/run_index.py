@@ -263,6 +263,8 @@ def _film(summary: Path, records: List[_Record], incomplete: bool) -> RunEntry:
         between = inter_spot_statistics([spot.stats.rs.mean for spot in counted])
         figure = RunFigure(name='Sheet resistance', value=between.mean, unit='Ω/sq', quantity='r',
                            sd=between.sd, n=between.n)
+        # Spots a person has left out are not known here yet.
+        doubts.append('all spots')
     return newest.model_copy(update={
         'id': str(summary), 'spots': spots, 'spot': None, 'duration_s': None, 'end_reason': None,
         'size': sum(entry.size for entry in spots), 'figure': figure, 'doubts': doubts,
