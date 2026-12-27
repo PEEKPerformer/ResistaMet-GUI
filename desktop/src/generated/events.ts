@@ -561,6 +561,7 @@ export interface SweepSegmentPayload {
  * voltage and current of the usable readings. ``judged`` is what the result
  * is held to, and ``line`` the two ends of its fitted line in the
  * coordinates of the definition's ``plot``; each is None where there is none.
+ * ``steps`` is every step entered by hand, the withdrawn ones too.
  * ``handed_on``: the value is the run's own result, which the run's other
  * events give too, and not one worked out for the test.
  */
@@ -572,6 +573,7 @@ export interface TestResultPayload {
   line?: [number, number][] | null;
   path?: string | null;
   reason?: string;
+  steps?: StepPayload[];
   test_id: string;
   test_version: number;
   uncertainty?: number | null;
@@ -592,6 +594,15 @@ export interface JudgedPayload {
   unit: string;
   value: number;
   what: string;
+}
+/**
+ * A step as it was entered. ``withdrawn``: when, and by whom if it was
+ * after the run, a person took it out of the result; None: it counts.
+ */
+export interface StepPayload {
+  at_s: number;
+  value: number;
+  withdrawn?: string | null;
 }
 
 /**

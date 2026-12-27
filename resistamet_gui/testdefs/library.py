@@ -153,11 +153,11 @@ def find(config, username: str, test_id: str, version: Optional[int] = None) -> 
 def save(config, request: SaveTest) -> Listed:
     """Keep a test. ``ValueError`` (a ``ValidationError`` is one) when it is not
     one a test may be; ``UnknownTest`` when what it is based on is not there."""
-    test_id = _id_from(request.title)
+    test_id = _id_for(config, request)
     scope: Scope = 'shared' if request.shared else 'personal'
     owner = None if request.shared else request.username
     if _taken_elsewhere(config, test_id, owner):
-        raise ValueError(f"there is already another test called '{test_id}'; choose another title")
+        raise ValueError(f"there is already another test called '{request.title}'; choose another title")
     versions = [kept.versions for kept in _kept(config, request.username)
                 if (kept.scope, kept.id) == (scope, test_id)]
     version = versions[0][-1][0] + 1 if versions else 1
@@ -223,6 +223,22 @@ def _taken_elsewhere(config, test_id: str, owner: Optional[str]) -> bool:
     if owner is not None:
         return test_id in saved.get('shared', {})
     return any(test_id in tests for tests in personal.values())
+
+
+def _id_for(config, request: SaveTest) -> str:
+    """The id of the test this title names. "Bias +5 V" and "Bias -5 V" have
+    the same words: the one that comes second gets a digest of its title too."""
+    words, title = _id_from(request.title), request.title.strip().casefold()
+    saved = config.get_saved_tests()
+    people = saved.get('users', {})
+    held = [saved.get('shared', {}),
+            *(people.values() if request.shared else [people.get(request.username, {})])]
+    titles = [builtin.title for builtin in BUILTIN if builtin.id == words] + [
+        version['definition']['title'] for tests in held
+        for version in tests.get(words, {}).values() if version is not None]
+    if all(other.casefold() == title for other in titles):
+        return words
+    return f"{words[:55]}_{hashlib.sha256(title.encode('utf-8')).hexdigest()[:8]}"
 
 
 def _id_from(title: str) -> str:

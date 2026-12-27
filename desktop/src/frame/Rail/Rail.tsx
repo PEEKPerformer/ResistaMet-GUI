@@ -1,6 +1,7 @@
 // The rail: tests, manual modes, results, and who is measuring. What is in it
 // comes from the app's registry; the rail only draws the entries.
 
+import { useEffect, useRef } from "react";
 import { ModeIcon, type Movement } from "../../instrument/plane/Plane";
 import { Key } from "../../ui";
 import { Brand } from "./Brand";
@@ -43,9 +44,15 @@ export interface RailProps<Id extends string> {
 
 export function Rail<Id extends string>({ groups, foot = [], log, current, live = null, onGo, digits = false, simulated = false, operator }: RailProps<Id>) {
   const order = [...groups.flatMap(({ tests, entries }) => (tests ? [] : entries)), ...foot].slice(0, 9).map(({ id }) => id);
+  // The tests may be scrolled past the one that is open, and come after it.
+  const here = useRef<HTMLButtonElement>(null);
+  const count = groups.flatMap(({ entries }) => entries).length;
+  useEffect(() => {
+    here.current?.scrollIntoView({ block: "nearest" });
+  }, [current, count]);
   const entry = ({ id, label, icon }: RailEntry<Id>, test = false) => (
     <li key={id}>
-      <button type="button" className={styles.entry} aria-current={id === current ? "page" : undefined} onClick={() => onGo(id)}>
+      <button type="button" ref={id === current ? here : undefined} className={styles.entry} aria-current={id === current ? "page" : undefined} onClick={() => onGo(id)}>
         <ModeIcon name={icon} test={test} />
         <span>{label}</span>
         {id === live ? <i className={styles.live} role="img" aria-label="running" /> : null}
@@ -62,7 +69,7 @@ export function Rail<Id extends string>({ groups, foot = [], log, current, live 
       <Brand simulated={simulated} />
       <div className={styles.groups}>
         {groups.map((group) => (
-          <section key={group.label} aria-label={group.label}>
+          <section key={group.label} aria-label={group.label} data-tests={group.tests}>
             <h2 className={styles.heading}>{group.label}</h2>
             <ul>{group.entries.map((e) => entry(e, group.tests))}</ul>
           </section>

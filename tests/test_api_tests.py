@@ -1,4 +1,6 @@
 """The tests over HTTP: listed, previewed, started, stepped and saved."""
+from pathlib import Path
+
 import pytest
 
 pytest.importorskip("fastapi")
@@ -115,6 +117,74 @@ def test_a_step_is_refused_on_a_manual_run(backend):
     backend.session._thread.join(timeout=20)
     assert replies[0].status_code == 422
     assert backend.sink.of_type('sample')[1].payload['event_marker'] == ''
+
+
+class TestAStepWithdrawn:
+    """100 ohm at rest, 102 at 1 %, 105 at 2 %, typed as 20. Withdrawn, what is
+    left is the point at 1 %: a gauge factor of 0.02 / 0.01 = 2."""
+
+    @pytest.fixture
+    def path(self, backend, fake_rm):
+        def sample(ohms, step):
+            def act():
+                fake_rm.opened[-1].dut_resistance = ohms
+                assert backend.ask('POST', '/session/mark', json={'step': step}).status_code == 200
+            return act
+        backend.after_row = {5: sample(102.0, 1.0), 10: sample(105.0, 20.0),
+                             12: self.as_an_agent(backend), 15: backend.session.stop}
+        started = backend.start('resistance', {
+            'id': STRAIN, 'inputs': {'baseline_s': 100.0, 'settle_s': 0.0}})
+        assert started.status_code == 202, started.text
+        backend.session._thread.join(timeout=20)
+        return backend.sink.of_type('run_ended')[0].payload['path']
+
+    def as_an_agent(self, backend):
+        def act():
+            self.refused = backend.ask('POST', '/session/mark', token='robot',
+                                       json={'withdraw_step': 2}).status_code
+        return act
+
+    @staticmethod
+    def withdraw(backend, path, token='window', withdrawn=True, step=2):
+        return backend.ask('POST', '/results/steps', token=token, params={'id': path},
+                           json={'step': step, 'withdrawn': withdrawn, 'by': 'bob'})
+
+    @staticmethod
+    def listed(backend):
+        run, = backend.ask('GET', '/results/runs', params={'user': 'alice'}).json()['runs']
+        return run['figure']['value'], run['doubts']
+
+    def test_an_agent_may_not(self, backend, path):
+        assert self.refused == 403
+        assert self.withdraw(backend, path, token='robot').status_code == 403
+        assert parse_metadata(path)['test_steps.withdrawn'] == [None, None]
+
+    def test_afterwards_the_file_stays_and_every_reader_gets_the_new_result(self, backend, path):
+        before = open(path, 'rb').read()
+        typed = parse_metadata(path)['test_result.value']
+        assert self.listed(backend) == (pytest.approx(typed), [])
+        assert self.withdraw(backend, path).status_code == 200
+        assert self.listed(backend) == (pytest.approx(2.0, rel=1e-4), ['1 step withdrawn'])
+        summary = backend.ask('GET', '/results/summary', token='robot',
+                              params={'path': path}).json()
+        assert summary['end']['test_result.value'] == pytest.approx(2.0, rel=1e-4)
+        said = summary['end']['test_steps.withdrawn']
+        assert said[0] is None and said[1].startswith('by bob, 20')
+        assert open(path, 'rb').read() == before
+
+        # A press too many is taken back, and that is on the record as well.
+        assert self.withdraw(backend, path, withdrawn=False).status_code == 200
+        assert self.listed(backend) == (pytest.approx(typed), [])
+
+    def test_a_step_that_is_not_there_or_a_list_that_cannot_be_read(self, backend, path):
+        assert self.withdraw(backend, path, step=3).status_code == 422
+        assert self.withdraw(backend, path).status_code == 200
+        kept, = Path(path).parent.glob('*_steps.jsonl')
+        good = kept.read_text()
+        for spoilt in ('{"at": ', '{"step": 1, "said": null, "end": 5}\n'):
+            kept.write_text(good + spoilt)
+            assert self.listed(backend) == (None, ['withdrawn steps not readable'])
+        assert self.withdraw(backend, path).status_code == 409
 
 
 class TestSaving:

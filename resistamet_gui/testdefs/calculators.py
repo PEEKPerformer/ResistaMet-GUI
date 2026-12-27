@@ -30,10 +30,16 @@ class NoResult(Exception):
 
 
 class Step(NamedTuple):
-    """A value set by hand during the run, and the time of the row that carries it."""
+    """A value set by hand during the run, and the time of the row that carries it.
+
+    ``withdrawn`` says when, and afterwards by whom, a person said that the
+    value was not what they had set: what it was is then not known, and the
+    readings until the next step belong to none.
+    """
 
     value: float
     at_s: float
+    withdrawn: Optional[str] = None
 
 
 @dataclass
@@ -271,7 +277,8 @@ def gauge_factor(run: Measured) -> Result:
     mark. The gauge factor is the least-squares slope through the baseline
     (0, 0) and every step, unweighted and with an intercept, so an offset in
     R0 moves the line and not its slope. The strain typed in is taken as
-    exact.
+    exact. A step that was withdrawn still ends the one before it, and is not
+    fitted.
     """
     if not run.steps:
         raise NoResult("no strain was entered")
@@ -284,18 +291,19 @@ def gauge_factor(run: Measured) -> Result:
         raise NoResult("fewer than two usable readings before the first strain")
 
     ends = [step.at_s for step in run.steps[1:]] + [math.inf]
+    counted = [(step, end) for step, end in zip(run.steps, ends) if step.withdrawn is None]
     plateaus = [mean_of(run.resistance[_rows_between(run, step.at_s + run.inputs['settle_s'], end)])
-                for step, end in zip(run.steps, ends)]
+                for step, end in counted]
     change = [None if p is None else p.mean / r0.mean - 1.0 for p in plateaus]
-    points = [(step.value / 100.0, dr) for step, dr in zip(run.steps, change) if dr is not None]
+    points = [(step.value / 100.0, dr) for (step, _), dr in zip(counted, change) if dr is not None]
     values = {'baseline_ohm': r0.mean, 'baseline_from_s': run.time_s[baseline.start],
               'baseline_to_s': run.time_s[baseline.stop - 1], 'baseline_n': r0.n,
-              'step_strain_pct': [step.value for step in run.steps],
+              'step_strain_pct': [step.value for step, _ in counted],
               'step_ohm': [None if p is None else p.mean for p in plateaus],
               'step_sd_ohm': [None if p is None else p.sd for p in plateaus],
               'step_n': [0 if p is None else p.n for p in plateaus],
               'step_dR_R0': change,
-              'steps_left_out': len(run.steps) - len(points),
+              'steps_left_out': len(counted) - len(points),
               'n_excluded': run.excluded}
     line = fit_line([0.0] + [strain for strain, _ in points], [0.0] + [dr for _, dr in points])
     if line is None:

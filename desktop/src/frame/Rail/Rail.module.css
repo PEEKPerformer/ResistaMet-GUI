@@ -6,11 +6,29 @@
 }
 
 .groups {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-height: 0;
   padding-top: var(--space-2);
   overflow-y: auto;
   scrollbar-width: thin;
+}
+
+/* The tests give way, so that the modes under them stay in reach. */
+.groups section {
+  flex: none;
+}
+
+.groups section[data-tests="true"] {
+  flex-shrink: 1;
+  min-height: 90px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  /* A line where there are more below; the cover over it scrolls away. */
+  background:
+    linear-gradient(var(--panel), var(--panel)) bottom / 100% 3px no-repeat local,
+    linear-gradient(var(--edge), var(--edge)) bottom / 100% 2px no-repeat scroll;
 }
 
 .heading {

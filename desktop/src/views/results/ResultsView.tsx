@@ -45,7 +45,9 @@ export function ResultsView() {
 
   const runs = list?.runs ?? [];
   const opened = wanted ?? runs[0]?.id ?? null;
-  const file = useRunFile(given ? null : opened, lastRunEnded);
+  // How often a run was changed here: its number is another one then.
+  const [changes, setChanges] = useState(0);
+  const file = useRunFile(given ? null : opened, `${lastRunEnded?.endedAt} ${changes}`);
   const run = findRun(runs, opened) ?? file.detail?.run ?? null;
   // A spot opened from elsewhere is under a film that is still closed.
   const film = runs.find((one) => one.spots.some((spot) => spot.id === opened))?.id;
@@ -75,7 +77,16 @@ export function ResultsView() {
   ) : comparing ? (
     <Comparison ids={ticked} onClear={() => changeRecord({ ticked: [], comparing: false })} />
   ) : run ? (
-    <OpenedRun key={run.id} run={run} file={file} onOpen={choose} />
+    <OpenedRun
+      key={run.id}
+      run={run}
+      file={file}
+      onOpen={choose}
+      onChanged={() => {
+        setChanges((n) => n + 1);
+        retry();
+      }}
+    />
   ) : file.problem ? (
     <Notice tone="attention" title="The run could not be opened">
       <p>{file.problem}</p>

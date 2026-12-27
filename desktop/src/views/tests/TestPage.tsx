@@ -11,8 +11,8 @@ import { specOf } from "../../lib/fieldOf";
 import { entriesOf, labelIn } from "../../lib/namedTest";
 import { settingValue } from "../../lib/settingWords";
 import { readTests } from "../../state/tests";
-import { setView, useUi } from "../../state/ui";
-import { Dialog, Key, Reason } from "../../ui";
+import { setView, useUi, type View } from "../../state/ui";
+import { Dialog, Key, Reason, TextField } from "../../ui";
 import { held, SettingField } from "../shared/SettingField";
 import type { RunTest } from "../shared/runTest";
 import type { Run } from "../shared/useRun";
@@ -52,7 +52,7 @@ export function TestPage({ run, test: { listed, definition }, record, onClose }:
         <Lines title="By hand" of={procedure} />
         <Lines title="What it does not do" of={does_not} />
         <Lines title="Further reading" of={further_reading} />
-        {listed.scope === "built-in" ? null : <TakeOff listed={listed} />}
+        {listed.scope === "built-in" ? null : <OwnTest listed={listed} />}
       </div>
     </Dialog>
   );
@@ -125,35 +125,60 @@ export function whose({ scope, saved_by, saved_at }: Listed): string {
   return `saved by ${saved_by ?? "somebody"}${on}${scope === "shared" ? ", for everyone" : ""}`;
 }
 
-/** Taking a saved test off the list, in two presses. The files that name it
- *  keep what they name. */
-export function TakeOff({ listed: { definition, scope } }: { listed: Listed }) {
+/** Renaming a saved test, and taking it off the list in two presses. Files keep
+ *  the test they name, by its old name too. */
+export function OwnTest({ listed: { definition, scope } }: { listed: Listed }) {
+  const { id, version, title } = definition;
+  const shared = scope === "shared";
   const api = useApi();
-  const { username } = useUi();
-  const [sure, setSure] = useState(false);
+  const { username, view } = useUi();
+  const [asked, setAsked] = useState<"name" | "off" | null>(null);
+  const [name, setName] = useState(title);
   const [problem, setProblem] = useState<string | null>(null);
-  const takeOff = async () => {
-    if (username === null) return;
+  const change = async (next: () => Promise<View>) => {
     try {
-      await api.withdrawTest(definition.id, username, scope === "shared");
-      setView("tests");
-      await readTests(api, username);
+      const then = await next();
+      if (view === `test:${id}`) setView(then);
+      await readTests(api, username!);
     } catch (reason) {
       setProblem(reasonText(reason));
     }
   };
+  const takeOff = async (): Promise<View> => {
+    await api.withdrawTest(id, username!, shared);
+    return "tests";
+  };
+  const rename = async (): Promise<View> => {
+    const kept = await api.saveTest({ username: username!, title: name.trim(), shared, based_on: { id, version } });
+    // With only its capitals changed it is the same test, in its next version.
+    if (kept.definition.id !== id) await takeOff();
+    return `test:${kept.definition.id}`;
+  };
   return (
     <div className={styles.takeOff}>
-      {sure ? (
+      {asked === null ? (
         <>
-          <Reason>{scope === "shared" ? "Off everyone's list." : "Off the list."} Data files keep the version they name.</Reason>
-          <Key onClick={() => void takeOff()}>Take off</Key>
-          <Key onClick={() => setSure(false)}>Keep</Key>
+          <Key size="small" aria-label={`Rename ${title}`} onClick={() => setAsked("name")}>
+            Rename
+          </Key>
+          <Key size="small" aria-label={`Take ${title} off the list`} onClick={() => setAsked("off")}>
+            Take off the list
+          </Key>
+        </>
+      ) : asked === "name" ? (
+        <>
+          <TextField label="Name" value={name} onChange={setName} />
+          <Key disabled={name.trim() === "" || name.trim() === title} onClick={() => void change(rename)}>
+            Rename
+          </Key>
+          <Key onClick={() => setAsked(null)}>Cancel</Key>
         </>
       ) : (
-        <Key size="small" aria-label={`Take ${definition.title} off the list`} onClick={() => setSure(true)}>
-          Take off the list
-        </Key>
+        <>
+          <Reason>{shared ? "Off everyone's list." : "Off the list."} Data files keep the version they name.</Reason>
+          <Key onClick={() => void change(takeOff)}>Take off</Key>
+          <Key onClick={() => setAsked(null)}>Keep</Key>
+        </>
       )}
       {problem ? <Reason>{problem}</Reason> : null}
     </div>

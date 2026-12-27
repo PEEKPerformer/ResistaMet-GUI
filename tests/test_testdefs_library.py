@@ -95,6 +95,32 @@ class TestVersions:
             library.find(config, 'alice', 'piezoresistive_response', 99)
 
 
+@pytest.mark.parametrize("one, other", [
+    ('Bias +5 V', 'Bias -5 V'),
+    ('Leak at 1 µA', 'Leak at 1 A'),
+    ('Van der Pauw', 'Van der Pauw?'),                                      # a shipped one's
+    ('Anneal in forming gas, ' * 3 + 'I', 'Anneal in forming gas, ' * 3 + 'II'),
+])
+@pytest.mark.parametrize("shared", [False, True])
+def test_titles_that_differ_in_a_sign_are_two_tests(config, one, other, shared):
+    def save(title, amps, **who):
+        return _save(config, title=title, settings={'res_test_current': amps}, **who).definition
+
+    def listed():
+        return {listed.definition.title: listed.definition.open['res_test_current'].suggested
+                for listed in library.tests_for(config, 'alice').tests
+                if listed.definition.title in (one, other) and listed.scope != 'built-in'}
+    if one not in {builtin.title for builtin in BUILTIN}:
+        save(one, 1e-5)
+        save(one, 2e-5)                 # the same title is the next version, as before
+        assert listed() == {one: 2e-5}
+    second = save(other, 3e-5, shared=shared)
+    assert (listed()[other], second.version) == (3e-5, 1)
+    assert save(other, 4e-5, shared=shared).id == second.id
+    assert save(other.upper(), 5e-5, shared=shared).version == 3
+    assert listed().get(one, 2e-5) == 2e-5
+
+
 class TestWhoSeesWhat:
     def test_a_personal_test_is_only_theirs(self, config):
         _save(config)

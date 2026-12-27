@@ -17,13 +17,13 @@ import { Stage } from "../shared/Stage";
 import { About } from "./About";
 import { Agents } from "./Agents";
 import { Files } from "./Files";
+import { TestList } from "../tests/TestList";
 import { Folder } from "./Folder";
 import { FormContext, useForm, useNewForm } from "./form";
 import { Instrument } from "./Instrument";
 import { FieldSection, Section } from "./Section";
 import { Sensor } from "./Sensor";
 import styles from "./settings.module.css";
-import { Tests } from "./Tests";
 import { Version1 } from "./Version1";
 import { Voltage } from "./Voltage";
 
@@ -93,7 +93,11 @@ function Place({ place }: { place: Place }): ReactNode {
     case "instrument":
       return <Instrument />;
     case "tests":
-      return <Tests />;
+      return (
+        <Section title="Tests" note="A test is saved from its own screen. Files name the test and the version they were measured with.">
+          <TestList />
+        </Section>
+      );
     case "timing":
       return <FieldSection title="Timing" note="Where a measurement's own screen has the same setting, that one holds for the run." groups={[{ stored: "measurement", model: "InstrumentSettings", specs: TIMING }]} />;
     case "files":

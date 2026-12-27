@@ -14,7 +14,7 @@ import math
 import re
 import time
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from ..constants import KEITHLEY_COMPLIANCE_MAGIC_NUMBER as _OVERFLOW
 from ..testdefs.calculators import CALCULATORS, Measured, NoResult, Step
@@ -23,6 +23,9 @@ from ..testdefs.state import STATES
 from . import instrument_log
 from .question import ask
 from .run_files import data_root
+from .run_statistics import number
+from .run_summary import RunFile
+from .run_text import read_lines
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +35,9 @@ PROMPT_KIND = 'test_question'
 #: than this share of the run's time: a long run has many rows to go over.
 SO_FAR_EVERY_S = 1.0
 SO_FAR_SHARE = 0.02
+
+#: The mark that takes a step out of the result, by its number from 1.
+_WITHDRAWN = re.compile(r'step (\d+) withdrawn: .*')
 
 #: Of a state no status word has told about.
 NOT_READ = "the instrument's status was not read"
@@ -95,6 +101,22 @@ class NamedTest:
             raise ValueError(f"'{self.definition.title}' has no steps to enter")
         return f"{step.quantity} = {value:.10g} {step.unit}".rstrip()
 
+    def withdrawal_label(self, number: int) -> str:
+        """The mark that says step ``number`` was not what its value says."""
+        return f"step {number} withdrawn: {self.step_label(self._entered(number).value)}"
+
+    @staticmethod
+    def withdrawn_in(marker: str) -> List[int]:
+        return [int(found.group(1)) for found in map(_WITHDRAWN.fullmatch, marker.split('; ')) if found]
+
+    def _entered(self, number: int) -> Step:
+        if not 1 <= number <= len(self._measured.steps):
+            raise ValueError(f"no step {number} was entered")
+        return self._measured.steps[number - 1]
+
+    def withdraw(self, number: int, said: Optional[str]) -> None:
+        self._measured.steps[number - 1] = self._entered(number)._replace(withdrawn=said)
+
     def _steps_in(self, marker: str):
         step = self.definition.step
         if step is None or not marker:
@@ -122,10 +144,20 @@ class NamedTest:
         self._idn = payload['idn']
 
     def _saw_sample(self, payload: Dict[str, Any]) -> None:
-        run, values = self._measured, payload['values']
-        steps = [Step(value, payload['elapsed_s'])
-                 for value in self._steps_in(payload['event_marker'])]
-        run.steps.extend(steps)
+        if self.take(payload) or time.monotonic() >= self._so_far_due:
+            self._send_so_far()
+        self._readings += 1
+        if self._readings == self._record['inputs'].get(self.definition.ends_after):
+            self._events.log('target_reached', f"Took the {self._readings} readings asked for.")
+            self._control.finish('target_samples')
+
+    def take(self, payload: Dict[str, Any]) -> bool:
+        """Take in one row. True when it carries a step, or withdraws one."""
+        run, values, marker = self._measured, payload['values'], payload['event_marker']
+        before = list(run.steps)
+        run.steps.extend(Step(value, payload['elapsed_s']) for value in self._steps_in(marker))
+        for number in self.withdrawn_in(marker):
+            self.withdraw(number, f"at {payload['elapsed_s']:.3f} s")
         volts, amps, ohms = (values.get(key) for key in ('voltage', 'current', 'resistance'))
         if ohms is None and _usable(volts) and _usable(amps) and amps:
             ohms = volts / amps  # the source modes; the row's R_calc is the same quotient
@@ -137,12 +169,7 @@ class NamedTest:
             self._note_actual([volts], [amps])
         else:
             run.excluded += 1
-        if steps or time.monotonic() >= self._so_far_due:
-            self._send_so_far()
-        self._readings += 1
-        if self._readings == self._record['inputs'].get(self.definition.ends_after):
-            self._events.log('target_reached', f"Took the {self._readings} readings asked for.")
-            self._control.finish('target_samples')
+        return run.steps != before
 
     def _send_so_far(self) -> None:
         """What the rows up to now come to, for a test that is worked out from rows."""
@@ -205,6 +232,11 @@ class NamedTest:
                 **{key: value for key, value in self._result.items()
                    if key not in ('values', 'judged', 'line')},
                 **self._result['values']}
+        if self._measured.steps:
+            # Every one that was entered; the result is without the withdrawn.
+            added['test_steps'] = {**self.definition.step.model_dump(), **{
+                name: [getattr(step, name) for step in self._measured.steps]
+                for name in Step._fields}}
         return added
 
     def announce(self, path: str) -> None:
@@ -234,6 +266,7 @@ class NamedTest:
         self._events.emit('test_result', {
             'test_id': self.definition.id, 'test_version': self.definition.version,
             'final': final, 'path': path,
+            'steps': [step._asdict() for step in self._measured.steps],
             'handed_on': not CALCULATORS[self.definition.calculator].from_rows, **result})
 
     def _calculate(self, footer: Dict[str, Any]) -> Dict[str, Any]:
@@ -281,3 +314,32 @@ class NamedTest:
             'headline': result['headline'], 'value': result['value'], 'unit': result['unit'],
             'uncertainty': result['uncertainty'], 'verdict': result['verdict'],
             'valid': result['valid'], 'reason': result['reason'], 'file': Path(path).name}
+
+
+#: A sample's values, by the columns that hold them in each mode with steps.
+_COLUMNS = {'voltage': ('V_meas', 'V_set'), 'current': ('I_meas', 'I_set'),
+            'resistance': ('R_ohm', 'R_calc'), 'resistance_unc': ('R_unc_ohm', 'R_calc_unc_ohm')}
+
+
+def from_file(path: Path, definition: Definition,
+              withdrawn: Dict[int, Optional[str]]) -> Dict[str, Any]:
+    """What a test comes to by the rows of its finished file, as the
+    ``test_result`` and ``test_steps`` keys of an end block. ``withdrawn``: of a
+    step, counted from 1, by whom and when it was withdrawn, or None to count it."""
+    file = RunFile(read_lines(path))
+    inputs = {name: file.metadata.get(f'test.inputs.{name}') for name in definition.inputs}
+    test = NamedTest(definition, {'measurement': {}, 'test': {'inputs': inputs}}, None, None)
+    for row in file.rows():
+        cells = dict(zip(file.columns, row))
+        test.take({'elapsed_s': number(cells['elapsed_s']), 'compliance': cells['compliance'],
+                   'event_marker': cells['event'],
+                   'values': {name: next((number(cells[c]) for c in columns if c in cells), None)
+                              for name, columns in _COLUMNS.items()}})
+    for step, said in withdrawn.items():
+        test.withdraw(step, said)
+    end = file.end or {}
+    test._state = {name: end.get(f'test_state.{name}', NOT_READ) for name in definition.confirms}
+    test._state_seen = any(said != NOT_READ for said in test._state.values())
+    found = test.footer(end)
+    return {f'{block}.{name}': value for block in ('test_result', 'test_steps')
+            for name, value in found.get(block, {}).items()}

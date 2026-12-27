@@ -46,6 +46,10 @@ A list, such as `test_result.step_dR_R0`, has one entry per step.
 
 In the piezoresistive tests you type each strain as you begin to apply it. The entry is a mark in the `event` column (`strain = 0.5 %`) on the next row, so the result can be worked out again from the rows alone.
 
+A mistyped value can be withdrawn, by a person and not by an AI agent. Nothing leaves the file. The step ends the one before it, as it did, and its own readings, up to the next step, are left out of the result. During the run the withdrawal is a mark too (`step 2 withdrawn: strain = 20 %`). Afterwards, from Results, it is a line in `<file>_steps.jsonl` beside the data file, with who, when and the result worked out again from the file's rows; the file itself keeps the result it gave. That list only grows, and a step can be counted again. ResistaMet shows the newer result everywhere; a copy of the data file alone does not have it.
+
+The footer lists every step that was entered: `test_steps.value`, `.at_s` and `.withdrawn` (when, or null).
+
 ## The instrument's log
 
 The standard-resistor check adds one line per run to `instrument_checks/<model>_<serial>.csv` in the data directory. The name comes from the instrument's reply to `*IDN?`, so the log follows the instrument when it moves to another PC that uses the same folder. Each line has the date, the user, the inputs, the departures, the result, the verdict and the name of the data file. Lines are only ever added.

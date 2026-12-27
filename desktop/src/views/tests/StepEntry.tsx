@@ -1,17 +1,18 @@
 // The next step of a quantity set by hand, for a gloved hand: a wide field and
 // a wide key that says what it writes. The field is empty again after each, so
-// that a second press writes nothing. What has been entered is shown as the
-// file has it, from the rows that carry it.
+// that a second press writes nothing. What has been entered is shown once a row
+// carries it.
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useApi } from "../../app/AppContext";
 import { useShell } from "../../app/shell";
 import type { HandStep } from "../../generated/tests";
 import { parseEngineering } from "../../lib/engineeringParse";
-import { formatElapsed } from "../../lib/format";
-import { getSeries, useReadableSample } from "../../state/samples";
+import { useReadableSample } from "../../state/samples";
 import { useSession } from "../../state/session";
 import { Key } from "../../ui";
+import { Steps } from "./Steps";
+import { useTestResult } from "./TestResult";
 import styles from "./tests.module.css";
 
 export function StepEntry({ step: { quantity, unit = "" } }: { step: HandStep }) {
@@ -22,7 +23,7 @@ export function StepEntry({ step: { quantity, unit = "" } }: { step: HandStep })
   const input = useRef<HTMLInputElement>(null);
   const read = useReadableSample();
   const measuring = status?.state === "running" && read !== null;
-  const entered = getSeries().marks.filter(({ label }) => label.startsWith(`${quantity} = `));
+  const steps = useTestResult()?.steps ?? [];
   useEffect(() => {
     if (measuring) input.current?.focus({ preventScroll: true });
   }, [measuring]);
@@ -37,6 +38,10 @@ export function StepEntry({ step: { quantity, unit = "" } }: { step: HandStep })
     void commands.send("mark", () => api.markStep(value).then(() => setText("")));
     input.current?.focus({ preventScroll: true });
   };
+  const withdraw = (step: number) => {
+    void commands.send("mark", () => api.withdrawStep(step));
+    input.current?.focus({ preventScroll: true });
+  };
   return (
     <form className={styles.step} aria-label={`Next ${quantity} step`} autoComplete="off" onSubmit={enter}>
       <label>
@@ -49,13 +54,7 @@ export function StepEntry({ step: { quantity, unit = "" } }: { step: HandStep })
       <Key type="submit" kind="primary" size="large" aria-disabled={off || undefined}>
         {value === null ? "Record" : `Record ${quantity} = ${value} ${unit}`.trim()}
       </Key>
-      <ol aria-label={`Steps entered: ${entered.length}`}>
-        {entered.slice(-6).map(({ t, label }) => (
-          <li key={t}>
-            <b>{label.slice(quantity.length + 3)}</b> <small>{formatElapsed(t)}</small>
-          </li>
-        ))}
-      </ol>
+      <Steps steps={steps} unit={unit} onWithdraw={measuring ? withdraw : undefined} />
     </form>
   );
 }

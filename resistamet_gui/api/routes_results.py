@@ -20,7 +20,7 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
 from ..data_export import without_cut_row
-from ..session import run_summary
+from ..session import run_summary, step_edits
 from ..session.manager import MeasurementSession
 from ..session.map_files import is_map_file
 from ..session.run_files import PRACTICE_FOLDER, data_root, sanitize_path_component
@@ -228,8 +228,9 @@ def summarise_result(request: Request, path: Optional[str] = Query(default=None,
     or last run. ``first_rows``: over the first N data rows only.
     """
     run_id, name, target = _run_file(request, session, path, run_id, user)
+    summary = _read(target, lambda lines: run_summary.summarise(lines, first_rows))
     return {'run_id': run_id, 'path': name,
-            **_read(target, lambda lines: run_summary.summarise(lines, first_rows))}
+            **(summary if first_rows else step_edits.laid_over(target, summary))}
 
 
 @router.get("/rows")

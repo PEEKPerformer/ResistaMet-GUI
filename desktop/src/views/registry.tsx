@@ -14,7 +14,8 @@ import { ResultsView } from "./results/ResultsView";
 import { SettingsView } from "./settings/SettingsView";
 import { modeScreen } from "./shared/ModeScreen";
 import { SweepView } from "./sweep/SweepView";
-import { AllTests } from "./tests/AllTests";
+import { Stage } from "./shared/Stage";
+import { TestList } from "./tests/TestList";
 import { TestView } from "./tests/TestView";
 import { VdpView } from "./vdp/VdpView";
 
@@ -42,6 +43,11 @@ export const VIEWS: readonly ViewEntry[] = [
 ];
 
 const NamedTest = () => <TestView screenOf={componentOf} />;
+const AllTests = () => (
+  <Stage>
+    <TestList />
+  </Stage>
+);
 
 /** What draws a view; the first one for a view that is no longer there. */
 export function componentOf(view: View): ComponentType {
