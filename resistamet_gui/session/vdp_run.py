@@ -479,116 +479,123 @@ class VdpRun:
     def _run_geometries(self) -> None:
         from ..calculations_vdp import f76_geometries
 
+        for idx, geom in enumerate(f76_geometries()):
+            self._ask_for(idx, geom)
+            self._measure(idx, geom)
+
+    def _ask_for(self, idx: int, geom) -> None:
+        """Wait until the leads are on a geometry's contacts."""
+        if not self.running:
+            raise _VdpAborted()
+
+        prompt = self._control.raise_prompt('vdp_geometry', ['proceed', 'abort'], detail={
+            'index': idx,
+            'name': geom.name,
+            'source_high': geom.source_high,
+            'source_low': geom.source_low,
+            'sense_high': geom.sense_high,
+            'sense_low': geom.sense_low,
+            'label_pos': geom.label_pos,
+            'label_neg': geom.label_neg,
+            'group': geom.group,
+            'message': wiring_message(geom),
+        })
+        self._events.emit('prompt', {
+            'prompt_id': prompt.prompt_id,
+            'kind': prompt.kind,
+            'options': prompt.options,
+            'requires_human': prompt.requires_human,
+            'detail': prompt.detail,
+        })
+        self._events.log('geometry_prompt', prompt.detail['message'])
+        choice, _fields = self._control.wait_for_prompt(self._rewire_timeout_s)
+        self._events.emit('prompt_resolved', {
+            'prompt_id': prompt.prompt_id, 'choice': choice})
+        if choice is None and not self._control.stopped():
+            self._control.finish('prompt_timeout')
+            self._events.warn('prompt_timeout',
+                               "No answer at this geometry; abandoning the run.")
+            raise _VdpAborted()
+        if not self.running or choice != 'proceed':
+            # Only an explicit 'proceed' says the leads are where this
+            # geometry needs them. Anything else leaves the output off.
+            raise _VdpAborted()
+
+    def _measure(self, idx: int, geom) -> None:
+        """Both polarities of one geometry, into the file and out as an event."""
         measurement = self.settings['measurement']
         settling = float(measurement.get('vdp_settling_s', 0.2))
         n_avg = max(1, int(measurement.get('vdp_readings_per_polarity', 1)))
 
-        for idx, geom in enumerate(f76_geometries()):
-            if not self.running:
-                raise _VdpAborted()
+        with _step('output_on_failed', 'smu', "Error turning on output"):
+            self.keithley.write(":OUTP ON")
+        with _step('read_error', 'smu', f"Read error at {geom.name}"):
+            pos, neg = self._read_both_polarities(geom, settling, n_avg)
+        v_pos, v_neg = pos.voltage, neg.voltage
 
-            prompt = self._control.raise_prompt('vdp_geometry', ['proceed', 'abort'], detail={
-                'index': idx,
-                'name': geom.name,
-                'source_high': geom.source_high,
-                'source_low': geom.source_low,
-                'sense_high': geom.sense_high,
-                'sense_low': geom.sense_low,
-                'label_pos': geom.label_pos,
-                'label_neg': geom.label_neg,
-                'group': geom.group,
-                'message': wiring_message(geom),
-            })
-            self._events.emit('prompt', {
-                'prompt_id': prompt.prompt_id,
-                'kind': prompt.kind,
-                'options': prompt.options,
-                'requires_human': prompt.requires_human,
-                'detail': prompt.detail,
-            })
-            self._events.log('geometry_prompt', prompt.detail['message'])
-            choice, _fields = self._control.wait_for_prompt(self._rewire_timeout_s)
-            self._events.emit('prompt_resolved', {
-                'prompt_id': prompt.prompt_id, 'choice': choice})
-            if choice is None and not self._control.stopped():
-                self._control.finish('prompt_timeout')
-                self._events.warn('prompt_timeout',
-                                   "No answer at this geometry; abandoning the run.")
-                raise _VdpAborted()
-            if not self.running or choice != 'proceed':
-                # Only an explicit 'proceed' says the leads are where this
-                # geometry needs them. Anything else leaves the output off.
-                raise _VdpAborted()
+        row_flag = most_serious((pos.flag, neg.flag))
+        if idx == 0:
+            hint = OpenCircuitHint(self._events, self._state_check, 'current', readings=2)
+            for reading in (pos, neg):
+                hint.look(reading.voltage, self._i_mag, reading.flag)
+        held = self._note_flags(geom, pos, neg)
 
-            with _step('output_on_failed', 'smu', "Error turning on output"):
-                self.keithley.write(":OUTP ON")
-            with _step('read_error', 'smu', f"Read error at {geom.name}"):
-                pos, neg = self._read_both_polarities(geom, settling, n_avg)
-            v_pos, v_neg = pos.voltage, neg.voltage
+        self._voltages[geom.label_pos] = v_pos
+        self._voltages[geom.label_neg] = v_neg
 
-            row_flag = most_serious((pos.flag, neg.flag))
-            if idx == 0:
-                hint = OpenCircuitHint(self._events, self._state_check, 'current', readings=2)
-                for reading in (pos, neg):
-                    hint.look(reading.voltage, self._i_mag, reading.flag)
-            held = self._note_flags(geom, pos, neg)
+        elapsed = steady_clock() - self._started
+        # Taken off the queue only once they are in the file, as in
+        # ContinuousRun: the footer has any that are left.
+        marks = self._control.pending_marks()
+        row = [
+            elapsed, geom.name, geom.group,
+            geom.source_high, geom.source_low,
+            geom.sense_high, geom.sense_low,
+            geom.label_pos, v_pos,
+            geom.label_neg, v_neg,
+            self._i_mag,
+            row_flag,
+            "; ".join(marks),
+        ]
+        try:
+            self.exporter.write_row(row)
+            self._control.consume_marks(len(marks))
+        except Exception as e:
+            # A vdP file is four rows and each one is a rewiring by
+            # hand, so there is no "three in a row" as in the continuous
+            # modes: the first row the file does not take ends the run,
+            # with their end reason. The output is already off.
+            logger.warning("vdP: failed to write export row", exc_info=True)
+            self._events.error('write_failed', 'file',
+                f"CRITICAL: could not write the row for {geom.name}: {e}. "
+                f"Possible disk full or write permission issue. "
+                f"The data file is incomplete; the run is ended.")
+            self._control.fail('write_error')
+            raise _VdpAborted()
 
-            self._voltages[geom.label_pos] = v_pos
-            self._voltages[geom.label_neg] = v_neg
+        if self._state_check.ended_run:
+            raise _VdpAborted()     # the run has ended, and has said why
 
-            elapsed = steady_clock() - self._started
-            # Taken off the queue only once they are in the file, as in
-            # ContinuousRun: the footer has any that are left.
-            marks = self._control.pending_marks()
-            row = [
-                elapsed, geom.name, geom.group,
-                geom.source_high, geom.source_low,
-                geom.sense_high, geom.sense_low,
-                geom.label_pos, v_pos,
-                geom.label_neg, v_neg,
-                self._i_mag,
-                row_flag,
-                "; ".join(marks),
-            ]
-            try:
-                self.exporter.write_row(row)
-                self._control.consume_marks(len(marks))
-            except Exception as e:
-                # A vdP file is four rows and each one is a rewiring by
-                # hand, so there is no "three in a row" as in the continuous
-                # modes: the first row the file does not take ends the run,
-                # with their end reason. The output is already off.
-                logger.warning("vdP: failed to write export row", exc_info=True)
-                self._events.error('write_failed', 'file',
-                    f"CRITICAL: could not write the row for {geom.name}: {e}. "
-                    f"Possible disk full or write permission issue. "
-                    f"The data file is incomplete; the run is ended.")
-                self._control.fail('write_error')
-                raise _VdpAborted()
+        self._events.emit('vdp_geometry_complete', {
+            'index': idx,
+            'name': geom.name,
+            'label_pos': geom.label_pos, 'v_pos': v_pos,
+            'label_neg': geom.label_neg, 'v_neg': v_neg,
+            'current_a': self._i_mag,
+            'group': geom.group,
+            'compliance': held,
+            'flag': row_flag,
+        })
 
-            if self._state_check.ended_run:
-                raise _VdpAborted()     # the run has ended, and has said why
-
-            self._events.emit('vdp_geometry_complete', {
-                'index': idx,
-                'name': geom.name,
-                'label_pos': geom.label_pos, 'v_pos': v_pos,
-                'label_neg': geom.label_neg, 'v_neg': v_neg,
-                'current_a': self._i_mag,
-                'group': geom.group,
-                'compliance': held,
-                'flag': row_flag,
-            })
-
-            for label, reading in ((geom.label_pos, pos), (geom.label_neg, neg)):
-                if reading.unusable:
-                    # No result can come of this run, so it ends here rather
-                    # than after the remaining rewirings.
-                    raise _VdpFailed('read_error', 'smu',
-                        f"{label} is not a usable voltage: {reading.unusable} of "
-                        f"{reading.count} raw reading(s) at {geom.name} overflowed or "
-                        f"were not a number. Check the connections "
-                        f"and the voltage range for that geometry and measure again.")
+        for label, reading in ((geom.label_pos, pos), (geom.label_neg, neg)):
+            if reading.unusable:
+                # No result can come of this run, so it ends here rather
+                # than after the remaining rewirings.
+                raise _VdpFailed('read_error', 'smu',
+                    f"{label} is not a usable voltage: {reading.unusable} of "
+                    f"{reading.count} raw reading(s) at {geom.name} overflowed or "
+                    f"were not a number. Check the connections "
+                    f"and the voltage range for that geometry and measure again.")
 
     def _note_flags(self, geom, pos: _Reading, neg: _Reading) -> List[str]:
         """Keep and report what is wrong with a geometry's two readings.
