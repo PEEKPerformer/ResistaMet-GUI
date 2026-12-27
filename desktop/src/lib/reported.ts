@@ -46,8 +46,8 @@ export function reportedItems({ asked, report, flag, limit }: {
     item(`Sources ${asked.source}`, report && `sources ${report.source}`),
     item(`Reads ${asked.measure}`, report && `reads ${report.measure.includes(asked.measure) ? asked.measure : report.measure.join(", ") || "nothing"}`),
     item(asked.sense, report && report.sense),
-    // Nothing is wrong with the rear ones, but the run's reset selects the front.
-    report === null ? { text: "Front terminals", state: "asked" as const } : { text: `${sentence(report.terminals)} terminals`, state: "reported" as const },
+    // A run on the 2400 series keeps the ones the person had selected; the first reading says which.
+    report === null ? { text: "Terminals not reported", state: "asked" as const } : { text: `${sentence(report.terminals)} terminals`, state: "reported" as const },
     item(onOff("Filter", asked.filter === true), report && onOff("filter", report.filter)),
   ];
   // Means something in the ohms function alone.

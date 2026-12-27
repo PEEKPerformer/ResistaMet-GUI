@@ -24,6 +24,8 @@ test("a report that agrees is shown as reported, item by item", () => {
 test("what the instrument has not said is only asked", () => {
   // The limit alone comes with every reading.
   assert.deepEqual(list(null).map((line) => line.split(":")[0]), ["asked", "asked", "asked", "asked", "asked", "asked", "reported"]);
+  // The person chooses the terminals, so no side is named before the first report.
+  assert.ok(list(null).includes("asked: Terminals not reported"));
   assert.equal(list(null, null).at(-1), "asked: Below the limit");
   assert.equal(list(REPORT, "NO_STATUS").at(-1), "asked: Below the limit");
 });
