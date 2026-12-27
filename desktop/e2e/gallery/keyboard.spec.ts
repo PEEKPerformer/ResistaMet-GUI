@@ -119,6 +119,7 @@ test("after a run the next name is selected, and Enter starts", async ({ gallery
   await expect(next).toHaveValue("wafer A4");
   await page.keyboard.type("wafer C1");
   await expect(next).toHaveValue("wafer C1");
+  await expect(page.getByRole("button", { name: "Start" })).toBeEnabled();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
 });

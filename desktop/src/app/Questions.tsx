@@ -18,7 +18,7 @@ import { touchSafety } from "../lib/touchSafety";
 import { profileChanged } from "../state/profileRevision";
 import { useSession } from "../state/session";
 import { setView } from "../state/ui";
-import { Dialog, Key, Notice, Segmented, Stat, Stats } from "../ui";
+import { Dialog, Key, LiveKey, Notice, Segmented, Stat, Stats } from "../ui";
 import { useApi } from "./AppContext";
 import styles from "./Questions.module.css";
 import { useOutput } from "./useOutput";
@@ -130,11 +130,14 @@ function Asked({ prompt, title, message, lines, go }: { prompt: PendingPrompt; t
   return (
     <Dialog
       title={title}
-      actions={options.map((option) => (
-        <Key key={option} kind={option === go ? "primary" : "plain"} disabled={busy} onClick={() => void answer(option)}>
-          {words(option)}
-        </Key>
-      ))}
+      actions={options.map((option) => {
+        const Answer = option === go ? LiveKey : Key;
+        return (
+          <Answer key={option} kind={option === go ? "primary" : "plain"} disabled={busy} onClick={() => void answer(option)}>
+            {words(option)}
+          </Answer>
+        );
+      })}
     >
       <Text>{message}</Text>
       {lines.length > 0 ? (

@@ -97,3 +97,13 @@
   background: var(--stop-press);
   box-shadow: none;
 }
+
+.key kbd {
+  padding: 2px 7px;
+  border: 1px solid currentcolor;
+  border-radius: 3px;
+  font: inherit;
+  font-size: var(--type-label);
+  font-weight: 600;
+  opacity: 0.8;
+}

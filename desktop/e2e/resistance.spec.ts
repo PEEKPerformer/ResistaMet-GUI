@@ -76,6 +76,7 @@ test("the next sample is one name and Enter away, and starts without the last on
   // It is selected: typing replaces it.
   await page.keyboard.type("film 9");
   await expect(app.sample).toHaveValue("film 9");
+  await expect(app.startButton).toBeEnabled();
   await page.keyboard.press("Enter");
   await expect(app.main).toContainText("settling");
   await expect(app.result).toBeHidden();

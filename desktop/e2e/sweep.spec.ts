@@ -26,6 +26,7 @@ test("a resistor's sweep gives its resistance on screen, every point on disk, an
   // The next sample is offered, and Enter in its name starts it.
   await expect(app.sample).toHaveValue("contact 8");
   await expect(app.sample).toBeFocused();
+  await expect(app.startButton).toBeEnabled();
   await app.page.keyboard.press("Enter");
   await expect.poll(() => backend.dataFiles("Ada")).toHaveLength(2);
 });

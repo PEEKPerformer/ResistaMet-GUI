@@ -91,6 +91,7 @@ four("five places on a wafer, one after the other, by Enter", async ({ app, fp, 
     await expect(app.main).toContainText("Output is off. Lift the probe.");
     // The next Start has the keyboard: the hands are at the probe.
     await expect(fp.start(spot)).toBeFocused();
+    await expect(fp.start(spot)).toBeEnabled();
     if (spot < 6) await page.keyboard.press("Enter");
     if (spot < 6) await expect(fp.start(spot + 1)).toBeVisible();
   }

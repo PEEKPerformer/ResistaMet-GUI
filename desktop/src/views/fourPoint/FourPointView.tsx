@@ -58,7 +58,7 @@ export function FourPointView() {
       <div className={styles.film}>
         {run.commands.error ? <Notice tone="alarm" title={run.commands.error} /> : null}
         {fp.sizes ? <TwoSizes sizes={fp.sizes} onSize={fp.onSize} /> : null}
-        {prompt ? <CurrentDecision prompt={prompt} spot={index} /> : run.running ? <RunningSpot fp={fp} /> : <Film fp={fp} />}
+        {prompt ? <CurrentDecision key={prompt.prompt_id} prompt={prompt} spot={index} /> : run.running ? <RunningSpot fp={fp} /> : <Film fp={fp} />}
         {spots.length === 0 && !run.running ? (
           <Before fp={fp} maps={maps} today={today} />
         ) : (

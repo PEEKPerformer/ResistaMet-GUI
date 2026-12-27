@@ -18,5 +18,5 @@ export function useStartReasons(blockers: readonly Blocker[]): StartReason[] {
       setStayed(false);
     };
   }, [passing]);
-  return blockers.map(({ text, retry }) => ({ text: passing && !stayed ? "" : text, onGo: retry }));
+  return blockers.map(({ text, retry, typed }) => ({ text: passing && !stayed ? "" : text, onGo: retry, typed }));
 }

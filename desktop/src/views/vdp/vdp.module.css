@@ -137,16 +137,6 @@
   text-align: right;
 }
 
-.answers kbd {
-  padding: 2px 7px;
-  border: 1px solid currentcolor;
-  border-radius: 3px;
-  font: inherit;
-  font-size: var(--type-label);
-  font-weight: 600;
-  opacity: 0.8;
-}
-
 /* --- the end of a run ------------------------------------------------------------ */
 
 .basis {

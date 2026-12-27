@@ -3,7 +3,7 @@
 
 import { setting } from "../../instrument/plane/planeWords";
 import { when } from "../../lib/cableNull";
-import { Key, Reason } from "../../ui";
+import { Key, LiveKey, Reason } from "../../ui";
 import type { Nulling } from "./useNulling";
 import styles from "./continuous.module.css";
 
@@ -32,9 +32,9 @@ export function CableNullMeasure({ nulling }: { nulling: Nulling }) {
         <p className={styles.plain}>
           <b>Short the two tips together.</b> {amps === null ? "The set current" : setting(amps, "A")} flows for a moment.
         </p>
-        <Key kind="primary" onClick={nulling.measure}>
+        <LiveKey kind="primary" onClick={nulling.measure}>
           Measure the leads
-        </Key>
+        </LiveKey>
         <Key onClick={nulling.cancel}>Cancel</Key>
       </>
     );

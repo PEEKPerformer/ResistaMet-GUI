@@ -14,6 +14,8 @@ export interface Blocker {
   retry?: () => void;
   /** Usually over by itself within a moment. */
   passing?: boolean;
+  /** Over as soon as the person types, who then knows what Enter does. */
+  typed?: boolean;
 }
 
 export interface StartFacts {
@@ -41,7 +43,7 @@ export function startBlockers(facts: StartFacts): Blocker[] {
 
   const blockers: Blocker[] = [];
   if (facts.username === null) blockers.push({ text: "Choose the operator." });
-  if (facts.sampleName.trim() === "") blockers.push({ text: "Name the sample." });
+  if (facts.sampleName.trim() === "") blockers.push({ text: "Name the sample.", typed: true });
   blockers.push(...facts.refused.map(({ label, reason }) => ({ text: `${label}: ${reason}` })));
   if (facts.username !== null) blockers.push(...checkBlockers(facts));
   return blockers;

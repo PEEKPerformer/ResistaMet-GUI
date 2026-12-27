@@ -7,7 +7,7 @@
 // pressed Start cannot answer it. Stop in the run bar still works.
 
 import { useId, useRef, type ReactNode } from "react";
-import { Key, Notice, useModal } from "../../ui";
+import { Key, LiveKey, Notice, useModal } from "../../ui";
 import { Drawing, type Draw } from "../Drawing/Drawing";
 import styles from "./HazardPrompt.module.css";
 
@@ -82,9 +82,9 @@ export function HazardPrompt(props: HazardPromptProps) {
           <Key size="large" disabled={busy} onClick={onCancel}>
             Do not start
           </Key>
-          <Key size="large" kind="hazard" disabled={busy} onClick={onConfirm}>
+          <LiveKey size="large" kind="hazard" disabled={busy} onClick={onConfirm}>
             Turn on {asked ?? volts}
-          </Key>
+          </LiveKey>
         </div>
         {error ? (
           <Notice tone="alarm" title="The answer did not get through.">
