@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AppProvider } from "./app/AppContext";
 import { Shell } from "./components/shell/Shell";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { UserPicker } from "./components/dialogs/UserPicker";
 import { PromptDialog } from "./components/dialogs/PromptDialog";
 import { SettingsDialog } from "./components/dialogs/SettingsDialog";
@@ -50,7 +51,11 @@ function Workspace() {
   return (
     <>
       <Shell views={VIEWS} onOpenSettings={() => setDialog("settings")} onOpenUser={() => setDialog("user")}>
-        <View />
+        {/* Around the view only: when one breaks, the run bar with Stop, the
+            other views and the log stay. Leaving the view clears it. */}
+        <ErrorBoundary scope="this view" key={ui.view}>
+          <View />
+        </ErrorBoundary>
       </Shell>
       {prompt ? (
         <PromptDialog prompt={prompt} />
