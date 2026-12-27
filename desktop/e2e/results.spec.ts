@@ -73,6 +73,25 @@ test("the arrow keys go through the runs and into a film, and Space ticks what i
   await expect(pane).toContainText(/Between samples, SD\s*3\.6 Ω/);
 });
 
+test("a van der Pauw run opens on its sheet resistance and its four wirings", async ({ app, backend, page }) => {
+  await backend.addOperator("Ada");
+  await backend.call("POST", "/session/start", { mode: "vdp", username: "Ada", sample_name: "square 1" });
+  const asked = async (): Promise<string | null> => (await backend.call("GET", "/session")).pending_prompt?.prompt_id ?? null;
+  let answered: string | null = null;
+  for (let wiring = 1; wiring <= 4; wiring += 1) {
+    await expect.poll(async () => ![null, answered].includes(await asked())).toBe(true);
+    answered = await asked();
+    await backend.call("POST", "/session/prompt", { prompt_id: answered, choice: "proceed" });
+  }
+  await expect.poll(async () => (await backend.call("GET", "/session")).state).toBe("idle");
+  await app.open({ operator: "Ada", view: "results" });
+  // (π / ln 2) · 100 Ω, the simulator's sample.
+  await expect(card(page)).toContainText(/453\.2\d* ± [\d.]+ Ω\/sq/);
+  const wirings = page.getByRole("table", { name: "The four wirings" });
+  await expect(wirings.getByRole("row")).toHaveCount(5);
+  await expect(wirings).toContainText(/V_21,34 100\.0\d* mV/);
+});
+
 test("a run is found by sample, day or operator, and what is not listed is counted", async ({ app, backend, page }) => {
   await backend.leaveRuns("Ada", Array.from({ length: 205 }, (_, i) => recordedRun({ sample: `wafer ${i}`, at: NOW - i })));
   await backend.leaveRuns("Ben", [recordedRun({ sample: "contact", operator: "Ben", at: Date.UTC(2025, 2, 14, 12) / 1000 })]);
