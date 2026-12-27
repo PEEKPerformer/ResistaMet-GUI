@@ -7,7 +7,7 @@ import pytest
 
 from resistamet_gui.constants import DEFAULT_SETTINGS, MAX_SWEEP_POINTS
 from resistamet_gui.session import ListSink
-from resistamet_gui.session.reading import allow_for_reading_time, estimate_reading_time_s
+from resistamet_gui.session.reading import estimate_reading_time_s
 
 
 class TestSweepLimits:
@@ -39,21 +39,22 @@ class TestReadsAreGivenTheTimeTheyTake:
         assert fast == pytest.approx(0.009167, abs=1e-6)
 
     def test_the_timeout_is_raised_to_three_readings(self):
+        from resistamet_gui.instrument import Keithley2400
+
         class Dev:
             timeout = 5000
 
-        class Keithley:
-            dev = Dev()
-
-        allow_for_reading_time(Keithley(), 5.0)
-        assert Keithley.dev.timeout == 17_000       # 3 x 5 s, and 2 s to spare
-        allow_for_reading_time(Keithley(), 0.01)
-        assert Keithley.dev.timeout == 17_000       # never lowered
+        keithley = Keithley2400('GPIB0::24::INSTR')
+        keithley.dev = Dev()
+        keithley.allow_reading_time(5.0)
+        assert keithley.dev.timeout == 17_000       # 3 x 5 s, and 2 s to spare
+        keithley.allow_reading_time(0.01)
+        assert keithley.dev.timeout == 17_000       # never lowered
 
 
 class SteppedClock:
-    """time.time and time.sleep for a run on this thread: only a sleep or a
-    read moves it, so what is measured is the schedule and not the machine."""
+    """The clocks and time.sleep for a run on this thread: only a sleep or a
+    read moves them, so what is measured is the schedule and not the machine."""
 
     def __init__(self):
         self.now = 1_000_000.0
@@ -75,7 +76,7 @@ class TestTheSamplingRateIsTheOneAskedFor:
 
     def test_period_does_not_include_the_read_time(self, fake_rm, tmp_path, monkeypatch):
         from resistamet_gui._simulator import FakeKeithley
-        from resistamet_gui.session.continuous_run import ContinuousRun
+        from resistamet_gui.session import continuous_run, polling, reading, run_base
         from resistamet_gui.session.control import RunControl
         from resistamet_gui.session.emitter import EventEmitter
 
@@ -97,11 +98,13 @@ class TestTheSamplingRateIsTheOneAskedFor:
             clock.sleep(self.READ_S)
             return real(keithley)
         monkeypatch.setattr(FakeKeithley, '_compute_read', slow)
+        for module in (continuous_run, polling, reading, run_base):
+            monkeypatch.setattr(module, 'steady_clock', clock.time)
         monkeypatch.setattr(time, 'time', clock.time)
         monkeypatch.setattr(time, 'monotonic', clock.time)
         monkeypatch.setattr(time, 'sleep', clock.sleep)
 
-        ContinuousRun('source_i', 'wafer', 'alice', profile, control, EventEmitter(ListSink())).execute()
+        continuous_run.ContinuousRun('source_i', 'wafer', 'alice', profile, control, EventEmitter(ListSink())).execute()
 
         assert len(asked_at) == 9
         periods = [b - a for a, b in zip(asked_at, asked_at[1:])]

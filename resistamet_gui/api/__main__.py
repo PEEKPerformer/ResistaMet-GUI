@@ -37,7 +37,9 @@ import socket
 import sys
 import threading
 
+from ..build_info import build_info
 from ..config import ConfigManager
+from ..session.instrument_lock import name_this_process
 from ..session.manager import MeasurementSession
 from .app import create_app
 from .event_hub import EventHub
@@ -183,6 +185,10 @@ def build(args):
               if args.config else ConfigManager(**options))
     token = args.token or secrets.token_urlsafe(32)
     app = create_app(session, token=token, config=config, hub=hub)
+    for marker in session.outputs_in_doubt():
+        logger.warning("the output at %s may still be ON: it was turned on and never "
+                       "confirmed off. Identify the instrument to turn it off, or check "
+                       "its front panel.", marker.address)
     if args.allow_agents or config.get_allow_agents():
         # The token exists from here; the file that tells an agent about it
         # waits for the URL, which main() learns once the socket is bound.
@@ -200,18 +206,16 @@ def check_visa(args) -> int:
     """
     from .. import visa_backend
 
+    # Read-only: a diagnostic must not create the config it is asked about,
+    # nor run the migrations that rewrite profiles.
+    config = (ConfigManager(config_file=args.config, read_only=True)
+              if args.config else ConfigManager(read_only=True))
     library, interface = args.visa_library, args.gpib_interface
-    if library is None or interface is None:
-        # Read-only: a diagnostic must not create the config it is asked
-        # about, nor run the migrations that rewrite profiles.
-        config = (ConfigManager(config_file=args.config, read_only=True)
-                  if args.config else ConfigManager(read_only=True))
-        if library is None:
-            library = config.get_visa_library()
-        if interface is None:
-            interface = config.get_gpib_interface()
-    report = visa_backend.report(library, probe_bus=(args.check_visa == 'bus'),
-                                 gpib_interface=interface)
+    report = visa_backend.report(
+        config.get_visa_library() if library is None else library,
+        probe_bus=(args.check_visa == 'bus'),
+        gpib_interface=config.get_gpib_interface() if interface is None else interface,
+        address=config.get_gpib_address())
     print(json.dumps(report), flush=True)
     return 0 if report.get('ok') else 1
 
@@ -233,7 +237,11 @@ def main(argv=None):
 
     import uvicorn
 
+    # Under the watchdog our parent is the desktop app; without it, somebody
+    # started this by hand.
+    name_this_process('ResistaMet backend' if args.no_watchdog else 'ResistaMet desktop app')
     app, session, token = build(args)
+    logger.info("ResistaMet backend %s", build_info())
 
     # Bind before serving so the handshake can name the real port: with
     # --port 0 the OS picks it, and the parent cannot connect to a port we

@@ -48,13 +48,40 @@ export interface CompliancePayload {
  *
  * ``source`` replaces the substring matching the UI does today to decide
  * whether an error came from the instrument, the aux sensor or the file.
- * ``fatal`` marks the errors that end the run.
+ * ``fatal`` marks the errors that end the run. ``diagnosis`` comes with the
+ * errors that say the instrument could not be reached or understood.
  */
 export interface ErrorPayload {
   code: string;
+  diagnosis?: ConnectionDiagnosis | null;
   fatal?: boolean;
   message: string;
   source: "smu" | "aux" | "file" | "run";
+}
+/**
+ * What is wrong, what to check next, and what was found on the way.
+ */
+export interface ConnectionDiagnosis {
+  address?: string;
+  code:
+    | "no_visa_library"
+    | "no_adapter"
+    | "adapter_fault"
+    | "no_answer"
+    | "unsupported_model"
+    | "wrong_command_set"
+    | "busy_resistamet"
+    | "busy_other_program"
+    | "permission_denied"
+    | "timeout"
+    | "link_lost"
+    | "bad_address"
+    | "unknown";
+  detail?: string;
+  identity?: string | null;
+  next_step: string;
+  on_bus?: string[] | null;
+  title: string;
 }
 
 /**
@@ -154,6 +181,7 @@ export interface InstrumentConnectedPayload {
   max_source_i?: number | null;
   max_source_v?: number | null;
   model: string;
+  source_limits?: [number, number][] | null;
 }
 
 /**
@@ -192,13 +220,40 @@ export interface RunStatePayload {
 }
 
 /**
+ * Somebody other than the window changed a profile, or added a user.
+ *
+ * An agent may edit most of a profile (``docs/design/mcp_layer.md`` M3).
+ * The person whose profile it is hears of it here, before the next run
+ * uses it. ``changed_by`` is the API role; an edit the window made is not
+ * announced, it knows. ``created`` is a new user, with no changes.
+ *
+ * Sent during a run it carries that run's id and joins its numbering;
+ * otherwise ``run_id`` is null.
+ */
+export interface ProfileChangedPayload {
+  changed_by: string;
+  changes?: ProfileChange[];
+  created?: boolean;
+  username: string;
+}
+/**
+ * One stored setting: what it was and what it is now.
+ */
+export interface ProfileChange {
+  key: string;
+  new?: unknown;
+  old?: unknown;
+  section: string;
+}
+
+/**
  * The run is blocked until someone answers.
  */
 export interface PromptPayload {
   detail?: {
     [k: string]: unknown | undefined;
   };
-  kind: "vdp_geometry" | "safety_voltage_ack" | "cable_null_shorted" | "fpp_current_decision";
+  kind: "vdp_geometry" | "safety_voltage_ack" | "cable_null_shorted" | "fpp_current_decision" | "test_question";
   options?: string[];
   prompt_id: string;
   requires_human?: boolean;
@@ -214,7 +269,12 @@ export interface PromptResolvedPayload {
 }
 
 /**
- * Paused, resumed or stopping, as observed by the acquisition thread.
+ * Always the last event of a run, whatever ended it.
+ *
+ * ``output_verified`` is False when the cleanup could not confirm the
+ * instrument output is off: its ``:OUTP OFF`` raised, or ``:OUTP?`` did not
+ * read back 0. The source may still be driving the sample; a ``log`` with
+ * code ``output_unverified`` says so before this event.
  */
 export interface RunEndedPayload {
   duration_s?: number;
@@ -256,6 +316,7 @@ export interface SamplePayload {
   derived?: DerivedPayload | null;
   elapsed_s: number;
   event_marker?: string;
+  status_word?: number | null;
   t_unix: number;
   values?: {
     [k: string]: unknown | undefined;
@@ -300,12 +361,10 @@ export interface SpotCompletePayload {
   stats: SpotStats;
 }
 /**
- * One placement of the probe, as the client describes it.
+ * The statistics block of a four-point run, as its file footer has it.
  *
- * The position is optional -- a spot can be a label and nothing more -- but
- * ``x_mm`` and ``y_mm`` only mean something together. ``angle_deg`` is the
- * direction of the probe array, anticlockwise from +x; absent, the run uses
- * the ``fpp_array_angle_deg`` setting.
+ * ``n`` samples entered the statistics; ``n_excluded`` were in compliance
+ * and left out, because they record a bound rather than a measurement.
  */
 export interface SpotStats {
   end_reason?: string | null;
@@ -316,30 +375,134 @@ export interface SpotStats {
   sigma: QuantityStats;
 }
 /**
- * One derived quantity over a spot's samples (``session.spot_stats``).
+ * One quantity over a run's readings (``session.run_statistics``).
  *
  * ``n`` counts the finite values. Every other field is null on the wire when
  * it does not exist: all of them with no finite value, ``sd`` and
- * ``rsd_pct`` with fewer than two.
+ * ``rsd_pct`` with fewer than two, ``drift`` with fewer than three.
+ * ``drift`` is the change from the first reading to the last along the
+ * least-squares line against time, ``u_drift`` its standard error.
  */
 export interface QuantityStats {
+  drift?: number | null;
+  max?: number | null;
   mean?: number | null;
+  min?: number | null;
   n: number;
   rsd_pct?: number | null;
   sd?: number | null;
+  u_drift?: number | null;
   u_inst?: number | null;
   u_stat?: number | null;
   u_total?: number | null;
 }
 
 /**
- * Paused, resumed or stopping, as observed by the acquisition thread.
+ * The run's statistics up to now, over the rows its file holds.
+ *
+ * Sent a few times a second at most, and once more after the last row, so the
+ * last one is what the footer records. ``n`` rows counted; ``n_excluded``
+ * were in compliance and are in none of the quantities. Which quantities
+ * there are depends on the mode: ``r`` in resistance; ``i`` and ``r``
+ * sourcing voltage; ``v`` and ``r`` sourcing current; ``rs``, ``rho`` and
+ * ``sigma`` on the four-point probe, the only ones with ``u_stat`` and
+ * ``u_total``. ``u_inst`` of the others is the mean of the readings' own
+ * instrument uncertainty.
+ */
+export interface StatisticsPayload {
+  i?: QuantityStats | null;
+  n: number;
+  n_excluded: number;
+  r?: QuantityStats | null;
+  rho?: QuantityStats | null;
+  rs?: QuantityStats | null;
+  sigma?: QuantityStats | null;
+  v?: QuantityStats | null;
+}
+/**
+ * What a sweep measured, as its file's ``sweep_result`` footer has it.
+ *
+ * ``pooled`` is the result: one line through every leg. It is null when the
+ * legs do not agree within their combined standard error at k = 2, and each
+ * leg's own line is then all there is. ``reverse`` and ``legs_agree`` are null
+ * for a sweep of one leg. ``hysteresis_pct`` is the largest difference between
+ * the legs at one step, in percent of the readings' span; ``hysteresis_at`` is
+ * the sourced value there.
+ */
+export interface SweepResultPayload {
+  forward: SweepFit;
+  hysteresis_at: number | null;
+  hysteresis_pct: number | null;
+  legs_agree: boolean | null;
+  pooled: SweepFit | null;
+  reverse: SweepFit | null;
+  sourced: "voltage" | "current";
+}
+/**
+ * A straight line through points of a sweep (``calculations_sweep``).
+ *
+ * ``n`` points entered the fit; ``in_compliance`` and ``not_a_number`` were
+ * left out. ``r`` is in ohms and ``u_r`` its standard error (k = 1), from the
+ * scatter alone. ``offset`` is the measured quantity where the sourced one is
+ * zero, in A or V. ``nonlinearity_pct`` is how far a cubic through the points
+ * departs from the line at most, in percent of the readings' span,
+ * ``nonlinearity_p`` the probability that scatter alone gives such a
+ * departure, and ``curved`` whether that is below 1 %. Null where there are
+ * too few points.
+ */
+export interface SweepFit {
+  curved: boolean | null;
+  in_compliance: number;
+  n: number;
+  nonlinearity_p: number | null;
+  nonlinearity_pct: number | null;
+  not_a_number: number;
+  offset: number | null;
+  r: number | null;
+  r2: number | null;
+  u_offset: number | null;
+  u_r: number | null;
+}
+
+/**
+ * One completed sweep direction, returned by the instrument in bulk.
  */
 export interface SweepSegmentPayload {
   compliance?: string[];
   currents?: number[];
   direction?: "forward" | "reverse";
+  status_word?: number | null;
   voltages?: number[];
+}
+
+/**
+ * What a test (``testdefs``) worked out from its run.
+ *
+ * ``final`` true: the numbers in the file's footer (``test_result.*``),
+ * sent once the file is closed. False: the result so far, sent when a step
+ * is entered by hand. ``value`` is the headline quantity and is None when
+ * there is no result; ``reason`` then says why. A result with ``valid``
+ * false and a value is kept for diagnosis only: the instrument reported a
+ * state the run did not ask for. ``values`` holds everything else the
+ * test's definition lists under ``records``, and the smallest and largest
+ * voltage and current of the usable readings.
+ */
+export interface TestResultPayload {
+  final: boolean;
+  headline: string;
+  path?: string | null;
+  reason?: string;
+  test_id: string;
+  test_version: number;
+  uncertainty?: number | null;
+  uncertainty_is?: string;
+  unit?: string;
+  valid: boolean;
+  value?: number | null;
+  values?: {
+    [k: string]: unknown | undefined;
+  };
+  verdict?: ("pass" | "fail") | null;
 }
 
 /**
@@ -357,6 +520,7 @@ export interface VdpGeometryCompletePayload {
   label_neg: string;
   label_pos: string;
   name: string;
+  status_word?: number | null;
   v_neg: number;
   v_pos: number;
 }
@@ -417,6 +581,7 @@ export interface EventPayloadMap {
   log: LogPayload;
   overpower_trip: OverpowerPayload;
   paused: RunStatePayload;
+  profile_changed: ProfileChangedPayload;
   prompt: PromptPayload;
   prompt_resolved: PromptResolvedPayload;
   resumed: RunStatePayload;
@@ -424,8 +589,11 @@ export interface EventPayloadMap {
   run_started: RunStartedPayload;
   sample: SamplePayload;
   spot_complete: SpotCompletePayload;
+  statistics: StatisticsPayload;
   stopping: RunStatePayload;
+  sweep_result: SweepResultPayload;
   sweep_segment: SweepSegmentPayload;
+  test_result: TestResultPayload;
   vdp_geometry_complete: VdpGeometryCompletePayload;
   vdp_result: VdpResultPayload;
 }

@@ -1,5 +1,6 @@
 """The sampling loop of the continuous modes, and what one sample goes through."""
 import logging
+import math
 import time
 from typing import Optional
 
@@ -10,8 +11,8 @@ from ..constants import (
     MAX_WRITE_FAILURES, MODE_DISPLAY_NAMES,
 )
 from ..data_export import splice_before_tail
+from ..timing import steady_clock
 from .aux_log import AuxLog
-from .fpp_spot import SpotResult
 from .fpp_watch import FourPointWatch
 from .reading import Reader, Reading
 from .run_state import Acquisition, RunPlan
@@ -27,14 +28,9 @@ def parse_reading(run: Acquisition, reading: Reading):
 
     Returns ``(values, compliance_status, compliance_type)``.
     """
-    # All modes include STAT as the last element. Fixed element order:
-    # VOLT,CURR,RES,STAT or VOLT,CURR,STAT.
+    # Fixed element order: VOLT,CURR,RES,STAT or VOLT,CURR,STAT.
     parts = [p.strip() for p in reading.raw.split(',') if p.strip()]
-    stat_word = 0
-    try:
-        stat_word = int(float(parts[-1]))
-    except (ValueError, IndexError):
-        pass
+    stat_word = reading.status_word
     hw_compliance = bool(stat_word & _STAT_BIT_COMPLIANCE)
     args = (parts, stat_word, hw_compliance, run.measurement, run.measurement['nplc'],
             run.model, run.state, run.events)
@@ -90,15 +86,13 @@ class PollingLoop:
     calls ``control.finish`` or the operator stops it.
     """
 
-    def __init__(self, run: Acquisition, plan: RunPlan, aux: Optional[AuxLog],
-                 spot: Optional[SpotResult]):
+    def __init__(self, run: Acquisition, plan: RunPlan, aux: Optional[AuxLog]):
         self._run = run
         self._control = run.control
         self._events = run.events
         self._plan = plan
         self._aux = aux
-        self._spot = spot       # four-point only, as the next two
-        self._watch = None
+        self._watch = None          # four-point only, as the next
         self._target_samples = 0    # 0 = until stopped
         delta_state = None
         if run.mode == 'four_point':
@@ -108,11 +102,12 @@ class PollingLoop:
         self._reader = Reader(run.keithley, run.control, run.events, delta_state)
         self._ends_at = self._deadline()
 
-        self._last_asked = 0.0
+        # These times, and every ``now``, are on steady_clock().
+        self._last_asked = -math.inf
         self._samples = 0
         self._write_failures = 0    # in a row
         self._last_save = run.started_at
-        self._last_health_check = 0.0
+        self._last_health_check = -math.inf
         self._pause_began: Optional[float] = None
         #: Excluded from the duration limit: a run paused across its own
         #: deadline still gets the measuring time it was asked for.
@@ -143,33 +138,34 @@ class PollingLoop:
                 time.sleep(0.1)
                 continue
             self._note_resumed()
-            now = time.time()
+            now = steady_clock()
             if now - self._last_asked >= interval:
                 if not self._take_sample(now):
                     break
             time.sleep(poll_s)
-            if self._ends_at is not None and time.time() - self._paused_s >= self._ends_at:
+            if self._ends_at is not None and steady_clock() - self._paused_s >= self._ends_at:
                 self._events.log('duration_reached', "Reached configured duration. Stopping.")
                 self._control.finish('duration')
 
     def _note_paused(self) -> None:
         if self._pause_began is None:
-            self._pause_began = time.time()
+            self._pause_began = steady_clock()
             self._events.emit('paused', {'reason': 'user'})
 
     def _note_resumed(self) -> None:
         if self._pause_began is not None:
-            self._paused_s += time.time() - self._pause_began
+            self._paused_s += steady_clock() - self._pause_began
             self._pause_began = None
             self._events.emit('resumed', {'reason': 'user'})
 
     def _take_sample(self, now: float) -> bool:
         """One sample, from the query to the event. False ends the loop at once."""
+        t_unix = time.time()
         reading = self._reader.take()
-        if self._control.stopped():
-            return False
         if reading is None:
-            self._control.finish('read_error')
+            self._control.fail('read_error')
+            return False
+        if self._control.stopped():
             return False
         # The next reading is due one interval after this one was asked for.
         # Counting from when it came back added the read time to every
@@ -194,17 +190,14 @@ class PollingLoop:
         row, derived = self._build_row(reading, elapsed_s, values, compliance, event_marker)
         if not self._write_row(row, len(marks)):
             return False
-        # The failure count is zero exactly when this row reached the file,
-        # so the statistics cover the rows the file holds.
-        if self._spot is not None and self._write_failures == 0:
-            self._spot.keep(values, derived, compliance)
 
         payload = {
-            't_unix': now,
+            't_unix': t_unix,
             'elapsed_s': elapsed_s,
             'compliance': compliance,
             'event_marker': event_marker,
             'values': values,
+            'status_word': reading.status_word or None,
         }
         if derived:
             payload['derived'] = derived
@@ -261,6 +254,7 @@ class PollingLoop:
             self._run.exporter.write_row(row)
             self._write_failures = 0
             self._control.consume_marks(marks)
+            self._run.results.add_row(row)
         except Exception as e:
             self._write_failures += 1
             self._events.warn('write_failed',
@@ -270,16 +264,16 @@ class PollingLoop:
                     f"CRITICAL: {self._write_failures} consecutive write failures. "
                     f"Possible disk full or write permission issue. Stopping measurement to prevent data loss."
                 )
-                self._control.finish('write_error')
+                self._control.fail('write_error')
                 return False
         return True
 
     def _auto_save(self, now: float) -> None:
         if now - self._last_save < self._plan.auto_save_interval_s:
             return
+        self._last_save = now       # a failure is retried at the next interval
         try:
             self._run.exporter.flush()
-            self._last_save = now
         except Exception as e:
             self._events.warn('autosave_failed', f"Warning: Auto-save failed - {str(e)}")
 

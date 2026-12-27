@@ -14,6 +14,11 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 
+#: The reasons a run that did what it was asked to ends with: ``ok`` is true
+#: for these and no other.
+OK_REASONS = ('completed', 'target_samples', 'duration', 'user_stop')
+
+
 @dataclass(frozen=True)
 class PendingPrompt:
     """A decision the run is blocked on.
@@ -112,7 +117,7 @@ class RunControl:
             return True
 
     def finish(self, reason: str) -> None:
-        """End the run, recording why. First writer wins.
+        """End the run as it was meant to, or as somebody chose. First writer wins.
 
         Several things can end a run within milliseconds of each other — a
         compliance stop the operator also clicked stop on, say. Keeping the
@@ -125,6 +130,18 @@ class RunControl:
             self._running = False
         self.stop_event.set()
         self.proceed_event.set()
+
+    def fail(self, reason: str) -> None:
+        """End the run on a fault: over a good reason, not over another failure.
+
+        A stop can land while a step is failing, and a run can reach its
+        target before its file turns out incomplete. ``finish`` would keep
+        that reason, and with it a run reported as ok beside its own error.
+        """
+        with self._lock:
+            if self._finish_reason in OK_REASONS:
+                self._finish_reason = reason
+        self.finish(reason)
 
     def stopped(self) -> bool:
         return self.stop_event.is_set()

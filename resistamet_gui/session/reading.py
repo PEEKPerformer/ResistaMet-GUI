@@ -1,15 +1,15 @@
 """Taking one reading from the instrument: how long it needs, a plain read or
 a reversal pair, and what happens when it fails.
 """
-import time
 from dataclasses import dataclass
 from typing import Dict, Optional
 
 import pyvisa
 
 from ..constants import MAX_READ_ATTEMPTS
-from ..timing import TimingSettings
+from ..timing import TimingSettings, steady_clock
 from .control import RunStopped
+from .samples import is_overflow, measured
 
 
 def estimate_reading_time_s(measurement_settings, line_freq, mode=None) -> float:
@@ -21,36 +21,26 @@ def estimate_reading_time_s(measurement_settings, line_freq, mode=None) -> float
         return 1.0
 
 
-def allow_for_reading_time(keithley, reading_time_s: float) -> None:
-    """Give :READ? at least three readings' time before it times out.
-
-    The session's 5 s is ample for most settings and too short for the
-    slow ones a profile may hold (10 PLC averaged ten times with
-    auto-zero on is about 5 s a reading): every read then timed out and
-    the run ended with no rows.
-    """
-    dev = getattr(keithley, 'dev', None)
-    if dev is None:
-        return
-    needed_ms = int(reading_time_s * 3000) + 2000
-    try:
-        if dev.timeout is not None and dev.timeout < needed_ms:
-            dev.timeout = needed_ms
-    except Exception:
-        pass
-
-
 @dataclass(frozen=True)
 class Reading:
     """One answer from the instrument, in ``:FORM:ELEM`` order, and its time."""
 
     raw: str
-    #: The middle of the read. The instrument integrates across that whole
-    #: span (half a second with ten averaged conversions), and the time of the
-    #: request put every row that much early, further still after a retry.
+    #: The middle of the read, on steady_clock(). The instrument integrates
+    #: across that whole span (half a second with ten averaged conversions), and
+    #: the time of the request put every row that much early, further still
+    #: after a retry.
     taken_at: float
     #: The two polarities behind a reversal pair; None for a plain reading.
     delta: Optional[Dict[str, float]] = None
+
+    @property
+    def status_word(self) -> int:
+        """The instrument's status word, always the last element; 0 if there is none."""
+        try:
+            return int(float(self.raw.rsplit(',', 1)[-1]))
+        except (ValueError, OverflowError):
+            return 0
 
 
 def read_delta_pair(keithley, control, state):
@@ -76,7 +66,11 @@ def read_delta_pair(keithley, control, state):
     # Restore positive polarity for next cycle
     keithley.write(f":SOUR:CURR {i_mag}")
 
-    v_delta = (v_plus - v_minus) / 2.0
+    # An overflow in either polarity is passed on as one, for the parser to
+    # flag: half of it would be taken for a voltage.
+    overflow = next((v for v in (v_plus, v_minus) if is_overflow(v)), None)
+    v_delta = (v_plus - v_minus) / 2.0 if overflow is None else overflow
+    v_plus, v_minus = measured(v_plus), measured(v_minus)
     # R_r negates I and V- so a symmetric DUT gives R_f ~ R_r > 0; a thermal
     # offset shows up as a difference between them.
     polarities = {
@@ -130,9 +124,9 @@ class Reader:
         reading = None
         for retry in range(MAX_READ_ATTEMPTS):
             try:
-                began = time.time()
+                began = steady_clock()
                 raw, polarities = self._read()
-                reading = Reading(raw, (began + time.time()) / 2.0, polarities)
+                reading = Reading(raw, (began + steady_clock()) / 2.0, polarities)
                 if retry > 0:
                     self._events.log('recovered', f"{self._kind.recovered} recovered after {retry} retries")
                 break

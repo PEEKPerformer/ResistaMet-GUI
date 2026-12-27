@@ -42,6 +42,7 @@ nav:
     - Quick Start: quickstart.md
   - Reference:
     - Concepts & glossary: concepts.md
+    - Tests: tests.md
     - Settings: settings.md
     - Data outputs: outputs.md
     - VISA backends and GPIB adapters: gpib.md

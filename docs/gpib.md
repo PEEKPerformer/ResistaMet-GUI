@@ -64,6 +64,7 @@ Automatic resolved to the vendor library, which on this Mac cannot see GPIB. The
 | `ni_usb.adapters` | NI adapters found on USB: `model`, `serial`, `bus`, `address`, `needs_firmware`. Found by USB enumeration only; nothing is sent to them. |
 | `gpib_interface.configured` | The `gpib_interface` value used |
 | `gpib_interface.opened`, `.error` | With `bus` only: whether the interface opened, and why not |
+| `diagnosis` | What stands between this computer and the address it is set to, as `code`, `title`, `next_step`, `on_bus` and `detail` ([the messages](troubleshooting.md#what-a-failed-connection-says)); `null` when nothing found here does. Without `bus` it can only see a missing library, or under pyvisa-py a missing adapter. |
 | `resources` | With `bus` only: what `list_resources()` returned (`resources_error` if it failed) |
 
 Reading it: `ni_usb.available: false` means libusb or pyusb is missing. `adapters: []` with the adapter plugged in means the operating system does not show it to libusb. An adapter listed but no `GPIB0::…` under `resources` means nothing answered on the bus (instrument off, cable, address).
@@ -141,16 +142,16 @@ Resource-name grammar (`INTFC` in capitals; `[board]` defaults to 0 and is the `
 For example `PRLGX-ASRL::/dev/cu.usbserial-PX12345::INTFC` with the instrument at `GPIB0::24::INSTR`. A value that does not match `PRLGX-ASRL…::INTFC` or `PRLGX-TCPIP…::INTFC` is rejected when the setting is saved, and nothing else is ever opened as an interface: a scan or identify that names, say, `ASRL3::INSTR` as the interface is refused without touching that port.
 
 - It needs the **pyvisa-py** backend. Under a vendor library the setting is ignored and a warning is logged, because NI-VISA has no such resource class.
-- If the interface cannot be opened, the error names it (`Could not open GPIB interface PRLGX-ASRL…`) instead of a later "instrument not found". A scan or identify through the API answers 503 with that text.
+- If the interface cannot be opened, the error names it (`Could not open GPIB interface PRLGX-ASRL…`) instead of a later "nothing answers". A scan or identify through the API answers 503 with that text.
 - It is not opened under `--simulate`.
 - Clearing the setting releases the adapter's port; the interface is otherwise held for as long as the program runs.
 
 ### Current limitation: a run does not connect through it yet
 
-At this commit the interface opens, and `--check-visa bus`, the desktop app's scan and `GET /instruments/resources` report that it opened. **Connecting to the instrument through it fails.** Before opening an address, `VisaInstrument.connect` (`resistamet_gui/instrument.py`) requires the address to appear in `list_resources()` and otherwise raises
+At this commit the interface opens, and `--check-visa bus`, the desktop app's scan and `GET /instruments/resources` report that it opened. **Connecting to the instrument through it fails.** Before opening an address, `VisaInstrument.connect` (`resistamet_gui/instrument.py`) requires the address to appear in `list_resources()` and otherwise fails with
 
 ```
-Instrument at 'GPIB0::24::INSTR' not found. Available: …
+Nothing answers at GPIB0::24::INSTR. ResistaMet cannot yet find an instrument behind a Prologix-style adapter.
 ```
 
 pyvisa-py cannot enumerate the instruments behind a Prologix adapter (its listing for them is empty), so the address is never in the list and every run, identify and connection test is refused. A strict expected-failure test, `test_a_keithley_connects_through_a_prologix_interface` in `tests/test_visa_backend.py`, holds the place and will start failing the moment the check is relaxed.

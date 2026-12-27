@@ -129,12 +129,102 @@
       "type": "object"
     },
     "error": {
+      "$defs": {
+        "ConnectionDiagnosis": {
+          "additionalProperties": false,
+          "description": "What is wrong, what to check next, and what was found on the way.",
+          "properties": {
+            "address": {
+              "default": "",
+              "title": "Address",
+              "type": "string"
+            },
+            "code": {
+              "enum": [
+                "no_visa_library",
+                "no_adapter",
+                "adapter_fault",
+                "no_answer",
+                "unsupported_model",
+                "wrong_command_set",
+                "busy_resistamet",
+                "busy_other_program",
+                "permission_denied",
+                "timeout",
+                "link_lost",
+                "bad_address",
+                "unknown"
+              ],
+              "title": "Code",
+              "type": "string"
+            },
+            "detail": {
+              "default": "",
+              "title": "Detail",
+              "type": "string"
+            },
+            "identity": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Identity"
+            },
+            "next_step": {
+              "title": "Next Step",
+              "type": "string"
+            },
+            "on_bus": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "On Bus"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "title",
+            "next_step"
+          ],
+          "title": "ConnectionDiagnosis",
+          "type": "object"
+        }
+      },
       "additionalProperties": false,
-      "description": "Something failed. ``source`` says which subsystem.\n\n``source`` replaces the substring matching the UI does today to decide\nwhether an error came from the instrument, the aux sensor or the file.\n``fatal`` marks the errors that end the run.",
+      "description": "Something failed. ``source`` says which subsystem.\n\n``source`` replaces the substring matching the UI does today to decide\nwhether an error came from the instrument, the aux sensor or the file.\n``fatal`` marks the errors that end the run. ``diagnosis`` comes with the\nerrors that say the instrument could not be reached or understood.",
       "properties": {
         "code": {
           "title": "Code",
           "type": "string"
+        },
+        "diagnosis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConnectionDiagnosis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "fatal": {
           "default": true,
@@ -548,6 +638,31 @@
         "model": {
           "title": "Model",
           "type": "string"
+        },
+        "source_limits": {
+          "anyOf": [
+            {
+              "items": {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Source Limits"
         }
       },
       "required": [
@@ -648,6 +763,68 @@
       "title": "RunStatePayload",
       "type": "object"
     },
+    "profile_changed": {
+      "$defs": {
+        "ProfileChange": {
+          "additionalProperties": false,
+          "description": "One stored setting: what it was and what it is now.",
+          "properties": {
+            "key": {
+              "title": "Key",
+              "type": "string"
+            },
+            "new": {
+              "default": null,
+              "title": "New"
+            },
+            "old": {
+              "default": null,
+              "title": "Old"
+            },
+            "section": {
+              "title": "Section",
+              "type": "string"
+            }
+          },
+          "required": [
+            "section",
+            "key"
+          ],
+          "title": "ProfileChange",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Somebody other than the window changed a profile, or added a user.\n\nAn agent may edit most of a profile (``docs/design/mcp_layer.md`` M3).\nThe person whose profile it is hears of it here, before the next run\nuses it. ``changed_by`` is the API role; an edit the window made is not\nannounced, it knows. ``created`` is a new user, with no changes.\n\nSent during a run it carries that run's id and joins its numbering;\notherwise ``run_id`` is null.",
+      "properties": {
+        "changed_by": {
+          "title": "Changed By",
+          "type": "string"
+        },
+        "changes": {
+          "items": {
+            "$ref": "#/$defs/ProfileChange"
+          },
+          "title": "Changes",
+          "type": "array"
+        },
+        "created": {
+          "default": false,
+          "title": "Created",
+          "type": "boolean"
+        },
+        "username": {
+          "title": "Username",
+          "type": "string"
+        }
+      },
+      "required": [
+        "username",
+        "changed_by"
+      ],
+      "title": "ProfileChangedPayload",
+      "type": "object"
+    },
     "prompt": {
       "additionalProperties": false,
       "description": "The run is blocked until someone answers.",
@@ -662,7 +839,8 @@
             "vdp_geometry",
             "safety_voltage_ack",
             "cable_null_shorted",
-            "fpp_current_decision"
+            "fpp_current_decision",
+            "test_question"
           ],
           "title": "Kind",
           "type": "string"
@@ -970,6 +1148,18 @@
           "title": "Event Marker",
           "type": "string"
         },
+        "status_word": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status Word"
+        },
         "t_unix": {
           "title": "T Unix",
           "type": "number"
@@ -991,8 +1181,32 @@
       "$defs": {
         "QuantityStats": {
           "additionalProperties": false,
-          "description": "One derived quantity over a spot's samples (``session.spot_stats``).\n\n``n`` counts the finite values. Every other field is null on the wire when\nit does not exist: all of them with no finite value, ``sd`` and\n``rsd_pct`` with fewer than two.",
+          "description": "One quantity over a run's readings (``session.run_statistics``).\n\n``n`` counts the finite values. Every other field is null on the wire when\nit does not exist: all of them with no finite value, ``sd`` and\n``rsd_pct`` with fewer than two, ``drift`` with fewer than three.\n``drift`` is the change from the first reading to the last along the\nleast-squares line against time, ``u_drift`` its standard error.",
           "properties": {
+            "drift": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Drift"
+            },
+            "max": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Max"
+            },
             "mean": {
               "anyOf": [
                 {
@@ -1004,6 +1218,18 @@
               ],
               "default": null,
               "title": "Mean"
+            },
+            "min": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Min"
             },
             "n": {
               "title": "N",
@@ -1032,6 +1258,18 @@
               ],
               "default": null,
               "title": "Sd"
+            },
+            "u_drift": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "U Drift"
             },
             "u_inst": {
               "anyOf": [
@@ -1226,6 +1464,229 @@
       "title": "SpotCompletePayload",
       "type": "object"
     },
+    "statistics": {
+      "$defs": {
+        "QuantityStats": {
+          "additionalProperties": false,
+          "description": "One quantity over a run's readings (``session.run_statistics``).\n\n``n`` counts the finite values. Every other field is null on the wire when\nit does not exist: all of them with no finite value, ``sd`` and\n``rsd_pct`` with fewer than two, ``drift`` with fewer than three.\n``drift`` is the change from the first reading to the last along the\nleast-squares line against time, ``u_drift`` its standard error.",
+          "properties": {
+            "drift": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Drift"
+            },
+            "max": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Max"
+            },
+            "mean": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Mean"
+            },
+            "min": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Min"
+            },
+            "n": {
+              "title": "N",
+              "type": "integer"
+            },
+            "rsd_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Rsd Pct"
+            },
+            "sd": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Sd"
+            },
+            "u_drift": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "U Drift"
+            },
+            "u_inst": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "U Inst"
+            },
+            "u_stat": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "U Stat"
+            },
+            "u_total": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "U Total"
+            }
+          },
+          "required": [
+            "n"
+          ],
+          "title": "QuantityStats",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "The run's statistics up to now, over the rows its file holds.\n\nSent a few times a second at most, and once more after the last row, so the\nlast one is what the footer records. ``n`` rows counted; ``n_excluded``\nwere in compliance and are in none of the quantities. Which quantities\nthere are depends on the mode: ``r`` in resistance; ``i`` and ``r``\nsourcing voltage; ``v`` and ``r`` sourcing current; ``rs``, ``rho`` and\n``sigma`` on the four-point probe, the only ones with ``u_stat`` and\n``u_total``. ``u_inst`` of the others is the mean of the readings' own\ninstrument uncertainty.",
+      "properties": {
+        "i": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuantityStats"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "n": {
+          "title": "N",
+          "type": "integer"
+        },
+        "n_excluded": {
+          "title": "N Excluded",
+          "type": "integer"
+        },
+        "r": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuantityStats"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "rho": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuantityStats"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "rs": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuantityStats"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sigma": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuantityStats"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "v": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuantityStats"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "n",
+        "n_excluded"
+      ],
+      "title": "StatisticsPayload",
+      "type": "object"
+    },
     "stopping": {
       "additionalProperties": false,
       "description": "Paused, resumed or stopping, as observed by the acquisition thread.",
@@ -1244,6 +1705,210 @@
         }
       },
       "title": "RunStatePayload",
+      "type": "object"
+    },
+    "sweep_result": {
+      "$defs": {
+        "SweepFit": {
+          "additionalProperties": false,
+          "description": "A straight line through points of a sweep (``calculations_sweep``).\n\n``n`` points entered the fit; ``in_compliance`` and ``not_a_number`` were\nleft out. ``r`` is in ohms and ``u_r`` its standard error (k = 1), from the\nscatter alone. ``offset`` is the measured quantity where the sourced one is\nzero, in A or V. ``nonlinearity_pct`` is how far a cubic through the points\ndeparts from the line at most, in percent of the readings' span,\n``nonlinearity_p`` the probability that scatter alone gives such a\ndeparture, and ``curved`` whether that is below 1 %. Null where there are\ntoo few points.",
+          "properties": {
+            "curved": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Curved"
+            },
+            "in_compliance": {
+              "title": "In Compliance",
+              "type": "integer"
+            },
+            "n": {
+              "title": "N",
+              "type": "integer"
+            },
+            "nonlinearity_p": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Nonlinearity P"
+            },
+            "nonlinearity_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Nonlinearity Pct"
+            },
+            "not_a_number": {
+              "title": "Not A Number",
+              "type": "integer"
+            },
+            "offset": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Offset"
+            },
+            "r": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "R"
+            },
+            "r2": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "R2"
+            },
+            "u_offset": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "U Offset"
+            },
+            "u_r": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "U R"
+            }
+          },
+          "required": [
+            "n",
+            "in_compliance",
+            "not_a_number",
+            "r",
+            "u_r",
+            "offset",
+            "u_offset",
+            "r2",
+            "nonlinearity_pct",
+            "nonlinearity_p",
+            "curved"
+          ],
+          "title": "SweepFit",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "What a sweep measured, as its file's ``sweep_result`` footer has it.\n\n``pooled`` is the result: one line through every leg. It is null when the\nlegs do not agree within their combined standard error at k = 2, and each\nleg's own line is then all there is. ``reverse`` and ``legs_agree`` are null\nfor a sweep of one leg. ``hysteresis_pct`` is the largest difference between\nthe legs at one step, in percent of the readings' span; ``hysteresis_at`` is\nthe sourced value there.",
+      "properties": {
+        "forward": {
+          "$ref": "#/$defs/SweepFit"
+        },
+        "hysteresis_at": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hysteresis At"
+        },
+        "hysteresis_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hysteresis Pct"
+        },
+        "legs_agree": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Legs Agree"
+        },
+        "pooled": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SweepFit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reverse": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SweepFit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sourced": {
+          "enum": [
+            "voltage",
+            "current"
+          ],
+          "title": "Sourced",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sourced",
+        "forward",
+        "reverse",
+        "pooled",
+        "legs_agree",
+        "hysteresis_pct",
+        "hysteresis_at"
+      ],
+      "title": "SweepResultPayload",
       "type": "object"
     },
     "sweep_segment": {
@@ -1273,6 +1938,18 @@
           "title": "Direction",
           "type": "string"
         },
+        "status_word": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status Word"
+        },
         "voltages": {
           "items": {
             "type": "number"
@@ -1282,6 +1959,113 @@
         }
       },
       "title": "SweepSegmentPayload",
+      "type": "object"
+    },
+    "test_result": {
+      "additionalProperties": false,
+      "description": "What a test (``testdefs``) worked out from its run.\n\n``final`` true: the numbers in the file's footer (``test_result.*``),\nsent once the file is closed. False: the result so far, sent when a step\nis entered by hand. ``value`` is the headline quantity and is None when\nthere is no result; ``reason`` then says why. A result with ``valid``\nfalse and a value is kept for diagnosis only: the instrument reported a\nstate the run did not ask for. ``values`` holds everything else the\ntest's definition lists under ``records``, and the smallest and largest\nvoltage and current of the usable readings.",
+      "properties": {
+        "final": {
+          "title": "Final",
+          "type": "boolean"
+        },
+        "headline": {
+          "title": "Headline",
+          "type": "string"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        },
+        "reason": {
+          "default": "",
+          "title": "Reason",
+          "type": "string"
+        },
+        "test_id": {
+          "title": "Test Id",
+          "type": "string"
+        },
+        "test_version": {
+          "title": "Test Version",
+          "type": "integer"
+        },
+        "uncertainty": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Uncertainty"
+        },
+        "uncertainty_is": {
+          "default": "",
+          "title": "Uncertainty Is",
+          "type": "string"
+        },
+        "unit": {
+          "default": "",
+          "title": "Unit",
+          "type": "string"
+        },
+        "valid": {
+          "title": "Valid",
+          "type": "boolean"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Value"
+        },
+        "values": {
+          "additionalProperties": true,
+          "title": "Values",
+          "type": "object"
+        },
+        "verdict": {
+          "anyOf": [
+            {
+              "enum": [
+                "pass",
+                "fail"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Verdict"
+        }
+      },
+      "required": [
+        "test_id",
+        "test_version",
+        "final",
+        "headline",
+        "valid"
+      ],
+      "title": "TestResultPayload",
       "type": "object"
     },
     "vdp_geometry_complete": {
@@ -1318,6 +2102,18 @@
         "name": {
           "title": "Name",
           "type": "string"
+        },
+        "status_word": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status Word"
         },
         "v_neg": {
           "title": "V Neg",

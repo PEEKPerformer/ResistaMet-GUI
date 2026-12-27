@@ -263,7 +263,7 @@ def find_current(keithley, control, events, measurement_settings, state,
             f"{abs(chosen)*1e6:.3g} µA × {compliance_v:.3g} V) exceeds the "
             f"probe-safety hard stop ({format_power(state.power_stop_w)}). "
             f"Lower the voltage compliance or raise fpp_power_stop_w.")
-        control.finish('power_envelope')
+        control.fail('power_envelope')
         return None
     keithley.write(f":SOUR:CURR:RANG {abs(chosen)}")
     keithley.write(f":SOUR:CURR {chosen}")

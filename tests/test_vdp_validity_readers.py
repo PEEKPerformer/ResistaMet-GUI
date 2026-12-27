@@ -9,10 +9,10 @@ compliance was shown as NON-HOMOGENEOUS with an asymmetry of 0 %.
 import math
 
 from resistamet_gui.constants import KEITHLEY_STAT_BIT_COMPLIANCE
-from resistamet_gui.mcp import summary as mcp_summary
-from resistamet_gui.mcp.summary import summarise
+from resistamet_gui.session import run_summary
 from resistamet_gui.session.events import (VdpGeometryCompletePayload,
                                            VdpResultPayload)
+from resistamet_gui.session.run_summary import summarise
 
 from .test_vdp_validity import CLEAN, _footer, _run, _script_reads
 
@@ -31,9 +31,9 @@ def _result(sink):
     return sink.of_type('vdp_result')[0].payload
 
 
-def _file_text(sink):
+def _file_lines(sink):
     with open(sink.of_type('run_ended')[0].payload['path'], encoding='utf-8') as handle:
-        return handle.read()
+        return handle.readlines()
 
 
 # --------------------------------------------------------------------------
@@ -89,7 +89,7 @@ class TestTheSummarySaysInvalid:
     def test_a_reading_in_compliance(self, fake_rm, tmp_path, monkeypatch):
         """Was headlined 'NOT homogeneous by ASTM F76 (asymmetry 0 % > 10 %)'."""
         sink = _compliance_run(tmp_path, monkeypatch)
-        summary = summarise(_file_text(sink))
+        summary = summarise(_file_lines(sink))
         result = summary['result']
         assert result['valid'] is False
         assert 'compliance at V_32,41' in result['invalid_reason']
@@ -106,7 +106,7 @@ class TestTheSummarySaysInvalid:
     def test_signs_that_are_not_one_samples(self, fake_rm, tmp_path, monkeypatch):
         """R_s is NaN in the file: that is an invalid result, not a missing one."""
         _script_reads(monkeypatch, SWAPPED)
-        result = summarise(_file_text(_run(tmp_path)))['result']
+        result = summarise(_file_lines(_run(tmp_path)))['result']
         assert result['valid'] is False
         assert 'sign inconsistency' in result['invalid_reason']
         assert result['headline'].startswith('INVALID result: ')
@@ -115,26 +115,26 @@ class TestTheSummarySaysInvalid:
 
     def test_a_clean_run(self, fake_rm, tmp_path, monkeypatch):
         _script_reads(monkeypatch, CLEAN)
-        result = summarise(_file_text(_run(tmp_path)))['result']
+        result = summarise(_file_lines(_run(tmp_path)))['result']
         assert result['valid'] is True and 'invalid_reason' not in result
         assert '; homogeneous by ASTM F76' in result['headline']
         assert result['homogeneity']['homogeneous'] is True
 
     def test_a_file_from_before_validity_was_written_is_valid(self):
-        result = summarise("# mode: vdp\na\n1\n# --- run completed ---\n"
-                           "# vdp_result.sheet_resistance: 1.0\n"
-                           "# vdp_result.homogeneous: false\n"
-                           "# vdp_result.asymmetry_pct: 12.0\n"
-                           "# vdp_result.thickness_cm: 0.0\n")['result']
+        result = summarise(["# mode: vdp\n", "a\n", "1\n", "# --- run completed ---\n",
+                            "# vdp_result.sheet_resistance: 1.0\n",
+                            "# vdp_result.homogeneous: false\n",
+                            "# vdp_result.asymmetry_pct: 12.0\n",
+                            "# vdp_result.thickness_cm: 0.0\n"])['result']
         assert result['valid'] is True
         assert 'NOT homogeneous' in result['headline']
 
     def test_the_uncertainty_text_is_the_model_the_calculation_uses(self):
-        text = mcp_summary.UNCERTAINTY_VDP
+        text = run_summary.UNCERTAINTY_VDP
         assert 'reciprocal pairs' in text
         assert '(1/4) sqrt((R_1 - R_3)^2 + (R_2 - R_4)^2)' in text
         assert 'standard error of the four' not in text
-        assert 'source accuracy of I' in mcp_summary.UNCERTAINTY_FOUR_POINT
+        assert 'source accuracy of I' in run_summary.UNCERTAINTY_FOUR_POINT
 
 
 # --------------------------------------------------------------------------

@@ -112,6 +112,11 @@ class MeasurementWorker(QThread):
     def filename(self) -> str:
         return self._run.filename
 
+    @property
+    def file_incomplete(self) -> bool:
+        """True when the run ended because its data file could not be written."""
+        return self._control.finish_reason == 'write_error'
+
     def run(self):
         """QThread entry point."""
         self._run.execute()
@@ -176,6 +181,11 @@ class VdpMeasurementWorker(QThread):
     @property
     def filename(self) -> str:
         return self._run.filename
+
+    @property
+    def file_incomplete(self) -> bool:
+        """True when the run ended because its data file could not be written."""
+        return self._control.finish_reason == 'write_error'
 
     def run(self) -> None:
         """QThread entry point."""

@@ -3,8 +3,12 @@ import logging
 import time
 from pathlib import Path
 
+from ..connection import diagnose
 from ..constants import MODE_DISPLAY_NAMES
 from ..system_utils import SleepInhibitor
+from ..timing import steady_clock
+from . import touch_safety
+from .control import OK_REASONS
 from .instrument_lock import HeldInstrument, InstrumentBusy
 
 logger = logging.getLogger(__name__)
@@ -37,7 +41,7 @@ class RunBase:
 
     def __init__(self, mode, sample_name, username, settings, control, events,
                   safety_ack='skip', prompt_timeout_s=None, instrument_lock=None,
-                  recover_output=False):
+                  recover_output=False, test=None):
         self.mode = mode
         #: The mode as log messages name it; self.mode stays the internal key.
         self._mode_name = MODE_DISPLAY_NAMES[mode]
@@ -48,6 +52,8 @@ class RunBase:
         #: is driving the run.
         self._control = control
         self._events = events
+        #: The NamedTest this run carries out; None for a Manual run.
+        self._test = test
         self._safety_ack = safety_ack
         #: None = wait forever (the GUI has an operator at the bench).
         self._prompt_timeout_s = prompt_timeout_s
@@ -67,8 +73,9 @@ class RunBase:
         self.keithley = None
         self.exporter = None
         self._sleep_inhibitor = SleepInhibitor()
-        #: Unix time the file counts from; 0 until there is a file.
-        self.start_time = 0
+        #: When the file was opened, on steady_clock(): what the times within
+        #: the run count from. None until there is a file.
+        self._started = None
         self.filename = ""
 
     # --- before the instrument
@@ -95,8 +102,8 @@ class RunBase:
             if self._instrument_lock is None:
                 self._instrument_lock = HeldInstrument(address)
         except InstrumentBusy as exc:
-            self._control.finish('instrument_busy')
-            self._events.error('instrument_busy', 'smu', str(exc))
+            self._control.fail('instrument_busy')
+            self._events.connection_error('instrument_busy', diagnose(exc, address))
             raise RunAbandoned(refused=True) from exc
 
     def _abandon_if_stopped(self) -> None:
@@ -105,75 +112,15 @@ class RunBase:
         if self._control.stopped():
             raise RunAbandoned(refused=True)
 
-    def _ask_about_voltage(self) -> None:
-        if self._safety_prompt_declined():
+    def _ask_a_person(self) -> None:
+        """The voltage at the leads first, then what the test asks, if it does."""
+        if (touch_safety.declined(self._control, self._events, self.settings, self.mode,
+                                  self.sample_name, self.username, self._safety_ack,
+                                  self._prompt_timeout_s)
+                or (self._test and self._test.declined(self._prompt_timeout_s))):
             # finish() keeps the first reason, so a timeout reports as one.
             self._control.finish('cancelled')
             raise RunAbandoned(refused=True)
-
-    def _safety_prompt_declined(self) -> bool:
-        """Ask before a hazardous voltage reaches the leads. True = cancel.
-
-        The GUI asks in its own modal before starting, so it constructs runs
-        with safety_ack='skip'; a headless client has no dialog, so the run
-        itself must raise the question rather than silently energise leads at
-        60 V.
-
-        safety_ack='always' asks even when the profile has silenced the
-        warning. The silence was a person's choice for runs they start
-        themselves; a run an agent started is not one of them
-        (``docs/design/mcp_layer.md`` M5).
-        """
-        if self._safety_ack not in ('prompt', 'always'):
-            return False
-        from ..safety import (is_potentially_hazardous, silence_note, warning_message,
-                              warning_silenced)
-
-        if self._safety_ack == 'prompt' and warning_silenced(self.settings, time.time()):
-            return False
-        check = is_potentially_hazardous(self.settings, self.mode)
-        if not check.hazardous:
-            return False
-        if self._control.stopped():
-            # Stop is already in: there is nobody to ask and nothing to start.
-            return True
-
-        prompt = self._control.raise_prompt(
-            'safety_voltage_ack', ['acknowledge', 'cancel'], detail={
-                'voltage_v': check.voltage_v,
-                'threshold_v': check.threshold_v,
-                'reason': check.reason,
-                'message': warning_message(check),
-            })
-        self._events.emit('prompt', {
-            'prompt_id': prompt.prompt_id, 'kind': prompt.kind,
-            'options': prompt.options, 'requires_human': prompt.requires_human,
-            'detail': prompt.detail,
-        })
-        choice, fields = self._control.wait_for_prompt(self._prompt_timeout_s)
-        self._events.emit('prompt_resolved', {
-            'prompt_id': prompt.prompt_id, 'choice': choice})
-        if choice is None and not self._control.stopped():
-            self._control.finish('prompt_timeout')
-            self._events.warn('prompt_timeout',
-                               "No answer to the touch-safety warning; abandoning the run.")
-            return True
-        note = silence_note(fields) if choice == 'acknowledge' else None
-        if note:
-            # Recorded on the event stream; persisting it belongs to whoever
-            # owns the profile file (the API saves it with the answer), not
-            # to a run.
-            self._events.log('safety_silenced', note)
-        if choice != 'acknowledge':
-            # Cancelled, or stopped while the question was open. Without this
-            # line the log's last entry was still the previous run's: nothing
-            # recorded that a run was asked for and refused.
-            self._events.log('safety_declined',
-                              f"Run of '{self.sample_name}' not started: the touch-safety warning "
-                              f"was not acknowledged ({check.reason} = {check.voltage_v:g} V, "
-                              f"threshold {check.threshold_v:g} V).")
-            return True
-        return False
 
     # --- the file
 
@@ -214,10 +161,9 @@ class RunBase:
         reason = self._control.finish_reason or 'completed'
         self._events.emit('run_ended', {
             'reason': reason,
-            'ok': (not refused and
-                   reason in ('completed', 'target_samples', 'duration', 'user_stop')),
+            'ok': not refused and reason in OK_REASONS,
             'samples': samples,
-            'duration_s': time.time() - self.start_time if self.start_time else 0.0,
+            'duration_s': 0.0 if self._started is None else steady_clock() - self._started,
             'path': self.filename or None,
             'output_verified': self._output_verified,
         })
@@ -247,7 +193,7 @@ class RunBase:
         the next session happened to address it.
         """
         try:
-            verified = self._output_off_confirmed()
+            verified = self.keithley.turn_output_off()
         except Exception as e:
             verified = False
             self._events.warn('cleanup', f"Warning: Error during instrument cleanup: {str(e)}")
@@ -262,16 +208,6 @@ class RunBase:
             self._events.warn('cleanup', f"Warning: Error during instrument cleanup: {str(e)}")
         finally:
             self.keithley = None
-
-    def _output_off_confirmed(self) -> bool:
-        """``:OUTP OFF``, then ``:OUTP?`` read back. True only when the
-        instrument itself answered that its output is off.
-
-        Raises whatever the link raises. A handle whose cable was pulled
-        fails on the write; the caller reports the output as unknown.
-        """
-        self.keithley.write(":OUTP OFF")
-        return int(float(self.keithley.query(":OUTP?"))) == 0
 
     def _release_other_devices(self) -> None:
         """Overridden by a run that opens anything besides the instrument."""

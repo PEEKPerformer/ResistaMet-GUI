@@ -461,7 +461,7 @@ class TestSaveRobustness:
         def refuse(path, data):
             raise config_module.ConfigSaveError("read-only")
 
-        monkeypatch.setattr(config_module, '_write_json_atomically', refuse)
+        monkeypatch.setattr(config_module, 'write_json_atomically', refuse)
 
         manager = ConfigManager(config_file=str(tmp_path / 'config.json'),
                                 raise_on_save_error=True)
@@ -1033,6 +1033,240 @@ class TestTwoManagers:
         assert len(users) == 45
 
 
+#: Valid JSON whose sections are not what they have to be: a hand edit, or a
+#: file another program wrote.
+MISSHAPEN = [
+    {'measurement': None}, {'file': []}, {'users': None}, {'users': 'alice'}, {'users': [1]},
+    {'user_settings': None}, {'user_settings': {'alice': None}},
+    {'user_settings': {'alice': {'measurement': None}}}, {'machines': None},
+    {'migrations': None}, {'last_user': 5},
+]
+
+
+class TestAConfigOfTheWrongShape:
+    """It parses, and is no more a config than half a file is."""
+
+    @pytest.mark.parametrize('content', MISSHAPEN, ids=json.dumps)
+    def test_is_unreadable_and_left_alone(self, temp_config_file, machine_file, content):
+        text = json.dumps({'users': ['alice'], **content})
+        Path(temp_config_file).write_text(text)
+        manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+
+        assert list(manager.unreadable) == [temp_config_file]
+        assert next(iter(content)) in manager.unreadable[temp_config_file]['error']
+        assert manager.get_users() == []
+        assert manager.get_user_settings('alice')['measurement']['nplc'] == 1
+        assert Path(temp_config_file).read_text() == text
+
+    @pytest.mark.parametrize('content', MISSHAPEN, ids=json.dumps)
+    def test_is_kept_aside_when_it_turns_up_under_a_save(self, temp_config_file, machine_file,
+                                                         content):
+        manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        manager.add_user('alice')
+        Path(temp_config_file).write_text(json.dumps(content))
+
+        manager.add_user('bob')
+
+        assert json.loads(Path(temp_config_file).read_text())['users'] == ['alice', 'bob']
+        (kept,) = Path(temp_config_file).parent.glob('*.corrupt-*')
+        assert json.loads(kept.read_text()) == content
+
+    @pytest.mark.parametrize('content', [{'gpib_address': None}, {'visa_library': 5},
+                                         {'agent_limits': None}, {'agent_limits': [30]}],
+                             ids=json.dumps)
+    def test_the_machine_file_too(self, temp_config_file, machine_file, content):
+        Path(machine_file).write_text(json.dumps(content))
+        manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        assert list(manager.unreadable) == [machine_file]
+        assert manager.get_gpib_address() == DEFAULT_SETTINGS['measurement']['gpib_address']
+
+
+class TestTwoProgramsOnOneMachineFile:
+    """The PySide6 window and a backend each read the machine file once, at start."""
+
+    @pytest.fixture
+    def pair(self, temp_config_file, machine_file):
+        first = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        first.set_machine_local('allow_agents', True)
+        first.set_gpib_address('GPIB0::25::INSTR')
+        return first, ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+
+    def _stored(self, machine_file):
+        return json.loads(Path(machine_file).read_text())
+
+    def test_saving_one_setting_keeps_what_the_other_changed(self, pair, machine_file):
+        window, backend = pair
+        backend.set_machine_local('allow_agents', False)
+
+        window.set_gpib_address('GPIB0::5::INSTR')
+
+        assert self._stored(machine_file) == {'allow_agents': False,
+                                              'gpib_address': 'GPIB0::5::INSTR'}
+        assert window.get_allow_agents() is False
+
+    def test_a_settings_dialog_does_not_send_back_what_it_only_showed(self, pair, machine_file):
+        """The PySide6 dialog saves whole sections, with the switch as it was loaded."""
+        window, backend = pair
+        shown = window.get_user_settings('alice')
+        backend.set_machine_local('allow_agents', False)
+
+        shown['measurement']['gpib_address'] = 'GPIB0::5::INSTR'
+        window.update_user_settings('alice', shown)
+
+        assert self._stored(machine_file)['allow_agents'] is False
+        assert self._stored(machine_file)['gpib_address'] == 'GPIB0::5::INSTR'
+
+    @pytest.mark.parametrize('save', ['user', 'shared'])
+    def test_a_first_machine_file_is_not_overwritten_with_the_defaults_shown(
+            self, temp_config_file, machine_file, save):
+        """The window opened before there was one, and OK is pressed unedited."""
+        window = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        shown = window.get_user_settings('alice')
+        backend = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        chosen = {'gpib_address': 'GPIB0::5::INSTR', 'allow_agents': True,
+                  'visa_library': '@py'}
+        for key, value in chosen.items():
+            backend.set_machine_local(key, value)
+
+        if save == 'user':
+            window.update_user_settings('alice', shown)
+        else:
+            window.update_global_settings(shown)
+
+        assert self._stored(machine_file) == chosen
+
+    def test_an_address_kept_from_an_older_version_is_not_written_back_either(
+            self, temp_config_file, machine_file):
+        Path(temp_config_file).write_text(json.dumps(
+            {'machines': {'HOST-A': {'gpib_address': 'GPIB0::9::INSTR'}}}))
+        # persist_on_open=False: resolved from the old slot, not carried over.
+        window = ConfigManager(config_file=temp_config_file, machine_file=machine_file,
+                               hostname='HOST-A', persist_on_open=False)
+        shown = window.get_user_settings('alice')
+        assert shown['measurement']['gpib_address'] == 'GPIB0::9::INSTR'
+        ConfigManager(config_file=temp_config_file, machine_file=machine_file,
+                      hostname='HOST-A', persist_on_open=False).set_gpib_address('GPIB0::5::INSTR')
+
+        window.update_user_settings('alice', shown)
+
+        assert self._stored(machine_file)['gpib_address'] == 'GPIB0::5::INSTR'
+
+
+class TestAgentLimitsAreTheMachines:
+    """One set for every agent run here, so naming a user cannot choose the limits."""
+
+    DEFAULTS = {'max_voltage_v': 30.0, 'max_current_a': None, 'max_power_w': None}
+
+    def test_every_user_and_no_user_has_the_same_set(self, temp_config_file, machine_file):
+        manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        manager.add_user('alice')
+        manager.set_agent_limits({'max_voltage_v': 5.0, 'max_current_a': 0.01})
+
+        expected = {'max_voltage_v': 5.0, 'max_current_a': 0.01, 'max_power_w': None}
+        for user in ('alice', 'nobody'):
+            assert manager.get_user_settings(user)['agent_limits'] == expected
+        reopened = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        assert reopened.get_agent_limits() == expected
+
+    def test_a_profile_edit_changes_the_keys_given_for_everybody(self, temp_config_file,
+                                                                 machine_file):
+        manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        manager.set_agent_limits({'max_current_a': 0.01})
+        manager.merge_user_settings('alice', {'agent_limits': {'max_voltage_v': 60.0}})
+
+        assert manager.get_user_settings('bob')['agent_limits'] == {
+            'max_voltage_v': 60.0, 'max_current_a': 0.01, 'max_power_w': None}
+        with open(temp_config_file) as f:
+            assert 'agent_limits' not in json.load(f).get('user_settings', {}).get('alice', {})
+
+    def test_the_pyside6_dialog_cannot_change_them(self, temp_config_file, machine_file):
+        """It does not show them, so what it sends is only what it loaded."""
+        manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        shown = manager.get_user_settings('alice')
+        manager.set_agent_limits({'max_voltage_v': 5.0})
+
+        manager.update_user_settings('alice', shown)
+        manager.update_global_settings(shown)
+
+        assert manager.get_agent_limits()['max_voltage_v'] == 5.0
+
+    @pytest.mark.parametrize('profiles, expected', [
+        # Raised in one profile: another, or the shared 30 V, still holds.
+        ({'alice': {'max_voltage_v': 100.0}}, DEFAULTS),
+        ({'alice': {'max_voltage_v': None}}, DEFAULTS),
+        ({'alice': {'max_voltage_v': 10.0, 'max_current_a': 0.5},
+          'bob': {'max_current_a': 0.01, 'max_power_w': 1.0}},
+         {'max_voltage_v': 10.0, 'max_current_a': 0.01, 'max_power_w': 1.0}),
+    ])
+    def test_limits_stored_per_profile_become_the_strictest_of_them(
+            self, temp_config_file, machine_file, profiles, expected):
+        """config.json from before: it can only narrow, whoever wrote it."""
+        Path(temp_config_file).write_text(json.dumps({
+            'users': sorted(profiles),
+            'user_settings': {name: {'agent_limits': limits}
+                              for name, limits in profiles.items()}}))
+        manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        assert manager.get_agent_limits() == expected
+
+        # Set here once, the machine's own set is the only one.
+        manager.set_agent_limits({'max_voltage_v': 60.0})
+        assert manager.get_agent_limits() == {**expected, 'max_voltage_v': 60.0}
+
+    @pytest.mark.parametrize('bad', [0, -1.0, 'abc', True, float('nan')])
+    def test_a_stored_cap_that_is_not_a_number_is_kept_to_refuse_runs(
+            self, temp_config_file, machine_file, bad):
+        """``check_agent_limits`` refuses every run on it; dropping it would widen."""
+        from resistamet_gui.schema.agent_limits import check_agent_limits
+        Path(temp_config_file).write_text(json.dumps({
+            'users': ['alice', 'bob'],
+            'user_settings': {'alice': {'agent_limits': {'max_current_a': bad}},
+                              'bob': {'agent_limits': {'max_current_a': 0.5}}}}))
+        manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+
+        harmless = {'measurement': {'vsource_voltage': 1.0}}
+        assert not check_agent_limits(harmless, 'source_v', manager.get_agent_limits()).ok
+
+    def test_a_limit_lowered_by_another_program_holds_here_at_once(self, temp_config_file,
+                                                                   machine_file):
+        """Two backends on one PC: the limits are the PC's, not each one's."""
+        here = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        there = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        assert here.get_user_settings('alice')['agent_limits']['max_voltage_v'] == 30.0
+
+        there.set_agent_limits({'max_voltage_v': 2.0})
+
+        assert here.get_user_settings('alice')['agent_limits']['max_voltage_v'] == 2.0
+
+    @pytest.mark.parametrize('broken', ['{"agent_li', '{"agent_limits": null}', '[]'])
+    def test_a_file_that_breaks_meanwhile_does_not_widen_them(self, temp_config_file,
+                                                              machine_file, broken):
+        manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        manager.set_agent_limits({'max_voltage_v': 2.0})
+        Path(machine_file).write_text(broken)
+        assert manager.get_agent_limits()['max_voltage_v'] == 2.0
+        assert Path(machine_file).read_text() == broken
+
+    def test_nor_does_one_that_is_deleted(self, temp_config_file, machine_file):
+        manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        manager.set_agent_limits({'max_voltage_v': 2.0})
+        os.unlink(machine_file)
+        assert manager.get_agent_limits()['max_voltage_v'] == 2.0
+
+    def test_looking_at_the_limits_does_not_change_what_the_window_was_shown(
+            self, temp_config_file, machine_file):
+        """The address is compared with what was shown (OK in Settings): reading
+        the limits must not quietly take up another one."""
+        here = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        shown = here.get_user_settings('alice')
+        ConfigManager(config_file=temp_config_file,
+                      machine_file=machine_file).set_gpib_address('GPIB0::5::INSTR')
+        here.get_agent_limits()
+        here.update_user_settings('alice', shown)
+        assert json.loads(Path(machine_file).read_text()) == {
+            'gpib_address': 'GPIB0::5::INSTR'}
+
+
+
 class TestMachineLocalVisaLibrary:
     """The VISA backend is per-machine too: it describes this PC's driver stack."""
 
@@ -1186,6 +1420,24 @@ class TestMachineLocalAllowAgents:
 
         other_pc = ConfigManager(config_file=temp_config_file, machine_file=other_machine_file)
         assert other_pc.get_allow_agents() is False
+
+    @pytest.mark.parametrize('content, turned_off', [
+        ('{"allow_agents": false}', True), ('{"visa_library": ""}', True),
+        ('{"allow_agents": "yes"}', True), ('{"allow_agents": true, "visa_library": ""}', False),
+        ('{"allow_ag', False), (None, False)])
+    def test_turned_off_by_another_program_is_noticed_once(self, temp_config_file, machine_file,
+                                                           content, turned_off):
+        manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        manager.set_machine_local('allow_agents', True)
+        assert manager.agents_were_turned_off() is False
+        if content is None:
+            os.unlink(machine_file)
+        else:
+            Path(machine_file).write_text(content)
+
+        assert manager.agents_were_turned_off() is turned_off
+        assert manager.get_allow_agents() is not turned_off
+        assert manager.agents_were_turned_off() is False
 
     def test_turning_it_off_is_stored(self, temp_config_file, machine_file):
         manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)

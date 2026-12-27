@@ -203,9 +203,9 @@ MUTATIONS: Tuple[Mutation, ...] = (
       'test_samples.py'),
     M('source-I: negative voltage at the limit not flagged', SAMPLES,
       "comp_limit_v = measurement_settings.get('isource_voltage_compliance') "
-      'if hw_compliance or (np.isfinite(voltage) and abs(voltage)',
+      'if hw_compliance or overflowed or (np.isfinite(voltage) and abs(voltage)',
       "comp_limit_v = measurement_settings.get('isource_voltage_compliance')\n"
-      '    if hw_compliance or (np.isfinite(voltage) and voltage', 'test_samples.py'),
+      '    if hw_compliance or overflowed or (np.isfinite(voltage) and voltage', 'test_samples.py'),
     M('F84 row: V and I uncertainties in each other\'s column', SAMPLES,
       'rho_report, sigma, v_sigma, i_sigma,', 'rho_report, sigma, i_sigma, v_sigma,',
       'test_samples_uncertainty.py'),

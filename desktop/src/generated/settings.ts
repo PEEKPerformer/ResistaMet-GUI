@@ -12,11 +12,11 @@ export interface AgentLimitCheck {
 /**
  * One way a run goes beyond what an agent may start.
  *
- * ``limit`` names the bound: one of the profile's ``agent_limits`` keys
+ * ``limit`` names the bound: one of the ``agent_limits`` keys
  * when ``source`` is ``'agent_limits'``, a ``ModelSpec`` field when it is
  * ``'model'`` (and ``model`` says which). ``keys`` are the run's setting
  * keys that produce ``value``; ``value`` is None when the instrument
- * chooses the quantity itself, and ``allowed`` is None when the profile's
+ * chooses the quantity itself, and ``allowed`` is None when the stored
  * limit is itself not a valid number.
  */
 export interface AgentLimitViolation {
@@ -32,11 +32,13 @@ export interface AgentLimitViolation {
 /**
  * What a run an AI agent starts may put on the device. Its own section.
  *
- * A section beside ``measurement`` rather than more keys inside it, because
- * these are not settings of a run: the resolver never copies them into one,
- * so they cannot reach a data file, and a run request only carries
- * measurement keys. They bound the ``agent`` role only; a run a person
- * starts is never held to them (``docs/design/mcp_layer.md`` M4).
+ * One set for the machine, shown in every profile (``ConfigManager
+ * .get_agent_limits``): per profile, an agent chose its limits by naming a
+ * user. A section beside ``measurement`` rather than more keys inside it,
+ * because these are not settings of a run: the resolver never copies them
+ * into one, so they cannot reach a data file, and a run request only
+ * carries measurement keys. They bound the ``agent`` role only; a run a
+ * person starts is never held to them (``docs/design/mcp_layer.md`` M4).
  *
  * None is no cap beyond the instrument's own. A cap is a positive, finite
  * number: 0 would refuse every run, which is what turning agents off is for.
@@ -60,8 +62,8 @@ export interface AgentLimitSettings {
  * Auxiliary-sensor co-logging. Serialized inside ``measurement``.
  *
  * Co-logging is only wired into the continuous modes
- * (``data_export.AUX_LOG_MODES``); the resolver reports an issue when a
- * request asks for it on a sweep or vdP run.
+ * (``data_export.AUX_LOG_MODES``). A sweep or vdP run goes without when the
+ * profile has it on, and is refused when the request itself asks for it.
  */
 export interface AuxSensorSettings {
   /**
@@ -76,6 +78,28 @@ export interface AuxSensorSettings {
    * Log an auxiliary sensor's channels beside each reading, as aux_<key> columns and aux_fault; resistance, source_v, source_i and four_point only.
    */
   aux_log_enabled?: boolean;
+}
+
+/**
+ * ``unreadable`` is empty when all is well. ``acknowledged``: a person has
+ * said to go on with the defaults. ``message`` is the reason a start is
+ * refused, in words for the window; empty when none is.
+ */
+export interface ConfigStatus {
+  acknowledged: boolean;
+  message: string;
+  unreadable: UnreadableFile[];
+}
+/**
+ * A settings file that is there and could not be read when it was opened.
+ *
+ * ``kept_as`` is the copy made of it, byte for byte, before anything may be
+ * saved in its place; None while the file is still as it was found.
+ */
+export interface UnreadableFile {
+  error: string;
+  kept_as: string | null;
+  path: string;
 }
 
 /**
@@ -237,6 +261,25 @@ export interface FourPointSettings {
 }
 
 /**
+ * The touch-safety check on a run's settings, for whoever asked.
+ *
+ * ``will_prompt``: a start now stops at the ``safety_voltage_ack`` question.
+ * ``silenced``: the profile has silenced it for the runs a person starts,
+ * until the time ``silenced_until`` (Unix), or until somebody turns it back
+ * on when that is null. Always false for a role other than ``ui``, whose
+ * runs ask regardless. ``voltage_v`` is null when the check is off.
+ */
+export interface HazardPreview {
+  hazardous: boolean;
+  reason: string;
+  silenced: boolean;
+  silenced_until: number | null;
+  threshold_v: number;
+  voltage_v: number | null;
+  will_prompt: boolean;
+}
+
+/**
  * Knobs that apply to every mode, wherever the value comes from.
  *
  * ``gpib_address``, ``visa_library``, ``gpib_interface`` and
@@ -335,6 +378,7 @@ export interface RunRequest {
   prompt_timeout_s?: number;
   sample_name: string;
   spot?: SpotRequest | null;
+  test?: TestRequest | null;
   username: string;
 }
 /**
@@ -364,6 +408,16 @@ export interface SpotRequest {
   map_id: string;
   x_mm?: number | null;
   y_mm?: number | null;
+}
+/**
+ * The test a run is asked to carry out (``testdefs``), and what was
+ * entered for it. ``version`` left out is the newest; one that is given and
+ * is no longer there is refused rather than replaced.
+ */
+export interface TestRequest {
+  id: string;
+  inputs?: {};
+  version?: number | null;
 }
 
 /**
@@ -415,12 +469,14 @@ export interface SettingsWarning {
 }
 
 /**
- * One placement of the probe, as the client describes it.
+ * Bulk linear sweep, run by the instrument's own sweep engine.
  *
- * The position is optional -- a spot can be a label and nothing more -- but
- * ``x_mm`` and ``y_mm`` only mean something together. ``angle_deg`` is the
- * direction of the probe array, anticlockwise from +x; absent, the run uses
- * the ``fpp_array_angle_deg`` setting.
+ * Start, stop, step and compliance change unit with ``sweep_source``. Their
+ * ``ge``/``le`` are the wider of the two units' limits -- the PySide6 spin
+ * boxes', which do not follow the source -- and the validators below apply
+ * the limit of the unit the value is actually in. For a headless client
+ * the model is the only gate: without them a current-sourced sweep "to
+ * 200" validated, and 200 there is amperes.
  */
 export interface SweepSettings {
   /**
@@ -581,6 +637,20 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
     "aux_log_enabled": {
       "type": "boolean",
       "default": false
+    }
+  },
+  "ConfigStatus": {
+    "acknowledged": {
+      "type": "boolean",
+      "required": true
+    },
+    "message": {
+      "type": "string",
+      "required": true
+    },
+    "unreadable": {
+      "type": "array",
+      "required": true
     }
   },
   "CurrentSourceSettings": {
@@ -822,6 +892,38 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
       "default": true
     }
   },
+  "HazardPreview": {
+    "hazardous": {
+      "type": "boolean",
+      "required": true
+    },
+    "reason": {
+      "type": "string",
+      "required": true
+    },
+    "silenced": {
+      "type": "boolean",
+      "required": true
+    },
+    "silenced_until": {
+      "type": "number",
+      "nullable": true,
+      "required": true
+    },
+    "threshold_v": {
+      "type": "number",
+      "required": true
+    },
+    "voltage_v": {
+      "type": "number",
+      "nullable": true,
+      "required": true
+    },
+    "will_prompt": {
+      "type": "boolean",
+      "required": true
+    }
+  },
   "InstrumentSettings": {
     "allow_agents": {
       "type": "boolean",
@@ -980,6 +1082,10 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
       "required": true
     },
     "spot": {
+      "nullable": true,
+      "default": null
+    },
+    "test": {
       "nullable": true,
       "default": null
     },

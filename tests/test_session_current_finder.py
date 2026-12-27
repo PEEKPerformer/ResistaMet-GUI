@@ -54,13 +54,6 @@ def session(sink):
 
 
 @pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
-@pytest.fixture(autouse=True)
 def _no_minimum_settle(monkeypatch):
     """The fake settles at once; 18 reversals at 50 ms each are only waiting."""
     from resistamet_gui.session import current_finder
@@ -309,6 +302,16 @@ class TestTooConductive:
         assert _wait_for(lambda: session.state == 'idle')
         assert prompt['detail']['verdict'] == 'too_conductive'
         assert prompt['detail']['current_a'] == pytest.approx(0.02)
+
+    def test_the_agent_limits_count_that_ceiling(self, session, sink, fake_rm, profile):
+        """The most the finder may choose is what an agent's run is judged on."""
+        from resistamet_gui.schema.agent_limits import worst_case
+        fake_rm._dut_r = 1e-5
+        prompt = _run_to_prompt(session, profile)
+        counted = worst_case(profile, 'four_point', session.status()['instrument'])
+        assert prompt['detail']['current_a'] == pytest.approx(counted.current_a)
+        assert counted.current_a > profile['measurement']['fpp_current']
+        session.abort()
 
 
 class TestTooResistive:

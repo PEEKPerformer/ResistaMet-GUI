@@ -7,6 +7,7 @@ import pytest
 
 from resistamet_gui.schema.agent_limits import (
     AUTO_OHMS_MAX_V,
+    FAMILY_MAX_SOURCE_I,
     check_agent_limits,
     worst_case,
 )
@@ -67,6 +68,33 @@ class TestWorstCase:
                               fpp_power_stop_w=1e-4), 'four_point')
         assert (case.voltage_v, case.current_a) == (5.0, 1e-3)
         assert case.power_w == pytest.approx(5e-3)
+
+    @pytest.mark.parametrize('compliance, stop_w, instrument, current, keys', [
+        # The power stop reached at compliance: 0.1 W / 5 V = 20 mA.
+        (5.0, 0.1, None, 0.02,
+         ('fpp_autoselect_current', 'fpp_power_stop_w', 'fpp_voltage_compliance')),
+        # 22 W / 5 V = 4.4 A is more than the 2400's 1.05 A ...
+        (5.0, 22.0, K2400, 1.05, ('fpp_autoselect_current',)),
+        # ... and 22 W / 1 V = 22 A more than any model has: the 2440's
+        # 5.25 A when nobody knows which one is there.
+        (1.0, 22.0, None, 5.25, ('fpp_autoselect_current',)),
+        # 0.1 mW / 200 V = 0.5 uA is under the smallest it sources, 1 uA.
+        (200.0, 1e-4, None, 1e-6,
+         ('fpp_autoselect_current', 'fpp_power_stop_w', 'fpp_voltage_compliance')),
+    ])
+    def test_the_current_finder_counts_at_the_most_it_may_choose(
+            self, compliance, stop_w, instrument, current, keys):
+        case = worst_case(run(fpp_current=1e-7, fpp_voltage_compliance=compliance,
+                              fpp_power_stop_w=stop_w, fpp_autoselect_current=True),
+                          'four_point', instrument)
+        assert case.current_a == pytest.approx(current)
+        assert case.current_keys == keys
+
+    def test_the_finder_probes_at_the_requested_current_first(self):
+        case = worst_case(run(fpp_current=0.03, fpp_voltage_compliance=5.0,
+                              fpp_power_stop_w=0.1, fpp_autoselect_current=True),
+                          'four_point')
+        assert (case.current_a, case.current_keys) == (0.03, ('fpp_current',))
 
     @pytest.mark.parametrize('direction', ['up', 'down', 'up_down'])
     def test_voltage_sweep_takes_its_whole_range(self, direction):
@@ -140,6 +168,27 @@ class TestTheAgentLimits:
             ('max_power_w', 3.0, 2.5)
         assert violation.keys == ['vsource_voltage', 'vsource_current_compliance']
 
+    def test_the_current_finder_is_held_to_a_current_cap(self):
+        settings = run(fpp_current=1e-4, fpp_voltage_compliance=5.0, fpp_power_stop_w=0.1,
+                       fpp_autoselect_current=True)  # may choose 20 mA
+        assert check_agent_limits(settings, 'four_point', {'max_current_a': 0.02}).ok
+        [violation] = check_agent_limits(settings, 'four_point',
+                                         {'max_current_a': 0.01}).violations
+        assert violation.value == pytest.approx(0.02)
+        assert 'fpp_autoselect_current' in violation.message
+        settings['measurement']['fpp_autoselect_current'] = False
+        assert check_agent_limits(settings, 'four_point', {'max_current_a': 0.01}).ok
+
+    @pytest.mark.parametrize('compliance', [3.0, 7.0, 11.0, 13.0, 49.0])
+    def test_a_power_cap_equal_to_the_power_stop_allows_the_finder(self, compliance):
+        """stop / V x V is not always stop in binary; 11 V gives 0.10000000000000002 W."""
+        settings = run(fpp_current=1e-6, fpp_voltage_compliance=compliance,
+                       fpp_power_stop_w=0.1, fpp_autoselect_current=True)
+        limits = {'max_voltage_v': None, 'max_power_w': 0.1}
+        assert check_agent_limits(settings, 'four_point', limits).ok
+        assert not check_agent_limits(settings, 'four_point',
+                                      {**limits, 'max_power_w': 0.0999}).ok
+
     def test_every_limit_broken_is_reported(self):
         limits = {'max_voltage_v': 10.0, 'max_current_a': 0.01, 'max_power_w': 0.05}
         verdict = check_agent_limits(run(isource_current=0.02, isource_voltage_compliance=11.0),
@@ -183,6 +232,12 @@ class TestTheAgentLimits:
         [violation] = verdict.violations
         assert (violation.limit, violation.allowed, violation.keys) == \
             ('max_current_a', None, [])
+
+
+def test_the_family_current_is_the_largest_of_the_models():
+    from resistamet_gui.instrument import known_models, parse_model_from_idn
+    specs = [parse_model_from_idn(f"KEITHLEY,MODEL {number}") for number in known_models()]
+    assert FAMILY_MAX_SOURCE_I == max(spec.max_source_i for spec in specs)
 
 
 class TestTheConnectedModel:

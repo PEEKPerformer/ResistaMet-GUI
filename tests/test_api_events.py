@@ -335,6 +335,27 @@ class TestCursorAcrossRuns:
         assert self._ids(events) == [('run-1', 4), ('run-1', 5),
                                      ('run-2', 1), ('run-2', 2), ('run-2', 3)]
 
+    def test_only_the_newest_statistics_of_each_run_are_kept(self):
+        """Each replaces the last; kept, they would push samples out of the ring."""
+        hub = EventHub(clock=lambda: 0.0)
+        for run_id in ('run-1', 'run-2'):
+            hub._deliver(_event('run_started', seq=1, run_id=run_id))
+            for seq in range(2, 8, 2):
+                hub._deliver(_event('sample', seq=seq, run_id=run_id, compliance='OK'))
+                hub._deliver(_event('statistics', seq=seq + 1, run_id=run_id, n=seq // 2))
+        kept = [(e.run_id, e.type, e.seq) for e in hub.history()[0]]
+        assert [k for k in kept if k[1] == 'statistics'] == [('run-1', 'statistics', 7),
+                                                             ('run-2', 'statistics', 7)]
+        assert len([k for k in kept if k[1] == 'sample']) == 6
+
+    def test_a_client_that_saw_statistics_since_replaced_has_missed_nothing(self):
+        hub = EventHub(clock=lambda: 0.0)
+        hub._deliver(_event('run_started', seq=1))
+        for seq in range(2, 6):
+            hub._deliver(_event('statistics', seq=seq, n=seq))
+        events, gap = hub.history(since_cursor=3)
+        assert [e.seq for e in events] == [5] and gap is False
+
     def test_a_run_whose_head_was_evicted_is_a_gap_even_from_the_start(self):
         from collections import deque
 

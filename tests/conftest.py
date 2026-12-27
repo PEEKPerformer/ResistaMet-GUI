@@ -71,6 +71,15 @@ def _private_instrument_locks(request, _private_dir, monkeypatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _private_output_markers(_private_dir, monkeypatch) -> None:
+    """No test reads or clears what is known about a real instrument's output."""
+    from resistamet_gui import output_marker
+
+    monkeypatch.setattr(output_marker, 'default_marker_dir', lambda: _private_dir / 'output')
+    monkeypatch.setattr(output_marker, '_unwritten', {})
+
+
+@pytest.fixture(autouse=True)
 def _no_sleep_inhibitor(request, monkeypatch) -> None:
     """No simulated run asks this computer to stay awake.
 

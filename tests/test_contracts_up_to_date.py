@@ -31,6 +31,12 @@ def test_export_is_deterministic(name, builder):
     assert export_contracts.render(builder()) == export_contracts.render(builder())
 
 
+def test_the_tests_page_prints_the_definitions_as_they_are():
+    text = export_contracts.TESTS_PAGE.read_text(encoding='utf-8')
+    assert export_contracts.tests_page(text) == text, (
+        "docs/tests.md is stale — run python tools/export_contracts.py")
+
+
 def test_every_mode_has_a_definition():
     schema = export_contracts.settings_schema()
     for mode, model_name in schema['modes'].items():

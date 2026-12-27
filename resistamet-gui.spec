@@ -13,6 +13,13 @@
 # installed on the target Windows machine; it does not bundle the
 # NI runtime itself.
 
+import sys
+import tempfile
+
+# Beside the spec, so that the stamp says which checkout this build is of.
+sys.path.insert(0, SPECPATH)
+from resistamet_gui.build_info import write_stamp  # noqa: E402
+
 block_cipher = None
 
 
@@ -23,7 +30,8 @@ a = Analysis(
     # Ship the packaged assets (logo / window icon) into the bundle so
     # resistamet_gui.resources.app_icon() resolves them at runtime via its
     # __file__-relative lookup. Target path mirrors the source layout.
-    datas=[('resistamet_gui/assets', 'resistamet_gui/assets')],
+    datas=[('resistamet_gui/assets', 'resistamet_gui/assets'),
+           (write_stamp(tempfile.mkdtemp(prefix='resistamet-build-')), 'resistamet_gui')],
     # PyInstaller can miss imports done lazily inside resistamet_gui
     # (matplotlib backends, pyvisa-py transports, pyqtgraph helper modules).
     # Listing them here guarantees they end up in the frozen bundle.

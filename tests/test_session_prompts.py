@@ -9,6 +9,7 @@ import time
 
 import pytest
 
+from resistamet_gui.session import touch_safety
 from resistamet_gui.session.control import InvalidPromptChoice, RunControl
 from resistamet_gui.session.emitter import EventEmitter, ListSink
 from resistamet_gui.session.vdp_run import VdpRun
@@ -27,13 +28,6 @@ def _vdp_settings(tmp_path):
         "file": {"auto_save_interval": 60, "data_directory": str(tmp_path / "data")},
         "output": {"format": "csv", "compression": "never", "compression_threshold_mb": 5},
     }
-
-
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
 
 
 def _wait_for(predicate, timeout=5.0):
@@ -235,25 +229,14 @@ class TestAStopIsNeverSwallowedByAPrompt:
         assert [e.payload['reason'] for e in sink.of_type('run_ended')] == ['user_stop']
         assert not any(cmd.startswith(':OUTP ON') for cmd in _writes(fake_rm))
 
-    def test_the_safety_prompt(self, tmp_path):
+    @pytest.mark.parametrize('mode', ['source_v', 'vdp'])
+    def test_the_safety_prompt(self, tmp_path, mode):
         """A stop that is already in when the question would be asked."""
-        from resistamet_gui.session.continuous_run import ContinuousRun
-
         settings = _vdp_settings(tmp_path)
-        settings['measurement'].update({'vsource_voltage': 60.0})
+        settings['measurement'].update({'vsource_voltage': 60.0, 'vdp_voltage_compliance': 60.0})
         control, sink = RunControl(), ListSink()
-        run = ContinuousRun('source_v', "wafer1", "alice", settings, control,
-                             EventEmitter(sink), safety_ack='prompt', prompt_timeout_s=None)
         control.finish('user_stop')
-        assert _returns_within(2.0, run._safety_prompt_declined) is True
+        assert _returns_within(2.0, lambda: touch_safety.declined(
+            control, EventEmitter(sink), settings, mode, 'wafer1', 'alice',
+            safety_ack='prompt', prompt_timeout_s=None)) is True
         assert sink.of_type('prompt') == [], "nobody is asked a question after Stop"
-
-    def test_the_safety_prompt_of_a_van_der_pauw_run(self, tmp_path):
-        settings = _vdp_settings(tmp_path)
-        settings['measurement'].update({'vdp_voltage_compliance': 60.0})
-        control, sink = RunControl(), ListSink()
-        run = VdpRun("wafer1", "alice", settings, control, EventEmitter(sink),
-                      safety_ack='prompt', prompt_timeout_s=None)
-        control.finish('user_stop')
-        assert _returns_within(2.0, run._safety_prompt_declined) is True
-        assert sink.of_type('prompt') == []

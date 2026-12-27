@@ -68,6 +68,42 @@ class TestRunEnded:
         assert len(sink.of_type('run_ended')) == 1
         assert sink.of_type('run_ended')[0].payload['ok'] is False
 
+    def test_the_failure_says_what_is_wrong(self, tmp_path, monkeypatch, fake_rm):
+        """Typed, beside the text, for the continuous and the vdP run alike."""
+        from resistamet_gui.session.vdp_run import VdpRun
+
+        fake_rm._addr = 'GPIB0::10::INSTR'
+        settings = _settings(tmp_path, vdp_current=1e-3, vdp_voltage_compliance=5.0)
+        vdp_sink = ListSink()
+        VdpRun("wafer1", "alice", settings, RunControl(), EventEmitter(vdp_sink)).execute()
+        run, _, sink = _run(tmp_path)
+        run.execute()
+
+        for events in (sink, vdp_sink):
+            (error,) = [e.payload for e in events.of_type('error')]
+            assert (error['code'], error['source']) == ('connect_failed', 'smu')
+            assert error['diagnosis']['code'] == 'no_answer'
+            assert 'GPIB0::10::INSTR' in error['diagnosis']['on_bus']
+            assert error['diagnosis']['title'] in error['message']
+            assert _reasons(events) == ['connect_failed']
+
+    @pytest.mark.parametrize('model,code', [('2450', 'wrong_command_set'), ('2420', None)])
+    def test_a_2450_in_its_own_command_set(self, tmp_path, fake_rm, model, code):
+        """:OUTP:SMOD is a 2400 command the 2450's own SCPI set does not have."""
+        def without_smod(instrument):
+            understood = instrument._dispatch_write
+            instrument._dispatch_write = lambda command: (
+                instrument._queue_error(-113) if command.startswith(':OUTP:SMOD')
+                else understood(command))
+
+        fake_rm._idn = f'KEITHLEY INSTRUMENTS,MODEL {model},04085562,1.6.4c'
+        fake_rm.on_open = without_smod
+        run, _, sink = _run(tmp_path)
+        run.execute()
+        (error,) = [e.payload for e in sink.of_type('error')]
+        assert error['code'] == 'configure_rejected'
+        assert (error['diagnosis'] and error['diagnosis']['code']) == code
+
     def test_user_stop_wins_over_later_reasons(self, tmp_path):
         run, control, sink = _run(tmp_path)
         control.finish('user_stop')
