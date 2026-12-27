@@ -21,7 +21,6 @@ import { useSweep } from "../../state/sweep";
 import { setSampleName, useUi } from "../../state/ui";
 import { Notice } from "../../ui";
 import { RunReport } from "../shared/RunReport";
-import { held } from "../shared/SettingField";
 import { Stage } from "../shared/Stage";
 import { useNextSample } from "../shared/useNextSample";
 import { useResultFile } from "../shared/useResultFile";
@@ -116,16 +115,10 @@ export function SweepView() {
           <SweepStrip
             key={run.resets}
             sample={<SampleField value={sampleName} onChange={setSampleName} after={after} />}
-            values={overrides}
-            refused={new Set(issues.filter(({ severity }) => severity === "error").map(({ key }) => key))}
-            onChange={run.onChange}
+            run={run}
             reasons={reasons}
             note={note || undefined}
             onStart={() => void run.start()}
-            changed={run.changed}
-            onReset={run.reset}
-            from={run.test ? "test" : "profile"}
-            held={new Set(Object.keys(overrides).filter((key) => held(run, key)))}
             keep={run.test ? null : <KeepAsTest mode={MODE} run={run} />}
           />
         )

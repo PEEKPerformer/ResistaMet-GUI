@@ -63,6 +63,20 @@ test("a step that does not divide the range is said before Start, as the instrum
   expect(numbers((await backend.dataFile("Ada")).rows, "V_source")).toEqual([0, 1 / 3, 2 / 3, 1].map((v) => expect.closeTo(v, 3)));
 });
 
+test("auto zero and the averaging filter are set beside NPLC and are in the file", async ({ app, backend }) => {
+  await app.open(ADA);
+  await app.main.getByRole("button", { name: "More" }).click();
+  await app.main.getByRole("radiogroup", { name: "Auto zero" }).getByRole("radio", { name: "Off" }).check({ force: true });
+  await app.setField("Filter count", "3");
+  await app.startRun();
+  await expect(result(app)).toBeVisible();
+  const { header } = await backend.dataFile("Ada");
+  expect([header["params.auto_zero"], header["filter.enabled"], header["filter.count"]]).toEqual(["off", "true", "3"]);
+
+  await app.main.getByRole("button", { name: "Back to the profile" }).click();
+  await expect(app.field("Filter count")).toHaveValue("5");
+});
+
 test("more points than the instrument stores keep Start off, and say so", async ({ app, backend }) => {
   await app.open(ADA);
   await app.setField("Points", "2501");

@@ -242,14 +242,12 @@ export const TIMING_FIELDS: FieldSpec<Keys<InstrumentSettings> | Keys<AuxSensorS
   { key: "aux_log_enabled", label: "Log the aux sensor" },
 ];
 
+const EVERY_RUN: Keys<InstrumentSettings>[] = ["nplc", "auto_zero", "filter_enabled", "filter_type", "filter_count"];
+
 /** Everything about how a reading on a timer is taken. */
 const TIMED: (Keys<InstrumentSettings> | Keys<AuxSensorSettings>)[] = [
   "sampling_rate",
-  "nplc",
-  "auto_zero",
-  "filter_enabled",
-  "filter_type",
-  "filter_count",
+  ...EVERY_RUN,
   "stop_on_compliance",
   "aux_log_enabled",
 ];
@@ -279,6 +277,6 @@ export const MODE_TIMING: Record<Mode, string[]> = {
   source_v: TIMED,
   source_i: TIMED,
   four_point: ["sampling_rate", "nplc"],
-  sweep: ["nplc"],
+  sweep: EVERY_RUN,
   vdp: ["nplc"],
 };

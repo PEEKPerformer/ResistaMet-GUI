@@ -53,19 +53,15 @@ function Pane({ current, compared }: { current?: TodaysSample; compared?: { chos
 function Strip({ after, sample: first, reasons = [] }: { after?: string; sample: string; reasons?: { text: string }[] }) {
   const [sample, setSample] = useState(first);
   const [values, setValues] = useState<Record<string, unknown>>({
-    sweep_source: "voltage", sweep_start: -1, sweep_stop: 1, sweep_step: 0.05, sweep_compliance: 6e-3, sweep_delay: 0.01, sweep_direction: "up_down", sweep_measurement_type: "4-wire", nplc: 1,
+    sweep_source: "voltage", sweep_start: -1, sweep_stop: 1, sweep_step: 0.05, sweep_compliance: 6e-3, sweep_delay: 0.01, sweep_direction: "up_down", sweep_measurement_type: "4-wire", nplc: 1, auto_zero: "on", filter_enabled: true, filter_type: "repeat", filter_count: 10,
   });
   return (
     <SweepStrip
       sample={<SampleField value={sample} onChange={setSample} after={after} />}
-      values={values}
-      refused={new Set()}
-      onChange={(key, value) => setValues((now) => ({ ...now, [key]: value }))}
+      run={{ overrides: values, profile: null, resolved: null, test: null, onChange: (key, value) => setValues((now) => ({ ...now, [key]: value })), changed: 2, reset: nothing }}
       reasons={reasons}
       note="50 mV steps, ≈ 9 s."
       onStart={nothing}
-      changed={2}
-      onReset={nothing}
     />
   );
 }
