@@ -53,3 +53,22 @@ test("a click into a field and typing replaces its value, a second click places 
   await app.page.keyboard.type("5");
   await expect(field).toHaveValue("15");
 });
+
+test("a number typed into a field its value has only just reached replaces that value", async ({ app, backend, page }) => {
+  // The operator is quicker than the profile: the cursor is in the field first.
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route(`${backend.url}/profiles/Ada`, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await app.open({ operator: "Ada", sample: "film 3", view: "sweep" });
+  const to = app.field("To");
+  await to.click();
+  await expect(to).toHaveValue("");
+  answer();
+  await expect(to).toHaveValue("1");
+  await page.keyboard.type("5");
+  // Not 15 volts.
+  await expect(to).toHaveValue("5");
+});

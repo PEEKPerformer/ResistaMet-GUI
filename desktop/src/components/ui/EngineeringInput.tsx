@@ -54,12 +54,14 @@ export function EngineeringInput({ label, value, onChange, disabled = false, inv
 
   // Entering the field selects its text, so that typing replaces the number
   // instead of adding digits to it: 2 typed into "1" is 2, not 12. The text
-  // changes on the way in, so the browser's own selection would be lost.
+  // changes on the way in, so the browser's own selection would be lost. The
+  // same when a value reaches a field that is open and not typed in yet: 5 on
+  // a 1 that has just appeared would be 15.
   const input = useRef<HTMLInputElement>(null);
-  const { open } = edit;
+  const { open, pristine } = edit;
   useLayoutEffect(() => {
     if (open) input.current?.select();
-  }, [open]);
+  }, [open, pristine]);
 
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
