@@ -14,6 +14,7 @@ const READY: StartFacts = {
   username: "ada",
   sampleName: "film 3",
   check: { state: "answered", resolved: resolved() },
+  changed: false,
   retryCheck: () => undefined,
   refused: [],
 };
@@ -28,6 +29,8 @@ test("each thing that keeps Start off says so", () => {
   assert.deepEqual(texts({ sampleName: "  " }), ["Name the sample."]);
   assert.deepEqual(texts({ username: null }), ["Choose the operator."]);
   assert.deepEqual(texts({ check: { state: "waiting" } }), ["The settings are being checked."]);
+  // An answer about the number before is none about this one.
+  assert.deepEqual(texts({ changed: true }), ["The settings are being checked."]);
   // The mode of an identify is the last run's; no run of it is going.
   assert.deepEqual(texts({ session: { state: "identifying", mode: "sweep" } }), ["The instrument is being identified."]);
   assert.deepEqual(texts({ session: { state: "nulling", mode: "sweep" } }), ["The leads are being measured."]);

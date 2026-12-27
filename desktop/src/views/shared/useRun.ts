@@ -54,7 +54,7 @@ export function useNewRun(mode: Mode): Run {
   const ui = useUi();
   const settings = useModeSettings(mode);
   const commands = useRunCommands();
-  const { overrides, check, retry, test } = settings;
+  const { overrides, check, checking, retry, test } = settings;
   const refused = useRefused("run");
   const [ownRun, setOwnRun] = useState<string | null>(null);
 
@@ -77,6 +77,7 @@ export function useNewRun(mode: Mode): Run {
       username: ui.username,
       sampleName: ui.sampleName,
       check,
+      changed: checking,
       retryCheck: retry,
       refused,
     }),

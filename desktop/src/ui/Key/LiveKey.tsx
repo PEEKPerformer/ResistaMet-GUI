@@ -9,12 +9,19 @@
 // form.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
-import { byHand, endsCutWord } from "./hands";
+import { byHand, endsCutWord, presses } from "./hands";
 import { Key, type KeyProps } from "./Key";
 
 /** Far longer than a double press, and shorter than hands need to do what is
  *  asked of them. */
 const MOMENT_MS = 1500;
+
+/** What the person did to switch it on, and how long the moment is then: a
+ *  letter is no press, and after a number only its own double Enter is near. */
+const AFTER_MS = { typing: 0, checking: 500 };
+
+/** How long a click waits for the check of what it finished typing. */
+const CHECK_MS = 1000;
 
 /** More than a key goes down when it is pressed. */
 const MOVED_PX = 8;
@@ -24,36 +31,57 @@ const LOOK_MS = 100;
 const OWN_ENTER = "a, button, input, select, textarea, [role='dialog'], [role='alertdialog']";
 
 export interface LiveKeyProps extends KeyProps {
-  /** Off, for a reason of its own. A press is handed on, to say why. */
-  off?: boolean | undefined;
-  /** The person ends that reason by typing, and then knows what Enter does:
-   *  no moment follows. */
-  typed?: boolean | undefined;
+  /** Off, for a reason of its own; "typing" when the person ends that by
+   *  typing, "checking" while what they changed is checked. A press is handed
+   *  on, to say why. */
+  off?: boolean | keyof typeof AFTER_MS | undefined;
   /** What it answers: for another question the moment begins again. */
   about?: string | undefined;
   /** Enter presses it wherever the focus is not on something else. */
   enter?: boolean | undefined;
 }
 
-export function LiveKey({ off = false, typed = false, about, enter = false, disabled = false, onClick, children, ...rest }: LiveKeyProps) {
+export function LiveKey({ off = false, about, enter = false, disabled = false, onClick, children, ...rest }: LiveKeyProps) {
   const button = useRef<HTMLButtonElement>(null);
   const [ready, setReady] = useState(false);
-  const isReady = useRef(false);
+  /** When the moment is over; 0 once it is. */
+  const until = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const settle = useCallback(() => {
+  const settle = useCallback((ms = MOMENT_MS) => {
+    if (ms === 0) return;
+    const now = performance.now();
+    until.current = Math.max(until.current, now + ms);
     clearTimeout(timer.current);
-    isReady.current = false;
     setReady(false);
     timer.current = setTimeout(() => {
-      isReady.current = true;
+      until.current = 0;
       setReady(true);
-    }, MOMENT_MS);
+    }, until.current - now);
   }, []);
   // Before it is painted, or it would be there for a frame as if it were ready.
   useLayoutEffect(() => {
     settle();
     return () => clearTimeout(timer.current);
-  }, [off && !typed, disabled, about, settle]);
+  }, [disabled, about, settle]);
+
+  // A click on it finishes the number that was being typed, which has to be
+  // checked first. It waits for that, unless something else is pressed.
+  const click = useRef<{ press: number; at: number; waits: boolean } | null>(null);
+  const meant = useRef(false);
+  const was = useRef(off);
+  useLayoutEffect(() => {
+    const before = was.current;
+    was.current = off;
+    if (off === "checking") return;
+    const { press, at, waits } = click.current ?? { waits: false };
+    click.current = null;
+    if (off || !before) return;
+    settle(before === true ? MOMENT_MS : AFTER_MS[before]);
+    if (!waits || press !== presses() || performance.now() - at > CHECK_MS) return;
+    meant.current = true;
+    button.current!.click();
+    meant.current = false;
+  }, [off, settle]);
 
   const place = useRef<{ x: number; y: number } | null>(null);
   const look = useCallback(() => {
@@ -80,8 +108,9 @@ export function LiveKey({ off = false, typed = false, about, enter = false, disa
 
   const press = (e: MouseEvent<HTMLButtonElement>) => {
     look();
+    if (off === "checking" && click.current?.press === presses()) click.current.waits = true;
     // Prevented, it does not send its form either.
-    if (!off && !isReady.current) e.preventDefault();
+    if (!off && until.current > 0 && !meant.current) e.preventDefault();
     else onClick?.(e);
   };
   return (
@@ -91,8 +120,12 @@ export function LiveKey({ off = false, typed = false, about, enter = false, disa
       data-starts=""
       ref={button}
       disabled={disabled}
-      aria-disabled={off || !ready || undefined}
+      aria-disabled={off !== false || !ready || undefined}
       aria-keyshortcuts={enter ? "Enter" : undefined}
+      onPointerDown={() => {
+        look();
+        click.current = until.current === 0 && off !== "checking" ? { press: presses(), at: performance.now(), waits: false } : null;
+      }}
       onClick={press}
       onFocus={() => byHand() || settle()}
     >

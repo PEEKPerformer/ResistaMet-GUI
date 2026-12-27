@@ -12,8 +12,8 @@ export interface StartReason {
   text: string;
   /** Takes the operator to what is in the way, or tries again. */
   onGo?: (() => void) | undefined;
-  /** Typing does away with it. */
-  typed?: boolean | undefined;
+  /** What the person did, or has yet to do, that it is over with. */
+  over?: "typing" | "checking" | undefined;
 }
 
 export interface SettingsStripProps {
@@ -39,6 +39,7 @@ export function SettingsStrip(props: SettingsStripProps) {
   const why = useId();
   const [first, ...others] = reasons;
   const off = first !== undefined;
+  const over = reasons.every((reason) => reason.over === first?.over) ? first?.over : undefined;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -64,7 +65,7 @@ export function SettingsStrip(props: SettingsStripProps) {
         </div>
         {/* Not `disabled`: it keeps its place in the tab order, and with it
             the reason it is off. */}
-        <LiveKey type="submit" kind="primary" size="large" off={off} typed={reasons.every(({ typed }) => typed)} enter={enter} aria-describedby={why}>
+        <LiveKey type="submit" kind="primary" size="large" off={over ?? off} enter={enter} aria-describedby={why}>
           {startLabel}
         </LiveKey>
       </div>

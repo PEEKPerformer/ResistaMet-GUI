@@ -33,6 +33,8 @@ export interface ModeSettings {
    *  test's over them; null until they are read. */
   profile: Overrides | null;
   check: SettingsCheck;
+  /** `check` is of the values before the last change: the next is on its way. */
+  checking: boolean;
   /** What a run with them would use, and what is wrong with it; null until
    *  the backend answers. */
   resolved: Resolved | null;
@@ -92,16 +94,17 @@ export function useModeSettings(mode: Mode): ModeSettings {
   const profileOf = profile?.user === username ? profile : null;
   const seeded = profileOf !== null && profileOf.error === null;
 
-  const [answer, setAnswer] = useState<{ user: string; check: SettingsCheck } | null>(null);
+  const [answer, setAnswer] = useState<{ user: string; of: readonly Overrides[]; check: SettingsCheck } | null>(null);
+  const entered = useMemo(() => [overrides, typed], [overrides, typed]);
   useEffect(() => {
     if (!username || !seeded || !reachable) return;
     return askAfterRest(
       () => api.resolve(mode, username, overrides, true, test?.request),
-      (resolved) => setAnswer({ user: username, check: { state: "answered", resolved } }),
-      (reason) => setAnswer({ user: username, check: { state: "failed", reason: reasonText(reason) } }),
+      (resolved) => setAnswer({ user: username, of: entered, check: { state: "answered", resolved } }),
+      (reason) => setAnswer({ user: username, of: entered, check: { state: "failed", reason: reasonText(reason) } }),
       REST_MS,
     );
-  }, [api, mode, username, overrides, test, seeded, reachable, attempt, revision]);
+  }, [api, mode, username, overrides, entered, test, seeded, reachable, attempt, revision]);
 
   // One operator's answer says nothing about another's settings.
   const check: SettingsCheck = profileOf?.error
@@ -125,6 +128,7 @@ export function useModeSettings(mode: Mode): ModeSettings {
     overrides,
     profile: seeded ? profileOf.measurement : null,
     check,
+    checking: answer !== null && check === answer.check && answer.of !== entered,
     resolved: check.state === "answered" ? check.resolved : null,
     onChange,
     retry,

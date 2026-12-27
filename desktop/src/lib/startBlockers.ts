@@ -14,8 +14,9 @@ export interface Blocker {
   retry?: () => void;
   /** Usually over by itself within a moment. */
   passing?: boolean;
-  /** Over as soon as the person types, who then knows what Enter does. */
-  typed?: boolean;
+  /** What the person did, or has yet to do, that it is over with: Start is
+   *  ready sooner then. */
+  over?: "typing" | "checking";
 }
 
 export interface StartFacts {
@@ -26,10 +27,14 @@ export interface StartFacts {
   username: string | null;
   sampleName: string;
   check: SettingsCheck;
+  /** `check` is of the values before the last change. */
+  changed: boolean;
   retryCheck: () => void;
   /** Text on screen that a field refused: the run would use another number. */
   refused: readonly { label: string; reason: string }[];
 }
+
+const CHECKING = "The settings are being checked.";
 
 export function startBlockers(facts: StartFacts): Blocker[] {
   if (facts.reachable === false) return [{ text: "The measurement backend is not answering." }];
@@ -43,16 +48,16 @@ export function startBlockers(facts: StartFacts): Blocker[] {
 
   const blockers: Blocker[] = [];
   if (facts.username === null) blockers.push({ text: "Choose the operator." });
-  if (facts.sampleName.trim() === "") blockers.push({ text: "Name the sample.", typed: true });
+  if (facts.sampleName.trim() === "") blockers.push({ text: "Name the sample.", over: "typing" });
   blockers.push(...facts.refused.map(({ label, reason }) => ({ text: `${label}: ${reason}` })));
-  if (facts.username !== null) blockers.push(...checkBlockers(facts));
+  if (facts.username !== null) blockers.push(...(facts.changed ? [{ text: CHECKING, passing: true, over: "checking" as const }] : checkBlockers(facts)));
   return blockers;
 }
 
 function checkBlockers({ mode, check, retryCheck }: StartFacts): Blocker[] {
   switch (check.state) {
     case "waiting":
-      return [{ text: "The settings are being checked.", passing: true }];
+      return [{ text: CHECKING, passing: true }];
     case "failed":
       return [{ text: `The settings could not be checked. ${check.reason}`, retry: retryCheck }];
     case "answered": {

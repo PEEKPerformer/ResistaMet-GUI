@@ -146,3 +146,51 @@ test("a name typed where there was none is one Enter away from its run", async (
   await expect(app.runBar).toContainText("On");
   expect(await files(backend)).toEqual([expect.stringContaining("_A3_")]);
 });
+
+/** Type over a number and leave the field open, as somebody who is about to
+ *  press Start. */
+async function typeOver(app: App, label: string, text: string): Promise<void> {
+  await app.field(label).click();
+  await app.page.keyboard.type(text);
+}
+
+/** Press where Start is, whatever it looks like. */
+async function pressStart(app: App): Promise<void> {
+  const { x, y, width, height } = (await app.startButton.boundingBox())!;
+  await app.page.mouse.click(x + width / 2, y + height / 2);
+}
+
+test("a number typed and Start clicked is one run with that number", async ({ app, backend }) => {
+  await at60V(app, backend);
+  await app.stop();
+  await expect(app.startButton).toBeEnabled();
+  await typeOver(app, "Voltage", "61");
+  await pressStart(app);
+  await expect(app.runBar).toContainText(/On\s*61\.\d+ V/);
+  await app.stop();
+  await staysOff(app, backend, 2);
+});
+
+test("a number the check refuses starts nothing, nor does the right one after it", async ({ app, backend, page }) => {
+  await app.open({ operator: "Ada", sample: "contact 7", view: "sweep" });
+  await app.startRun();
+  await expect(app.result).toBeVisible();
+  await expect(app.startButton).toBeEnabled();
+  await typeOver(app, "Points", "2501");
+  await pressStart(app);
+  await expect(app.main).toContainText("2501 points are more than the instrument's 2500");
+  await typeOver(app, "Points", "21");
+  await page.keyboard.press("Tab");
+  await staysOff(app, backend, 1);
+});
+
+test("Enter twice in a number is not Start", async ({ app, backend, page }) => {
+  await at60V(app, backend);
+  await app.stop();
+  await expect(app.startButton).toBeEnabled();
+  await typeOver(app, "Voltage", "61");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await expect(app.field("Voltage")).toHaveValue("61.00");
+  await staysOff(app, backend, 1);
+});
