@@ -744,7 +744,7 @@ class _BaseExporter:
     def write_row(self, row: List[Any]) -> None:
         raise NotImplementedError
 
-    def flush(self, checkpoint: bool = True) -> None:
+    def flush(self) -> None:
         pass
 
     def finalize(self, end_metadata: Optional[Dict[str, Any]] = None) -> None:
@@ -757,18 +757,6 @@ class _BaseExporter:
     @property
     def row_count(self) -> int:
         return 0
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        try:
-            self.finalize()
-        except Exception:
-            if exc_type is None:
-                raise
-            logger.exception("Could not finalize the export")
-        return False
 
 
 class CsvExporter(_BaseExporter):
@@ -857,7 +845,7 @@ class CsvExporter(_BaseExporter):
             raise
         self._row_count += 1
 
-    def flush(self, checkpoint: bool = True) -> None:
+    def flush(self) -> None:
         """Every row is on the disk already: see that they can be found."""
         self._csv_file.check_in_place()
 
@@ -1117,9 +1105,9 @@ class LegacyDualExporter(_BaseExporter):
             raise
         self._data_rows.append(row)
 
-    def flush(self, checkpoint: bool = True) -> None:
+    def flush(self) -> None:
         self._csv_file.check_in_place()
-        if checkpoint and len(self._data_rows) > self._last_checkpoint_count:
+        if len(self._data_rows) > self._last_checkpoint_count:
             self._write_checkpoint()
 
     def _document(self, metadata: Dict[str, Any]) -> Dict[str, Any]:
@@ -1191,37 +1179,6 @@ class LegacyDualExporter(_BaseExporter):
     @property
     def row_count(self) -> int:
         return len(self._data_rows)
-
-    @staticmethod
-    def recover_from_checkpoint(checkpoint_path: Union[str, Path]) -> Optional[Dict[str, Any]]:
-        checkpoint_path = Path(checkpoint_path)
-        if not checkpoint_path.exists():
-            logger.warning(f"Checkpoint file not found: {checkpoint_path}")
-            return None
-        try:
-            with open(checkpoint_path, 'r', encoding='utf-8') as f:
-                data = json.load(f)
-            if 'meta' in data:
-                data['meta']['_recovered'] = True
-                data['meta']['_recovered_from'] = str(checkpoint_path)
-                data['meta'].pop('_checkpoint', None)
-                data['meta'].pop('_checkpoint_time', None)
-            return data
-        except Exception as e:
-            logger.error(f"Failed to recover from checkpoint: {e}")
-            return None
-
-    @staticmethod
-    def find_checkpoints(directory: Union[str, Path]) -> List[Path]:
-        directory = Path(directory)
-        if not directory.is_dir():
-            return []
-        return list(directory.glob('**/*.json.tmp'))
-
-
-# Back-compat alias for code that imports DualExporter directly.
-# New call sites should use make_exporter() instead.
-DualExporter = LegacyDualExporter
 
 
 # --------------------------------- Factory ---------------------------------

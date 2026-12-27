@@ -1,5 +1,5 @@
 """
-Unit tests for the DualExporter class.
+Unit tests for the LegacyDualExporter class.
 
 Tests cover:
 - Dual export initialization
@@ -9,12 +9,10 @@ Tests cover:
 """
 
 import json
-import os
 import pytest
-from pathlib import Path
 
 from resistamet_gui.data_export import (
-    DualExporter,
+    LegacyDualExporter,
     get_column_config,
 )
 from resistamet_gui.session.run_header import build_metadata
@@ -36,13 +34,13 @@ def basic_metadata():
     }
 
 
-class TestDualExporterInit:
-    """Tests for DualExporter initialization."""
+class TestLegacyDualExporterInit:
+    """Tests for LegacyDualExporter initialization."""
 
     def test_creates_csv_file(self, temp_export_dir, basic_metadata):
         """Test that CSV file is created on init."""
         base_path = temp_export_dir / "test_measurement"
-        exporter = DualExporter(
+        exporter = LegacyDualExporter(
             base_path=base_path,
             metadata=basic_metadata,
             columns=['elapsed_s', 'R_ohm'],
@@ -54,7 +52,7 @@ class TestDualExporterInit:
     def test_csv_has_headers(self, temp_export_dir, basic_metadata):
         """Test that CSV file has column headers."""
         base_path = temp_export_dir / "test_measurement"
-        exporter = DualExporter(
+        exporter = LegacyDualExporter(
             base_path=base_path,
             metadata=basic_metadata,
             columns=['elapsed_s', 'R_ohm'],
@@ -72,7 +70,7 @@ class TestRowWriting:
     def test_write_row_to_csv(self, temp_export_dir, basic_metadata):
         """Test that rows are written to CSV."""
         base_path = temp_export_dir / "test_measurement"
-        exporter = DualExporter(
+        exporter = LegacyDualExporter(
             base_path=base_path,
             metadata=basic_metadata,
             columns=['elapsed_s', 'R_ohm'],
@@ -90,7 +88,7 @@ class TestRowWriting:
     def test_row_count_tracking(self, temp_export_dir, basic_metadata):
         """Test that row count is tracked correctly."""
         base_path = temp_export_dir / "test_measurement"
-        exporter = DualExporter(
+        exporter = LegacyDualExporter(
             base_path=base_path,
             metadata=basic_metadata,
             columns=['elapsed_s', 'R_ohm'],
@@ -110,7 +108,7 @@ class TestFinalization:
     def test_creates_json_on_finalize(self, temp_export_dir, basic_metadata):
         """Test that JSON file is created on finalize."""
         base_path = temp_export_dir / "test_measurement"
-        exporter = DualExporter(
+        exporter = LegacyDualExporter(
             base_path=base_path,
             metadata=basic_metadata,
             columns=['elapsed_s', 'R_ohm'],
@@ -125,7 +123,7 @@ class TestFinalization:
     def test_json_contains_metadata(self, temp_export_dir, basic_metadata):
         """Test that JSON file contains metadata."""
         base_path = temp_export_dir / "test_measurement"
-        exporter = DualExporter(
+        exporter = LegacyDualExporter(
             base_path=base_path,
             metadata=basic_metadata,
             columns=['elapsed_s', 'R_ohm'],
@@ -144,7 +142,7 @@ class TestFinalization:
     def test_json_contains_data(self, temp_export_dir, basic_metadata):
         """Test that JSON file contains data array."""
         base_path = temp_export_dir / "test_measurement"
-        exporter = DualExporter(
+        exporter = LegacyDualExporter(
             base_path=base_path,
             metadata=basic_metadata,
             columns=['elapsed_s', 'R_ohm'],
@@ -165,7 +163,7 @@ class TestFinalization:
     def test_end_metadata_merged(self, temp_export_dir, basic_metadata):
         """Test that end metadata is merged on finalize."""
         base_path = temp_export_dir / "test_measurement"
-        exporter = DualExporter(
+        exporter = LegacyDualExporter(
             base_path=base_path,
             metadata=basic_metadata,
             columns=['elapsed_s', 'R_ohm'],
@@ -178,24 +176,6 @@ class TestFinalization:
             data = json.load(f)
 
         assert data['meta']['ended_at'] == '2025-01-01T12:00:00'
-
-
-class TestContextManager:
-    """Tests for context manager support."""
-
-    def test_context_manager_finalizes(self, temp_export_dir, basic_metadata):
-        """Test that context manager finalizes on exit."""
-        base_path = temp_export_dir / "test_measurement"
-
-        with DualExporter(
-            base_path=base_path,
-            metadata=basic_metadata,
-            columns=['elapsed_s', 'R_ohm'],
-        ) as exporter:
-            exporter.write_row([1.0, 100.5])
-
-        # JSON should exist after context exit
-        assert (base_path.with_suffix('.json')).exists()
 
 
 class TestColumnConfig:
@@ -227,14 +207,14 @@ class TestCheckpointing:
     def test_flush_creates_checkpoint(self, temp_export_dir, basic_metadata):
         """Test that flush() creates a checkpoint file."""
         base_path = temp_export_dir / "test_measurement"
-        exporter = DualExporter(
+        exporter = LegacyDualExporter(
             base_path=base_path,
             metadata=basic_metadata,
             columns=['elapsed_s', 'R_ohm'],
         )
 
         exporter.write_row([1.0, 100.5])
-        exporter.flush(checkpoint=True)
+        exporter.flush()
 
         checkpoint_path = base_path.with_suffix('.json.tmp')
         assert checkpoint_path.exists()
@@ -245,7 +225,7 @@ class TestCheckpointing:
     def test_checkpoint_contains_data(self, temp_export_dir, basic_metadata):
         """Test that checkpoint file contains all data."""
         base_path = temp_export_dir / "test_measurement"
-        exporter = DualExporter(
+        exporter = LegacyDualExporter(
             base_path=base_path,
             metadata=basic_metadata,
             columns=['elapsed_s', 'R_ohm'],
@@ -253,7 +233,7 @@ class TestCheckpointing:
 
         exporter.write_row([1.0, 100.5])
         exporter.write_row([2.0, 101.3])
-        exporter.flush(checkpoint=True)
+        exporter.flush()
 
         checkpoint_path = base_path.with_suffix('.json.tmp')
         with open(checkpoint_path) as f:
@@ -268,60 +248,20 @@ class TestCheckpointing:
     def test_finalize_removes_checkpoint(self, temp_export_dir, basic_metadata):
         """Test that finalize() removes the checkpoint file."""
         base_path = temp_export_dir / "test_measurement"
-        exporter = DualExporter(
+        exporter = LegacyDualExporter(
             base_path=base_path,
             metadata=basic_metadata,
             columns=['elapsed_s', 'R_ohm'],
         )
 
         exporter.write_row([1.0, 100.5])
-        exporter.flush(checkpoint=True)
+        exporter.flush()
 
         checkpoint_path = base_path.with_suffix('.json.tmp')
         assert checkpoint_path.exists()
 
         exporter.finalize()
         assert not checkpoint_path.exists()
-
-    def test_recover_from_checkpoint(self, temp_export_dir, basic_metadata):
-        """Test recovery from checkpoint file."""
-        base_path = temp_export_dir / "test_measurement"
-        exporter = DualExporter(
-            base_path=base_path,
-            metadata=basic_metadata,
-            columns=['elapsed_s', 'R_ohm'],
-        )
-
-        exporter.write_row([1.0, 100.5])
-        exporter.write_row([2.0, 101.3])
-        exporter.flush(checkpoint=True)
-
-        # Simulate crash - don't finalize, just close
-        checkpoint_path = base_path.with_suffix('.json.tmp')
-
-        # Recover
-        recovered = DualExporter.recover_from_checkpoint(checkpoint_path)
-
-        assert recovered is not None
-        assert recovered['row_count'] == 2
-        assert recovered['meta']['_recovered'] is True
-        assert '_checkpoint' not in recovered['meta']
-
-    def test_find_checkpoints(self, temp_export_dir, basic_metadata):
-        """Test finding checkpoint files in directory."""
-        # Create two measurements with checkpoints
-        for name in ['measurement1', 'measurement2']:
-            base_path = temp_export_dir / name
-            exporter = DualExporter(
-                base_path=base_path,
-                metadata=basic_metadata,
-                columns=['elapsed_s', 'R_ohm'],
-            )
-            exporter.write_row([1.0, 100.0])
-            exporter.flush(checkpoint=True)
-
-        checkpoints = DualExporter.find_checkpoints(temp_export_dir)
-        assert len(checkpoints) == 2
 
 
 class TestBuildMetadata:

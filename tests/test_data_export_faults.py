@@ -227,12 +227,6 @@ class TestTheFooter:
         with pytest.raises(OSError):
             exporter.finalize({'end_reason': 'completed'})
 
-    def test_a_with_block_does_not_hide_the_error(self, tmp_path, fsync_error):
-        with pytest.raises(OSError):
-            with LegacyDualExporter(tmp_path / 'run', {'sample': 's'}, COLUMNS) as exporter:
-                exporter.write_row([0.5, 1.0, ''])
-                fsync_error['errno'] = errno.EIO
-
 
 class TestTheRowsThatNeverGotIn:
     """Counted by every format, for the run to act on and the file to say."""
