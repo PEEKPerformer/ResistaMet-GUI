@@ -573,6 +573,33 @@ class TestWhatATestCanDoToIt:
         assert dev.query(':ROUT:TERM?') == 'REAR'
         assert dev.lead_resistance_ohms == 2.0
 
+    def test_an_instrument_forgets_between_openings_unless_told_to_keep(self):
+        """The app dies with the output on and starts again."""
+        rm = FakeResourceManager()
+        left_on = rm.open_resource('GPIB0::24::INSTR')
+        _source_v(left_on, 1.0)
+        assert rm.open_resource('GPIB0::24::INSTR').query(':OUTP?') == '0'
+
+        rm.keep_instrument = True
+        left_on = rm.open_resource('GPIB0::24::INSTR')
+        _source_v(left_on, 1.0)
+        left_on.timeout = 60_000
+        again = rm.open_resource('GPIB0::24::INSTR')
+        assert (again.query(':OUTP?'), again.query(':SOUR:VOLT?')) == ('1', '1.000000E+00')
+        assert again.timeout == 5000               # the session is new
+        assert len(rm.opened) == 2                 # the instrument is not
+
+    def test_an_instrument_that_is_kept_cannot_be_opened_while_its_cable_is_out(self):
+        rm = FakeResourceManager()
+        rm.keep_instrument = True
+        dev = rm.open_resource('GPIB0::24::INSTR')
+        _source_v(dev, 1.0)
+        dev.drop_link()
+        with pytest.raises(pyvisa.errors.VisaIOError):
+            rm.open_resource('GPIB0::24::INSTR')
+        dev.restore_link()
+        assert rm.open_resource('GPIB0::24::INSTR').query(':OUTP?') == '1'
+
     def test_a_sweep_longer_than_the_timeout_is_not_answered(self, fake_instrument):
         """Judged on the simulated time: neither read takes any."""
         dev, waited = fake_instrument, []

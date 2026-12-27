@@ -336,11 +336,6 @@ class FakeKeithley:
             "protection": (-self._ovp_limits[-1], self._ovp_limits[-1]),
         }
 
-        # PyVISA-compatible knobs
-        self.timeout = 5000
-        self.read_termination = "\n"
-        self.write_termination = "\n"
-
         # How long one reading takes, for ``timeout`` to be judged against.
         # ``wait`` is given that time and by default does nothing with it, so
         # a ten-minute sweep is instant; set it to time.sleep, or to an
@@ -361,6 +356,7 @@ class FakeKeithley:
         self.command_log: list[tuple[str, str]] = []  # (op, cmd) — not the response
 
         self.power_cycle()
+        self.open_session()
 
     @property
     def dut_resistance(self) -> float:
@@ -374,6 +370,13 @@ class FakeKeithley:
         self._dut_r_callable = None
 
     # -------------------------------------------------------- the VISA session
+
+    def open_session(self) -> None:
+        """What a new VISA session starts with, whatever state the instrument is in."""
+        self._check_link()
+        self.timeout = 5000
+        self.read_termination = "\n"
+        self.write_termination = "\n"
 
     def write(self, cmd: str):
         cmd = cmd.strip()
@@ -904,7 +907,8 @@ class FakeResourceManager:
     """Minimal stand-in for ``pyvisa.ResourceManager``.
 
     Reports a single GPIB resource (configurable via ``gpib_address``) and
-    returns a fresh :class:`FakeKeithley` for every ``open_resource`` call.
+    returns a fresh :class:`FakeKeithley` for every ``open_resource`` call,
+    or the same one, as it was left, once ``keep_instrument`` is set.
     A test sets one up through ``on_open``, which is called with each new
     instrument before the code under test sees it, or reaches it afterwards
     in ``opened``.
@@ -941,6 +945,7 @@ class FakeResourceManager:
         self._stream_addr = stream_address
         self.opened: list[FakeKeithley] = []
         self.on_open: Callable[[FakeKeithley], object] = lambda instrument: None
+        self.keep_instrument = False
 
     def list_resources(self) -> tuple[str, ...]:
         return (self._addr, self._aux_addr, self._stream_addr)
@@ -954,6 +959,10 @@ class FakeResourceManager:
             return FakeStreamSensor()
         if resource_name != self._addr:
             raise pyvisa.errors.VisaIOError(StatusCode.error_resource_not_found)
+        if self.keep_instrument and self.opened:
+            dev = self.opened[-1]
+            dev.open_session()
+            return dev
         dev = FakeKeithley(
             dut_resistance_ohms=self._dut_r,
             dut_voltage_offset=self._dut_v,

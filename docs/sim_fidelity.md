@@ -146,7 +146,8 @@ the 100 Ω traces add about 0.15 Ω.
   and not carried out. The run layer uses none of them.
 - **`TIME` element, `:STAT:MEAS:COND?`**: always 0.
 - **Reopening the instrument**: every `open_resource` returns one just switched
-  on. A real one keeps its settings, and its output, between sessions.
+  on. A real one keeps its settings, and its output, between sessions; a test
+  gets that with `FakeResourceManager.keep_instrument`.
 - **Drift, front-panel state, calibration data, saved setups.**
 - **Delta mode has no hardware trace.** The current-reversal path
   (`+I → :READ? → −I → :READ? → +I`) is exercised by
@@ -157,7 +158,8 @@ the 100 Ω traces add about 0.15 Ω.
 ## Faults on demand
 
 For tests, on a `FakeKeithley`; `FakeResourceManager.on_open` reaches it before
-the run does.
+the run does. With `FakeResourceManager.keep_instrument` set, the next open gets
+the same instrument as it was left: an output left on by a crash is still on.
 
 | | |
 |---|---|
