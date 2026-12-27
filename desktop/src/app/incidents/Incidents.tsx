@@ -8,6 +8,7 @@ import { runGoing } from "../../lib/runState";
 import { useSession } from "../../state/session";
 import { Notice } from "../../ui";
 import { useShell } from "../shell";
+import { AgentChangedSettings } from "./AgentChangedSettings";
 import { BackendGone, RunOutOfReach } from "./Contact";
 import { CutOff } from "./CutOff";
 import styles from "./Incidents.module.css";
@@ -33,6 +34,7 @@ export function Incidents() {
       {status?.mode === "sweep" && status.state === "stopping" ? (
         <Notice tone="attention" title="The instrument finishes the leg it is on, then turns the output off." />
       ) : null}
+      <AgentChangedSettings />
     </div>
   );
 }
