@@ -9,6 +9,7 @@ import { DataFolderDialog } from "./components/dialogs/DataFolderDialog";
 import { RefusalScopeContext } from "./components/ui/EngineeringInput";
 import { VIEWS } from "./views/registry";
 import { shouldAskForDataFolder } from "./lib/dataFolder";
+import { runGoing } from "./lib/runState";
 import { followTheme } from "./lib/theme";
 import { dataFolderDismissed, dismissDataFolder, useDataFolder } from "./state/dataFolder";
 import { useSession } from "./state/session";
@@ -43,7 +44,12 @@ function Workspace() {
   const [folderDismissed, setFolderDismissed] = useState(dataFolderDismissed);
 
   // No operator, no measuring: the picker opens itself until one is chosen.
-  const showUserPicker = dialog === "user" || ui.username === null;
+  // Never over a run, whose files are filed already and whose Stop it would cover.
+  const running = runGoing(session.status);
+  const showUserPicker = !running && (dialog === "user" || ui.username === null);
+  useEffect(() => {
+    if (running) setDialog((open) => (open === "user" ? null : open));
+  }, [running]);
   // A prompt the run is blocked on outranks anything the operator opened.
   const prompt = session.status?.pending_prompt ?? null;
   const View = (VIEWS.find((v) => v.id === ui.view) ?? VIEWS[0]!).component;

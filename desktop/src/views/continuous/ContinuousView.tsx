@@ -121,7 +121,7 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
   const rateBanner = !locked && (resolved?.warnings ?? []).some((w) => w.keys.includes("sampling_rate"));
   // The finder's choice replaces the probe current in the form while its run goes.
   const selectedCurrent = selectedSourceCurrent(session, mode);
-  const panelValues = selectedCurrent === null ? run.panel.values : { ...run.panel.values, fpp_current: selectedCurrent };
+  const panelValues = selectedCurrent === null || run.panel.values === null ? run.panel.values : { ...run.panel.values, fpp_current: selectedCurrent };
 
   return (
     <div className={styles.view}>
@@ -200,7 +200,7 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
       </div>
 
       <SettingsPanel mode={mode} run={run} values={panelValues} issues={run.panel.issues}>
-        {maxRate !== null && !rateBanner && !run.panel.isRun ? (
+        {maxRate !== null && !rateBanner && !thisModeRunning ? (
           <div className={styles.derived}>
             Max rate with these settings: <span className="num">{maxRate.toFixed(1)} Hz</span>
           </div>

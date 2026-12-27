@@ -63,7 +63,7 @@ export function SweepView() {
     [overrides.sweep_source, setValue],
   );
 
-  const panelValues = run.panel.values;
+  const panelValues = run.panel.values ?? overrides;
 
   const sourceIsVoltage = (panelValues.sweep_source ?? "voltage") === "voltage";
   const sourceUnit = sourceIsVoltage ? "V" : "A";
@@ -167,8 +167,8 @@ export function SweepView() {
         </Panel>
       </div>
 
-      <SettingsPanel mode={MODE} run={run} groups={groups} values={panelValues} issues={run.panel.issues} onChange={onChange}>
-        {points !== null && !run.panel.isRun ? (
+      <SettingsPanel mode={MODE} run={run} groups={groups} values={run.panel.values} issues={run.panel.issues} onChange={onChange}>
+        {points !== null && !thisRunning ? (
           <div className={styles.derived}>
             This sweep: <span className="num">{points}</span> points
           </div>

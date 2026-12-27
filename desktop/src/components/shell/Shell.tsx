@@ -4,6 +4,7 @@ import { Fragment, useEffect, useRef, type ReactNode } from "react";
 import logo from "../../assets/logo.svg";
 import type { ViewEntry } from "../../views/registry";
 import { Icons } from "../icons";
+import { runGoing } from "../../lib/runState";
 import { useSession, clearLog } from "../../state/session";
 import { useUi, setView, setLogOpen, setSampleName } from "../../state/ui";
 import { BackendNotice } from "../BackendNotice";
@@ -44,7 +45,7 @@ export function Shell({ views, children, onOpenSettings, onOpenUser }: ShellProp
 function TopBar({ onOpenSettings, onOpenUser }: Pick<ShellProps, "onOpenSettings" | "onOpenUser">) {
   const session = useSession();
   const ui = useUi();
-  const running = session.status?.state !== undefined && session.status.state !== "idle";
+  const running = runGoing(session.status);
 
   const instrument = session.instrument;
   const backendState = session.backendReachable === false ? "off" : session.connected ? "live" : "warn";
@@ -93,7 +94,13 @@ function TopBar({ onOpenSettings, onOpenUser }: Pick<ShellProps, "onOpenSettings
           <span className={styles.dot} data-state={backendState} />
           {backendLabel}
         </span>
-        <button className={`${styles.chip} ${styles.chipButton}`} onClick={onOpenUser} type="button">
+        <button
+          className={`${styles.chip} ${styles.chipButton}`}
+          onClick={onOpenUser}
+          type="button"
+          disabled={running}
+          title={running ? "The run is filed under its operator" : "Change the operator"}
+        >
           <Icons.user />
           <strong>{ui.username ?? "Select user"}</strong>
         </button>
@@ -114,7 +121,7 @@ function NavRail({ views }: Pick<ShellProps, "views">) {
   const ui = useUi();
   const session = useSession();
   const activeMode = session.status?.mode ?? null;
-  const running = session.status !== null && session.status.state !== "idle";
+  const running = runGoing(session.status);
 
   return (
     <nav className={styles.rail} aria-label="Measurement modes">

@@ -2,9 +2,11 @@
 // run is going, and Start with the reasons it is off. What only one mode has
 // (a spot, a wiring) the view adds.
 
+import { useState } from "react";
 import { useApi } from "../../app/AppContext";
 import type { Mode } from "../../generated/settings";
 import type { Issue, StartRequest } from "../../lib/api";
+import type { Overrides } from "../../lib/overridesModel";
 import { runGoing } from "../../lib/runState";
 import { startBlockers, type Blocker } from "../../lib/startBlockers";
 import { runPanelSettings, useSession } from "../../state/session";
@@ -23,8 +25,9 @@ export interface Run extends ModeSettings {
   blockers: (own?: Blocker[]) => Blocker[];
   /** Start with the tab's settings and whatever the mode adds to a request. */
   start: (extra?: () => Promise<Partial<StartRequest>>) => Promise<void>;
-  /** What the settings panel shows. */
-  panel: { values: Record<string, unknown>; issues: Issue[]; isRun: boolean };
+  /** What the settings panel shows: the run's settings while one is going.
+   *  `values` is null when they are not known. */
+  panel: { values: Overrides | null; issues: Issue[] };
 }
 
 export function useRun(mode: Mode): Run {
@@ -35,6 +38,7 @@ export function useRun(mode: Mode): Run {
   const commands = useRunCommands();
   const { overrides, resolved, check, retry } = settings;
   const refused = useRefused("run");
+  const [ownRun, setOwnRun] = useState<string | null>(null);
 
   const { status } = session;
   const locked = status !== null && status.state !== "idle";
@@ -58,13 +62,16 @@ export function useRun(mode: Mode): Run {
     commands.send("start", async () => {
       const { username, sampleName } = ui;
       if (username === null) return;
-      await api.start({ mode, sample_name: sampleName.trim(), username, overrides, ...(await extra?.()) });
+      const { run_id } = await api.start({ mode, sample_name: sampleName.trim(), username, overrides, ...(await extra?.()) });
+      setOwnRun(run_id);
     });
 
-  // A run an agent started shows its own values, read-only; the tab's wait
-  // underneath, untouched, for when it ends.
-  const runValues = runPanelSettings(session, mode);
-  const panel = { values: runValues ?? overrides, issues: runValues ? [] : (resolved?.issues ?? []), isRun: runValues !== null };
+  // During a run the panel is the run's, read-only; the tab's values wait
+  // underneath, untouched, for when it ends. A run whose start this window
+  // did not see has settings nobody can show, and the tab's are not them --
+  // unless this view has just started it with them.
+  const runValues = running ? (runPanelSettings(session, mode) ?? (status?.run_id === ownRun ? overrides : null)) : overrides;
+  const panel = { values: runValues, issues: running ? [] : (resolved?.issues ?? []) };
 
   return { ...settings, running, locked, commands, blockers, start, panel };
 }

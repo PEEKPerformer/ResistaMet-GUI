@@ -126,7 +126,12 @@
   transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
 
-.chipButton:hover {
+.chipButton:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.chipButton:hover:not(:disabled) {
   background: var(--bg-hover);
   border-color: var(--border-strong);
 }

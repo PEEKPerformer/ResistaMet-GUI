@@ -182,24 +182,25 @@ test("a backend that dies under a run leaves its name, its file and doubt about 
   assert.equal(getSessionSnapshot().outputUnverified, false);
 });
 
-test("an agent's run shows its own measurement settings in that mode's panel", () => {
+test("a run shows its own measurement settings in that mode's panel, whoever started it", () => {
   applyEvent(runStartedWith("run-10", "agent"));
   setStatus(runningStatus("run-10", "agent"));
   assert.deepEqual(runPanelSettings(getSessionSnapshot(), "resistance"), AGENT_MEASUREMENT);
   // Paused, waiting on a prompt or stopping, it is still the run on the bus.
   setStatus(runningStatus("run-10", "agent", "stopping"));
   assert.deepEqual(runPanelSettings(getSessionSnapshot(), "resistance"), AGENT_MEASUREMENT);
-  // A run started without the API is not the window's either.
   applyEvent(runStartedWith("run-11", null));
   setStatus(runningStatus("run-11", null));
   assert.deepEqual(runPanelSettings(getSessionSnapshot(), "resistance"), AGENT_MEASUREMENT);
 });
 
-test("the window's own run, another mode's panel and an ended run show the form", () => {
+test("the window's own run does too: the tab may since be another operator's", () => {
   applyEvent(runStartedWith("run-12", "ui"));
   setStatus(runningStatus("run-12", "ui"));
-  assert.equal(runPanelSettings(getSessionSnapshot(), "resistance"), null);
+  assert.deepEqual(runPanelSettings(getSessionSnapshot(), "resistance"), AGENT_MEASUREMENT);
+});
 
+test("another mode's panel and an ended run show the form", () => {
   applyEvent(runStartedWith("run-13", "agent"));
   setStatus(runningStatus("run-13", "agent"));
   assert.equal(runPanelSettings(getSessionSnapshot(), "source_v"), null);

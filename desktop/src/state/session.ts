@@ -329,18 +329,15 @@ export function dismissOutputNotice(): void {
   if (snapshot.outputUnverified) publish({ ...snapshot, outputUnverified: false });
 }
 
-/** What a mode's settings panel shows in place of the window's own values:
- *  the measurement settings of the run going in that mode when the window
- *  did not start it (an AI agent did), so the panel says what the run uses.
- *  Null for no such run, or one whose run_started was not seen; the panel
- *  then shows the window's own values. */
+/** The measurement settings of the run going in a mode, whoever started it:
+ *  what the settings panel shows for as long as it goes. Null for no such
+ *  run, or one whose start this window did not see. */
 export function runPanelSettings(
   session: Pick<SessionSnapshot, "status" | "runs">,
   mode: Mode,
 ): Record<string, unknown> | null {
   const { status, runs } = session;
   if (!runGoing(status) || runs.going?.mode !== mode || runs.going.runId !== status?.run_id) return null;
-  if (status.started_by === "ui") return null;
   const measurement = runs.going.settings?.measurement;
   return typeof measurement === "object" && measurement !== null ? (measurement as Record<string, unknown>) : null;
 }
