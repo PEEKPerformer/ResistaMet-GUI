@@ -188,6 +188,12 @@ class SessionStatus(EventModel):
     #: turns it off; ``POST /session/output-checked`` is for a person who
     #: has looked at the front panel.
     output_may_be_on: List[OutputInDoubt] = Field(default_factory=list)
+    #: The readings are made up: the program was started with ``--simulate``,
+    #: or a person switched to a simulated instrument to practise.
+    simulated: bool
+    #: The second of those, which can be switched off again and has a folder
+    #: of its own for its files.
+    practice: bool
 
 
 class SensorDriver(EventModel):

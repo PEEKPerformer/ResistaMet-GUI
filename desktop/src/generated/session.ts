@@ -194,7 +194,9 @@ export interface SessionStatus {
   output_may_be_on?: OutputInDoubt[];
   path: string | null;
   pending_prompt: PendingPrompt | null;
+  practice: boolean;
   run_id: string | null;
+  simulated: boolean;
   started_by: string | null;
   state: "idle" | "identifying" | "running" | "paused" | "awaiting_prompt" | "stopping";
   test: TestRef | null;

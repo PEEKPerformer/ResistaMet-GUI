@@ -25,6 +25,7 @@ from ..schema.settings_modes import (MODE_MODELS, PROMPT_TIMEOUT_MAX_S, RunReque
 from ..session.manager import MeasurementSession, SessionBusy
 from ..session.status import IdentifyReply, ScanReply
 from ..session.vdp_run import wiring_protocol
+from ..simulator import is_practising
 from ..testdefs.resolve import resolve_test_run
 from .app import (UI_ROLE, agent_limit_verdict, busy_as_conflict, config_status, get_session,
                   json_safe, refuse_unknown_user, refuse_unread_settings, require_token)
@@ -287,6 +288,11 @@ def patch_profile(username: str, body: ProfilePatch, request: Request,
         # one on the bus.
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
                              detail="cannot change the instrument address during a run")
+    if any(key in measurement for key in BUS_KEYS) and is_practising():
+        # What answers there now says nothing about the real one.
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                             detail="cannot change the instrument address while the "
+                                    "instrument is simulated")
     agents_were_allowed = config.get_allow_agents()
     refuse = _refuse_a_worse_profile(sections, role)
     changes: List[Dict[str, Any]] = []

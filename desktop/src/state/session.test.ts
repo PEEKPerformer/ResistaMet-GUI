@@ -27,6 +27,8 @@ function awaiting(promptId: string, runId = "run-1"): SessionStatus {
     started_by: null,
     state: "awaiting_prompt",
     test: null,
+  simulated: false,
+  practice: false,
   };
 }
 
@@ -125,7 +127,7 @@ function runStartedWith(runId: string, startedBy: string | null): AnyEvent {
 function runningStatus(runId: string, startedBy: string | null, state: SessionStatus["state"] = "running"): SessionStatus {
   return {
     instrument: null, instrument_state: null, last_seq: 2, mode: "resistance", path: null, pending_prompt: null,
-    run_id: runId, started_by: startedBy, state, test: null,
+    run_id: runId, started_by: startedBy, state, test: null, simulated: false, practice: false,
   };
 }
 

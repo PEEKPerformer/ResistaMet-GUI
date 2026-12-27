@@ -23,7 +23,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional
 
-from .. import output_marker
+from .. import output_marker, simulator
 from ..connection import ConnectFailed, diagnose
 from ..schema.resolve import resolve_run_settings
 from ..schema.settings_modes import ClientInfo
@@ -156,6 +156,8 @@ class MeasurementSession:
             instrument_state=self._instrument_state,
             output_may_be_on=[OutputInDoubt(**marker._asdict())
                               for marker in self.outputs_in_doubt()],
+            simulated=simulator.is_simulating(),
+            practice=simulator.is_practising(),
         ).model_dump()
 
     def run_record(self, run_id: str) -> Optional[RunRecord]:
@@ -462,6 +464,31 @@ class MeasurementSession:
             self._recovering = None
             with self._lock:
                 self._state = 'idle'
+
+    def practise(self, on: bool, measurement: Dict[str, Any]) -> None:
+        """Put a simulated instrument in place of the real one, or take it away.
+
+        ``measurement`` is the settings the instrument and the sensor are
+        reached by; the simulated ones answer there. Raises ``SessionBusy``
+        unless idle, and while a real output may still be on: the warning
+        about it would leave the screen with the instrument.
+        """
+        with self._lock:
+            if self._state != 'idle':
+                raise SessionBusy(f"session is {self._state}")
+            if simulator.is_simulating() and not simulator.is_practising():
+                raise SessionBusy("this program was started with --simulate")
+            if on == simulator.is_practising():
+                return
+            if on:
+                if self.outputs_in_doubt():
+                    raise SessionBusy("an output may still be on; see to that first")
+                simulator.start_practice(measurement['gpib_address'],
+                                         measurement['aux_driver'], measurement['aux_address'])
+            else:
+                simulator.stop_practice()
+            # Not the instrument that is there now, nor what it reported.
+            self._instrument = self._instrument_state = None
 
     def read_sensor(self, driver: str, address: str) -> SensorReadout:
         """Open an auxiliary sensor, read it once and close it again.

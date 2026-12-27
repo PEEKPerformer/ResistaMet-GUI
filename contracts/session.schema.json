@@ -1392,6 +1392,10 @@
             }
           ]
         },
+        "practice": {
+          "title": "Practice",
+          "type": "boolean"
+        },
         "run_id": {
           "anyOf": [
             {
@@ -1402,6 +1406,10 @@
             }
           ],
           "title": "Run Id"
+        },
+        "simulated": {
+          "title": "Simulated",
+          "type": "boolean"
         },
         "started_by": {
           "anyOf": [
@@ -1447,7 +1455,9 @@
         "last_seq",
         "pending_prompt",
         "instrument",
-        "instrument_state"
+        "instrument_state",
+        "simulated",
+        "practice"
       ],
       "title": "SessionStatus",
       "type": "object"

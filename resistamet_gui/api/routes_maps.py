@@ -26,7 +26,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 
 from ..schema.spots import MAP_ID_PATTERN, MapImageRegistration
-from ..session.run_files import sanitize_path_component
+from ..session.run_files import data_root, sanitize_path_component
 from ..session.spot_map import (
     IMAGE_EXTENSIONS,
     MAX_IMAGE_BYTES,
@@ -54,7 +54,7 @@ router = APIRouter(prefix="/maps", tags=["maps"])
 def _operator_directory(request: Request, user: str) -> FilePath:
     """Where ``user``'s runs are written (``run_files.create_base_path``)."""
     profile = request.app.state.api.profile_provider(user)
-    root = FilePath(str(profile.get('file', {}).get('data_directory', 'measurement_data')))
+    root = data_root(profile.get('file', {}).get('data_directory', 'measurement_data'))
     return (root / sanitize_path_component(user)).resolve()
 
 
