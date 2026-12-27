@@ -186,6 +186,35 @@ four("a slipped spot is left out with a reason, and its file is not touched", as
   await expect(fp.result).toContainText("mean of 2 spots on film 3");
 });
 
+four("a spot left out on the screen is out of the map's file, of the record and of today's films", async ({ app, fp, page }) => {
+  await app.open(FILM);
+  await fp.readings(2);
+  await fp.measure(1);
+  // With its size entered the second spot is worked out by F84: 451.7, not
+  // 453.2, and the mean of the two is 452.45.
+  await fp.film("circle", { Diameter: "50.8" });
+  await fp.measure(2);
+  const map = async () => JSON.parse([...(await fp.files())].find(([name]) => name.endsWith("_map.json"))![1]);
+  expect((await map()).rs.mean).toBeCloseTo(452.45, 2);
+
+  await fp.pick(2);
+  await fp.key("Leave out").click();
+  await app.main.getByLabel("Why leave out spot 2?").fill("probe slipped");
+  await page.keyboard.press("Enter");
+  await expect(fp.result).toContainText("spot 1 on film 3, 1 left out");
+  expect((await map()).rs.mean).toBeCloseTo(453.2, 6);
+
+  await app.sample.fill("film 4");
+  const today = page.getByRole("region", { name: "Films, today's samples" });
+  await expect(today).toContainText(/film 3.*453.*1 spot left out/);
+
+  await app.goTo("Results");
+  const film = page.getByRole("table", { name: "Runs" }).getByRole("row").filter({ has: page.getByRole("button", { name: "film 3", exact: true }) });
+  await expect(film).toContainText("453");
+  await expect(film).not.toContainText("452");
+  await expect(film).toContainText("1 spot left out");
+});
+
 four("a spot is measured again, and its place put right", async ({ app, fp }) => {
   await app.open(FILM);
   await fp.film("circle", { Diameter: "50.8" });

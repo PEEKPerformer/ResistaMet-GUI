@@ -22,14 +22,16 @@ import time
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from datetime import datetime
 from pathlib import Path
-from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Tuple
+from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 
 from ..schema.results import RunEntry, RunFigure
+from .map_edits import map_edits_path
+from .map_files import is_map_file
 from .named_test import INSTRUMENT_LOG_FOLDER
 from .old_files import from_the_name
 from .run_entry import NotARun, Record, record_of
 from .run_text import Unreadable, read_ends, read_lines
-from .spot_map import RUN_SUFFIXES, inter_spot_statistics, map_summary_path, spots_of
+from .spot_map import RUN_SUFFIXES, assemble_runs, map_summary_path
 
 logger = logging.getLogger(__name__)
 
@@ -102,7 +104,7 @@ class RunIndex:
     def listing(self, places: Iterable[Place], wait_s: Optional[float] = WAIT_S) -> Listing:
         """Every run in ``places``, newest first, as far as the files have
         been read after ``wait_s`` seconds (None: all of them)."""
-        files, missing = _scan(places)
+        files, about_maps, missing = _scan(places)
         known, reading = {}, {}
         with self._lock:
             for file in files:
@@ -115,7 +117,7 @@ class RunIndex:
         known.update((path, future.result()) for path, future in reading.items() if future.done())
         unread = [file.path for file in files if file.path not in known]
         records = [known[file.path] for file in files if known.get(file.path)]
-        return Listing(_with_films(records, unread), len(files), len(unread), missing)
+        return Listing(_with_films(records, unread, about_maps), len(files), len(unread), missing)
 
     def read(self, path: Path, root: Path) -> RunEntry:
         """One run's entry, from its file as it is now."""
@@ -185,10 +187,12 @@ def _named(folder: Path, root: Path) -> str:
     return '' if folder == root else folder.relative_to(root).as_posix()
 
 
-def _scan(places: Iterable[Place]) -> Tuple[List[_File], List[str]]:
-    """The data files in ``places``, newest first, and the folders that could
-    not be looked in. Links are not followed: they lead out of the folder."""
+def _scan(places: Iterable[Place]) -> Tuple[List[_File], Set[Path], List[str]]:
+    """The data files in ``places``, newest first, what is kept about maps
+    beside them, and the folders that could not be looked in. Links are not
+    followed: they lead out of the folder."""
     found: Dict[Path, _File] = {}
+    about_maps: Set[Path] = set()
     missing = []
 
     def look_in(folder: Path, root: Path) -> None:
@@ -200,6 +204,8 @@ def _scan(places: Iterable[Place]) -> Tuple[List[_File], List[str]]:
                         if entry.name == INSTRUMENT_LOG_FOLDER and folder == root:
                             continue    # CSVs, and not of a run
                         look_in(folder / entry.name, root)
+                    elif is_map_file(entry.name):
+                        about_maps.add(folder / entry.name)
                     elif entry.name.endswith(RUN_SUFFIXES) and entry.is_file(follow_symlinks=False):
                         path = folder / entry.name
                         found.setdefault(path, _file(path, name, entry.stat(follow_symlinks=False)))
@@ -212,7 +218,7 @@ def _scan(places: Iterable[Place]) -> Tuple[List[_File], List[str]]:
             look_in(root, root)
         elif (root / folder).is_dir():     # an operator's first run makes it
             look_in(root / folder, root)
-    return sorted(found.values(), key=lambda file: file.newest_first), missing
+    return sorted(found.values(), key=lambda file: file.newest_first), about_maps, missing
 
 
 def _unreadable(file: _File, reason: str) -> Record:
@@ -226,7 +232,7 @@ def _unreadable(file: _File, reason: str) -> Record:
 
 # ------------------------------------------------------------------ films
 
-def _with_films(records: List[Record], unread: List[Path]) -> List[RunEntry]:
+def _with_films(records: List[Record], unread: List[Path], about_maps: Set[Path]) -> List[RunEntry]:
     """The entries, with the runs of one map under one. ``records`` are newest
     first, and a film stands where its newest spot does."""
     entries: List[RunEntry] = []
@@ -243,7 +249,7 @@ def _with_films(records: List[Record], unread: List[Path]) -> List[RunEntry]:
     incomplete = {path.parent for path in unread
                   if from_the_name(path.name)[2] in ('four_point', None)}
     return [entry if (summary := _film_id(entry)) is None
-            else _film(summary, films[summary], summary.parent in incomplete)
+            else _film(summary, films[summary], summary.parent in incomplete, about_maps)
             for entry in entries]
 
 
@@ -257,26 +263,32 @@ def _film_id(entry: RunEntry) -> Optional[Path]:
         return None     # a map id somebody typed into the header
 
 
-def _film(summary: Path, records: List[Record], incomplete: bool) -> RunEntry:
+def _film(summary: Path, records: List[Record], incomplete: bool, about_maps: Set[Path]) -> RunEntry:
+    """The film as its map has it (``spot_map.assemble_runs``): one rule says
+    which runs count, here and on the four-point screen."""
     newest = records[0][0]
-    counted, _ = spots_of([(Path(entry.id), about) for entry, about in records])
-    files = {spot.file for spot in counted}
-    superseded = {name for spot in counted for name in spot.superseded}
-    spots = [_under_a_film(entry, entry.name in files, entry.name in superseded)
+    folder, map_id = summary.parent, newest.spot.map_id
+    film = assemble_runs(folder, map_id, [(Path(entry.id), about) for entry, about in records],
+                         decided=map_edits_path(folder, map_id) in about_maps)
+    out = {spot.file: spot.excluded.reason for spot in film.spots if spot.excluded}
+    counted = {spot.file for spot in film.spots} - set(out)
+    superseded = {name for spot in film.spots for name in spot.superseded}
+    spots = [_under_a_film(entry, entry.name in counted, entry.name in superseded, out.get(entry.name))
              for entry, _ in sorted(records, key=lambda record: record[0].spot.index)]
-    without = sum(entry.state != 'going' and entry.name not in files | superseded for entry in spots)
-    doubts = [f"{without} spot{'s' if without > 1 else ''} without a result"] if without else []
+    without = sum(entry.state != 'going' and entry.name not in counted | superseded | set(out)
+                  for entry in spots)
+    doubts = [f"{n} spot{'s' if n > 1 else ''} {what}"
+              for n, what in ((without, 'without a result'), (len(out), 'left out')) if n]
+    if film.edits_unread:
+        doubts.append('all spots: what was left out could not be read')
     figure = None
     if incomplete:
         doubts.append('still reading its spots')
     elif len(counted) == 1:
-        figure = next(entry.figure for entry in spots if entry.name in files)
+        figure = next(entry.figure for entry in spots if entry.name in counted)
     elif counted:
-        between = inter_spot_statistics([spot.stats.rs.mean for spot in counted])
-        figure = RunFigure(name='Sheet resistance', value=between.mean, unit='Ω/sq', quantity='r',
-                           sd=between.sd, n=between.n)
-        # Spots a person has left out are not known here yet.
-        doubts.append('all spots')
+        figure = RunFigure(name='Sheet resistance', value=film.rs.mean, unit='Ω/sq', quantity='r',
+                           sd=film.rs.sd, n=film.rs.n)
     return newest.model_copy(update={
         'id': str(summary), 'spots': spots, 'spot': None, 'duration_s': None, 'end_reason': None,
         'size': sum(entry.size for entry in spots), 'figure': figure, 'doubts': doubts,
@@ -284,10 +296,10 @@ def _film(summary: Path, records: List[Record], incomplete: bool) -> RunEntry:
         'error': None})
 
 
-def _under_a_film(entry: RunEntry, counted: bool, superseded: bool) -> RunEntry:
+def _under_a_film(entry: RunEntry, counted: bool, superseded: bool, out: Optional[str]) -> RunEntry:
+    why = ['measured again'] if superseded else [f'left out: {out}'] if out else []
     return entry.model_copy(update={
-        'spot': entry.spot.model_copy(update={'counted': counted}),
-        'doubts': entry.doubts + (['measured again'] if superseded else [])})
+        'spot': entry.spot.model_copy(update={'counted': counted}), 'doubts': entry.doubts + why})
 
 
 # ----------------------------------------------------------------- asking

@@ -504,15 +504,16 @@ def assemble_map(directory: Union[str, Path], map_id: str) -> SpotMap:
 
 
 def assemble_runs(directory: Path, map_id: str, runs: List[_Run],
-                  unreadable: Sequence[SkippedRun] = ()) -> SpotMap:
+                  unreadable: Sequence[SkippedRun] = (), decided: bool = True) -> SpotMap:
     """The map of these runs, each with its flat metadata, without its image.
 
     What people decided about its spots is read from ``directory`` every time:
     a run file never changes, and so its metadata may be kept, but they may.
+    ``decided`` False: the caller has seen that there is no such file.
     """
     edits_unread = None
     try:
-        edits = read_map_edits(directory, map_id)
+        edits = read_map_edits(directory, map_id) if decided else []
         spots, skipped = spots_of(runs, edits)
     except (ValueError, TypeError) as exc:
         # Unreadable, or a place that makes no sense with the run's header.

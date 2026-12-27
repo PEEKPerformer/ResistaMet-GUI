@@ -31,7 +31,7 @@ export function FourPointView() {
   // Another film's spot 3 is not this one's.
   useEffect(() => setSelected(null), [mapId]);
 
-  const today = useTodaysSamples("four_point");
+  const today = useTodaysSamples("four_point", null, fp.map);
   const taken = useMemo(() => today.samples.map((sample) => sample.name), [today.samples]);
   const photo = useSamplePhoto(fp);
   const maps = useEarlierMaps(owner, fp.map);
