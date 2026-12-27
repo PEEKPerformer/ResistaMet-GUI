@@ -13,7 +13,9 @@ desktop/
 │   ├── lib/             API client, event stream, formatting, field presentation
 │   ├── state/           small stores (session, samples, ui, overrides, sweep, vdp, spots)
 │   ├── components/      shell, primitives, plots, dialogs, forms
+│   ├── instrument/      the drawings, props only: plane/ and circuit/ (wiring, probe, van der Pauw)
 │   └── views/           one directory per measurement view + results
+├── gallery/             plane/ and circuit/: every state of the drawings from fixed data (dev only)
 ├── src-tauri/           Rust shell: backend process, window, bundling
 ├── sidecar/             the frozen backend, when built (see Packaging)
 ├── e2e/                 browser tests and their harness

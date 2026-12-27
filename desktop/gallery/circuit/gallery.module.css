@@ -1,0 +1,36 @@
+.page {
+  margin: 0;
+  background: var(--panel);
+  color: var(--ink);
+  font-family: var(--font);
+}
+
+.sheet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  padding: 18px;
+}
+
+.state {
+  margin: 0;
+}
+
+.state figcaption {
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.state figcaption span {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+
+.box {
+  box-sizing: content-box;
+  padding: 12px;
+  background: var(--glass);
+  border: 1px solid var(--edge);
+  border-radius: var(--round-glass);
+}
