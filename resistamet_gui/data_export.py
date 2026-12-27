@@ -807,8 +807,6 @@ class _DurableFile:
             if self.size or e.errno not in _FSYNC_UNSUPPORTED + (errno.EBADF,):
                 raise
             self.fsyncs = False
-            logger.warning(f"The drive of {self.path.parent} does not flush to disk ({e}): "
-                           f"a power cut can cost the last rows.")
 
     def _take_back(self) -> None:
         self._file.truncate(self.size)
@@ -825,24 +823,6 @@ class _DurableFile:
         self._file.close()
 
 
-def _start_csv(base_path: Path, extensions: Tuple[str, ...], head: str) -> Tuple[Path, _DurableFile]:
-    """Create a run's CSV, holding ``head``, under the first free name.
-
-    Returns the base path taken and the open file. A file that cannot take
-    its own header is removed again: it holds no measurement.
-    """
-    base_path.parent.mkdir(parents=True, exist_ok=True)
-    base_path, csv_file = _create_unused(
-        base_path, extensions, lambda base: _DurableFile(_with_extension(base, '.csv')))
-    try:
-        csv_file.append(head)
-    except Exception:
-        csv_file.close()
-        csv_file.path.unlink()
-        raise
-    return base_path, csv_file
-
-
 # --------------------------------- Backends ---------------------------------
 
 
@@ -856,6 +836,37 @@ class _BaseExporter:
     #: Rows ``write_row`` raised for. They are in no file: a run that has any
     #: is not complete, however it ended.
     refused_rows: int = 0
+
+    #: ``(code, message)`` of what the operator should know and the run can go
+    #: on with; ``EventEmitter.warn`` takes the same two.
+    on_warning: Optional[Callable[[str, str], Any]] = None
+
+    def _warn(self, code: str, message: str) -> None:
+        logger.warning(message)
+        if self.on_warning is not None:
+            self.on_warning(code, message)
+
+    def _start_csv(self, base_path: Union[str, Path], extensions: Tuple[str, ...], head: str) -> None:
+        """Create the run's CSV, holding ``head``, under the first free name.
+
+        A file that cannot take its own header is removed again: it holds no
+        measurement.
+        """
+        base_path = Path(base_path)
+        base_path.parent.mkdir(parents=True, exist_ok=True)
+        self.base_path, self._csv_file = _create_unused(
+            base_path, extensions, lambda base: _DurableFile(_with_extension(base, '.csv')))
+        self.csv_path = self._csv_file.path
+        try:
+            self._csv_file.append(head)
+        except Exception:
+            self._csv_file.close()
+            self.csv_path.unlink()
+            raise
+        if not self._csv_file.fsyncs:
+            self._warn('fsync_unsupported',
+                       f"The drive with {self.csv_path.parent} does not flush to disk: "
+                       f"a power cut can cost the last rows of this run.")
 
     def write_row(self, row: List[Any]) -> None:
         raise NotImplementedError
@@ -942,7 +953,9 @@ class CsvExporter(_BaseExporter):
         on_compress: Optional[Callable[[Path, Path, float, float], None]] = None,
         on_large_file: Optional[Callable[[Path, float], None]] = None,
         large_file_notify_mb: float = LARGE_FILE_NOTIFY_MB,
+        on_warning: Optional[Callable[[str, str], Any]] = None,
     ):
+        self.on_warning = on_warning
         self.columns = list(columns)
         self.units = list(units or [])
         self.compression = compression
@@ -957,9 +970,8 @@ class CsvExporter(_BaseExporter):
         head = _metadata_line('resistamet_format_version', FORMAT_VERSION) + _metadata_block(metadata)
         if self.units:
             head += _metadata_line('units', ','.join(self.units))
-        self.base_path, self._csv_file = _start_csv(
-            Path(base_path), self.EXTENSIONS, head + _csv_line(self.columns))
-        self.csv_path = self._final_path = self._csv_file.path
+        self._start_csv(base_path, self.EXTENSIONS, head + _csv_line(self.columns))
+        self._final_path = self.csv_path
 
     def write_row(self, row: List[Any]) -> None:
         if self._finalized:
@@ -1021,7 +1033,8 @@ class CsvExporter(_BaseExporter):
         try:
             gz_path = self._replace_csv('.csv.gz', self._write_gzip)
         except Exception as e:
-            logger.warning(f"Failed to compress CSV (keeping uncompressed): {e}")
+            self._warn('conversion_failed', f"Could not compress the data file: {e}. "
+                                            f"The run is saved uncompressed: {self.csv_path}")
             return self.csv_path
         if self.on_compress:
             try:
@@ -1106,6 +1119,7 @@ class Hdf5Exporter(CsvExporter):
         metadata: Dict[str, Any],
         columns: List[str],
         units: Optional[List[str]] = None,
+        on_warning: Optional[Callable[[str, str], Any]] = None,
     ):
         try:
             import h5py
@@ -1116,14 +1130,15 @@ class Hdf5Exporter(CsvExporter):
             ) from e
         self._h5py = h5py
         self.metadata = metadata
-        super().__init__(base_path, metadata, columns, units)
+        super().__init__(base_path, metadata, columns, units, on_warning=on_warning)
         self._rows_start = self._csv_file.size
 
     def _archive(self, end_metadata: Dict[str, Any]) -> Path:
         try:
             return self._replace_csv('.h5', lambda path: self._write_h5(path, end_metadata))
         except Exception as e:
-            logger.error(f"Could not convert {self.csv_path} to HDF5; the run stays in the CSV: {e}")
+            self._warn('conversion_failed', f"Could not convert the data file to HDF5: {e}. "
+                                            f"The run is saved as a CSV: {self.csv_path}")
             return self.csv_path
 
     def _write_h5(self, path: Path, end_metadata: Dict[str, Any]) -> None:
@@ -1197,7 +1212,9 @@ class LegacyDualExporter(_BaseExporter):
         metadata: Dict[str, Any],
         columns: List[str],
         units: Optional[List[str]] = None,
+        on_warning: Optional[Callable[[str, str], Any]] = None,
     ):
+        self.on_warning = on_warning
         self.metadata = metadata
         self.columns = columns
         self.units = units or []
@@ -1206,9 +1223,7 @@ class LegacyDualExporter(_BaseExporter):
         self._last_checkpoint_count = 0
         # The CSV's name holds the pair: a name whose .json or .json.tmp
         # exists is skipped, and finalize never replaces a .json.
-        self.base_path, self._csv_file = _start_csv(
-            Path(base_path), ('.csv', '.json', '.json.tmp'), _csv_line(columns))
-        self.csv_path = self._csv_file.path
+        self._start_csv(base_path, ('.csv', '.json', '.json.tmp'), _csv_line(columns))
         self.json_path = _with_extension(self.base_path, '.json')
 
     def write_row(self, row: List[Any]) -> None:
@@ -1335,6 +1350,7 @@ def make_exporter(
     output_settings: Optional[Dict[str, Any]] = None,
     on_compress: Optional[Callable[[Path, Path, float, float], None]] = None,
     on_large_file: Optional[Callable[[Path, float], None]] = None,
+    on_warning: Optional[Callable[[str, str], Any]] = None,
 ) -> _BaseExporter:
     """Construct the exporter chosen by ``output_settings['format']``.
 
@@ -1352,14 +1368,19 @@ def make_exporter(
             "compression_threshold_mb": 5,
         }
 
+    ``on_warning(code, message)`` hears what the operator should know: that
+    the file could not be converted to the format above and stays a CSV
+    (``conversion_failed``), or that the drive has no fsync
+    (``fsync_unsupported``).
+
     Unknown formats fall back to ``csv`` with a logged warning.
     """
     output_settings = output_settings or {}
     fmt = output_settings.get('format', 'csv')
     if fmt == 'hdf5':
-        return Hdf5Exporter(base_path, metadata, columns, units)
+        return Hdf5Exporter(base_path, metadata, columns, units, on_warning=on_warning)
     if fmt == 'csv+legacy_json':
-        return LegacyDualExporter(base_path, metadata, columns, units)
+        return LegacyDualExporter(base_path, metadata, columns, units, on_warning=on_warning)
     if fmt != 'csv':
         logger.warning(f"Unknown output format '{fmt}', falling back to 'csv'")
     return CsvExporter(
@@ -1371,4 +1392,5 @@ def make_exporter(
         threshold_mb=float(output_settings.get('compression_threshold_mb', 5.0)),
         on_compress=on_compress,
         on_large_file=on_large_file,
+        on_warning=on_warning,
     )

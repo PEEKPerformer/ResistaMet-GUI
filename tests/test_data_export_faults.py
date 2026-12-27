@@ -182,6 +182,15 @@ class TestADriveThatHasNoFsync:
         exporter.finalize({'end_reason': 'completed'})
         assert [p.name for p in tmp_path.iterdir()] == ['run.csv.gz']
 
+    @pytest.mark.parametrize('kind', [CsvExporter, LegacyDualExporter])
+    def test_the_operator_is_told(self, tmp_path, fsync_error, kind):
+        told = []
+        fsync_error['errno'] = errno.EBADF
+        exporter = kind(tmp_path / 'run', {}, COLUMNS, on_warning=lambda *said: told.append(said))
+        exporter.write_row([0.5, 1.0, ''])
+        exporter.finalize({'end_reason': 'completed'})
+        assert [code for code, _message in told] == ['fsync_unsupported']
+
     @pytest.mark.parametrize('code', [errno.EIO, errno.ENOSPC])
     def test_a_disk_that_is_failing_is_not_one(self, make, tmp_path, fsync_error, code):
         """A share that is full may say so only at the fsync."""
@@ -349,6 +358,16 @@ class TestTheCompressedCopy:
         monkeypatch.setattr(type(tmp_path), 'unlink', held)
         finished.finalize({'end_reason': 'completed'})
         self._assert_only_the_csv(finished, tmp_path)
+
+    def test_the_operator_is_told(self, tmp_path, disk):
+        told = []
+        exporter = CsvExporter(tmp_path / 'run', {}, COLUMNS, compression='always',
+                               on_warning=lambda code, message: told.append((code, message)))
+        disk.free = len("# --- run completed ---\n# end_reason: completed\n") + 20
+        exporter.finalize({'end_reason': 'completed'})
+        ((code, message),) = told
+        assert code == 'conversion_failed'
+        assert os.strerror(errno.ENOSPC) in message and str(exporter.csv_path) in message
 
     def test_one_that_works(self, finished, tmp_path):
         finished.finalize({'end_reason': 'completed'})
