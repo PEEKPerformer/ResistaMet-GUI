@@ -461,6 +461,8 @@ Metadata `params`: `source_function`, `start`, `stop`, `step`, `compliance`, `de
 A small example to load a v2.0 CSV with metadata into pandas:
 
 ```python
+import io
+
 import pandas as pd
 from resistamet_gui.data_export import parse_metadata
 
@@ -471,10 +473,14 @@ meta = parse_metadata(path)
 print(meta["mode"], meta["nplc"], meta["params.source_current_A"])
 print(meta.get("spot_stats.rs.mean"), meta.get("spot_stats.rs.u_total"))
 
-# Data rows — pandas skips the `#`-prefixed header automatically
-df = pd.read_csv(path, comment="#")
+# Data rows: every line that is not metadata
+with open(path, encoding="utf-8") as f:
+    rows = [line for line in f if not line.startswith("#")]
+df = pd.read_csv(io.StringIO("".join(rows)))
 print(df.head())
 ```
+
+`pd.read_csv(path, comment="#")` is shorter, but in files up to 2.0.0rc4 it also cuts an event mark at a `#`: `probe #2` is read as `probe `. Later files quote such a cell, and pandas then keeps it whole.
 
 For HDF5:
 

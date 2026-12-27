@@ -122,6 +122,24 @@ class TestCsvKeepsTheInstrumentsDigits:
         assert rows[1:] == [['123456.789', '100.00042'], ['123456.889', '58.10327']]
 
 
+class TestAMarkInACell:
+    def _line(self, tmp_path, label):
+        from resistamet_gui.data_export import CsvExporter
+        exporter = CsvExporter(tmp_path / 'run', {}, ['elapsed_s', 'event'])
+        exporter.write_row([0.5, label])
+        exporter.finalize()
+        return exporter.output_paths[0].read_bytes().split(b'elapsed_s,event\r\n')[1]
+
+    def test_a_hash_is_quoted(self, tmp_path):
+        """pandas with comment='#' reads an unquoted one as "probe "."""
+        assert self._line(tmp_path, 'probe #2') == b'0.5,"probe #2"\r\n'
+
+    @pytest.mark.parametrize('label', ['', 'plain', 'a, b', 'the "good" side', '"', 'µ-probe #2, "b"'])
+    def test_any_label_reads_back(self, tmp_path, label):
+        line = self._line(tmp_path, label).decode('utf-8')
+        assert next(csv.reader([line])) == ['0.5', label]
+
+
 class TestTheFooterSaysWhyTheRunEnded:
     def test_end_reason_in_every_mode(self, fake_rm, tmp_path):
         profile = copy.deepcopy({k: DEFAULT_SETTINGS[k] for k in ('measurement', 'display')})

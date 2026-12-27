@@ -44,25 +44,30 @@ LEGACY_FORMAT_VERSION = "1.0"
 _CSV_END_MARKER = "# --- run completed ---"
 
 
-def _csv_line(cells: Iterable[Any]) -> str:
-    """One CSV line. A float gets ten significant digits, as in HDF5.
+def _csv_cell(value: Any) -> str:
+    """One cell. A float gets ten significant digits, in CSV as in HDF5.
 
     It was six. The instrument returns seven, so the last one was dropped
     from every reading, and an elapsed time past 100 000 s (28 h) was written
     to the whole second, several rows to a timestamp.
 
-    One line is one line: a mark's label is any text, and a line break in it,
-    quoted as CSV allows, would start a line of the file that the label
-    chooses. On the last row that line reads as part of the footer.
+    A line break in a text is written as ``\\n`` (``_one_line``). A mark's
+    label is any text, and a break in it, quoted as CSV allows, would start a
+    line of the file that the label chooses: on the last row, one that reads
+    as part of the footer. A ``#`` is quoted, though CSV does not ask for it:
+    ``pandas.read_csv(comment='#')`` cuts an unquoted ``probe #2`` short.
     """
-    def text(cell: Any) -> Any:
-        if isinstance(cell, float):
-            return f"{cell:.10g}"
-        return _one_line(cell) if isinstance(cell, str) else cell
+    if isinstance(value, float):
+        return f"{value:.10g}"
+    text = "" if value is None else _one_line(str(value))
+    if any(special in text for special in ',"#'):
+        return '"' + text.replace('"', '""') + '"'
+    return text
 
-    line = io.StringIO()
-    csv.writer(line).writerow([text(cell) for cell in cells])
-    return line.getvalue()
+
+def _csv_line(cells: Iterable[Any]) -> str:
+    return ",".join(map(_csv_cell, cells)) + "\r\n"
+
 
 # Continuous polling modes that support auxiliary-sensor co-logging. Sweep
 # (atomic :READ?) and vdP (manual geometry protocol) are excluded. Public:

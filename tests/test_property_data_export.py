@@ -256,4 +256,4 @@ class TestHeaderInjection:
         read = parse_metadata(exporter.output_paths[0])
         assert "spot.map_id" not in read
         rows = exporter.output_paths[0].read_text(encoding="utf-8").split("elapsed_s,V,event")[1]
-        assert "\n0.1,1,MARK\\n# spot.map_id: forged\n# --- run completed ---" in rows
+        assert '\n0.1,1,"MARK\\n# spot.map_id: forged"\n# --- run completed ---' in rows
