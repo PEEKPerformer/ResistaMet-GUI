@@ -6,7 +6,7 @@ the data: a failure to work out a result is a warning, never a failed run or a
 file without its footer.
 """
 from dataclasses import asdict
-from typing import Any, Callable, Dict, List, Sequence
+from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from ..calculations_sweep import SweepLeg, analyse_sweep
 from .run_statistics import QUANTITIES, RunStatistics, number
