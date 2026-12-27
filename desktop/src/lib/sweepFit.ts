@@ -11,7 +11,19 @@
 // charges gives two different lines, and one line through both describes
 // neither. The legs are pooled only when they agree.
 
+import { plottable } from "./reading.ts";
+
 export type Sourced = "voltage" | "current";
+
+/** What a run sourced, from the settings its start announced. A segment does
+ *  not say, and the form may have been changed since. Null when the settings
+ *  in hand are not that run's. */
+export function sourcedIn(started: { runId: string | null; settings: Record<string, unknown> } | null, runId: string | null): Sourced | null {
+  if (started === null || runId === null || started.runId !== runId) return null;
+  const measurement = started.settings.measurement as Record<string, unknown> | undefined;
+  const source = measurement?.sweep_source;
+  return source === "voltage" || source === "current" ? source : null;
+}
 
 export interface SweepLeg {
   direction: "forward" | "reverse";
@@ -56,10 +68,11 @@ interface Points {
 
 function usable(leg: SweepLeg, sourced: Sourced): Points {
   const points: Points = { x: [], y: [], excluded: 0 };
-  leg.voltages.forEach((v, i) => {
-    const c = leg.currents[i];
+  leg.voltages.forEach((_, i) => {
+    const v = plottable(leg.voltages[i]);
+    const c = plottable(leg.currents[i]);
     const inCompliance = (leg.compliance[i] ?? "OK") !== "OK";
-    if (inCompliance || !Number.isFinite(v) || c === undefined || !Number.isFinite(c)) {
+    if (inCompliance || Number.isNaN(v) || Number.isNaN(c)) {
       points.excluded++;
       return;
     }
@@ -104,7 +117,8 @@ function agree(a: LineFit, b: LineFit): boolean {
   return Number.isFinite(combined) && difference <= 2 * combined;
 }
 
-export function fitSweep(legs: SweepLeg[], sourced: Sourced): SweepFit {
+export function fitSweep(legs: SweepLeg[], sourced: Sourced | null): SweepFit {
+  if (sourced === null) return { legs: [], pooled: null };
   const points = legs.map((leg) => usable(leg, sourced));
   const fits = legs.map((leg, i) => ({ direction: leg.direction, ...fitLine(points[i]!, sourced) }));
   const first = fits[0];

@@ -1,9 +1,10 @@
-// A drawing as data: the few SVG primitives the map needs.
+// A drawing as data: the few SVG primitives the map and the plots need.
 //
-// The map is laid out once, into a Scene (`figure.ts`), and the Scene is
-// rendered twice: by React on the screen (`components/map/SceneSvg.tsx`) and
-// as a string for the exported file (`sceneToSvg` below). The exported figure
-// is therefore the map as drawn, not a second drawing that could drift.
+// A map or a plot is laid out once, into a Scene (`figure.ts` here and in
+// `lib/plot`), and the Scene is rendered twice: by React on the screen
+// (`components/map/SceneSvg.tsx`) and as a string for the exported file
+// (`sceneToSvg` below). The exported figure is therefore the one on the
+// screen, not a second drawing that could drift.
 
 export interface Paint {
   fill?: string;
@@ -20,6 +21,8 @@ export type Prim =
   | ({ kind: "circle"; cx: number; cy: number; r: number; spot?: number } & Paint)
   | ({ kind: "line"; x1: number; y1: number; x2: number; y2: number } & Paint)
   | ({ kind: "polygon"; points: [number, number][] } & Paint)
+  /** One or many lines as SVG path data, joined and ended round. */
+  | ({ kind: "path"; d: string } & Paint)
   | {
       kind: "text";
       x: number;
@@ -90,6 +93,8 @@ function primToSvg(p: Prim): string {
       return `<line x1="${n(p.x1)}" y1="${n(p.y1)}" x2="${n(p.x2)}" y2="${n(p.y2)}"${paint(p)}/>`;
     case "polygon":
       return `<polygon points="${p.points.map(([x, y]) => `${n(x)},${n(y)}`).join(" ")}"${paint(p)}/>`;
+    case "path":
+      return `<path d="${escapeXml(p.d)}"${paint(p)} stroke-linejoin="round" stroke-linecap="round"/>`;
     case "text": {
       const halo = p.halo
         ? ` stroke="${escapeXml(p.halo)}" stroke-width="3" stroke-linejoin="round" paint-order="stroke"`

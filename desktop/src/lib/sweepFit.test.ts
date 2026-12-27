@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fitSweep, type SweepLeg } from "./sweepFit.ts";
+import { fitSweep, sourcedIn, type SweepLeg } from "./sweepFit.ts";
 
 const close = (actual: number, expected: number, rel = 1e-9) =>
   assert.ok(Math.abs(actual - expected) <= rel * Math.abs(expected), `${actual} is not ${expected}`);
@@ -36,6 +36,18 @@ test("the measured quantity is regressed on the sourced one", () => {
   assert.ok(right.r2 < 0.95, `the noise is large enough to tell: R² = ${right.r2}`);
   close(wrong.r, right.r / right.r2, 1e-9);
   assert.ok(wrong.r - 100 > 5, `the other regression reads ${wrong.r}`);
+});
+
+test("the uncertainty of R is the slope's standard error, carried through 1/slope", () => {
+  // By hand, x = 0, 1, 2 and y = 0, 1, 3: slope 3/2, residuals 1/6, -1/3,
+  // 1/6, so SSR = 1/6 on one degree of freedom; Sxx = 2; u(slope) = sqrt(1/12).
+  const u = Math.sqrt(1 / 12);
+  const currentSourced = fitSweep([leg("forward", [0, 1, 3], [0, 1, 2])], "current").pooled!;
+  close(currentSourced.r, 1.5);
+  close(currentSourced.u, u);
+  const voltageSourced = fitSweep([leg("forward", [0, 1, 2], [0, 1, 3])], "voltage").pooled!;
+  close(voltageSourced.r, 2 / 3);
+  close(voltageSourced.u, u / 1.5 ** 2);
 });
 
 test("points in compliance are left out and counted", () => {
@@ -80,6 +92,26 @@ test("noiseless legs with the same R agree, though they have no scatter", () => 
   const fit = fitSweep([leg("forward", v, i), leg("reverse", [...v].reverse(), [...i].reverse())], "voltage");
   assert.ok(fit.pooled !== null);
   close(fit.pooled.r, 100);
+});
+
+test("the source is the finished run's, whatever the form says since", () => {
+  const settings = { runId: "run-4", settings: { measurement: { sweep_source: "current" } } };
+  assert.equal(sourcedIn(settings, "run-4"), "current");
+  // Settings of another run, or none seen: not known, and not guessed.
+  assert.equal(sourcedIn(settings, "run-3"), null);
+  assert.equal(sourcedIn(null, "run-4"), null);
+  assert.equal(sourcedIn({ runId: null, settings: {} }, null), null);
+});
+
+test("without knowing what was sourced there is no resistance", () => {
+  const fit = fitSweep([leg("forward", [0, 1, 2], [0, 0.01, 0.02])], null);
+  assert.deepEqual(fit, { legs: [], pooled: null });
+});
+
+test("an overflow is not a point of the fit", () => {
+  const fit = fitSweep([leg("forward", [0, 1, 2, 3], [0, 0.01, 9.9e37, 0.03])], "voltage").pooled!;
+  close(fit.r, 100);
+  assert.equal(fit.excluded, 1);
 });
 
 test("too few points, or none that vary, give no resistance", () => {

@@ -20,7 +20,7 @@
 .step {
   flex: 1;
   display: grid;
-  grid-template-columns: minmax(160px, 240px) minmax(0, 1fr);
+  grid-template-columns: minmax(200px, 320px) minmax(0, 1fr);
   gap: var(--sp-6);
   align-items: center;
   min-width: 0;
@@ -39,7 +39,7 @@
 }
 
 .centered .diagram {
-  width: 180px;
+  width: 240px;
 }
 
 .instructions {
@@ -107,7 +107,7 @@
 
 .diagram {
   width: 100%;
-  max-width: 260px;
+  max-width: 320px;
 }
 
 .sample {
@@ -122,18 +122,32 @@
   stroke-width: 1.5;
 }
 
-.contact[data-role="fh"],
-.contact[data-role="fl"] {
+.contact[data-kind="force"] {
   fill: var(--data-i);
   stroke: var(--data-i);
 }
 
-.contact[data-role="sh"],
-.contact[data-role="sl"] {
-  fill: var(--bg-panel);
+.contact[data-kind="sense"] {
   stroke: var(--data-v);
   stroke-width: 2.5;
-  stroke-dasharray: 3 2;
+}
+
+.lead line {
+  stroke: var(--data-v);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+
+.lead[data-kind="force"] line {
+  stroke: var(--data-i);
+  stroke-width: 4;
+  stroke-dasharray: none;
+}
+
+.lead text {
+  fill: var(--fg);
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .contactLabel {
@@ -143,8 +157,7 @@
   font-weight: 600;
 }
 
-.contact[data-role="fh"] + .contactLabel,
-.contact[data-role="fl"] + .contactLabel {
+.contact[data-kind="force"] + .contactLabel {
   fill: var(--fg-on-accent);
 }
 
@@ -156,19 +169,6 @@
 
 .currentArrowHead {
   fill: var(--data-i);
-}
-
-.legend {
-  font-size: 9px;
-  fill: var(--fg-muted);
-}
-
-.legendForce {
-  fill: var(--data-i);
-}
-
-.legendSense {
-  fill: var(--data-v);
 }
 
 /* --- readings ------------------------------------------------------------- */

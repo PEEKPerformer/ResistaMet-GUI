@@ -1,239 +1,87 @@
-// A live time-series plot on uPlot.
+// The run in progress, or the last one, of a continuous mode.
 //
-// uPlot draws hundreds of thousands of points at 60 fps because it does very
-// little: it owns a canvas, we hand it arrays. This wrapper does the two things
-// React would otherwise get wrong — it never re-renders on data changes (a
-// requestAnimationFrame loop pulls the sample buffers directly), and it
-// resizes with its container instead of a fixed width.
+// Samples are appended to plain arrays outside React (state/samples.ts), so
+// nothing re-renders when one arrives. This looks at the store on animation
+// frames and redraws when it has changed, which also means that a window
+// nobody is looking at draws nothing.
 
-import { useEffect, useRef } from "react";
-import uPlot, { type AlignedData, type Options, type Series } from "uplot";
-import "uplot/dist/uPlot.min.css";
-import { getSeries, getSamplesVersion } from "../../state/samples";
-import { axisLabels, engineering } from "../../lib/format";
-import styles from "./LivePlot.module.css";
+import { useEffect, useState } from "react";
+import type { Mode } from "../../generated/settings";
+import { MODE_LABEL } from "../../lib/fields";
+import type { TimeData, TimeTrace } from "../../lib/plot/timePlot";
+import { getSamplesVersion, getSeries, originOf } from "../../state/samples";
+import { TimePlot } from "./TimePlot";
 
-export interface TraceSpec {
-  /** Key into the sample values (e.g. "resistance"). */
-  key: string;
-  label: string;
-  unit: string;
-  /** CSS colour, e.g. "var(--data-r)". Resolved against the plot element. */
-  color: string;
-  /** Put this trace on the right axis. */
-  rightAxis?: boolean;
+type LiveMode = Exclude<Mode, "sweep" | "vdp">;
+
+const V: TimeTrace = { key: "voltage", label: "V", unit: "V", color: "v" };
+const I: TimeTrace = { key: "current", label: "I", unit: "A", color: "i" };
+/** The backend sends no resistance in the source modes; this one is V/I of
+ *  each sample, and its label says so. */
+const V_OVER_I: TimeTrace = { key: "v_over_i", label: "R = V/I", unit: "Ω", color: "r" };
+
+/** What each mode is run to see comes first and largest; a level the
+ *  instrument was told to hold gets the least room. Weight 0 is read by the
+ *  cursor and not drawn. */
+const TRACES: Record<LiveMode, TimeTrace[]> = {
+  resistance: [{ key: "resistance", label: "R", unit: "Ω", color: "r" }, { ...V, weight: 0 }, { ...I, weight: 0 }],
+  source_v: [{ ...V_OVER_I, weight: 2 }, { ...I, weight: 2 }, V],
+  source_i: [{ ...V_OVER_I, weight: 2 }, { ...V, weight: 2 }, I],
+  four_point: [{ key: "derived_rs", label: "Rs", unit: "Ω/sq", color: "derived", weight: 2 }, { ...V, weight: 2 }, I],
+};
+
+const EMPTY: TimeData = { t: [], flags: [], values: {}, marks: [], historyRows: 0 };
+
+const FPS = 30;
+
+/** The store's version, looked at on animation frames, at most FPS times a
+ *  second. */
+function useSamplesVersion(): number {
+  const [version, setVersion] = useState(getSamplesVersion);
+  useEffect(() => {
+    let frame = 0;
+    let last = 0;
+    const tick = (now: number) => {
+      frame = requestAnimationFrame(tick);
+      // A frame that comes a little early is still this one's.
+      if (now - last < 1000 / FPS - 4) return;
+      last = now;
+      setVersion(getSamplesVersion());
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return version;
 }
 
 interface Props {
-  traces: TraceSpec[];
-  /** Only draw samples from a run of this mode; others show an empty plot. */
-  mode?: string | undefined;
+  /** Only samples from a run of this mode are drawn. */
+  mode: LiveMode;
   /** Seconds of history to show; 0 shows the whole run. */
   windowS?: number;
-  /** Compliance markers: shade samples not "OK". */
-  showCompliance?: boolean;
-  /** Frames per second cap for redraws. */
-  fps?: number;
 }
 
-export function LivePlot({ traces, mode, windowS = 0, fps = 30 }: Props) {
-  const hostRef = useRef<HTMLDivElement>(null);
-  const plotRef = useRef<uPlot | null>(null);
-  const lastVersion = useRef(-1);
-
-  useEffect(() => {
-    const host = hostRef.current;
-    if (!host) return;
-    const computed = getComputedStyle(host);
-    const resolve = (color: string) => {
-      const match = /^var\((--[\w-]+)\)$/.exec(color.trim());
-      return match ? computed.getPropertyValue(match[1]!).trim() || "#888" : color;
-    };
-    const axisText = computed.getPropertyValue("--axis-text").trim() || "#888";
-    const gridLine = computed.getPropertyValue("--grid-line").trim() || "rgba(255,255,255,.08)";
-    const markColor = computed.getPropertyValue("--fg-muted").trim() || "#999";
-    const monoFont = computed.getPropertyValue("--font-mono");
-
-    const hasRight = traces.some((t) => t.rightAxis);
-    const seriesDefs: Series[] = [
-      { label: "t" },
-      ...traces.map((t) => ({
-        label: t.label,
-        stroke: resolve(t.color),
-        width: 1.5,
-        scale: t.rightAxis ? "y2" : "y",
-        spanGaps: false,
-        points: { show: false },
-        value: (_u: uPlot, v: number | null) => {
-          if (v === null || !Number.isFinite(v)) return "—";
-          const e = engineering(v, t.unit);
-          return `${e.mantissa} ${e.unit}`;
-        },
-      })),
-    ];
-
-    const axisValues = (unit: string) => (_u: uPlot, ticks: number[]) => axisLabels(ticks, unit);
-
-    const leftUnit = traces.find((t) => !t.rightAxis)?.unit ?? "";
-    const rightUnit = traces.find((t) => t.rightAxis)?.unit ?? "";
-
-    const options: Options = {
-      width: host.clientWidth,
-      height: host.clientHeight,
-      padding: [12, hasRight ? 8 : 16, 0, 8],
-      cursor: { drag: { x: true, y: false }, focus: { prox: 16 } },
-      // The readout strip above the plot is the live legend; uPlot's own would
-      // take height from the canvas for a second copy of the same numbers.
-      legend: { show: false },
-      scales: { x: { time: false }, y: { auto: true }, ...(hasRight ? { y2: { auto: true } } : {}) },
-      axes: [
-        {
-          stroke: axisText,
-          grid: { stroke: gridLine, width: 1 },
-          ticks: { stroke: gridLine, width: 1 },
-          font: "11px " + computed.getPropertyValue("--font-mono"),
-          values: (_u, ticks) => ticks.map((v) => formatAxisTime(v)),
-          size: 30,
-        },
-        {
-          scale: "y",
-          stroke: axisText,
-          grid: { stroke: gridLine, width: 1 },
-          ticks: { stroke: gridLine, width: 1 },
-          font: "11px " + computed.getPropertyValue("--font-mono"),
-          values: axisValues(leftUnit),
-          size: 64,
-        },
-        ...(hasRight
-          ? [
-              {
-                scale: "y2",
-                side: 1,
-                stroke: axisText,
-                grid: { show: false },
-                ticks: { stroke: gridLine, width: 1 },
-                font: "11px " + computed.getPropertyValue("--font-mono"),
-                values: axisValues(rightUnit),
-                size: 64,
-              } as uPlot.Axis,
-            ]
-          : []),
-      ],
-      series: seriesDefs,
-      // Marks ride on every redraw: samples bump the version, the tick below
-      // calls setData, and uPlot runs this after the traces are down.
-      hooks: { draw: [(u) => drawMarks(u, mode, markColor, monoFont)] },
-    };
-
-    const plot = new uPlot(options, [[]] as unknown as AlignedData, host);
-    plotRef.current = plot;
-    lastVersion.current = -1;
-
-    const observer = new ResizeObserver(() => {
-      plot.setSize({ width: host.clientWidth, height: host.clientHeight });
-    });
-    observer.observe(host);
-
-    let frame = 0;
-    let lastDraw = 0;
-    const minInterval = 1000 / fps;
-    const tick = (now: number) => {
-      frame = requestAnimationFrame(tick);
-      if (now - lastDraw < minInterval) return;
-      const version = getSamplesVersion();
-      if (version === lastVersion.current) return;
-      lastVersion.current = version;
-      lastDraw = now;
-
-      const series = getSeries();
-      if (mode !== undefined && series.mode !== mode) {
-        plot.setData([[], ...traces.map(() => [])] as AlignedData);
-        return;
-      }
-      let t = series.t;
-      let start = 0;
-      if (windowS > 0 && t.length > 0) {
-        const cutoff = (t[t.length - 1] ?? 0) - windowS;
-        // t is monotonic: binary search for the window start.
-        let lo = 0;
-        let hi = t.length;
-        while (lo < hi) {
-          const mid = (lo + hi) >> 1;
-          if ((t[mid] ?? 0) < cutoff) lo = mid + 1;
-          else hi = mid;
-        }
-        start = lo;
-        t = t.slice(start);
-      }
-      const columns = traces.map((tr) => {
-        const column = series.values[tr.key];
-        if (!column) return new Array<number>(t.length).fill(NaN);
-        return start ? column.slice(start) : column;
-      });
-      plot.setData([t, ...columns] as AlignedData);
-    };
-    frame = requestAnimationFrame(tick);
-
-    return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-      plot.destroy();
-      plotRef.current = null;
-    };
-    // traces/windowS/fps changes rebuild the plot; that is intended.
-  }, [traces, mode, windowS, fps]);
-
-  return <div className={styles.host} ref={hostRef} />;
-}
-
-/** Labels longer than this are left to the log and the file. */
-const MARK_LABEL_MAX = 12;
-
-/** A thin dashed vertical at each marked sample, with its label when short:
- *  the on-plot confirmation that Mark (or M) landed, and where. */
-function drawMarks(u: uPlot, mode: string | undefined, color: string, font: string): void {
+export function LivePlot({ mode, windowS = 0 }: Props) {
+  const version = useSamplesVersion();
   const series = getSeries();
-  if (mode !== undefined && series.mode !== mode) return;
-  const min = u.scales.x?.min;
-  const max = u.scales.x?.max;
-  if (series.marks.length === 0 || min == null || max == null) return;
-  const { ctx, bbox } = u;
-  const px = uPlot.pxRatio;
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.fillStyle = color;
-  ctx.lineWidth = px;
-  ctx.setLineDash([4 * px, 3 * px]);
-  ctx.font = `${10 * px}px ${font}`;
-  ctx.textBaseline = "top";
-  for (const mark of series.marks) {
-    if (mark.t < min || mark.t > max) continue;
-    const x = Math.round(u.valToPos(mark.t, "x", true)) + 0.5 * px;
-    ctx.beginPath();
-    ctx.moveTo(x, bbox.top);
-    ctx.lineTo(x, bbox.top + bbox.height);
-    ctx.stroke();
-    if (mark.label.length <= MARK_LABEL_MAX) {
-      // Flip to the left of the line near the right edge so it stays inside.
-      const width = ctx.measureText(mark.label).width;
-      const right = x + 4 * px + width <= bbox.left + bbox.width;
-      ctx.textAlign = right ? "left" : "right";
-      ctx.fillText(mark.label, right ? x + 4 * px : x - 4 * px, bbox.top + 2 * px);
-    }
-  }
-  ctx.restore();
-}
-
-function formatAxisTime(seconds: number): string {
-  if (Math.abs(seconds) >= 3600) {
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    return `${h}:${String(m).padStart(2, "0")}h`;
-  }
-  if (Math.abs(seconds) >= 60) {
-    const m = Math.floor(seconds / 60);
-    const s = Math.floor(seconds % 60);
-    return `${m}:${String(s).padStart(2, "0")}`;
-  }
-  return `${Number(seconds.toPrecision(3))}s`;
+  const own = series.mode === mode;
+  const { historyRows, level } = series.thinning;
+  // Rebuilt on every render, and cheap: the arrays are the store's own.
+  const data: TimeData = own ? { ...series, historyRows, samplesPerPair: 2 ** (level + 1) } : EMPTY;
+  return (
+    <TimePlot
+      data={data}
+      version={version}
+      traces={TRACES[mode]}
+      windowS={windowS}
+      scope={own ? (series.runId ?? "") : ""}
+      releaseLabel="Back to live"
+      about={{
+        ...originOf(own ? series.runId : null),
+        mode: MODE_LABEL[mode],
+        ...(historyRows > 0 && own ? { note: "older samples as their minimum and maximum" } : {}),
+      }}
+      optionsKey={`live ${mode}`}
+    />
+  );
 }
