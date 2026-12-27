@@ -15,7 +15,7 @@ from .. import output_marker
 from ..config import ConfigSaveError, write_json_atomically
 from ..connection import ConnectFailed, diagnose
 from ..constants import KEITHLEY_COMPLIANCE_MAGIC_NUMBER
-from ..instrument import Keithley2400
+from ..instrument import Keithley2400, parse_model_from_idn
 from ..schema.connection import ConnectionDiagnosis
 from .bring_up import reset_as_selected
 from .events import EventModel
@@ -113,7 +113,9 @@ def measure(address: str, test_current: float, measured_by: str, visa_library: s
 
 
 def _read(instrument: Keithley2400, test_current: float) -> float:
-    reset_as_selected(instrument, instrument.detect_model())
+    # No answer ends it here: without the model the reset would select the front
+    # terminals, whatever a person had selected.
+    reset_as_selected(instrument, parse_model_from_idn(instrument.idn()))
     instrument.write(":SENS:FUNC:CONC OFF")
     instrument.write(":SENS:FUNC 'RES'")
     instrument.write(":SENS:RES:MODE MAN")

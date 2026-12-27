@@ -90,6 +90,18 @@ def test_it_is_measured_at_the_terminals_that_were_selected(fake_rm, idn, asked)
     assert at == [instrument.state['rout_term']] == ['REAR' if asked else 'FRON']
 
 
+def test_it_does_not_go_on_at_the_front_when_the_instrument_does_not_say_what_it_is(fake_rm):
+    def rear_and_silent(dev):
+        dev.set_terminals('REAR')
+        dev.fail_next_query()
+    fake_rm.on_open = rear_and_silent
+    assert _measure().error is not None
+    (instrument,) = fake_rm.opened
+    commands = [cmd for _op, cmd in instrument.command_log]
+    assert '*RST' not in commands and ':OUTP ON' not in commands
+    assert instrument.state['rout_term'] == 'REAR'
+
+
 @pytest.mark.parametrize('failing', [':READ?', ':OUTP ON', ':SENS:RES:NPLC 10'])
 def test_a_failure_part_way_turns_the_output_off_and_lets_go(fake_rm, closed, monkeypatch,
                                                              failing):
