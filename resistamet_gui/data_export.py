@@ -847,6 +847,10 @@ class _BaseExporter:
     decides what to do about it, and only the run can tell the operator.
     """
 
+    #: Rows ``write_row`` raised for. They are in no file: a run that has any
+    #: is not complete, however it ended.
+    refused_rows: int = 0
+
     def write_row(self, row: List[Any]) -> None:
         raise NotImplementedError
 
@@ -942,7 +946,6 @@ class CsvExporter(_BaseExporter):
         self.large_file_notify_mb = float(large_file_notify_mb)
 
         self._row_count = 0
-        self._rows_refused = 0
         self._finalized = False
 
         head = _metadata_line('resistamet_format_version', FORMAT_VERSION) + _metadata_block(metadata)
@@ -958,7 +961,7 @@ class CsvExporter(_BaseExporter):
         try:
             self._csv_file.append(_csv_line(row))
         except Exception:
-            self._rows_refused += 1
+            self.refused_rows += 1
             raise
         self._row_count += 1
 
@@ -968,8 +971,8 @@ class CsvExporter(_BaseExporter):
         self._finalized = True
         try:
             if end_metadata:
-                if self._rows_refused:
-                    end_metadata = {**end_metadata, 'rows_unwritten': self._rows_refused}
+                if self.refused_rows:
+                    end_metadata = {**end_metadata, 'rows_unwritten': self.refused_rows}
                 self._csv_file.append(f"{_CSV_END_MARKER}\n" + _metadata_block(end_metadata))
         finally:
             self._csv_file.close()
@@ -1200,7 +1203,11 @@ class LegacyDualExporter(_BaseExporter):
     def write_row(self, row: List[Any]) -> None:
         if self._finalized:
             raise RuntimeError("Cannot write to finalized exporter")
-        self._csv_file.append(_csv_line(row))
+        try:
+            self._csv_file.append(_csv_line(row))
+        except Exception:
+            self.refused_rows += 1
+            raise
         self._data_rows.append(row)
 
     def flush(self, checkpoint: bool = True) -> None:
@@ -1208,6 +1215,8 @@ class LegacyDualExporter(_BaseExporter):
             self._write_checkpoint()
 
     def _document(self, metadata: Dict[str, Any]) -> Dict[str, Any]:
+        if self.refused_rows:
+            metadata = {**metadata, 'rows_unwritten': self.refused_rows}
         return {
             "format_version": self.FORMAT_VERSION,
             "meta": metadata,

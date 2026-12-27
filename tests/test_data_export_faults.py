@@ -216,28 +216,56 @@ class TestTheFooter:
         with pytest.raises(OSError):
             exporter.finalize({'end_reason': 'completed'})
 
-    def test_it_counts_the_rows_that_never_got_in(self, tmp_path, disk):
-        exporter = CsvExporter(tmp_path / 'run', {'sample': 's'}, COLUMNS)
-        exporter.write_row([0.5, 1.0, ''])
-        disk.free = 0
-        for _ in range(2):
-            with pytest.raises(OSError):
-                exporter.write_row([1.5, 2.0, ''])
-        disk.free = 10 ** 9
-        exporter.finalize({'total_samples': 1})
-        assert parse_metadata(exporter.csv_path)['rows_unwritten'] == 2
-
-    def test_a_file_that_took_every_row_has_no_such_key(self, tmp_path, disk):
-        exporter = CsvExporter(tmp_path / 'run', {'sample': 's'}, COLUMNS)
-        exporter.write_row([0.5, 1.0, ''])
-        exporter.finalize({'total_samples': 1})
-        assert 'rows_unwritten' not in parse_metadata(exporter.csv_path)
-
     def test_a_with_block_does_not_hide_the_error(self, tmp_path, fsync_error):
         with pytest.raises(OSError):
             with LegacyDualExporter(tmp_path / 'run', {'sample': 's'}, COLUMNS) as exporter:
                 exporter.write_row([0.5, 1.0, ''])
                 fsync_error['errno'] = errno.EIO
+
+
+class TestTheRowsThatNeverGotIn:
+    """Counted by every format, for the run to act on and the file to say."""
+
+    def _footer(self, exporter):
+        path = exporter.output_paths[-1]
+        if path.suffix == '.json':
+            return json.loads(path.read_text(encoding='utf-8'))['meta']
+        if path.suffix == '.h5':
+            import h5py
+            with h5py.File(path, 'r') as h5:
+                return dict(h5.attrs)
+        return parse_metadata(path)
+
+    def test_they_are_in_the_footer(self, exporter, disk):
+        exporter.write_row([0.5, 1.0, ''])
+        disk.free = 0
+        for refused in (1, 2):
+            with pytest.raises(OSError):
+                exporter.write_row([1.5, 2.0, ''])
+            assert exporter.refused_rows == refused
+        disk.free = 10 ** 9
+        exporter.write_row([2.5, 3.0, ''])
+        exporter.finalize({'end_reason': 'user_stop'})
+        footer = self._footer(exporter)
+        assert (footer['rows_unwritten'], footer['end_reason']) == (2, 'user_stop')
+        assert exporter.row_count == 2
+
+    def test_a_file_that_took_every_row_does_not_mention_it(self, exporter):
+        exporter.write_row([0.5, 1.0, ''])
+        exporter.finalize({'end_reason': 'completed'})
+        assert exporter.refused_rows == 0
+        assert 'rows_unwritten' not in self._footer(exporter)
+
+    def test_a_legacy_checkpoint_has_them_too(self, tmp_path, disk):
+        """After a crash it is the only file that can."""
+        exporter = LegacyDualExporter(tmp_path / 'run', {'sample': 's'}, COLUMNS)
+        disk.free = 0
+        with pytest.raises(OSError):
+            exporter.write_row([0.5, 1.0, ''])
+        disk.free = 10 ** 9
+        exporter.write_row([1.5, 2.0, ''])
+        exporter.flush()
+        assert json.loads((tmp_path / 'run.json.tmp').read_text())['meta']['rows_unwritten'] == 1
 
 
 class TestTheHeader:
