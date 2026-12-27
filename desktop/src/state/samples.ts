@@ -11,8 +11,9 @@
 // they came, and older ones are thinned to a min/max envelope, so a run of
 // any length fits in the webview. The backend's file is the full record.
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { Event } from "../generated/events";
+import { atMost } from "../lib/atMost.ts";
 import { plottable, sampleFlag } from "../lib/reading.ts";
 import { newThinning, thin, type Thinning } from "../lib/thinSeries.ts";
 
@@ -96,29 +97,21 @@ export function resetSamples(mode: string | null = null, runId: string | null = 
 
 /** The columns the instrument itself answers with. Without one of them the
  *  sample is a gap; without anything else (an uncertainty, an auxiliary
- *  channel) it is still a sample. */
-const MEASURED = ["voltage", "current", "resistance"];
+ *  channel, a source's V/I at no current) it is still a sample. */
+const measuredIn = (mode: string | null): string[] => (mode === "resistance" ? ["voltage", "current", "resistance"] : ["voltage", "current"]);
 
 export function applySample(event: Event<"sample">): void {
   const { payload } = event;
   const n = series.t.length;
   const compliance = payload.compliance ?? "OK";
   const received = payload.values ?? {};
-  const flag = sampleFlag(MEASURED.filter((key) => key in received).map((key) => received[key]), compliance);
+  const flag = sampleFlag(measuredIn(series.mode).filter((key) => key in received).map((key) => received[key]), compliance);
   series.t.push(payload.elapsed_s);
   series.flags.push(flag);
   // An overflow must not reach the readout as a number either.
   const values: Record<string, unknown> = Object.fromEntries(
     Object.entries(received).map(([key, raw]) => [key, typeof raw === "number" ? plottable(raw) : raw]),
   );
-  // The source modes send V and I but not R. The quotient is worked out here,
-  // sample by sample, because a thinned row can pair one sample's V with
-  // another's I. For the plot only: the file has the backend's own R_calc.
-  // In compliance the source is not at its set level and V/I is no resistance.
-  if (!("resistance" in received)) {
-    const [v, i] = [plottable(received.voltage), plottable(received.current)];
-    values.v_over_i = flag === "OK" && i !== 0 ? v / i : NaN;
-  }
   // Derived 4PP quantities join the columns under a derived_ prefix so the
   // plot can treat them like any other trace. In compliance they are worked
   // out from the limit, not the sample: the readout says so, a trace cannot.
@@ -173,6 +166,26 @@ export function useLatestSample(): LatestSample | null {
     () => latest,
     () => latest,
   );
+}
+
+/** Digits that change faster than this cannot be read. */
+const READABLE_MS = 250;
+
+/** The latest sample, renewed at a rate a person can read. The first of a run
+ *  is shown at once, and so is there being none; the last is not missed. */
+export function useReadableSample(): LatestSample | null {
+  const [shown, setShown] = useState(getLatest);
+  useEffect(() => {
+    const look = atMost(READABLE_MS, () => setShown(latest));
+    const onNews = () => (latest === null || latest.count === 1 ? look.now() : look.call());
+    listeners.add(onNews);
+    look.now();
+    return () => {
+      listeners.delete(onNews);
+      look.stop();
+    };
+  }, []);
+  return shown;
 }
 
 export function getSamplesVersion(): number {
