@@ -47,6 +47,7 @@ test("a run the new backend had begun before the window's stream was back has it
   let held = false;
   await page.routeWebSocket(/events/, (socket) => (held ? socket.close() : socket.connectToServer()));
   const heard = async (): Promise<number> => (await backend.call("GET", "/session/events?limit=10000")).cursor;
+  await backend.addOperator("Bo");
   await app.open({ operator: "Ada", sample: "film 3", view: "source_v" });
   await app.setField("Voltage", "60");
   await app.startRun();
@@ -57,12 +58,13 @@ test("a run the new backend had begun before the window's stream was back has it
   await backend.restart();
   // The status is polled, so the window knows of the new backend before its stream does.
   await expect(app.main).toContainText("film 3 was cut off");
-  await backend.call("POST", "/session/start", { mode: "resistance", username: "Ada", sample_name: "film 9" });
+  await backend.call("POST", "/session/start", { mode: "resistance", username: "Bo", sample_name: "film 9" });
   // By number alone, the window's place is now one in the new backend's run.
   await expect.poll(heard).toBeGreaterThan(seen + 5);
   held = false;
   await expect(app.runBar).toContainText("film 9", { timeout: 15_000 });
-  await expect(app.runBar).toContainText("Ada");
+  // Of the run, not whoever is chosen in this window.
+  await expect(app.rail).toContainText(/Operator of this run\s*Bo/);
 });
 
 test("after a restart the operator is told the run was cut off", async ({ app, backend }) => {
