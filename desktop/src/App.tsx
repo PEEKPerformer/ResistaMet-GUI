@@ -5,6 +5,7 @@ import { UserPicker } from "./components/dialogs/UserPicker";
 import { PromptDialog } from "./components/dialogs/PromptDialog";
 import { SettingsDialog } from "./components/dialogs/SettingsDialog";
 import { DataFolderDialog } from "./components/dialogs/DataFolderDialog";
+import { RefusalScopeContext } from "./components/ui/EngineeringInput";
 import { VIEWS } from "./views/registry";
 import { shouldAskForDataFolder } from "./lib/dataFolder";
 import { followTheme } from "./lib/theme";
@@ -65,7 +66,9 @@ function Workspace() {
       ) : showUserPicker ? (
         <UserPicker onClose={() => setDialog(null)} />
       ) : dialog === "settings" ? (
-        <SettingsDialog onClose={() => setDialog(null)} />
+        <RefusalScopeContext.Provider value="profile">
+          <SettingsDialog onClose={() => setDialog(null)} />
+        </RefusalScopeContext.Provider>
       ) : null}
     </>
   );

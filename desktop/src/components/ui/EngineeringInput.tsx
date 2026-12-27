@@ -5,12 +5,19 @@
 // uses, so nothing upstream has to know how it was displayed. What typed text
 // means, and when it is refused, is lib/numberEdit.ts.
 
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { cancelled, describeValue, entered, followed, idle, left, typed, type Edit, type NumberField } from "../../lib/numberEdit";
+import { setRefused, type RefusalScope } from "../../state/refusedText";
 import { Input } from "./index";
 import styles from "./ui.module.css";
 
+/** What the fields inside are for: text refused in the settings dialog stops
+ *  Save, anywhere else it stops Start. */
+export const RefusalScopeContext = createContext<RefusalScope>("run");
+
 interface Props extends NumberField {
+  /** What the screen calls the field, for the list of what is in the way. */
+  label: string;
   value: number | null;
   onChange: (value: number | null) => void;
   disabled?: boolean;
@@ -18,7 +25,7 @@ interface Props extends NumberField {
   placeholder?: string | undefined;
 }
 
-export function EngineeringInput({ value, onChange, disabled = false, invalid = false, placeholder, ...field }: Props) {
+export function EngineeringInput({ label, value, onChange, disabled = false, invalid = false, placeholder, ...field }: Props) {
   const [edit, setEdit] = useState<Edit>(() => idle(value, field));
   // Escape drops the edit and then leaves the field, and leaving runs before
   // the next render: handlers read the edit here, not from the render.
@@ -37,6 +44,14 @@ export function EngineeringInput({ value, onChange, disabled = false, invalid = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, unit, zeroLike, disabled]);
 
+  const { refused } = edit;
+  const scope = useContext(RefusalScopeContext);
+  useEffect(() => {
+    if (refused === null) return;
+    setRefused(errorId, { scope, label, reason: refused });
+    return () => setRefused(errorId, null);
+  }, [errorId, scope, label, refused]);
+
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
       e.currentTarget.blur();
@@ -49,7 +64,7 @@ export function EngineeringInput({ value, onChange, disabled = false, invalid = 
     }
   };
 
-  const showRefusal = edit.refused !== null && !edit.open;
+  const showRefusal = refused !== null && !edit.open;
   return (
     <>
       <Input
@@ -75,7 +90,7 @@ export function EngineeringInput({ value, onChange, disabled = false, invalid = 
       />
       {showRefusal ? (
         <span className={styles.fieldError} id={errorId}>
-          {edit.refused} — still {describeValue(value, field)}
+          {refused} — still {describeValue(value, field)}
         </span>
       ) : null}
     </>

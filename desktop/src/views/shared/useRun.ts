@@ -8,6 +8,7 @@ import type { Issue, StartRequest } from "../../lib/api";
 import { runGoing } from "../../lib/runState";
 import { startBlockers, type Blocker } from "../../lib/startBlockers";
 import { runPanelSettings, useSession } from "../../state/session";
+import { useRefused } from "../../state/refusedText";
 import { useUi } from "../../state/ui";
 import { useModeSettings, type ModeSettings } from "./useModeSettings";
 import { useRunCommands, type RunCommands } from "./useRunCommands";
@@ -33,6 +34,7 @@ export function useRun(mode: Mode): Run {
   const settings = useModeSettings(mode);
   const commands = useRunCommands();
   const { overrides, resolved, check, retry } = settings;
+  const refused = useRefused("run");
 
   const { status } = session;
   const locked = status !== null && status.state !== "idle";
@@ -47,6 +49,7 @@ export function useRun(mode: Mode): Run {
       sampleName: ui.sampleName,
       check,
       retryCheck: retry,
+      refused,
     }),
     ...own,
   ];

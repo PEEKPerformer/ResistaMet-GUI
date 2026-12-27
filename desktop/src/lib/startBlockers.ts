@@ -25,6 +25,8 @@ export interface StartFacts {
   sampleName: string;
   check: SettingsCheck;
   retryCheck: () => void;
+  /** Text on screen that a field refused: the run would use another number. */
+  refused: readonly { label: string; reason: string }[];
 }
 
 export function startBlockers(facts: StartFacts): Blocker[] {
@@ -39,6 +41,7 @@ export function startBlockers(facts: StartFacts): Blocker[] {
   const blockers: Blocker[] = [];
   if (facts.username === null) blockers.push({ text: "Choose the operator." });
   if (facts.sampleName.trim() === "") blockers.push({ text: "Name the sample." });
+  blockers.push(...facts.refused.map(({ label, reason }) => ({ text: `${label}: ${reason}` })));
   if (facts.username !== null) blockers.push(...checkBlockers(facts));
   return blockers;
 }

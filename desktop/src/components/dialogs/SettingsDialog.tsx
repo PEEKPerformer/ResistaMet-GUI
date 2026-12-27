@@ -31,6 +31,7 @@ import type { InstrumentInfo, Issue, Profile, VisaBackend } from "../../lib/api"
 import { ApiError } from "../../lib/api";
 import { useDataFolder } from "../../state/dataFolder";
 import { setIdentifiedInstrument, useSession } from "../../state/session";
+import { useRefused } from "../../state/refusedText";
 import { setTheme, useUi } from "../../state/ui";
 import { ErrorBoundary } from "../ErrorBoundary";
 import { FieldRow } from "../forms/SettingsForm";
@@ -104,6 +105,7 @@ export function SettingsDialog({ onClose }: Props) {
 
   const patch = useMemo(() => (profile ? profilePatch(profile, draft) : {}), [draft, profile]);
   const dirtySections = Object.keys(patch);
+  const refused = useRefused("profile");
 
   const set = (sectionName: string, key: string, value: unknown) => {
     setDraft((d) => ({ ...d, [sectionName]: { ...(d[sectionName] ?? {}), [key]: value } }));
@@ -165,10 +167,13 @@ export function SettingsDialog({ onClose }: Props) {
       footer={
         <>
           {saved ? <span className={styles.savedNote}>Saved</span> : null}
+          {refused.length > 0 ? (
+            <span className={styles.refusedNote}>Save is off. {refused.map((r) => `${r.label}: ${r.reason}`).join("; ")}</span>
+          ) : null}
           <Button variant="ghost" onClick={onClose}>
             Close
           </Button>
-          <Button variant="primary" disabled={saving || dirtySections.length === 0} onClick={() => void save()}>
+          <Button variant="primary" disabled={saving || dirtySections.length === 0 || refused.length > 0} onClick={() => void save()}>
             Save {dirtySections.length > 0 ? `(${dirtySections.length})` : ""}
           </Button>
         </>

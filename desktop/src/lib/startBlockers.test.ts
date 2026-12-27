@@ -15,6 +15,7 @@ const READY: StartFacts = {
   sampleName: "film 3",
   check: { state: "answered", resolved: resolved() },
   retryCheck: () => undefined,
+  refused: [],
 };
 
 const texts = (over: Partial<StartFacts>) => startBlockers({ ...READY, ...over }).map((b) => b.text);
@@ -53,6 +54,10 @@ test("a check that failed gives its reason and can be made again", () => {
 
 test("every reason is given at once, not one after another", () => {
   assert.equal(texts({ sampleName: "", username: null }).length, 2);
+});
+
+test("text a field refused keeps Start off although the value behind it is fine", () => {
+  assert.deepEqual(texts({ refused: [{ label: "Stop", reason: "Not a number in V" }] }), ["Stop: Not a number in V"]);
 });
 
 test("every setting the backend refuses is listed, the ones the tab has no field for too", () => {

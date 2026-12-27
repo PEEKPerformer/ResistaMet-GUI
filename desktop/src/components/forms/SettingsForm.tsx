@@ -116,6 +116,7 @@ export function FieldRow({ spec, meta, value, onChange, issue: reported, disable
   return (
     <Field label={spec.label} hint={spec.hint} error={error} warning={warning}>
       <EngineeringInput
+        label={spec.label}
         value={numeric ?? (meta.nullable ? null : (fallback ?? 0))}
         min={lower}
         max={meta.max}

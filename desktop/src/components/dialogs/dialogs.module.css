@@ -183,6 +183,13 @@
   font-size: var(--text-sm);
 }
 
+.refusedNote {
+  align-self: center;
+  margin-right: auto;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
 .addressRow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
