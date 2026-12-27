@@ -1,4 +1,6 @@
-// The colour scale of the map: viridis.
+// The colour scales of the map: viridis in the exported figure, and on the
+// screen the resistance colour from light to dark, because there every other
+// colour already means something.
 //
 // Perceptually uniform, monotonic in lightness (so it survives greyscale
 // printing) and readable with the common colour-vision deficiencies.
@@ -8,7 +10,9 @@
 // interpolated linearly in sRGB; against the 256-entry original the
 // difference is below what a marker's fill can show.
 
-const STOPS: [number, number, number][] = [
+type Rgb = [number, number, number];
+
+const VIRIDIS: Rgb[] = [
   [0x44, 0x01, 0x54],
   [0x48, 0x25, 0x76],
   [0x41, 0x44, 0x87],
@@ -22,6 +26,17 @@ const STOPS: [number, number, number][] = [
   [0xfd, 0xe7, 0x25],
 ];
 
+/** The hue of --quantity-r, darker by even steps of lightness. */
+const RESISTANCE: Rgb[] = [
+  [0xff, 0xe3, 0xd0],
+  [0xf9, 0xba, 0x94],
+  [0xec, 0x92, 0x5c],
+  [0xd5, 0x6c, 0x2d],
+  [0xb4, 0x4d, 0x0f],
+  [0x8a, 0x35, 0x06],
+  [0x60, 0x22, 0x02],
+];
+
 /** Drawn for a spot whose value is not a number. */
 export const NO_VALUE_COLOR = "#8a8f98";
 
@@ -29,15 +44,20 @@ function hex(channel: number): string {
   return Math.round(channel).toString(16).padStart(2, "0");
 }
 
-/** The colour at `t` in [0, 1]; values outside are clamped. */
-export function viridis(t: number): string {
+/** A colour for a `t` in [0, 1]; values outside are clamped. */
+export type Ramp = (t: number) => string;
+
+export const viridis: Ramp = (t) => between(VIRIDIS, t);
+export const resistanceRamp: Ramp = (t) => between(RESISTANCE, t);
+
+function between(stops: Rgb[], t: number): string {
   if (!Number.isFinite(t)) return NO_VALUE_COLOR;
   const clamped = Math.min(1, Math.max(0, t));
-  const position = clamped * (STOPS.length - 1);
-  const low = Math.min(Math.floor(position), STOPS.length - 2);
+  const position = clamped * (stops.length - 1);
+  const low = Math.min(Math.floor(position), stops.length - 2);
   const fraction = position - low;
-  const a = STOPS[low]!;
-  const b = STOPS[low + 1]!;
+  const a = stops[low]!;
+  const b = stops[low + 1]!;
   return `#${hex(a[0] + (b[0] - a[0]) * fraction)}${hex(a[1] + (b[1] - a[1]) * fraction)}${hex(a[2] + (b[2] - a[2]) * fraction)}`;
 }
 
@@ -61,7 +81,7 @@ export interface ColorScale {
 }
 
 /** A linear scale over the finite values. */
-export function colorScale(values: (number | null | undefined)[]): ColorScale {
+export function colorScale(values: (number | null | undefined)[], ramp: Ramp = viridis): ColorScale {
   const finite = values.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
   const min = finite.length ? Math.min(...finite) : NaN;
   const max = finite.length ? Math.max(...finite) : NaN;
@@ -72,7 +92,7 @@ export function colorScale(values: (number | null | undefined)[]): ColorScale {
     flat,
     color: (value) => {
       if (typeof value !== "number" || !Number.isFinite(value)) return NO_VALUE_COLOR;
-      return viridis(flat ? 0.5 : (value - min) / (max - min));
+      return ramp(flat ? 0.5 : (value - min) / (max - min));
     },
   };
 }
