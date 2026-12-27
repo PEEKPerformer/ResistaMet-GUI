@@ -65,3 +65,23 @@ class TestARunToItsFirstGeometry:
     def test_an_ordinary_one_keeps_the_sessions_timeout(self, start):
         _, _, instrument = start(nplc=0.1)
         assert instrument.timeout == 5000
+
+    def test_a_stop_ends_the_averaging_at_the_next_reading(self, start, monkeypatch):
+        """At 6 s a reading, the rest of a set of a hundred is ten minutes."""
+        control, sink, instrument = start(vdp_readings_per_polarity=100)
+        query, reads = FakeKeithley.query, []
+
+        def stopping(fake, cmd):
+            if cmd == ':READ?':
+                reads.append(cmd)
+                if len(reads) == 3:
+                    control.finish('user_stop')
+            return query(fake, cmd)
+        monkeypatch.setattr(FakeKeithley, 'query', stopping)
+        control.answer_prompt(control.pending_prompt.prompt_id, 'proceed')
+
+        assert _wait_for(lambda: sink.of_type('run_ended'))
+        assert len(reads) == 3
+        assert instrument.state['outp'] is False
+        assert sink.of_type('vdp_geometry_complete') == [], "part of a set is not a reading"
+        assert sink.of_type('run_ended')[0].payload['reason'] == 'user_stop'

@@ -564,6 +564,8 @@ class VdpRun:
         values: List[float] = []
         stat_or = 0
         for _ in range(n):
+            if self._control.stopped():
+                raise RunStopped()
             raw = self.keithley.query(":READ?").strip()
             parts = [p.strip() for p in raw.split(',')]
             values.append(float(parts[0]))
