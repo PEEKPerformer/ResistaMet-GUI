@@ -25,11 +25,14 @@ from typing import Any, Callable, Dict, Optional
 from ..schema.resolve import resolve_run_settings
 from ..schema.settings_modes import ClientInfo
 from ..schema.spots import SpotRequest, check_spot_mode
+from ..testdefs.definition import Definition
+from ..testdefs.resolve import resolve_test_run
 from .continuous_run import ContinuousRun
 from .control import InvalidPromptChoice, RunControl
 from .emitter import EventEmitter
 from .instrument_lock import HeldInstrument, InstrumentBusy, hold_instrument
-from .status import InstrumentInfo, PendingPrompt, SessionStatus
+from .named_test import NamedTest
+from .status import InstrumentInfo, PendingPrompt, SessionStatus, TestRef
 from .vdp_run import VdpRun
 
 logger = logging.getLogger(__name__)
@@ -61,6 +64,8 @@ class MeasurementSession:
         #: The instrument as last seen by a run or by identify(); see status().
         self._instrument: Optional[InstrumentInfo] = None
         self._mode: Optional[str] = None
+        #: The test the current (or last) run carries out; None for Manual.
+        self._test: Optional[NamedTest] = None
         #: Who started the current (or last) run, as start() was told.
         self._started_by: Optional[str] = None
         #: Whether the current run has sent its run_ended; read by _execute.
@@ -95,7 +100,7 @@ class MeasurementSession:
     def status(self) -> Dict[str, Any]:
         with self._lock:
             run_id, mode, run = self._run_id, self._mode, self._run
-            started_by = self._started_by
+            started_by, test = self._started_by, self._test
         prompt = self._control.pending_prompt if self._control else None
         # Built through the model so the reply and its exported contract
         # cannot drift; callers still get the plain dict they always did.
@@ -103,6 +108,9 @@ class MeasurementSession:
             state=self.state,
             run_id=run_id,
             mode=mode,
+            test=None if test is None else TestRef(
+                id=test.definition.id, version=test.definition.version,
+                title=test.definition.title),
             started_by=started_by,
             path=getattr(run, 'filename', '') or None,
             last_seq=self._last_event_seq,
@@ -125,7 +133,9 @@ class MeasurementSession:
               client: Optional[Any] = None,
               check: Optional[Callable[[Dict[str, Any]], None]] = None,
               ignore_safety_silence: bool = False,
-              started_by: Optional[str] = None) -> str:
+              started_by: Optional[str] = None,
+              test: Optional[Definition] = None,
+              test_inputs: Optional[Dict[str, Any]] = None) -> str:
         """Resolve settings, then run them. Returns the run id immediately.
 
         ``spot`` (a ``SpotRequest`` or its dict) says which placement of the
@@ -154,12 +164,22 @@ class MeasurementSession:
         ``run_started`` event and the file header, and status() reports it.
         None, the default, records nothing.
 
+        ``test`` is the test this run carries out, with what was entered for
+        it in ``test_inputs``. Its settings go between the profile's and
+        ``overrides`` (``testdefs.resolve``); the run itself is the same
+        procedure either way. None is a Manual run.
+
         Raises ``SessionBusy`` unless idle, ``InstrumentBusy`` when another
         process holds the instrument, and ``ValueError`` when the strict
         resolver rejects the request or the spot — a run that cannot be
         described should never reach the instrument.
         """
-        resolved = resolve_run_settings(profile, mode, overrides or {}, strict=True)
+        if test is None:
+            resolved = resolve_run_settings(profile, mode, overrides or {}, strict=True)
+        elif test.mode != mode:
+            raise ValueError(f"test '{test.id}' is for mode '{test.mode}', not '{mode}'")
+        else:
+            resolved = resolve_test_run(profile, test, test_inputs, overrides)
         if not resolved.ok:
             raise ValueError('; '.join(f"{i.key}: {i.message}" for i in resolved.issues
                                         if i.severity == 'error'))
@@ -191,26 +211,31 @@ class MeasurementSession:
                 run_id = f"run-{self._run_count}"
                 control = RunControl(run_id=run_id)
                 emitter = EventEmitter(self._record, run_id=run_id, clock=self._clock)
+                named = None if test is None else NamedTest(
+                    test, resolved.settings, control, emitter, username, sample_name)
                 if mode == VDP_MODE:
                     run = VdpRun(sample_name, username, resolved.settings, control, emitter,
                                   safety_ack=safety_ack, prompt_timeout_s=prompt_timeout_s,
-                                  instrument_lock=held, recover_output=recover_output)
+                                  instrument_lock=held, recover_output=recover_output,
+                                  test=named)
                 else:
                     run = ContinuousRun(mode, sample_name, username, resolved.settings,
                                          control, emitter, safety_ack=safety_ack,
                                          prompt_timeout_s=prompt_timeout_s,
-                                         instrument_lock=held, recover_output=recover_output)
+                                         instrument_lock=held, recover_output=recover_output,
+                                         test=named)
                 thread = threading.Thread(target=self._execute, args=(run, held, emitter),
                                            name=f"resistamet-{run_id}", daemon=True)
             except Exception:
                 held.release()
                 raise
-            previous = (self._run_id, self._mode, self._started_by, self._run, self._thread)
+            previous = (self._run_id, self._mode, self._started_by, self._run, self._thread,
+                        self._test)
             self._state = 'running'
             self._run_id, self._mode = run_id, mode
             self._started_by = started_by
             self._run_address = address
-            self._control, self._run, self._thread = control, run, thread
+            self._control, self._run, self._thread, self._test = control, run, thread, named
             self._run_ended_seen = False
 
         try:
@@ -223,7 +248,7 @@ class MeasurementSession:
                 self._state = 'idle'
                 self._control = None
                 (self._run_id, self._mode, self._started_by,
-                 self._run, self._thread) = previous
+                 self._run, self._thread, self._test) = previous
             raise
         return run_id
 
@@ -266,6 +291,19 @@ class MeasurementSession:
     def mark_event(self, label: str = 'MARK') -> None:
         control = self._require_control()
         control.mark_event(label)
+
+    def mark_step(self, value: float) -> str:
+        """Mark a quantity as set by hand to ``value``, for a test with steps.
+
+        Returns the mark, which is written like any other. ``ValueError``
+        when the run's test has no steps, or there is no test.
+        """
+        control = self._require_control()
+        if self._test is None:
+            raise ValueError("this run is not a test with steps")
+        label = self._test.step_label(value)
+        control.mark_event(label)
+        return label
 
     def answer_prompt(self, prompt_id: str, choice: str,
                        fields: Optional[Dict[str, Any]] = None) -> bool:
@@ -411,7 +449,13 @@ class MeasurementSession:
             # Kept for status(): the event itself is gone for a client that
             # connects, or reloads, after it was sent.
             self._instrument = InstrumentInfo(**event.payload)
-        self._sink(event)
+        try:
+            self._sink(event)
+        finally:
+            # After the sink, so that what the test says of an event follows
+            # it; and whatever the sink did, so that its result covers every row.
+            if self._test is not None:
+                self._test.saw(event)
 
     def _require_run(self):
         run = self._run

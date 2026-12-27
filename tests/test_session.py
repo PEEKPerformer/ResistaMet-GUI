@@ -328,7 +328,7 @@ class TestStatus:
     def test_idle_status_is_exactly_this(self, session):
         """The reply's shape is a contract (session/status.py); pin it."""
         assert session.status() == {
-            'state': 'idle', 'run_id': None, 'mode': None, 'started_by': None, 'path': None,
+            'state': 'idle', 'run_id': None, 'mode': None, 'test': None, 'started_by': None, 'path': None,
             'last_seq': 0, 'pending_prompt': None, 'instrument': None,
         }
 

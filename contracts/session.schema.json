@@ -111,7 +111,8 @@
                 "vdp_geometry",
                 "safety_voltage_ack",
                 "cable_null_shorted",
-                "fpp_current_decision"
+                "fpp_current_decision",
+                "test_question"
               ],
               "title": "Kind",
               "type": "string"
@@ -140,6 +141,31 @@
             "detail"
           ],
           "title": "PendingPrompt",
+          "type": "object"
+        },
+        "TestRef": {
+          "additionalProperties": false,
+          "description": "Which test a run carries out.",
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            },
+            "version": {
+              "title": "Version",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "version",
+            "title"
+          ],
+          "title": "TestRef",
           "type": "object"
         }
       },
@@ -233,12 +259,23 @@
           ],
           "title": "State",
           "type": "string"
+        },
+        "test": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TestRef"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
         "state",
         "run_id",
         "mode",
+        "test",
         "started_by",
         "path",
         "last_seq",

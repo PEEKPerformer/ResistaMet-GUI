@@ -198,7 +198,7 @@ export interface PromptPayload {
   detail?: {
     [k: string]: unknown | undefined;
   };
-  kind: "vdp_geometry" | "safety_voltage_ack" | "cable_null_shorted" | "fpp_current_decision";
+  kind: "vdp_geometry" | "safety_voltage_ack" | "cable_null_shorted" | "fpp_current_decision" | "test_question";
   options?: string[];
   prompt_id: string;
   requires_human?: boolean;
@@ -256,6 +256,7 @@ export interface SamplePayload {
   derived?: DerivedPayload | null;
   elapsed_s: number;
   event_marker?: string;
+  status_word?: number | null;
   t_unix: number;
   values?: {
     [k: string]: unknown | undefined;
@@ -339,7 +340,38 @@ export interface SweepSegmentPayload {
   compliance?: string[];
   currents?: number[];
   direction?: "forward" | "reverse";
+  status_word?: number | null;
   voltages?: number[];
+}
+
+/**
+ * What a test (``testdefs``) worked out from its run.
+ *
+ * ``final`` true: the numbers in the file's footer (``test_result.*``),
+ * sent once the file is closed. False: the result so far, sent when a step
+ * is entered by hand. ``value`` is the headline quantity and is None when
+ * there is no result; ``reason`` then says why. A result with ``valid``
+ * false and a value is kept for diagnosis only: the instrument reported a
+ * state the run did not ask for. ``values`` holds everything else the
+ * test's definition lists under ``records``, and the smallest and largest
+ * voltage and current of the usable readings.
+ */
+export interface TestResultPayload {
+  final: boolean;
+  headline: string;
+  path?: string | null;
+  reason?: string;
+  test_id: string;
+  test_version: number;
+  uncertainty?: number | null;
+  uncertainty_is?: string;
+  unit?: string;
+  valid: boolean;
+  value?: number | null;
+  values?: {
+    [k: string]: unknown | undefined;
+  };
+  verdict?: ("pass" | "fail") | null;
 }
 
 /**
@@ -357,6 +389,7 @@ export interface VdpGeometryCompletePayload {
   label_neg: string;
   label_pos: string;
   name: string;
+  status_word?: number | null;
   v_neg: number;
   v_pos: number;
 }
@@ -426,6 +459,7 @@ export interface EventPayloadMap {
   spot_complete: SpotCompletePayload;
   stopping: RunStatePayload;
   sweep_segment: SweepSegmentPayload;
+  test_result: TestResultPayload;
   vdp_geometry_complete: VdpGeometryCompletePayload;
   vdp_result: VdpResultPayload;
 }

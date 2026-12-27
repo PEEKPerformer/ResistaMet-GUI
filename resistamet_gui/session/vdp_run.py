@@ -45,13 +45,15 @@ class _Reading:
     that raw value, so that one overflow among several is not averaged
     into a number that looks like a measurement. ``unusable`` counts them.
     ``in_compliance`` is true when any raw reading had the compliance
-    status bit set or was within 1 % of the voltage limit.
+    status bit set or was within 1 % of the voltage limit. ``status_word``
+    is the raw readings' status words, combined bit by bit (or).
     """
 
-    __slots__ = ('voltage', 'in_compliance', 'unusable', 'count')
+    __slots__ = ('voltage', 'in_compliance', 'unusable', 'count', 'status_word')
 
-    def __init__(self, voltage, in_compliance, unusable, count):
+    def __init__(self, voltage, in_compliance, unusable, count, status_word):
         self.voltage = voltage
+        self.status_word = status_word
         self.in_compliance = in_compliance
         self.unusable = unusable
         self.count = count
@@ -102,7 +104,9 @@ class VdpRun:
 
     def __init__(self, sample_name, username, settings, control, events,
                   safety_ack='skip', prompt_timeout_s=None, instrument_lock=None,
-                  recover_output=False):
+                  recover_output=False, test=None):
+        #: The NamedTest this run carries out; None for a Manual run.
+        self._test = test
         #: See ContinuousRun: the *RST at connect settles an output the last
         #: run left in doubt, and this makes the run say so.
         self._recover_output = recover_output
@@ -272,7 +276,8 @@ class VdpRun:
                 refused = True
                 return
 
-            if self._safety_prompt_declined():
+            if (self._safety_prompt_declined()
+                    or (self._test and self._test.declined(self._prompt_timeout_s))):
                 refused = True
                 # finish() keeps the first reason, so a timeout reports as one.
                 self._control.finish('cancelled')
@@ -575,6 +580,7 @@ class VdpRun:
                 'current_a': self._i_mag,
                 'group': geom.group,
                 'compliance': list(in_compliance),
+                'status_word': (pos.status_word | neg.status_word) or None,
             })
 
             for label, reading in ((geom.label_pos, pos), (geom.label_neg, neg)):
@@ -630,7 +636,7 @@ class VdpRun:
             for v in values)
         voltage = unusable[0] if unusable else sum(values) / n
         return _Reading(voltage, bool(stat_or & _STAT_BIT_COMPLIANCE) or at_limit,
-                        len(unusable), n)
+                        len(unusable), n, stat_or)
 
     def _compute_and_emit_result(self) -> None:
         from ..calculations_vdp import calculate_van_der_pauw
@@ -737,10 +743,14 @@ class VdpRun:
             }
             if result_dict is not None:
                 end_metadata['vdp_result'] = result_dict
+            if self._test:
+                end_metadata.update(self._test.footer(end_metadata))
             self.exporter.finalize(end_metadata)
             self._take_final_path()
             self._events.emit('file_finalized', {
                 'path': self.filename, 'end_metadata': end_metadata})
+            if self._test:
+                self._test.announce(self.filename)
         except Exception as e:
             self._events.warn('finalize_failed', f"Warning: Error finalizing export - {str(e)}")
 

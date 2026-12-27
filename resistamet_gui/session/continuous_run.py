@@ -78,7 +78,7 @@ class ContinuousRun:
 
     def __init__(self, mode, sample_name, username, settings, control, events,
                   safety_ack='skip', prompt_timeout_s=None, instrument_lock=None,
-                  recover_output=False):
+                  recover_output=False, test=None):
         if mode not in ['resistance', 'source_v', 'source_i', 'four_point', 'sweep']:
             raise ValueError(f"Invalid measurement mode: {mode}")
         self.mode = mode
@@ -88,6 +88,8 @@ class ContinuousRun:
         self._recover_output = recover_output
         #: The mode as log messages name it; self.mode stays the internal key.
         self._mode_name = MODE_DISPLAY_NAMES[mode]
+        #: The NamedTest this run carries out; None for a Manual run.
+        self._test = test
         self.sample_name = sample_name
         self.username = username
         self.settings = settings
@@ -301,7 +303,7 @@ class ContinuousRun:
 
                 # Parse bulk response: every 3 values = (V, I, STAT)
                 parts = [p.strip() for p in response.split(',') if p.strip()]
-                voltages, currents, comp_list = [], [], []
+                voltages, currents, comp_list, stat = [], [], [], 0
                 for i in range(0, len(parts), 3):
                     try:
                         v = float(parts[i])
@@ -344,7 +346,7 @@ class ContinuousRun:
                     self.keithley.write(":OUTP OFF")
 
                     parts2 = [p.strip() for p in response2.split(',') if p.strip()]
-                    rev_v, rev_i, rev_comp = [], [], []
+                    rev_v, rev_i, rev_comp, stat = [], [], [], 0
                     for i in range(0, len(parts2), 3):
                         try:
                             v = float(parts2[i])
@@ -362,14 +364,17 @@ class ContinuousRun:
                     # Report both directions
                     self._events.emit('sweep_segment', {
                         'direction': 'forward', 'voltages': voltages,
-                        'currents': currents, 'compliance': comp_list})
+                        'currents': currents, 'compliance': comp_list,
+                        'status_word': stat or None})
                     self._events.emit('sweep_segment', {
                         'direction': 'reverse', 'voltages': rev_v,
-                        'currents': rev_i, 'compliance': rev_comp})
+                        'currents': rev_i, 'compliance': rev_comp,
+                        'status_word': stat or None})
                 else:
                     self._events.emit('sweep_segment', {
                         'direction': 'forward', 'voltages': voltages,
-                        'currents': currents, 'compliance': comp_list})
+                        'currents': currents, 'compliance': comp_list,
+                        'status_word': stat or None})
 
                 self._events.log('sweep_finished', f"Sweep complete: {points_summary}")
             except RunStopped:
@@ -687,7 +692,8 @@ class ContinuousRun:
                 self._control.finish('spot_refused')
                 return
 
-            if self._safety_prompt_declined():
+            if (self._safety_prompt_declined()
+                    or (self._test and self._test.declined(self._prompt_timeout_s))):
                 refused = True
                 # finish() keeps the first reason, so a timeout reports as one.
                 self._control.finish('cancelled')
@@ -1204,6 +1210,7 @@ class ContinuousRun:
                         'compliance': compliance_status,
                         'event_marker': event_marker,
                         'values': data_dict,
+                        'status_word': stat_word or None,
                     }
                     if derived:
                         sample_payload['derived'] = derived
@@ -1341,10 +1348,14 @@ class ContinuousRun:
                 spot_stats = self._spot_statistics(nplc)
                 if spot_stats is not None:
                     end_metadata['spot_stats'] = spot_stats
+                if self._test:
+                    end_metadata.update(self._test.footer(end_metadata))
                 self.exporter.finalize(end_metadata)
                 self._take_final_path()
                 self._events.emit('file_finalized', {
                     'path': self.filename, 'end_metadata': end_metadata})
+                if self._test:
+                    self._test.announce(self.filename)
             except Exception as e:
                 spot_stats = None
                 self._events.warn('finalize_failed', f"Warning: Error finalizing export - {str(e)}")
