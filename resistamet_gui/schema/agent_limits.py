@@ -19,11 +19,14 @@ The worst case is per quantity, from the settings alone:
 Pure: no Qt, no pyvisa, no API. The route decides who is checked; this only
 says what a run could do and how that compares.
 """
+import math
 from dataclasses import dataclass
 from typing import Any, Dict, List, Literal, Mapping, Optional, Tuple
 
 from pydantic import BaseModel, ValidationError
 
+from ..calculations import four_point_current_ceiling
+from ..constants import FPP_AUTOSELECT_MIN_CURRENT
 from ..safety import _MODE_VOLTAGE_KEYS
 from .settings_common import AgentLimitSettings
 from .settings_modes import MODE_MODELS
@@ -34,6 +37,10 @@ from .settings_modes import MODE_MODELS
 #: manual, Table 4-1; see ``session/configure.py``), and 21 V is that range
 #: with the family's 105 % overrange.
 AUTO_OHMS_MAX_V = 21.0
+
+#: The largest source current of any model (the 2440's ``ModelSpec``), for a
+#: current the instrument's own limit bounds when the model is not known.
+FAMILY_MAX_SOURCE_I = 5.25
 
 #: The setting that names the current on the leads, per mode: the sourced
 #: current, or the current compliance of a voltage source. The voltage side
@@ -76,12 +83,14 @@ class WorstCase:
         return tuple(dict.fromkeys(self.voltage_keys + self.current_keys))
 
 
-def worst_case(settings: Mapping[str, Any], mode: str) -> WorstCase:
+def worst_case(settings: Mapping[str, Any], mode: str,
+               instrument: Optional[Mapping[str, Any]] = None) -> WorstCase:
     """The worst case of a run of ``mode`` with these resolved settings.
 
     ``settings`` is the run's settings dict, with a ``measurement`` section,
     as the resolver returns it. A key the section lacks reads as the mode
-    model's default, which is what validation assumed for it.
+    model's default, which is what validation assumed for it. ``instrument``
+    is what is known of the connected model (``InstrumentInfo``), or None.
     """
     if mode not in MODE_MODELS:
         raise ValueError(f"unknown mode '{mode}'")
@@ -125,6 +134,19 @@ def worst_case(settings: Mapping[str, Any], mode: str) -> WorstCase:
     # measured reading, after the power has been delivered, and the resolver
     # already refuses a request whose V_comp x I is above it; the corner is
     # what the probe could see before the stop fires.
+    if mode == 'four_point' and bool(m.get('fpp_autoselect_current', False)):
+        # The current finder replaces the requested current by one the sample
+        # decides, up to this ceiling (``session/current_finder.py``), after
+        # probing at the requested one. The power stop does bound it: the
+        # finder never chooses a current past stop / compliance.
+        model_max = (instrument or {}).get('max_source_i') or FAMILY_MAX_SOURCE_I
+        ceiling = four_point_current_ceiling(model_max, magnitude('fpp_power_stop_w'), voltage,
+                                             FPP_AUTOSELECT_MIN_CURRENT)
+        if ceiling > current:
+            keys = ('fpp_autoselect_current',)
+            if ceiling < model_max:
+                keys += ('fpp_power_stop_w', 'fpp_voltage_compliance')
+            return WorstCase(voltage, ceiling, (voltage_key,), keys)
     return WorstCase(voltage, current, (voltage_key,), (current_key,))
 
 
@@ -174,7 +196,7 @@ def check_agent_limits(settings: Mapping[str, Any], mode: str,
     nothing; then only those limits are checked, and the instrument
     enforces its own. A value exactly at a limit is within it.
     """
-    case = worst_case(settings, mode)
+    case = worst_case(settings, mode, instrument)
     values = {'voltage': (case.voltage_v, case.voltage_keys),
               'current': (case.current_a, case.current_keys),
               'power': (case.power_w, case.power_keys)}
@@ -193,7 +215,7 @@ def check_agent_limits(settings: Mapping[str, Any], mode: str,
                 message=f"the instrument chooses the current while "
                         f"{_names(case.current_keys)} is on, so the run cannot be held "
                         f"to {limit} = {cap:g} {unit}"))
-        elif value > cap:
+        elif _beyond(value, cap):
             violations.append(AgentLimitViolation(
                 limit=limit, source='agent_limits', model=None, keys=list(keys),
                 value=value, allowed=cap,
@@ -206,7 +228,7 @@ def check_agent_limits(settings: Mapping[str, Any], mode: str,
             ceiling = instrument.get(model_limit)
             value, keys = values[quantity]
             # A quantity the instrument chooses, it chooses within its range.
-            if ceiling is None or value is None or not value > ceiling:
+            if ceiling is None or value is None or not _beyond(value, ceiling):
                 continue
             violations.append(AgentLimitViolation(
                 limit=model_limit, source='model', model=model, keys=list(keys),
@@ -215,6 +237,11 @@ def check_agent_limits(settings: Mapping[str, Any], mode: str,
                         f"Keithley {model}'s {model_limit} = {ceiling:g} {unit}"))
 
     return AgentLimitCheck(ok=not violations, violations=violations)
+
+
+def _beyond(value: float, cap: float) -> bool:
+    """Above the cap by more than the rounding of the products judged here."""
+    return value > cap and not math.isclose(value, cap, rel_tol=1e-9)
 
 
 def _read_limits(limits: Optional[Mapping[str, Any]]):

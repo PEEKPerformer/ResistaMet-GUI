@@ -310,6 +310,16 @@ class TestTooConductive:
         assert prompt['detail']['verdict'] == 'too_conductive'
         assert prompt['detail']['current_a'] == pytest.approx(0.02)
 
+    def test_the_agent_limits_count_that_ceiling(self, session, sink, fake_rm, profile):
+        """The most the finder may choose is what an agent's run is judged on."""
+        from resistamet_gui.schema.agent_limits import worst_case
+        fake_rm._dut_r = 1e-5
+        prompt = _run_to_prompt(session, profile)
+        counted = worst_case(profile, 'four_point', session.status()['instrument'])
+        assert prompt['detail']['current_a'] == pytest.approx(counted.current_a)
+        assert counted.current_a > profile['measurement']['fpp_current']
+        session.abort()
+
 
 class TestTooResistive:
     """1 Tohm: in compliance at 1 mA and still at 1 uA."""

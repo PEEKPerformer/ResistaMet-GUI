@@ -76,7 +76,7 @@ A run started by any role but `ui` must stay inside this PC's [`agent_limits`](s
 - **Power** is the largest voltage times the largest current.
 - A **sweep** counts whichever end of its range is further from zero, whatever its direction.
 - **Resistance in auto range**: auto-ohms chooses its own test current and voltage limit, so the voltage counts as at least 21 V and the current is unknown. Such a run cannot be held to a current or power limit and is refused when one is set; turn `res_auto_range` off to choose the current.
-- A four-point probe's `fpp_power_stop_w` does not lower the worst case: it acts on a measured reading.
+- A four-point probe's `fpp_power_stop_w` does not lower the worst case: it acts on a measured reading. With `fpp_autoselect_current` on, the current counts as the most the finder may choose: `fpp_power_stop_w` divided by `fpp_voltage_compliance`, or the model's largest source current if that is less (5.25 A, the largest of the family, while the model is not known).
 
 A value exactly at a limit is allowed. When the backend knows which model is at the run's address, from an earlier identify or run, the model's own `max_source_v`, `max_source_i` and `max_power_w` are checked the same way; until it knows, the instrument enforces them itself. The window is never checked.
 
