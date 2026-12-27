@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 
 from ..schema.results import RunEntry, RunFigure
+from . import step_edits
 from .instrument_log import FOLDER as INSTRUMENT_LOG_FOLDER
 from .map_edits import map_edits_path
 from .map_files import is_map_file
@@ -63,10 +64,13 @@ class _File(NamedTuple):
     size: int
     modified_ns: int
     changed_ns: int
+    #: The length of the list of steps withdrawn from it (``step_edits``),
+    #: which only grows.
+    edited: int
 
     @property
-    def stamp(self) -> Tuple[int, int, int]:
-        return self.size, self.modified_ns, self.changed_ns
+    def stamp(self) -> Tuple[int, ...]:
+        return self.size, self.modified_ns, self.changed_ns, self.edited
 
     @property
     def newest_first(self) -> Tuple[float, str]:
@@ -92,8 +96,8 @@ class RunIndex:
     def __init__(self, going: Callable[[], Optional[str]] = lambda: None):
         #: The path of the file a run is writing now, or None.
         self._going = going
-        self._known: Dict[Path, Tuple[Tuple[int, int, int], Record]] = {}
-        self._reading: Dict[Tuple[Path, Tuple[int, int, int]], Future] = {}
+        self._known: Dict[Path, Tuple[Tuple[int, ...], Record]] = {}
+        self._reading: Dict[Tuple[Path, Tuple[int, ...]], Future] = {}
         self._lock = threading.Lock()
         self._making_sense = threading.Lock()
         self._pool = ThreadPoolExecutor(READERS, thread_name_prefix='results')
@@ -179,8 +183,11 @@ class RunIndex:
         return now.stamp == file.stamp and time.time() - file.modified_ns / 1e9 > SETTLED_S
 
 
-def _file(path: Path, folder: str, info: os.stat_result) -> _File:
-    return _File(path, folder, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+def _file(path: Path, folder: str, info: os.stat_result, edited: Optional[int] = None) -> _File:
+    if edited is None:
+        edits = path.with_name(step_edits.name_for(path.name))
+        edited = edits.stat().st_size if edits.exists() else 0
+    return _File(path, folder, info.st_size, info.st_mtime_ns, info.st_ctime_ns, edited)
 
 
 def _named(folder: Path, root: Path) -> str:
@@ -199,7 +206,10 @@ def _scan(places: Iterable[Place]) -> Tuple[List[_File], Set[Path], List[str]]:
     def look_in(folder: Path, root: Path) -> None:
         name = _named(folder, root)
         try:
-            with os.scandir(folder) as entries:
+            with os.scandir(folder) as found_here:
+                entries = list(found_here)
+                edited = {entry.name: entry.stat().st_size for entry in entries
+                          if entry.name.endswith(step_edits.SUFFIX)}
                 for entry in entries:
                     if entry.is_dir(follow_symlinks=False):
                         if folder == root and entry.name in (INSTRUMENT_LOG_FOLDER, PRACTICE_FOLDER):
@@ -209,7 +219,8 @@ def _scan(places: Iterable[Place]) -> Tuple[List[_File], Set[Path], List[str]]:
                         about_maps.add(folder / entry.name)
                     elif entry.name.endswith(RUN_SUFFIXES) and entry.is_file(follow_symlinks=False):
                         path = folder / entry.name
-                        found.setdefault(path, _file(path, name, entry.stat(follow_symlinks=False)))
+                        found.setdefault(path, _file(path, name, entry.stat(follow_symlinks=False),
+                                                     edited.get(step_edits.name_for(entry.name), 0)))
         except OSError as exc:
             logger.warning("%s could not be listed: %s", folder, exc)
             missing.append(str(folder))

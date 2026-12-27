@@ -59,7 +59,7 @@ class TestAChangedFile:
         now = int(time.time())
         os.utime(path, (now, now))
         stamp = run_index._file(path, 'Ana', path.stat())
-        monkeypatch.setattr(run_index, '_file', lambda path, folder, info: stamp)
+        monkeypatch.setattr(run_index, '_file', lambda *_: stamp)
         assert value(listed(index, tmp_path)[0]) == 102.539
         self.rewrite(path, '205.111', now)
         assert value(listed(index, tmp_path)[0]) == 205.111

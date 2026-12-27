@@ -452,6 +452,15 @@ class JudgedPayload(EventModel):
     unit: str
 
 
+class StepPayload(EventModel):
+    """A step as it was entered. ``withdrawn``: when, and by whom if it was
+    after the run, a person took it out of the result; None: it counts."""
+
+    value: float
+    at_s: float
+    withdrawn: Optional[str] = None
+
+
 class TestResultPayload(EventModel):
     """What a test (``testdefs``) worked out from its run.
 
@@ -466,6 +475,7 @@ class TestResultPayload(EventModel):
     voltage and current of the usable readings. ``judged`` is what the result
     is held to, and ``line`` the two ends of its fitted line in the
     coordinates of the definition's ``plot``; each is None where there is none.
+    ``steps`` is every step entered by hand, the withdrawn ones too.
     ``handed_on``: the value is the run's own result, which the run's other
     events give too, and not one worked out for the test.
     """
@@ -483,6 +493,7 @@ class TestResultPayload(EventModel):
     uncertainty_is: str = ''
     verdict: Optional[Literal['pass', 'fail']] = None
     handed_on: bool = False
+    steps: List[StepPayload] = Field(default_factory=list)
     judged: Optional[JudgedPayload] = None
     line: Optional[List[Tuple[float, float]]] = None
     values: Dict[str, Any] = Field(default_factory=dict)

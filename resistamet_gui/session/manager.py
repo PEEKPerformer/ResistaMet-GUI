@@ -361,6 +361,8 @@ class MeasurementSession:
 
     def mark_event(self, label: str = 'MARK') -> None:
         control = self._require_control()
+        if self._test is not None and self._test.withdrawn_in(label):
+            raise ValueError("a step is withdrawn by its number, not with a label")
         control.mark_event(label)
 
     def mark_step(self, value: float) -> str:
@@ -375,6 +377,14 @@ class MeasurementSession:
         label = self._test.step_label(value)
         control.mark_event(label)
         return label
+
+    def withdraw_step(self, number: int) -> None:
+        """Mark that step ``number``, from 1, was mistyped. Its row keeps its
+        mark and the readings stay; the test's result leaves them out."""
+        control = self._require_control()
+        if self._test is None:
+            raise ValueError("this run is not a test with steps")
+        control.mark_event(self._test.withdrawal_label(number))
 
     def answer_prompt(self, prompt_id: str, choice: str,
                        fields: Optional[Dict[str, Any]] = None, by: str = 'ui') -> bool:

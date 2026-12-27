@@ -14,16 +14,20 @@ from pathlib import Path
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from pydantic import BaseModel, Field
 
 from ..schema.results import Comparison, RunDetail, RunEntry, RunList, RunsAsked
-from ..session import run_index, run_summary
+from ..schema.settings_modes import Username
+from ..session import run_index, run_summary, step_edits
 from ..session.run_compare import NotOneKind, as_table, compare
 from ..session.run_entry import NotARun, read_run
 from ..session.run_files import sanitize_path_component
 from ..session.run_index import Place, RunIndex
-from ..session.run_text import GivenFile, TooLarge, Unreadable, read_lines, read_text
+from ..session.run_text import (GivenFile, TooLarge, Unreadable, read_ends, read_lines,
+                                read_text)
 from ..session.spot_map import MAP_SUMMARY_SUFFIX
 from ..system_utils import show_in_file_manager
+from ..testdefs import library
 from .app import UI_ROLE, require_token
 from .routes_results import (MAX_PREVIEW_BYTES, READABLE_SUFFIXES, _data_directories,
                              _data_directory, _safe_path)
@@ -102,10 +106,47 @@ def open_run(request: Request, id: str = Query(min_length=1),
     summary = None
     if not run.spots and run.state != 'unreadable':
         try:
-            summary = run_summary.summarise(read_lines(Path(run.id)), mode=run.mode)
+            path = Path(run.id)
+            summary = step_edits.laid_over(path, run_summary.summarise(read_lines(path), mode=run.mode))
         except (Unreadable, OSError) as exc:
             run = run.model_copy(update={'state': 'unreadable', 'error': str(exc)})
     return RunDetail(run=run, summary=summary).model_dump()
+
+
+class StepEdit(BaseModel):
+    """``step`` is counted from 1, in the order the steps were entered."""
+
+    step: int = Field(ge=1)
+    withdrawn: bool
+    by: Username
+
+
+@router.post("/steps")
+def withdraw_step(request: Request, body: StepEdit, id: str = Query(min_length=1),
+                   role: str = Depends(_by_a_person)) -> dict:
+    """Take a mistyped step out of a finished run's result, or back into it.
+
+    The run's file stays as it is; the decision and the result worked out
+    without the step are kept beside it (``session/step_edits.py``). 409 for a
+    run with no result in its file, a test that is no longer here, or earlier
+    decisions that cannot be read; 422 when no such step was entered.
+    """
+    path = Path(_found(request, id).id)
+    file = run_summary.summarise(read_ends(path), only_result=True)
+    meta = file['metadata']
+    try:
+        if 'test_result.headline' not in (file['end'] or {}):
+            raise library.UnknownTest("the run has no test's result in its file")
+        definition = library.find(request.app.state.api.stored_config, str(meta.get('user')),
+                                  str(meta['test.id']), meta['test.version'])
+        if definition.digest != meta['test.definition']:
+            raise library.UnknownTest(f"'{definition.id}' is not here as the file names it")
+        step_edits.withdraw(path, definition, body.step, body.withdrawn, body.by)
+    except (library.UnknownTest, step_edits.EditsUnreadable) as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+    return open_run(request, id)
 
 
 @router.post("/given")

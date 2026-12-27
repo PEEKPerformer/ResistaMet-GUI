@@ -135,6 +135,62 @@ class TestStrainSteps:
         assert so_far['final'] is False
         assert so_far['value'] == pytest.approx(2.0, rel=1e-4)      # 0.02 at 1 %
 
+    def test_a_mistyped_strain_is_withdrawn_and_its_readings_left_out(self, bench, profile):
+        """20 typed for 2: the gauge factor is that of 1 and 2 %, as above."""
+        bench.after_row = {
+            5: bench.set_sample(102.0, 1.0), 10: bench.set_sample(105.0, 20.0),
+            12: lambda: bench.session.withdraw_step(2),
+            14: lambda: bench.session.mark_step(2.0), 20: bench.session.stop}
+        path = bench.run(profile, PIEZORESISTIVE, STRAIN_INPUTS)
+        # Nothing is taken out of the file: both marks are in it, each on its row.
+        marks = {row['event']: i for i, row in enumerate(_rows(path)) if row['event']}
+        assert marks == {'strain = 1 %': 5, 'strain = 20 %': 10,
+                         'step 2 withdrawn: strain = 20 %': 12, 'strain = 2 %': 14}
+        footer = parse_metadata(path)
+        assert footer['test_result.value'] == pytest.approx(2.5, rel=1e-4)
+        assert footer['test_result.step_strain_pct'] == [1.0, 2.0]
+        assert footer['test_steps.value'] == [1.0, 20.0, 2.0]
+        assert [bool(said) for said in footer['test_steps.withdrawn']] == [False, True, False]
+        assert bench.result['steps'][1]['withdrawn'].startswith('at ')
+
+    def test_only_a_step_that_was_entered_can_be_withdrawn_and_no_label_does_it(self, bench,
+                                                                                profile):
+        refused = []
+
+        def ask(what, *args):
+            try:
+                getattr(bench.session, what)(*args)
+            except ValueError as exc:
+                refused.append(str(exc))
+
+        def withdraw_in_every_wrong_way():
+            ask('withdraw_step', 2)
+            ask('withdraw_step', 0)
+            # An agent may label a row.
+            ask('mark_event', 'step 1 withdrawn: strain = 1 %')
+            ask('mark_event', 'lamp on; step 1 withdrawn: strain = 1 %')
+        bench.after_row = {5: bench.set_sample(102.0, 1.0), 7: withdraw_in_every_wrong_way,
+                           10: bench.session.stop}
+        path = bench.run(profile, PIEZORESISTIVE, STRAIN_INPUTS)
+        assert len(refused) == 4
+        assert parse_metadata(path)['test_steps.withdrawn'] == [None]
+
+    @pytest.mark.parametrize("definition", [PIEZORESISTIVE, PIEZORESISTIVE_VOLTAGE],
+                             ids=lambda d: d.id)
+    def test_the_file_alone_gives_its_own_result_again(self, bench, profile, definition):
+        bench.after_row = {5: bench.set_sample(102.0, 1.0), 10: bench.set_sample(105.0, 2.0),
+                           15: bench.session.stop}
+        path = bench.run(profile, definition, STRAIN_INPUTS)
+        recorded = {key: value for key, value in parse_metadata(path).items()
+                    if key.startswith(('test_result.', 'test_steps.'))}
+        again = named_test.from_file(Path(path), definition, {})
+        assert again.keys() == recorded.keys()
+        for key, value in recorded.items():
+            measured = isinstance(value, (int, float)) or isinstance(value, list) and None not in value
+            # An empty text and none are written alike.
+            assert (again[key] if measured else again[key] or None) == (
+                pytest.approx(value, rel=1e-6) if measured else value), key
+
     def test_the_current_and_voltage_that_were_there_are_recorded(self, path):
         rows, footer = _rows(path), parse_metadata(path)
         volts = [float(row['V_meas']) for row in rows]

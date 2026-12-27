@@ -11,7 +11,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from ..constants import F76_HOMOGENEITY_TOLERANCE_PCT
 from ..schema.results import RunEntry, RunFigure, RunSetting, RunSpot, RunTestName
-from . import run_summary
+from . import run_summary, step_edits
 from .old_files import from_the_name
 from .run_text import Source, read_ends, read_lines
 
@@ -78,7 +78,7 @@ def record_of(source: Source, lines: Iterable[str], folder: str, size: int, modi
 
     ``going``: its run is still writing it, so it has no number yet."""
     stamp, named, mode = from_the_name(source.name)
-    summary = run_summary.summarise(lines, mode=mode, only_result=True)
+    summary = step_edits.laid_over(source, run_summary.summarise(lines, mode=mode, only_result=True))
     if going:
         summary.pop('result', None)
     elif not whole and _needs_the_rows(summary.get('result', {})):
@@ -148,6 +148,11 @@ def _doubts(cut_off: bool, figure: Optional[RunFigure], summary: Dict[str, Any],
     missing = end.get('rows_unwritten')
     if missing:
         found.append(f"{missing} rows missing")
+    withdrawn = sum(map(bool, end.get('test_steps.withdrawn') or ()))
+    if 'test_steps.unreadable' in end:
+        found.append('withdrawn steps not readable')
+    elif withdrawn:
+        found.append(f"{withdrawn} step{'s' if withdrawn > 1 else ''} withdrawn")
     valueless = figure is None or figure.value is None
     kinds = summary.get('compliance', {}).get('kinds', {})
     limited = sum(count for kind, count in kinds.items() if kind in _AT_A_LIMIT)

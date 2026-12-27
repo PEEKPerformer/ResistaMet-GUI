@@ -44,11 +44,14 @@ class MarkRequest(BaseModel):
     # The new value of the quantity a test steps by hand (a strain), instead
     # of a label: the backend writes the mark, in the form it reads back.
     step: Optional[float] = Field(default=None, allow_inf_nan=False)
+    # The step that was mistyped, counted from 1: it stays in the file, marked,
+    # and the test's result leaves its readings out.
+    withdraw_step: Optional[int] = Field(default=None, ge=1)
 
     @model_validator(mode='after')
-    def _a_label_or_a_step(self) -> 'MarkRequest':
-        if self.step is not None and 'label' in self.model_fields_set:
-            raise ValueError("send label or step, not both")
+    def _one_of_them(self) -> 'MarkRequest':
+        if len(self.model_fields_set) > 1:
+            raise ValueError("send label, step or withdraw_step, one of them")
         return self
 
 
@@ -290,10 +293,16 @@ def mark(body: MarkRequest, session: MeasurementSession = Depends(get_session),
           role: str = Depends(require_token)):
     """Mark the next row: with a label, or with the step a test is now at.
 
-    A step is 422 when the run's test has none, or there is no test.
+    A step is 422 when the run's test has none, or there is no test. Only a
+    person may withdraw one: what was set is theirs to say.
     """
+    if body.withdraw_step is not None and role != UI_ROLE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                             detail="only a person at the window can withdraw a step")
     try:
-        if body.step is not None:
+        if body.withdraw_step is not None:
+            session.withdraw_step(body.withdraw_step)
+        elif body.step is not None:
             session.mark_step(body.step)
         else:
             session.mark_event(body.label)
