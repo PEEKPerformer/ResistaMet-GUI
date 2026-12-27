@@ -21,6 +21,9 @@ const REST_MS = 150;
 export interface ModeSettings {
   /** The tab's values. */
   overrides: Overrides;
+  /** The operator's stored values, which the tab started from; null until
+   *  they are read. */
+  profile: Overrides | null;
   check: SettingsCheck;
   /** What a run with them would use, and what is wrong with it; null until
    *  the backend answers. */
@@ -96,6 +99,7 @@ export function useModeSettings(mode: Mode): ModeSettings {
 
   return {
     overrides,
+    profile: seeded ? profileOf.measurement : null,
     check,
     resolved: check.state === "answered" ? check.resolved : null,
     onChange,

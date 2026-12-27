@@ -20,7 +20,7 @@ test("a setting that lives in the profile says where to find it", () => {
   assert.equal(describeIssue("vdp", issue("output.format")), "Settings ▸ Files & output ▸ Format: is wrong");
   assert.equal(describeIssue("vdp", issue("file.data_directory")), "Settings ▸ Files & output ▸ Data directory: is wrong");
   // On the tab of a resistance run, not of a sweep.
-  assert.equal(describeIssue("resistance", issue("sampling_rate")), "Sampling rate: is wrong");
+  assert.equal(describeIssue("resistance", issue("sampling_rate")), "Rate: is wrong");
   assert.equal(describeIssue("sweep", issue("sampling_rate")), "Settings ▸ Timing ▸ Sampling rate: is wrong");
 });
 
