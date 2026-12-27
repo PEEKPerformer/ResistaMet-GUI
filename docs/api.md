@@ -69,7 +69,7 @@ Like the `ui` token, this keeps other local programs, and agents the user did no
 
 ### Agent limits
 
-A run started by any role but `ui` must stay inside the profile's [`agent_limits`](settings.md#agent-limits): by default at most 30 V, with current and power left to the instrument. `POST /session/start` checks the settings the session has resolved for the run, before anything is opened, and refuses with 422 when the worst case of the run goes beyond a limit:
+A run started by any role but `ui` must stay inside this PC's [`agent_limits`](settings.md#agent-limits), whichever user it names: by default at most 30 V, with current and power left to the instrument. `POST /session/start` checks the settings the session has resolved for the run, before anything is opened, and refuses with 422 when the worst case of the run goes beyond a limit:
 
 - **Voltage** is the sourced voltage, or the voltage compliance of a current source (an open circuit drives a current source up to it).
 - **Current** is the sourced current, or the current compliance of a voltage source.

@@ -172,10 +172,10 @@ def agent_limit_verdict(session: MeasurementSession, profile: dict, mode: str,
                          settings: dict) -> AgentLimitCheck:
     """Whether a run with these resolved settings is within an agent's reach.
 
-    The profile's ``agent_limits``, and the connected model's limits when the
+    The ``agent_limits`` every profile here carries, and the connected model's limits when the
     backend knows which model is at the run's address: the last ``identify``
     or run told it (``session.status()['instrument']``). When it does not
-    know -- nothing has spoken to that address yet -- only the profile is
+    know -- nothing has spoken to that address yet -- only those limits are
     checked, and the instrument enforces its own limits when the run
     configures it. Shared by start and resolve, so a dry run gives the
     verdict the start would.

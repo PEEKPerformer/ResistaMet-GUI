@@ -34,7 +34,13 @@ _MACHINE_LOCAL_MEASUREMENT_KEYS = ('gpib_address', 'visa_library', 'gpib_interfa
 _MACHINE_FILE_ONLY_KEYS = ('allow_agents',)
 
 # The sections a user profile can override.
-_USER_SECTIONS = ('measurement', 'display', 'file', 'output', 'agent_limits')
+_USER_SECTIONS = ('measurement', 'display', 'file', 'output')
+
+# What a run an AI agent starts may put on the device: one set for this
+# machine, in its own file beside ``allow_agents``. Every profile shows it as
+# its ``agent_limits`` section, and an edit through any of them changes it for
+# all. Per profile, the limits were whatever the agent chose by naming a user.
+_AGENT_LIMITS = 'agent_limits'
 
 
 # Top-level lists that are sets of names: two writers' additions are both kept.
@@ -122,6 +128,20 @@ def _with_defaults(loaded: Dict) -> Dict:
         if key not in config:
             config[key] = value
     return config
+
+
+def _stricter_cap(one, other):
+    """The smaller of two caps; None is no cap.
+
+    One that is not a positive number is returned as it is: the check of an
+    agent's run refuses every run on it, and dropping it would widen what
+    whoever wrote it meant.
+    """
+    for cap in (one, other):
+        if cap is not None and (isinstance(cap, bool) or not isinstance(cap, (int, float))
+                                or not cap > 0):
+            return cap
+    return min((cap for cap in (one, other) if cap is not None), default=None)
 
 
 def _read_json_object(path: str) -> Dict:
@@ -308,8 +328,8 @@ class ConfigManager:
     def _save_machine_file(self) -> None:
         self._write(self.machine_file, self._machine)
 
-    def _change_machine_file(self, key: str, value: Any) -> None:
-        """Store one key; every other one stays as it is in the file now.
+    def _change_machine_file(self, change: Callable[[], Dict]) -> None:
+        """Store the keys ``change`` returns; the rest stay as the file has them now.
 
         The PySide6 window and a backend each read the file once, at start.
         Writing memory out whole put back what the other had changed since:
@@ -324,7 +344,7 @@ class ConfigManager:
         with _file_lock(f"{self.machine_file}.lock"):
             if os.path.exists(self.machine_file):
                 self._machine = self._load_machine_file() or self._machine
-            self._machine[key] = value
+            self._machine.update(change())
             self._save_machine_file()
 
     def _legacy_machine_slot(self) -> Dict:
@@ -393,7 +413,7 @@ class ConfigManager:
         with self._lock:
             if not self._machine_local_is_settable(key, value):
                 return
-            self._change_machine_file(key, value)
+            self._change_machine_file(lambda: {key: value})
             stale = False
             shared = self.config.get('measurement')
             if isinstance(shared, dict) and key in shared:
@@ -434,6 +454,31 @@ class ConfigManager:
         machine file leaves agents out rather than guessing what was meant.
         """
         return self.get_machine_local('allow_agents') is True
+
+    def get_agent_limits(self) -> Dict:
+        """The one set of limits every agent run on this machine is held to.
+
+        Until somebody sets them here, the strictest of the defaults and of
+        whatever config.json holds: limits used to be stored per profile, and
+        that file may be shared with, or written by, another PC. So it can
+        narrow what an agent may do here and never widen it.
+        """
+        stored = self._machine.get(_AGENT_LIMITS)
+        if isinstance(stored, dict):
+            return {**DEFAULT_SETTINGS[_AGENT_LIMITS], **stored}
+        limits = dict(DEFAULT_SETTINGS[_AGENT_LIMITS])
+        profiles = self.config.get('user_settings', {}).values()
+        for holder in [self.config] + [p for p in profiles if isinstance(p, dict)]:
+            section = holder.get(_AGENT_LIMITS)
+            for key, cap in (section.items() if isinstance(section, dict) else ()):
+                limits[key] = _stricter_cap(limits.get(key), cap)
+        return limits
+
+    def set_agent_limits(self, limits: Dict) -> None:
+        """Change the limits given, for every agent run on this machine."""
+        with self._lock:
+            self._change_machine_file(
+                lambda: {_AGENT_LIMITS: {**self.get_agent_limits(), **limits}})
 
     def _store_machine_local_from(self, measurement_in) -> None:
         """Route any machine-local keys in an incoming measurement block.
@@ -618,9 +663,15 @@ class ConfigManager:
         # because the same profile may run on a different PC tomorrow.
         for key in _MACHINE_LOCAL_MEASUREMENT_KEYS:
             user_settings['measurement'][key] = self.get_machine_local(key)
+        user_settings[_AGENT_LIMITS] = self.get_agent_limits()
         return user_settings
 
     def update_user_settings(self, username: str, settings: Dict) -> None:
+        """Replace the sections given. ``agent_limits`` is not one of them:
+
+        the PySide6 dialog, which saves this way, does not show the limits
+        and would send back the ones it happened to load.
+        """
         with self._lock:
             if 'user_settings' not in self.config:
                 self.config['user_settings'] = {}
@@ -661,6 +712,8 @@ class ConfigManager:
             current = self.get_user_settings(username)
             changes = {}
             machine_local = {}
+            limits = settings.get(_AGENT_LIMITS)
+            limits = limits if isinstance(limits, dict) else {}
             for section, incoming in settings.items():
                 if section not in _USER_SECTIONS or not isinstance(incoming, dict):
                     continue
@@ -679,9 +732,12 @@ class ConfigManager:
                 for key, value in machine_local.items():
                     if self._machine_local_is_settable(key, value):
                         merged['measurement'][key] = value
+                merged[_AGENT_LIMITS].update(limits)
                 check(current, merged)
 
             self._store_machine_local_from(machine_local)
+            if any(current[_AGENT_LIMITS].get(key) != cap for key, cap in limits.items()):
+                self.set_agent_limits(limits)
             if changes:
                 stored = self.config.setdefault('user_settings', {})
                 if username not in stored:

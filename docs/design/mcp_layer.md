@@ -129,7 +129,7 @@ side may end any run, whoever started it. A profile edit by an agent is a
 change the operator will see in the window; the run records what it ran with
 either way.
 
-**M4. Agent limits: a per-profile envelope only the UI can set. A start from
+**M4. Agent limits: one envelope per machine that only the UI can set. A start from
 the `agent` role is refused, before anything opens, when its resolved settings
 go beyond the envelope.**
 
@@ -140,6 +140,17 @@ agent_limits:
   max_power_w:   null   # largest V × I the run could deliver; null = the instrument's
 ```
 
+- **One set, not one per profile** (changed 2026-12-27). The limits were a
+  section of each profile, and an agent picks the profile by naming a user: it
+  could name the one with the widest limits, or make a new one with the
+  defaults. They now live in `~/.resistamet/machine.json` beside
+  `allow_agents`: who may drive this instrument, and how far. Every profile
+  still shows them, and an edit through any of them changes the one set.
+  "The strictest of all profiles" was the alternative. It cannot be widened
+  either, but raising a limit would mean raising it in every profile, former
+  members' included, and any new user would put it back to 30 V. Limits
+  already stored in profiles are read as the strictest of them until a person
+  sets the machine's own.
 - **What is checked.** The check runs on the resolved settings, the same
   values the hazard check sees. For each mode it takes the worst case of what
   the run could put on the device. A sweep takes its whole range. A current
@@ -148,8 +159,7 @@ agent_limits:
   bound the touch-safety check already uses. Current and power are not capped
   by default beyond the instrument's own limits: below 30 V they are a matter
   for the sample and the experiment, and the user is a scientist who knows the
-  sample. Any of the three can be set, raised or cleared from the window,
-  per profile.
+  sample. Any of the three can be set, raised or cleared from the window.
 - **Raising the voltage limit.** It does not remove the person from the loop.
   Above the profile's touch-safety threshold, M5 applies to every such run.
 - **Hardware limits.** `ModelSpec` limits are checked too: an agent asking a
@@ -296,8 +306,8 @@ M1–M4 add a package nothing else imports.
 ## 11. Decisions (owner, 2026-10-07)
 
 1. **M4 defaults:** 30 V, the touch-safety bound; current and power uncapped
-   beyond the instrument. All three can be overridden per profile from the
-   window. Make the user safe without limiting what a scientist can do.
+   beyond the instrument. All three can be overridden from the
+   window (for the machine since 2026-12-27, M4). Make the user safe without limiting what a scientist can do.
 2. **Agent restrictions:** only what protects people or the machine (M3).
    An agent may edit the rest of a profile, add users, store map photographs
    and shut the backend down.

@@ -22,8 +22,9 @@ of it with the agent role.
 
 - Start with get_status. Call check_settings before every start_run.
 - Values are SI: volts, amperes, ohms, seconds, hertz.
-- A run you start is held to the profile's agent limits (by default 30 V; current \
-and power left to the instrument). Only a person can change them.
+- A run you start is held to this machine's agent limits (by default 30 V; current \
+and power left to the instrument), the same for every user. Only a person can \
+change them.
 - Prompts with requires_human (touch safety, van der Pauw rewiring) are answered \
 by a person at the ResistaMet window, never by you. Tell the user what is asked, \
 then wait_for('prompt_answered') with the prompt's id as ignore_prompt_id.

@@ -3,7 +3,7 @@
     "AgentLimitCheck": {
       "$defs": {
         "AgentLimitViolation": {
-          "description": "One way a run goes beyond what an agent may start.\n\n``limit`` names the bound: one of the profile's ``agent_limits`` keys\nwhen ``source`` is ``'agent_limits'``, a ``ModelSpec`` field when it is\n``'model'`` (and ``model`` says which). ``keys`` are the run's setting\nkeys that produce ``value``; ``value`` is None when the instrument\nchooses the quantity itself, and ``allowed`` is None when the profile's\nlimit is itself not a valid number.",
+          "description": "One way a run goes beyond what an agent may start.\n\n``limit`` names the bound: one of the ``agent_limits`` keys\nwhen ``source`` is ``'agent_limits'``, a ``ModelSpec`` field when it is\n``'model'`` (and ``model`` says which). ``keys`` are the run's setting\nkeys that produce ``value``; ``value`` is None when the instrument\nchooses the quantity itself, and ``allowed`` is None when the stored\nlimit is itself not a valid number.",
           "properties": {
             "allowed": {
               "anyOf": [
@@ -105,7 +105,7 @@
     },
     "AgentLimitSettings": {
       "additionalProperties": true,
-      "description": "What a run an AI agent starts may put on the device. Its own section.\n\nA section beside ``measurement`` rather than more keys inside it, because\nthese are not settings of a run: the resolver never copies them into one,\nso they cannot reach a data file, and a run request only carries\nmeasurement keys. They bound the ``agent`` role only; a run a person\nstarts is never held to them (``docs/design/mcp_layer.md`` M4).\n\nNone is no cap beyond the instrument's own. A cap is a positive, finite\nnumber: 0 would refuse every run, which is what turning agents off is for.",
+      "description": "What a run an AI agent starts may put on the device. Its own section.\n\nOne set for the machine, shown in every profile (``ConfigManager\n.get_agent_limits``): per profile, an agent chose its limits by naming a\nuser. A section beside ``measurement`` rather than more keys inside it,\nbecause these are not settings of a run: the resolver never copies them\ninto one, so they cannot reach a data file, and a run request only\ncarries measurement keys. They bound the ``agent`` role only; a run a\nperson starts is never held to them (``docs/design/mcp_layer.md`` M4).\n\nNone is no cap beyond the instrument's own. A cap is a positive, finite\nnumber: 0 would refuse every run, which is what turning agents off is for.",
       "properties": {
         "max_current_a": {
           "anyOf": [

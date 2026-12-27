@@ -1,7 +1,7 @@
 """The most a run could put on the device, and whether an agent may start it.
 
 ``docs/design/mcp_layer.md`` M4: a run started by the ``agent`` role is held
-to the profile's ``agent_limits`` and, when the backend knows which model is
+to this machine's ``agent_limits`` and, when the backend knows which model is
 connected, to that model's ``ModelSpec``. Both checks read the worst case
 computed here from the *resolved* settings -- the values the run will use,
 the same ones the touch-safety check (``safety.py``) judges.
@@ -131,11 +131,11 @@ def worst_case(settings: Mapping[str, Any], mode: str) -> WorstCase:
 class AgentLimitViolation(BaseModel):
     """One way a run goes beyond what an agent may start.
 
-    ``limit`` names the bound: one of the profile's ``agent_limits`` keys
+    ``limit`` names the bound: one of the ``agent_limits`` keys
     when ``source`` is ``'agent_limits'``, a ``ModelSpec`` field when it is
     ``'model'`` (and ``model`` says which). ``keys`` are the run's setting
     keys that produce ``value``; ``value`` is None when the instrument
-    chooses the quantity itself, and ``allowed`` is None when the profile's
+    chooses the quantity itself, and ``allowed`` is None when the stored
     limit is itself not a valid number.
     """
 
@@ -168,10 +168,10 @@ def check_agent_limits(settings: Mapping[str, Any], mode: str,
                        instrument: Optional[Mapping[str, Any]] = None) -> AgentLimitCheck:
     """Whether a run with these resolved settings is within an agent's reach.
 
-    ``limits`` is the profile's ``agent_limits`` section; a missing key, or a
+    ``limits`` is the ``agent_limits`` section; a missing key, or a
     missing section, is the default. ``instrument`` is what the backend knows
     of the connected model (``InstrumentInfo``), or None when it knows
-    nothing; then only the profile's limits are checked, and the instrument
+    nothing; then only those limits are checked, and the instrument
     enforces its own. A value exactly at a limit is within it.
     """
     case = worst_case(settings, mode)
@@ -218,7 +218,7 @@ def check_agent_limits(settings: Mapping[str, Any], mode: str,
 
 
 def _read_limits(limits: Optional[Mapping[str, Any]]):
-    """The profile's caps, and a violation for each that is not a valid one.
+    """The stored caps, and a violation for each that is not a valid one.
 
     A stored profile is not refused for a bad value elsewhere, but a cap that
     is not a number cannot be honoured, and reading it as "no cap" would
@@ -236,7 +236,7 @@ def _read_limits(limits: Optional[Mapping[str, Any]]):
             violations.append(AgentLimitViolation(
                 limit=name, source='agent_limits', model=None, keys=[],
                 value=None, allowed=None,
-                message=f"the profile's agent limit {name} = {raw!r} is not valid "
+                message=f"the agent limit {name} = {raw!r} is not valid "
                         f"({exc.errors()[0]['msg']}); no agent run can start until it "
                         f"is fixed"))
             caps[name] = None

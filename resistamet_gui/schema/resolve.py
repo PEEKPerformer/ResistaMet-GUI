@@ -81,7 +81,7 @@ MACHINE_ACCESS_KEYS = ('allow_agents',)
 SAFETY_KEYS = tuple(SafetySettings.model_fields)
 
 #: The agent limits (``docs/design/mcp_layer.md`` M4). They are a section of
-#: the profile, not measurement keys, so a run never reads them from its
+#: their own, not measurement keys, so a run never reads them from its
 #: overrides; a request that sends one is refused all the same, by name,
 #: rather than as a key no mode knows: an agent asking its own run to raise
 #: its own ceiling should be told that is what it tried.
@@ -206,7 +206,7 @@ def resolve_run_settings(profile: Dict[str, Any], mode: str,
                 issues.append(Issue(key, f"'{key}' is a touch-safety setting of the profile; "
                                          "a run request cannot change it"))
             elif key in AGENT_LIMIT_KEYS:
-                issues.append(Issue(key, f"'{key}' is an agent limit of the profile; "
+                issues.append(Issue(key, f"'{key}' is an agent limit of this machine; "
                                          "a run request cannot change it"))
             elif key not in permitted:
                 issues.append(Issue(key, f"'{key}' is not a setting of mode '{mode}'"))

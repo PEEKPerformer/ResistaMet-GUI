@@ -1,8 +1,8 @@
 """Agent limits: the envelope a run an AI agent starts must stay inside.
 
-``docs/design/mcp_layer.md`` M4. The limits are a section of the profile,
-``agent_limits``, that only the user interface may change; they bound the
-``agent`` role and never the window.
+``docs/design/mcp_layer.md`` M4. The limits are one set for the machine,
+shown in every profile as its ``agent_limits`` section, that only the user
+interface may change; they bound the ``agent`` role and never the window.
 """
 import json
 
@@ -95,10 +95,18 @@ class TestTheProfileSection:
         stored = config.get_user_settings('alice')['agent_limits']
         assert stored == {'max_voltage_v': None, 'max_current_a': 0.5, 'max_power_w': 2.0}
 
-    def test_one_users_limits_are_not_anothers(self, ui, config):
+    def test_a_limit_set_from_one_profile_holds_in_every_other(self, ui, agent, config, fake_rm):
         config.add_user('bob')
-        ui.patch('/profiles/alice', json={'agent_limits': {'max_current_a': 0.01}})
-        assert config.get_user_settings('bob')['agent_limits']['max_current_a'] is None
+        ui.patch('/profiles/alice', json={'agent_limits': {'max_voltage_v': 2.0}})
+        assert ui.get('/profiles/bob').json()['agent_limits']['max_voltage_v'] == 2.0
+        # Neither picking another profile nor making a new one gets round it.
+        agent.post('/users', json={'username': 'carol'})
+        for username in ('bob', 'carol'):
+            reply = agent.post('/session/start', json={
+                'mode': 'source_v', 'username': username, 'sample_name': 's',
+                'overrides': {'vsource_voltage': 5.0}})
+            assert reply.status_code == 422
+            assert reply.json()['detail']['violations'][0]['allowed'] == 2.0
 
     @pytest.mark.parametrize('value', [0, 0.0, -1.0, '5', True])
     def test_a_cap_is_a_positive_number(self, ui, config, value):

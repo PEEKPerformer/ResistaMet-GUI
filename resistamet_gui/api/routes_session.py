@@ -96,7 +96,7 @@ def start(body: RunRequest, request: Request,
     model, and it forbids unknown fields, so a misspelt one is a 422 naming
     it rather than a run that quietly ignored what the client asked for.
 
-    Every role but ``ui`` is held to the profile's agent limits and the
+    Every role but ``ui`` is held to this machine's agent limits and the
     connected model's (``docs/design/mcp_layer.md`` M4), on the settings the
     session resolved for this run, before anything opens. Beyond them is a
     422 whose detail lists each violation. The window is never checked.

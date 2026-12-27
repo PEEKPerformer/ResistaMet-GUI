@@ -116,8 +116,8 @@ def explain(error: BackendError) -> str:
     if error.status == 422:
         message = f"ResistaMet refused the request (HTTP 422): {detail}"
         if isinstance(error.detail, dict) and error.detail.get('violations'):
-            message += (" Agent limits are set per profile and only a person can change "
-                        "them, at the ResistaMet window; change the run to fit, or ask.")
+            message += (" Agent limits hold on this machine whatever user is named; "
+                        "only a person can change them, at the ResistaMet window; change the run to fit, or ask.")
         return message
     return f"ResistaMet answered HTTP {error.status}: {detail}"
 
@@ -377,8 +377,8 @@ def _register_reads(server: MCPServer, backend: Backend, shown: ShownPrompt) -> 
         "worst_case_power_w), hazard (the touch-safety check, voltage_v against "
         "threshold_v), and agent_limits: whether the limits allow it, and each "
         "violation's limit, keys, value and allowed value. The limits (by default 30 V; "
-        "current and power left to the instrument) are per profile and only a person can "
-        "change them. notes: what these settings mean for the run that is easy to miss, "
+        "current and power left to the instrument) are this machine's, the same for every "
+        "user, and only a person can change them. notes: what these settings mean for the run that is easy to miss, "
         "e.g. a touch-safety prompt, or a resistance run in auto range, where the "
         "instrument chooses the test current and voltage limit itself."))
 

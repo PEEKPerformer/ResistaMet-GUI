@@ -167,11 +167,13 @@ class SafetySettings(SettingsModel):
 class AgentLimitSettings(SettingsModel):
     """What a run an AI agent starts may put on the device. Its own section.
 
-    A section beside ``measurement`` rather than more keys inside it, because
-    these are not settings of a run: the resolver never copies them into one,
-    so they cannot reach a data file, and a run request only carries
-    measurement keys. They bound the ``agent`` role only; a run a person
-    starts is never held to them (``docs/design/mcp_layer.md`` M4).
+    One set for the machine, shown in every profile (``ConfigManager
+    .get_agent_limits``): per profile, an agent chose its limits by naming a
+    user. A section beside ``measurement`` rather than more keys inside it,
+    because these are not settings of a run: the resolver never copies them
+    into one, so they cannot reach a data file, and a run request only
+    carries measurement keys. They bound the ``agent`` role only; a run a
+    person starts is never held to them (``docs/design/mcp_layer.md`` M4).
 
     None is no cap beyond the instrument's own. A cap is a positive, finite
     number: 0 would refuse every run, which is what turning agents off is for.
