@@ -148,6 +148,7 @@ class PollingLoop:
     def run(self) -> None:
         interval = self._plan.sample_interval_s
         poll_s = 0.01 if interval <= 0.001 else max(0.001, interval / 10.0)
+        self._control.can_pause = True
         while self._control.running:
             if self._control.paused:
                 self._note_paused()

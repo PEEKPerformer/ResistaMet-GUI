@@ -61,7 +61,8 @@ export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommand
       stopFailed={stop.error ?? undefined}
       onStop={stop.send}
       pause={
-        reads
+        // The backend's word: a run that has not begun to read would not keep a pause.
+        going && status!.can_pause
           ? { paused, onToggle: () => void (paused ? commands.send("resume", () => api.resume()) : commands.send("pause", () => api.pause())) }
           : undefined
       }

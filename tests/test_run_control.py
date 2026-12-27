@@ -120,6 +120,59 @@ class TestStopKeepsTheOutputOff:
             assert bench.ended['reason'] == 'user_stop'
 
 
+class TestPause:
+    def test_a_run_that_samples_can_be_paused(self, bench):
+        bench.start('source_v')
+        assert _wait_for(lambda: bench.sink.of_type('sample'))
+        assert bench.session.status()['can_pause'] is True
+        bench.session.pause()
+        assert bench.session.state == 'paused'
+        assert bench.session.status()['can_pause'] is True      # and resumed
+        bench.session.resume()
+        assert bench.session.state == 'running'
+
+    @pytest.mark.parametrize('mode, settings, kind', [
+        ('source_v', {'vsource_voltage': 40.0}, 'safety_voltage_ack'), ('vdp', {}, 'vdp_geometry')])
+    def test_not_at_a_question(self, bench, mode, settings, kind):
+        """Paused there, 40 V came on after the answer, with nothing read."""
+        bench.answers.clear()
+        bench.start(mode, **settings)
+        assert _wait_for(lambda: bench.session.status()['pending_prompt'])
+        assert bench.session.status()['can_pause'] is False
+        with pytest.raises(SessionBusy, match='cannot be paused'):
+            bench.session.pause()
+        if mode == 'source_v':
+            bench.session.answer_prompt(
+                bench.session.status()['pending_prompt']['prompt_id'], 'acknowledge')
+            assert _wait_for(lambda: bench.sink.of_type('sample'))
+            assert bench.session.state == 'running'
+
+    def test_not_a_sweep(self, bench):
+        held = threading.Event()
+        bench.fake_rm.on_open = lambda dev: (
+            setattr(dev, 'reading_duration_s', 0.1), setattr(dev, 'wait', lambda s: held.wait(10)))
+        bench.start('sweep', **SWEEP)
+        assert _wait_for(lambda: ':OUTP ON' in bench.said)
+        with pytest.raises(SessionBusy, match='cannot be paused'):
+            bench.session.pause()
+        assert bench.session.state == 'running'
+        held.set()
+
+    def test_the_api_refuses_it_with_a_reason(self, bench):
+        pytest.importorskip("fastapi")
+        pytest.importorskip("httpx")
+        from fastapi.testclient import TestClient
+
+        from resistamet_gui.api import create_app
+        bench.answers.clear()
+        bench.start('source_v', vsource_voltage=40.0)
+        assert _wait_for(lambda: bench.session.status()['pending_prompt'])
+        app = create_app(bench.session, token='t', profile_provider=lambda name: bench.profile)
+        with TestClient(app, headers={'Authorization': 'Bearer t'}) as client:
+            reply = client.post('/session/pause')
+        assert reply.status_code == 409 and 'cannot be paused' in reply.json()['detail']
+
+
 class TestALateStop:
     @pytest.mark.parametrize('command', ['stop', 'abort'])
     def test_it_does_not_reach_the_next_run(self, bench, command):

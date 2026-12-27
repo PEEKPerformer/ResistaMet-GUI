@@ -63,6 +63,9 @@ class RunControl:
         self._run_id = run_id
         self._running = False
         self._paused = False
+        #: Whether a pause would be kept. The sampling loop sets it, the only
+        #: thing that looks at one.
+        self.can_pause = False
         self._event_markers: List[str] = []
         #: Set when the operator has answered a prompt, and by stop, so a
         #: waiting run always wakes.
@@ -96,6 +99,14 @@ class RunControl:
     def paused(self, value: bool) -> None:
         with self._lock:
             self._paused = value
+
+    def pause(self) -> bool:
+        """Hold the sampling. False, and nothing done, where nothing would keep it."""
+        with self._lock:
+            if self._running and self.can_pause:
+                self._paused = True
+                return True
+            return False
 
     @property
     def finish_reason(self) -> Optional[str]:

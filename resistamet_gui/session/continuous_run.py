@@ -477,10 +477,12 @@ class ContinuousRun(RunBase):
         except Exception as shutdown_error:
             logger.warning(f"shutdown after a worker error failed: {shutdown_error}")
 
-    def pause_measurement(self) -> None:
-        if self._control.running:
-            self._control.paused = True
+    def pause_measurement(self) -> bool:
+        """False where nothing would keep a pause (``RunControl.pause``)."""
+        paused = self._control.pause()
+        if paused:
             self._events.log('paused', f"Measurement ({self._mode_name}) paused")
+        return paused
 
     def resume_measurement(self) -> None:
         if self._control.running:

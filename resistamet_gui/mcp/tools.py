@@ -475,8 +475,9 @@ def _register_runs(server: MCPServer, backend: Backend, shown: ShownPrompt) -> N
             "End the run as stop_run does (output off, file finished) but record the reason "
             "as aborted rather than user_stop. Always allowed.")),
         ('pause_run', '/session/pause', (
-            "Pause a continuous run: sampling stops, the output stays on. No effect on a "
-            "van der Pauw run. 409 when no run is in progress.")),
+            "Pause a run that reads on a timer: sampling stops, the output stays on. 409 "
+            "when there is none to pause: no run, a sweep, a van der Pauw run, or a run "
+            "that has not begun to read (get_status: can_pause).")),
         ('resume_run', '/session/resume',
             "Resume a paused run. 409 when no run is in progress."),
     ):
