@@ -74,7 +74,20 @@ test("zero and automatic asks", () => {
   assert.deepEqual(read(amps(0, 5), M2420, last), ["0 A up to 5 V", "No current: no resistance."]);
   assert.deepEqual(read(volts(0, 1e-3)), ["0 V up to 1 mA", "No voltage: no resistance."]);
   assert.deepEqual(read(amps(1e-3, 0)), ["1 mA up to 0 V", "! The limit is 0: nothing to read."]);
-  assert.deepEqual(read(amps(null, null), M2420, last), ["Auto ohms", "The instrument sets current and limit."]);
+});
+
+test("auto range says which current goes, and that the one set does not", () => {
+  // Table 4-1: 10 mA on the 200 ohm range, 1 A on a 2420's 2 ohm range.
+  const auto: Ask = { ...amps(null, null), unused: { level: 1e-3, limit: 5 } };
+  assert.deepEqual(read(auto, M2420, last), [
+    "Auto range",
+    "The instrument picks the current by range.",
+    "Like wafer A2: 10 mA.",
+    "! Under 2 \u03a9 it sends 1 A.",
+    "Not used: 1 mA, 5 V.",
+  ]);
+  // A model nobody has read yet: no numbers are claimed for it.
+  assert.deepEqual(read(amps(null, null), null, last), ["Auto range", "The instrument picks the current by range."]);
 });
 
 test("a sweep and a reversal are named by their range", () => {

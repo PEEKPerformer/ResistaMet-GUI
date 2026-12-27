@@ -37,7 +37,7 @@ test("delta mode reverses the four-point current", () => {
 
 test("auto-ohms leaves both to the instrument, whatever is set", () => {
   const ask = askFor("resistance", { res_auto_range: true, res_test_current: 1e-3, res_voltage_compliance: 5 });
-  assert.deepEqual(ask, { source: "current", drive: { kind: "level", level: null }, limit: null });
+  assert.deepEqual(ask, { source: "current", drive: { kind: "level", level: null }, limit: null, unused: { level: 1e-3, limit: 5 } });
 });
 
 test("no ask is made up from missing settings", () => {
