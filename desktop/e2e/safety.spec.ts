@@ -1,0 +1,39 @@
+import { expect, test } from "./harness/test.ts";
+import type { App } from "./harness/app.ts";
+
+async function startAt40V(app: App): Promise<void> {
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await app.goTo("Voltage source");
+  await app.setField("Voltage", "40");
+  await expect(app.main).toContainText("40 V is at or above the 30 V touch-safety threshold");
+  await app.startRun();
+  await expect(app.dialog).toContainText("Touch-safety voltage");
+  await expect(app.dialog).toContainText("40 V");
+  await expect(app.dialog).toContainText("Output is off");
+}
+
+test("a run above 30 V that is cancelled at the prompt measures nothing", async ({ app, backend }) => {
+  await startAt40V(app);
+  // Only an answer closes it.
+  await app.page.keyboard.press("Escape");
+  await app.page.mouse.click(5, 5);
+  await expect(app.dialog).toBeVisible();
+
+  await app.answerPrompt("Cancel run");
+  await expect(app.startButton).toBeEnabled();
+  expect(await backend.dataFiles("Ada")).toEqual([]);
+});
+
+test("a run above 30 V measures once it is acknowledged, and asks again next time", async ({ app, backend }) => {
+  await startAt40V(app);
+  await app.answerPrompt("Acknowledge and energize");
+  await app.expectMeasuring();
+  await app.measureMore(2);
+  await app.stop();
+  await app.expectEnded("user stop");
+  const file = await backend.dataFile("Ada");
+  expect(file.rows.length).toBeGreaterThanOrEqual(2);
+
+  await app.startRun();
+  await expect(app.dialog).toContainText("Touch-safety voltage");
+});
