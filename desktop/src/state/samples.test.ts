@@ -45,6 +45,18 @@ test("an auxiliary channel with nothing to say does not flag the sample", () => 
   assert.deepEqual(getSeries().flags, ["OK"]);
 });
 
+test("V/I is kept for a mode that sends no resistance, and not taken from a limit", () => {
+  resetSamples("source_v", "run-1");
+  applySample(reading({ voltage: 1, current: 1e-3 }));
+  applySample(reading({ voltage: 1, current: 1e-2 }, "I_COMP"));
+  applySample(reading({ voltage: 1, current: 0 }));
+  applySample(reading({ voltage: 1, current: 9.9e37 }, "I_COMP"));
+  assert.deepEqual(getSeries().values.v_over_i, [1000, NaN, NaN, NaN]);
+  resetSamples("resistance", "run-2");
+  applySample(reading({ voltage: 0.1, current: 1e-3, resistance: 99.8 }));
+  assert.equal("v_over_i" in getSeries().values, false);
+});
+
 test("a four-point value worked out from the compliance limit is not drawn as measured", () => {
   resetSamples("four_point", "run-1");
   applySample(reading({ voltage: 0.01, current: 1e-3 }, "OK", { rs: 45.3, method: "f84" }));

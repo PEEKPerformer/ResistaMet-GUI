@@ -93,6 +93,14 @@ export function applySample(event: Event<"sample">): void {
   const values: Record<string, unknown> = Object.fromEntries(
     Object.entries(received).map(([key, raw]) => [key, typeof raw === "number" ? plottable(raw) : raw]),
   );
+  // The source modes send V and I but not R. The quotient is worked out here,
+  // sample by sample, because a thinned row can pair one sample's V with
+  // another's I. For the plot only: the file has the backend's own R_calc.
+  // In compliance the source is not at its set level and V/I is no resistance.
+  if (!("resistance" in received)) {
+    const [v, i] = [plottable(received.voltage), plottable(received.current)];
+    values.v_over_i = flag === "OK" && i !== 0 ? v / i : NaN;
+  }
   // Derived 4PP quantities join the columns under a derived_ prefix so the
   // plot can treat them like any other trace. In compliance they are worked
   // out from the limit, not the sample: the readout says so, a trace cannot.
