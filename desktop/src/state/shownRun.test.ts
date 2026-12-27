@@ -4,7 +4,7 @@ import type { Event } from "../generated/events.ts";
 import { getSeries, resetSamples } from "./samples.ts";
 import { operatorChanged } from "./shownRun.ts";
 import { applySweepSegment, getSweep, resetSweep } from "./sweep.ts";
-import { applyVdpResult, getVdp, resetVdp } from "./vdp.ts";
+import { applyVdp, getVdp, resetVdp } from "./vdp.ts";
 
 /** Ana's sweep and van der Pauw result, as the end of her runs left them. */
 function anasRuns(): void {
@@ -12,7 +12,7 @@ function anasRuns(): void {
   resetSweep("run-1");
   resetVdp("run-1");
   applySweepSegment({ type: "sweep_segment", run_id: "run-1", payload: { voltages: [0, 1], currents: [0, 0.01], compliance: ["OK", "OK"] } } as unknown as Event<"sweep_segment">);
-  applyVdpResult({ type: "vdp_result", run_id: "run-1", payload: { sheet_resistance: 45 } } as unknown as Event<"vdp_result">);
+  applyVdp({ type: "vdp_result", run_id: "run-1", payload: { sheet_resistance: 45 } } as unknown as Event<"vdp_result">);
 }
 
 const shown = () => [getSeries().runId, getSweep().segments.length, getVdp().result !== null];

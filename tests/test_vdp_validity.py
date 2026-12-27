@@ -154,7 +154,8 @@ def _script_reads(monkeypatch, reads):
 
 
 def _run(tmp_path, **measurement):
-    """Drive a run, pressing Measure at every prompt, until it ends."""
+    """Drive a run until it ends, for someone who measures every wiring once
+    and keeps what it reads, where the run lets them."""
     control, sink = RunControl(), ListSink()
     run = VdpRun('wafer1', 'alice', _settings(tmp_path, **measurement), control,
                  EventEmitter(sink))
@@ -165,7 +166,8 @@ def _run(tmp_path, **measurement):
         prompt = control.pending_prompt
         if prompt is not None and prompt.prompt_id not in answered:
             answered.add(prompt.prompt_id)
-            run.proceed()
+            control.answer_prompt(prompt.prompt_id,
+                                  'keep' if 'keep' in prompt.options else 'proceed')
         time.sleep(0.005)
     thread.join(10.0)
     assert sink.types()[-1] == 'run_ended'
@@ -267,24 +269,22 @@ class TestEveryRawReadingIsChecked:
                                                              monkeypatch):
         """Three reads per polarity, one of them 9.9e37: the mean used to be
         3.3e37, below the overflow value, and went into the calculation."""
-        reads = [0.1, KEITHLEY_COMPLIANCE_MAGIC_NUMBER, 0.1, -0.1, -0.1, -0.1] * 4
+        reads = [0.1, 0.1, 0.1, -0.1, -0.1, -0.1] * 5
+        reads[1] = KEITHLEY_COMPLIANCE_MAGIC_NUMBER
         _script_reads(monkeypatch, reads)
         sink = _run(tmp_path, vdp_readings_per_polarity=3)
 
-        ended = sink.of_type('run_ended')[0].payload
-        assert (ended['reason'], ended['ok']) == ('read_error', False)
-        errors = [e.payload['message'] for e in sink.of_type('error')]
-        assert any('V_21,34' in m and '1 of 3' in m for m in errors), errors
-        assert sink.of_type('vdp_result') == []
-        # Not a mean of the others either: the geometry has no +I voltage.
+        # The wiring is asked for again: there is no result without it.
+        warnings = {e.payload['code']: e.payload['message'] for e in sink.of_type('log')}
+        assert 'V_21,34' in warnings['vdp_overflow'] and '1 of 3' in warnings['vdp_overflow']
+        # Not a mean of the others either: the geometry had no +I voltage.
         rows = _rows(sink)
-        assert len(rows) == 1
+        assert [row['geometry'] for row in rows[:3]] == ['Geometry 1 of 4'] * 2 + ['Geometry 2 of 4']
         assert math.isnan(float(rows[0]['V_pos']))
         assert float(rows[0]['V_neg']) == pytest.approx(-0.1)
         assert rows[0]['compliance'] == 'OVERRANGE'
-        footer = _footer(sink)
-        assert footer['end_reason'] == 'read_error'
-        assert not any(key.startswith('vdp_result') for key in footer)
+        assert _footer(sink)['vdp_result.voltages.V_21,34'] == pytest.approx(0.1)
+        assert _footer(sink)['vdp_result.valid'] is True
 
     def test_good_reads_are_still_averaged(self, fake_rm, tmp_path, monkeypatch):
         _script_reads(monkeypatch, [0.09, 0.10, 0.11, -0.09, -0.10, -0.11] * 4)

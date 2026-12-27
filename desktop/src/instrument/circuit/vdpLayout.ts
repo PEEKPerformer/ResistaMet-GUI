@@ -33,14 +33,17 @@ export interface VdpLayout {
 
 const LIST_ROW = 2.5;
 
-export function layoutVdp(width: number, height: number, tagged: boolean): VdpLayout {
+/** `note` is the line under the heading, where it may need more than one. */
+export function layoutVdp(width: number, height: number, tagged: boolean, note = ""): VdpLayout {
   const text = width >= 1100 ? 18 : width >= 700 ? 16 : width >= 420 ? 14.5 : 13;
   const heading = clampTo(width / 27, 17, 40);
   const narrow = width < 520;
   const strip = text * (narrow ? 5.9 : 3.9) + 22;
   // The longest of the lines is some 24 times its own height.
   const lines = width < heading * 24 ? 2 : 1;
-  const room = height - heading * 1.12 * lines - text * 1.5 * (narrow ? 2 : 1) - strip - 26;
+  // The typeface averages under half its height a character.
+  const noteLines = Math.max(narrow ? 2 : 1, Math.ceil((note.length * text * 0.46) / width));
+  const room = height - heading * 1.12 * lines - text * 1.5 * noteLines - strip - 26;
   const beside = width >= 560;
   const below = !beside && room - text * LIST_ROW * 4 >= 240;
   return {

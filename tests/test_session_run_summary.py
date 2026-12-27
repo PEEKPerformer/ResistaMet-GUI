@@ -344,7 +344,8 @@ class TestResult:
                 homogeneity['threshold_pct']) == (True, 1.4, 10.0)
         assert homogeneity['criterion'].startswith('|rho_A - rho_B| / rho_avg <= 10 %')
         assert result['headline'] == ("R_s = 0.00565 ± 4e-06 Ω/□; rho = 5.65e-05 ± 4e-08 "
-                                      "Ω·cm; homogeneous by ASTM F76 (asymmetry 1.4 % <= 10 %)")
+                                      "Ω·cm; wirings 1-2 and 3-4 1.4 % apart, within the 10 % "
+                                      "of ASTM F76")
         assert 'k = 1' in result['uncertainty']
 
     def test_the_threshold_is_the_one_the_calculation_applies(self):
@@ -357,7 +358,7 @@ class TestResult:
         result = result['result']
         assert result['homogeneity']['threshold_pct'] == \
             calculations_vdp.F76_HOMOGENEITY_TOLERANCE_PCT
-        assert 'NOT homogeneous' in result['headline'] and '12 % > 10 %' in result['headline']
+        assert '12 % apart, over the 10 % of ASTM F76' in result['headline']
         assert result['rho'] is None and 'no thickness' in result['rho_note']
 
     def test_a_van_der_pauw_run_without_a_result_says_so(self):

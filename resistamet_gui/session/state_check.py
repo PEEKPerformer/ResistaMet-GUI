@@ -244,6 +244,11 @@ class StateCheck:
         return self._last_known.terminals if self._last_known else None
 
     @property
+    def layout_known(self) -> bool:
+        """Whether this model's status word can be read at all."""
+        return self._layout_known
+
+    @property
     def verified(self) -> Optional[bool]:
         """Whether every reading was checked and as asked; None before the first."""
         if not self._checked + self._unreadable:
@@ -364,11 +369,14 @@ class StateCheck:
             f"Warning, at {where}: {message} So the run goes on. Rows like this are flagged, and "
             f"it will not end as a good run.")
 
-    def conclude(self) -> None:
+    def conclude(self, stands: bool = True) -> None:
         """Once the readings are over and before the footer is written. A run
         that went on in spite of a mismatch ends as one, and a run in which not
-        one status word could be read does not end as a good one either."""
-        if self._mismatch is not None and not self.ended_run:
+        one status word could be read does not end as a good one either.
+
+        ``stands`` false: every reading with a mismatch was measured again, as
+        a van der Pauw wiring can be, and none is behind the result."""
+        if self._mismatch is not None and stands and not self.ended_run:
             self._control.fail('state_mismatch')
             self._events.error('state_mismatch', 'smu',
                 f"First at {self._mismatch_at} ({self._mismatched} of "

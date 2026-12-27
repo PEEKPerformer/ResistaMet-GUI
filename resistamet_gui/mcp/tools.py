@@ -49,12 +49,15 @@ MODES = "resistance, source_v, source_i, four_point, sweep, vdp"
 #: What a van der Pauw run asks of a person, as ``session/vdp_run.py`` does it:
 #: the touch-safety question first when it applies, before the instrument is
 #: opened, then one rewiring prompt per F76 geometry (``f76_geometries``,
-#: four), each with the output off.
+#: four), each with the output off, and once more for a reading that cannot be
+#: right.
 VDP_PROMPTS = (
     "A van der Pauw run stops at four prompts (kind vdp_geometry), one before each of "
     "its four wirings: the output is off while it waits, the prompt's detail.message "
     "says which contacts take Force HI/LO and Sense HI/LO, and a person rewires the "
-    "leads and presses Measure at the ResistaMet window (the answer 'proceed'). If "
+    "leads and presses Measure at the ResistaMet window (the answer 'proceed'). A wiring "
+    "whose reading cannot be right is asked for again, with the reason in "
+    "detail.problem: the person measures it again or keeps the reading ('keep'). If "
     "vdp_voltage_compliance is at or above 30 V, or the profile's lower threshold, a "
     "touch-safety prompt (safety_voltage_ack) comes first. Each prompt waits "
     "prompt_timeout_s (900 s by default; start_run sets it), then the run ends. "

@@ -1433,8 +1433,10 @@ class ResistanceMeterApp(QMainWindow):
 
     def _vdp_on_geometry_ready(self, idx: int, geom: Dict):
         widget = self.tab_vdp
+        # Asked for again: the last reading cannot be used, and why.
+        problem = f"{geom['problem']}<br><br>" if geom.get('problem') else ""
         widget.vdp_step_label.setText(
-            f"<b>{geom['name']}</b>  (group {geom['group']})<br>"
+            f"{problem}<b>{geom['name']}</b>  (group {geom['group']})<br>"
             f"<br>"
             f"<b>Force HI</b>  &rarr;  Contact <b>{geom['source_high']}</b>"
             f"&nbsp;&nbsp;&nbsp;&nbsp;"

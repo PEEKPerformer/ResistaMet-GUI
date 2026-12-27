@@ -186,6 +186,15 @@ def f76_configurations() -> List[VdpConfiguration]:
     ]
 
 
+def vdp_wiring_resistance(v_pos: float, v_neg: float, current: float) -> float:
+    """(V(+I) - V(-I)) / 2I of one geometry, in ohms.
+
+    R_AB,CD = V_AB,CD / I_AB averaged over both directions of the current,
+    which cancels a thermal voltage. ``current`` is the magnitude.
+    """
+    return (v_pos - v_neg) / (2.0 * current)
+
+
 def vdp_geometric_factor(q: float) -> float:
     """F76 Fig. 5 geometric factor f as a function of asymmetry ratio Q.
 
@@ -631,7 +640,7 @@ def vdp_combined_uncertainty(
             per_geom_sigma_r.append(
                 math.sqrt(sig_p ** 2 + sig_n ** 2) / (2.0 * abs(current))
             )
-            r_values.append((v_p - v_n) / (2.0 * current))
+            r_values.append(vdp_wiring_resistance(v_p, v_n, current))
     except (KeyError, TypeError, ValueError, ZeroDivisionError):
         nan = float("nan")
         return VdpCombinedUncertainty(nan, nan, nan, nan, nan)

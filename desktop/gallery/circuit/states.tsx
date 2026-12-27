@@ -147,7 +147,6 @@ const CABLES: NonNullable<VdpWiringProps["cables"]> = {
   senseLo: { colour: "#2f7fd0", name: "blue" },
 };
 const TWO = ["12.412 Ω", "12.583 Ω", null, null];
-const FOUR = ["12.412 Ω", "12.583 Ω", "12.391 Ω", "12.604 Ω"];
 
 const vdp = (name: string, props: Partial<VdpWiringProps>, box: Box = { width: 820, height: 610 }): GalleryState => ({
   name,
@@ -163,7 +162,8 @@ const VDP: GalleryState[] = [
   vdp("Measuring wiring 3", { report: said(), connected: 2 }),
   vdp("Retake of wiring 1 from 3: opposite corners", { current: 0, connected: 2, resistances: ["12.412 Ω", "12.583 Ω", "12.391 Ω", null] }),
   vdp("Retake of wiring 2 from 3: back", { current: 1, connected: 2, resistances: ["12.412 Ω", "12.583 Ω", "12.391 Ω", null] }),
-  vdp("Finished", { current: 3, connected: 3, resistances: FOUR, result: { value: "56.64", uncertainty: "± 0.21 Ω/sq" } }),
+  vdp("Before a run", { current: 0, connected: null, resistances: [null, null, null, null], words: { step: "First wiring", note: "1 mA each way, up to 5 V.", preview: true } }),
+  vdp("A reading to check", { current: 1, connected: 1, resistances: ["12.412 Ω", "−12.583 Ω", null, null], doubtful: [1], words: { step: "Check wiring 2 and measure it again", note: "The resistance is negative. Two leads are swapped, or the signal is lost in the noise.", alarm: true } }),
   vdp("60 V on the leads", { report: said(), connected: 2, hazard: "60 V" }),
   vdp("Lost contact", { report: LOST, connected: 2 }),
   vdp("Reports 2-wire", { report: said({ wires: 2 }), connected: 2 }),

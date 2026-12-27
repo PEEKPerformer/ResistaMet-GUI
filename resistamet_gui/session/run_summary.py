@@ -406,9 +406,11 @@ def _vdp_result(block: Dict[str, Any]) -> Dict[str, Any]:
         result['headline'] = f"INVALID result: {reason}. For diagnosis only: {said}"
         result['note'] = INVALID_VDP
     else:
-        verdict, relation = ('homogeneous', '<=') if homogeneous else ('NOT homogeneous', '>')
-        result['headline'] = (f"{said}; {verdict} by ASTM F76 (asymmetry {_g(asymmetry)} % "
-                              f"{relation} {F76_HOMOGENEITY_TOLERANCE_PCT:g} %)")
+        # Not "homogeneous": the groups are reciprocal wirings and agree on
+        # any linear sample, uniform or not.
+        side = 'within' if homogeneous else 'over'
+        result['headline'] = (f"{said}; wirings 1-2 and 3-4 {_g(asymmetry)} % apart, {side} "
+                              f"the {F76_HOMOGENEITY_TOLERANCE_PCT:g} % of ASTM F76")
     result['uncertainty'] = UNCERTAINTY_VDP
     return result
 

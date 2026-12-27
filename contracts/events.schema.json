@@ -2288,7 +2288,7 @@
     },
     "vdp_geometry_complete": {
       "additionalProperties": false,
-      "description": "One F76 geometry measured: the +I and -I voltages at this wiring.\n\n``compliance`` names the readings of this geometry held by a limit (their\nF76 labels, ``label_pos`` and/or ``label_neg``); empty when neither was.\nSuch a reading is the limit, not the sample. ``flag`` is the row's, as in\n``sample.compliance``, and says which limit.",
+      "description": "One F76 geometry measured: the +I and -I voltages at this wiring.\n\n``compliance`` names the readings of this geometry held by a limit (their\nF76 labels, ``label_pos`` and/or ``label_neg``); empty when neither was.\nSuch a reading is the limit, not the sample. ``flag`` is the row's, as in\n``sample.compliance``, and says which limit.\n\n``resistance_ohm`` is (V(+I) - V(-I)) / 2I, null when a voltage\noverflowed. ``problem`` says why the reading cannot be right, '' when\nnothing speaks against it; the wiring is then asked for again.\n``replaces_row`` is the row of the data file, counted from 1, whose\nreading of the same geometry this one replaces; null for a first reading.",
       "properties": {
         "compliance": {
           "items": {
@@ -2337,6 +2337,35 @@
           "title": "Name",
           "type": "string"
         },
+        "problem": {
+          "default": "",
+          "title": "Problem",
+          "type": "string"
+        },
+        "replaces_row": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Replaces Row"
+        },
+        "resistance_ohm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resistance Ohm"
+        },
         "v_neg": {
           "title": "V Neg",
           "type": "number"
@@ -2361,8 +2390,20 @@
     },
     "vdp_result": {
       "additionalProperties": false,
-      "description": "The finished van der Pauw result, ASTM F76.\n\nField for field what the GUI result panel has always received, including\nthe f(Q) homogeneity check and the combined uncertainties, so the panel\nreads the same numbers the CSV metadata carries. The resistivities are\nnull when no thickness was given (``thickness_cm`` 0).\n\n``valid`` false: the numbers are kept for diagnosis and are not a\nmeasurement; ``invalid_reason`` says why (readings in compliance, or\nreadings whose signs cannot be one sample's). ``homogeneous`` is then\nfalse whatever the asymmetry. ``compliance_readings`` holds the F76\nlabels of the readings taken in compliance, space-separated as in the\nfile's footer (the labels themselves contain commas).",
+      "description": "The finished van der Pauw result, ASTM F76.\n\nField for field what the GUI result panel has always received, including\nthe f(Q) homogeneity check and the combined uncertainties, so the panel\nreads the same numbers the CSV metadata carries. The resistivities are\nnull when no thickness was given (``thickness_cm`` 0).\n\n``homogeneous`` is F76's name for ``asymmetry_pct`` being within its\nlimit. The two groups are reciprocal wirings, which agree on any linear\nsample: it speaks for the contacts, the linearity and the drift, not for\nhow uniform the sample is.\n\n``valid`` false: the numbers are kept for diagnosis and are not a\nmeasurement; ``invalid_reason`` says why (readings in compliance, or\nreadings whose signs cannot be one sample's). ``homogeneous`` is then\nfalse whatever the asymmetry. ``compliance_readings`` holds the F76\nlabels of the readings taken in compliance, space-separated as in the\nfile's footer (the labels themselves contain commas).",
       "properties": {
+        "asymmetry_limit_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Asymmetry Limit Pct"
+        },
         "asymmetry_pct": {
           "title": "Asymmetry Pct",
           "type": "number"
@@ -2405,6 +2446,13 @@
         "q_b": {
           "title": "Q B",
           "type": "number"
+        },
+        "resistances": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Resistances",
+          "type": "object"
         },
         "rho_a": {
           "anyOf": [

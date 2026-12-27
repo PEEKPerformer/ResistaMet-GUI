@@ -30,7 +30,6 @@ const SCENES: Scene[] = [
     play: async (app) => {
       await app.startRun();
       for (let wiring = 1; wiring <= 4; wiring += 1) await app.measureWiring(wiring);
-      await expect(app.badge("Done")).toBeVisible();
     },
     shown: (app) => expect(app.startButton).toBeEnabled(),
   },

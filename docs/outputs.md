@@ -515,7 +515,7 @@ Metadata `params`: `source_current_A`, `voltage_compliance_V`, `voltage_auto_ran
 
 ### Van der Pauw
 
-One row per geometry (4 rows total per spot), both polarities captured in the same row:
+One row per geometry measured, both polarities in the same row: four rows, and one more for every geometry that was measured again. A geometry's last row is the one that counts; the earlier ones stay as they were written.
 
 | Column | Unit | What it is |
 |---|---|---|
@@ -528,6 +528,8 @@ One row per geometry (4 rows total per spot), both polarities captured in the sa
 | `label_neg` | | Operator-facing label for the negative-polarity measurement |
 | `V_neg` | V | Voltage at `−I` |
 | `current_A` | A | Sourced current magnitude (same `|I|` at both polarities) |
+| `R_geometry_ohm` | Ω | `(V_pos − V_neg) / 2I`; `nan` when a voltage overflowed |
+| `replaces_row` | | The data row, counted from 1, whose reading of the same geometry this one replaces. Empty for a first reading |
 | `compliance` | | `OK`, or the [flag](#the-compliance-column) of the worse of the row's two polarities (`vdp_result.compliance_readings` says which readings a limit held) |
 | `event` | | Empty, or the labels of the marks made since the previous row, joined with `; `. Files up to 2.0.0rc4 do not have this column |
 
@@ -538,17 +540,18 @@ The final sheet resistance, resistivity, f-factors, Q ratios, and the §11.1 hom
 - `vdp_result.rho_a`, `vdp_result.rho_b` (the two F76 group resistivities)
 - The four resistivity keys are `NaN` when no thickness was given (`thickness_cm` 0); the sheet resistance and the homogeneity check do not need one.
 - `vdp_result.q_a`, `vdp_result.q_b`, `vdp_result.f_a`, `vdp_result.f_b`
-- `vdp_result.homogeneous` (boolean — `true` when |ρ_A − ρ_B|/ρ_avg ≤ F76 §11.1 threshold)
-- `vdp_result.asymmetry_pct` (the |ρ_A − ρ_B|/ρ_avg × 100 number)
+- `vdp_result.asymmetry_pct` (the |ρ_A − ρ_B|/ρ_avg × 100 number) and `vdp_result.asymmetry_limit_pct` (F76 §11.1's limit on it, 10)
+- `vdp_result.homogeneous` (boolean — `true` when `asymmetry_pct` is within the limit). The name is F76's. The two groups are reciprocal wirings, which read the same on any linear sample, uniform or not: it says that contacts, linearity, drift and wiring are in order, not that the sample is uniform
 - `vdp_result.current_a`, `vdp_result.thickness_cm`
-- `vdp_result.state_verified` — whether the instrument itself [reported](#instrument_state-what-the-instrument-reported) the state asked for at every reading
-- `vdp_result.voltages.<label>` — every raw V measurement, keyed by F76 geometry label
+- `vdp_result.state_verified` — whether the instrument itself [reported](#instrument_state-what-the-instrument-reported) the state asked for at every reading behind the result; a replaced one counts only for the run as a whole (`instrument_state.verified`)
+- `vdp_result.voltages.<label>` — the eight voltages the result is worked out from, keyed by F76 geometry label
+- `vdp_result.resistances.R_21,34` and three more — each geometry's `R_geometry_ohm`
 - `vdp_result.valid` (boolean) and `vdp_result.invalid_reason` — `false`, with the reason, when the numbers are not a measurement: a reading was held by a limit (it is the limit, not the sample), the status word of one could not be read, or the V(+I) − V(−I) differences do not all have the sign the F76 wiring gives (swapped sense leads, for one). The numbers are kept for diagnosis; with inconsistent signs the sheet resistance and resistivities are `NaN` and `asymmetry_pct` is `Infinity`. `vdp_result.homogeneous` is `false` for every invalid result.
 - `vdp_result.compliance` (boolean) and `vdp_result.compliance_readings` — whether a limit held any reading, and the F76 labels of those that were, space-separated (the labels contain commas)
 
 The uncertainties are combined standard uncertainties (k = 1). The instrument part is the voltage accuracy of the eight readings (on the fixed range when `voltage_auto_range` is `false`), averaged over the four geometries. The statistical part comes from the disagreement of the two reciprocal pairs of geometries (1 with 3, 2 with 4), each of which measures one resistance twice: `(1/4)·√((R₁ − R₃)² + (R₂ − R₄)²)`. It is not the standard deviation of the four resistances, which differ by Q on any sample that is not square.
 
-A run in which a raw reading overflowed or came from an instrument in the wrong state, or whose file refused a row, ends without a `vdp_result`. A geometry cut short by the state check has `NaN` for the polarity that was not read.
+`replaced_rows` lists the rows a later one replaces, space-separated; it is there only when there are any, and also in a run that was stopped. A replaced row keeps its flag. A run that was stopped, that the state check cut short, or whose file refused a row, ends without a `vdp_result`. A geometry cut short by the state check has `NaN` for the polarity that was not read.
 
 Metadata `params`: `source_current_A`, `voltage_compliance_V`, `voltage_auto_range`, `thickness_cm`, `settling_s`, `readings_per_polarity`, `auto_zero`, `standard: ASTM F76-08 Method A`.
 

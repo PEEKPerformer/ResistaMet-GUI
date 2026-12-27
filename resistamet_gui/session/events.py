@@ -360,6 +360,12 @@ class VdpGeometryCompletePayload(EventModel):
     F76 labels, ``label_pos`` and/or ``label_neg``); empty when neither was.
     Such a reading is the limit, not the sample. ``flag`` is the row's, as in
     ``sample.compliance``, and says which limit.
+
+    ``resistance_ohm`` is (V(+I) - V(-I)) / 2I, null when a voltage
+    overflowed. ``problem`` says why the reading cannot be right, '' when
+    nothing speaks against it; the wiring is then asked for again.
+    ``replaces_row`` is the row of the data file, counted from 1, whose
+    reading of the same geometry this one replaces; null for a first reading.
     """
 
     index: int
@@ -372,6 +378,9 @@ class VdpGeometryCompletePayload(EventModel):
     current_a: float
     compliance: List[str] = Field(default_factory=list)
     flag: RowFlag = 'OK'
+    resistance_ohm: Optional[float] = None
+    replaces_row: Optional[int] = None
+    problem: str = ''
 
 
 class VdpResultPayload(EventModel):
@@ -381,6 +390,11 @@ class VdpResultPayload(EventModel):
     the f(Q) homogeneity check and the combined uncertainties, so the panel
     reads the same numbers the CSV metadata carries. The resistivities are
     null when no thickness was given (``thickness_cm`` 0).
+
+    ``homogeneous`` is F76's name for ``asymmetry_pct`` being within its
+    limit. The two groups are reciprocal wirings, which agree on any linear
+    sample: it speaks for the contacts, the linearity and the drift, not for
+    how uniform the sample is.
 
     ``valid`` false: the numbers are kept for diagnosis and are not a
     measurement; ``invalid_reason`` says why (readings in compliance, or
@@ -400,7 +414,11 @@ class VdpResultPayload(EventModel):
     f_b: float
     homogeneous: bool
     asymmetry_pct: float
+    #: F76's limit on ``asymmetry_pct``, which ``homogeneous`` is judged by.
+    asymmetry_limit_pct: Optional[float] = None
     voltages: Dict[str, float] = Field(default_factory=dict)
+    #: Of each wiring, as ``R_21,34``: V_21,34 / I over both directions of I.
+    resistances: Dict[str, float] = Field(default_factory=dict)
     current_a: float
     thickness_cm: float
     sheet_resistance_uncertainty: Optional[float] = None

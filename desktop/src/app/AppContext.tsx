@@ -31,7 +31,7 @@ import { applyRunFacts } from "../state/runFacts";
 import { applySample, getSeries, resetSamples, type RunOrigin } from "../state/samples";
 import { clearShownRun, operatorChanged } from "../state/shownRun";
 import { applySweepSegment, resetSweep } from "../state/sweep";
-import { applyVdpGeometry, applyVdpResult, resetVdp } from "../state/vdp";
+import { applyVdp, resetVdp } from "../state/vdp";
 import { useUi } from "../state/ui";
 import { applyGeometryWarning, applySpotComplete, applySpotRunEnded, applySpotRunStarted } from "../state/spots";
 
@@ -167,8 +167,7 @@ export function AppProvider({ children, fallback }: ProviderProps) {
           }
           applyRunFacts(message.event);
           if (message.event.type === "sweep_segment") applySweepSegment(message.event);
-          if (message.event.type === "vdp_geometry_complete") applyVdpGeometry(message.event);
-          if (message.event.type === "vdp_result") applyVdpResult(message.event);
+          applyVdp(message.event);
           if (message.event.type === "run_started") applySpotRunStarted(message.event);
           if (message.event.type === "geometry_warning") applyGeometryWarning(message.event);
           if (message.event.type === "spot_complete") applySpotComplete(message.event);

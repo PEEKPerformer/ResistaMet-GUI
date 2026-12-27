@@ -23,4 +23,6 @@ test("what has been read is not said again by the next run, a new failure is", (
 test("the ordinary course of a run is no warning, and compliance has its own place", () => {
   assert.deepEqual(withWarning([], entry("starting", "Starting measurement...", "info"), NONE), []);
   assert.deepEqual(withWarning([], entry("compliance", "Warning: Voltage Compliance Hit!"), NONE), []);
+  // The van der Pauw run asks for such a wiring again, and says why there.
+  assert.deepEqual(withWarning([], entry("vdp_negative", "Geometry 2 of 4: The resistance is negative."), NONE), []);
 });

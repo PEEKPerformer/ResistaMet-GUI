@@ -1,0 +1,219 @@
+.title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+}
+
+.title h1 {
+  font-size: var(--type-title);
+  font-weight: 600;
+}
+
+.title span,
+.quiet,
+.label {
+  color: var(--ink-2);
+}
+
+.quiet {
+  font-size: var(--type-label);
+  line-height: 1.3;
+}
+
+/* A reading that cannot be right, or is the limit and not the sample. */
+.doubtful::before {
+  content: "";
+  display: inline-block;
+  width: 0.62em;
+  height: 0.62em;
+  margin-right: 0.4em;
+  background: var(--hazard-mark);
+}
+
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+/* --- the pane during a run --------------------------------------------------- */
+
+.voltages {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.voltages table {
+  width: 100%;
+  table-layout: fixed; /* the columns stay put as the values come in */
+  border-collapse: collapse;
+}
+
+.voltages :is(th, td) {
+  padding: 3px 0;
+  border-top: 1px solid var(--glass-line);
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.voltages th,
+.voltages td:nth-child(2) {
+  color: var(--ink-2);
+  text-align: left;
+}
+
+.voltages th {
+  width: 38%;
+}
+
+.voltages td:nth-child(2) {
+  width: 14%;
+}
+
+.voltages td:last-child {
+  font-weight: 600;
+}
+
+.voltages tr[data-now="true"] th {
+  padding-left: var(--space-2);
+  color: var(--ink);
+  font-weight: 700;
+  box-shadow: inset 3px 0 0 var(--ink);
+}
+
+.cables {
+  display: grid;
+  gap: 4px var(--space-5);
+  min-width: 0;
+}
+
+.cables legend {
+  margin-bottom: 4px;
+  color: var(--ink-2);
+  font-size: var(--type-label);
+}
+
+.cables label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.cables select {
+  min-height: 30px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--inside);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.swatch {
+  width: 11px;
+  height: 20px;
+  border: 1px solid var(--ink);
+}
+
+.swatch[data-set="false"] {
+  border-style: dashed;
+  border-color: var(--ink-3);
+}
+
+/* --- the answers under the display --------------------------------------------- */
+
+.answers {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--frame-gutter) var(--frame-gutter) 0;
+}
+
+.note {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-2);
+  line-height: 1.22;
+  text-align: right;
+}
+
+.answers kbd {
+  padding: 2px 7px;
+  border: 1px solid currentcolor;
+  border-radius: 3px;
+  font: inherit;
+  font-size: var(--type-label);
+  font-weight: 600;
+  opacity: 0.8;
+}
+
+/* --- the end of a run ------------------------------------------------------------ */
+
+.basis {
+  padding-top: var(--space-2);
+  color: var(--ink-2);
+  font-size: var(--type-label);
+  line-height: 1.35;
+}
+
+.above {
+  padding-bottom: var(--space-4);
+}
+
+.under {
+  padding-top: var(--space-4);
+}
+
+.groups {
+  margin-top: auto;
+  border-collapse: collapse;
+}
+
+.groups :is(th, td) {
+  padding: 3px 0;
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.groups thead th,
+.groups tbody th {
+  color: var(--ink-2);
+  font-size: var(--type-label);
+}
+
+.groups tbody :is(th, td) {
+  border-top: 1px solid var(--glass-line);
+}
+
+.groups tbody th {
+  text-align: left;
+}
+
+.groups td {
+  font-weight: 600;
+}
+
+@media (min-width: 1700px) {
+  .cables {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 1199px), (max-height: 720px) {
+  .cables {
+    gap: 2px;
+  }
+
+  .cables select {
+    min-height: 26px;
+  }
+}

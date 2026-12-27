@@ -57,7 +57,11 @@ class _QtSink:
         elif kind == 'acquisition_finished':
             self._worker.measurement_complete.emit(payload['mode'])
         elif kind == 'prompt':
-            if payload['kind'] == 'vdp_geometry':
+            if 'keep' in payload['options']:
+                # A van der Pauw wiring asked for again. The window has one
+                # button, Measure, and goes on as it always has.
+                self._worker.keep_reading(payload['prompt_id'])
+            elif payload['kind'] == 'vdp_geometry':
                 detail = payload['detail']
                 self._worker.geometry_ready.emit(
                     detail['index'], {k: v for k, v in detail.items() if k != 'index'})
@@ -196,6 +200,9 @@ class VdpMeasurementWorker(QThread):
     def proceed(self) -> None:
         """UI slot: user has reconnected leads; take this geometry's reading."""
         self._run.proceed()
+
+    def keep_reading(self, prompt_id: str) -> None:
+        self._control.answer_prompt(prompt_id, 'keep')
 
     def stop_measurement(self) -> None:
         self._run.stop_measurement()

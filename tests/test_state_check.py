@@ -100,7 +100,9 @@ def run(fake_rm, tmp_path):
             if fake_rm.opened:
                 react(event, fake_rm.opened[-1], control)
             if event.type == 'prompt':
-                control.answer_prompt(event.payload['prompt_id'], 'proceed')
+                # Every van der Pauw wiring is measured once, and kept.
+                control.answer_prompt(event.payload['prompt_id'],
+                                      'keep' if 'keep' in event.payload['options'] else 'proceed')
             elif len(sink.of_type('sample')) >= rows:
                 control.finish('user_stop')
 
