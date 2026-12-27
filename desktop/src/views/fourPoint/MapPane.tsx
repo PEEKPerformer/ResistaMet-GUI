@@ -80,8 +80,8 @@ export function MapPane({ fp, photo, selected, onSelect }: Props) {
       <div className={styles.places}>
         <Segmented look="quiet" label="Where the spots go" options={PATTERNS} value={view.pattern} disabled={run.locked || !scaled} onChange={(pattern) => setMapView({ pattern })} />
         <div className={styles.place}>
-          <NumberField label="x, mm" value={at?.x ?? null} nullable disabled={!placing} figures={5} digits={3} placeholder="–" onChange={(x) => place(typed(at, "x", x))} />
-          <NumberField label="y, mm" value={at?.y ?? null} nullable disabled={!placing} figures={5} digits={3} placeholder="–" onChange={(y) => place(typed(at, "y", y))} />
+          <NumberField label="x, mm" value={at?.x ?? null} nullable disabled={!placing} figures={4} digits={3} placeholder="–" onChange={(x) => place(typed(at, "x", x))} />
+          <NumberField label="y, mm" value={at?.y ?? null} nullable disabled={!placing} figures={4} digits={3} placeholder="–" onChange={(y) => place(typed(at, "y", y))} />
         </div>
         <span className={styles.tools}>
           <Key size="small" aria-expanded={options} onClick={() => setOptions(!options)}>

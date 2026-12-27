@@ -64,6 +64,12 @@
   padding-right: var(--space-3);
 }
 
+/* Without a unit after it a number needs that room as well. */
+.well input[inputmode="decimal"]:last-child {
+  flex-basis: calc(var(--figures) * 0.56em + 2 * var(--space-3));
+  width: calc(var(--figures) * 0.56em + 2 * var(--space-3));
+}
+
 /* Set by the test: shown, not offered. */
 .fixed {
   display: flex;

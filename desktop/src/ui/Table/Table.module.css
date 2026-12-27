@@ -10,8 +10,9 @@
   background: var(--glass);
   color: var(--ink-2);
   font-size: var(--type-label);
+  line-height: 1.1;
   text-align: right;
-  white-space: nowrap;
+  vertical-align: bottom;
 }
 
 .table td {
