@@ -36,7 +36,7 @@ import { RunStateBadge } from "../shared/RunStateBadge";
 import styles from "../shared/runView.module.css";
 import own from "./ContinuousView.module.css";
 
-type ContinuousMode = Exclude<Mode, "sweep" | "vdp">;
+export type ContinuousMode = Exclude<Mode, "sweep" | "vdp">;
 
 interface ReadoutSpec {
   key: string;

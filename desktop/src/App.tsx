@@ -5,10 +5,7 @@ import { UserPicker } from "./components/dialogs/UserPicker";
 import { PromptDialog } from "./components/dialogs/PromptDialog";
 import { SettingsDialog } from "./components/dialogs/SettingsDialog";
 import { DataFolderDialog } from "./components/dialogs/DataFolderDialog";
-import { ContinuousView } from "./views/continuous/ContinuousView";
-import { SweepView } from "./views/sweep/SweepView";
-import { VdpView } from "./views/vdp/VdpView";
-import { ResultsView } from "./views/results/ResultsView";
+import { VIEWS } from "./views/registry";
 import { shouldAskForDataFolder } from "./lib/dataFolder";
 import { followTheme } from "./lib/theme";
 import { dataFolderDismissed, dismissDataFolder, useDataFolder } from "./state/dataFolder";
@@ -47,11 +44,12 @@ function Workspace() {
   const showUserPicker = dialog === "user" || ui.username === null;
   // A prompt the run is blocked on outranks anything the operator opened.
   const prompt = session.status?.pending_prompt ?? null;
+  const View = (VIEWS.find((v) => v.id === ui.view) ?? VIEWS[0]!).component;
 
   return (
     <>
-      <Shell onOpenSettings={() => setDialog("settings")} onOpenUser={() => setDialog("user")}>
-        <View view={ui.view} />
+      <Shell views={VIEWS} onOpenSettings={() => setDialog("settings")} onOpenUser={() => setDialog("user")}>
+        <View />
       </Shell>
       {prompt ? (
         <PromptDialog prompt={prompt} />
@@ -91,24 +89,4 @@ function Startup({ error }: { error: string | null }) {
       </div>
     </div>
   );
-}
-
-function View({ view }: { view: string }) {
-  switch (view) {
-    case "resistance":
-    case "source_v":
-    case "source_i":
-    case "four_point":
-      // One component per continuous mode instance, keyed so switching modes
-      // remounts the plot with the right traces.
-      return <ContinuousView key={view} mode={view} />;
-    case "sweep":
-      return <SweepView />;
-    case "vdp":
-      return <VdpView />;
-    case "results":
-      return <ResultsView />;
-    default:
-      return <div className={styles.placeholder}>{view}</div>;
-  }
 }

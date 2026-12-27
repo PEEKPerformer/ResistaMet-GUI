@@ -1,40 +1,35 @@
 // The frame every view sits in: top bar, mode rail, main area, status log.
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, type ReactNode } from "react";
 import logo from "../../assets/logo.svg";
-import { Icons, type IconName } from "../icons";
+import type { ViewEntry } from "../../views/registry";
+import { Icons } from "../icons";
 import { useSession, clearLog } from "../../state/session";
-import { useUi, setView, setLogOpen, setSampleName, type View } from "../../state/ui";
+import { useUi, setView, setLogOpen, setSampleName } from "../../state/ui";
 import styles from "./Shell.module.css";
 
-const NAV: { view: View; label: string; icon: IconName }[] = [
-  { view: "resistance", label: "Resistance", icon: "resistance" },
-  { view: "source_v", label: "Voltage source", icon: "voltage" },
-  { view: "source_i", label: "Current source", icon: "current" },
-  { view: "four_point", label: "Four-point probe", icon: "fourPoint" },
-  { view: "sweep", label: "I-V sweep", icon: "sweep" },
-  { view: "vdp", label: "van der Pauw", icon: "vdp" },
-];
+const SECTIONS: ViewEntry["section"][] = ["Measure", "Review"];
 
 interface ShellProps {
+  views: readonly ViewEntry[];
   children: ReactNode;
   onOpenSettings: () => void;
   onOpenUser: () => void;
 }
 
-export function Shell({ children, onOpenSettings, onOpenUser }: ShellProps) {
+export function Shell({ views, children, onOpenSettings, onOpenUser }: ShellProps) {
   const ui = useUi();
   return (
     <div className={styles.shell} data-log-closed={!ui.logOpen}>
       <TopBar onOpenSettings={onOpenSettings} onOpenUser={onOpenUser} />
-      <NavRail />
+      <NavRail views={views} />
       <main className={styles.main}>{children}</main>
       <StatusLog />
     </div>
   );
 }
 
-function TopBar({ onOpenSettings, onOpenUser }: Omit<ShellProps, "children">) {
+function TopBar({ onOpenSettings, onOpenUser }: Pick<ShellProps, "onOpenSettings" | "onOpenUser">) {
   const session = useSession();
   const ui = useUi();
   const running = session.status?.state !== undefined && session.status.state !== "idle";
@@ -103,7 +98,7 @@ function TopBar({ onOpenSettings, onOpenUser }: Omit<ShellProps, "children">) {
   );
 }
 
-function NavRail() {
+function NavRail({ views }: Pick<ShellProps, "views">) {
   const ui = useUi();
   const session = useSession();
   const activeMode = session.status?.mode ?? null;
@@ -111,33 +106,29 @@ function NavRail() {
 
   return (
     <nav className={styles.rail} aria-label="Measurement modes">
-      <div className={styles.railSection}>Measure</div>
-      {NAV.map(({ view, label, icon }) => {
-        const Icon = Icons[icon];
-        return (
-          <button
-            key={view}
-            type="button"
-            className={styles.railItem}
-            aria-current={ui.view === view ? "page" : undefined}
-            onClick={() => setView(view)}
-          >
-            <Icon />
-            <span>{label}</span>
-            {running && activeMode === view ? <span className={styles.railRunning} /> : null}
-          </button>
-        );
-      })}
-      <div className={styles.railSection}>Review</div>
-      <button
-        type="button"
-        className={styles.railItem}
-        aria-current={ui.view === "results" ? "page" : undefined}
-        onClick={() => setView("results")}
-      >
-        <Icons.results />
-        <span>Results</span>
-      </button>
+      {SECTIONS.map((section) => (
+        <Fragment key={section}>
+          <div className={styles.railSection}>{section}</div>
+          {views
+            .filter((entry) => entry.section === section)
+            .map(({ id, label, icon }) => {
+              const Icon = Icons[icon];
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className={styles.railItem}
+                  aria-current={ui.view === id ? "page" : undefined}
+                  onClick={() => setView(id)}
+                >
+                  <Icon />
+                  <span>{label}</span>
+                  {running && activeMode === id ? <span className={styles.railRunning} /> : null}
+                </button>
+              );
+            })}
+        </Fragment>
+      ))}
       <div className={styles.railSpacer} />
     </nav>
   );

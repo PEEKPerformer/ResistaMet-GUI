@@ -56,11 +56,3 @@
     transform: rotate(360deg);
   }
 }
-
-.placeholder {
-  flex: 1;
-  display: grid;
-  place-items: center;
-  color: var(--fg-faint);
-  font-family: var(--font-mono);
-}
