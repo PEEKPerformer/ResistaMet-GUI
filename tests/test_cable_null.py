@@ -112,3 +112,16 @@ def test_an_instrument_in_use_is_left_alone(fake_rm):
         with pytest.raises(InstrumentBusy):
             _measure()
     assert fake_rm.opened == []
+
+
+@pytest.mark.parametrize('reply', ['+9.910000E+37', '+9.900000E+37', '-9.910000E+37',
+                                   'nan', '-1.0'])
+def test_a_reading_that_is_not_a_resistance_is_refused(fake_rm, monkeypatch, reply):
+    """9.91e37 is the instrument's overflow: the tips were not shorted. As a
+    null it made every later resistance -9.9e37."""
+    query = FakeKeithley.query
+    monkeypatch.setattr(FakeKeithley, 'query',
+                        lambda fake, cmd: reply if cmd == ':READ?' else query(fake, cmd))
+    outcome = _measure()
+    assert outcome.resistance is None and 'shorted' in str(outcome.error)
+    assert outcome.output_off

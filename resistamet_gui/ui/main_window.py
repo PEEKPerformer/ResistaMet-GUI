@@ -3671,16 +3671,11 @@ class ResistanceMeterApp(QMainWindow):
         if null.error is not None:
             QMessageBox.critical(self, "Null Failed", f"Error during cable null: {null.error}")
             return
-        ref = null.resistance
-        if not np.isfinite(ref) or ref < 0:
-            QMessageBox.warning(self, "Null Failed", f"Invalid reading: {ref}. Ensure probes are shorted.")
-            return
-
         # Store in settings (software subtraction — 2400 series lacks :SENS:RES:REL)
-        self.user_settings['measurement']['res_cable_null'] = ref
+        self.user_settings['measurement']['res_cable_null'] = null.resistance
         ohm = '\u03a9'
         self._refresh_cable_null_label()
-        self.log_status(f"Cable null set: {format_engineering(ref, ohm)} (software subtraction)", color="darkGreen")
+        self.log_status(f"Cable null set: {format_engineering(null.resistance, ohm)} (software subtraction)", color="darkGreen")
 
     def _clear_cable_null(self):
         """Remove cable null reference."""

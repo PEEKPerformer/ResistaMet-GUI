@@ -7,6 +7,7 @@ import logging
 import time
 from typing import NamedTuple, Optional
 
+from ..constants import KEITHLEY_COMPLIANCE_MAGIC_NUMBER
 from ..instrument import Keithley2400
 from .instrument_lock import hold_instrument
 
@@ -67,4 +68,9 @@ def _read(instrument: Keithley2400, test_current: float) -> float:
     instrument.write(":FORM:ELEM RES")
     instrument.write(":OUTP ON")
     time.sleep(0.5)
-    return float(instrument.query(":READ?").strip().split(',')[0])
+    resistance = float(instrument.query(":READ?").strip().split(',')[0])
+    if not 0 <= resistance < KEITHLEY_COMPLIANCE_MAGIC_NUMBER:
+        # Overflow, above all: finite, and subtracted from every later reading.
+        raise ValueError(f"{resistance:g} \u03a9 is not a cable resistance; "
+                         "are the probe tips shorted?")
+    return resistance
