@@ -13,7 +13,7 @@ import pytest
 
 from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.data_export import parse_metadata
-from resistamet_gui.session import named_test
+from resistamet_gui.session import instrument_log, named_test
 from resistamet_gui.session.emitter import ListSink
 from resistamet_gui.session.manager import MeasurementSession
 from resistamet_gui.session.run_index import Place, RunIndex
@@ -286,6 +286,22 @@ class TestStandardResistorCheck:
         assert [line['verdict'] for line in lines] == ['pass', 'fail']
         assert [line['file'] for line in lines] == [Path(first).name, Path(second).name]
         assert 'standard = R-17' in lines[0]['inputs']
+
+        (instrument,) = instrument_log.read(Path(profile['file']['data_directory'])).instruments
+        assert (instrument.model, instrument.serial) == ('MODEL 2420', '1230523')
+        assert [check.verdict for check in instrument.checks] == ['pass', 'fail']
+        # 100 ohm against 120 ohm nominal.
+        assert instrument.checks[1].value == pytest.approx(-100 * 20 / 120, rel=1e-4)
+
+    def test_a_line_a_spreadsheet_has_spoilt_does_not_hide_the_others(self, bench, profile):
+        bench.run(profile, STANDARD_RESISTOR, self.INPUTS)
+        data = profile['file']['data_directory']
+        (path,) = (Path(data) / 'instrument_checks').glob('*')
+        with path.open('a') as handle:
+            handle.write('27/12/2026 so far,,,\n')
+        bench.run(profile, STANDARD_RESISTOR, self.INPUTS)
+        (instrument,) = instrument_log.read(Path(data)).instruments
+        assert len(instrument.checks) == 2
 
     def test_the_question_comes_before_the_instrument_is_opened(self, bench, profile, fake_rm):
         bench.run(profile, STANDARD_RESISTOR, self.INPUTS, answers={'test_question': 'abort'})

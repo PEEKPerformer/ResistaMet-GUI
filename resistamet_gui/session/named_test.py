@@ -9,14 +9,10 @@ question) and when it closes the file (``footer`` and ``announce``).
 What a test calculates comes from the values the rows were written from, so
 the numbers in the footer can be worked out again from the file alone.
 """
-import csv
-import io
 import logging
 import math
-import os
 import re
 import time
-from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -24,7 +20,8 @@ from ..constants import KEITHLEY_COMPLIANCE_MAGIC_NUMBER as _OVERFLOW
 from ..testdefs.calculators import CALCULATORS, Measured, NoResult, Step
 from ..testdefs.definition import Definition
 from ..testdefs.state import STATES
-from .run_files import data_root, sanitize_path_component
+from . import instrument_log
+from .run_files import data_root
 
 logger = logging.getLogger(__name__)
 
@@ -34,10 +31,6 @@ PROMPT_KIND = 'test_question'
 #: than this share of the run's time: a long run has many rows to go over.
 SO_FAR_EVERY_S = 1.0
 SO_FAR_SHARE = 0.02
-
-#: The folder of the instruments' logs, in the data directory.
-INSTRUMENT_LOG_FOLDER = 'instrument_checks'
-
 
 #: Of a state no status word has told about.
 NOT_READ = "the instrument's status was not read"
@@ -231,7 +224,9 @@ class NamedTest:
                               f"reported - {exc}")
         if self.definition.instrument_log:
             try:
-                log = self._write_instrument_log(path)
+                log = instrument_log.add(
+                    data_root(self._settings['file']['data_directory']), self._idn,
+                    self._line_for_log(path))
                 self._events.log('instrument_log', f"Instrument log: {log}")
             except Exception as exc:
                 self._events.warn('instrument_log_failed',
@@ -275,21 +270,10 @@ class NamedTest:
                 'judged': result.judged and result.judged._asdict(), 'line': result.line,
                 'values': {**result.values, **self._actual}}
 
-    def _write_instrument_log(self, path: str) -> Path:
-        """Add this run's line to the log of the instrument that made it.
-
-        Only ever appended to. The file is named by model and serial number,
-        from ``*IDN?``, so a line follows the instrument and not the PC.
-        """
-        parts = [part.strip() for part in self._idn.split(',')]
-        model, serial = (parts + ['', '', ''])[1:3]
-        folder = data_root(self._settings['file']['data_directory']) / INSTRUMENT_LOG_FOLDER
-        folder.mkdir(parents=True, exist_ok=True)
-        log = folder / f"{sanitize_path_component(model)}_{sanitize_path_component(serial)}.csv"
+    def _line_for_log(self, path: str) -> Dict[str, Any]:
         result = self._result
-        line = {
-            'date': datetime.now().astimezone().isoformat(timespec='seconds'),
-            'instrument': self._idn, 'user': self._username, 'sample': self._sample_name,
+        return {
+            'user': self._username, 'sample': self._sample_name,
             'test': self.definition.label, 'definition': self._record['definition'],
             'inputs': '; '.join(f"{name} = {value}"
                                 for name, value in self._record['inputs'].items()
@@ -298,13 +282,3 @@ class NamedTest:
             'headline': result['headline'], 'value': result['value'], 'unit': result['unit'],
             'uncertainty': result['uncertainty'], 'verdict': result['verdict'],
             'valid': result['valid'], 'reason': result['reason'], 'file': Path(path).name}
-        text = io.StringIO()
-        writer = csv.DictWriter(text, fieldnames=list(line))
-        if not log.exists():
-            writer.writeheader()
-        writer.writerow(line)
-        with open(log, 'a', newline='', encoding='utf-8') as handle:
-            handle.write(text.getvalue())
-            handle.flush()
-            os.fsync(handle.fileno())
-        return log
