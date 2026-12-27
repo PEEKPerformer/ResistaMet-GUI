@@ -61,8 +61,6 @@ class SweepLeg:
     compliance: List[str] = field(default_factory=list)
     #: Whether each point's row reached the file.
     written: List[bool] = field(default_factory=list)
-    #: Of the last point.
-    status_word: int = 0
 
     def add(self, voltage: float, current: float, compliance: str, written: bool) -> None:
         self.voltages.append(voltage)
@@ -117,8 +115,7 @@ class SweepRun:
             for leg in legs:
                 self._events.emit('sweep_segment', {
                     'direction': leg.direction, 'voltages': leg.voltages,
-                    'currents': leg.currents, 'compliance': leg.compliance,
-                    'status_word': leg.status_word or None})
+                    'currents': leg.currents, 'compliance': leg.compliance})
             ended = "stopped" if self._state_check.ended_run else "complete"
             self._events.log('sweep_finished', f"Sweep {ended}: {self._summary(legs)}")
         except RunStopped:
@@ -173,7 +170,6 @@ class SweepRun:
             flag = self._state_check.check((word,), 'COMP' if at_limit else 'OK', overflowed,
                                            where=f"point {first_row + len(points)}")
             points.append((v, c, flag))
-            leg.status_word = word or 0
         volts = self._state.source == 'VOLT'
         on_plan = stepped_as_planned(self._state.source, [point[0 if volts else 1] for point in points],
                                      start, stop, self._state.points)

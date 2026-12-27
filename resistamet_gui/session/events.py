@@ -151,8 +151,6 @@ class SamplePayload(EventModel):
     derived: Optional[DerivedPayload] = None
     #: 4PP delta mode only.
     delta: Optional[DeltaPayload] = None
-    #: The instrument's 24-bit status word for this reading, as it came.
-    status_word: Optional[int] = None
 
 
 class CompliancePayload(EventModel):
@@ -187,8 +185,6 @@ class SweepSegmentPayload(EventModel):
     voltages: List[float] = Field(default_factory=list)
     currents: List[float] = Field(default_factory=list)
     compliance: List[str] = Field(default_factory=list)
-    #: The status word of the leg's last point.
-    status_word: Optional[int] = None
 
 
 class SweepFit(EventModel):
@@ -376,8 +372,6 @@ class VdpGeometryCompletePayload(EventModel):
     current_a: float
     compliance: List[str] = Field(default_factory=list)
     flag: RowFlag = 'OK'
-    #: The status words of this geometry's readings, combined bit by bit (or).
-    status_word: Optional[int] = None
 
 
 class VdpResultPayload(EventModel):

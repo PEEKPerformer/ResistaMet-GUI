@@ -22,7 +22,7 @@ from typing import Any, Dict, Optional
 from ..constants import KEITHLEY_COMPLIANCE_MAGIC_NUMBER as _OVERFLOW
 from ..testdefs.calculators import CALCULATORS, Measured, NoResult, Step
 from ..testdefs.definition import Definition
-from ..testdefs.state import differs
+from ..testdefs.state import STATES
 from .run_files import sanitize_path_component
 
 logger = logging.getLogger(__name__)
@@ -31,6 +31,10 @@ PROMPT_KIND = 'test_question'
 
 #: The folder of the instruments' logs, in the data directory.
 INSTRUMENT_LOG_FOLDER = 'instrument_checks'
+
+
+#: Of a state no status word has told about.
+NOT_READ = "the instrument's status was not read"
 
 
 def _usable(value: Any) -> bool:
@@ -55,8 +59,7 @@ class NamedTest:
         self._readings = 0
         self._idn = ''
         #: Each state the test confirms, and what the instrument said of it.
-        self._state = {name: "the instrument's status was not read"
-                       for name in definition.confirms}
+        self._state = {name: NOT_READ for name in definition.confirms}
         self._state_seen = False
         #: The smallest and largest of what was measured or sourced, usable rows only.
         self._actual: Dict[str, float] = {}
@@ -124,7 +127,6 @@ class NamedTest:
         self._idn = payload['idn']
 
     def _saw_sample(self, payload: Dict[str, Any]) -> None:
-        self._compare_state(payload['status_word'])
         run, values = self._measured, payload['values']
         steps = [Step(value, payload['elapsed_s'])
                  for value in self._steps_in(payload['event_marker'])]
@@ -149,14 +151,12 @@ class NamedTest:
             self._control.finish('target_samples')
 
     def _saw_sweep_segment(self, payload: Dict[str, Any]) -> None:
-        self._compare_state(payload['status_word'])
         for v, i, compliance in zip(payload['voltages'], payload['currents'],
                                     payload['compliance']):
             if compliance == 'OK' and _usable(v) and _usable(i):
                 self._note_actual([v], [i])
 
     def _saw_vdp_geometry_complete(self, payload: Dict[str, Any]) -> None:
-        self._compare_state(payload['status_word'])
         self._note_actual([payload['v_pos'], payload['v_neg']],
                           [payload['current_a'], -payload['current_a']])
 
@@ -167,15 +167,21 @@ class NamedTest:
                 self._actual[low] = min(value, self._actual.get(low, value))
                 self._actual[high] = max(value, self._actual.get(high, value))
 
-    def _compare_state(self, status_word: Optional[int]) -> None:
-        """The first status word of the run, against the settings it used."""
-        if self._state_seen or status_word is None:
+    def _saw_instrument_state(self, payload: Dict[str, Any]) -> None:
+        """At the first reading, and again when it changes. A state that was
+        once not as asked stays that way."""
+        if payload['reported'] is None:
             return
         self._state_seen = True
-        for name in self._state:
-            wrong = differs(name, self.definition.mode, self._measurement, status_word)
-            self._state[name] = wrong or 'as set'
-            if wrong:
+        for name, said in self._state.items():
+            asked, reported = payload['asked'][name], payload['reported'][name]
+            if asked == reported:
+                if said == NOT_READ:
+                    self._state[name] = 'as set'
+            elif said in (NOT_READ, 'as set'):
+                words = STATES[name]
+                self._state[name] = wrong = (
+                    f"the instrument reports {words[reported]}, not {words[asked]}")
                 self._events.warn('test_state', f"Warning: {wrong}. The result will be marked not valid.")
 
     # --- after the run ----------------------------------------------------

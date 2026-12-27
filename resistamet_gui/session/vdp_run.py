@@ -78,22 +78,20 @@ class _Reading:
     one overflow among several is not averaged into a number that looks like
     a measurement. ``unusable`` counts them. ``flag`` is the most serious one
     of the raw readings: V_COMP when any had the compliance status bit set or
-    was within 1 % of the voltage limit. ``status_word`` is the raw readings'
-    status words, combined bit by bit (or).
+    was within 1 % of the voltage limit.
     """
 
-    __slots__ = ('voltage', 'flag', 'unusable', 'count', 'status_word')
+    __slots__ = ('voltage', 'flag', 'unusable', 'count')
 
-    def __init__(self, voltage, flag, unusable, count, status_word):
+    def __init__(self, voltage, flag, unusable, count):
         self.voltage = voltage
         self.flag = flag
-        self.status_word = status_word
         self.unusable = unusable
         self.count = count
 
 
 #: A polarity that was not measured, because the run ended before it.
-_NOT_TAKEN = _Reading(float('nan'), 'OK', 0, 0, 0)
+_NOT_TAKEN = _Reading(float('nan'), 'OK', 0, 0)
 
 
 def wiring_message(geometry) -> str:
@@ -580,7 +578,6 @@ class VdpRun:
                 'group': geom.group,
                 'compliance': held,
                 'flag': row_flag,
-                'status_word': (pos.status_word | neg.status_word) or None,
             })
 
             for label, reading in ((geom.label_pos, pos), (geom.label_neg, neg)):
@@ -686,7 +683,6 @@ class VdpRun:
         """
         values: List[float] = []
         flags: List[str] = []
-        combined = 0
         while len(values) < n and not self._state_check.ended_run:
             if self._control.stopped():
                 raise RunStopped()
@@ -697,10 +693,9 @@ class VdpRun:
             values.append(measured(volts))
             flags.append(self._state_check.check((word,), 'V_COMP' if at_limit else 'OK',
                                                  is_overflow(volts), where=label))
-            combined |= word or 0
         unusable = sum(not math.isfinite(v) for v in values)
         voltage = float('nan') if unusable else sum(values) / len(values)
-        return _Reading(voltage, most_serious(flags), unusable, len(values), combined)
+        return _Reading(voltage, most_serious(flags), unusable, len(values))
 
     def _compute_and_emit_result(self) -> None:
         from ..calculations_vdp import calculate_van_der_pauw

@@ -1378,18 +1378,6 @@
           "title": "Event Marker",
           "type": "string"
         },
-        "status_word": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Status Word"
-        },
         "t_unix": {
           "title": "T Unix",
           "type": "number"
@@ -2180,18 +2168,6 @@
           "title": "Direction",
           "type": "string"
         },
-        "status_word": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Status Word"
-        },
         "voltages": {
           "items": {
             "type": "number"
@@ -2360,18 +2336,6 @@
         "name": {
           "title": "Name",
           "type": "string"
-        },
-        "status_word": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Status Word"
         },
         "v_neg": {
           "title": "V Neg",

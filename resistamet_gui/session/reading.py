@@ -38,14 +38,6 @@ class Reading:
     #: The two polarities behind a reversal pair; None for a plain reading.
     delta: Optional[Dict[str, float]] = None
 
-    @property
-    def status_word(self) -> int:
-        """The words combined bit by bit (or), as the events carry them."""
-        combined = 0
-        for word in self.words:
-            combined |= word or 0
-        return combined
-
 
 def read_delta_pair(keithley, control, state):
     """A current-reversal (delta) pair for 4PP: one reading at +I, one at -I.

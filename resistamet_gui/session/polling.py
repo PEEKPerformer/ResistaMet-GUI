@@ -217,7 +217,6 @@ class PollingLoop:
             'compliance': compliance,
             'event_marker': event_marker,
             'values': values,
-            'status_word': reading.status_word or None,
         }
         if derived:
             payload['derived'] = derived

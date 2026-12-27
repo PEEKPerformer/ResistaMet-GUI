@@ -383,7 +383,6 @@ export interface SamplePayload {
   derived?: DerivedPayload | null;
   elapsed_s: number;
   event_marker?: string;
-  status_word?: number | null;
   t_unix: number;
   values?: {
     [k: string]: unknown | undefined;
@@ -543,7 +542,6 @@ export interface SweepSegmentPayload {
   compliance?: string[];
   currents?: number[];
   direction?: "forward" | "reverse";
-  status_word?: number | null;
   voltages?: number[];
 }
 
@@ -594,7 +592,6 @@ export interface VdpGeometryCompletePayload {
   label_neg: string;
   label_pos: string;
   name: string;
-  status_word?: number | null;
   v_neg: number;
   v_pos: number;
 }
