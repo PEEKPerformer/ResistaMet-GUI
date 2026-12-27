@@ -17,7 +17,7 @@ from ..constants import F76_HOMOGENEITY_TOLERANCE_PCT
 from ..data_export import effective_filter_type
 from ..instrument import Keithley2400, limits_of
 from ..schema.connection import ConnectionDiagnosis
-from ..status_word import COMPLIANCE, most_serious
+from ..status_word import COMPLIANCE, LIMIT_FLAGS, most_serious
 from ..system_utils import SleepInhibitor
 from ..timing import TimingSettings, steady_clock
 from . import touch_safety
@@ -405,7 +405,8 @@ class VdpRun:
                                        self._instrument_idn)
         self._i_mag = i_mag
         self._v_comp = v_comp
-        self._wirings = Wirings(v_comp)
+        self._stops_at_limit = bool(measurement.get('stop_on_compliance', False))
+        self._wirings = Wirings(v_comp, keep_held=not self._stops_at_limit)
         #: The voltage range sent when auto range is off (the compliance
         #: value, above), else None: the accuracy lookup then uses the range
         #: the instrument was on, not the one the reading would fit.
@@ -510,7 +511,7 @@ class VdpRun:
             other = OTHER_LIMITS.get(reading.flags[label])
             self._events.emit('compliance', {
                 'kind': 'Voltage', 'limit': other.name if other else 'compliance',
-                'stop_on_compliance': False})
+                'stop_on_compliance': self._stops_at_limit})
 
         elapsed = steady_clock() - self._started
         # Taken off the queue only once they are in the file, as in
@@ -587,12 +588,13 @@ class VdpRun:
     def _read_both_polarities(self, geom, settling: float, n_avg: int
                               ) -> Tuple[Polarity, Polarity]:
         """The readings at +I and at -I, leaving the output off. No -I one when
-        the +I one has ended the run."""
+        the +I one has ended the run, or is at a limit that stops it."""
         self.keithley.write(f":SOUR:CURR {self._i_mag}")
         self._control.sleep(settling)
         pos, neg = self._read_averaged(n_avg, geom.label_pos), _NOT_TAKEN
 
-        if not self._state_check.ended_run:
+        if not (self._state_check.ended_run
+                or self._stops_at_limit and pos.flag in LIMIT_FLAGS):
             self.keithley.write(f":SOUR:CURR {-self._i_mag}")
             self._control.sleep(settling)
             neg = self._read_averaged(n_avg, geom.label_neg)
@@ -610,7 +612,8 @@ class VdpRun:
         raw reading. Checked on the mean they are missed: one 9.9e37 among
         several is a huge finite number once averaged, and one reading at the
         limit among several below it averages to below the limit. A reading in
-        the wrong state is the last: the output is off by then.
+        the wrong state is the last: the output is off by then. So is one at a
+        limit that stops the run.
         """
         values: List[float] = []
         flags: List[str] = []
@@ -624,6 +627,8 @@ class VdpRun:
             values.append(measured(volts))
             flags.append(self._state_check.check((word,), 'V_COMP' if at_limit else 'OK',
                                                  is_overflow(volts), where=label))
+            if self._stops_at_limit and flags[-1] in LIMIT_FLAGS:
+                break
         unusable = sum(not math.isfinite(v) for v in values)
         voltage = float('nan') if unusable else sum(values) / len(values)
         return Polarity(voltage, most_serious(flags), unusable, len(values))

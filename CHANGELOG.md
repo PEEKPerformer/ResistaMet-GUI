@@ -95,6 +95,8 @@ Development branch `phase0/reviewable-baseline`. The measuring code is separated
 - **The edge warning without a thickness.** With a sample size and no thickness, a spot near an edge was compared with the centre of the outline instead of with what the rows applied.
 - **Exports of a map that never arrived.** On a Mac the desktop app said a figure was in the downloads folder when the shell had dropped it. Exports are now written by the backend, beside the runs.
 - **Quitting in the middle of a sweep leg no longer leaves the output on.** Nothing cuts a reading short, and a sweep takes a whole leg in one: the backend gave up after 35 s and exited, with the output on and an empty file. It now waits for the reading, the window for the backend, and the question before closing says for how long. After Stop the run bar says so too, in place of "Turning off". `reading_ends_at` in the session's status has the time.
+- **"Stop at the limit" was ignored by sweeps and van der Pauw runs.** An up-and-down sweep now skips the leg back and ends as `compliance_stop`; van der Pauw turns the output off and asks for the wiring again. A leg cannot be cut short, which is said before Start.
+- **A sweep that came back short passed as a whole one.** 10 of 22 points ended as `completed`. It now ends as `sweep_error`, with `sweep_incomplete.*` in the file.
 - **The output came on after a Stop** just before the four-point current finder's probe, with a moving filter.
 - **A pause that nothing kept.** Pausing a sweep, or a run at its voltage question, said "paused" and went on, or turned the output on without reading. It is refused there.
 - **A stop that came late could reach the next run,** which then measured on as "stopping".

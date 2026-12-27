@@ -185,6 +185,9 @@ class SweepSegmentPayload(EventModel):
     voltages: List[float] = Field(default_factory=list)
     currents: List[float] = Field(default_factory=list)
     compliance: List[str] = Field(default_factory=list)
+    #: How many points the leg was set up for. Fewer came back when the run ends
+    #: as ``sweep_error``.
+    points_asked: Optional[int] = None
 
 
 class SweepFit(EventModel):

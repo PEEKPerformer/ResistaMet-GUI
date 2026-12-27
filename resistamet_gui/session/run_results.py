@@ -65,6 +65,7 @@ class RunResults:
         #: The columns of a sweep are named for what it sourced.
         self._sourced = 'current' if 'I_source' in columns else 'voltage'
         self._legs: Dict[str, SweepLeg] = {}
+        self._incomplete: Optional[Dict[str, Any]] = None
         #: ``elapsed_s`` of the row the last ``statistics`` event went up to,
         #: and whether a row has come since.
         self._told_at = float('-inf')
@@ -94,6 +95,9 @@ class RunResults:
         """Take one finished direction of a sweep, ``forward`` or ``reverse``."""
         self._legs[direction] = SweepLeg(voltages, currents, compliance)
 
+    def leg_incomplete(self, direction: str, asked: int, received: int) -> None:
+        self._incomplete = {'leg': direction, 'points_asked': asked, 'points_received': received}
+
     def footer(self, end_reason: str) -> Dict[str, Any]:
         """The result blocks of the file's footer, each also sent as an event."""
         blocks: Dict[str, Any] = {}
@@ -108,6 +112,8 @@ class RunResults:
             self._guard(lambda: blocks.update(statistics=self._statistics.summary()))
         if self._test_current is not None:
             blocks['current_used'] = self._test_current.summary()
+        if self._incomplete:
+            blocks['sweep_incomplete'] = self._incomplete
         if self._legs:
             self._guard(lambda: blocks.update(sweep_result=self._sweep_result()))
         return blocks

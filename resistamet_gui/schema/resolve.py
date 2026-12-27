@@ -564,6 +564,12 @@ def _warnings(m_cfg: Dict[str, Any], mode: str, failed: set,
                 message=four_point_power_warning(worst_case, warn_w,
                                                  m_cfg.get('fpp_current'))
                 + " The run will warn and go on."))
+    if mode == 'sweep' and m_cfg.get('stop_on_compliance'):
+        warnings.append(SettingsWarning(
+            keys=['stop_on_compliance', 'sweep_direction'],
+            message="A sweep leg cannot be cut short: \"Stop at the limit\" "
+            + ("only skips the leg back." if m_cfg.get('sweep_direction') == 'up_down'
+               else "has no effect on a sweep of one leg.")))
     if (mode == 'resistance' and m_cfg.get('res_measurement_type') == '4-wire'
             and m_cfg.get('res_cable_null')):
         warnings.append(SettingsWarning(keys=['res_cable_null', 'res_measurement_type'],

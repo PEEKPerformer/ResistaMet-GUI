@@ -2169,6 +2169,18 @@
           "title": "Direction",
           "type": "string"
         },
+        "points_asked": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Points Asked"
+        },
         "voltages": {
           "items": {
             "type": "number"

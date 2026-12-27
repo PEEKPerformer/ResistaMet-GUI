@@ -120,6 +120,77 @@ class TestStopKeepsTheOutputOff:
             assert bench.ended['reason'] == 'user_stop'
 
 
+class TestStopAtTheLimit:
+    LOW = 10.0      # ohm: 0.1 A at 1 V, the limit
+
+    def _held(self, bench):
+        bench.fake_rm._dut_r = self.LOW
+
+    def test_a_sweep_does_not_go_back(self, bench):
+        self._held(bench)
+        ended = bench.run('sweep', **UP_DOWN, stop_on_compliance=True)
+        assert (ended['reason'], ended['ok'], ended['samples']) == ('compliance_stop', False, 11)
+        assert bench.times_on == 1
+        (event,) = bench.sink.of_type('compliance')
+        assert event.payload == {
+            'kind': 'Current', 'limit': 'compliance', 'stop_on_compliance': True}
+        footer = parse_metadata(ended['path'])
+        assert footer['end_reason'] == 'compliance_stop'
+        assert footer['params.stop_on_compliance'] is True
+
+    def test_a_sweep_that_is_not_asked_to_goes_back(self, bench):
+        self._held(bench)
+        ended = bench.run('sweep', **UP_DOWN)
+        assert (ended['reason'], ended['samples']) == ('completed', 22)
+
+    def test_a_sweep_of_one_leg_is_whole_and_says_so(self, bench):
+        """Nothing was left to stop: every point is there."""
+        self._held(bench)
+        ended = bench.run('sweep', **SWEEP, stop_on_compliance=True)
+        assert (ended['reason'], ended['ok'], ended['samples']) == ('completed', True, 11)
+        said = [event.payload['message'] for event in bench.sink.of_type('log')
+                if event.payload['code'] == 'compliance']
+        assert said and 'cannot be cut short' in said[0]
+        assert 'cannot be cut short' in parse_metadata(ended['path'])['not_used.stop_on_compliance']
+
+    @pytest.mark.parametrize('direction, on, warned', [
+        ('up_down', True, 'only skips the leg back'), ('up', True, 'has no effect'),
+        ('up_down', False, None)])
+    def test_it_is_said_before_the_start(self, bench, direction, on, warned):
+        resolved = resolve_run_settings(bench.profile, 'sweep', {
+            **SWEEP, 'sweep_direction': direction, 'stop_on_compliance': on}, strict=True)
+        said = [w.message for w in resolved.warnings if 'stop_on_compliance' in w.keys]
+        assert [warned in message for message in said] == ([True] if warned else [])
+
+    def test_van_der_pauw_stops_there_and_asks_for_the_wiring_again(self, bench):
+        """The reading at the limit cannot be kept, and the other current
+        direction is not sourced into it."""
+        bench.answers.pop('vdp_geometry')
+        bench.fake_rm._dut_r = 1e4      # 10 V at 1 mA
+        bench.start('vdp', vdp_current=1e-3, vdp_voltage_compliance=5.0, stop_on_compliance=True,
+                    vdp_readings_per_polarity=5)
+        first = bench.sink
+        assert _wait_for(lambda: first.of_type('prompt'))
+        bench.session.answer_prompt(first.of_type('prompt')[0].payload['prompt_id'], 'proceed')
+        assert _wait_for(lambda: len(first.of_type('prompt')) == 2)
+        again = first.of_type('prompt')[1].payload
+        assert again['detail']['index'] == 0 and '5 V' in again['detail']['problem']
+        assert 'keep' not in again['options']
+        assert ':SOUR:CURR -0.001' not in bench.said and bench.said.count(':READ?') == 1
+        assert bench.said[-1] == ':OUTP OFF' or ':OUTP OFF' in bench.said[-3:]
+        assert first.of_type('compliance')[0].payload['stop_on_compliance'] is True
+
+    def test_van_der_pauw_offers_to_keep_it_otherwise(self, bench):
+        bench.answers.pop('vdp_geometry')
+        bench.fake_rm._dut_r = 1e4
+        bench.start('vdp', vdp_current=1e-3, vdp_voltage_compliance=5.0)
+        assert _wait_for(lambda: bench.sink.of_type('prompt'))
+        bench.session.answer_prompt(
+            bench.sink.of_type('prompt')[0].payload['prompt_id'], 'proceed')
+        assert _wait_for(lambda: len(bench.sink.of_type('prompt')) == 2)
+        assert 'keep' in bench.sink.of_type('prompt')[1].payload['options']
+
+
 class TestPause:
     def test_a_run_that_samples_can_be_paused(self, bench):
         bench.start('source_v')
@@ -171,6 +242,35 @@ class TestPause:
         with TestClient(app, headers={'Authorization': 'Bearer t'}) as client:
             reply = client.post('/session/pause')
         assert reply.status_code == 409 and 'cannot be paused' in reply.json()['detail']
+
+
+class TestAShortSweep:
+    """The instrument answered fewer points than it was set up for."""
+
+    @pytest.fixture
+    def short(self, bench, monkeypatch):
+        levels = FakeKeithley._levels
+        monkeypatch.setattr(FakeKeithley, '_levels',
+                            lambda fake: levels(fake)[:5] if len(levels(fake)) > 1 else levels(fake))
+        return bench
+
+    def test_it_is_not_a_whole_one(self, short):
+        ended = short.run('sweep', **UP_DOWN)
+        assert (ended['reason'], ended['ok'], ended['samples']) == ('sweep_error', False, 5)
+        (segment,) = short.sink.of_type('sweep_segment')
+        assert (len(segment.payload['voltages']), segment.payload['points_asked']) == (5, 11)
+        assert '5 of the 11 points' in short.sink.of_type('error')[0].payload['message']
+        footer = parse_metadata(ended['path'])
+        assert footer['end_reason'] == 'sweep_error'
+        assert {key: footer[f'sweep_incomplete.{key}'] for key in (
+            'leg', 'points_asked', 'points_received')} == {
+                'leg': 'forward', 'points_asked': 11, 'points_received': 5}
+
+    def test_a_whole_one_has_as_many_as_it_asked_for(self, bench):
+        ended = bench.run('sweep', **UP_DOWN)
+        assert ended['ok']
+        assert [e.payload['points_asked'] for e in bench.sink.of_type('sweep_segment')] == [11, 11]
+        assert 'sweep_incomplete.leg' not in parse_metadata(ended['path'])
 
 
 class TestALateStop:

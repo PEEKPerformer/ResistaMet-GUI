@@ -78,8 +78,12 @@ _CODES = {'STATE_MISMATCH': 'vdp_state', 'NO_STATUS': 'vdp_no_status'}
 class Wirings:
     """The readings so far. A wiring is its index in ``f76_geometries()``."""
 
-    def __init__(self, v_limit: float):
+    def __init__(self, v_limit: float, keep_held: bool = True):
+        """``keep_held``: whether a person may keep a reading that a limit held.
+        Not under "stop at the limit": the output is off, and that wiring is
+        measured again or the run is given up."""
         self._v_limit = v_limit
+        self._keep_held = keep_held
         self._readings: Dict[int, Reading] = {}
         #: Wirings whose reading a person keeps in spite of its problem.
         self._kept = set()
@@ -129,7 +133,8 @@ class Wirings:
     def options(self, index: int) -> List[str]:
         """The answers to the prompt that asks for a wiring."""
         reading = self._readings.get(index)
-        keep = ['keep'] if reading and _usable(reading) else []
+        keep = ['keep'] if reading and _usable(reading) and (
+            self._keep_held or not reading.held) else []
         retakes = [f"{RETAKE}{i + 1}" for i in sorted(self._readings) if i != index]
         return ['proceed', *keep, 'abort', *retakes]
 

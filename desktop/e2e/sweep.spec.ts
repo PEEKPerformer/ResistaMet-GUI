@@ -140,6 +140,24 @@ test.describe("with a sample that lets too much through", () => {
   });
 });
 
+test.describe("a profile that stops at the limit", () => {
+  test.use({ instrument: { ohms: 5 } });
+
+  test("is told before Start what a sweep makes of that, and is not swept back", async ({ app, backend }) => {
+    await backend.addOperator("Ada");
+    await backend.call("PATCH", "/profiles/Ada", { measurement: { stop_on_compliance: true, sweep_direction: "up_down" } });
+    await app.open(ADA);
+    await expect(app.main).toContainText('A sweep leg cannot be cut short: "Stop at the limit" only skips the leg back.');
+    await app.startRun();
+    await expect(app.main).toContainText("Stopped at the limit, as this profile asks");
+    await expect(app.runBar.getByRole("button", { name: "Pause" })).toHaveCount(0);
+    const file = await backend.dataFile("Ada");
+    expect(file.footer.end_reason).toBe("compliance_stop");
+    // The way out, whole, and not the way back.
+    expect(file.rows).toHaveLength(21);
+  });
+});
+
 test.describe("with an instrument that takes its time", () => {
   test.use({ instrument: { readingS: 0.55 } });
 

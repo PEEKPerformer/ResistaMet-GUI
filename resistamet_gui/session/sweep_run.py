@@ -4,7 +4,8 @@ from dataclasses import dataclass, field
 from typing import List
 
 from ..constants import MAX_WRITE_FAILURES
-from ..status_word import COMPLIANCE, parse_status_word
+from ..status_word import COMPLIANCE, LIMIT_FLAGS, most_serious, parse_status_word
+from .bring_up import output_on
 from .control import RunStopped
 from .open_circuit import OpenCircuitHint
 from .run_state import Acquisition
@@ -99,6 +100,8 @@ class SweepRun:
         self._state_check = run.state_check
         self._delay_s = run.measurement.get('sweep_delay', 0.0)
         self._reading_time_s = reading_time_s
+        self._stop_at_limit = bool(run.measurement.get('stop_on_compliance', False))
+        self._short = False         # fewer points came back than were asked for
         self._write_failures = 0    # in a row
         #: Whether this instrument is known to answer the sourced values of a
         #: sweep as they were stepped: from the bench for a voltage (the sweep
@@ -112,7 +115,7 @@ class SweepRun:
         self._events.log('sweep_started', f"Running I-V sweep ({planned})...")
         try:
             legs = self._run_legs()
-            ended = "stopped" if self._state_check.ended_run else "complete"
+            ended = "stopped" if self._control.stopped() else "complete"
             self._events.log('sweep_finished', f"Sweep {ended}: {self._summary(legs)}")
         except RunStopped:
             # Not a sweep error: the run shuts down as for any stop.
@@ -125,22 +128,42 @@ class SweepRun:
         self._control.finish('completed')
 
     def _run_legs(self) -> List[SweepLeg]:
-        if self._control.stopped():
-            raise RunStopped()
-        self._keithley.write(":OUTP ON")
+        output_on(self._keithley, self._control)
         self._allow_for_whole_leg()
         start, stop = self._state.start, self._state.stop
         forward = self._read_leg('forward', start, stop, first_row=0)
-        if not self._state.up_down or self._state_check.ended_run:
+        if self._ended_at_the_limit(forward, last=not self._state.up_down) \
+                or not self._state.up_down or self._state_check.ended_run or self._short:
             return [forward]
 
         self._events.log('sweep_reverse', "Running reverse sweep...")
         self._exchange_start_and_stop()
-        if self._control.stopped():
-            # The forward leg is in the file; the reverse is not run.
-            raise RunStopped()
-        self._keithley.write(":OUTP ON")
-        return [forward, self._read_leg('reverse', stop, start, first_row=len(forward))]
+        # Stopped by now: the forward leg is in the file; the reverse is not run.
+        output_on(self._keithley, self._control)
+        reverse = self._read_leg('reverse', stop, start, first_row=len(forward))
+        self._ended_at_the_limit(reverse, last=True)
+        return [forward, reverse]
+
+    def _ended_at_the_limit(self, leg: SweepLeg, last: bool) -> bool:
+        """"Stop at the limit", as far as a sweep can: a leg is over by the time
+        its readings are known. True: the leg back is not run."""
+        held = [flag for flag in leg.compliance if flag in LIMIT_FLAGS]
+        if not held or not self._stop_at_limit:
+            return False
+        other = None if 'COMP' in held else OTHER_LIMITS[most_serious(held)]
+        self._events.emit('compliance', {
+            'kind': 'Current' if self._state.source == 'VOLT' and not (
+                other and other.name == 'overvoltage') else 'Voltage',
+            'limit': other.name if other else 'compliance', 'stop_on_compliance': True})
+        if last:
+            self._events.warn('compliance',
+                f"Warning: a limit held {len(held)} of {len(leg)} points. A sweep leg cannot be "
+                f"cut short, so all of it was measured.")
+            return False
+        self._events.log('compliance_stop',
+                         "Stopping due to compliance (per settings): the leg back is not run.")
+        self._control.finish('compliance_stop')
+        return True
 
     def _allow_for_whole_leg(self) -> None:
         """Give the one :READ? the time the whole leg takes.
@@ -181,13 +204,21 @@ class SweepRun:
             written = self._write_row([first_row + len(leg), v, c, flag])
             leg.add(v, c, flag, written)
         self._results.add_leg(direction, *leg.as_filed())
+        asked = self._state.points
+        self._short = len(leg) != asked
+        if self._short and not self._state_check.ended_run:
+            self._results.leg_incomplete(direction, asked, len(leg))
+            self._control.fail('sweep_error')
+            self._events.error('sweep_incomplete', 'smu',
+                f"The sweep is not complete: the instrument sent {len(leg)} of the {asked} points "
+                f"of the {direction} leg. The ones it sent are in the file.")
         self._report_other_limits(leg)
         self._look_for_open_circuit(leg)
         # Now, not with the other leg: a stop between the two leaves this one
         # in the file, and it has to be on screen as well.
         self._events.emit('sweep_segment', {
             'direction': leg.direction, 'voltages': leg.voltages,
-            'currents': leg.currents, 'compliance': leg.compliance})
+            'currents': leg.currents, 'compliance': leg.compliance, 'points_asked': asked})
         return leg
 
     def _look_for_open_circuit(self, leg: SweepLeg) -> None:
