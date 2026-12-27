@@ -36,10 +36,16 @@ export interface AuxConnectedPayload {
 }
 
 /**
- * The source is in compliance on this sample.
+ * Something held the source on this sample.
+ *
+ * ``limit`` says what: ``compliance`` is the limit the operator set. The
+ * others are not: the top of a fixed measurement ``range``, the instrument's
+ * ``overvoltage`` protection, or a reading ``over_range``, for which there is
+ * no number. ``kind`` is the quantity that was held.
  */
 export interface CompliancePayload {
   kind: "Voltage" | "Current";
+  limit?: "compliance" | "range" | "overvoltage" | "over_range";
   stop_on_compliance?: boolean;
 }
 
@@ -157,6 +163,55 @@ export interface InstrumentConnectedPayload {
 }
 
 /**
+ * What the instrument reports it is doing, beside what the run asked for.
+ *
+ * Sent at the run's first reading and whenever ``reported`` changes, not per
+ * sample. ``reported`` is read from the status word that came with a
+ * reading; nothing else is evidence of 4-wire sense. It is null when the
+ * word could not be read, or when its layout is not confirmed for the model
+ * (``unverified_because``). A disagreement that stops the run is an
+ * ``error`` with code ``state_mismatch``, after this event.
+ */
+export interface InstrumentStatePayload {
+  asked: AskedState;
+  reported?: ReportedState | null;
+  status_word?: number | null;
+  unverified_because?: ("model" | "unreadable") | null;
+}
+/**
+ * What a run asks of the instrument, in the terms of the status word.
+ *
+ * ``None`` where the run does not ask: auto-ohms and offset compensation
+ * outside the ohms function. The terminals are not here because the app
+ * never selects them.
+ */
+export interface AskedState {
+  auto_ohms?: boolean | null;
+  filter?: boolean;
+  measure: "voltage" | "current" | "resistance";
+  offset_compensation?: boolean | null;
+  sense: "2-wire" | "4-wire";
+  source: "voltage" | "current";
+}
+/**
+ * What the instrument said it was doing, from one status word.
+ *
+ * ``measure`` lists every function that was on. ``auto_ohms`` and
+ * ``offset_compensation`` are ``None`` unless resistance was measured:
+ * their bits are set or clear in the other functions too, and mean nothing
+ * there.
+ */
+export interface ReportedState {
+  auto_ohms?: boolean | null;
+  filter: boolean;
+  measure: ("voltage" | "current" | "resistance")[];
+  offset_compensation?: boolean | null;
+  sense: "2-wire" | "4-wire";
+  source: "voltage" | "current";
+  terminals: "front" | "rear";
+}
+
+/**
  * Mains frequency, queried or assumed. Continuous modes only.
  */
 export interface LineFrequencyPayload {
@@ -223,6 +278,7 @@ export interface RunEndedPayload {
   path?: string | null;
   reason: string;
   samples?: number;
+  state_verified?: boolean | null;
 }
 
 /**
@@ -249,9 +305,15 @@ export interface RunStartedPayload {
  * ``values`` is the mode's data dict exactly as the parse produced it, with
  * no coercion — the aux-fault column is a string, and a client that wants
  * numbers must say which key it means.
+ *
+ * ``compliance`` is the row's flag. V_COMP and I_COMP: the operator's own
+ * limit. OVP, RANGE_COMP, OVERRANGE: another limit held the reading.
+ * NO_STATUS: its status word could not be read. STATE_MISMATCH: the
+ * instrument was not doing what the run asked for, and the run has ended.
  */
 export interface SamplePayload {
-  compliance?: "OK" | "V_COMP" | "I_COMP";
+  compliance?:
+    "STATE_MISMATCH" | "V_COMP" | "I_COMP" | "COMP" | "OVP" | "RANGE_COMP" | "OVERRANGE" | "NO_STATUS" | "OK";
   delta?: DeltaPayload | null;
   derived?: DerivedPayload | null;
   elapsed_s: number;
@@ -345,13 +407,15 @@ export interface SweepSegmentPayload {
 /**
  * One F76 geometry measured: the +I and -I voltages at this wiring.
  *
- * ``compliance`` names the readings of this geometry taken in voltage
- * compliance (their F76 labels, ``label_pos`` and/or ``label_neg``); empty
- * when neither was. Such a reading is the limit, not the sample.
+ * ``compliance`` names the readings of this geometry held by a limit (their
+ * F76 labels, ``label_pos`` and/or ``label_neg``); empty when neither was.
+ * Such a reading is the limit, not the sample. ``flag`` is the row's, as in
+ * ``sample.compliance``, and says which limit.
  */
 export interface VdpGeometryCompletePayload {
   compliance?: string[];
   current_a: number;
+  flag?: "STATE_MISMATCH" | "V_COMP" | "I_COMP" | "COMP" | "OVP" | "RANGE_COMP" | "OVERRANGE" | "NO_STATUS" | "OK";
   group: string;
   index: number;
   label_neg: string;
@@ -413,6 +477,7 @@ export interface EventPayloadMap {
   fpp_current_selected: FppCurrentSelectedPayload;
   geometry_warning: GeometryWarningPayload;
   instrument_connected: InstrumentConnectedPayload;
+  instrument_state: InstrumentStatePayload;
   line_frequency: LineFrequencyPayload;
   log: LogPayload;
   overpower_trip: OverpowerPayload;

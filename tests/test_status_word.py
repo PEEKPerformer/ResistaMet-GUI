@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from resistamet_gui.session.state_check import disagreements
 from resistamet_gui.status_word import (
     AskedState, ReportedState, is_possible, most_serious, parse_status_word,
 )
@@ -74,12 +75,35 @@ def test_a_real_instrument_reports_what_it_was_told(trace, asked, words):
         word = parse_status_word(text)
         assert is_possible(word)
         reported = ReportedState.from_word(word)
-        assert (reported.sense, reported.source, reported.filter) == (
-            asked.sense, asked.source, asked.filter)
-        assert reported.measure == [asked.measure]
-        assert reported.auto_ohms == asked.auto_ohms
-        assert reported.offset_compensation == asked.offset_compensation
+        assert disagreements(asked, reported) == []
+        assert reported.filter == asked.filter
         assert reported.terminals == 'front'       # every trace was taken at the front
+
+
+#: Per field of a run's request: the bits that say otherwise when they flip.
+CONTRARY = {
+    'sense': 1 << 22,
+    'source': 1 << 14 | 1 << 15,
+    'measure': None,                # the bit of the function asked for, below
+    'auto_ohms': 1 << 10,
+    'offset_compensation': 1 << 17,
+}
+
+
+@pytest.mark.parametrize('field', CONTRARY)
+def test_the_same_word_with_that_bit_flipped_disagrees(field):
+    """On every bench reading whose request says anything about the field."""
+    tried = 0
+    for _trace, asked, words in BENCH:
+        if getattr(asked, field) is None:
+            continue
+        flip = CONTRARY[field] or {'voltage': 1 << 11, 'current': 1 << 12,
+                                   'resistance': 1 << 13}[asked.measure]
+        for text in words:
+            tried += 1
+            contrary = ReportedState.from_word(parse_status_word(text) ^ flip)
+            assert disagreements(asked, contrary) == [field]
+    assert tried >= (1 if field == 'offset_compensation' else 6)
 
 
 def test_outside_the_ohms_function_its_two_bits_mean_nothing():
@@ -87,6 +111,15 @@ def test_outside_the_ohms_function_its_two_bits_mean_nothing():
     in_volts = [w for _, asked, words in BENCH if asked.measure != 'resistance' for w in words]
     assert in_volts and all(parse_status_word(w) >> 10 & 1 for w in in_volts)
     assert {ReportedState.from_word(parse_status_word(w)).auto_ohms for w in in_volts} == {None}
+
+
+def test_a_function_measured_beside_the_wanted_one_is_no_disagreement():
+    """The manual's own example, 18-53: 48132 is bits 2, 10, 11, 12, 13 and 15.
+    V, I and ohms are all on; the voltage asked for is still measured."""
+    reported = ReportedState.from_word(48132)
+    assert reported.measure == ['voltage', 'current', 'resistance']
+    asked = AskedState(sense='2-wire', source='current', measure='voltage')
+    assert disagreements(asked, reported) == []
 
 
 @pytest.mark.parametrize('text', ['', 'garbage', '9.91E37', '-1', '0.5', 'nan', 'inf',

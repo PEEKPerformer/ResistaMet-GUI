@@ -12,17 +12,19 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List
 
-from ..constants import KEITHLEY_COMPLIANCE_MAGIC_NUMBER as _OVERFLOW_READING
-from ..constants import KEITHLEY_STAT_BIT_COMPLIANCE as _STAT_BIT_COMPLIANCE
 from ..data_export import (build_metadata, effective_filter_type, get_column_config,
                            make_exporter)
 from ..instrument import Keithley2400, humanize_connection_error
+from ..status_word import COMPLIANCE, LIMIT_FLAGS, most_serious
 from ..system_utils import SleepInhibitor
-from .configure import rejected_settings
-from .control import RunStopped
+from .configure import asked_state, rejected_settings
+from .control import OK_REASONS, RunStopped
 from .events import PAYLOAD_MODELS
 from .instrument_lock import HeldInstrument, InstrumentBusy
+from .reading import volts_and_status
 from .run_files import create_base_path
+from .samples import is_overflow
+from .state_check import OTHER_LIMITS, StateCheck
 
 logger = logging.getLogger(__name__)
 
@@ -44,17 +46,21 @@ class _Reading:
     a voltage at all (the 9.9e37 overflow value, or not finite): then it is
     that raw value, so that one overflow among several is not averaged
     into a number that looks like a measurement. ``unusable`` counts them.
-    ``in_compliance`` is true when any raw reading had the compliance
-    status bit set or was within 1 % of the voltage limit.
+    ``flag`` is the most serious one of the raw readings: V_COMP when any had
+    the compliance status bit set or was within 1 % of the voltage limit.
     """
 
-    __slots__ = ('voltage', 'in_compliance', 'unusable', 'count')
+    __slots__ = ('voltage', 'flag', 'unusable', 'count')
 
-    def __init__(self, voltage, in_compliance, unusable, count):
+    def __init__(self, voltage, flag, unusable, count):
         self.voltage = voltage
-        self.in_compliance = in_compliance
+        self.flag = flag
         self.unusable = unusable
         self.count = count
+
+
+#: A polarity that was not measured, because the run ended before it.
+_NOT_TAKEN = _Reading(float('nan'), 'OK', 0, 0)
 
 
 def wiring_message(geometry) -> str:
@@ -117,8 +123,12 @@ class VdpRun:
         self._instrument_lock = instrument_lock
         self._control = control
         self._voltages: Dict[str, float] = {}
-        #: F76 labels of the readings taken in voltage compliance, in order.
-        self._compliance_labels: List[str] = []
+        #: F76 labels of the readings that cannot carry the result, by the flag
+        #: of each: held by a limit, or with a status that could not be read.
+        self._flagged: Dict[str, List[str]] = {}
+        #: Holds every reading against what the run asked for; from the
+        #: configure step on.
+        self._state_check = None
         self._v_comp = 0.0
         self._v_fixed_range = None
         self.keithley = None
@@ -290,6 +300,9 @@ class VdpRun:
                 # Nobody aborted it: the file could not take a row.
                 self._events.log('aborted', "vdP measurement ended: a row could not be "
                                             "written to the data file")
+            elif self._control.finish_reason == 'state_mismatch':
+                self._events.log('aborted', "vdP measurement ended: the instrument was not "
+                                            "doing what the run asked for")
             elif self._control.finish_reason == 'prompt_timeout':
                 # Nobody aborted it: nobody answered.
                 self._events.log('aborted', "vdP measurement abandoned: no answer at the prompt")
@@ -312,11 +325,12 @@ class VdpRun:
             reason = self._control.finish_reason or 'completed'
             self._events.emit('run_ended', {
                 'reason': reason,
-                'ok': not refused and reason in ('completed', 'user_stop'),
+                'ok': not refused and reason in OK_REASONS,
                 'samples': samples,
                 'duration_s': time.time() - self._start_time if self._start_time else 0.0,
                 'path': self.filename or None,
                 'output_verified': self._output_verified,
+                'state_verified': self._state_check.verified if self._state_check else None,
             })
 
     def _connect_and_configure(self) -> None:
@@ -417,6 +431,8 @@ class VdpRun:
             raise RuntimeError("The instrument refused a setting: "
                                + "; ".join(refused_settings) + ". The run was not started.")
 
+        self._state_check = StateCheck(self.keithley, self._control, self._events,
+                                       asked_state(self.MODE, measurement), spec)
         self._i_mag = i_mag
         self._v_comp = v_comp
         #: The voltage range sent when auto range is off (the compliance
@@ -512,11 +528,12 @@ class VdpRun:
             self.keithley.write(":OUTP ON")
             self.keithley.write(f":SOUR:CURR {self._i_mag}")
             self._control.sleep(settling)
-            pos = self._read_averaged(n_avg)
+            pos, neg = self._read_averaged(n_avg, geom.label_pos), _NOT_TAKEN
 
-            self.keithley.write(f":SOUR:CURR {-self._i_mag}")
-            self._control.sleep(settling)
-            neg = self._read_averaged(n_avg)
+            if pos.flag != 'STATE_MISMATCH':
+                self.keithley.write(f":SOUR:CURR {-self._i_mag}")
+                self._control.sleep(settling)
+                neg = self._read_averaged(n_avg, geom.label_neg)
             v_pos, v_neg = pos.voltage, neg.voltage
 
             # Return polarity to +I and disable output so the user can
@@ -524,20 +541,8 @@ class VdpRun:
             self.keithley.write(f":SOUR:CURR {self._i_mag}")
             self.keithley.write(":OUTP OFF")
 
-            in_compliance = [label for label, reading in
-                             ((geom.label_pos, pos), (geom.label_neg, neg))
-                             if reading.in_compliance]
-            if in_compliance:
-                # The run goes on (the other geometries are still worth
-                # having for diagnosis), but the readings are marked in the
-                # file and the result will not be a valid one.
-                self._compliance_labels.extend(in_compliance)
-                self._events.emit('compliance', {'kind': 'Voltage',
-                                                  'stop_on_compliance': False})
-                self._events.warn('vdp_compliance',
-                    f"{geom.name}: voltage compliance at {', '.join(in_compliance)} "
-                    f"(limit {self._v_comp:g} V). The reading is the limit, not the "
-                    f"sample; this run's result will be marked invalid.")
+            row_flag = most_serious((pos.flag, neg.flag))
+            held = self._note_flags(geom, pos, neg)
 
             self._voltages[geom.label_pos] = v_pos
             self._voltages[geom.label_neg] = v_neg
@@ -550,7 +555,7 @@ class VdpRun:
                 geom.label_pos, v_pos,
                 geom.label_neg, v_neg,
                 self._i_mag,
-                'V_COMP' if in_compliance else 'OK',
+                row_flag,
             ]
             try:
                 self.exporter.write_row(row)
@@ -567,6 +572,9 @@ class VdpRun:
                 self._control.finish('write_error')
                 raise _VdpAborted()
 
+            if row_flag == 'STATE_MISMATCH':
+                raise _VdpAborted()     # the run has ended, and has said why
+
             self._events.emit('vdp_geometry_complete', {
                 'index': idx,
                 'name': geom.name,
@@ -574,7 +582,8 @@ class VdpRun:
                 'label_neg': geom.label_neg, 'v_neg': v_neg,
                 'current_a': self._i_mag,
                 'group': geom.group,
-                'compliance': list(in_compliance),
+                'compliance': held,
+                'flag': row_flag,
             })
 
             for label, reading in ((geom.label_pos, pos), (geom.label_neg, neg)):
@@ -587,6 +596,46 @@ class VdpRun:
                         f"{reading.count} raw reading(s) at {geom.name} overflowed or "
                         f"were not a number ({reading.voltage!r}). Check the connections "
                         f"and the voltage range for that geometry and measure again.")
+
+    def _note_flags(self, geom, pos: _Reading, neg: _Reading) -> List[str]:
+        """Keep and report what is wrong with a geometry's two readings.
+
+        Returns the labels of those that a limit held. The run goes on (the
+        other geometries are still worth having for diagnosis), but the
+        readings are marked in the file and the result will not be a valid one.
+        """
+        held: List[str] = []
+        for label, reading in ((geom.label_pos, pos), (geom.label_neg, neg)):
+            if reading.flag not in ('OK', 'STATE_MISMATCH'):
+                self._flagged.setdefault(reading.flag, []).append(label)
+            if reading.flag not in LIMIT_FLAGS:
+                continue
+            held.append(label)
+            other = OTHER_LIMITS.get(reading.flag)
+            self._events.emit('compliance', {
+                'kind': 'Voltage', 'limit': other.name if other else 'compliance',
+                'stop_on_compliance': False})
+            why = (f"{other.words}." if other else
+                   f"voltage compliance (limit {self._v_comp:g} V). The reading is the "
+                   f"limit, not the sample")
+            self._events.warn('vdp_compliance',
+                f"{geom.name}, {label}: {why}; this run's result will be marked invalid.")
+        return held
+
+    def _why_flagged(self) -> List[str]:
+        """What the flagged readings do to the result, a sentence per flag."""
+        reasons = []
+        for flag, labels in self._flagged.items():
+            at = ', '.join(labels)
+            if flag == 'V_COMP':
+                reasons.append(f"voltage compliance at {at}: those readings are the "
+                               f"{self._v_comp:g} V limit, not the sample")
+            elif flag in OTHER_LIMITS:
+                reasons.append(f"at {at} {OTHER_LIMITS[flag].words}")
+            else:
+                reasons.append(f"the status of {at} could not be read, so 4-wire sense was not "
+                               f"verified there")
+        return reasons
 
     def _compute_vdp_combined_uncertainty(self, result):
         """Thin wrapper around calculations_vdp.vdp_combined_uncertainty.
@@ -608,29 +657,28 @@ class VdpRun:
         )
         return u.u_rs, u.u_rho
 
-    def _read_averaged(self, n: int) -> _Reading:
+    def _read_averaged(self, n: int, label: str) -> _Reading:
         """Issue N :READ? queries; each raw reading is checked, then the mean.
 
-        Overflow and compliance are properties of a raw reading. Checked on
-        the mean they are missed: one 9.9e37 among several is a huge finite
-        number once averaged, and one reading at the limit among several
-        below it averages to below the limit.
+        Overflow, compliance and the instrument's state are properties of a
+        raw reading. Checked on the mean they are missed: one 9.9e37 among
+        several is a huge finite number once averaged, and one reading at the
+        limit among several below it averages to below the limit. A reading in
+        the wrong state is the last: the output is off by then.
         """
         values: List[float] = []
-        stat_or = 0
-        for _ in range(n):
-            raw = self.keithley.query(":READ?").strip()
-            parts = [p.strip() for p in raw.split(',')]
-            values.append(float(parts[0]))
-            stat_or |= int(float(parts[-1]))
-        unusable = [v for v in values
-                    if not math.isfinite(v) or abs(v) >= _OVERFLOW_READING]
-        at_limit = self._v_comp > 0 and any(
-            math.isfinite(v) and abs(v) >= self._v_comp * _COMPLIANCE_FRACTION
-            for v in values)
-        voltage = unusable[0] if unusable else sum(values) / n
-        return _Reading(voltage, bool(stat_or & _STAT_BIT_COMPLIANCE) or at_limit,
-                        len(unusable), n)
+        flags: List[str] = []
+        while len(values) < n and 'STATE_MISMATCH' not in flags:
+            volts, word = volts_and_status(self.keithley)
+            at_limit = (word is not None and word & COMPLIANCE) or (
+                math.isfinite(volts) and self._v_comp > 0
+                and abs(volts) >= self._v_comp * _COMPLIANCE_FRACTION)
+            values.append(volts)
+            flags.append(self._state_check.check((word,), 'V_COMP' if at_limit else 'OK',
+                                                 is_overflow(volts), where=label))
+        unusable = [v for v in values if not math.isfinite(v) or is_overflow(v)]
+        voltage = unusable[0] if unusable else sum(values) / len(values)
+        return _Reading(voltage, most_serious(flags), len(unusable), len(values))
 
     def _compute_and_emit_result(self) -> None:
         from ..calculations_vdp import calculate_van_der_pauw
@@ -645,16 +693,16 @@ class VdpRun:
         u_rs, u_rho = self._compute_vdp_combined_uncertainty(result)
 
         # Two things make a result invalid: readings whose signs cannot be
-        # one sample's (from the calculation), and readings taken in
-        # compliance (from this run). The numbers are kept either way, for
-        # diagnosis; 'valid' says whether they are a measurement.
+        # one sample's (from the calculation), and readings that a limit held
+        # or whose status could not be read (from this run). The numbers are
+        # kept either way, for diagnosis; 'valid' says whether they are a
+        # measurement.
         reasons = []
         if not result.valid:
             reasons.append(result.invalid_reason)
-        if self._compliance_labels:
-            reasons.append(
-                f"voltage compliance at {', '.join(self._compliance_labels)}: "
-                f"those readings are the {self._v_comp:g} V limit, not the sample")
+        reasons.extend(self._why_flagged())
+        held = [label for flag, labels in self._flagged.items() if flag in LIMIT_FLAGS
+                for label in labels]
         valid = not reasons
         invalid_reason = "; ".join(reasons)
 
@@ -679,9 +727,9 @@ class VdpRun:
             'rho_avg_uncertainty': u_rho,
             'valid': valid,
             'invalid_reason': invalid_reason,
-            'compliance': bool(self._compliance_labels),
+            'compliance': bool(held),
             # Space-separated: the labels themselves contain commas.
-            'compliance_readings': " ".join(self._compliance_labels),
+            'compliance_readings': " ".join(held),
         }
         # The file first: a result that cannot be announced is still recorded.
         self._shut_down(result_dict)
@@ -735,6 +783,9 @@ class VdpRun:
                 'duration_s': time.time() - self._start_time,
                 'end_reason': self._control.finish_reason or 'completed',
             }
+            if self._state_check is not None:
+                self._state_check.report_unverified()
+                end_metadata['instrument_state'] = self._state_check.footer()
             if result_dict is not None:
                 end_metadata['vdp_result'] = result_dict
             self.exporter.finalize(end_metadata)

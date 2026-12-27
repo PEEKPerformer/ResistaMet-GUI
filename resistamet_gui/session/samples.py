@@ -16,9 +16,16 @@ from ..constants import KEITHLEY_COMPLIANCE_MAGIC_NUMBER
 from ..data_export import splice_before_tail
 
 
-def _is_overflow(reading) -> bool:
+def is_overflow(reading) -> bool:
     """True for the 2400's overflow value (+9.9E37; 9.91E37 on some paths)."""
     return bool(np.isfinite(reading) and abs(reading) >= KEITHLEY_COMPLIANCE_MAGIC_NUMBER)
+
+
+#: The flags of a four-point row whose V/I is written as the bound the operator's
+#: limit gives. Under any other flag the row has V/I as it was read: held by the
+#: measurement range or the overvoltage protection it is a bound too, but not the
+#: one the compliance setting would give.
+_BOUNDED = ('V_COMP', 'OVERRANGE')
 
 
 def _number(settings, key, default):
@@ -107,7 +114,7 @@ def parse_resistance(parts, stat_word, hw_compliance, measurement_settings, nplc
     # status bit and the overflow value the instrument returns once the top
     # range is exceeded.
     if getattr(mode_state, 'auto_range', False):
-        at_limit = _is_overflow(voltage) or _is_overflow(value)
+        at_limit = is_overflow(voltage) or is_overflow(value)
     else:
         comp_limit_v = getattr(mode_state, 'voltage_compliance_v', float('inf'))
         if not np.isfinite(comp_limit_v) or comp_limit_v <= 0:
@@ -159,7 +166,7 @@ def parse_source_v(parts, stat_word, hw_compliance, measurement_settings, nplc,
     if hw_compliance or (np.isfinite(current) and abs(current) >= comp_limit_i * 0.99):
         compliance_status = 'I_COMP'
     sigma_v_src = voltage_source_uncertainty(voltage, model=model_name)
-    if _is_overflow(current):
+    if is_overflow(current):
         # The overflow value is not a current; it has no accuracy.
         sigma_i_meas = float('nan')
     else:
@@ -172,7 +179,7 @@ def parse_source_v(parts, stat_word, hw_compliance, measurement_settings, nplc,
     # NaN-safe — current_unc inherits NaN when current is 0
     # and we already gate that below.
     if (np.isfinite(voltage) and np.isfinite(current) and current != 0 and voltage != 0
-            and not _is_overflow(current)):
+            and not is_overflow(current)):
         r_calc = voltage / current
         rel = (sigma_v_src / voltage) ** 2 + (sigma_i_meas / current) ** 2
         sigma_r = abs(r_calc) * np.sqrt(rel)
@@ -209,7 +216,7 @@ def parse_source_i(parts, stat_word, hw_compliance, measurement_settings, nplc,
     comp_limit_v = measurement_settings.get('isource_voltage_compliance')
     if hw_compliance or (np.isfinite(voltage) and abs(voltage) >= comp_limit_v * 0.99):
         compliance_status = 'V_COMP'
-    if _is_overflow(voltage):
+    if is_overflow(voltage):
         # The overflow value is not a voltage; it has no accuracy.
         sigma_v_meas = float('nan')
     else:
@@ -220,7 +227,7 @@ def parse_source_i(parts, stat_word, hw_compliance, measurement_settings, nplc,
                                         'isource_voltage_compliance'))
     sigma_i_src = current_source_uncertainty(current, model=model_name)
     if (np.isfinite(voltage) and np.isfinite(current) and current != 0 and voltage != 0
-            and not _is_overflow(voltage)):
+            and not is_overflow(voltage)):
         r_calc = voltage / current
         rel = (sigma_v_meas / voltage) ** 2 + (sigma_i_src / current) ** 2
         sigma_r = abs(r_calc) * np.sqrt(rel)
@@ -337,7 +344,7 @@ def build_row(mode, elapsed_time, data_dict, compliance_status, event_marker,
             v_for_calc = v
             i_for_calc = i
             ratio_for_calc = calculate_ratio(v, i)
-            if compliance_status != 'OK':
+            if compliance_status in _BOUNDED:
                 i_floor = estimate_current_floor(src_i_setting)
                 i_eff = max(abs(i), i_floor) if np.isfinite(i) else i_floor
                 ratio_for_calc = abs(v_comp_setting) / i_eff if i_eff > 0 else float('nan')
@@ -383,7 +390,7 @@ def build_row(mode, elapsed_time, data_dict, compliance_status, event_marker,
             }
         else:
             # Legacy path: K * alpha * t * (V/I).
-            if compliance_status != 'OK':
+            if compliance_status in _BOUNDED:
                 from ..calculations import calculate_four_point_probe_bound
                 result = calculate_four_point_probe_bound(
                     v_compliance=v_comp_setting,
@@ -427,7 +434,7 @@ def build_row(mode, elapsed_time, data_dict, compliance_status, event_marker,
         # An overflow reading (9.9e37) is finite, and V/I of it is a number
         # of the order 1e40 that looks like a result.
         usable = (np.isfinite(v) and np.isfinite(i) and i != 0
-                  and not _is_overflow(v) and not _is_overflow(i))
+                  and not is_overflow(v) and not is_overflow(i))
         r = (v / i) if usable else float('nan')
         r_unc = data_dict.get('resistance_unc', float('nan'))
         if mode == 'source_v':

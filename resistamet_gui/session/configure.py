@@ -15,6 +15,39 @@ import pyvisa
 
 from ..calculations import four_point_power_level, four_point_worst_case_power_w
 from ..formatting import format_power, four_point_power_warning
+from ..status_word import AskedState
+
+
+def asked_state(mode: str, m) -> AskedState:
+    """What a run asks of the instrument, by the ``measurement`` settings ``m``.
+
+    Held against the status word of every reading (``state_check.py``, which
+    also says which disagreement stops a run). Worked out from the settings
+    and not from what the functions below send, so that a write that is
+    missing there is caught like one that is not obeyed.
+
+    Not asked for: the terminals. The app never selects them.
+    """
+    def wires(key):
+        return '4-wire' if m.get(key) == '4-wire' else '2-wire'
+
+    sweep = ('voltage', 'current') if m.get('sweep_source', 'voltage') == 'voltage' else (
+        'current', 'voltage')
+    sense, source, measure = {
+        # mode          sense                             source      measure
+        'resistance':  (wires('res_measurement_type'),    'current',  'resistance'),
+        'source_v':    ('2-wire',                         'voltage',  'current'),
+        'source_i':    ('2-wire',                         'current',  'voltage'),
+        'four_point':  ('4-wire',                         'current',  'voltage'),
+        'vdp':         ('4-wire',                         'current',  'voltage'),
+        'sweep':       (wires('sweep_measurement_type'),  *sweep),
+    }[mode]
+    ohms = mode == 'resistance'      # the only function these two mean anything in
+    return AskedState(
+        sense=sense, source=source, measure=measure,
+        auto_ohms=bool(m['res_auto_range']) if ohms else None,
+        offset_compensation=bool(m.get('res_offset_comp', False)) if ohms else None,
+        filter=bool(m.get('filter_enabled', False)))
 
 
 @dataclass(frozen=True)

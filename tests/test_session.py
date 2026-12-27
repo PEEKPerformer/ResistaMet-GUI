@@ -1191,6 +1191,7 @@ class TestSpotStatisticsAtTheEndOfARun:
         from resistamet_gui.data_export import parse_metadata
         path = self._run(session, sink, _four_point(profile, samples=3))
         keys = set(parse_metadata(path))
+        keys -= {key for key in keys if key.startswith('instrument_state.')}
         assert keys == self.HEADER_KEYS | self.FOOTER_KEYS_BEFORE | self.FOOTER_KEYS_ADDED
 
     def test_other_modes_write_the_footer_they_always_did(self, session, sink, fake_rm, profile):
@@ -1200,7 +1201,7 @@ class TestSpotStatisticsAtTheEndOfARun:
         session.stop()
         assert _wait_for(lambda: session.state == 'idle')
         finalized = sink.of_type('file_finalized')[0].payload
-        assert set(finalized['end_metadata']) == self.FOOTER_KEYS_BEFORE
+        assert set(finalized['end_metadata']) == self.FOOTER_KEYS_BEFORE | {'instrument_state'}
         assert sink.of_type('spot_complete') == []
 
     def test_the_footer_equals_the_statistics_of_the_rows(self, session, sink, fake_rm, profile):

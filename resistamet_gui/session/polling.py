@@ -5,19 +5,18 @@ from typing import Optional
 
 import numpy as np
 
-from ..constants import (
-    HEALTH_CHECK_INTERVAL_S, KEITHLEY_STAT_BIT_COMPLIANCE as _STAT_BIT_COMPLIANCE,
-    MAX_WRITE_FAILURES, MODE_DISPLAY_NAMES,
-)
+from ..constants import HEALTH_CHECK_INTERVAL_S, MAX_WRITE_FAILURES, MODE_DISPLAY_NAMES
 from ..data_export import splice_before_tail
+from ..status_word import COMPLIANCE, LIMIT_FLAGS
 from .aux_log import AuxLog
 from .fpp_spot import SpotResult
 from .fpp_watch import FourPointWatch
 from .reading import Reader, Reading
 from .run_state import Acquisition, RunPlan
 from .samples import (
-    build_row, parse_four_point, parse_resistance, parse_source_i, parse_source_v,
+    build_row, is_overflow, parse_four_point, parse_resistance, parse_source_i, parse_source_v,
 )
+from .state_check import OTHER_LIMITS
 
 logger = logging.getLogger(__name__)
 
@@ -25,18 +24,14 @@ logger = logging.getLogger(__name__)
 def parse_reading(run: Acquisition, reading: Reading):
     """The values and compliance of one reading, by the rules of the run's mode.
 
-    Returns ``(values, compliance_status, compliance_type)``.
+    Returns ``(values, compliance_status, compliance_type)``: what the numbers
+    and the compliance bit say of the operator's own limit. The row's flag is
+    ``StateCheck.check``'s to give.
     """
-    # All modes include STAT as the last element. Fixed element order:
-    # VOLT,CURR,RES,STAT or VOLT,CURR,STAT.
+    # Fixed element order: VOLT,CURR,RES,STAT or VOLT,CURR,STAT.
     parts = [p.strip() for p in reading.raw.split(',') if p.strip()]
-    stat_word = 0
-    try:
-        stat_word = int(float(parts[-1]))
-    except (ValueError, IndexError):
-        pass
-    hw_compliance = bool(stat_word & _STAT_BIT_COMPLIANCE)
-    args = (parts, stat_word, hw_compliance, run.measurement, run.measurement['nplc'],
+    hw_compliance = any(word is not None and word & COMPLIANCE for word in reading.words)
+    args = (parts, reading.words, hw_compliance, run.measurement, run.measurement['nplc'],
             run.model, run.state, run.events)
     if run.mode == 'resistance':
         return parse_resistance(*args, reading.raw)
@@ -45,6 +40,15 @@ def parse_reading(run: Acquisition, reading: Reading):
     if run.mode == 'source_i':
         return parse_source_i(*args)
     return parse_four_point(*args)
+
+
+def overflowed(reading: Reading) -> bool:
+    """Whether an element is the value that says the instrument had no number."""
+    try:
+        numbers = [float(part) for part in reading.raw.split(',') if part.strip()]
+    except ValueError:
+        return False
+    return any(map(is_overflow, numbers + list((reading.delta or {}).values())))
 
 
 def progress_line(mode: str, elapsed_s: float, values, compliance: str) -> str:
@@ -179,10 +183,12 @@ class PollingLoop:
         elapsed_s = reading.taken_at - self._run.started_at
 
         values, compliance, compliance_type = parse_reading(self._run, reading)
+        compliance = self._run.state_check.check(
+            reading.words, compliance, overflowed(reading), where=f"row {self._samples + 1}")
         if self._aux is not None:
             values.update(self._aux.latest())
         self._report_compliance(compliance, compliance_type)
-        if self._watch is not None:
+        if self._watch is not None and compliance != 'STATE_MISMATCH':
             self._watch.check(values, compliance)
 
         # The marks are read here and taken off the queue only once the row
@@ -222,16 +228,21 @@ class PollingLoop:
         return True
 
     def _report_compliance(self, compliance: str, compliance_type) -> None:
-        """Say that the source hit its limit, and end the run if that was asked for."""
-        if compliance == 'OK' or not compliance_type:
+        """Say that a limit held the source, and which; end the run if that was asked for."""
+        if compliance not in LIMIT_FLAGS:
             return
+        other = OTHER_LIMITS.get(compliance)
+        if compliance == 'OVP':
+            compliance_type = 'Voltage'     # whatever is measured, it is a voltage it limits
         stop = bool(self._run.measurement.get('stop_on_compliance', False))
         try:
             self._events.emit('compliance', {
                 'kind': compliance_type,
+                'limit': other.name if other else 'compliance',
                 'stop_on_compliance': stop,
             })
-            self._events.warn('compliance', f"Warning: {compliance_type} Compliance Hit!")
+            self._events.warn('compliance', f"Warning: {other.words}." if other else
+                              f"Warning: {compliance_type} Compliance Hit!")
         except Exception:
             pass
         if stop:

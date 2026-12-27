@@ -2,27 +2,27 @@
 from dataclasses import dataclass, field
 from typing import List
 
-from ..constants import KEITHLEY_STAT_BIT_COMPLIANCE as _STAT_BIT_COMPLIANCE
 from ..constants import MAX_WRITE_FAILURES
+from ..status_word import COMPLIANCE, parse_status_word
 from .control import RunStopped
 from .run_state import Acquisition
+from .samples import is_overflow
+from .state_check import OTHER_LIMITS
 
 
 def parse_sweep(response: str):
     """The points of a sweep's bulk answer, ``V,I,STAT`` after ``V,I,STAT``.
 
-    Yields ``(voltage, current, 'OK' or 'COMP')``. A point that is not three
-    numbers is NaN: the ones after it keep their place.
+    Yields ``(voltage, current, status word)``. A point that is not three
+    numbers is NaN with no status word: the ones after it keep their place.
     """
     parts = [p.strip() for p in response.split(',') if p.strip()]
     for i in range(0, len(parts), 3):
+        v, c, word = (parts[i:i + 3] + ['nan', 'nan'])[:3]
         try:
-            v = float(parts[i])
-            c = float(parts[i + 1]) if i + 1 < len(parts) else float('nan')
-            stat = int(float(parts[i + 2])) if i + 2 < len(parts) else 0
-        except (ValueError, IndexError):
-            v, c, stat = float('nan'), float('nan'), 0
-        yield v, c, 'COMP' if (stat & _STAT_BIT_COMPLIANCE) else 'OK'
+            yield float(v), float(c), parse_status_word(word)
+        except ValueError:
+            yield float('nan'), float('nan'), None
 
 
 @dataclass
@@ -42,7 +42,9 @@ class SweepRun:
     """An I-V sweep on the instrument's own sweep engine.
 
     One ``:READ?`` a leg returns every point of it. An up-then-down sweep is
-    two legs, the second with start and stop exchanged.
+    two legs, the second with start and stop exchanged. The instrument sends a
+    whole leg at once, so a leg taken in the wrong state is written whole, its
+    points flagged, and the one after it is not run.
     """
 
     def __init__(self, run: Acquisition, reading_time_s: float):
@@ -51,6 +53,7 @@ class SweepRun:
         self._events = run.events
         self._exporter = run.exporter
         self._state = run.state
+        self._state_check = run.state_check
         self._delay_s = run.measurement.get('sweep_delay', 0.0)
         self._reading_time_s = reading_time_s
         self._write_failures = 0    # in a row
@@ -66,7 +69,8 @@ class SweepRun:
                 self._events.emit('sweep_segment', {
                     'direction': leg.direction, 'voltages': leg.voltages,
                     'currents': leg.currents, 'compliance': leg.compliance})
-            self._events.log('sweep_finished', f"Sweep complete: {self._summary(legs)}")
+            ended = "stopped" if self._state_check.mismatch else "complete"
+            self._events.log('sweep_finished', f"Sweep {ended}: {self._summary(legs)}")
         except RunStopped:
             # Not a sweep error: the run shuts down as for any stop.
             raise
@@ -83,7 +87,7 @@ class SweepRun:
         self._keithley.write(":OUTP ON")
         self._allow_for_whole_leg()
         forward = self._read_leg('forward', first_row=0)
-        if not self._state.up_down:
+        if not self._state.up_down or self._state_check.mismatch:
             return [forward]
 
         self._events.log('sweep_reverse', "Running reverse sweep...")
@@ -112,13 +116,25 @@ class SweepRun:
         response = self._keithley.query(":READ?").strip()
         self._keithley.write(":OUTP OFF")
         leg = SweepLeg(direction)
-        for v, c, compliance in parse_sweep(response):
+        for v, c, word in parse_sweep(response):
             row = first_row + len(leg)
+            at_limit = word is not None and word & COMPLIANCE
+            flag = self._state_check.check((word,), 'COMP' if at_limit else 'OK',
+                                           is_overflow(v) or is_overflow(c), where=f"point {row}")
             leg.voltages.append(v)
             leg.currents.append(c)
-            leg.compliance.append(compliance)
-            self._write_row([row, v, c, compliance])
+            leg.compliance.append(flag)
+            self._write_row([row, v, c, flag])
+        self._report_other_limits(leg)
         return leg
+
+    def _report_other_limits(self, leg: SweepLeg) -> None:
+        """Say which points were held by a limit that is not the operator's."""
+        for flag, limit in OTHER_LIMITS.items():
+            points = leg.compliance.count(flag)
+            if points:
+                self._events.warn('compliance',
+                    f"Warning: at {points} of {len(leg)} points {limit.words}.")
 
     def _exchange_start_and_stop(self) -> None:
         source = self._state.source

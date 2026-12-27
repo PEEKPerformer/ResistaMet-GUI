@@ -5,6 +5,7 @@ from pathlib import Path
 
 from ..constants import MODE_DISPLAY_NAMES
 from ..system_utils import SleepInhibitor
+from .control import OK_REASONS
 from .instrument_lock import HeldInstrument, InstrumentBusy
 
 logger = logging.getLogger(__name__)
@@ -66,6 +67,9 @@ class RunBase:
         # What the run holds, from the step that opens it to _cleanup.
         self.keithley = None
         self.exporter = None
+        #: Holds every reading against what the run asked for; from the
+        #: configure step on.
+        self._state_check = None
         self._sleep_inhibitor = SleepInhibitor()
         #: Unix time the file counts from; 0 until there is a file.
         self.start_time = 0
@@ -214,12 +218,12 @@ class RunBase:
         reason = self._control.finish_reason or 'completed'
         self._events.emit('run_ended', {
             'reason': reason,
-            'ok': (not refused and
-                   reason in ('completed', 'target_samples', 'duration', 'user_stop')),
+            'ok': not refused and reason in OK_REASONS,
             'samples': samples,
             'duration_s': time.time() - self.start_time if self.start_time else 0.0,
             'path': self.filename or None,
             'output_verified': self._output_verified,
+            'state_verified': self._state_check.verified if self._state_check else None,
         })
         self._control.running = False
 

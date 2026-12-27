@@ -3,11 +3,12 @@ a reversal pair, and what happens when it fails.
 """
 import time
 from dataclasses import dataclass
-from typing import Dict, Optional
+from typing import Dict, Optional, Tuple
 
 import pyvisa
 
 from ..constants import MAX_READ_ATTEMPTS
+from ..status_word import parse_status_word
 from ..timing import TimingSettings
 from .control import RunStopped
 
@@ -45,6 +46,9 @@ class Reading:
     """One answer from the instrument, in ``:FORM:ELEM`` order, and its time."""
 
     raw: str
+    #: The status word of each ``:READ?`` behind it, None where it could not be
+    #: read: two for a reversal pair, +I first.
+    words: Tuple[Optional[int], ...]
     #: The middle of the read. The instrument integrates across that whole
     #: span (half a second with ten averaged conversions), and the time of the
     #: request put every row that much early, further still after a retry.
@@ -57,21 +61,22 @@ def read_delta_pair(keithley, control, state):
     """A current-reversal (delta) pair for 4PP: one reading at +I, one at -I.
 
     V_delta = (V+ - V-) / 2 cancels the thermoelectric EMF. Returns the pair
-    as a string in the format of a ``:READ?`` answer (VOLT,CURR,STAT), and the
-    values of each polarity: F84 section 13.1 keeps the forward and reverse
-    resistances apart, so the row records both.
+    as a string in the format of a ``:READ?`` answer without its status
+    (VOLT,CURR), the two status words, and the values of each polarity: F84
+    section 13.1 keeps the forward and reverse resistances apart, so the row
+    records both.
     """
     i_mag = abs(state.source_current)
 
     # +I reading
     keithley.write(f":SOUR:CURR {i_mag}")
     control.sleep(state.delta_settling)
-    v_plus, stat_plus = _volts_and_status(keithley)
+    v_plus, word_plus = volts_and_status(keithley)
 
     # -I reading
     keithley.write(f":SOUR:CURR {-i_mag}")
     control.sleep(state.delta_settling)
-    v_minus, stat_minus = _volts_and_status(keithley)
+    v_minus, word_minus = volts_and_status(keithley)
 
     # Restore positive polarity for next cycle
     keithley.write(f":SOUR:CURR {i_mag}")
@@ -84,13 +89,14 @@ def read_delta_pair(keithley, control, state):
         'r_f': v_plus / i_mag if i_mag != 0 else float('nan'),
         'r_r': (-v_minus) / i_mag if i_mag != 0 else float('nan'),
     }
-    # In compliance if either polarity was.
-    return f"{v_delta},{i_mag},{stat_plus | stat_minus}", polarities
+    return f"{v_delta},{i_mag}", (word_plus, word_minus), polarities
 
 
-def _volts_and_status(keithley):
-    parts = [p.strip() for p in keithley.query(":READ?").strip().split(',')]
-    return float(parts[0]), int(float(parts[-1]))
+def volts_and_status(keithley):
+    """One reading's VOLT element and its status word. Never the CURR element,
+    which is no measurement when only volts are sensed."""
+    parts = keithley.query(":READ?").strip().split(',')
+    return float(parts[0]), parse_status_word(parts[-1])
 
 
 @dataclass(frozen=True)
@@ -131,8 +137,8 @@ class Reader:
         for retry in range(MAX_READ_ATTEMPTS):
             try:
                 began = time.time()
-                raw, polarities = self._read()
-                reading = Reading(raw, (began + time.time()) / 2.0, polarities)
+                raw, words, polarities = self._read()
+                reading = Reading(raw, words, (began + time.time()) / 2.0, polarities)
                 if retry > 0:
                     self._events.log('recovered', f"{self._kind.recovered} recovered after {retry} retries")
                 break
@@ -152,7 +158,8 @@ class Reader:
 
     def _read(self):
         if self._delta_state is None:
-            return self._keithley.query(":READ?").strip(), None
+            raw = self._keithley.query(":READ?").strip()
+            return raw, (parse_status_word(raw.rpartition(',')[2]),), None
         return read_delta_pair(self._keithley, self._control, self._delta_state)
 
     def _back_off(self, retry, fault) -> None:

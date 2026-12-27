@@ -14,6 +14,11 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 
+#: The reasons a run that did what it was asked to ends with: ``ok`` is true
+#: for these and no other.
+OK_REASONS = ('completed', 'target_samples', 'duration', 'user_stop')
+
+
 @dataclass(frozen=True)
 class PendingPrompt:
     """A decision the run is blocked on.
@@ -125,6 +130,17 @@ class RunControl:
             self._running = False
         self.stop_event.set()
         self.proceed_event.set()
+
+    def fail(self, reason: str) -> None:
+        """End the run, over a good reason but not over another failure.
+
+        For a fault that a Stop, or a target reached, must not hide: the run
+        would otherwise be reported as ok.
+        """
+        with self._lock:
+            if self._finish_reason in OK_REASONS:
+                self._finish_reason = reason
+        self.finish(reason)
 
     def stopped(self) -> bool:
         return self.stop_event.is_set()

@@ -101,8 +101,9 @@ export interface MapSpot {
 /**
  * The statistics block of a four-point run, as its file footer has it.
  *
- * ``n`` samples entered the statistics; ``n_excluded`` were in compliance
- * and left out, because they record a bound rather than a measurement.
+ * ``n`` samples entered the statistics; ``n_excluded`` were flagged and left
+ * out: held by a limit, so that they record a bound rather than a
+ * measurement, or not known to be what the run asked for.
  */
 export interface SpotStats {
   end_reason?: string | null;

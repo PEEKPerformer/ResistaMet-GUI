@@ -23,6 +23,7 @@ from typing import Any, Dict, List, Literal, Optional
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..schema.spots import SpotRequest
+from ..status_word import AskedState, ReportedState, RowFlag
 
 #: Bumped when the envelope or an existing payload changes shape.
 EVENT_SCHEMA_VERSION = 1
@@ -78,6 +79,23 @@ class LineFrequencyPayload(EventModel):
     assumed: bool = False
 
 
+class InstrumentStatePayload(EventModel):
+    """What the instrument reports it is doing, beside what the run asked for.
+
+    Sent at the run's first reading and whenever ``reported`` changes, not per
+    sample. ``reported`` is read from the status word that came with a
+    reading; nothing else is evidence of 4-wire sense. It is null when the
+    word could not be read, or when its layout is not confirmed for the model
+    (``unverified_because``). A disagreement that stops the run is an
+    ``error`` with code ``state_mismatch``, after this event.
+    """
+
+    reported: Optional[ReportedState] = None
+    asked: AskedState
+    status_word: Optional[int] = None
+    unverified_because: Optional[Literal['model', 'unreadable']] = None
+
+
 class DerivedPayload(EventModel):
     """The 4PP quantities computed for this sample, as written to the row.
 
@@ -109,11 +127,16 @@ class SamplePayload(EventModel):
     ``values`` is the mode's data dict exactly as the parse produced it, with
     no coercion — the aux-fault column is a string, and a client that wants
     numbers must say which key it means.
+
+    ``compliance`` is the row's flag. V_COMP and I_COMP: the operator's own
+    limit. OVP, RANGE_COMP, OVERRANGE: another limit held the reading.
+    NO_STATUS: its status word could not be read. STATE_MISMATCH: the
+    instrument was not doing what the run asked for, and the run has ended.
     """
 
     t_unix: float
     elapsed_s: float
-    compliance: Literal['OK', 'V_COMP', 'I_COMP'] = 'OK'
+    compliance: RowFlag = 'OK'
     event_marker: str = ''
     values: Dict[str, Any] = Field(default_factory=dict)
     #: 4PP only; absent for modes that derive nothing.
@@ -123,9 +146,16 @@ class SamplePayload(EventModel):
 
 
 class CompliancePayload(EventModel):
-    """The source is in compliance on this sample."""
+    """Something held the source on this sample.
+
+    ``limit`` says what: ``compliance`` is the limit the operator set. The
+    others are not: the top of a fixed measurement ``range``, the instrument's
+    ``overvoltage`` protection, or a reading ``over_range``, for which there is
+    no number. ``kind`` is the quantity that was held.
+    """
 
     kind: Literal['Voltage', 'Current']
+    limit: Literal['compliance', 'range', 'overvoltage', 'over_range'] = 'compliance'
     stop_on_compliance: bool = False
 
 
@@ -137,7 +167,11 @@ class OverpowerPayload(EventModel):
 
 
 class SweepSegmentPayload(EventModel):
-    """One completed sweep direction, returned by the instrument in bulk."""
+    """One completed sweep direction, returned by the instrument in bulk.
+
+    ``compliance`` has a flag per point: OK, COMP for the operator's own
+    limit, or one of the others of ``sample.compliance``.
+    """
 
     direction: Literal['forward', 'reverse'] = 'forward'
     voltages: List[float] = Field(default_factory=list)
@@ -197,8 +231,9 @@ class QuantityStats(EventModel):
 class SpotStats(EventModel):
     """The statistics block of a four-point run, as its file footer has it.
 
-    ``n`` samples entered the statistics; ``n_excluded`` were in compliance
-    and left out, because they record a bound rather than a measurement.
+    ``n`` samples entered the statistics; ``n_excluded`` were flagged and left
+    out: held by a limit, so that they record a bound rather than a
+    measurement, or not known to be what the run asked for.
     """
 
     n: int
@@ -236,9 +271,10 @@ class AcquisitionFinishedPayload(EventModel):
 class VdpGeometryCompletePayload(EventModel):
     """One F76 geometry measured: the +I and -I voltages at this wiring.
 
-    ``compliance`` names the readings of this geometry taken in voltage
-    compliance (their F76 labels, ``label_pos`` and/or ``label_neg``); empty
-    when neither was. Such a reading is the limit, not the sample.
+    ``compliance`` names the readings of this geometry held by a limit (their
+    F76 labels, ``label_pos`` and/or ``label_neg``); empty when neither was.
+    Such a reading is the limit, not the sample. ``flag`` is the row's, as in
+    ``sample.compliance``, and says which limit.
     """
 
     index: int
@@ -250,6 +286,7 @@ class VdpGeometryCompletePayload(EventModel):
     v_neg: float
     current_a: float
     compliance: List[str] = Field(default_factory=list)
+    flag: RowFlag = 'OK'
 
 
 class VdpResultPayload(EventModel):
@@ -380,6 +417,9 @@ class RunEndedPayload(EventModel):
     instrument output is off: its ``:OUTP OFF`` raised, or ``:OUTP?`` did not
     read back 0. The source may still be driving the sample; a ``log`` with
     code ``output_unverified`` says so before this event.
+
+    ``state_verified``: every reading's status word was read and said what the
+    run had asked for. False when any was not, null when there was no reading.
     """
 
     reason: str
@@ -388,6 +428,7 @@ class RunEndedPayload(EventModel):
     duration_s: float = 0.0
     path: Optional[str] = None
     output_verified: bool = True
+    state_verified: Optional[bool] = None
 
 
 class Event(EventModel):
@@ -413,6 +454,7 @@ PAYLOAD_MODELS = {
     'error': ErrorPayload,
     'instrument_connected': InstrumentConnectedPayload,
     'line_frequency': LineFrequencyPayload,
+    'instrument_state': InstrumentStatePayload,
     'sample': SamplePayload,
     'compliance': CompliancePayload,
     'overpower_trip': OverpowerPayload,
