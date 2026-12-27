@@ -33,6 +33,13 @@ export interface Instrument {
   ignores?: string;
 }
 
+/** What a profile holds once the question about `volts` was answered "not again
+ *  today": until the next midnight here, where the backend runs too. */
+export function silencedToday(volts: number): Record<string, number> {
+  const midnight = new Date().setHours(24, 0, 0, 0);
+  return { safety_voltage_warn_silenced_until: midnight / 1000, safety_voltage_warn_silenced_v: volts };
+}
+
 export class Backend {
   url = "";
   readonly token: string = TOKEN;

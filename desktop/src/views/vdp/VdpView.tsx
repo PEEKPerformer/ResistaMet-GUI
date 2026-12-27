@@ -12,7 +12,8 @@ import { AskedStrip, drawnOutput, Drawing, TodaysSamples } from "../../frame";
 import { circuitReport } from "../../instrument/circuit/report";
 import { VdpWiring, type VdpWiringProps } from "../../instrument/circuit/VdpWiring";
 import type { ReportedState } from "../../generated/events";
-import type { Hazard } from "../../lib/api";
+import type { HazardPreview } from "../../generated/settings";
+import { silenced } from "../../lib/continuous/startNote";
 import { fileName } from "../../lib/format";
 import { leadVoltage, touchThreshold } from "../../lib/outputState";
 import { isOwnLimit } from "../../lib/reading";
@@ -105,11 +106,11 @@ function roughly(seconds: number): string {
   return seconds < 1.5 ? "1 s" : `${Math.round(seconds)} s`;
 }
 
-function highVoltage(hazard: Hazard | null): { title: string; asks: string } | null {
+function highVoltage(hazard: HazardPreview | null): { title: string; asks: string } | null {
   if (!hazard?.hazardous || hazard.voltage_v === null) return null;
   return {
     title: `Up to ${plainVolts(hazard.voltage_v)} on the leads you move`,
-    asks: hazard.will_prompt === false ? "The question is silenced for this profile: Settings, Safety." : "Start asks before the output turns on.",
+    asks: hazard.will_prompt ? "Start asks before the output turns on." : silenced(hazard),
   };
 }
 

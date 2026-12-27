@@ -3,7 +3,7 @@
 // lost its field.
 
 import type { App } from "./harness/app.ts";
-import type { Backend } from "./harness/backend.ts";
+import { silencedToday, type Backend } from "./harness/backend.ts";
 import { recordedRun } from "./harness/recordedRuns.ts";
 import { expect, test } from "./harness/test.ts";
 
@@ -14,10 +14,10 @@ const stopKey = (app: App) => app.runBar.getByRole("button", { name: /^Stop/ });
 const files = (backend: Backend) => backend.dataFiles("Ada");
 const state = async (backend: Backend): Promise<string> => (await backend.call("GET", "/session")).state;
 
-/** 60 V, and a profile that does not ask about it any more. */
+/** 60 V, and a profile that is not asked about it again today. */
 async function at60V(app: App, backend: Backend): Promise<void> {
   await backend.addOperator("Ada");
-  await backend.call("PATCH", "/profiles/Ada", { measurement: { vsource_voltage: 60, safety_voltage_warn_silenced: true } });
+  await backend.call("PATCH", "/profiles/Ada", { measurement: { vsource_voltage: 60, ...silencedToday(60) } });
   await app.open({ operator: "Ada", sample: "film 3", view: "source_v" });
   await app.startRun();
   await expect(app.runBar).toContainText(/On\s*60\.\d+ V/);

@@ -70,7 +70,7 @@ export function SweepView() {
   const { overrides, resolved } = run;
   const nextAsk = useMemo(() => askFor(MODE, overrides), [overrides]);
   const plan = sweepPlan(resolved);
-  const note = [plan && planWords(plan, sweepValues(overrides).source), startNote(resolved, Date.now())].filter(Boolean).join(" ");
+  const note = [plan && planWords(plan, sweepValues(overrides).source), startNote(resolved)].filter(Boolean).join(" ");
   const newest = feed.samples.find(({ value }) => value !== null);
   const lastAsk = newest === undefined ? null : askOf(newest.id);
   const last = newest === undefined || newest.value === null || lastAsk === null ? null : { name: newest.name, ohms: newest.value, ask: lastAsk };

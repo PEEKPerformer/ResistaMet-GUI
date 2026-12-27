@@ -62,10 +62,10 @@ export const VOLTAGE: FieldSpec[] = [{ key: "safety_voltage_warn_v", label: "Ask
 /** Shown as what they are, with one key to be asked again. They are set where
  *  a run asks, with its voltage and sample in view, and not here. */
 const SILENCE: FieldSpec[] = [
-  { key: "safety_voltage_warn_silenced", label: "Not asked" },
   { key: "safety_voltage_warn_silenced_until", label: "Not asked until" },
-  { key: "safety_sense_lead_silenced_until", label: "Not asked about sense leads until" },
-  { key: "safety_sense_lead_silenced_v", label: "Not asked about sense leads up to", unit: "V" },
+  { key: "safety_voltage_warn_silenced_v", label: "Not asked up to", unit: "V" },
+  { key: "safety_sense_lead_silenced_until", label: "Not asked about lost sense leads until" },
+  { key: "safety_sense_lead_silenced_v", label: "Not asked about lost sense leads up to", unit: "V" },
 ];
 
 // Of this PC, like the address. It can change during a run, so that agents

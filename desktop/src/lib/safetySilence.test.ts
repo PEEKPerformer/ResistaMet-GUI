@@ -1,34 +1,27 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { LEAD_SILENCE_CHOICES, SILENCE_CHOICES, silenceFields, timedSilenceEnd } from "./safetySilence.ts";
+import { silenceChoices, silencedUpTo } from "./safetySilence.ts";
 
-const NOW_MS = 1_800_000_000_000;
-
-test("asking every time sends no silence", () => {
-  assert.deepEqual(silenceFields("ask"), {});
+test("the question offers to ask every time, first, or not again today up to its voltage", () => {
+  assert.deepEqual(silenceChoices("40 V", false), [
+    { value: "ask", label: "Ask every time" },
+    { value: "today", label: "Don't ask again today, up to 40 V" },
+  ]);
+  assert.equal(silenceChoices("210 V", true)[1]!.label, "Don't ask about lost sense leads today, up to 210 V");
 });
 
-test("seven days and for good send the fields the backend saves", () => {
-  assert.deepEqual(silenceFields("week"), { silence_for_days: 7 });
-  assert.deepEqual(silenceFields("forever"), { silence_for_profile: true });
+const NOW = new Date(2026, 11, 27, 14).getTime();
+const MIDNIGHT = new Date(2026, 11, 28).getTime() / 1000;
+const stored = (until: unknown, volts: unknown) => ({ safety_voltage_warn_silenced_until: until, safety_voltage_warn_silenced_v: volts });
+
+test("a silence is shown with its voltage until the day is over", () => {
+  assert.equal(silencedUpTo(stored(MIDNIGHT, 40), "voltage_warn", NOW), 40);
+  assert.equal(silencedUpTo(stored(MIDNIGHT, 40), "voltage_warn", MIDNIGHT * 1000), null);
+  assert.equal(silencedUpTo(stored(MIDNIGHT, 40), "sense_lead", NOW), null);
 });
 
-test("asking every time is the first choice, so the default", () => {
-  assert.equal(SILENCE_CHOICES[0]?.value, "ask");
-});
-
-test("the question about sense leads is never silenced for good", () => {
-  assert.deepEqual(LEAD_SILENCE_CHOICES.map(({ value }) => silenceFields(value)), [{}, { silence_for_days: 7 }, { silence_for_days: 365 }]);
-});
-
-test("a timed silence still ahead is shown with its end", () => {
-  const until = NOW_MS / 1000 + 3600;
-  assert.deepEqual(timedSilenceEnd({ safety_voltage_warn_silenced_until: until }, NOW_MS), new Date(until * 1000));
-});
-
-test("an expired, absent or null timed silence is not in force", () => {
-  assert.equal(timedSilenceEnd({ safety_voltage_warn_silenced_until: NOW_MS / 1000 - 1 }, NOW_MS), null);
-  assert.equal(timedSilenceEnd({ safety_voltage_warn_silenced_until: NOW_MS / 1000 }, NOW_MS), null);
-  assert.equal(timedSilenceEnd({ safety_voltage_warn_silenced_until: null }, NOW_MS), null);
-  assert.equal(timedSilenceEnd({}, NOW_MS), null);
+test("one from before, for longer or for any voltage, is none", () => {
+  assert.equal(silencedUpTo({ safety_voltage_warn_silenced: true }, "voltage_warn", NOW), null);
+  assert.equal(silencedUpTo(stored(MIDNIGHT, null), "voltage_warn", NOW), null);
+  assert.equal(silencedUpTo(stored(MIDNIGHT + 6 * 86400, 1100), "voltage_warn", NOW), null);
 });

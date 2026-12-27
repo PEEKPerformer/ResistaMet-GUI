@@ -25,6 +25,7 @@ test("a run above 30 V that is cancelled at the prompt measures nothing", async 
 
 test("a run above 30 V measures once it is acknowledged, and asks again next time", async ({ app, backend }) => {
   await startAt40V(app);
+  await expect(app.dialog.getByRole("radio", { name: "Ask every time" })).toBeChecked();
   await app.answerPrompt("Turn on 40 V");
   await app.expectMeasuring();
   await app.measureMore(2);
@@ -37,6 +38,28 @@ test("a run above 30 V measures once it is acknowledged, and asks again next tim
   await expect(app.dialog).toContainText("40 V on the leads");
 });
 
+test("silenced for today at 40 V, a run at 35 V starts and one at 45 V asks", async ({ app }) => {
+  await startAt40V(app);
+  await app.dialog.getByRole("radio", { name: "Don't ask again today, up to 40 V" }).check();
+  await app.answerPrompt("Turn on 40 V");
+  await app.expectMeasuring();
+  await app.stop();
+  await app.expectEnded("user stop");
+  await expect(app.main).toContainText(/40\sV on the leads, touch threshold 30\sV\. Will not ask: silenced today, up to 40\sV\./);
+
+  await app.setField("Voltage", "35");
+  await expect(app.main).toContainText(/35\sV on the leads.*Will not ask/);
+  await app.startRun();
+  await app.expectMeasuring();
+  await app.stop();
+  await app.expectEnded("user stop");
+
+  await app.setField("Voltage", "45");
+  await expect(app.main).toContainText(/45\sV on the leads.*Asks before it turns on/);
+  await app.startRun();
+  await expect(app.dialog).toContainText("45 V on the leads");
+});
+
 test("a 4-wire voltage sweep says what a lost sense lead does, and stops asking about that alone", async ({ app, backend }) => {
   await backend.addOperator("Ada");
   await backend.call("PATCH", "/profiles/Ada", { measurement: { sweep_measurement_type: "4-wire", sweep_stop: 1 } });
@@ -45,7 +68,7 @@ test("a 4-wire voltage sweep says what a lost sense lead does, and stops asking 
   await app.startRun();
   await expect(app.dialog).toContainText(/V on the leads and on film 3 if a sense lead comes off/);
   await expect(app.dialog).toContainText("The sweep itself stays within 1 V.");
-  await app.dialog.getByRole("radio", { name: "Don't ask about sense leads for 7 days" }).check();
+  await app.dialog.getByRole("radio", { name: /^Don't ask about lost sense leads today, up to \d+ V$/ }).check();
   await app.answerPrompt("Turn on 1 V");
   await expect(app.main.getByRole("region", { name: "Result" })).toBeVisible();
 

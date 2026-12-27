@@ -152,13 +152,13 @@ Settings ▸ Instrument ▸ **Practise without an instrument** puts a simulated 
 - **Simulated** stands under the name in the rail, on every page.
 - Its files go to `_simulated/<operator>/` inside the data directory. The results list, the maps and an instrument's check log of real runs never include them.
 - Each file has `SIMULATED` in its name, `simulated: true` in its header, and `SIMULATED` as the instrument's serial number.
-- **Don't ask again**, answered to a simulated voltage, is not kept, and the real instrument's address cannot be changed meanwhile.
+- **Don't ask again today**, answered to a simulated voltage, is not kept, and the real instrument's address cannot be changed meanwhile.
 
 It ends with **Back to the real instrument** or with the program: every launch starts on the real one. It does not begin while a real output may still be on, and an AI agent cannot switch it.
 
 ### Prompts
 
-When a run is blocked on a decision (the touch-safety acknowledgement, a van der Pauw rewiring) a dialog appears that cannot be dismissed; its buttons are the only way on. It is driven by the backend's state, so it reappears after a reload. The touch-safety dialog offers **Ask every time**, **Don't ask again for 7 days** or **Don't ask again**; the choice is saved to the profile when you acknowledge, and a cancel saves nothing. Settings ▸ Voltage warning says that the operator is not asked, until when, and **Ask again** ends it. The silence does not apply to a run an AI agent started, which always asks.
+When a run is blocked on a decision (the touch-safety acknowledgement, a van der Pauw rewiring) a dialog appears that cannot be dismissed; its buttons are the only way on. It is driven by the backend's state, so it reappears after a reload. The touch-safety dialog offers **Ask every time** or **Don't ask again today, up to** the voltage it shows; the choice is saved to the profile when you acknowledge, and a cancel saves nothing. A run that can reach more asks all the same. The note beside Start says when a run will not ask, and Settings ▸ Voltage warning too, where **Ask again** ends it. It does not apply to a run an AI agent started, which always asks and offers no such choice.
 
 A run an AI agent started shows **Started by an AI agent** on its mode's view, during the run and after it until the next one starts.
 
