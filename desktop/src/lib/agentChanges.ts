@@ -18,7 +18,7 @@ interface Unseen {
   changes: AgentChange[];
 }
 
-export interface AgentChanges {
+interface AgentChanges {
   /** By operator. */
   unseen: Readonly<Record<string, Unseen>>;
   /** The time of the last event taken in (s). The stream repeats its history

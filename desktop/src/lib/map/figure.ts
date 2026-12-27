@@ -49,7 +49,7 @@ export function edgeError(spot: Pick<MapSpot, "relative_error" | "relative_error
   return null;
 }
 
-export function hasPosition(spot: Pick<MapSpot, "x_mm" | "y_mm">): spot is { x_mm: number; y_mm: number } {
+function hasPosition(spot: Pick<MapSpot, "x_mm" | "y_mm">): spot is { x_mm: number; y_mm: number } {
   return typeof spot.x_mm === "number" && typeof spot.y_mm === "number" && Number.isFinite(spot.x_mm) && Number.isFinite(spot.y_mm);
 }
 
@@ -117,8 +117,8 @@ interface FigureLayout {
   placed: { spot: MapSpot; at: Point }[];
 }
 
-export const FIGURE_WIDTH = 640;
-export const FIGURE_HEIGHT = 460;
+const FIGURE_WIDTH = 640;
+const FIGURE_HEIGHT = 460;
 const MAP_BOX: Box = { x: 16, y: 56, width: 504, height: 360 };
 const MARKER_RADIUS = 7;
 const BAR = { x: MAP_BOX.x + MAP_BOX.width + 24, y: MAP_BOX.y + 28, width: 14, height: MAP_BOX.height - 56 };

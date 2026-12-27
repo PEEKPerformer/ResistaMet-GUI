@@ -20,7 +20,7 @@ desktop/
 │   ├── frame/           what every screen is put together from: run bar, rail,
 │   │                    display, settings strip, prompt, result  (props only)
 │   ├── instrument/      the drawings, props only: plane/ and circuit/ (wiring, probe, van der Pauw)
-│   ├── components/      primitives, plots, dialogs and forms from before the redesign
+│   ├── components/      the plots, a setting as a field, and what catches a view that breaks
 │   └── views/           registry.tsx lists them; one directory each, shared/ for
 │                        what every view has: Stage, which it is drawn on, and useRun
 ├── gallery/             every primitive, frame state and drawing from fixed data (dev only)
