@@ -1,0 +1,182 @@
+/* The tokens of the redesigned UI: every colour, size and duration it uses.
+
+   Colour means a physical quantity or a danger; everything else is ink. Green
+   is not in the palette, so no state can be mistaken for "safe".
+
+   Which ink may be written on which surface is decided, and its contrast
+   checked, in contrast.test.ts. In short: --ink-3 and the quantity
+   colours are for the display (glass, inside, well), not for the panel. */
+
+@import "./typeface.css";
+
+:root {
+  --font: "Sofia Sans Semi Condensed", "Segoe UI Variable", "Segoe UI", "Roboto Condensed", system-ui, sans-serif;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --round-key: 5px;
+  --round-glass: 7px;
+
+  --time-key: 80ms; /* a key going down */
+  --time-plane: 280ms; /* the limit box following a setting */
+  --time-lead: 900ms; /* a lead travelling to its next contact, once */
+  --motion: cubic-bezier(0.2, 0, 0, 1);
+
+  /* The type scale and the frame, at 1440 x 900. */
+  --type-readout: 132px;
+  --type-head: 52px;
+  --type-lamp: 36px;
+  --type-stat: 25px;
+  --type-title: 21px;
+  --type-body: 16.5px;
+  --type-label: 14.5px;
+  --type-axis: 13.5px;
+  --key-height: 46px;
+  --frame-bar: 82px;
+  --frame-rail: 226px;
+  --frame-pane: 352px; /* the instrument pane, right in the display */
+  --frame-pad: 24px;
+  --frame-gutter: 14px;
+}
+
+@media (min-width: 1700px) and (min-height: 840px) {
+  :root {
+    --type-readout: 184px;
+    --type-head: 68px;
+    --type-lamp: 42px;
+    --type-stat: 31px;
+    --type-title: 24px;
+    --type-body: 18px;
+    --type-label: 16px;
+    --type-axis: 15px;
+    --key-height: 52px;
+    --frame-bar: 92px;
+    --frame-rail: 232px;
+    --frame-pane: 486px;
+    --frame-pad: 32px;
+    --frame-gutter: 18px;
+  }
+}
+
+/* The smallest window, and larger ones scaled by 125 to 150 %. */
+@media (max-width: 1199px), (max-height: 720px) {
+  :root {
+    --space-4: 12px;
+    --space-5: 16px;
+    --space-6: 22px;
+    --type-readout: 88px;
+    --type-head: 35px;
+    --type-lamp: 28px;
+    --type-stat: 20px;
+    --type-title: 18px;
+    --type-body: 15px;
+    --type-label: 13.5px;
+    --type-axis: 12.5px;
+    --key-height: 42px;
+    --frame-bar: 66px;
+    --frame-rail: 166px;
+    --frame-pane: 256px;
+    --frame-pad: 14px;
+    --frame-gutter: 10px;
+  }
+}
+
+/* Themes. An element may carry data-theme itself and colour what is in it. */
+
+:root,
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* The enclosure: panel, keys, wells to type in, and their edges. */
+  --panel: #272c2f;
+  --key: #394044;
+  --key-edge: #171b1d;
+  --well: #15191b;
+  --line: #4a5357;
+  --edge: #7a858a;
+
+  /* The display, and a drawn area in it. */
+  --glass: #0b0e0f;
+  --inside: #13181a;
+  --glass-line: #2c3437;
+  --glass-dot: #3c474b;
+
+  --ink: #f3f5f1;
+  --ink-2: #b9c2c3;
+  --ink-3: #8e9a9d;
+
+  /* Live: a lit lamp, the frame of a display with the output on, Start. */
+  --lit: #f7f9f4;
+  --on-lit: #101415;
+
+  --quantity-r: #ea6c1e;
+  --quantity-v: #3f97de;
+  --quantity-i: #c77db5;
+
+  /* Above the touch threshold, or at a limit. */
+  --hazard: #ffc91f;
+  --on-hazard: #15120a;
+  --hazard-ink: #ffc91f;
+  --hazard-mark: #ffc91f;
+
+  --stop: #db3045;
+  --stop-press: #b31d30;
+  --on-stop: #ffffff;
+  --alarm: #ff8e93;
+  --focus: #86c8ff;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+
+  --panel: #cfd4cf;
+  --key: #e7eae5;
+  --key-edge: #a3aba5;
+  --well: #fbfcfa;
+  --line: #9aa39d;
+  --edge: #69726c;
+
+  --glass: #fefefc;
+  --inside: #f4f6f2;
+  --glass-line: #d3d8d2;
+  --glass-dot: #b4bcb6;
+
+  --ink: #14191b;
+  --ink-2: #414a4c;
+  --ink-3: #626c6e;
+
+  --lit: #14191b;
+  --on-lit: #fcfdfb;
+
+  --quantity-r: #bc4c00;
+  --quantity-v: #0064b0;
+  --quantity-i: #8e3f7e;
+
+  --hazard: #ffc91f;
+  --on-hazard: #15120a;
+  --hazard-ink: #7a4e00;
+  --hazard-mark: #a06800;
+
+  --stop: #c81e33;
+  --stop-press: #a51427;
+  --on-stop: #ffffff;
+  --alarm: #a9122a;
+  --focus: #0057c2;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}

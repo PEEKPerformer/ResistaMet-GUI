@@ -1,0 +1,427 @@
+/* The grammar of the plane. Dashed: asked, or not known. Solid: reported by the
+   instrument. Filled: live. Hazard yellow: at a limit, or dangerous to touch. */
+
+.plane {
+  position: relative;
+  overflow: hidden;
+  font-family: var(--font);
+  font-size: var(--type-axis);
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--ink);
+}
+
+/* Two sheets: the ground does not repaint when the point moves. */
+.sheet {
+  position: absolute;
+  inset: 0;
+  display: block;
+  pointer-events: none;
+}
+
+.sheet text {
+  font: 500 var(--type-axis) / 1 var(--font);
+  fill: var(--ink-2);
+  paint-order: stroke;
+  stroke: var(--inside);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}
+
+.sheet .outside {
+  stroke: var(--glass);
+}
+
+.sheet .volts {
+  fill: var(--quantity-v);
+}
+
+.sheet .amps {
+  fill: var(--quantity-i);
+}
+
+.sheet .strong {
+  font-weight: 700;
+  fill: var(--ink);
+}
+
+/* --- the ground ----------------------------------------------------------- */
+
+.outline {
+  fill: var(--inside);
+  stroke: var(--ink-3);
+  stroke-width: 1.25;
+}
+
+.unknown {
+  stroke-dasharray: 4 5;
+}
+
+.dots {
+  fill: none;
+  stroke: var(--glass-dot);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.rays {
+  fill: none;
+  stroke: var(--glass-line);
+}
+
+.axis {
+  stroke: var(--ink-3);
+  stroke-width: 1;
+}
+
+/* The part of an axis that is linear, not logarithmic. */
+.linear {
+  stroke: var(--ink-3);
+  stroke-width: 4;
+}
+
+.hazardStripe {
+  fill: var(--hazard);
+}
+
+.hazard {
+  opacity: 0.85;
+}
+
+/* --- what is asked, and what is reported ---------------------------------- */
+
+.edge {
+  fill: none;
+  stroke: var(--lit);
+  stroke-width: 2.2;
+}
+
+.base {
+  fill: none;
+  stroke: var(--lit);
+  stroke-width: 1;
+}
+
+.area {
+  fill: var(--lit);
+  opacity: 0.1;
+}
+
+.hatch {
+  fill: none;
+  stroke: var(--lit);
+  stroke-width: 1.8;
+}
+
+.asked {
+  stroke-dasharray: 7 5;
+}
+
+.edge.hit,
+.hatch.hit {
+  stroke: var(--hazard-mark);
+}
+
+.edge.hit {
+  stroke-width: 4;
+}
+
+.lastBox {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-width: 1.2;
+}
+
+/* The part of the resistance scale this ask can read. */
+.readable {
+  fill: none;
+  stroke: var(--lit);
+  stroke-width: 5;
+  stroke-linejoin: round;
+}
+
+.readable.asked {
+  stroke-width: 4;
+}
+
+/* --- the operating point -------------------------------------------------- */
+
+.needle {
+  fill: none;
+  stroke: var(--quantity-r);
+  stroke-width: 1.3;
+}
+
+.needle.driven {
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.needle.asked {
+  stroke-width: 2;
+}
+
+.pin {
+  fill: var(--quantity-r);
+}
+
+.point {
+  fill: var(--quantity-r);
+  stroke: var(--glass);
+  stroke-width: 2;
+}
+
+.rest {
+  fill: var(--glass);
+  stroke: var(--ink);
+  stroke-width: 2.2;
+}
+
+.expected {
+  fill: var(--glass);
+  stroke: var(--quantity-r);
+  stroke-width: 2;
+  stroke-dasharray: 3.4 2.6;
+}
+
+/* --- the noise lens ------------------------------------------------------- */
+
+.lens {
+  fill: var(--glass);
+  stroke: var(--ink-2);
+  stroke-width: 1.4;
+}
+
+.lead {
+  fill: none;
+  stroke: var(--ink-3);
+}
+
+.square {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 1.1;
+}
+
+.cloud {
+  fill: none;
+  stroke: var(--quantity-r);
+  stroke-width: 4.6;
+  stroke-linecap: round;
+}
+
+.turned {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 4.6;
+  stroke-linecap: round;
+}
+
+.turnedCore {
+  fill: none;
+  stroke: var(--glass);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
+/* --- the words in the quadrant a passive sample never uses ----------------- */
+
+.words {
+  position: absolute;
+  font-size: var(--type-body);
+  line-height: 1.35;
+  color: var(--ink-2);
+}
+
+.head {
+  margin: 0;
+  font-size: var(--type-head);
+  font-weight: 600;
+  line-height: 1.02;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.head span {
+  display: block;
+}
+
+.words p {
+  margin: var(--space-2) 0 0;
+}
+
+.words strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.words .attention {
+  color: var(--ink);
+}
+
+.attention::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--space-2);
+  background: var(--hazard-mark);
+}
+
+.withheld {
+  position: absolute;
+  margin: 0;
+  font-size: var(--type-label);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+/* --- the lamp: one colour, whatever it is set on --------------------------- */
+
+.lamp {
+  display: block;
+  overflow: visible;
+}
+
+.lamp * {
+  fill: none;
+  stroke: currentColor;
+}
+
+.lamp .lampOutline {
+  stroke-width: 1.3;
+  opacity: 0.75;
+}
+
+.lamp .lampAxis {
+  stroke-width: 1;
+  opacity: 0.45;
+}
+
+.lamp .lampHazard {
+  fill: var(--hazard);
+  stroke: none;
+}
+
+/* On a lit or yellow lamp the zone would not show in yellow. */
+.lamp .lampHazardLive {
+  fill: currentColor;
+  stroke: none;
+  opacity: 0.4;
+}
+
+.lamp .lampBox {
+  stroke-width: 1.5;
+}
+
+.lamp .lampLit {
+  fill: currentColor;
+  fill-opacity: 0.2;
+  stroke: none;
+}
+
+.lamp .lampNeedle {
+  stroke-width: 1.6;
+}
+
+.lamp .lampAsked {
+  stroke-dasharray: 3 2.5;
+}
+
+.lamp .lampPoint {
+  fill: currentColor;
+}
+
+.lamp .lampRest {
+  stroke-width: 1.6;
+}
+
+/* --- the I-V face ---------------------------------------------------------- */
+
+.grid {
+  fill: none;
+  stroke: var(--glass-line);
+}
+
+.trace {
+  fill: none;
+  stroke: var(--quantity-r);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.sample {
+  fill: none;
+  stroke: var(--quantity-r);
+  stroke-width: 6;
+  stroke-linecap: round;
+}
+
+.stopped {
+  fill: var(--glass);
+  stroke: var(--hazard-mark);
+  stroke-width: 2;
+}
+
+.fit {
+  fill: none;
+  stroke: var(--ink-2);
+  stroke-width: 1.4;
+}
+
+.heading {
+  fill: var(--quantity-r);
+  stroke: var(--glass);
+  stroke-width: 1.5;
+}
+
+/* --- mode icons ------------------------------------------------------------ */
+
+.icon {
+  display: block;
+  flex: none;
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.icon .iconAxis {
+  stroke: currentColor;
+  stroke-width: 1;
+  opacity: 0.5;
+}
+
+.icon .iconTest {
+  stroke: currentColor;
+  stroke-width: 1.2;
+  opacity: 0.75;
+}
+
+.icon .r {
+  stroke: var(--quantity-r);
+}
+
+.icon .v {
+  stroke: var(--quantity-v);
+}
+
+.icon .i {
+  stroke: var(--quantity-i);
+}
+
+.icon .fillR {
+  fill: var(--quantity-r);
+}
+
+.icon .fillV {
+  fill: var(--quantity-v);
+}
+
+.icon .fillI {
+  fill: var(--quantity-i);
+}
+
+.icon .rows {
+  stroke: currentColor;
+  stroke-width: 1.6;
+  opacity: 0.8;
+}
