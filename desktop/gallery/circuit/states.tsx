@@ -26,7 +26,7 @@ const LOST = said({ output: "unknown" });
 
 /* --- two-ended -------------------------------------------------------------- */
 
-const wiring = (name: string, props: Partial<WiringProps>, box: Box = { width: 440, height: 290 }): GalleryState => ({
+const wiring = (name: string, props: Partial<WiringProps> = {}, box: Box = { width: 440, height: 290 }): GalleryState => ({
   name,
   ...box,
   draw: (b) => <Wiring {...b} report={said()} asked={4} sample="wafer A3" {...props} />,
@@ -35,8 +35,8 @@ const wiring = (name: string, props: Partial<WiringProps>, box: Box = { width: 4
 const WIRING: GalleryState[] = [
   wiring("Ready, 4-wire asked", { report: OFF }),
   wiring("Off, 4-wire reported", { report: said({ output: "off" }) }),
-  wiring("Live, 4-wire", { flow: true }),
-  wiring("Live, 2-wire: leads in the number", { report: said({ wires: 2 }), asked: 2, flow: true }),
+  wiring("Live, 4-wire"),
+  wiring("Live, 2-wire: leads in the number", { report: said({ wires: 2 }), asked: 2 }),
   wiring("Paused, still live", { paused: true }),
   wiring("Live, nothing reported yet", { report: said({ wires: null, terminals: null }) }),
   wiring("Asked 4-wire, reports 2-wire", { report: said({ wires: 2, output: "off" }) }),

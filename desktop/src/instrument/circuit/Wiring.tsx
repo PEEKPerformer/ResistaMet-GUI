@@ -41,8 +41,6 @@ export interface WiringProps {
   limit?: string | null;
   /** The current goes in at Force LO. */
   reverse?: boolean;
-  /** Let the current be seen to move. */
-  flow?: boolean;
 }
 
 export function Wiring({
@@ -56,7 +54,6 @@ export function Wiring({
   hazard = null,
   limit = null,
   reverse = false,
-  flow = false,
 }: WiringProps) {
   const l = layoutWiring(width, height);
   const force = forceLook(report, hazard !== null);
@@ -84,7 +81,7 @@ export function Wiring({
       {sense !== null
         ? [l.senseHi, l.senseLo].map((lead, i) => <Conductor key={i} points={belowBlock(lead, l.terminals)} kind="sense" look={sense} width={l.lead} />)
         : null}
-      {live && flow && !paused ? [l.forceHi, l.forceLo].map((lead, i) => <Flow key={i} points={lead} width={l.lead} reverse={reverse} />) : null}
+      {live ? [l.forceHi, l.forceLo].map((lead, i) => <Flow key={i} points={lead} width={l.lead} reverse={reverse} />) : null}
       <Sample layout={l} name={sample} live={live} hazardous={force === "hazard"} tapped={sense} measured={quantity !== null && path.reported ? path.wires : null} quantity={quantity} reverse={reverse} />
       {live ? (
         <>

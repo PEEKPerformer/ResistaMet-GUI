@@ -75,12 +75,13 @@
   opacity: 0.28;
 }
 
-/* Current on its way, for those who like to see it move. The arrows say the
-   same without it. */
+/* Current on its way, for as long as the output is on: also while a run is
+   paused. The arrows say the same without it. In steps: a run can last for
+   days, and every frame is drawn anew. */
 .flow {
   stroke: var(--glass);
   stroke-linecap: round;
-  animation: flow 1.6s linear infinite;
+  animation: flow 1.6s steps(13) infinite;
 }
 
 .reverse {
