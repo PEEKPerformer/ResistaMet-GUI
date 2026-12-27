@@ -6,6 +6,7 @@ import { LivePlot } from "../../components/plot/LivePlot";
 import { useRemembered } from "../../components/plot/useRemembered";
 import type { TimedMode } from "../../lib/continuous/reading";
 import type { AuxChannel } from "../../state/runFacts";
+import { useRunFacts } from "../../state/runFacts";
 import { useReadableSample } from "../../state/samples";
 import { useSession } from "../../state/session";
 import { Segmented } from "../../ui";
@@ -29,9 +30,13 @@ interface Props {
 
 export function Trace({ mode, aux, long, trail }: Props) {
   const [{ seconds }, setChosen] = useRemembered<{ seconds: number | null }>(`window ${mode}`, { seconds: null });
+  // A test that found a baseline is followed against it.
+  const { status } = useSession();
+  const baseline = useRunFacts(status?.run_id ?? null).testResult?.values?.baseline_ohm;
   return (
     <LivePlot
       mode={mode}
+      relativeTo={typeof baseline === "number" && baseline > 0 ? baseline : null}
       windowS={seconds ?? (long ? 0 : 300)}
       beside={aux}
       lead={

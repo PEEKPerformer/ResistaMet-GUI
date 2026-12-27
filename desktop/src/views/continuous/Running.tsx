@@ -10,6 +10,7 @@ import { contactOf } from "../../lib/contact";
 import { figuresOf } from "../../lib/continuous/figures";
 import { HEADLINE, QUANTITY, readingOf, type TimedMode } from "../../lib/continuous/reading";
 import { askedWords, isLongLog, limitWords, readingNote, setUpNote } from "../../lib/continuous/words";
+import { endsAfter } from "../../lib/namedTest";
 import type { Overrides } from "../../lib/overridesModel";
 import { useRunFacts } from "../../state/runFacts";
 import { useReadableSample } from "../../state/samples";
@@ -17,19 +18,21 @@ import { useSession } from "../../state/session";
 import { useRemembered } from "../../components/plot/useRemembered";
 import { Key, Notice, Readout, Stat, Stats } from "../../ui";
 import { Stage } from "../shared/Stage";
+import type { Run } from "../shared/useRun";
 import { RunPane } from "./RunPane";
 import { Trace } from "./Trace";
 import styles from "./continuous.module.css";
 
 interface Props {
   mode: TimedMode;
-  /** Null when this window did not see the run start. */
-  settings: Overrides | null;
+  run: Run;
 }
 
 const UNSEEN: Overrides = {};
 
-export function Running({ mode, settings: seen }: Props) {
+export function Running({ mode, run }: Props) {
+  // Null when this window did not see the run start.
+  const seen = run.panel.values;
   const settings = seen ?? UNSEEN;
   const session = useSession();
   const { status, gap, log, runs } = session;
@@ -53,7 +56,7 @@ export function Running({ mode, settings: seen }: Props) {
   return (
     <Stage
       pane={shown ? <RunPane mode={mode} settings={settings} ask={ask} sample={sample} facts={facts} paused={status?.state === "paused"} live={contact === "live"} /> : null}
-      strip={<AskedStrip asked={seen === null ? ["not seen by this window"] : askedWords(mode, settings)} file={path?.split(/[\\/]/).at(-1)} />}
+      strip={<AskedStrip asked={seen === null ? ["not seen by this window"] : askedWords(mode, settings, run.test && endsAfter(run.test.definition, run.test.inputs))} file={path?.split(/[\\/]/).at(-1)} />}
     >
       <Caption
         title={title}

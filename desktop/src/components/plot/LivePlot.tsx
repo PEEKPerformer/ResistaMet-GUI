@@ -19,6 +19,8 @@ const R: TimeTrace = { key: "resistance", label: "R", unit: "Ω", color: "r" };
 const V: TimeTrace = { key: "voltage", label: "V", unit: "V", color: "v" };
 const I: TimeTrace = { key: "current", label: "I", unit: "A", color: "i" };
 
+const CHANGE: TimeTrace = { key: "change", label: "ΔR/R₀", unit: "%", color: "r", weight: 3 };
+
 /** What a mode is run to see comes first and largest; a low window keeps the
  *  first ones. A quantity a run does not send has no strip. */
 const TRACES: Record<LiveMode, TimeTrace[]> = {
@@ -59,23 +61,26 @@ interface Props {
   windowS?: number;
   /** What is logged beside the readings, in strips of its own. */
   beside?: readonly AuxChannel[];
+  /** Show the resistance as its change from this one, in %. */
+  relativeTo?: number | null;
   lead?: ReactNode;
   trail?: ReactNode;
 }
 
 const NO_CHANNELS: readonly AuxChannel[] = [];
 
-export function LivePlot({ mode, windowS = 0, beside = NO_CHANNELS, lead, trail }: Props) {
+export function LivePlot({ mode, windowS = 0, beside = NO_CHANNELS, relativeTo = null, lead, trail }: Props) {
   const traces = useMemo(
-    () => [...TRACES[mode], ...beside.map(({ column, label, unit }): TimeTrace => ({ key: column, label, unit, color: "aux" }))],
-    [mode, beside],
+    () => [...(relativeTo === null ? TRACES[mode] : [CHANGE, ...TRACES[mode].map((trace) => ({ ...trace, weight: 1 }))]), ...beside.map(({ column, label, unit }): TimeTrace => ({ key: column, label, unit, color: "aux" }))],
+    [mode, beside, relativeTo],
   );
   const version = useSamplesVersion();
   const series = getSeries();
   const own = series.mode === mode;
   const { historyRows, level } = series.thinning;
   // Rebuilt on every render, and cheap: the arrays are the store's own.
-  const data: TimeData = own ? { ...series, historyRows, samplesPerPair: 2 ** (level + 1) } : EMPTY;
+  const values = own && relativeTo !== null ? { ...series.values, change: (series.values.resistance ?? []).map((ohms) => 100 * (ohms / relativeTo - 1)) } : series.values;
+  const data: TimeData = own ? { ...series, values, historyRows, samplesPerPair: 2 ** (level + 1) } : EMPTY;
   return (
     <TimePlot
       data={data}

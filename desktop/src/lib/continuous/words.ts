@@ -34,8 +34,9 @@ export function cableNullOf(settings: Settings): number {
   return typeof ohms === "number" ? ohms : 0;
 }
 
-/** The settings of a run in one line, for the strip under it. */
-export function askedWords(mode: TimedMode, settings: Settings): string[] {
+/** The settings of a run in one line, for the strip under it. `ends`: what
+ *  ends it, where that is not one of them. */
+export function askedWords(mode: TimedMode, settings: Settings, ends: string | null = null): string[] {
   const ask = askFor(mode, settings);
   const auto = mode === "resistance" && settings.res_auto_range === true;
   const rate = settings.sampling_rate;
@@ -45,7 +46,7 @@ export function askedWords(mode: TimedMode, settings: Settings): string[] {
     ask?.limit != null && `limit ${limitText(ask)}`,
     `${wiresOf(mode, settings)}-wire`,
     typeof rate === "number" && (rate < 0.5 ? `every ${duration(1 / rate)}` : `${Number(rate.toPrecision(3))}\u00a0Hz`),
-    typeof hours === "number" && hours > 0 ? `for ${duration(hours * 3600)}` : "until stopped",
+    ends ?? (typeof hours === "number" && hours > 0 ? `for ${duration(hours * 3600)}` : "until stopped"),
     settings.stop_on_compliance === true && "stops at the limit",
   ];
   return said.filter((words) => typeof words === "string");
