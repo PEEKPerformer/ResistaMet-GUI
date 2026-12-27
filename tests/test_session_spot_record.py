@@ -208,10 +208,16 @@ class TestRowsLateralFactor:
             fpp_temperature_c=30.0, fpp_dopant_type='n'))
         assert factor == pytest.approx(4.517)
 
-    def test_rows_without_an_rs_have_no_factor(self):
-        """The F84 path reports Rs through the thickness; with none it is NaN."""
+    def test_a_sheet_resistance_needs_no_thickness(self):
+        """Rs = F2 x V/I with none entered: Table 3 again, at S/D = 0.02."""
         assert rows_lateral_factor(_measurement(
-            fpp_geometry='circle', fpp_diameter_cm=5.08, fpp_thickness_um=0.0)) is None
+            fpp_geometry='circle', fpp_diameter_cm=5.08, fpp_thickness_um=0.0)) == (
+                pytest.approx(4.517))
+
+    def test_rows_without_an_rs_have_no_factor(self):
+        """The probe, three spacings long, does not fit on a 2 mm disc."""
+        assert rows_lateral_factor(_measurement(
+            fpp_geometry='circle', fpp_diameter_cm=0.2, fpp_thickness_um=0.0)) is None
 
     def test_it_is_what_a_row_of_the_run_would_hold(self):
         from resistamet_gui.session.samples import build_row
@@ -262,11 +268,22 @@ class TestErrorAgainstTheRows:
     def test_without_a_rows_factor_the_outline_centre_is_the_comparison(self):
         record = spot_record_from_settings(_settings(
             _spot(x_mm=20.0, y_mm=0.0, angle_deg=90.0),
-            fpp_geometry='circle', fpp_diameter_cm=5.08, fpp_thickness_um=0.0))
+            fpp_sample_shape='circle', fpp_sample_diameter_mm=50.8,
+            fpp_geometry='circle', fpp_diameter_cm=0.2))
         assert record.factor_rows is None and record.relative_error_rows is None
         assert record.warning_compares_with == 'centre'
         assert record.warning_error == record.position.relative_error
         assert record.header()['relative_error_rows'] is None
+
+    def test_the_edge_is_judged_without_a_thickness_too(self):
+        """Near the rim of a 50.8 mm disc, sheet resistance only: the warning
+        used to be lost with the factor."""
+        near_the_rim = dict(fpp_geometry='circle', fpp_diameter_cm=5.08)
+        spot = _spot(x_mm=20.0, y_mm=0.0, angle_deg=90.0)
+        without = spot_record_from_settings(_settings(spot, fpp_thickness_um=0.0, **near_the_rim))
+        thin = spot_record_from_settings(_settings(spot, fpp_thickness_um=1.0, **near_the_rim))
+        assert without.warning_compares_with == 'rows'
+        assert without.relative_error_rows == pytest.approx(thin.relative_error_rows)
 
     def test_no_position_no_rows_factor(self):
         record = spot_record_from_settings(_settings(_spot()))
