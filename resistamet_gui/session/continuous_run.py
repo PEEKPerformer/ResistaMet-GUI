@@ -12,7 +12,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pyvisa
@@ -38,7 +38,7 @@ from .configure import (
 )
 from .run_files import create_base_path, open_exporter
 from .spot_map import write_map_summary
-from .spot_record import spot_record_from_settings
+from .spot_record import position_message, spot_record_from_settings
 from .spot_stats import SpotSamples, spot_statistics
 from .samples import (
     build_row, fixed_range_for, parse_four_point, parse_resistance, parse_source_i, parse_source_v,
@@ -224,6 +224,148 @@ class Reader:
             self._keithley.write("*CLS")
         except Exception:
             pass
+
+
+def check_spot(settings, events):
+    """Resolve a four-point run's spot against the sample outline.
+
+    Returns ``(record, refused)``; the record is None for a run that carries
+    no spot. May raise: see the caller.
+
+    Pure arithmetic on the settings, done before the instrument is opened,
+    so a probe that is not on the sample never gets an output turned on
+    under it. A spot near an edge is a warning, not a refusal: the
+    measurement is valid, the centred correction is what is off, and the
+    file records by how much.
+    """
+    record = spot_record_from_settings(settings)
+    if record is not None and record.ignored_position_correction is not None:
+        events.warn('position_correction_ignored',
+            f"Warning: fpp_position_correction is '{record.ignored_position_correction}', "
+            f"which is not implemented. No position correction is applied; the file records 'warn'.")
+    if record is None or record.position is None:
+        return record, False
+    position = record.position
+    payload = {
+        'spot': record.spot.model_dump(),
+        'edge_clearance_s': position.edge_clearance_s,
+        'edge_warn_pct': record.edge_warn_pct,
+        'factor_here': position.factor_here,
+        'factor_centre': position.factor_centre,
+        'relative_error': position.relative_error,
+        'factor_rows': record.factor_rows,
+        'relative_error_rows': record.relative_error_rows,
+        'compared_with': record.warning_compares_with,
+    }
+    message = position_message(record)
+    if record.off_sample:
+        events.emit('geometry_warning', {
+            **payload, 'refused': True, 'reason': 'off_sample', 'message': message})
+        events.error('spot_off_sample', 'run', message)
+        return record, True
+    if record.near_edge:
+        events.emit('geometry_warning', {
+            **payload, 'refused': False, 'reason': 'near_edge', 'message': message})
+        events.warn('spot_near_edge', message)
+    return record, False
+
+
+class SpotResult:
+    """What a four-point run measured at its place on the sample.
+
+    Keeps the samples whose rows are in the file, turns them into the
+    statistics of the file's footer, and once the file is closed announces
+    them and brings the map up to date. Nothing in here can fail the run: the
+    rows are the data, and everything else can be worked out from them again.
+    """
+
+    def __init__(self, control, events, record, measurement, model):
+        self._control = control
+        self._events = events
+        self._record = record       # None when the run carries no spot
+        self._measurement = measurement
+        self._model = model
+        self._samples = SpotSamples()
+        self._keep_failed = False   # said once a run
+        self._map_id = None         # set once the file is whole
+
+    def keep(self, values, derived, compliance) -> None:
+        """Keep a written row's values for the statistics.
+
+        Its own guard, outside the one around the file write: a failure here
+        is not a write failure and must not count towards the three that stop
+        a run.
+        """
+        try:
+            self._samples.add(values.get('voltage'), values.get('current'),
+                              derived, compliance)
+        except Exception as e:
+            if not self._keep_failed:
+                self._keep_failed = True
+                self._events.warn('spot_sample_failed',
+                    f"Warning: A sample could not be kept for the spot statistics - {str(e)}")
+
+    def statistics(self) -> Optional[Dict[str, Any]]:
+        """The statistics for the file footer, or None, which is reported.
+
+        The file must still be finalized when its summary cannot be computed.
+        """
+        try:
+            stats = spot_statistics(
+                self._samples, model=self._model, nplc=self._measurement['nplc'],
+                v_fixed_range=fixed_range_for(
+                    self._measurement, 'fpp_voltage_range_auto', 'fpp_voltage_compliance'))
+            # The same expression run_ended uses. It lets a map tell a spot
+            # that was stopped early from one that ran its course; what a map
+            # should do about it is not decided here.
+            stats['end_reason'] = self._control.finish_reason or 'completed'
+            return stats
+        except Exception as e:
+            self._events.warn('spot_stats_failed', f"Warning: Could not compute spot statistics - {str(e)}")
+            return None
+
+    def announce(self, path: str, stats) -> None:
+        """Emit spot_complete for a file that has just been finalized.
+
+        Outside the guard around the finalize, with a code of its own: by now
+        the file is closed and whole, and a failure to announce it must not be
+        reported as a failure to finalize it.
+        """
+        try:
+            self._events.emit('spot_complete', {
+                'spot': self._record.spot.model_dump() if self._record else None,
+                'path': path,
+                'stats': stats,
+            })
+        except Exception as e:
+            self._events.warn('spot_complete_failed',
+                f"Warning: The data file is complete, but its statistics could not be reported - {str(e)}")
+        if self._record is not None:
+            self._map_id = self._record.spot.map_id
+
+    def refresh_map(self, path: str) -> None:
+        """Write ``<map_id>_map.json`` beside a finished file that has a spot.
+
+        Called once the instrument is closed and its lock released, and before
+        run_ended. After the instrument, because assembling a map reads every
+        four-point file in the directory and the directory may be a slow
+        network share: nothing waits on the share but this run's own last
+        event. Before run_ended, because run_ended is promised to be the last
+        event of a run and the map_summary log line is one.
+
+        The summary is derived from the run files and can be rebuilt at any
+        time, so failing to write it is a warning and never the run's failure.
+        """
+        if self._map_id is None:
+            return
+        try:
+            written = write_map_summary(Path(path).parent, self._map_id)
+            self._events.log('map_summary', f"Map summary: {written.name}")
+        except Exception as e:
+            try:
+                self._events.warn('map_summary_failed', f"Warning: Could not write the map summary - {str(e)}")
+            except Exception:
+                logger.warning("could not report a failed map summary", exc_info=True)
 
 
 class AuxLog:
@@ -590,14 +732,9 @@ class ContinuousRun:
         # Set before anything is opened: this run's spot resolved against the
         # sample outline, or None for a run that carries no spot.
         self._spot_record = None
-        # The values behind the end-of-run statistics. Four-point only: no
-        # other mode has a per-spot result.
-        self._spot_samples = SpotSamples() if mode == 'four_point' else None
-        self._spot_sample_warned = False  # debounce: say it once per run
+        #: The spot's samples, statistics and map; four-point runs only.
+        self._spot_result = None
         self._shut_down_started = False   # _shut_down runs once per run
-        # Set when a spot's file is finalized; its map summary is written
-        # once the instrument has been let go.
-        self._pending_map_id = None
         #: False once the cleanup could not confirm the output is off: the
         #: :OUTP OFF raised, or :OUTP? did not read back 0. Reported on
         #: run_ended, because the source may still be driving the sample.
@@ -838,64 +975,14 @@ class ContinuousRun:
         worker error. A spot that cannot be checked is a spot that cannot be
         recorded.
         """
+        if self.mode != 'four_point':
+            return False
         try:
-            return self._check_spot()
+            self._spot_record, refused = check_spot(self.settings, self._events)
+            return refused
         except Exception as exc:
             self._events.error('spot_invalid', 'run', f"The spot cannot be recorded: {exc}")
             return True
-
-    def _check_spot(self) -> bool:
-        """The spot check itself. True = refused; may raise.
-
-        Pure arithmetic on the settings, done before the instrument is opened,
-        so a probe that is not on the sample never gets an output turned on
-        under it. A spot near an edge is a warning, not a refusal: the
-        measurement is valid, the centred correction is what is off, and the
-        file records by how much.
-        """
-        if self.mode != 'four_point':
-            return False
-        self._spot_record = spot_record_from_settings(self.settings)
-        record = self._spot_record
-        if record is not None and record.ignored_position_correction is not None:
-            self._events.warn('position_correction_ignored',
-                f"Warning: fpp_position_correction is '{record.ignored_position_correction}', "
-                f"which is not implemented. No position correction is applied; the file records 'warn'.")
-        if record is None or record.position is None:
-            return False
-        position = record.position
-        payload = {
-            'spot': record.spot.model_dump(),
-            'edge_clearance_s': position.edge_clearance_s,
-            'edge_warn_pct': record.edge_warn_pct,
-            'factor_here': position.factor_here,
-            'factor_centre': position.factor_centre,
-            'relative_error': position.relative_error,
-            'factor_rows': record.factor_rows,
-            'relative_error_rows': record.relative_error_rows,
-            'compared_with': record.warning_compares_with,
-        }
-        if record.off_sample:
-            message = (f"Spot '{record.spot.label}' is off the sample: a probe tip is "
-                       f"{abs(position.edge_clearance_s):.2f} s beyond the edge.")
-            self._events.emit('geometry_warning', {
-                **payload, 'refused': True, 'reason': 'off_sample', 'message': message})
-            self._events.error('spot_off_sample', 'run', message)
-            return True
-        if record.near_edge:
-            if record.warning_compares_with == 'rows':
-                compared = (f"the geometry factor this run applies ({record.factor_rows:.4g}) "
-                            f"differs from the factor at the spot ({position.factor_here:.4g})")
-            else:
-                compared = (f"the factor at the centre of the sample ({position.factor_centre:.4g}) "
-                            f"differs from the factor at the spot ({position.factor_here:.4g})")
-            message = (f"Spot '{record.spot.label}' is {position.edge_clearance_s:.1f} s from "
-                       f"the edge: {compared} by {abs(record.warning_error) * 100.0:.1f} % "
-                       f"(threshold {record.edge_warn_pct:g} %). No position correction is applied.")
-            self._events.emit('geometry_warning', {
-                **payload, 'refused': False, 'reason': 'near_edge', 'message': message})
-            self._events.warn('spot_near_edge', message)
-        return False
 
     def execute(self):
         began = self._control.begin()
@@ -1124,6 +1211,9 @@ class ContinuousRun:
             if not self._open_output_file(measurement_settings, source_value_str):
                 return
             file_ready = True
+            if self.mode == 'four_point':
+                self._spot_result = SpotResult(self._control, self._events, self._spot_record,
+                                               measurement_settings, self._model_name)
 
             # Prevent system sleep during measurement
             self._sleep_inhibitor.inhibit(f"ResistaMet: {self.mode} measurement on {self.sample_name}")
@@ -1314,7 +1404,10 @@ class ContinuousRun:
                             self._control.finish('write_error')
                             break
 
-                    self._keep_for_statistics(data_dict, derived, compliance_status)
+                    # The error count is zero exactly when this row reached the
+                    # file, so the statistics cover the rows the file holds.
+                    if self._spot_result is not None and self._csv_error_count == 0:
+                        self._spot_result.keep(data_dict, derived, compliance_status)
 
                     sample_payload = {
                         't_unix': now,
@@ -1403,7 +1496,8 @@ class ContinuousRun:
             # Read the counters before cleanup releases the exporter.
             samples = self.exporter.row_count if self.exporter else 0
             self._cleanup()
-            self._write_pending_map_summary()
+            if self._spot_result is not None:
+                self._spot_result.refresh_map(self.filename)
             reason = self._control.finish_reason or 'completed'
             self._events.emit('run_ended', {
                 'reason': reason,
@@ -1456,7 +1550,7 @@ class ContinuousRun:
                 leftover_marks = self._control.pending_marks()
                 if leftover_marks:
                     end_metadata['marks_unwritten'] = "; ".join(leftover_marks)
-                spot_stats = self._spot_statistics(nplc)
+                spot_stats = self._spot_result.statistics() if self._spot_result else None
                 if spot_stats is not None:
                     end_metadata['spot_stats'] = spot_stats
                 self.exporter.finalize(end_metadata)
@@ -1467,7 +1561,7 @@ class ContinuousRun:
                 spot_stats = None
                 self._events.warn('finalize_failed', f"Warning: Error finalizing export - {str(e)}")
             if spot_stats is not None:
-                self._announce_spot(spot_stats)
+                self._spot_result.announce(self.filename, spot_stats)
             final_message = f"Measurement ({self._mode_name}) completed! Data saved to: {self.filename}"
         self._events.log('completed', final_message)
         self._events.emit('acquisition_finished', {'mode': self.mode})
@@ -1482,94 +1576,6 @@ class ContinuousRun:
         paths = self.exporter.output_paths if self.exporter else []
         if paths:
             self.filename = str(paths[0])
-
-    def _keep_for_statistics(self, data_dict, derived, compliance_status):
-        """Keep a written four-point row's values for the end-of-run statistics.
-
-        Its own guard, outside the one around the file write: a failure here
-        is not a write failure and must not count towards the three that stop
-        a run. The write's error count is zero exactly when this sample's row
-        reached the file, so the statistics cover the rows the file holds.
-        """
-        if self._spot_samples is None or self._csv_error_count != 0:
-            return
-        try:
-            self._spot_samples.add(data_dict.get('voltage'), data_dict.get('current'),
-                                   derived, compliance_status)
-        except Exception as e:
-            if not self._spot_sample_warned:
-                self._spot_sample_warned = True
-                self._events.warn('spot_sample_failed',
-                    f"Warning: A sample could not be kept for the spot statistics - {str(e)}")
-
-    def _spot_statistics(self, nplc):
-        """The four-point statistics for the file footer; None for other modes.
-
-        A failure here is reported and swallowed: the rows are the data, and
-        the file must still be finalized when its summary cannot be computed.
-        """
-        if self._spot_samples is None:
-            return None
-        try:
-            stats = spot_statistics(
-                self._spot_samples, model=self._model_name, nplc=nplc,
-                v_fixed_range=fixed_range_for(
-                    self.settings.get('measurement', {}),
-                    'fpp_voltage_range_auto', 'fpp_voltage_compliance'))
-            # The same expression run_ended uses. It lets a map tell a spot
-            # that was stopped early from one that ran its course; what a map
-            # should do about it is not decided here.
-            stats['end_reason'] = self._control.finish_reason or 'completed'
-            return stats
-        except Exception as e:
-            self._events.warn('spot_stats_failed', f"Warning: Could not compute spot statistics - {str(e)}")
-            return None
-
-    def _announce_spot(self, spot_stats):
-        """Emit spot_complete for a file that has just been finalized.
-
-        Outside the guard around the finalize, with a code of its own: by now
-        the file is closed and whole, and a failure to announce it must not be
-        reported as a failure to finalize it.
-        """
-        record = self._spot_record
-        try:
-            self._events.emit('spot_complete', {
-                'spot': record.spot.model_dump() if record else None,
-                'path': self.filename,
-                'stats': spot_stats,
-            })
-        except Exception as e:
-            self._events.warn('spot_complete_failed',
-                f"Warning: The data file is complete, but its statistics could not be reported - {str(e)}")
-        if record is not None:
-            # Written later, by _write_pending_map_summary.
-            self._pending_map_id = record.spot.map_id
-
-    def _write_pending_map_summary(self):
-        """Refresh ``<map_id>_map.json`` beside this run's file, if it has a spot.
-
-        Called after _cleanup and before run_ended. After _cleanup, because
-        assembling a map reads every four-point file in the directory and the
-        directory may be a slow network share: the instrument is closed and
-        its lock released first, so nothing waits on the share but this run's
-        own last event. Before run_ended, because run_ended is promised to be
-        the last event of a run and the map_summary log line is one.
-
-        The summary is derived from the run files and can be rebuilt at any
-        time, so failing to write it is a warning and never the run's failure.
-        """
-        map_id, self._pending_map_id = self._pending_map_id, None
-        if map_id is None:
-            return
-        try:
-            path = write_map_summary(Path(self.filename).parent, map_id)
-            self._events.log('map_summary', f"Map summary: {path.name}")
-        except Exception as e:
-            try:
-                self._events.warn('map_summary_failed', f"Warning: Could not write the map summary - {str(e)}")
-            except Exception:
-                logger.warning("could not report a failed map summary", exc_info=True)
 
     def _emit_compress_status(self, orig_path: Path, gz_path: Path,
                               orig_mb: float, gz_mb: float) -> None:
