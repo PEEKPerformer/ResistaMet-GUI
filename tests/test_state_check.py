@@ -756,6 +756,16 @@ def test_a_reading_held_by_the_range_is_left_out_of_a_spots_mean(run):
     assert stats['spot_stats.rs.mean'] == pytest.approx(math.pi / math.log(2) * 100.0, rel=1e-3)
 
 
+def test_compliance_at_one_polarity_of_a_pair_is_compliance_of_the_pair(run):
+    """-0.45 V of offset puts -I alone at the 0.5 V limit: +0.1 V reads -0.35 V,
+    -0.1 V would read -0.55 V. Half their difference is 0.075 V, far below it."""
+    outcome = run('four_point', fpp_delta_mode=True, fpp_voltage_compliance=0.5, fpp_samples=2,
+                  before=lambda dev: setattr(dev, 'dut_voltage_offset', -0.45))
+    assert outcome.flags == ['V_COMP', 'V_COMP']
+    assert [float(outcome.rows[0][name]) for name in ('V_plus', 'V_minus')] == \
+        pytest.approx([-0.35, -0.5])
+
+
 def test_a_van_der_pauw_reading_held_by_the_range_spoils_the_result(run):
     outcome = run('vdp', vdp_voltage_range_auto=False, before=lambda dev: (
         dev.coerce(':SENS:VOLT:RANG', '0.2'), setattr(dev, 'dut_resistance', 1000.0)))

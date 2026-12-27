@@ -68,6 +68,7 @@ T_SMITS = 'test_calculations_geometry.py::TestRectangleAgainstSmits'
 T_TABLE_3 = 'test_calculations_geometry.py::TestCircleAgainstF84Table3'
 T_VDP = 'test_calculations_vdp.py'
 T_ACCURACY = 'test_accuracy.py'
+T_STATE, CHECK = 'test_state_check.py', 'session/state_check.py'
 T_SCPI = 'test_scpi_golden_sequences.py::test_the_configure_sequence_is_exactly_this'
 
 M = Mutation
@@ -227,12 +228,52 @@ MUTATIONS: Tuple[Mutation, ...] = (
       'return WorstCase(AUTO_OHMS_MAX_V, None', 'return WorstCase(voltage, None',
       'test_agent_limits.py'),
 
+    # ------------------------------------ what the instrument says it is doing
+    M('no reading is held against what was asked', CHECK,
+      'wrong = disagreements(self._asked, reported)', 'wrong = []', T_STATE),
+    M('sampling loop: rows not checked', 'session/polling.py',
+      'compliance = self._run.state_check.check( reading.words, compliance, overflowed(reading), '
+      'where=f"row {self._samples + 1}")', 'pass', T_STATE),
+    M('van der Pauw: readings not checked', 'session/vdp_run.py',
+      "self._state_check.check((word,), 'V_COMP' if at_limit else 'OK', is_overflow(volts), "
+      'where=label)', "'V_COMP' if at_limit else 'OK'", T_STATE),
+    M('sweep: points not checked', 'session/sweep_run.py',
+      "self._state_check.check((word,), 'COMP' if at_limit else 'OK', overflowed, "
+      'where=f"point {first_row + len(points)}")', "'COMP' if at_limit else 'OK'", T_STATE),
+    M('sweep: a source that stands still not noticed', 'session/sweep_run.py',
+      'if not on_plan and', 'if False and', T_STATE),
+    M('delta: 4-wire at +I stands for -I', CHECK,
+      "polarities = (' at +I', ' at -I') if len(words) == 2 else ('',)",
+      "polarities = ('', '')\n        words = [w | words[0] for w in words if w and words[0]] or words",
+      T_STATE),
+    M('delta: compliance at -I dropped', 'session/polling.py',
+      'for word in reading.words)', 'for word in reading.words[:1])', T_STATE),
+    M('a mismatch leaves the output on', CHECK,
+      'self._mismatch, self._mismatch_at = message, where try: '
+      'self._keithley.write(":OUTP OFF")',
+      'self._mismatch, self._mismatch_at = message, where\n        try:\n            pass', T_STATE),
+    M('a Stop hides a mismatch', 'session/control.py',
+      'if self._finish_reason is None or self._finish_reason in OK_REASONS:',
+      'if self._finish_reason is None:', T_STATE),
+    M('a run is cut short on the manual alone', CHECK, 'if sure:', 'if True:', T_STATE),
+    M('a mismatch in doubt ends as ok', CHECK,
+      "if self._mismatch is not None and not self.ended_run: self._control.fail('state_mismatch')",
+      'if self._mismatch is not None and not self.ended_run:\n            pass', T_STATE),
+    M('an unreadable status word reads as OK', CHECK,
+      "if judged == 'OK' and None in words:", 'if False:', T_STATE),
+    M('a 2450 judged by the 2400\'s status word', CHECK,
+      "self._layout_known = spec is not None and spec.family == '2400'",
+      'self._layout_known = spec is not None', T_STATE),
+    M('range compliance taken for a good reading', 'status_word.py',
+      'RANGE_COMPLIANCE = 1 << 16', 'RANGE_COMPLIANCE = 1 << 30', T_STATE),
+    M('four-point power stop never fires', 'session/*.py',
+      'if measured_power > self._state.power_stop_w and', 'if False and',
+      T_STATE + '::test_a_run_that_goes_on_still_stops_at_its_limit'),
+
     # ------------------------------ seen by nothing yet: the run procedures
     M('delta: half the sum, which is the offset', 'session/*.py',
       'v_delta = (v_plus - v_minus) / 2.0', 'v_delta = (v_plus + v_minus) / 2.0',
       pending='J1, J2'),
-    M('delta: compliance at -I dropped', 'session/*.py',
-      '{stat_plus | stat_minus}', '{stat_plus}', pending='J1'),
     M('van der Pauw: output on at the first two rewirings', 'session/vdp_run.py',
       'self.keithley.write(f":SOUR:CURR {self._i_mag}") self.keithley.write(":OUTP OFF")',
       'self.keithley.write(f":SOUR:CURR {self._i_mag}"); '
@@ -241,8 +282,6 @@ MUTATIONS: Tuple[Mutation, ...] = (
     M('four-point power with its sign: reversed leads never trip', 'session/*.py',
       'measured_power = abs(v_meas * i_meas)', 'measured_power = v_meas * i_meas',
       pending='J1'),
-    M('four-point power stop never fires', 'session/*.py',
-      'if measured_power > self._state.power_stop_w and', 'if False and', pending='J1'),
     M('errors the instrument queues during a run not reported', 'session/*.py',
       'self._events.warn(\'instrument_error_queue\', f"Warning: {error}")', 'pass',
       pending='J1'),
