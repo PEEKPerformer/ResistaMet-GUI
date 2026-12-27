@@ -52,9 +52,9 @@ export function EngineeringInput({ label, value, onChange, disabled = false, inv
     return () => setRefused(errorId, null);
   }, [errorId, scope, label, refused]);
 
-  // Entering a field by Tab selects its text, so that typing replaces it; the
-  // text changes on the way in, which drops the selection. A click still puts
-  // the cursor where it lands: that happens after this.
+  // Entering the field selects its text, so that typing replaces the number
+  // instead of adding digits to it: 2 typed into "1" is 2, not 12. The text
+  // changes on the way in, so the browser's own selection would be lost.
   const input = useRef<HTMLInputElement>(null);
   const { open } = edit;
   useLayoutEffect(() => {
@@ -86,6 +86,13 @@ export function EngineeringInput({ label, value, onChange, disabled = false, inv
         aria-describedby={showRefusal ? errorId : undefined}
         placeholder={placeholder}
         inputMode="decimal"
+        onMouseDown={(e) => {
+          // A first click enters the same way; the next one, in the field
+          // already, puts the cursor where it lands.
+          if (document.activeElement === e.currentTarget) return;
+          e.preventDefault();
+          e.currentTarget.focus();
+        }}
         onFocus={() => update(entered(latest.current, value, field))}
         onChange={(e) => update(typed(latest.current, e.target.value))}
         onBlur={(e) => {
