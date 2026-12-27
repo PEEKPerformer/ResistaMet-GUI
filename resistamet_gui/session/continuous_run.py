@@ -151,29 +151,6 @@ class ContinuousRun:
         self._last_error_check = 0
         self._error_check_interval = 30.0  # Check instrument errors every 30 seconds
 
-    @property
-    def running(self) -> bool:
-        return self._control.running
-
-    @running.setter
-    def running(self, value: bool) -> None:
-        self._control.running = value
-
-    @property
-    def paused(self) -> bool:
-        return self._control.paused
-
-    @paused.setter
-    def paused(self, value: bool) -> None:
-        self._control.paused = value
-
-    @property
-    def event_marker(self) -> str:
-        return self._control.event_marker
-
-    def get_and_clear_event_marker(self) -> str:
-        return self._control.get_and_clear_event_marker()
-
     def _open_aux_sensor(self, measurement_settings):
         """Open the auxiliary sensor, if this run co-logs one. False on failure."""
         # Optional auxiliary sensor (co-logging on any continuous mode,
@@ -275,115 +252,111 @@ class ContinuousRun:
 
     def _run_sweep(self):
         """Run the instrument's own sweep engine, write the points, report them."""
-        # Sweep mode: single atomic operation, then done
-        if self.mode == 'sweep':
+        if self._mode_state.up_down:
+            planned = f"{self._mode_state.points} points each way"
+        else:
+            planned = f"{self._mode_state.points} points"
+        self._events.log('sweep_started', f"Running I-V sweep ({planned})...")
+        try:
+            if self._control.stopped():
+                raise RunStopped()
+            self.keithley.write(":OUTP ON")
+            # One :READ? returns the whole sweep, so it has to be given
+            # the whole sweep's time: every point's conversions (NPLC,
+            # averaging, auto-zero) and its step delay. A flat second a
+            # point timed out any sweep slower than that, with no rows.
+            if self.keithley.dev:
+                delay_s = max(0.0, float(
+                    self.settings['measurement'].get('sweep_delay', 0.0) or 0.0))
+                per_point_s = self._reading_time_s + delay_s
+                self.keithley.dev.timeout = max(
+                    10000, int(self._mode_state.points * per_point_s * 1500) + 5000)
+            response = self.keithley.query(":READ?").strip()
+            self.keithley.write(":OUTP OFF")
+
+            # Parse bulk response: every 3 values = (V, I, STAT)
+            parts = [p.strip() for p in response.split(',') if p.strip()]
+            voltages, currents, comp_list = [], [], []
+            for i in range(0, len(parts), 3):
+                try:
+                    v = float(parts[i])
+                    c = float(parts[i + 1]) if i + 1 < len(parts) else float('nan')
+                    stat = int(float(parts[i + 2])) if i + 2 < len(parts) else 0
+                except (ValueError, IndexError):
+                    v, c, stat = float('nan'), float('nan'), 0
+                voltages.append(v)
+                currents.append(c)
+                comp_status = 'COMP' if (stat & _STAT_BIT_COMPLIANCE) else 'OK'
+                comp_list.append(comp_status)
+
+                # Write each point to export
+                self._write_sweep_row([i // 3, v, c, comp_status])
+
+            # What the closing log line reports: every point in the file,
+            # both legs of an up-then-down sweep. It used to give the
+            # forward leg's count alone ("41 points" for 82 rows).
+            points_summary = f"{len(voltages)} points acquired"
+
+            # For up_down: run reverse sweep
             if self._mode_state.up_down:
-                planned = f"{self._mode_state.points} points each way"
-            else:
-                planned = f"{self._mode_state.points} points"
-            self._events.log('sweep_started', f"Running I-V sweep ({planned})...")
-            try:
+                self._events.log('sweep_reverse', "Running reverse sweep...")
+                # Swap start/stop for reverse
+                if self._mode_state.source == 'VOLT':
+                    start_q = self.keithley.query(":SOUR:VOLT:START?").strip()
+                    stop_q = self.keithley.query(":SOUR:VOLT:STOP?").strip()
+                    self.keithley.write(f":SOUR:VOLT:START {stop_q}")
+                    self.keithley.write(f":SOUR:VOLT:STOP {start_q}")
+                else:
+                    start_q = self.keithley.query(":SOUR:CURR:START?").strip()
+                    stop_q = self.keithley.query(":SOUR:CURR:STOP?").strip()
+                    self.keithley.write(f":SOUR:CURR:START {stop_q}")
+                    self.keithley.write(f":SOUR:CURR:STOP {start_q}")
                 if self._control.stopped():
+                    # The forward leg is in the file; the reverse is not run.
                     raise RunStopped()
                 self.keithley.write(":OUTP ON")
-                # One :READ? returns the whole sweep, so it has to be given
-                # the whole sweep's time: every point's conversions (NPLC,
-                # averaging, auto-zero) and its step delay. A flat second a
-                # point timed out any sweep slower than that, with no rows.
-                if self.keithley.dev:
-                    delay_s = max(0.0, float(
-                        self.settings['measurement'].get('sweep_delay', 0.0) or 0.0))
-                    per_point_s = self._reading_time_s + delay_s
-                    self.keithley.dev.timeout = max(
-                        10000, int(self._mode_state.points * per_point_s * 1500) + 5000)
-                response = self.keithley.query(":READ?").strip()
+                response2 = self.keithley.query(":READ?").strip()
                 self.keithley.write(":OUTP OFF")
 
-                # Parse bulk response: every 3 values = (V, I, STAT)
-                parts = [p.strip() for p in response.split(',') if p.strip()]
-                voltages, currents, comp_list = [], [], []
-                for i in range(0, len(parts), 3):
+                parts2 = [p.strip() for p in response2.split(',') if p.strip()]
+                rev_v, rev_i, rev_comp = [], [], []
+                for i in range(0, len(parts2), 3):
                     try:
-                        v = float(parts[i])
-                        c = float(parts[i + 1]) if i + 1 < len(parts) else float('nan')
-                        stat = int(float(parts[i + 2])) if i + 2 < len(parts) else 0
+                        v = float(parts2[i])
+                        c = float(parts2[i + 1]) if i + 1 < len(parts2) else float('nan')
+                        stat = int(float(parts2[i + 2])) if i + 2 < len(parts2) else 0
                     except (ValueError, IndexError):
                         v, c, stat = float('nan'), float('nan'), 0
-                    voltages.append(v)
-                    currents.append(c)
+                    rev_v.append(v)
+                    rev_i.append(c)
                     comp_status = 'COMP' if (stat & _STAT_BIT_COMPLIANCE) else 'OK'
-                    comp_list.append(comp_status)
+                    rev_comp.append(comp_status)
+                    self._write_sweep_row([len(voltages) + i // 3, v, c, comp_status])
+                points_summary = (f"{len(voltages) + len(rev_v)} points acquired "
+                                  f"({len(voltages)} forward, {len(rev_v)} reverse)")
+                # Report both directions
+                self._events.emit('sweep_segment', {
+                    'direction': 'forward', 'voltages': voltages,
+                    'currents': currents, 'compliance': comp_list})
+                self._events.emit('sweep_segment', {
+                    'direction': 'reverse', 'voltages': rev_v,
+                    'currents': rev_i, 'compliance': rev_comp})
+            else:
+                self._events.emit('sweep_segment', {
+                    'direction': 'forward', 'voltages': voltages,
+                    'currents': currents, 'compliance': comp_list})
 
-                    # Write each point to export
-                    self._write_sweep_row([i // 3, v, c, comp_status])
-
-                # What the closing log line reports: every point in the file,
-                # both legs of an up-then-down sweep. It used to give the
-                # forward leg's count alone ("41 points" for 82 rows).
-                points_summary = f"{len(voltages)} points acquired"
-
-                # For up_down: run reverse sweep
-                if self._mode_state.up_down:
-                    self._events.log('sweep_reverse', "Running reverse sweep...")
-                    # Swap start/stop for reverse
-                    if self._mode_state.source == 'VOLT':
-                        start_q = self.keithley.query(":SOUR:VOLT:START?").strip()
-                        stop_q = self.keithley.query(":SOUR:VOLT:STOP?").strip()
-                        self.keithley.write(f":SOUR:VOLT:START {stop_q}")
-                        self.keithley.write(f":SOUR:VOLT:STOP {start_q}")
-                    else:
-                        start_q = self.keithley.query(":SOUR:CURR:START?").strip()
-                        stop_q = self.keithley.query(":SOUR:CURR:STOP?").strip()
-                        self.keithley.write(f":SOUR:CURR:START {stop_q}")
-                        self.keithley.write(f":SOUR:CURR:STOP {start_q}")
-                    if self._control.stopped():
-                        # The forward leg is in the file; the reverse is not run.
-                        raise RunStopped()
-                    self.keithley.write(":OUTP ON")
-                    response2 = self.keithley.query(":READ?").strip()
-                    self.keithley.write(":OUTP OFF")
-
-                    parts2 = [p.strip() for p in response2.split(',') if p.strip()]
-                    rev_v, rev_i, rev_comp = [], [], []
-                    for i in range(0, len(parts2), 3):
-                        try:
-                            v = float(parts2[i])
-                            c = float(parts2[i + 1]) if i + 1 < len(parts2) else float('nan')
-                            stat = int(float(parts2[i + 2])) if i + 2 < len(parts2) else 0
-                        except (ValueError, IndexError):
-                            v, c, stat = float('nan'), float('nan'), 0
-                        rev_v.append(v)
-                        rev_i.append(c)
-                        comp_status = 'COMP' if (stat & _STAT_BIT_COMPLIANCE) else 'OK'
-                        rev_comp.append(comp_status)
-                        self._write_sweep_row([len(voltages) + i // 3, v, c, comp_status])
-                    points_summary = (f"{len(voltages) + len(rev_v)} points acquired "
-                                      f"({len(voltages)} forward, {len(rev_v)} reverse)")
-                    # Report both directions
-                    self._events.emit('sweep_segment', {
-                        'direction': 'forward', 'voltages': voltages,
-                        'currents': currents, 'compliance': comp_list})
-                    self._events.emit('sweep_segment', {
-                        'direction': 'reverse', 'voltages': rev_v,
-                        'currents': rev_i, 'compliance': rev_comp})
-                else:
-                    self._events.emit('sweep_segment', {
-                        'direction': 'forward', 'voltages': voltages,
-                        'currents': currents, 'compliance': comp_list})
-
-                self._events.log('sweep_finished', f"Sweep complete: {points_summary}")
-            except RunStopped:
-                # Not a sweep error: execute() shuts the run down.
-                raise
-            except Exception as e:
-                # First writer wins, so the 'completed' below leaves this be.
-                self._control.finish('sweep_error')
-                self._events.error('sweep_error', 'smu', f"Sweep error: {str(e)}")
-                self._abort_sweep()
-            # Sweep is done — skip to finalization
-            self._control.finish('completed')
-            # Fall through to cleanup below
-
+            self._events.log('sweep_finished', f"Sweep complete: {points_summary}")
+        except RunStopped:
+            # Not a sweep error: execute() shuts the run down.
+            raise
+        except Exception as e:
+            # First writer wins, so the 'completed' below leaves this be.
+            self._control.finish('sweep_error')
+            self._events.error('sweep_error', 'smu', f"Sweep error: {str(e)}")
+            self._abort_sweep()
+        # Sweep is done — skip to finalization
+        self._control.finish('completed')
 
     def _abort_sweep(self) -> None:
         """Stop a sweep the instrument may still be running.
@@ -780,8 +753,6 @@ class ContinuousRun:
 
             # Configure instrument
             self._events.log('configuring', f"Configuring instrument for {self._mode_name} mode...")
-            metadata = {}
-            csv_headers = []
             source_value_str = ""
 
             try:
@@ -798,14 +769,13 @@ class ContinuousRun:
                     if configured is None:
                         self._control.finish('power_envelope')
                         return  # pre-flight refused the power envelope
-                    self._fpp_overpower_emitted = False  # debounce: emit once
                     self._fpp_power_warned = False
                 elif self.mode == 'sweep':
                     configured = configure_sweep(self.keithley, self._events, measurement_settings, nplc)
                 else:
                     configured = None
                 if configured is not None:
-                    self._mode_state, metadata, csv_headers, source_value_str = configured
+                    self._mode_state, _, _, source_value_str = configured
 
                 # Hardware averaging filter (2400 series uses :SENS:AVER, not per-function paths)
                 if measurement_settings.get('filter_enabled', False):
@@ -935,10 +905,9 @@ class ContinuousRun:
             paused_total = 0.0
             pause_began = 0.0
             max_retries = 5
-            consecutive_errors = 0
 
-            while self.running:
-                if self.paused:
+            while self._control.running:
+                if self._control.paused:
                     if not was_paused:
                         was_paused = True
                         pause_began = time.time()
@@ -968,12 +937,10 @@ class ContinuousRun:
                                 read_success = True
                                 if retry > 0:
                                     self._events.log('recovered', f"Delta read recovered after {retry} retries")
-                                consecutive_errors = 0
                                 break
                             except RunStopped:
                                 raise
                             except Exception as e:
-                                consecutive_errors += 1
                                 if retry < max_retries - 1:
                                     delay = 0.1 * (2 ** retry)
                                     self._events.warn('retry', 
@@ -998,10 +965,8 @@ class ContinuousRun:
                                 read_success = True
                                 if retry > 0:
                                     self._events.log('recovered', f"Communication recovered after {retry} retries")
-                                consecutive_errors = 0
                                 break
                             except pyvisa.errors.VisaIOError as e:
-                                consecutive_errors += 1
                                 if retry < max_retries - 1:
                                     delay = 0.1 * (2 ** retry)
                                     self._events.warn('retry', 
@@ -1132,13 +1097,11 @@ class ContinuousRun:
                             warn_w = self._mode_state.power_warn_w
                             if (measured_power > stop_w
                                     and self._mode_state.stop_on_overpower):
-                                if not self._fpp_overpower_emitted:
-                                    self._fpp_overpower_emitted = True
-                                    try:
-                                        self._events.emit('overpower_trip', {
-                                            'measured_w': measured_power, 'stop_w': stop_w})
-                                    except Exception:
-                                        pass
+                                try:
+                                    self._events.emit('overpower_trip', {
+                                        'measured_w': measured_power, 'stop_w': stop_w})
+                                except Exception:
+                                    pass
                                 self._events.error('overpower', 'run', 
                                     f"4PP overpower: {format_power(measured_power)} "
                                     f"exceeds hard stop {format_power(stop_w)}. "
@@ -1296,7 +1259,7 @@ class ContinuousRun:
                 'path': self.filename or None,
                 'output_verified': self._output_verified,
             })
-            self.running = False
+            self._control.running = False
 
     def _shut_down(self, instrument_ready, file_ready, nplc):
         """The end of a run that got as far as its instrument: output off,
@@ -1496,17 +1459,14 @@ class ContinuousRun:
             f"Compression is off — enable in Settings -> Output to gzip future runs."
         )
 
-    def mark_event(self, name: str = "MARK") -> None:
-        self._control.mark_event(name)
-
     def pause_measurement(self) -> None:
-        if self.running:
-            self.paused = True
+        if self._control.running:
+            self._control.paused = True
             self._events.log('paused', f"Measurement ({self._mode_name}) paused")
 
     def resume_measurement(self) -> None:
-        if self.running:
-            self.paused = False
+        if self._control.running:
+            self._control.paused = False
             self._events.log('resumed', f"Measurement ({self._mode_name}) resumed")
 
     def stop_measurement(self) -> None:
