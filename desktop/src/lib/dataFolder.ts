@@ -49,28 +49,3 @@ export function needsReload(before: DataFolderState, after: DataFolderState): bo
 export function isAbsolutePath(path: string): boolean {
   return path.startsWith("/") || /^[A-Za-z]:[\\/]/.test(path) || path.startsWith("\\\\");
 }
-
-/** Where a profile's `data_directory` lands: itself when absolute, inside
- *  `folder` otherwise. Null when it is relative and the folder is unknown
- *  (a plain browser has no shell to ask). */
-export function resolveDataDirectory(value: string, folder: string | null): string | null {
-  const trimmed = value.trim();
-  if (trimmed === "") return null;
-  if (isAbsolutePath(trimmed)) return trimmed;
-  if (folder === null || folder === "") return null;
-  const separator = folder.includes("\\") && !folder.startsWith("/") ? "\\" : "/";
-  return folder.replace(/[\\/]+$/, "") + separator + trimmed.replace(/^\.[\\/]/, "");
-}
-
-/** The line under the profile's "Data directory" field: the backend's own
- *  answer while the field shows what is stored, else what the edit would
- *  resolve to. */
-export function dataDirectoryHint(
-  draft: string,
-  stored: string,
-  backendRoot: string | null,
-  folder: string | null,
-): string | null {
-  const resolved = draft === stored && backendRoot !== null ? backendRoot : resolveDataDirectory(draft, folder);
-  return resolved === null ? null : `Resolves to ${resolved}`;
-}

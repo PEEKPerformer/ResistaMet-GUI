@@ -68,7 +68,7 @@ test("every setting the backend refuses is listed, the ones the tab has no field
   ];
   assert.deepEqual(texts({ check: { state: "answered", resolved: resolved({ ok: false, issues }) } }), [
     "Step: Input should be greater than 0",
-    "Settings ▸ Aux sensor ▸ Co-log an auxiliary sensor: not available for this mode",
+    "Settings ▸ Aux sensor ▸ Log the aux sensor: not available for this mode",
   ]);
 });
 

@@ -31,8 +31,8 @@ test("every control in every view and settings section has a name", async ({ app
     await app.goTo(view);
     expect(await unnamedControls(page), view).toEqual([]);
   }
-  const dialog = await app.openSettings("Timing");
-  for (const section of await dialog.getByRole("navigation").getByRole("button").all()) {
+  await app.openSettings("Timing");
+  for (const section of await app.sections.getByRole("button").all()) {
     await section.click();
     expect(await unnamedControls(page), (await section.textContent()) ?? "").toEqual([]);
   }
@@ -62,17 +62,17 @@ async function expectFocusStaysIn(dialog: Locator, app: App): Promise<void> {
   expect(onStop).toBeGreaterThan(0);
 }
 
-test("focus stays in the settings dialog and goes back where it was", async ({ app, page }) => {
+test("focus stays in the operator dialog and goes back where it was", async ({ app, page }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
   // Opened from the keyboard: Safari gives a clicked button no focus to return.
-  await page.getByRole("button", { name: "Settings" }).focus();
+  const change = app.rail.getByRole("button", { name: "Change operator" });
+  await change.focus();
   await page.keyboard.press("Enter");
-  await expect(app.dialog.getByText("Loading…")).toBeHidden();
+  await expect(app.dialog).toBeVisible();
   await expectFocusStaysIn(app.dialog, app);
   await page.keyboard.press("Escape");
   await expect(app.dialog).toBeHidden();
-  await page.keyboard.press("Enter");
-  await expect(app.dialog).toBeVisible();
+  await expect(change).toBeFocused();
 });
 
 test("focus stays in the 30 V prompt, and Enter does not energize", async ({ app, page }) => {

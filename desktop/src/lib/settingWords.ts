@@ -1,34 +1,51 @@
 // A stored setting as a person says it: its label where the screen has one,
-// and its value with the unit. "Sampling rate", "4 Hz".
+// where that is, and its value with the unit. "Rate", "4 Hz".
 
 import type { Mode } from "../generated/settings";
-import { MODE_FIELDS, MODE_LABEL, TIMING_FIELDS, type FieldSpec } from "./fields.ts";
+import { MODE_FIELDS, MODE_LABEL, type FieldSpec } from "./fields.ts";
 import { formatEngineering, prefixFor } from "./format.ts";
-import { AGENT_LIMITS, ALLOW_AGENTS, AUX, FILES, OUTPUT, SAFETY, TIMING } from "./profileFields.ts";
+import { PROFILE_GROUPS, SECTION_LABEL } from "./profileFields.ts";
 
-const SHARED: readonly FieldSpec[] = [...TIMING, ...TIMING_FIELDS, ...AUX, ...SAFETY, ALLOW_AGENTS, ...AGENT_LIMITS, ...FILES, ...OUTPUT];
-
-function find(key: string): { spec: FieldSpec; mode: Mode | null } | null {
-  const shared = SHARED.find((spec) => spec.key === key);
-  if (shared) return { spec: shared, mode: null };
-  for (const [mode, groups] of Object.entries(MODE_FIELDS)) {
-    const spec = groups.flatMap((group) => group.fields).find((field) => field.key === key);
-    if (spec) return { spec, mode: mode as Mode };
-  }
-  return null;
+interface Known {
+  spec: FieldSpec;
+  /** The section of Settings, or the mode, that has it. */
+  place: string;
+  /** Only one mode has it. */
+  ofMode: boolean;
 }
+
+const KNOWN = new Map<string, Known>([
+  ...(Object.keys(MODE_FIELDS) as Mode[]).flatMap((mode) =>
+    MODE_FIELDS[mode].flatMap(({ fields }) => fields.map((spec): [string, Known] => [spec.key, { spec, place: MODE_LABEL[mode], ofMode: true }])),
+  ),
+  ...PROFILE_GROUPS.flatMap(({ section, specs }) => specs.map((spec): [string, Known] => [spec.key, { spec, place: SECTION_LABEL[section], ofMode: false }])),
+]);
+
+/** A file and a refusal name a setting with its section: "file.data_directory". */
+const find = (key: string): Known | undefined => KNOWN.get(key.slice(key.lastIndexOf(".") + 1));
+
+/** Where Settings has it, and its label there; null for one no screen has,
+ *  the PySide6 window's plot colours for one. */
+export function settingPlace(key: string): { place: string; label: string } | null {
+  const found = find(key);
+  return found ? { place: found.place, label: found.spec.label } : null;
+}
+
+/** The field a setting has, wherever it is. */
+export const settingSpec = (key: string): FieldSpec | undefined => find(key)?.spec;
 
 /** "Four-point probe, source current"; for a key no screen has, the key's own
  *  words. */
 export function settingName(key: string): string {
   const found = find(key);
-  if (found === null) return sentence(key.replace(/_/g, " "));
-  const { spec, mode } = found;
-  return mode === null ? spec.label : `${MODE_LABEL[mode]}, ${spec.label.charAt(0).toLowerCase()}${spec.label.slice(1)}`;
+  if (!found) return sentence(key.slice(key.lastIndexOf(".") + 1).replace(/_/g, " "));
+  const { spec, place, ofMode } = found;
+  return ofMode ? `${place}, ${spec.label.charAt(0).toLowerCase()}${spec.label.slice(1)}` : spec.label;
 }
 
 export function settingValue(key: string, value: unknown): string {
   const spec = find(key)?.spec;
+  if (value === "" && spec?.options?.[""]) return spec.options[""];
   if (value === null || value === undefined || value === "") return "not set";
   if (typeof value === "boolean") return value ? "on" : "off";
   if (typeof value === "number") return figure(value, spec?.unit ?? "");

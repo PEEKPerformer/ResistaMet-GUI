@@ -8,14 +8,21 @@ import { App } from "./app.ts";
 import { Backend } from "./backend.ts";
 import { serveBundle } from "./bundle.ts";
 
+interface Options {
+  /** Whether the backend is started on the simulator. */
+  simulate: boolean;
+}
+
 interface Fixtures {
   backend: Backend;
   app: App;
 }
 
-export const test = base.extend<Fixtures>({
-  backend: async ({}, use, testInfo) => {
-    const backend = new Backend(testInfo.outputPath("backend"));
+export const test = base.extend<Fixtures & Options>({
+  simulate: [true, { option: true }],
+
+  backend: async ({ simulate }, use, testInfo) => {
+    const backend = new Backend(testInfo.outputPath("backend"), simulate);
     await backend.start();
     await use(backend);
     await backend.close();

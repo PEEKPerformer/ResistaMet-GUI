@@ -13,5 +13,5 @@ export function hazardText(hazard: Hazard | null, measurement: Record<string, un
   const silenced = until !== null || measurement.safety_voltage_warn_silenced === true;
   // A backend that says whether it will ask knows better than the profile does.
   if (hazard.will_prompt ?? !silenced) return `${voltage} You will be asked to acknowledge before the output turns on.`;
-  return `${voltage} You will not be asked: the warning is silenced ${until ? `until ${until.toLocaleString()}` : "for this profile"} (Settings ▸ Safety).`;
+  return `${voltage} You will not be asked: the warning is silenced ${until ? `until ${until.toLocaleString()}` : "for this profile"} (Settings ▸ Voltage warning).`;
 }
