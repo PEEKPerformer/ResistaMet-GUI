@@ -30,7 +30,7 @@ import { applyMarkedRow } from "../state/markOffer";
 import { profileChanged } from "../state/profileRevision";
 import { applyRunFacts, applyStatusState } from "../state/runFacts";
 import { applySample, getSeries, resetSamples, type RunOrigin } from "../state/samples";
-import { applySampleEnded, clearShownRun, operatorChanged } from "../state/shownRun";
+import { clearShownRun, operatorChanged, sampleEnded } from "../state/shownRun";
 import { applySweep, resetSweep } from "../state/sweep";
 import { applyVdp, resetVdp } from "../state/vdp";
 import { useUi } from "../state/ui";
@@ -178,7 +178,7 @@ export function AppProvider({ children, fallback }: ProviderProps) {
           if (message.event.type === "spot_complete") applySpotComplete(message.event);
           if (message.event.type === "run_ended") {
             applySpotRunEnded();
-            applySampleEnded(message.event);
+            sampleEnded({ runId: message.event.run_id ?? null, ok: message.event.payload.ok ?? true });
           }
           applyEvent(message.event);
           if (RUN_STATE_EVENTS.has(message.event.type)) void poll(true);

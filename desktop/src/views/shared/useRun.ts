@@ -11,7 +11,8 @@ import { runGoing } from "../../lib/runState";
 import { startBlockers, type Blocker } from "../../lib/startBlockers";
 import { runPanelSettings, useSession } from "../../state/session";
 import { useRefused } from "../../state/refusedText";
-import { noteSampleStarted, useUi } from "../../state/ui";
+import { sampleStarted } from "../../state/shownRun";
+import { useUi } from "../../state/ui";
 import { useModeSettings, type ModeSettings } from "./useModeSettings";
 import { useRunCommands, type RunCommands } from "../../app/useRunCommands";
 
@@ -92,7 +93,7 @@ export function useNewRun(mode: Mode): Run {
       setOwnRun(run_id);
       // A film has one name for its spots, and an instrument is checked with
       // the same resistor the next time: these do not count up.
-      if (mode !== "four_point" && !test?.definition.instrument_log) noteSampleStarted(run_id, settings.tab, sampleName);
+      if (mode !== "four_point" && !test?.definition.instrument_log) sampleStarted(run_id, settings.tab, sampleName);
     });
 
   // During a run the panel is the run's, read-only; the tab's values wait

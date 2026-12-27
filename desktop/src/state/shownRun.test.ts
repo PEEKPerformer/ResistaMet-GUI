@@ -4,9 +4,10 @@ import type { AnyEvent, Event } from "../generated/events.ts";
 import { nameOn } from "../lib/uiState.ts";
 import { applyRunFacts } from "./runFacts.ts";
 import { getSeries, resetSamples } from "./samples.ts";
-import { applySampleEnded, operatorChanged } from "./shownRun.ts";
+import { applyEvent } from "./session.ts";
+import { operatorChanged, sampleEnded, sampleStarted } from "./shownRun.ts";
 import { applySweep, getSweep, resetSweep } from "./sweep.ts";
-import { getUi, noteSampleStarted, setSampleName } from "./ui.ts";
+import { getUi, setSampleName } from "./ui.ts";
 import { applyVdp, getVdp, resetVdp } from "./vdp.ts";
 
 /** Ana's sweep and van der Pauw result, as the end of her runs left them. */
@@ -35,15 +36,15 @@ test("a run that is going stays on screen, and so does one's own", () => {
 });
 
 /** What the screen offers after a run of film 1 that said this and ended. */
-function after(type: string, payload: object, end = {}): string {
+function after(type: string, payload: object, ok = true): string {
   const event = (kind: string, said: object) => ({ type: kind, run_id: "run-7", payload: said }) as unknown as AnyEvent;
   setSampleName("film 1");
   resetSamples(null, "run-7");
   resetSweep("run-7");
   resetVdp("run-7");
-  noteSampleStarted("run-7", "resistance", "film 1");
+  sampleStarted("run-7", "resistance", "film 1");
   for (const one of [event("run_started", {}), event(type, payload)]) [applyRunFacts, applySweep, applyVdp].forEach((apply) => apply(one));
-  applySampleEnded(event("run_ended", end) as Event<"run_ended">);
+  sampleEnded({ runId: "run-7", ok });
   return nameOn(getUi(), "resistance");
 }
 
@@ -57,11 +58,24 @@ test("a run whose result stands has measured its sample", () => {
 });
 
 test("one that failed, was at the limit throughout or has no valid result has not", () => {
-  assert.equal(after("statistics", { n: 3 }, { ok: false }), "film 1");
+  assert.equal(after("statistics", { n: 3 }, false), "film 1");
   assert.equal(after("statistics", { n: 0 }), "film 1");
   assert.equal(after("log", {}), "film 1");
   assert.equal(after("sweep_result", { forward: { n: 0 }, reverse: null, pooled: { n: 0 } }), "film 1");
   assert.equal(after("vdp_result", { valid: false }), "film 1");
   assert.equal(after("test_result", { valid: false, value: 1 }), "film 1");
   assert.equal(after("test_result", { valid: true, value: null }), "film 1");
+});
+
+test("a run that is over before its start is answered counts all the same, and no other does", () => {
+  const event = (kind: string, said: object) => ({ type: kind, run_id: "run-9", payload: said }) as unknown as AnyEvent;
+  for (const [answered, offered] of [["run-9", "film 2"], ["run-10", "film 1"]] as const) {
+    setSampleName("film 1");
+    resetSamples(null, "run-9");
+    applyRunFacts(event("statistics", { n: 3 }));
+    sampleEnded({ runId: "run-9", ok: true });
+    applyEvent(event("run_ended", {}));
+    sampleStarted(answered, "resistance", "film 1");
+    assert.equal(nameOn(getUi(), "resistance"), offered);
+  }
 });
