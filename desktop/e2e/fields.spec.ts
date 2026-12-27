@@ -24,11 +24,11 @@ test("a number typed over a value in mA is in mA", async ({ app }) => {
 test("tabbing into a field and typing replaces its value", async ({ app }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.goTo("I-V sweep");
-  await app.field("Start").focus();
+  await app.field("From").focus();
   await app.page.keyboard.press("Tab");
   await app.page.keyboard.type("0.5");
   await app.page.keyboard.press("Tab");
-  await expect(app.field("Stop")).toHaveValue("500.0");
+  await expect(app.field("To")).toHaveValue("500.0");
 });
 
 test("a run cannot start while a field shows a refused value", async ({ app }) => {
