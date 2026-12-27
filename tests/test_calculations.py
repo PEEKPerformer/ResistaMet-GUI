@@ -625,6 +625,54 @@ class TestThicknessCorrection:
         assert f_thickness_correction(1e300, 1e-300) == 0.0
 
 
+# ASTM F84-02, p. 11, Table 5, "Temperature Coefficient of Resistivity of
+# Silicon in the Range from 18 to 28 C": every row, typed from the standard
+# and not from the module. F84-98 (p. 73) also has 0.00828 at 30 ohm cm.
+# (resistivity in ohm cm, C_T n-type, C_T p-type)
+F84_TABLE_5 = (
+    (0.0006, 0.00200, 0.00160), (0.0008, 0.00200, 0.00160),
+    (0.0010, 0.00200, 0.00158), (0.0012, 0.00184, 0.00151), (0.0014, 0.00169, 0.00149),
+    (0.0016, 0.00161, 0.00148), (0.0020, 0.00158, 0.00148), (0.0025, 0.00159, 0.00145),
+    (0.0030, 0.00156, 0.00137), (0.0035, 0.00146, 0.00127), (0.0040, 0.00131, 0.00116),
+    (0.0050, 0.00096, 0.00094), (0.0060, 0.00060, 0.00074), (0.0080, 0.00006, 0.00046),
+    (0.010, -0.00022, 0.00031), (0.012, -0.00031, 0.00025), (0.014, -0.00026, 0.00025),
+    (0.016, -0.00013, 0.00029), (0.020, 0.00025, 0.00045), (0.025, 0.00083, 0.00073),
+    (0.030, 0.00139, 0.00102), (0.035, 0.00190, 0.00131), (0.040, 0.00235, 0.00158),
+    (0.050, 0.00309, 0.00208), (0.060, 0.00364, 0.00251), (0.080, 0.00439, 0.00320),
+    (0.10, 0.00486, 0.00372), (0.12, 0.00517, 0.00412), (0.14, 0.00540, 0.00444),
+    (0.16, 0.00558, 0.00471), (0.20, 0.00585, 0.00512), (0.25, 0.00609, 0.00548),
+    (0.30, 0.00627, 0.00575), (0.35, 0.00643, 0.00596), (0.40, 0.00656, 0.00613),
+    (0.50, 0.00678, 0.00639), (0.60, 0.00696, 0.00659), (0.80, 0.00720, 0.00687),
+    (1.0, 0.00736, 0.00707), (1.2, 0.00747, 0.00722), (1.4, 0.00755, 0.00734),
+    (1.6, 0.00761, 0.00744), (2.0, 0.00768, 0.00759), (2.5, 0.00774, 0.00773),
+    (3.0, 0.00778, 0.00783), (3.5, 0.00782, 0.00791), (4.0, 0.00785, 0.00797),
+    (5.0, 0.00791, 0.00805), (6.0, 0.00797, 0.00811), (8.0, 0.00806, 0.00819),
+    (10, 0.00813, 0.00825), (12, 0.00818, 0.00829), (14, 0.00822, 0.00832),
+    (16, 0.00824, 0.00835), (20, 0.00826, 0.00840), (25, 0.00827, 0.00845),
+    (30, 0.00828, 0.00849), (35, 0.00829, 0.00853), (40, 0.00830, 0.00857),
+    (50, 0.00830, 0.00862), (60, 0.00830, 0.00867), (80, 0.00830, 0.00872),
+    (100, 0.00830, 0.00876), (120, 0.00830, 0.00878), (140, 0.00830, 0.00879),
+    (160, 0.00830, 0.00880), (200, 0.00830, 0.00882), (250, 0.00830, 0.00884),
+    (300, 0.00830, 0.00886), (350, 0.00830, 0.00888), (400, 0.00830, 0.00891),
+    (500, 0.00830, 0.00897), (600, 0.00830, 0.00900), (800, 0.00830, 0.00900),
+    (1000, 0.00830, 0.00900),
+)
+
+#: Where the module's table is not the printed one: it has 0.00829 at 30
+#: ohm cm n-type, and leaves out nine rows above 100 ohm cm, which only
+#: shows on the p-type side. C_T is off by at most 2.4e-5 per kelvin.
+F84_TABLE_5_DEPARTURES = {(30, 'n')} | {
+    (rho, 'p') for rho in (120, 140, 160, 250, 300, 350, 400, 600, 800)}
+
+
+def _table_5_cases():
+    for rho, n_type, p_type in F84_TABLE_5:
+        for dopant, c_t in (('n', n_type), ('p', p_type)):
+            marks = [pytest.mark.xfail(strict=True, reason='not the printed value')] \
+                if (rho, dopant) in F84_TABLE_5_DEPARTURES else []
+            yield pytest.param(rho, dopant, c_t, marks=marks)
+
+
 class TestTemperatureCorrection:
     """F84 Table 5: F_T = 1 - C_T(T - 23) for silicon."""
 
@@ -633,20 +681,10 @@ class TestTemperatureCorrection:
         assert f_temperature_correction(1.0, 23.0, 'n') == pytest.approx(1.0)
         assert f_temperature_correction(100.0, 23.0, 'p') == pytest.approx(1.0)
 
-    @pytest.mark.parametrize("rho,dopant,expected_ct", [
-        # Table 5 spot checks (rho, dopant, expected C_T)
-        (0.030, 'n', 0.00139),
-        (0.030, 'p', 0.00102),
-        (1.0, 'n', 0.00736),
-        (1.0, 'p', 0.00707),
-        (10.0, 'n', 0.00813),
-        (10.0, 'p', 0.00825),
-        (100.0, 'p', 0.00876),
-    ])
-    def test_ct_lookup_against_table_5(self, rho, dopant, expected_ct):
-        # F_T = 1 - C_T(T - 23). At T = 24, F_T - 1 = -C_T.
-        f_t = f_temperature_correction(rho, 24.0, dopant)
-        assert (1.0 - f_t) == pytest.approx(expected_ct, abs=1e-5)
+    @pytest.mark.parametrize("rho, dopant, c_t", _table_5_cases())
+    def test_every_row_of_table_5(self, rho, dopant, c_t):
+        # At 24 C, F_T = 1 - C_T. The table prints five decimals.
+        assert 1.0 - f_temperature_correction(rho, 24.0, dopant) == pytest.approx(c_t, abs=1e-9)
 
     def test_dopant_case_insensitive(self):
         assert f_temperature_correction(1.0, 25.0, 'N') == \
