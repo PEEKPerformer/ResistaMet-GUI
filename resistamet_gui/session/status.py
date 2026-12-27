@@ -65,16 +65,19 @@ class SafetyAckFields(EventModel):
             raise ValueError("send silence_for_profile or silence_for_days, not both")
         return self
 
-    def profile_change(self, now: float, sense_lead_only: bool = False) -> Dict[str, Any]:
+    def profile_change(self, now: float, sense_lead_v: Optional[float] = None) -> Dict[str, Any]:
         """The ``measurement`` keys to store for this answer; empty for none.
 
-        ``sense_lead_only``: the ``only_if_sense_lead_off`` of the question."""
+        ``sense_lead_v``: the voltage of a question that was only about a lost
+        sense lead (``only_if_sense_lead_off``); its silence goes no further."""
         if self.silence_for_profile:
             return {'safety_voltage_warn_silenced': True}
         if self.silence_for_days is not None:
-            key = ('safety_sense_lead_silenced_until' if sense_lead_only
-                   else 'safety_voltage_warn_silenced_until')
-            return {key: now + self.silence_for_days * SECONDS_PER_DAY}
+            until = now + self.silence_for_days * SECONDS_PER_DAY
+            if sense_lead_v is not None:
+                return {'safety_sense_lead_silenced_until': until,
+                        'safety_sense_lead_silenced_v': sense_lead_v}
+            return {'safety_voltage_warn_silenced_until': until}
         return {}
 
 

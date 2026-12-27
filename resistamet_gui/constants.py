@@ -155,6 +155,7 @@ DEFAULT_SETTINGS = {
         "safety_voltage_warn_silenced": False,
         "safety_voltage_warn_silenced_until": None,
         "safety_sense_lead_silenced_until": None,
+        "safety_sense_lead_silenced_v": None,
     },
     "display": {
         "enable_plot": True,

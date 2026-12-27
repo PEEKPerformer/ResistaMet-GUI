@@ -349,8 +349,9 @@ def answer_prompt(body: AnswerRequest, request: Request,
         fields = _safety_fields(body.fields)
         if body.choice == 'acknowledge' and not is_practising():
             # Agreed to for a made-up voltage, it must not cover a real one.
+            detail = pending['detail']
             silence = fields.profile_change(
-                time.time(), pending['detail'].get('only_if_sense_lead_off') is True)
+                time.time(), detail['voltage_v'] if detail['only_if_sense_lead_off'] else None)
         if silence:
             if request.app.state.api.stored_config is None:
                 # Given profiles and no config: there is nowhere to keep the

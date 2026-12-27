@@ -485,10 +485,41 @@ class TestTimedSafetySilence:
         stored = main_window.config_manager.get_user_settings(main_window.current_user)
         assert stored['measurement']['safety_voltage_warn_silenced'] is False
         assert stored['measurement']['safety_sense_lead_silenced_until'] > time.time()
+        # For what the question said, and the run is told both.
+        assert stored['measurement']['safety_sense_lead_silenced_v'] == 210.0
+        main_window.user_settings = stored
+        assert main_window.gather_settings_for_mode('sweep')['measurement'][
+            'safety_sense_lead_silenced_v'] == 210.0
         main_window.tab_voltage_source.vsource_voltage.setValue(60.0)
         main_window._confirm_voltage_safety(
             'source_v', main_window.gather_settings_for_mode('source_v'))
         assert len(shown) == 3
+
+    def test_the_run_is_told_what_was_asked_by_and_may_ask_again(self, main_window,
+                                                                  monkeypatch):
+        """Another model answers than the one the window knew."""
+        from resistamet_gui.ui import main_window as module
+        made = []
+
+        class Worker(module.MeasurementWorker):
+            def __init__(self, *args, **kwargs):
+                made.append(kwargs)
+                super().__init__(*args, **kwargs)
+                self.voltage_respond = made.append
+
+            def start(self):
+                pass
+        monkeypatch.setattr(module, 'MeasurementWorker', Worker)
+        monkeypatch.setattr(main_window, '_confirm_voltage_safety', lambda *args: True)
+        main_window.sample_input.setText('film')
+        main_window._on_instrument_identified('2420')
+        main_window.start_measurement('sweep')
+        assert made[0]['known_instrument']['max_source_v'] == 63.0
+        said = []
+        monkeypatch.setattr(main_window, '_ask_proceed', lambda *args: said.append(args) or False)
+        main_window.measurement_worker.voltage_question.emit({'explanation': 'It is a 2400.'})
+        assert said[0][1] == 'It is a 2400.' and made[1] is False
+        main_window.on_worker_finished()
 
     def test_settings_shows_the_sense_lead_silence_and_clears_it(self, main_window):
         import time

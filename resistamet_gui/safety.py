@@ -249,7 +249,9 @@ def warning_silenced(settings: Mapping, now: float, check: Optional[HazardCheck]
     A ``check`` that only a lost sense lead takes past the threshold has a
     silence of its own, ``safety_sense_lead_silenced_until``. Whoever runs a
     1 V sweep thirty times a day can stop that question, and is still asked
-    before a voltage they set.
+    before a voltage they set. It covers no more than the voltage it was given
+    for, ``safety_sense_lead_silenced_v``: another model can do more. While the
+    model is not known it holds, and the run compares again (:func:`agreed_v`).
 
     Silenced when ``safety_voltage_warn_silenced`` is set, or while
     ``safety_voltage_warn_silenced_until`` (Unix time) is still ahead of
@@ -285,10 +287,29 @@ def silenced_until(settings: Mapping, check: Optional[HazardCheck] = None) -> Op
     if bool(m.get('safety_voltage_warn_silenced', False)):
         return None
     ends = [m.get('safety_voltage_warn_silenced_until')]
-    if check is not None and check.only_if_sense_lead_off:
+    if check is not None and check.only_if_sense_lead_off and _lead_silence_v(m) >= (
+            check.voltage_v if check.model_known else 0.0):
         ends.append(m.get('safety_sense_lead_silenced_until'))
     return max((float(end) for end in ends if isinstance(end, (int, float))
                 and not isinstance(end, bool) and math.isfinite(end)), default=None)
+
+
+def _lead_silence_v(m: Mapping) -> float:
+    """What the silence about sense leads was given for; -1 when it does not say."""
+    given_for = m.get('safety_sense_lead_silenced_v')
+    return float(given_for) if isinstance(given_for, (int, float)) else -1.0
+
+
+def agreed_v(settings: Mapping, now: float, check: HazardCheck, by_a_person: bool) -> float:
+    """The voltage a run's go-ahead was for, once ``check`` has let it start:
+    the one it was judged by or, under a silence about sense leads, the one
+    that was given for."""
+    m = settings.get('measurement', {}) if isinstance(settings, Mapping) else {}
+    until, silenced_v = m.get('safety_sense_lead_silenced_until'), _lead_silence_v(m)
+    if not (by_a_person and check.only_if_sense_lead_off and silenced_v >= 0
+            and isinstance(until, (int, float)) and until > now):
+        return check.voltage_v
+    return max(silenced_v, check.voltage_v) if check.model_known else silenced_v
 
 
 def silence_note(fields: Mapping, check: HazardCheck) -> Optional[str]:

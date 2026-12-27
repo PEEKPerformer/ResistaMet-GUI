@@ -127,6 +127,15 @@ class RunBase:
             self._control.finish('cancelled')
             raise RunAbandoned(refused=True)
 
+    def _ask_again_for(self, spec) -> None:
+        """*IDN? has answered, the output has not been on: is the go-ahead for this one?"""
+        if touch_safety.declined_for_model(
+                self._control, self._events, self.settings, self.mode, self.sample_name,
+                self.username, self._safety_ack, self._prompt_timeout_s,
+                self._known_instrument, spec):
+            self._control.finish('cancelled')
+            raise RunAbandoned(refused=True)
+
     # --- the file
 
     def _take_final_path(self) -> None:

@@ -65,6 +65,8 @@ class _QtSink:
                 detail = payload['detail']
                 self._worker.geometry_ready.emit(
                     detail['index'], {k: v for k, v in detail.items() if k != 'index'})
+            elif payload['kind'] == 'safety_voltage_ack':
+                self._worker.voltage_question.emit(dict(payload['detail']))
             elif payload['kind'] == FPP_CURRENT_PROMPT:
                 self._worker.autoselect_decision.emit(dict(payload['detail']))
         elif kind == 'fpp_current_selected':
@@ -101,12 +103,17 @@ class MeasurementWorker(QThread):
     # will source.
     autoselect_decision = Signal(dict)
     autoselect_current_chosen = Signal(float)
+    # The instrument that answered can put more on the leads than the one the
+    # window asked about. Blocked likewise, until voltage_respond().
+    voltage_question = Signal(dict)
 
-    def __init__(self, mode, sample_name, username, settings, parent=None):
+    def __init__(self, mode, sample_name, username, settings, parent=None, known_instrument=None):
+        """``known_instrument``: the limits the window asked by; None, the largest."""
         super().__init__(parent)
         self._control = RunControl()
         self._run = ContinuousRun(mode, sample_name, username, settings,
-                                   self._control, EventEmitter(_QtSink(self)))
+                                   self._control, EventEmitter(_QtSink(self)),
+                                   known_instrument=known_instrument)
 
     # --- the run's identity and state, as the GUI has always read them
 
@@ -141,9 +148,16 @@ class MeasurementWorker(QThread):
 
     def autoselect_respond(self, proceed: bool) -> None:
         """UI slot: the answer to the current finder's Proceed/Abort."""
+        self._answer(FPP_CURRENT_PROMPT, 'proceed' if proceed else 'abort')
+
+    def voltage_respond(self, proceed: bool) -> None:
+        """UI slot: the answer to voltage_question."""
+        self._answer('safety_voltage_ack', 'acknowledge' if proceed else 'cancel')
+
+    def _answer(self, kind: str, choice: str) -> None:
         prompt = self._control.pending_prompt
-        if prompt is not None and prompt.kind == FPP_CURRENT_PROMPT:
-            self._control.answer_prompt(prompt.prompt_id, 'proceed' if proceed else 'abort')
+        if prompt is not None and prompt.kind == kind:
+            self._control.answer_prompt(prompt.prompt_id, choice)
 
 
 class VdpMeasurementWorker(QThread):

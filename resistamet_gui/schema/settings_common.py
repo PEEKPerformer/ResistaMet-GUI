@@ -162,6 +162,8 @@ class SafetySettings(SettingsModel):
     expired value is ignored, never cleared (``safety.warning_silenced``).
     ``safety_sense_lead_silenced_until`` is the same for one question alone:
     a 4-wire sweep that passes the threshold only if a sense lead comes off.
+    It covers no more than ``safety_sense_lead_silenced_v``, what the question
+    named when it was given.
 
     The threshold runs to 1100 V, the 2410's range and the Settings dialog's
     maximum: a threshold the dialog can save must not make the profile
@@ -178,6 +180,8 @@ class SafetySettings(SettingsModel):
         default=_M['safety_voltage_warn_silenced_until'], ge=0.0, allow_inf_nan=False)
     safety_sense_lead_silenced_until: Optional[float] = Field(
         default=_M['safety_sense_lead_silenced_until'], ge=0.0, allow_inf_nan=False)
+    safety_sense_lead_silenced_v: Optional[float] = Field(
+        default=_M['safety_sense_lead_silenced_v'], ge=0.0, allow_inf_nan=False)
 
 
 class AgentLimitSettings(SettingsModel):
