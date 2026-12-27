@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { flagText, isGapFlag, isLimitFlag, sampleFlag } from "./reading.ts";
+import { flagText, isGapFlag, isOwnLimit, sampleFlag } from "./reading.ts";
 
 test("only the operator's own limit is called compliance", () => {
   for (const flag of ["V_COMP", "I_COMP", "COMP"]) assert.match(flagText(flag), /compliance/);
@@ -10,9 +10,9 @@ test("only the operator's own limit is called compliance", () => {
   }
 });
 
-test("a reading in the wrong state, or of an unknown one, is not a reading at a limit", () => {
-  assert.ok(isLimitFlag("RANGE_COMP") && isLimitFlag("V_COMP"));
-  assert.ok(!isLimitFlag("STATE_MISMATCH") && !isLimitFlag("NO_STATUS") && !isLimitFlag("OK"));
+test("the plane puts a reading on the operator's limit only when it was that one", () => {
+  for (const flag of ["V_COMP", "I_COMP", "COMP"]) assert.ok(isOwnLimit(flag));
+  for (const flag of ["RANGE_COMP", "OVP", "OVERRANGE", "STATE_MISMATCH", "NO_STATUS", "OK"]) assert.ok(!isOwnLimit(flag));
 });
 
 test("past the range there is a gap, and it says why", () => {

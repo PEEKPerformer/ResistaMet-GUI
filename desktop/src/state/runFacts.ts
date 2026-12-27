@@ -5,8 +5,7 @@
 // of another.
 
 import { useSyncExternalStore } from "react";
-import type { AnyEvent, StatisticsPayload } from "../generated/events";
-import type { InstrumentReport } from "../lib/continuous/reported.ts";
+import type { AnyEvent, ReportedState, StatisticsPayload } from "../generated/events";
 
 export interface AuxChannel {
   /** Its column in the samples. */
@@ -18,7 +17,7 @@ export interface AuxChannel {
 export interface RunFacts {
   runId: string | null;
   statistics: StatisticsPayload | null;
-  report: InstrumentReport | null;
+  report: ReportedState | null;
   aux: AuxChannel[];
 }
 
@@ -28,10 +27,7 @@ let facts = NOTHING;
 const listeners = new Set<() => void>();
 
 function told(event: AnyEvent): Partial<RunFacts> | null {
-  // Sent by a backend that checks the status word; not among its types yet.
-  if ((event.type as string) === "instrument_state") {
-    return { report: (event.payload as { reported?: InstrumentReport | null }).reported ?? null };
-  }
+  if (event.type === "instrument_state") return { report: event.payload.reported ?? null };
   if (event.type === "statistics") return { statistics: event.payload };
   if (event.type === "aux_connected") {
     const channels = (event.payload.channels ?? []) as { key: string; label: string; unit: string }[];

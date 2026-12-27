@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { reportedItems, type InstrumentReport } from "./reported.ts";
+import type { ReportedState } from "../../generated/events.ts";
+import { reportedItems } from "./reported.ts";
 
 const SETTINGS = { res_test_current: 1e-3, res_voltage_compliance: 5, res_measurement_type: "4-wire", res_auto_range: false, filter_enabled: true, res_offset_comp: false };
-const REPORT: InstrumentReport = { sense: "4-wire", source: "current", measure: ["voltage", "resistance"], offset_compensation: false, filter: true, terminals: "front" };
+const REPORT: ReportedState = { sense: "4-wire", source: "current", measure: ["voltage", "resistance"], offset_compensation: false, filter: true, terminals: "front" };
 
-const list = (report: InstrumentReport | null, flag: string | null = "OK", settings = SETTINGS) =>
+const list = (report: ReportedState | null, flag: string | null = "OK", settings = SETTINGS) =>
   reportedItems("resistance", settings, report, flag).map(({ text, state }) => `${state}: ${text.replace(/\u00a0/g, " ")}`);
 
 test("a report that agrees is shown as reported, item by item", () => {

@@ -38,11 +38,9 @@ const FLAG_TEXT: Record<Exclude<SampleFlag, "OK">, string> = {
   MISSING: "no reading",
 };
 
-const LIMITS: readonly string[] = ["V_COMP", "I_COMP", "COMP", "OVP", "RANGE_COMP", "OVERRANGE"] satisfies SampleFlag[];
-
-/** Something held the source: the operator's limit or another. */
-export function isLimitFlag(flag: string): boolean {
-  return LIMITS.includes(flag);
+/** The source was at the limit the operator set. */
+export function isOwnLimit(flag: string): boolean {
+  return flag === "V_COMP" || flag === "I_COMP" || flag === "COMP";
 }
 
 /** In words; "" for a sample there is nothing to say about. */

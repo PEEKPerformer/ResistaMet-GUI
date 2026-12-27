@@ -3,21 +3,11 @@
 // said is shown as asked, however sure the app is of having sent it.
 
 import type { ReportedItem } from "../../frame/Reported/Reported";
+import type { ReportedState } from "../../generated/events";
 import { askFor } from "../../instrument/plane/fromBackend.ts";
 import { limitText } from "../../instrument/plane/planeWords.ts";
 import { heldQuantity, type TimedMode } from "./reading.ts";
 import { wiresOf } from "./words.ts";
-
-/** The status word that came with a reading, as the `instrument_state` event
- *  has it. */
-export interface InstrumentReport {
-  sense: "2-wire" | "4-wire";
-  source: "voltage" | "current";
-  measure: readonly string[];
-  offset_compensation: boolean | null;
-  filter: boolean;
-  terminals: "front" | "rear";
-}
 
 const MEASURES: Record<TimedMode, string> = { resistance: "resistance", source_v: "current", source_i: "voltage" };
 
@@ -27,7 +17,7 @@ const capital = (word: string): string => word[0]!.toUpperCase() + word.slice(1)
 export function reportedItems(
   mode: TimedMode,
   settings: Readonly<Record<string, unknown>>,
-  report: InstrumentReport | null,
+  report: ReportedState | null,
   /** The flag of the last reading; null before one. */
   flag: string | null,
 ): ReportedItem[] {
@@ -36,8 +26,8 @@ export function reportedItems(
     item(`Sources ${source}`, report && `sources ${report.source}`),
     item(`Reads ${MEASURES[mode]}`, report && `reads ${report.measure.includes(MEASURES[mode]) ? MEASURES[mode] : report.measure.join(", ")}`),
     item(`${wiresOf(mode, settings)}-wire`, report && report.sense),
-    // The app never chooses the terminals, so there is nothing to ask for.
-    report === null ? { text: "Front or rear", state: "asked" as const } : { text: `${capital(report.terminals)} terminals`, state: "reported" as const },
+    // Nothing is wrong with the rear ones, but the run's reset selects the front.
+    report === null ? { text: "Front terminals", state: "asked" as const } : { text: `${capital(report.terminals)} terminals`, state: "reported" as const },
     item(onOff("Filter", settings.filter_enabled === true), report && onOff("filter", report.filter)),
   ];
   if (mode === "resistance") {
