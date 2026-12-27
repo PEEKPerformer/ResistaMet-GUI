@@ -15,17 +15,17 @@ interface Props extends Omit<IvDrawing, "log" | "view"> {
   children?: ReactNode;
 }
 
-export function SweepPlot({ ask, reported, legs, live, fits, ghosts, about, children }: Props) {
+export function SweepPlot({ ask, legs, fits, ghosts, about, children }: Props) {
   const [log, setLog] = useRemembered("iv", { v: false, i: false });
   const [held, setHeld] = useState<{ legs: Props["legs"]; view: View } | null>(null);
   // A zoom is into one measurement and ends with it.
   const view = held?.legs === legs ? held.view : null;
-  const drawing: IvDrawing = { ask, reported, legs, live, fits, ghosts, log, view };
+  const drawing: IvDrawing = { ask, legs, fits, ghosts, log, view };
 
   // PlotShell draws again when this is a new function.
   const draw = useCallback(
-    (frame: Frame) => ivFigure({ ask, reported, legs, live, fits, ghosts, log, view }, frame),
-    [ask, reported, legs, live, fits, ghosts, log, view],
+    (frame: Frame) => ivFigure({ ask, legs, fits, ghosts, log, view }, frame),
+    [ask, legs, fits, ghosts, log, view],
   );
   const read = (figure: PlotFigure, x: number, y: number) => {
     const point = readIv(drawing, figure, x, y);

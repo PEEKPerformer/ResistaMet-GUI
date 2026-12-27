@@ -13,6 +13,7 @@ test("a question this window has no form for is asked in words, and only a key a
   await expect(app.dialog).toContainText("Is the resistor connected, with four leads?");
   // What was entered, as it was labelled, and nothing of how it was sent.
   await expect(app.dialog).toContainText(/Nominal value\s*100\.0 Ω/);
+  await expect(app.dialog).toContainText(/Readings\s*3(?![\d.])/);
   await expect(app.dialog).not.toContainText(/[{}"_]/);
   await page.keyboard.press("Enter");
   await page.keyboard.press("Escape");

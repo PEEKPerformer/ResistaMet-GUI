@@ -3,16 +3,13 @@
 import { useMemo } from "react";
 import { useNow } from "../../app/useNow";
 import { SweepPlot } from "../../components/plot/SweepPlot";
-import { AskedStrip, Drawing, SampleField, TodaysSamples } from "../../frame";
+import { AskedStrip, SampleField, TodaysSamples } from "../../frame";
 import type { Mode } from "../../generated/settings";
 import { askFor } from "../../instrument/plane/fromBackend";
-import { Plane } from "../../instrument/plane/Plane";
 import { startNote } from "../../lib/continuous/startNote";
 import { MODE_LABEL } from "../../lib/fields";
 import { fileName } from "../../lib/format";
 import { describeIssue, offTheTab } from "../../lib/issueText";
-import { touchThreshold } from "../../lib/outputState";
-import { isOwnLimit } from "../../lib/reading";
 import { planWords, sweepPlan, sweepValues } from "../../lib/sweep/plan";
 import { askedWords, endWords, sweepFinding, timingWords, unfinished } from "../../lib/sweep/words";
 import { originOf } from "../../state/samples";
@@ -20,8 +17,8 @@ import { useSession } from "../../state/session";
 import { useSweep } from "../../state/sweep";
 import { setSampleName, useUi } from "../../state/ui";
 import { Notice } from "../../ui";
+import { AskedPlane } from "../shared/AskedPlane";
 import { RunReport } from "../shared/RunReport";
-import { held } from "../shared/SettingField";
 import { Stage } from "../shared/Stage";
 import { useNextSample } from "../shared/useNextSample";
 import { useResultFile } from "../shared/useResultFile";
@@ -36,14 +33,13 @@ import { useEarlierSweeps } from "./useEarlierSweeps";
 import { useRunPlan } from "./useRunPlan";
 
 const MODE: Mode = "sweep";
-const NOT_REPORTED = { source: false, limit: false };
 const NO_FITS: never[] = [];
 
 type Settings = Readonly<Record<string, unknown>>;
 
 export function SweepView() {
   const run = useRun(MODE);
-  const { status, lastRunEnded, runSettings, instrument } = useSession();
+  const { status, lastRunEnded, runSettings } = useSession();
   const { sampleName } = useUi();
   const sweep = useSweep();
   const feed = useTodaysSamples(MODE);
@@ -84,16 +80,10 @@ export function SweepView() {
     ...offTheTab(MODE, issues).filter(({ severity }) => severity === "warning").map((issue) => describeIssue(MODE, issue)),
   ];
 
-  // A point flagged at the limit is the instrument's word for where that is.
-  const atLimit = sweep.legs.some(({ compliance }) => compliance.some(isOwnLimit));
-  const limited = useMemo(() => ({ limit: atLimit }), [atLimit]);
-
   const plot = (
     <SweepPlot
       ask={ranAsk}
-      reported={limited}
       legs={sweep.legs}
-      live={false}
       fits={finding?.fits ?? NO_FITS}
       ghosts={ghosts}
       about={{ ...origin, mode: MODE_LABEL.sweep, note: [...askedWords(ran ?? {}, ranAsk, planOf(sweep.legs)), ...timingWords(ran ?? {}), ...(finding?.fits ?? []).map(({ label }) => label)].join(", ") }}
@@ -116,16 +106,10 @@ export function SweepView() {
           <SweepStrip
             key={run.resets}
             sample={<SampleField value={sampleName} onChange={setSampleName} after={after} />}
-            values={overrides}
-            refused={new Set(issues.filter(({ severity }) => severity === "error").map(({ key }) => key))}
-            onChange={run.onChange}
+            run={run}
             reasons={reasons}
             note={note || undefined}
             onStart={() => void run.start()}
-            changed={run.changed}
-            onReset={run.reset}
-            from={run.test ? "test" : "profile"}
-            held={new Set(Object.keys(overrides).filter((key) => held(run, key)))}
             keep={run.test ? null : <KeepAsTest mode={MODE} run={run} />}
           />
         )
@@ -148,21 +132,7 @@ export function SweepView() {
           {plot}
         </SweepResult>
       ) : (
-        <Drawing
-          draw={(size) => (
-            <Plane
-              face="large"
-              {...size}
-              limits={instrument}
-              ask={nextAsk}
-              reported={NOT_REPORTED}
-              output="off"
-              reading={null}
-              hazardV={touchThreshold(resolved?.settings.measurement ?? null)}
-              last={last}
-            />
-          )}
-        />
+        <AskedPlane ask={nextAsk} last={last} run={run} />
       )}
     </Stage>
   );

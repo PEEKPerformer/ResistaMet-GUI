@@ -1,13 +1,12 @@
-// A data file as plots take it, for any file either app has written: its time
-// axis, the quantities in it, the legs of a sweep. What the run was and what
-// it came out at are the backend's to say (generated/results.ts).
+// A data file as time plots take it, for any file either app has written: its
+// time axis and the quantities in it. What the run was and what it came out at
+// are the backend's to say (generated/results.ts).
 //
 // Three generations: `elapsed_s,R_ohm` with a `#` header (since May 2026),
 // the same names with no header (December 2025 on), and before that friendly
 // names, `Elapsed Time (s),Resistance (Ohms)`, after a Unix timestamp.
 
-import { sweepPreview, type ParsedCsv } from "./csv.ts";
-import type { XYCurve } from "./plot/curvePlot.ts";
+import type { ParsedCsv } from "./csv.ts";
 import type { DataColor } from "./plot/figure.ts";
 import type { TimeData, TimeTrace } from "./plot/timePlot.ts";
 import { plottable, sampleFlag } from "./reading.ts";
@@ -106,19 +105,4 @@ export function fileTimeData(parsed: ParsedCsv): TimeData | null {
     marks: t.flatMap((at, i) => (events[i] ? [{ t: at, label: events[i]! }] : [])),
     historyRows: 0,
   };
-}
-
-/** A sweep file's legs as curves, or null for any other file. */
-export function fileCurves(parsed: ParsedCsv): XYCurve[] | null {
-  const sweep = sweepPreview(parsed);
-  if (!sweep) return null;
-  const compliance = textColumn(parsed, /^compliance$/i);
-  return sweep.legs.map((leg, i) => ({
-    label: i === 0 ? "Forward" : "Reverse",
-    color: i === 0 ? "v" : "i",
-    dashed: i > 0,
-    x: parsed.data[sweep.x]!.slice(leg.from, leg.to),
-    y: parsed.data[sweep.y]!.slice(leg.from, leg.to),
-    compliance: compliance.slice(leg.from, leg.to),
-  }));
 }

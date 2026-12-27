@@ -2,6 +2,7 @@
 // and answer it. A key says its unit in its name ("voltage_v", "delay_s"), as
 // the backend's keys do.
 
+import { grouped } from "./continuous/figures.ts";
 import { formatEngineering, sentence } from "./format.ts";
 
 export interface DetailLine {
@@ -51,7 +52,8 @@ function line(key: string, value: unknown): DetailLine[] {
 }
 
 function spoken(value: unknown, unit: string): string {
-  if (typeof value === "number") return formatEngineering(value, unit);
+  // A whole number of nothing is a count.
+  if (typeof value === "number") return unit === "" && Number.isInteger(value) ? grouped(value) : formatEngineering(value, unit);
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (Array.isArray(value)) return value.map((v) => spoken(v, unit)).join(", ");
   if (value === null || value === undefined) return "not given";

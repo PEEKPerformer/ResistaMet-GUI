@@ -3,32 +3,33 @@
 // than plotted.
 
 import { useMemo, useState } from "react";
+import { SweepPlot } from "../../components/plot/SweepPlot";
 import { TimePlot } from "../../components/plot/TimePlot";
-import { XYPlot } from "../../components/plot/XYPlot";
 import type { RunEntry } from "../../generated/results";
 import type { ParsedCsv } from "../../lib/csv";
 import { formatEngineering } from "../../lib/format";
 import type { PlotAbout } from "../../lib/plot/about";
-import { IV_AXES } from "../../lib/plot/curvePlot";
 import { flagText } from "../../lib/reading";
-import { columnTrace, fileCurves, fileTimeData, openingTraces, quantityColumns } from "../../lib/resultFile";
+import { columnTrace, fileTimeData, openingTraces, quantityColumns } from "../../lib/resultFile";
 import { measuredWith } from "../../lib/results/words";
+import { sweepInFile } from "../../lib/sweep/compare";
 import { Table } from "../../ui";
 import styles from "./results.module.css";
 
 export const aboutRun = (run: RunEntry): PlotAbout => ({ sample: run.sample, operator: run.operator, startedAt: new Date(run.started_at * 1000), mode: measuredWith(run) });
 
 const MAIN = "";
+const NO_FITS: never[] = [];
 
 export function RunPlot({ run, rows }: { run: RunEntry; rows: ParsedCsv }) {
   const [column, setColumn] = useState(MAIN);
-  const drawn = useMemo(() => ({ curves: fileCurves(rows), time: fileTimeData(rows), main: openingTraces(rows) }), [rows]);
+  const drawn = useMemo(() => ({ sweep: sweepInFile(rows), time: fileTimeData(rows), main: openingTraces(rows) }), [rows]);
   const traces = useMemo(() => (column === MAIN ? drawn.main : [columnTrace(rows, column)]), [column, drawn, rows]);
   const about = useMemo(() => aboutRun(run), [run]);
 
   if (run.mode === "vdp") return <Wirings rows={rows} />;
   if (rows.rows === 0) return <p className={styles.quiet}>The file has no readings.</p>;
-  if (drawn.curves) return <XYPlot curves={drawn.curves} axes={IV_AXES} about={about} />;
+  if (drawn.sweep) return <SweepPlot {...drawn.sweep} fits={NO_FITS} about={about} />;
   if (!drawn.time) return <p className={styles.quiet}>The file has nothing to plot against.</p>;
   const others = quantityColumns(rows).filter((name) => !drawn.main.some((trace) => trace.key === name));
   const quantity =

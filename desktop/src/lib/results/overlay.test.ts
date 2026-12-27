@@ -4,7 +4,7 @@ import { parseResistametCsv } from "../csv.ts";
 import { curvePlot, IV_AXES } from "../plot/curvePlot.ts";
 import { SCREEN } from "../plot/figure.ts";
 import { overlayCurves, overlayPlot, overlayRun, readOverlay, wholeTime } from "./overlay.ts";
-import { fileCurves } from "../resultFile.ts";
+import { sweepInFile } from "../sweep/compare.ts";
 
 const file = (...rows: string[]) => parseResistametCsv(["elapsed_s,V_meas,I_meas,R_ohm,compliance,event", ...rows].join("\n"));
 const FRAME = { id: "p", width: 400, height: 300, text: 11, palette: SCREEN };
@@ -36,7 +36,7 @@ test("the cursor reads the lit run", () => {
 test("a sweep keeps its way back dashed beside another", () => {
   const sweep = parseResistametCsv(["point,V_source,I_meas,compliance", "0,0,0,OK", "1,1,0.01,OK", "2,1,0.011,OK", "3,0,0,OK"].join("\n"));
   assert.equal(overlayRun("s", "s", sweep), null);
-  const curves = overlayCurves([{ id: "s", sample: "film s", curves: fileCurves(sweep)! }, { id: "z", sample: "film z", curves: [{ label: "Forward", color: "v", x: [0], y: [0] }] }], "s");
+  const curves = overlayCurves([{ id: "s", sample: "film s", legs: sweepInFile(sweep)!.legs }, { id: "z", sample: "film z", legs: [{ direction: "forward", voltages: [0], currents: [0], compliance: ["OK"] }] }], "s");
   assert.deepEqual(curves.map((c) => [c.label, c.color, c.dashed ?? false]), [["film z", "rest", false], ["film s, forward", "r", false], ["film s, reverse", "r", true]]);
   // Twelve names do not fit over a plot: the key has the lit one's.
   const key = curvePlot(curves, IV_AXES, { logX: false, logY: false, zero: false }, null, FRAME).scene.prims.flatMap((prim) => (prim.kind === "text" && prim.text.startsWith("film") ? [prim.text] : []));

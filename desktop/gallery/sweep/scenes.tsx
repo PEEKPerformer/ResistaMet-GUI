@@ -53,19 +53,15 @@ function Pane({ current, compared }: { current?: TodaysSample; compared?: { chos
 function Strip({ after, sample: first, reasons = [] }: { after?: string; sample: string; reasons?: { text: string }[] }) {
   const [sample, setSample] = useState(first);
   const [values, setValues] = useState<Record<string, unknown>>({
-    sweep_source: "voltage", sweep_start: -1, sweep_stop: 1, sweep_step: 0.05, sweep_compliance: 6e-3, sweep_delay: 0.01, sweep_direction: "up_down", sweep_measurement_type: "4-wire", nplc: 1,
+    sweep_source: "voltage", sweep_start: -1, sweep_stop: 1, sweep_step: 0.05, sweep_compliance: 6e-3, sweep_delay: 0.01, sweep_direction: "up_down", sweep_measurement_type: "4-wire", nplc: 1, auto_zero: "on", filter_enabled: true, filter_type: "repeat", filter_count: 10,
   });
   return (
     <SweepStrip
       sample={<SampleField value={sample} onChange={setSample} after={after} />}
-      values={values}
-      refused={new Set()}
-      onChange={(key, value) => setValues((now) => ({ ...now, [key]: value }))}
+      run={{ overrides: values, profile: null, resolved: null, test: null, onChange: (key, value) => setValues((now) => ({ ...now, [key]: value })), changed: 2, reset: nothing }}
       reasons={reasons}
       note="50 mV steps, ≈ 9 s."
       onStart={nothing}
-      changed={2}
-      onReset={nothing}
     />
   );
 }
@@ -94,7 +90,7 @@ function Going({ back }: { back: boolean }) {
       strip={<AskedStrip asked={askedWords(SETTINGS, ask, { points: 41, legs: 2 })} file={NAME} />}
     >
       <SweepRunning clock={clock} now={(startedAt + (back ? 12 : 4)) * 1000} legs={2} done={back ? 1 : 0}>
-        <SweepPlot ask={ask} reported={{ limit: back }} legs={back ? legs.slice(0, 1) : []} live={false} fits={[]} ghosts={ghosts(["b1", "a4"])} about={ABOUT} />
+        <SweepPlot ask={ask} legs={back ? legs.slice(0, 1) : []} fits={[]} ghosts={ghosts(["b1", "a4"])} about={ABOUT} />
       </SweepRunning>
     </Screen>
   );
@@ -121,7 +117,7 @@ function Result({ name }: { name: string }) {
       strip={<Strip sample="contact B3" after="run-12" />}
     >
       <SweepResult finding={finding} sample="contact B2" file={FILE} end={endWords({ reason: "completed", durationS: 9.4, samples: legs.reduce((n, leg) => n + leg.voltages.length, 0) })}>
-        <SweepPlot ask={ask} reported={{ limit: true }} legs={legs} live={false} fits={finding.fits} ghosts={comparable ? ghosts(behind) : []} about={ABOUT} />
+        <SweepPlot ask={ask} legs={legs} fits={finding.fits} ghosts={comparable ? ghosts(behind) : []} about={ABOUT} />
       </SweepResult>
     </Screen>
   );

@@ -1,19 +1,13 @@
 // The display with no run of its mode going: the plane with what the next run
 // asks for, or the result of the one just finished. Beside it, today's samples.
 
-import { Drawing, TodaysSamples } from "../../frame";
-import { useOutput } from "../../app/useOutput";
+import { TodaysSamples } from "../../frame";
 import { askFor } from "../../instrument/plane/fromBackend";
-import { envelopeOf } from "../../instrument/plane/envelope";
-import type { Ask } from "../../instrument/plane/operating";
-import { Plane } from "../../instrument/plane/Plane";
-import { askWords, type LastRun } from "../../instrument/plane/planeWords";
-import type { InstrumentInfo } from "../../lib/api";
 import { HEADLINE, QUANTITY, type TimedMode } from "../../lib/continuous/reading";
 import { offTheTab } from "../../lib/issueText";
-import { touchThreshold } from "../../lib/outputState";
-import { useSession, type Ended } from "../../state/session";
-import { Notice, Reason } from "../../ui";
+import type { Ended } from "../../state/session";
+import { Notice } from "../../ui";
+import { AskedPlane } from "../shared/AskedPlane";
 import { Stage } from "../shared/Stage";
 import type { Run } from "../shared/useRun";
 import { useNextSample } from "../shared/useNextSample";
@@ -21,7 +15,6 @@ import type { TodaysFeed } from "../shared/useTodaysSamples";
 import { Done } from "./Done";
 import { TimedStrip } from "./TimedStrip";
 import { useLastRun } from "./useLastRun";
-import styles from "./continuous.module.css";
 
 interface Props {
   mode: TimedMode;
@@ -56,30 +49,9 @@ export function Idle({ mode, run, today, ended, onPutAway }: Props) {
   );
 }
 
-/** Lower than this the plane's words would run into its axes: a small window
- *  with More open. */
-const PLANE_MIN = 260;
-
-function AskedInWords({ ask, limits, last }: { ask: Ask | null; limits: InstrumentInfo | null; last: LastRun | null }) {
-  if (ask === null) return null;
-  const { head, lines } = askWords(ask, envelopeOf(limits), last);
-  return (
-    <div className={styles.words}>
-      <p className={styles.wordsHead}>{head.join(" ")}</p>
-      {lines.map(({ text, attention }, i) => {
-        const said = text.map((part) => (typeof part === "string" ? part : part.strong)).join("");
-        return attention ? <Reason key={i}>{said}</Reason> : <p key={i}>{said}</p>;
-      })}
-    </div>
-  );
-}
-
 function Ready({ mode, run }: Pick<Props, "mode" | "run">) {
-  const { instrument } = useSession();
-  const { output } = useOutput();
   const last = useLastRun(mode);
   const { overrides, resolved } = run;
-  const ask = askFor(mode, overrides);
   // The rate is spoken of beside Start; what is left has no place there.
   const remarks = [
     ...offTheTab(mode, resolved?.issues ?? []).filter((issue) => issue.severity === "warning"),
@@ -90,26 +62,7 @@ function Ready({ mode, run }: Pick<Props, "mode" | "run">) {
       {remarks.map((remark) => (
         <Notice key={remark.message} tone="attention" title={remark.message} />
       ))}
-      <Drawing
-        draw={(size) =>
-          size.height < PLANE_MIN ? (
-            <AskedInWords ask={ask} limits={instrument} last={last} />
-          ) : (
-            <Plane
-              face="large"
-              {...size}
-              limits={instrument}
-              ask={ask}
-              reported={{ source: false, limit: false }}
-              // On is another mode's run: nothing of this one's is live.
-              output={output.state === "off" ? "off" : "unknown"}
-              reading={null}
-              hazardV={touchThreshold(resolved?.settings.measurement ?? null)}
-              last={last}
-            />
-          )
-        }
-      />
+      <AskedPlane ask={askFor(mode, overrides)} last={last} run={run} />
     </>
   );
 }

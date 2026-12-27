@@ -2,6 +2,9 @@
 // groups, and how far it all is from where it started.
 
 import type { ReactNode } from "react";
+import { Key } from "../../ui";
+import { startedFrom } from "./SettingField";
+import type { ModeSettings } from "./useModeSettings";
 import styles from "./More.module.css";
 
 export function More({ locked = false, children }: { locked?: boolean; children: ReactNode }) {
@@ -22,3 +25,11 @@ export function Group({ title, children }: { title: string; children: ReactNode 
 }
 
 export const Changed = ({ children }: { children: ReactNode }) => <div className={styles.changed}>{children}</div>;
+
+/** While anything is not as it started. */
+export const WayBack = ({ run }: { run: Pick<ModeSettings, "changed" | "reset" | "test"> }) =>
+  run.changed === 0 ? null : (
+    <Key size="small" onClick={run.reset}>
+      Back to the {startedFrom(run)}
+    </Key>
+  );

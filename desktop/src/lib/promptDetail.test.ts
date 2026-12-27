@@ -23,8 +23,15 @@ test("a detail nobody has a form for is read as labels and values with units", (
 });
 
 test("what a test was given is listed under its own labels", () => {
-  const { lines } = plainDetail({ inputs: [{ label: "Strain", value: 0.5, unit: "%" }, { label: "Certificate", value: "NIST 42", unit: "" }] });
-  assert.deepEqual(lines, [{ label: "Strain", value: "0.5000 %" }, { label: "Certificate", value: "NIST 42" }]);
+  const { lines } = plainDetail({
+    inputs: [
+      { label: "Strain", value: 0.5, unit: "%" },
+      { label: "Certificate", value: "NIST 42", unit: "" },
+      { label: "Readings", value: 60, unit: "" },
+      { label: "Gauge factor", value: 2.05, unit: "" },
+    ],
+  });
+  assert.deepEqual(lines.map(({ label, value }) => `${label} ${value}`), ["Strain 0.5000 %", "Certificate NIST 42", "Readings 60", "Gauge factor 2.050"]);
 });
 
 test("nothing reaches the screen as JSON", () => {

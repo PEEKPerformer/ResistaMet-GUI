@@ -32,6 +32,16 @@ test("the timing a mode's own screen sends has a field there", () => {
   }
 });
 
+/** What a run sets on the instrument whatever it measures (session/bring_up.py
+ *  and session/configure.py). */
+const EVERY_RUN = ["nplc", "auto_zero", "filter_enabled", "filter_type", "filter_count"];
+
+test("what a timed run or a sweep sets on the instrument is on its screen", () => {
+  for (const mode of ["resistance", "source_v", "source_i", "sweep"] as const) {
+    assert.deepEqual(EVERY_RUN.filter((key) => !MODE_TIMING[mode].includes(key)), [], mode);
+  }
+});
+
 test("a choice is shown in words, never as the key that is stored", () => {
   const groups = [...MODES.flatMap((mode) => MODE_FIELDS[mode].map((g) => ({ model: MODE_MODEL[mode] as string, specs: g.fields }))), ...PROFILE_GROUPS];
   for (const { model, specs } of groups) {

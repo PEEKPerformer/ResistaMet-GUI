@@ -54,7 +54,7 @@ test("asked is dashed, reported is solid, and only a live output is filled", asy
 
 test("nothing is written over anything else or cut off", async ({ page, gallery }) => {
   for (const [width, height, cases] of [
-    [1920, 1080, /^(ready-1920|running(?!-(352|256))|stopped|lost|iv(?!-1024))/],
+    [1920, 1080, /^(ready-1920|running(?!-(352|256))|stopped|lost)/],
     [1440, 900, /^(ready(?!-1920|-1024)|running-352)/],
     [1024, 640, /(1024|256)/],
   ] as const) {
@@ -105,7 +105,6 @@ test("the drawing says in words what it shows", async ({ page, gallery }) => {
   expect(await words("running-hazard")).toContain("Reaches 60 V, above the 30 V touch threshold.");
   expect(await words("lost")).toContain("Output not known. Last reading:");
   expect(await words("lamp-on")).toContain("Output on. 102.4 mV, 1.000 mA.");
-  expect(await words("iv")).toContain("12 at the limit.");
 });
 
 test("a new reading touches a few shapes and moves no layout", async ({ page, gallery }) => {
