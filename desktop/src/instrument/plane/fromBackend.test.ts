@@ -57,6 +57,7 @@ test("a sample of a current source carries its own uncertainties", () => {
     uV: 3e-4,
     uI: 5e-7,
     atLimit: false,
+    below: false,
   });
 });
 
@@ -81,4 +82,13 @@ test("a reading of something else than was asked for has no place on the plane",
   assert.equal(readingFrom({ values, compliance: "STATE_MISMATCH" }), null);
   // One whose status could not be read is a reading all the same.
   assert.equal(readingFrom({ values, compliance: "NO_STATUS" })?.ohms, 100);
+});
+
+test("at its limit a voltage source is under the voltage that was set; a current source is at the one that is read", () => {
+  const values = { voltage: 60, current: 0.1 };
+  const below = (mode: string, compliance: string) => readingFrom({ mode, values, compliance })?.below;
+  assert.equal(below("source_v", "I_COMP"), true);
+  assert.equal(below("source_v", "RANGE_COMP"), true);
+  assert.equal(below("source_v", "OK"), false);
+  assert.equal(below("source_i", "V_COMP"), false);
 });

@@ -61,8 +61,9 @@ export interface OutputFacts {
   measurement: Record<string, unknown> | null;
   /** "5 V": the limit those set. */
   limit: string | null;
-  /** Its last reading: the volts, and when it came (ms). */
-  reading: { volts: number | null; at: number } | null;
+  /** Its last reading: the volts, whether a limit keeps the output under them,
+   *  and when it came (ms). */
+  reading: { volts: number | null; below?: boolean | undefined; at: number } | null;
   /** A run or a program left the output without reading it back off. */
   inDoubt: boolean;
   /** When a person saw on the front panel that it is off, with the backend
@@ -101,10 +102,11 @@ const unconnected = ({ address }: OutputFacts, connecting: boolean): Output => (
 function on({ status, measurement, limit, reading, now }: OutputFacts): Output {
   const { state, mode } = status!;
   const threshold = touchThreshold(measurement);
+  const bound = !reading?.below ? "" : reading.volts! < 0 ? "≥ " : "≤ ";
   const reach = Math.max(mode === null ? 0 : (leadVoltage(mode, measurement) ?? 0), Math.abs(reading?.volts ?? 0));
   return {
     state: "on",
-    volts: reading === null || reading.volts === null ? null : formatEngineering(reading.volts, "V"),
+    volts: reading === null || reading.volts === null ? null : `${bound}${formatEngineering(reading.volts, "V")}`,
     limit,
     phase: state === "paused" || state === "stopping" ? state : undefined,
     offWhen: state === "stopping" ? (readingEnds(status, now) ?? undefined) : undefined,

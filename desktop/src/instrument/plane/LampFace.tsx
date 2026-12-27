@@ -31,6 +31,7 @@ export function LampFace({ width, height, limits, ask, reported, output, reading
   const edge = (sure: boolean): string => `${styles.lampBox} ${sure ? "" : styles.lampAsked}`;
   const seen = output !== "off" && reading !== null && loadLineVerdict(reading) !== "no reading" ? reading : null;
   const r = height > 40 ? 4.4 : 3;
+  const there = lit && !seen?.below;
 
   return (
     <svg
@@ -70,11 +71,11 @@ export function LampFace({ width, height, limits, ask, reported, output, reading
       {seen !== null && loadLineVerdict(seen) === "drawn" && (
         <path className={`${styles.lampNeedle} ${asked ?? ""}`} d={loadLine(frame, seen.v / seen.i, seen.v)} />
       )}
-      {seen !== null && lit && (
+      {seen !== null && there && (
         <circle className={styles.lampPoint} cx={px(frame.x(seen.v))} cy={px(frame.y(seen.i))} r={r} />
       )}
       {/* Four dashes, however small the ring. */}
-      {seen !== null && !lit && (
+      {seen !== null && !there && (
         <circle
           className={styles.lampRest}
           pathLength="8"

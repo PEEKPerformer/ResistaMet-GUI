@@ -2,7 +2,7 @@
 // edge of the display (lib/outputState.ts).
 
 import type { Output } from "../frame";
-import { askFor } from "../instrument/plane/fromBackend";
+import { askFor, readingFrom } from "../instrument/plane/fromBackend";
 import type { Ask } from "../instrument/plane/operating";
 import { limitText } from "../instrument/plane/planeWords";
 import { contactOf } from "../lib/contact";
@@ -42,7 +42,7 @@ export function useOutput(): OutputNow {
     energized: going && (energizedRun === status!.run_id || latest !== null || (runs.going?.path ?? status!.path) !== null),
     measurement,
     limit: ask && limitText(ask),
-    reading: latest && { volts: typeof volts === "number" && Number.isFinite(volts) ? volts : null, at: latest.receivedAt },
+    reading: latest && { volts: typeof volts === "number" && Number.isFinite(volts) ? volts : null, below: readingFrom(latest)?.below, at: latest.receivedAt },
     inDoubt: (status?.output_may_be_on ?? []).length > 0,
     seenOffAt,
     offAt: outputOffAt,

@@ -184,7 +184,7 @@ export function planeDescription(state: {
         ? `, ${figure(reading.ohms!, "\u03a9")}`
         : "";
     const why = withheld(reading);
-    if (why !== "No reading") said.push(`${live}${figure(reading.v, "V")}, ${figure(reading.i, "A")}${r}.`);
+    if (why !== "No reading") said.push(`${live}${reading.below ? "At most " : ""}${figure(reading.v, "V")}, ${figure(reading.i, "A")}${r}.`);
     if (why !== null) said.push(`${why}.`);
     if (reading.atLimit && ask !== null) said.push(`At the ${limitText(ask) ?? "instrument's"} limit.`);
   }

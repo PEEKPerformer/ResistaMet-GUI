@@ -1,6 +1,7 @@
 // The backend's settings and samples as the plane takes them.
 
 import type { Mode } from "../../generated/settings.ts";
+import { heldQuantity } from "../../lib/continuous/reading.ts";
 import { isOwnLimit } from "../../lib/reading.ts";
 import type { Ask, Reading } from "./operating.ts";
 
@@ -70,6 +71,7 @@ export function askFor(mode: Mode, settings: Readonly<Record<string, unknown>>):
  *  the uncertainties with it; the other modes send them as values, where they
  *  have them. Null for a sample without a voltage and a current. */
 export function readingFrom(sample: {
+  mode?: string | null | undefined;
   values: Readonly<Record<string, unknown>>;
   derived?: Readonly<Record<string, unknown>> | null | undefined;
   compliance: string;
@@ -86,5 +88,7 @@ export function readingFrom(sample: {
     uV: number(derived?.["v_unc"] ?? values["voltage_unc"]),
     uI: number(derived?.["i_unc"] ?? values["current_unc"]),
     atLimit: isOwnLimit(sample.compliance),
+    // Only here is the voltage not one that was read.
+    below: sample.mode === "source_v" && heldQuantity("source_v", sample.compliance) !== null,
   };
 }
