@@ -8,9 +8,10 @@ Connect one resistor of 100 Ohm to 1 kOhm, 4-wire, to the FRONT terminals, and
 say its value with --ohms. The output is on only while a reading is taken and
 never with more than 1 V or 1 mA set; the script refuses to switch it on
 otherwise. Auto ohms is left out for that reason: it picks its own current. So
-is sourcing voltage in 4-wire: with a sense lead off, the instrument raises its
-output to make up for the 0 V it senses (user's manual, 2-7). The first two
-readings make sure that the resistor and the sense leads are there.
+is sourcing voltage in 4-wire, outside the last part: with a sense lead off, the
+instrument raises its output to make up for the 0 V it senses (user's manual,
+2-7). The first two readings make sure that the resistor and the sense leads are
+there.
 
 Four parts, each PASS or FAIL per item:
 
@@ -19,9 +20,15 @@ Four parts, each PASS or FAIL per item:
              2-wire, manual ohms and offset compensation; on both the rear
              terminals. Each is saved as a trace.
   settings   Output off throughout. Every sequence the app sends, asked for
-             back; what is refused; what *ESR? says.
+             back; each overvoltage protection the model has; what is refused;
+             what *ESR? says.
   hands      Someone presses LOCAL, changes a setting, cycles the power.
   runs       Six short runs of the app itself.
+
+And one only when asked for, with ``--only sense``: what happens without a sense
+lead. The output goes on with leads taken off, up to the lowest overvoltage
+protection the model has (6 V on a 2420, 20 V on a 2400) and 1 mA. Stay with it,
+and touch nothing while it is on.
 
 ``--only words,settings`` does those parts. ``--simulate`` goes through all of
 it against the simulator, the hands included. The checklist with what each
@@ -44,7 +51,9 @@ sys.path.insert(0, str(ROOT))
 import pyvisa  # noqa: E402
 
 from resistamet_gui.constants import DEFAULT_SETTINGS  # noqa: E402
-from resistamet_gui.instrument import Keithley2400, parse_model_from_idn  # noqa: E402
+from resistamet_gui.instrument import (  # noqa: E402
+    Keithley2400, limits_of, parse_model_from_idn,
+)
 from resistamet_gui.session.bring_up import (  # noqa: E402
     lock_front_panel, release_front_panel,
 )
@@ -54,7 +63,7 @@ from resistamet_gui.session.read_back import (  # noqa: E402
     headers_to_ask,
 )
 from resistamet_gui.status_word import (  # noqa: E402
-    COMPLIANCE, RANGE_COMPLIANCE, ReportedState, parse_status_word,
+    COMPLIANCE, OVERVOLTAGE_PROTECTION, RANGE_COMPLIANCE, ReportedState, parse_status_word,
 )
 
 OVER_RANGE = 1 << 0     #: of the status word
@@ -73,6 +82,9 @@ class Bench(Keithley2400):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.events = []
+        #: The overvoltage protection under which a 4-wire voltage source may
+        #: go on, in the part that is about it. None: not at all.
+        self.protection = None
 
     def write(self, cmd):
         if cmd.upper() == ':OUTP ON':
@@ -96,7 +108,8 @@ class Bench(Keithley2400):
                 ':SENS:FUNC?'):
             raise TooMuch('auto ohms chooses its own current')
         if super().query(':SOUR:FUNC?').strip() == 'VOLT':
-            if super().query(':SYST:RSEN?').strip() == '1' and ask(':SOUR:VOLT'):
+            if super().query(':SYST:RSEN?').strip() == '1' and ask(':SOUR:VOLT') and (
+                    self.protection is None or ask(':SOUR:VOLT:PROT') > self.protection):
                 raise TooMuch('a 4-wire voltage source depends on its sense leads')
             volts, amps = max(ask(':SOUR:VOLT' + s) for s in levels), ask(':SENS:CURR:PROT')
         else:
@@ -170,8 +183,9 @@ WORDS = [
 ]
 
 
-def _read_words(keithley, writes):
-    """*RST, the writes, and the status words of one :READ?; output off again."""
+def _read_words(keithley, writes, hold_s=0.0):
+    """*RST, the writes, and the status words of one :READ?; output off again.
+    ``hold_s``: the output is on for that long before it."""
     keithley.write('*RST')
     keithley.write('*CLS')
     keithley.events = [{'op': 'write', 'cmd': '*RST', 'response': None},
@@ -181,6 +195,7 @@ def _read_words(keithley, writes):
         keithley.write(command)
     try:
         keithley.write(':OUTP ON')
+        time.sleep(hold_s)
         reply = keithley.query(':READ?').split(',')
     finally:
         keithley.write(':OUTP OFF')
@@ -207,18 +222,21 @@ def connected(keithley, args) -> str:
     return ''
 
 
-def words(keithley, report, args, _hands):
+def _save_trace(keithley, report, args, name):
+    """What was just said, in the form of the traces in tests/fixtures."""
     folder = report.out / 'traces'
     folder.mkdir(exist_ok=True)
-    idn = keithley.idn()
+    events, idn = list(keithley.events), keithley.idn()
+    (folder / f"{name}.json").write_text(json.dumps({
+        'name': name, 'description': 'scripts/bench_state.py', 'instrument_idn': idn,
+        'captured_at': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+        'dut_resistance_ohms': args.ohms, 'events': events}, indent=2) + '\n',
+        encoding='utf-8')
 
+
+def words(keithley, report, args, _hands):
     def save(name):
-        """As a trace, in the form of those in tests/fixtures."""
-        (folder / f"{name}.json").write_text(json.dumps({
-            'name': name, 'description': 'scripts/bench_state.py', 'instrument_idn': idn,
-            'captured_at': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
-            'dut_resistance_ohms': args.ohms, 'events': keithley.events}, indent=2) + '\n',
-            encoding='utf-8')
+        _save_trace(keithley, report, args, name)
 
     for name, writes, expected in WORDS:
         reply, found = _read_words(keithley, writes)
@@ -249,9 +267,13 @@ def words(keithley, report, args, _hands):
 def settings(keithley, report, _args, _hands):
     """Output off throughout."""
     answers = {}
+    steps = parse_model_from_idn(keithley.idn()).protection_steps
     for path in sorted(GOLDENS.glob('*.json')):
         writes = json.loads(path.read_text(encoding='utf-8'))['writes']
         for command in writes[:writes.index(':OUTP ON')]:
+            # Recorded for a 2420. For 0.5 V it is the lowest there is on any model.
+            if command.startswith(':SOUR:VOLT:PROT') and steps:
+                command = f':SOUR:VOLT:PROT {steps[0]}'
             keithley.write(command)
         refused = rejected_settings(keithley)
         began = time.perf_counter()
@@ -269,6 +291,19 @@ def settings(keithley, report, _args, _hands):
         keithley.events = []
     (report.out / 'answers.json').write_text(json.dumps(answers, indent=2) + '\n',
                                              encoding='utf-8')
+
+    keithley.write('*RST')
+    without = float(keithley.query(':SOUR:VOLT:PROT?'))
+    said = []
+    for step in steps:
+        keithley.write(f':SOUR:VOLT:PROT {step}')
+        said.append(float(keithley.query(':SOUR:VOLT:PROT?')))
+    keithley.write('*RST')
+    report.item('every overvoltage protection reads back as set', said == list(steps),
+                f"set {', '.join(map(str, steps))}; read {', '.join(f'{v:g}' for v in said)}")
+    report.item('*RST takes the overvoltage protection off',
+                not steps or float(keithley.query(':SOUR:VOLT:PROT?')) == without > steps[-1],
+                f'without it, :SOUR:VOLT:PROT? is {without:g}')
 
     keithley.write(':ROUT:TERM REAR')
     rear = keithley.query(':ROUT:TERM?')
@@ -308,12 +343,12 @@ class Hands:
     def __init__(self, simulated):
         self._simulated = simulated
 
-    def please(self, what: str, stand_in) -> None:
+    def please(self, what: str, stand_in, then='Then press Enter here. ') -> str:
         print(f"\n>>>   {what}", flush=True)
         if self._simulated is not None:
             stand_in(self._simulated())
-        else:
-            input('      Then press Enter here. ')
+            return ''
+        return input(f'      {then}').strip()
 
 
 def _four_point(keithley):
@@ -391,47 +426,109 @@ RUNS = [
 ]
 
 
-def runs(keithley, report, args, _hands):
-    """The app's own run procedures, start to file. A van der Pauw run on one
-    resistor gives no useful result; what is tested is that nothing stops it."""
+def _run_of_the_app(report, args, mode, measurement):
+    """One of the app's own run procedures, start to file: how it ended, the
+    file's header and footer, and what to say of it."""
     from resistamet_gui.data_export import parse_metadata
     from resistamet_gui.session.continuous_run import ContinuousRun
     from resistamet_gui.session.control import RunControl
     from resistamet_gui.session.emitter import EventEmitter
     from resistamet_gui.session.vdp_run import VdpRun
 
+    profile = copy.deepcopy(DEFAULT_SETTINGS)
+    profile['measurement'].update({
+        'gpib_address': args.address, 'visa_library': args.visa_library,
+        'gpib_interface': args.gpib_interface, 'settling_time': 0.1, 'nplc': 1.0,
+        'sampling_rate': 10.0, **measurement})
+    profile['file']['data_directory'] = str(report.out / 'data')
+    control, seen = RunControl(), []
+
+    def follow(event):
+        seen.append(event)
+        if event.type == 'prompt':
+            control.answer_prompt(event.payload['prompt_id'], 'proceed')
+        elif [e.type for e in seen].count('sample') >= 5:
+            control.finish('user_stop')
+    inputs = ('bench', 'bench', profile, control, EventEmitter(follow))
+    began = time.perf_counter()
+    (VdpRun(*inputs) if mode == 'vdp' else ContinuousRun(mode, *inputs)).execute()
+    ended = seen[-1].payload
+    recorded = parse_metadata(ended['path']) if ended['path'] else {}
+    said = [e.payload['message'] for e in seen if e.type == 'error']
+    good = (ended['ok'] and ended['state_verified']
+            and recorded.get('read_back.at_end') == 'as sent')
+    return good, recorded, '; '.join(said) or (
+        f"{ended['reason']}, {time.perf_counter() - began:.1f} s, "
+        f"read back at the end: {recorded.get('read_back.at_end')}")
+
+
+def runs(keithley, report, args, _hands):
+    """A van der Pauw run on one resistor gives no useful result; what is
+    tested is that nothing stops it."""
     keithley.close()        # a run opens the instrument for itself
     for mode, measurement in RUNS:
-        profile = copy.deepcopy(DEFAULT_SETTINGS)
-        profile['measurement'].update({
-            'gpib_address': args.address, 'visa_library': args.visa_library,
-            'gpib_interface': args.gpib_interface, 'settling_time': 0.1, 'nplc': 1.0,
-            'sampling_rate': 10.0, **measurement})
-        profile['file']['data_directory'] = str(report.out / 'data')
-        control, seen = RunControl(), []
+        good, _recorded, detail = _run_of_the_app(report, args, mode, measurement)
+        report.item(f"a {mode} run ends well, its state verified", good, detail)
 
-        def follow(event):
-            seen.append(event)
-            if event.type == 'prompt':
-                control.answer_prompt(event.payload['prompt_id'], 'proceed')
-            elif [e.type for e in seen].count('sample') >= 5:
-                control.finish('user_stop')
-        inputs = ('bench', 'bench', profile, control, EventEmitter(follow))
-        began = time.perf_counter()
-        (VdpRun(*inputs) if mode == 'vdp' else ContinuousRun(mode, *inputs)).execute()
-        ended = seen[-1].payload
-        footer = parse_metadata(ended['path']) if ended['path'] else {}
-        said = [e.payload['message'] for e in seen if e.type == 'error']
-        report.item(f"a {mode} run ends well, its state verified",
-                    ended['ok'] and ended['state_verified']
-                    and footer.get('read_back.at_end') == 'as sent',
-                    '; '.join(said) or f"{ended['reason']}, {time.perf_counter() - began:.1f} s, "
-                                       f"read back at the end: {footer.get('read_back.at_end')}")
+
+# ----------------------------------------------------------------------- sense
+
+def sense(keithley, report, args, people):
+    """What a 4-wire source does without a sense lead, held by the lowest
+    overvoltage protection the model has. For somebody who stays with it."""
+    limits = limits_of(parse_model_from_idn(keithley.idn()))
+    if not limits['protection_steps']:
+        report.item('the model has an overvoltage protection', False, 'none is known')
+        return
+    lowest = limits['protection_steps'][0]
+
+    keithley.close()        # a run opens the instrument for itself
+    good, recorded, detail = _run_of_the_app(report, args, 'sweep', {
+        **dict(RUNS)['sweep'], 'sweep_measurement_type': '4-wire'})
+    held = recorded.get('effective.overvoltage_protection_V')
+    report.item(f'a 4-wire voltage sweep runs under a protection of {lowest} V',
+                good and held is not None and float(held) == lowest, f'{detail}; {held} V')
+    keithley.connect()
+    keithley.protection = lowest
+
+    def reading(name, *writes, hold_s=0.0):
+        reply, (word,) = _read_words(keithley, [
+            ':SYST:RSEN ON', f':SOUR:VOLT:PROT {lowest}', *writes], hold_s)
+        bits = 0 if word is None else word
+        _save_trace(keithley, report, args, name)
+        return bits & COMPLIANCE, bits & OVERVOLTAGE_PROTECTION, f"{','.join(reply)}"
+
+    people.please('Take SENSE HI off the resistor. INPUT HI stays on. Then hands off.',
+                  lambda dev: setattr(dev, 'sense_lead_off', True))
+    limit, protection, detail = reading(
+        'sense_lead_off_source_v', *_SOURCE_V, ':SOUR:VOLT 0.01')
+    report.item('without SENSE HI the voltage source goes on up to its current limit',
+                limit and not protection, f'{detail}: 1 mA, where 10 mV was asked for')
+
+    people.please(
+        f'Take INPUT HI off too, so that nothing is on either HI. A multimeter from INPUT '
+        f'HI to INPUT LO, if you have one. The output is on for five seconds, at up to '
+        f'{lowest} V and 1 uA. Hands off.',
+        lambda dev: setattr(dev, 'dut_resistance', float('inf')))
+    limit, protection, detail = reading(
+        'sense_lead_off_open_source_v', *_SOURCE_V, ':SOUR:VOLT 0.01', ':SENS:CURR:PROT 1e-6',
+        hold_s=5.0)
+    volts = people.please('The output is off again.', lambda dev: None,
+                          'What did the multimeter read, in V? (Enter: no multimeter) ')
+    report.item(f'the overvoltage protection holds it at {lowest} V: bit 4 and not bit 3',
+                protection and not limit, f'{detail}; multimeter: {volts or "none"}')
+
+    limit, protection, detail = reading(
+        'sense_lead_off_open_source_i', *_SOURCE_I, ':SOUR:CURR 1e-6', ':SENS:VOLT:PROT 0.1')
+    report.item('a current source stays at its voltage limit without a sense lead: '
+                'bit 3 and not bit 4', limit and not protection, detail)
 
 
 # ------------------------------------------------------------------------ main
 
-PARTS = {'words': words, 'settings': settings, 'hands': hands, 'runs': runs}
+PARTS = {'words': words, 'settings': settings, 'hands': hands, 'runs': runs, 'sense': sense}
+#: The rest is for ``--only``.
+USUAL = 'words,settings,hands,runs'
 
 
 def main(argv=None) -> int:
@@ -440,7 +537,7 @@ def main(argv=None) -> int:
     parser.add_argument('--ohms', type=float, default=100.0, help='the resistor connected')
     parser.add_argument('--visa-library', default='')
     parser.add_argument('--gpib-interface', default='')
-    parser.add_argument('--only', default=','.join(PARTS), help='parts, comma-separated')
+    parser.add_argument('--only', default=USUAL, help='parts, comma-separated')
     parser.add_argument('--out', type=Path, help='folder for the traces and the report')
     parser.add_argument('--simulate', metavar='MODEL', nargs='?', const='2420')
     args = parser.parse_args(argv)
@@ -472,7 +569,7 @@ def main(argv=None) -> int:
                 print(f'Not an instrument this is for: {idn}')
                 return 2
             print(idn)
-            wrong = connected(keithley, args) if name in ('words', 'runs') else ''
+            wrong = connected(keithley, args) if name in ('words', 'runs', 'sense') else ''
             if wrong:
                 report.item('the resistor is connected, 4-wire, at the front', False, wrong)
                 break

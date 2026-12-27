@@ -2,7 +2,7 @@
 
 What `scripts/bench_state.py` finds out, and what follows from each answer. About fifteen minutes an instrument; run it on the 2420 and on the 2400.
 
-**Before.** One resistor of 100 Ω to 1 kΩ, 4-wire, on the FRONT terminals. No other program connected. The script switches the output on only to read, and refuses to above 1 V or 1 mA.
+**Before.** One resistor of 100 Ω to 1 kΩ, 4-wire, on the FRONT terminals. No other program connected. The script switches the output on only to read, and refuses to above 1 V or 1 mA. The one part that goes past 1 V, [without a sense lead](#without-a-sense-lead), runs only when it is asked for.
 
 ```bash
 python scripts/bench_state.py GPIB0::24::INSTR --ohms 100 --out bench_2420
@@ -20,11 +20,23 @@ python scripts/bench_state.py GPIB0::24::INSTR --ohms 100 --out bench_2420
 | settings | `*RST` and the terminals | The branch keeps the terminals the person had selected: it asks before its reset and goes back to the rear ones after it | If the reset leaves them alone, `rear_selected` and `keep_rear` can go |
 | settings | `*ESR?` and refused level | Late refusals are found at the end of a run | `still_holds` has to ask `:SYST:ERR?` instead |
 | settings | changing the sense mode turns the output off | A sense change in mid-run shows as a read error, not as a wrong number | It shows as `STATE_MISMATCH` |
+| settings | every overvoltage protection; `*RST` | The steps of the manual are the model's, and the next run starts without one | A step reads back as another one: correct `protection_steps`. Until then a 4-wire voltage sweep does not start on that model |
 | hands | LOCAL | A press while the leads are moved is recorded, and the run goes on | If settings moved, the detail says which: those belong in the check after LOCAL |
 | hands | LOCAL and 2-wire | A run stops before its output comes on | |
 | hands | lockout | The option can be offered. If only the last item fails, lockout outlives the run: the LOCAL key stays dead in later runs, and the option needs another way to let go | Leave the option out |
 | hands | power cycle | Told apart from a setting that moved | |
 | runs | six short runs of the app | Nothing in the read-back or the state check stops a healthy run | The reason is in the detail, and the files are in the folder |
+
+## Without a sense lead
+
+Only with `--only sense`, about three minutes, and only for somebody who stays with it: the output goes on with leads taken off, at no more than 1 mA and the lowest overvoltage protection the model has, 6 V on a 2420 and 20 V on a 2400. The script says which lead to take off and when the output is on. Touch nothing while it is.
+
+| Item | If it passes | If it fails |
+|---|---|---|
+| a 4-wire voltage sweep under the protection | The protection does not disturb a healthy sweep | Send the folder; the step needs more room |
+| without SENSE HI, on up to the current limit | The hazard is what the manual says: 10 mV asked for, 1 mA delivered | The instrument holds its output by itself, and none of this is needed on that model |
+| the protection holds it | The voltage a run is judged by is the right one. A multimeter reading beside it is worth more than the status bit | **Do not merge**: a run would be judged by a voltage it can exceed |
+| a current source stays at its voltage limit | Nothing to do | The voltage limit is measured at the sense leads. Four-point, van der Pauw and 4-wire resistance runs then go past it when one comes off, and need the same protection and the same question |
 
 The table `BENCH_SEEN` matters less with this branch: where a status word is in doubt, the run asks the instrument for the setting itself, once, and believes that.
 
@@ -32,7 +44,7 @@ Send the folder: `report.json`, `answers.json` (what each setting was answered w
 
 ## What it does not try
 
-- **A 4-wire voltage source.** With a sense lead off, the instrument senses 0 V and raises its output to make up for it (user's manual, 2-7), past any 1 V.
+- **A 4-wire voltage source**, outside the part above.
 - **Auto ohms with the output on.** It picks its own current, 10 mA into 100 Ω. The recordings of April 2026 have it.
-- **Overvoltage protection and over-range.** The lowest protection limit is 6 V on a 2420 and 20 V on a 2400; past the top range takes more than 1 V. Their flags rest on the manual.
+- **Over-range.** Past the top range takes more than 1 V. Its flag rests on the manual.
 - **A 2450.**
