@@ -106,16 +106,12 @@ class SweepRun:
         self._shows_steps = run.state.source == 'VOLT' and run.state_check.on_the_bench
 
     def run(self) -> None:
-        """Every leg, every point in the file, then one event a leg."""
+        """Every leg, every point in the file, and one event a leg."""
         points = self._state.points
         planned = f"{points} points each way" if self._state.up_down else f"{points} points"
         self._events.log('sweep_started', f"Running I-V sweep ({planned})...")
         try:
             legs = self._run_legs()
-            for leg in legs:
-                self._events.emit('sweep_segment', {
-                    'direction': leg.direction, 'voltages': leg.voltages,
-                    'currents': leg.currents, 'compliance': leg.compliance})
             ended = "stopped" if self._state_check.ended_run else "complete"
             self._events.log('sweep_finished', f"Sweep {ended}: {self._summary(legs)}")
         except RunStopped:
@@ -160,7 +156,7 @@ class SweepRun:
                 10000, int(self._state.points * per_point_s * 1500) + 5000)
 
     def _read_leg(self, direction: str, start: float, stop: float, first_row: int) -> SweepLeg:
-        """Run the leg the instrument is set up for, and write its points."""
+        """Run the leg the instrument is set up for, write its points and tell them."""
         response = self._keithley.query(":READ?").strip()
         self._keithley.write(":OUTP OFF")
         leg = SweepLeg(direction)
@@ -187,6 +183,11 @@ class SweepRun:
         self._results.add_leg(direction, *leg.as_filed())
         self._report_other_limits(leg)
         self._look_for_open_circuit(leg)
+        # Now, not with the other leg: a stop between the two leaves this one
+        # in the file, and it has to be on screen as well.
+        self._events.emit('sweep_segment', {
+            'direction': leg.direction, 'voltages': leg.voltages,
+            'currents': leg.currents, 'compliance': leg.compliance})
         return leg
 
     def _look_for_open_circuit(self, leg: SweepLeg) -> None:
