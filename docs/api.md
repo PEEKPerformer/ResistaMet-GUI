@@ -147,6 +147,7 @@ Non-finite floats (an unmeasured temperature, an uncertainty that could not be c
 | `POST /session/abort` | | `SessionStatus` | Never fails |
 | `POST /session/pause`, `POST /session/resume` | | `SessionStatus` | 409 no run in progress |
 | `POST /session/mark` | `{"label": "MARK"}` (label optional) | `SessionStatus` | 409 no run in progress |
+| `POST /session/wait` | `{"until", "timeout_s": 60, "then_stop": false, "ignore_prompt_id"?, "known_prompt_id"?}`; `until` is `run_ended`, `prompt`, `prompt_answered`, `samples:N` or `state:<state>`; at most 120 s | `{"fired", "until", "waited_s", "status"}`, and where they apply `samples`, `prompt_at_start`, `stopped`, `run_ended` | Waits on the current run and answers once: when the condition holds, at a prompt the call does not name, when the run is over, or at the timeout; `fired` says which. `then_stop` stops the run when the condition holds and answers once it has ended. Hanging up ends the wait and stops nothing. 422 for a condition it does not know |
 | `POST /session/prompt` | `{"prompt_id", "choice", "fields": {}}` | `SessionStatus` | 409 no prompt pending; 409 `prompt_id` stale or already answered; 422 `choice` not among the prompt's `options`, or `fields` the prompt does not take ([Prompts](#prompts)); 403 prompt needs a human and the role is not `ui`. Each leaves the prompt pending |
 | `GET /session/events` | query `since_seq` (0), `run_id` (all runs), `limit` (500) | `{"events": [Event…], "gap": bool, "last_seq": int}` | |
 | `POST /session/shutdown` | | `{"status": "stopping"}` | |

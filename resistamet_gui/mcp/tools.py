@@ -28,10 +28,11 @@ from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import Field
 
-from ..constants import __version__
-from . import audit, waiting
+from ..constants import MAX_WAIT_S, __version__
+from . import audit
 from . import describe as describing
-from .client import Backend, BackendError, BackendUnavailable
+from .client import REQUEST_TIMEOUT_S, Backend, BackendError, BackendUnavailable
+from .digest import MAX_SAMPLES, digest
 
 #: Said wherever a prompt needs a person, so the agent can pass it on. The
 #: wait it names carries the prompt's id, so it works whether or not this
@@ -83,6 +84,8 @@ CLIENT = {'name': 'resistamet-mcp', 'version': __version__}
 
 #: Rows ``read_result`` gives, and the most the backend gives at once.
 DEFAULT_ROWS, MAX_ROWS = 50, 500
+#: All the events the backend keeps (``event_hub.HISTORY_SIZE``), in one reply.
+MAX_HISTORY = 10000
 
 User = Annotated[str, Field(description="Operator name, as list_users gives it. Their "
                                         "profile supplies every setting not overridden.")]
@@ -118,6 +121,9 @@ def explain(error: BackendError) -> str:
             message += (" Agent limits are set per profile and only a person can change "
                         "them, at the ResistaMet window; change the run to fit, or ask.")
         return message
+    if error.status == 404 and error.detail == 'Not Found':
+        return ("The ResistaMet that is running does not know this request: it is older than "
+                "this MCP server. Ask the user to update it.")
     return f"ResistaMet answered HTTP {error.status}: {detail}"
 
 
@@ -423,34 +429,29 @@ def _register_runs(server: MCPServer, backend: Backend, shown: ShownPrompt) -> N
         "ResistaMet window can answer a prompt. The data file records started_by: "
         "agent. stop_run ends it."))
 
-    async def stop_run() -> CallToolResult:
-        return result(status_view(await ask(backend, 'POST', '/session/stop'), shown))
+    def command(path: str):
+        """A tool with no arguments: one POST, answered with the status."""
+        async def send() -> CallToolResult:
+            return result(status_view(await ask(backend, 'POST', path), shown))
+        return send
 
-    server.add_tool(stop_run, annotations=ACT_IDEMPOTENT, title="Stop run", description=(
-        "End the run in progress, whoever started it, the normal way: output off, data "
-        "file finished with its footer (reason user_stop). Always allowed; a no-op when "
-        "idle. Also releases a run waiting at a prompt. wait_for('run_ended') follows "
-        "the shutdown."))
-
-    async def abort_run() -> CallToolResult:
-        return result(status_view(await ask(backend, 'POST', '/session/abort'), shown))
-
-    server.add_tool(abort_run, annotations=ACT_IDEMPOTENT, title="Abort run", description=(
-        "End the run as stop_run does (output off, file finished) but record the reason "
-        "as aborted rather than user_stop. Always allowed."))
-
-    async def pause_run() -> CallToolResult:
-        return result(status_view(await ask(backend, 'POST', '/session/pause'), shown))
-
-    server.add_tool(pause_run, annotations=ACT_IDEMPOTENT, title="Pause run", description=(
-        "Pause a continuous run: sampling stops, the output stays on. No effect on a "
-        "van der Pauw run. 409 when no run is in progress."))
-
-    async def resume_run() -> CallToolResult:
-        return result(status_view(await ask(backend, 'POST', '/session/resume'), shown))
-
-    server.add_tool(resume_run, annotations=ACT_IDEMPOTENT, title="Resume run",
-                    description="Resume a paused run. 409 when no run is in progress.")
+    for name, path, description in (
+        ('stop_run', '/session/stop', (
+            "End the run in progress, whoever started it, the normal way: output off, data "
+            "file finished with its footer (reason user_stop). Always allowed; a no-op when "
+            "idle. Also releases a run waiting at a prompt. wait_for('run_ended') follows "
+            "the shutdown.")),
+        ('abort_run', '/session/abort', (
+            "End the run as stop_run does (output off, file finished) but record the reason "
+            "as aborted rather than user_stop. Always allowed.")),
+        ('pause_run', '/session/pause', (
+            "Pause a continuous run: sampling stops, the output stays on. No effect on a "
+            "van der Pauw run. 409 when no run is in progress.")),
+        ('resume_run', '/session/resume',
+            "Resume a paused run. 409 when no run is in progress."),
+    ):
+        server.add_tool(command(path), name=name, annotations=ACT_IDEMPOTENT,
+                        title=name.replace('_', ' ').capitalize(), description=description)
 
     async def mark_event(
             label: Annotated[str, Field(description=(
@@ -467,9 +468,6 @@ def _register_runs(server: MCPServer, backend: Backend, shown: ShownPrompt) -> N
 
 def _register_following(server: MCPServer, backend: Backend, shown: ShownPrompt) -> None:
 
-    async def get(path: str, params: Optional[Dict[str, Any]] = None) -> Any:
-        return await ask(backend, 'GET', path, params=params)
-
     async def wait_for(
             until: Annotated[str, Field(description=(
                 "run_ended, prompt (one pending now, or raised during the wait), "
@@ -477,7 +475,7 @@ def _register_following(server: MCPServer, backend: Backend, shown: ShownPrompt)
                 "samples:N (the run has written N samples) or state:<state> (idle, "
                 "identifying, running, paused, awaiting_prompt, stopping)."))],
             timeout_s: Annotated[float, Field(ge=0, description=(
-                f"Seconds to wait, at most {waiting.MAX_WAIT_S:g}."))] = 60.0,
+                f"Seconds to wait, at most {MAX_WAIT_S:g}."))] = 60.0,
             then_stop: Annotated[bool, Field(description=(
                 "Stop the run as soon as the condition holds, in this call, and wait "
                 "(within the same timeout) for it to end."))] = False,
@@ -486,18 +484,11 @@ def _register_following(server: MCPServer, backend: Backend, shown: ShownPrompt)
                 "told the user about. With prompt_answered, the prompt you expect to be "
                 "waiting on."))] = None,
     ) -> CallToolResult:
-        try:
-            condition = waiting.parse_until(until)
-        except ValueError as exc:
-            raise ToolError(str(exc)) from None
-
-        async def stop() -> None:
-            await ask(backend, 'POST', '/session/stop')
-
-        waited = await waiting.wait_for(get, condition, timeout_s,
-                                        stop=stop if then_stop else None,
-                                        known_prompt=shown.prompt_id,
-                                        ignore_prompt=ignore_prompt_id)
+        timeout_s = min(timeout_s, MAX_WAIT_S)
+        waited = await ask(backend, 'POST', '/session/wait', json_body={
+            'until': until, 'timeout_s': timeout_s, 'then_stop': then_stop,
+            'ignore_prompt_id': ignore_prompt_id, 'known_prompt_id': shown.prompt_id,
+        }, timeout=timeout_s + REQUEST_TIMEOUT_S)
         waited['status'] = status_view(waited['status'], shown)
         audit.note_run_id(waited['status'].get('run_id'))
         return result(waited)
@@ -517,13 +508,13 @@ def _register_following(server: MCPServer, backend: Backend, shown: ShownPrompt)
         "for the next one). A prompt already shown to you in this session does not end "
         "a run_ended, state: or samples: wait either, but a client that reconnects or "
         "restarts the server forgets what was shown. "
-        f"The timeout is at most {waiting.MAX_WAIT_S:g} s; call again to keep waiting. "
+        f"The timeout is at most {MAX_WAIT_S:g} s; call again to keep waiting. "
         "then_stop true stops the run the moment the condition holds and returns once it "
         "has ended (stopped true, run_ended with the final sample count). This is how to "
         "take a fixed number of readings in a mode without a sample count (resistance, "
         "source_v, source_i; four_point has fpp_samples): start_run, then "
         "wait_for('samples:N', then_stop=true). The file then holds N rows or a few more, "
-        "read while the stop was on its way (at most the readings of 0.1 s, plus one); "
+        "read while the stop was on its way (usually one); "
         "get_run_summary with first_rows=N summarises exactly N. A prompt or a timeout "
         "does not stop the run."))
 
@@ -537,25 +528,29 @@ def _register_following(server: MCPServer, backend: Backend, shown: ShownPrompt)
                 "Only these event types, e.g. [\"error\", \"prompt\", \"run_ended\"]."))]
             = None,
             include_samples: bool = False,
-            max_samples: Annotated[int, Field(ge=1, le=waiting.MAX_SAMPLES, description=(
+            max_samples: Annotated[int, Field(ge=1, le=MAX_SAMPLES, description=(
                 f"Samples returned at most, spread over the run; at most "
-                f"{waiting.MAX_SAMPLES}."))] = waiting.MAX_SAMPLES,
+                f"{MAX_SAMPLES}."))] = MAX_SAMPLES,
     ) -> CallToolResult:
-        run_id = run_id or (await get('/session')).get('run_id')
+        run_id = run_id or (await ask(backend, 'GET', '/session')).get('run_id')
         if not run_id:
             return result({'run_id': None, 'events': [], 'last_seq': since_seq})
-        events, gap, _ = await waiting.read_history(get, run_id, since_seq)
-        digested = waiting.digest(events, types=types, include_samples=include_samples,
-                                  max_samples=max_samples)
+        audit.note_run_id(run_id)
+        history = await ask(backend, 'GET', '/session/events', params={
+            'run_id': run_id, 'since_seq': since_seq, 'limit': MAX_HISTORY})
+        # The reply for one run also carries every run after it.
+        events = [event for event in history['events'] if event['run_id'] == run_id]
+        digested = digest(events, types=types, include_samples=include_samples,
+                          max_samples=max_samples)
         if digested['last_seq'] is None:
             digested['last_seq'] = since_seq
-        audit.note_run_id(run_id)
-        return result({'run_id': run_id, 'gap': gap, **digested})
+        return result({'run_id': run_id, 'gap': history['gap'], **digested})
 
     server.add_tool(get_run_events, annotations=READ, title="Run events", description=(
         "What happened in a run, as the backend reported it: lifecycle, logs, errors, "
-        "prompts, compliance changes, overpower trips, sweep segments and results "
-        "(vdp_result, spot_complete, run_ended). Progress logs and samples are left out "
+        "prompts, compliance changes, overpower trips, sweep segments, the statistics so "
+        "far (n, mean, SD, extremes and drift of the run's quantity) and results "
+        "(sweep_result, vdp_result, spot_complete, run_ended). Progress logs and samples are left out "
         "unless named in types; include_samples adds samples thinned to max_samples, "
         "and samples_total counts them either way. For statistics over every row use "
         "get_run_summary. gap true: the backend's memory no longer reaches back that far."))

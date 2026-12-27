@@ -171,6 +171,15 @@ class TestReads:
         assert "profile's gpib_address" in description
         assert "overrides cannot name an address" in description
 
+    def test_the_bounds_it_states_are_the_backend_s(self):
+        from resistamet_gui.api.event_hub import HISTORY_SIZE
+        from resistamet_gui.mcp import tools
+        from resistamet_gui.session import run_summary
+
+        assert (tools.DEFAULT_ROWS, tools.MAX_ROWS) == (run_summary.DEFAULT_ROWS,
+                                                        run_summary.MAX_ROWS)
+        assert tools.MAX_HISTORY == HISTORY_SIZE
+
     def test_a_user_name_is_one_path_segment(self, call, scripted):
         call('get_profile', {'user': 'a/b c'})
         assert scripted.requests[-1][4] == '/profiles/a%2Fb%20c'
@@ -410,32 +419,39 @@ class TestRunTools:
         call('mark_event', {'label': 'lamp on'})
         assert scripted.requests[-1][3] == {'label': 'lamp on'}
 
-    def test_wait_for_refuses_a_condition_it_does_not_know(self, call):
-        failed, text = call('wait_for', {'until': 'done'})
-        assert failed and 'run_ended, prompt, prompt_answered, samples:N' in text
+    WAITED = {'fired': 'prompt', 'until': 'run_ended', 'waited_s': 0.0, 'status': {
+        'state': 'awaiting_prompt', 'run_id': 'run-2', 'last_seq': 3, 'pending_prompt': PENDING}}
 
-    def test_wait_for_reports_a_prompt_and_who_answers_it(self, call, scripted):
-        scripted.replies[('GET', '/session')] = (200, {'state': 'awaiting_prompt',
-                                                       'run_id': 'run-2', 'last_seq': 3,
-                                                       'pending_prompt': PENDING})
-        scripted.replies[('GET', '/session/events')] = (200, {'events': [], 'gap': False,
-                                                              'last_seq': 0, 'cursor': 0})
-        failed, waited = call('wait_for', {'until': 'samples:5', 'timeout_s': 1})
-        assert not failed
+    def test_wait_for_is_one_request_with_the_same_conditions(self, call, scripted):
+        scripted.replies[('POST', '/session/wait')] = (200, self.WAITED)
+        call('wait_for', {'until': 'samples:7', 'timeout_s': 5, 'then_stop': True,
+                          'ignore_prompt_id': 'run-2:safety_voltage_ack-1'})
+        assert [request[:2] for request in scripted.requests] == [('POST', '/session/wait')]
+        assert scripted.requests[-1][3] == {
+            'until': 'samples:7', 'timeout_s': 5, 'then_stop': True,
+            'ignore_prompt_id': 'run-2:safety_voltage_ack-1', 'known_prompt_id': None}
+
+    def test_wait_for_asks_for_no_longer_than_the_backend_allows(self, call, scripted):
+        scripted.replies[('POST', '/session/wait')] = (200, self.WAITED)
+        failed, _ = call('wait_for', {'until': 'run_ended', 'timeout_s': 9999})
+        assert not failed and scripted.requests[-1][3]['timeout_s'] == 120
+
+    def test_wait_for_says_who_answers_a_prompt(self, call, scripted):
+        scripted.replies[('POST', '/session/wait')] = (200, self.WAITED)
+        _, waited = call('wait_for', {'until': 'run_ended'})
         assert waited['fired'] == 'prompt'
-        assert 'person must answer' in waited['status']['pending_prompt']['who_answers']
+        assert 'person' in waited['status']['pending_prompt']['who_answers']
 
-    def test_wait_for_waits_through_a_prompt_the_agent_was_shown(self, calls, scripted):
-        prompted = {'state': 'awaiting_prompt', 'run_id': 'run-2', 'last_seq': 3,
-                    'pending_prompt': PENDING}
-        scripted.replies[('GET', '/session')] = (200, prompted)
-        (_, status), (failed, waited) = calls(
-            ('get_status', None), ('wait_for', {'until': 'run_ended', 'timeout_s': 0.6}))
-        assert status['pending_prompt']['prompt_id'] == PENDING['prompt_id']
-        assert not failed
-        assert waited['fired'] == 'timeout'
-        assert waited['prompt_at_start'] == {'prompt_id': PENDING['prompt_id'],
-                                             'still_pending': True}
+    def test_wait_for_names_the_prompt_the_agent_was_shown(self, calls, scripted):
+        """So the backend waits through that one and returns at any other."""
+        scripted.replies[('GET', '/session')] = (200, self.WAITED['status'])
+        scripted.replies[('POST', '/session/wait')] = (200, self.WAITED)
+        calls(('get_status', {}), ('wait_for', {'until': 'run_ended'}))
+        assert scripted.requests[-1][3]['known_prompt_id'] == PENDING['prompt_id']
+
+    def test_a_backend_without_the_route_is_said_to_be_older(self, call):
+        failed, text = call('wait_for', {'until': 'run_ended'})
+        assert failed and 'older than this MCP server' in text
 
     def test_who_answers_says_how_to_wait_for_the_person(self, call, scripted):
         scripted.replies[('GET', '/session')] = (200, {'state': 'awaiting_prompt',
@@ -447,55 +463,16 @@ class TestRunTools:
         assert ("wait_for('prompt_answered', ignore_prompt_id='run-2:vdp_geometry-1')"
                 in who)
 
-    def test_wait_for_passes_ignore_prompt_id_through(self, call, scripted):
-        # A fresh server remembers nothing; the id it is given is enough.
-        prompted = {'state': 'awaiting_prompt', 'run_id': 'run-2', 'last_seq': 3,
-                    'pending_prompt': PENDING}
-        scripted.replies[('GET', '/session')] = (200, prompted)
-        failed, waited = call('wait_for', {'until': 'run_ended', 'timeout_s': 0.6,
-                                           'ignore_prompt_id': PENDING['prompt_id']})
-        assert not failed
-        assert waited['fired'] == 'timeout'
-        assert waited['prompt_at_start'] == {'prompt_id': PENDING['prompt_id'],
-                                             'still_pending': True}
-
-    def test_wait_for_prompt_answered_returns_what_came_next(self, call, scripted):
-        prompted = {'state': 'awaiting_prompt', 'run_id': 'run-2', 'last_seq': 3,
-                    'pending_prompt': PENDING}
-        running = {'state': 'running', 'run_id': 'run-2', 'last_seq': 4,
-                   'pending_prompt': None}
-        statuses = [prompted, prompted, running]
-        scripted.replies[('GET', '/session')] = (
-            200, lambda body: statuses.pop(0) if len(statuses) > 1 else statuses[0])
-        failed, waited = call('wait_for', {'until': 'prompt_answered', 'timeout_s': 5})
-        assert not failed
-        assert waited['fired'] == 'prompt_answered'
-        assert waited['status']['state'] == 'running'
-        assert waited['prompt_at_start'] == {'prompt_id': PENDING['prompt_id'],
-                                             'still_pending': False}
-
-    def test_wait_for_then_stop_stops_the_run_and_follows_it_to_its_end(self, call, scripted):
-        statuses = [{'state': 'running', 'run_id': 'run-4', 'last_seq': 3,
-                     'pending_prompt': None},
-                    {'state': 'idle', 'run_id': 'run-4', 'last_seq': 4,
-                     'pending_prompt': None}]
-        stops = []
-        scripted.replies[('GET', '/session')] = (
-            200, lambda body: statuses[0] if not stops else statuses[1])
-        scripted.replies[('POST', '/session/stop')] = (
-            200, lambda body: stops.append(1) or {**statuses[0], 'state': 'stopping'})
-        ended = {'reason': 'user_stop', 'ok': True, 'samples': 7, 'path': 'alice/r.csv'}
+    def test_events_of_later_runs_are_not_this_run_s(self, call, scripted):
+        def event(run_id, seq):
+            return {'type': 'run_started', 'run_id': run_id, 'seq': seq, 't': 1.0, 'payload': {}}
         scripted.replies[('GET', '/session/events')] = (200, {
-            'gap': False, 'cursor': 4, 'last_seq': 4, 'events': [
-                {'type': 'run_ended', 'run_id': 'run-4', 'seq': 4, 'cursor': 4,
-                 'payload': ended}]})
-        failed, waited = call('wait_for', {'until': 'state:running', 'then_stop': True,
-                                           'timeout_s': 5})
+            'gap': True, 'events': [event('run-1', 4), event('run-2', 1)]})
+        failed, got = call('get_run_events', {'run_id': 'run-1', 'since_seq': 3})
         assert not failed
-        assert stops == [1]
-        assert (waited['fired'], waited['stopped']) == ('state:running', True)
-        assert waited['run_ended'] == ended
-        assert waited['status']['state'] == 'idle'
+        assert (got['run_id'], got['gap'], got['last_seq']) == ('run-1', True, 4)
+        assert [e['seq'] for e in got['events']] == [4]
+        assert scripted.requests[-1][2] == {'run_id': 'run-1', 'since_seq': '3', 'limit': '10000'}
 
     def test_events_with_no_run_yet_are_none(self, call):
         assert call('get_run_events') == (False, {'run_id': None, 'events': [],

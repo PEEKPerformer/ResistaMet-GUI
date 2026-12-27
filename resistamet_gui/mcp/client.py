@@ -39,8 +39,7 @@ NOT_RUNNING = ("ResistaMet is not running with AI agents allowed: open the deskt
                "app → Settings → AI agents, or start "
                "`python -m resistamet_gui.api --allow-agents`")
 
-#: Long enough for an identify on a slow bus; a run is never waited on in a
-#: single request (``wait_for`` polls).
+#: Long enough for an identify on a slow bus. A wait on a run asks for its own.
 REQUEST_TIMEOUT_S = 30.0
 
 
@@ -129,14 +128,12 @@ class Backend:
     """
 
     def __init__(self, connection_file: Optional[str] = None, *,
-                 transport: Optional[httpx2.AsyncBaseTransport] = None,
-                 timeout: float = REQUEST_TIMEOUT_S):
+                 transport: Optional[httpx2.AsyncBaseTransport] = None):
         self.connection_file = connection_file or default_connection_file()
         self._connection: Optional[Connection] = None
         # trust_env=False: a proxy from the environment must never see a
         # request to the backend, which carries the token.
-        self._http = httpx2.AsyncClient(transport=transport, timeout=timeout,
-                                        trust_env=False)
+        self._http = httpx2.AsyncClient(transport=transport, trust_env=False)
 
     async def aclose(self) -> None:
         await self._http.aclose()
@@ -150,14 +147,16 @@ class Backend:
 
     async def call(self, method: str, path: str, *,
                    params: Optional[Mapping[str, Any]] = None,
-                   json_body: Any = None) -> Any:
+                   json_body: Any = None, timeout: float = REQUEST_TIMEOUT_S) -> Any:
         """One request; the reply's JSON. Raises ``BackendError`` on an HTTP error."""
-        response = await self._send(method, path, params=params, json_body=json_body)
+        response = await self._send(method, path, params=params, json_body=json_body,
+                                    timeout=timeout)
         if response.status_code >= 400:
             raise _error_of(response)
         return response.json()
 
-    async def _send(self, method: str, path: str, *, params=None, json_body=None) -> httpx2.Response:
+    async def _send(self, method: str, path: str, *, params, json_body,
+                    timeout: float) -> httpx2.Response:
         """Send once; on no answer or a 401, re-read the file and send once more."""
         for attempt in (1, 2):
             if self._connection is None or attempt == 2:
@@ -166,7 +165,7 @@ class Backend:
             else:
                 connection = self._connection
             request = self._http.build_request(
-                method, connection.url + path, params=params, json=json_body,
+                method, connection.url + path, params=params, json=json_body, timeout=timeout,
                 headers={'Authorization': f'Bearer {connection.token}'})
             try:
                 response = await self._http.send(request)
