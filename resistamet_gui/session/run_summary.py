@@ -262,9 +262,16 @@ class _Result:
                             [_float(row[amps]) for row in points],
                             ['OK' if status is None or row[status] in NOT_IN_COMPLIANCE
                              else row[status] for row in points])
-        out = _points_one_way(metadata)
-        back = self._points[out:] if out else []
-        return asdict(analyse_sweep(leg(self._points[:out]), leg(back) if back else None, sourced))
+        out, back = self._points, []
+        one_way = _points_one_way(metadata)
+        if one_way:
+            # By the point's own number: a row that was lost must not move
+            # the turn of the sweep.
+            numbers = ([_float(row[columns.index('point')]) for row in self._points]
+                       if 'point' in columns else range(len(self._points)))
+            out = [row for number, row in zip(numbers, self._points) if number < one_way]
+            back = [row for number, row in zip(numbers, self._points) if number >= one_way]
+        return asdict(analyse_sweep(leg(out), leg(back) if back else None, sourced))
 
 
 def _points_one_way(metadata: Dict[str, Any]) -> Optional[int]:

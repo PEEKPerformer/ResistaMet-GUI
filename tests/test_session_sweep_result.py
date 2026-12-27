@@ -130,6 +130,17 @@ def test_a_summary_reads_the_result_or_works_out_the_same_one(sweep, r_back):
     assert recorded['legs_agree'] is (r_back == 100.0)
 
 
+def test_a_row_missing_from_the_file_does_not_move_the_turn_of_the_sweep(sweep):
+    """Worked out from the rows, by count, the reverse leg lent the forward one a point."""
+    sink = sweep(ohmic(100.0, UP), ohmic(104.0, UP[::-1]), sweep_direction='up_down')
+    with open(sink.of_type('run_ended')[0].payload['path'], encoding='utf-8') as handle:
+        lines = [line for line in handle if 'sweep_result.' not in line]
+    [lost] = [line for line in lines if line.startswith('2,')]
+    legs = summarise([line for line in lines if line != lost])['result']['legs']
+    assert [legs[leg]['n'] for leg in ('forward', 'reverse')] == [5, 6]
+    assert legs['forward']['R']['value'] == pytest.approx(100.0, rel=1e-5)
+
+
 def flat(value, name=''):
     """The numbers of a nested block, by path."""
     if isinstance(value, dict):
