@@ -20,7 +20,7 @@ import re
 import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor, wait
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 
@@ -359,22 +359,27 @@ def _without_stamp(name: str) -> str:
 
 def _day_words(started_at: float, wanted: List[str]) -> List[bool]:
     """Which of the words name the day: ``2026-12-27``, ``2026-12``, ``2026``,
-    ``dec`` or ``december``, and a number beside the month's name. A number on
-    its own does not: it is what samples are called."""
+    ``dec`` or ``december``, ``fri`` or ``friday``, ``today``, ``yesterday``,
+    and a number beside the month's name. A number on its own does not: it is
+    what samples are called."""
     try:
         day = datetime.fromtimestamp(started_at)
     except (ValueError, OverflowError, OSError):
         return [False] * len(wanted)
     month = _MONTHS[day.month - 1]
-    whole = (f'{day:%Y-%m-%d}', f'{day:%Y-%m}', f'{day:%Y}')
+    ago = (date.today() - day.date()).days
+    whole = (f'{day:%Y-%m-%d}', f'{day:%Y-%m}', f'{day:%Y}', {0: 'today', 1: 'yesterday'}.get(ago))
+    weekday = _WEEKDAYS[day.weekday()]
     named = [len(word) >= 3 and month.startswith(word) for word in wanted]
     beside = [any(named[max(i - 1, 0):i + 2]) for i in range(len(wanted))]
     return [word in whole or is_month or (near and word == str(day.day))
+            or (len(word) >= 3 and weekday.startswith(word))
             for word, is_month, near in zip(wanted, named, beside)]
 
 
 _MONTHS = ('january', 'february', 'march', 'april', 'may', 'june', 'july', 'august',
            'september', 'october', 'november', 'december')
+_WEEKDAYS = ('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday')
 
 
 def by_sample(runs: List[RunEntry]) -> List[RunEntry]:

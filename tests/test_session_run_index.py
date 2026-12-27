@@ -3,6 +3,7 @@ import os
 import sys
 import threading
 import time
+from datetime import date, datetime
 
 import pytest
 
@@ -370,11 +371,20 @@ class TestSearching:
         assert [run.sample for run in matching(runs, 'wafer 17')] == ['wafer 17']
 
     @pytest.mark.parametrize('words', [
-        '2025-12-27', '2025-12', '2025', 'december', 'dec 2025', '27 dec', 'dec 27', '27 december 2025', 'wafer 27 dec'])
+        '2025-12-27', '2025-12', '2025', 'december', 'dec 2025', '27 dec', 'dec 27', '27 december 2025', 'wafer 27 dec',
+        'saturday', 'sat dec'])
     def test_a_day_is_found_the_ways_it_is_written(self, index, tmp_path, ana, words):
         write(ana, at=STARTED)
         write(ana, at=STARTED - 400 * 86400, sample='other')     # November 2024
         assert [run.sample for run in matching(listed(index, tmp_path), words)] == ['wafer A3']
+
+    def test_a_day_is_found_by_how_long_ago_it_was(self, index, tmp_path, ana):
+        noon = int(datetime.combine(date.today(), datetime.min.time()).timestamp()) + 43200
+        for days in (0, 1, 2):
+            write(ana, sample=f'{days} days ago', at=noon - 86400 * days)
+        runs = listed(index, tmp_path)
+        assert [run.sample for run in matching(runs, 'today')] == ['0 days ago']
+        assert [run.sample for run in matching(runs, 'Yesterday days')] == ['1 days ago']
 
     def test_a_file_by_its_whole_name(self, runs):
         name = f'{STARTED}_wafer_A3_R_1.00mA.csv'
