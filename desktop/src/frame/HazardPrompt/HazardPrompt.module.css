@@ -1,0 +1,66 @@
+.prompt {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1.06fr) minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  background: var(--glass);
+}
+
+.prompt:focus-visible {
+  outline: none;
+}
+
+.plate {
+  display: flex;
+  grid-column: 1 / 3;
+  align-items: flex-end;
+  gap: var(--space-5);
+  padding: var(--space-5) var(--frame-pad);
+  background: var(--hazard);
+  color: var(--on-hazard);
+  font-size: var(--type-title);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.plate b {
+  padding: 0.08em 0 0.02em;
+  font-size: var(--type-readout);
+  line-height: 0.8;
+  white-space: nowrap;
+}
+
+.question {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-5);
+  min-height: 0;
+  padding: var(--space-5) var(--frame-pad);
+  overflow: auto;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 36em;
+  font-size: var(--type-title);
+}
+
+.quiet {
+  color: var(--ink-2);
+  font-size: var(--type-body);
+}
+
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+}
+
+.drawing {
+  display: flex;
+  min-height: 0;
+  padding: var(--space-5) var(--space-4);
+}
