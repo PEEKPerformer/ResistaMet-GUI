@@ -1,5 +1,6 @@
 """The sampling loop of the continuous modes, and what one sample goes through."""
 import logging
+import math
 import time
 from typing import Optional
 
@@ -10,6 +11,7 @@ from ..constants import (
     MAX_WRITE_FAILURES, MODE_DISPLAY_NAMES,
 )
 from ..data_export import splice_before_tail
+from ..timing import steady_clock
 from .aux_log import AuxLog
 from .fpp_watch import FourPointWatch
 from .reading import Reader, Reading
@@ -105,11 +107,12 @@ class PollingLoop:
         self._reader = Reader(run.keithley, run.control, run.events, delta_state)
         self._ends_at = self._deadline()
 
-        self._last_asked = 0.0
+        # These times, and every ``now``, are on steady_clock().
+        self._last_asked = -math.inf
         self._samples = 0
         self._write_failures = 0    # in a row
         self._last_save = run.started_at
-        self._last_health_check = 0.0
+        self._last_health_check = -math.inf
         self._pause_began: Optional[float] = None
         #: Excluded from the duration limit: a run paused across its own
         #: deadline still gets the measuring time it was asked for.
@@ -140,28 +143,29 @@ class PollingLoop:
                 time.sleep(0.1)
                 continue
             self._note_resumed()
-            now = time.time()
+            now = steady_clock()
             if now - self._last_asked >= interval:
                 if not self._take_sample(now):
                     break
             time.sleep(poll_s)
-            if self._ends_at is not None and time.time() - self._paused_s >= self._ends_at:
+            if self._ends_at is not None and steady_clock() - self._paused_s >= self._ends_at:
                 self._events.log('duration_reached', "Reached configured duration. Stopping.")
                 self._control.finish('duration')
 
     def _note_paused(self) -> None:
         if self._pause_began is None:
-            self._pause_began = time.time()
+            self._pause_began = steady_clock()
             self._events.emit('paused', {'reason': 'user'})
 
     def _note_resumed(self) -> None:
         if self._pause_began is not None:
-            self._paused_s += time.time() - self._pause_began
+            self._paused_s += steady_clock() - self._pause_began
             self._pause_began = None
             self._events.emit('resumed', {'reason': 'user'})
 
     def _take_sample(self, now: float) -> bool:
         """One sample, from the query to the event. False ends the loop at once."""
+        t_unix = time.time()
         reading = self._reader.take()
         if self._control.stopped():
             return False
@@ -193,7 +197,7 @@ class PollingLoop:
             return False
 
         payload = {
-            't_unix': now,
+            't_unix': t_unix,
             'elapsed_s': elapsed_s,
             'compliance': compliance,
             'event_marker': event_marker,
@@ -271,9 +275,9 @@ class PollingLoop:
     def _auto_save(self, now: float) -> None:
         if now - self._last_save < self._plan.auto_save_interval_s:
             return
+        self._last_save = now       # a failure is retried at the next interval
         try:
             self._run.exporter.flush()
-            self._last_save = now
         except Exception as e:
             self._events.warn('autosave_failed', f"Warning: Auto-save failed - {str(e)}")
 

@@ -165,7 +165,7 @@ Non-finite floats (an unmeasured temperature, an uncertainty that could not be c
 
 `start` returns as soon as the run thread exists. Whether the run then connects, configures and measures is told through events; a run that fails to connect still ends with `run_ended`.
 
-`stop` and `abort` both end the run through the normal shutdown (output off, file finalized) and both release a run parked on a prompt. They differ in the reason reported: `user_stop` (which counts as `ok`) versus `aborted`. `pause` has no effect on a van der Pauw run. A mark is attached to the next sample row; several marks before one sample are joined with `; `.
+`stop` and `abort` both end the run through the normal shutdown (output off, file finalized) and both release a run parked on a prompt. They differ in the reason reported: `user_stop` (which counts as `ok`) versus `aborted`. `pause` has no effect on a van der Pauw run. A mark is attached to the next row of the file; several marks before one row are joined with `; `, and any left when the run ends are in the footer.
 
 ### Users, profiles, settings
 
@@ -199,7 +199,7 @@ Passing `visa_library` or `gpib_interface` tries a value before it is saved. The
 | Method and path | Request | Reply | Errors |
 |---|---|---|---|
 | `GET /results` | query `user`?, `limit` (500, max 5000) | `{"root", "files": [{"path","name","user","size","modified"}]}`, newest first. `path` is relative to the data directory with forward slashes. Lists `.csv`, `.csv.gz`, `.h5`, `.json`; map summaries are left out. | |
-| `GET /results/file` | query `path` | The file's text (`text/plain`) | 400 path outside the data directory; 404; 415 not a `.csv`; 413 over 32 MB |
+| `GET /results/file` | query `path` | The file's text (`text/plain`), without a last row that was [cut short](outputs.md#csv-layout) | 400 path outside the data directory; 404; 415 not a `.csv`; 413 over 32 MB |
 | `GET /results/summary` | query `path`, or `run_id`; neither: the current or last run. `first_rows`?: over the first N data rows only | `{"run_id", "path", "metadata", "end", "finalized", "rows", "columns", "compliance", "marks", "marks_total", "result"}`: the file as statistics. `result` is the run's headline, with a unit on every number and a line saying what its uncertainties are ([MCP → Results](mcp.md#results)). A run is found by its id wherever its settings put the file | 400 path outside the data directory; 404 no such file, or a run id of another backend process; 415 neither `.csv` nor `.csv.gz` |
 | `GET /results/rows` | query `path`, `offset` (0; negative counts from the end), `rows` (50, max 500) | `{"path", "metadata", "end", "finalized", "columns", "units", "total_rows", "offset", "rows"}` | As `/results/summary` |
 | `GET /results/directory` | | `{"root", "exists", "separator"}` | |
@@ -285,11 +285,11 @@ log:cleanup, run_ended
 | `prompt` | `prompt_id`, `kind`, `options`, `requires_human`, `detail` | The run is blocked. |
 | `prompt_resolved` | `prompt_id`, `choice` (null when a stop or the timeout ended the wait), `answered_by` (always null at this commit) | |
 | `paused`, `resumed`, `stopping` | `reason` | As observed by the acquisition thread. |
-| `file_finalized` | `path`, `end_metadata` | File closed with its footer. |
+| `file_finalized` | `path`, `end_metadata` | File closed with its footer. `path` is the file as it is now: a compressed or HDF5 run was opened as a `.csv`. |
 | `acquisition_finished` | `mode` | The loop ended; cleanup follows. |
 | `run_ended` | `reason`, `ok`, `samples`, `duration_s`, `path`, `output_verified` | Always last. `output_verified` is false when the cleanup could not confirm the instrument output is off (its `:OUTP OFF` raised, or `:OUTP?` did not read back 0); a `log` with code `output_unverified` precedes it, and the source may still be on. |
 
-`run_ended.reason` values: `completed`, `target_samples`, `duration`, `user_stop` (these four are `ok: true`); `aborted`, `cancelled`, `prompt_timeout`, `spot_refused`, `instrument_busy`, `compliance_stop`, `overpower`, `power_envelope`, `connect_failed`, `configure_failed`, `output_on_failed`, `aux_connect_failed`, `file_create_failed`, `read_error`, `write_error`, `worker_error`.
+`run_ended.reason` values: `completed`, `target_samples`, `duration`, `user_stop` (these four are `ok: true`, and mean that the data file was completed too: when its footer cannot be written the reason is `write_error`, whatever stopped the run); `aborted`, `cancelled`, `prompt_timeout`, `spot_refused`, `instrument_busy`, `compliance_stop`, `overpower`, `power_envelope`, `connect_failed`, `configure_failed`, `output_on_failed`, `aux_connect_failed`, `file_create_failed`, `read_error`, `write_error`, `worker_error`.
 
 After a run ended with `output_verified: false`, the session's first connection back to that address turns the output off before anything else (the run's `*RST`, or `:OUTP OFF` right after `*IDN?` in `identify`) and logs `output_off_recovered`; that `log` has no `run_id` when it comes from `identify`.
 

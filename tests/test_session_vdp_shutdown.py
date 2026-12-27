@@ -5,6 +5,7 @@ ended, one file_finalized, run_ended last. A stopped or failed vdP run fell
 through to the silent backstop in cleanup and left a file with no footer,
 which reads afterwards like a run that completed.
 """
+import csv
 import threading
 import time
 
@@ -133,7 +134,7 @@ class TestEveryExitAfterTheFileIsOpen:
         driven.wait_for_prompt()
         driven.run.proceed()
         sink = driven.join()
-        _check_closed_properly(sink, fake_rm, 'worker_error', rows=1)
+        _check_closed_properly(sink, fake_rm, 'read_error', rows=1)
         assert sink.of_type('run_ended')[0].payload['ok'] is False
 
     def test_a_run_that_completes(self, fake_rm, tmp_path):
@@ -201,3 +202,39 @@ class TestTheFileIsAnnounced:
         assert len(opened[0]['columns']) == len(opened[0]['units']) > 0
         types = sink.types()
         assert types.index('file_opened') < types.index('prompt')
+
+
+class TestMarks:
+    """A mark accepted during a van der Pauw run reaches its file."""
+
+    def _events(self, sink):
+        with open(sink.of_type('run_ended')[0].payload['path'], newline='', encoding='utf-8') as handle:
+            return [row['event'] for row in csv.DictReader(
+                line for line in handle if not line.startswith('#'))]
+
+    def test_they_ride_on_the_next_geometry(self, fake_rm, tmp_path):
+        driven = _Driven(tmp_path)
+        driven.measure(1)
+        driven.wait_for_prompt()
+        driven.control.mark_event('contact 3 re-seated')
+        driven.control.mark_event('lights off')
+        for done in (1, 2, 3):
+            driven.wait_for_prompt()
+            driven.run.proceed()
+            assert _wait_for(
+                lambda: len(driven.sink.of_type('vdp_geometry_complete')) == done + 1)
+        sink = driven.join()
+        assert self._events(sink) == ['', 'contact 3 re-seated; lights off', '', '']
+        footer = parse_metadata(sink.of_type('run_ended')[0].payload['path'])
+        assert footer['end_reason'] == 'completed' and 'marks_unwritten' not in footer
+
+    def test_one_made_after_the_last_row_goes_in_the_footer(self, fake_rm, tmp_path):
+        driven = _Driven(tmp_path)
+        driven.measure(1)
+        driven.wait_for_prompt()
+        driven.control.mark_event('probe slipped')
+        driven.run.stop_measurement()
+        sink = driven.join()
+        assert self._events(sink) == ['']
+        footer = parse_metadata(sink.of_type('run_ended')[0].payload['path'])
+        assert footer['marks_unwritten'] == 'probe slipped'

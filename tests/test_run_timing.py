@@ -56,8 +56,8 @@ class TestReadsAreGivenTheTimeTheyTake:
 
 
 class SteppedClock:
-    """time.time and time.sleep for a run on this thread: only a sleep or a
-    read moves it, so what is measured is the schedule and not the machine."""
+    """The clocks and time.sleep for a run on this thread: only a sleep or a
+    read moves them, so what is measured is the schedule and not the machine."""
 
     def __init__(self):
         self.now = 1_000_000.0
@@ -79,7 +79,7 @@ class TestTheSamplingRateIsTheOneAskedFor:
 
     def test_period_does_not_include_the_read_time(self, fake_rm, tmp_path, monkeypatch):
         from resistamet_gui._simulator import FakeKeithley
-        from resistamet_gui.session.continuous_run import ContinuousRun
+        from resistamet_gui.session import continuous_run, polling, reading, run_base
         from resistamet_gui.session.control import RunControl
         from resistamet_gui.session.emitter import EventEmitter
 
@@ -101,11 +101,13 @@ class TestTheSamplingRateIsTheOneAskedFor:
             clock.sleep(self.READ_S)
             return real(keithley)
         monkeypatch.setattr(FakeKeithley, '_compute_read', slow)
+        for module in (continuous_run, polling, reading, run_base):
+            monkeypatch.setattr(module, 'steady_clock', clock.time)
         monkeypatch.setattr(time, 'time', clock.time)
         monkeypatch.setattr(time, 'monotonic', clock.time)
         monkeypatch.setattr(time, 'sleep', clock.sleep)
 
-        ContinuousRun('source_i', 'wafer', 'alice', profile, control, EventEmitter(ListSink())).execute()
+        continuous_run.ContinuousRun('source_i', 'wafer', 'alice', profile, control, EventEmitter(ListSink())).execute()
 
         assert len(asked_at) == 9
         periods = [b - a for a, b in zip(asked_at, asked_at[1:])]

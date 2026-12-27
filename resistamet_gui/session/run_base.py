@@ -5,6 +5,8 @@ from pathlib import Path
 
 from ..constants import MODE_DISPLAY_NAMES
 from ..system_utils import SleepInhibitor
+from ..timing import steady_clock
+from .control import OK_REASONS
 from .instrument_lock import HeldInstrument, InstrumentBusy
 
 logger = logging.getLogger(__name__)
@@ -67,8 +69,9 @@ class RunBase:
         self.keithley = None
         self.exporter = None
         self._sleep_inhibitor = SleepInhibitor()
-        #: Unix time the file counts from; 0 until there is a file.
-        self.start_time = 0
+        #: When the file was opened, on steady_clock(): what the times within
+        #: the run count from. None until there is a file.
+        self._started = None
         self.filename = ""
 
     # --- before the instrument
@@ -214,10 +217,9 @@ class RunBase:
         reason = self._control.finish_reason or 'completed'
         self._events.emit('run_ended', {
             'reason': reason,
-            'ok': (not refused and
-                   reason in ('completed', 'target_samples', 'duration', 'user_stop')),
+            'ok': not refused and reason in OK_REASONS,
             'samples': samples,
-            'duration_s': time.time() - self.start_time if self.start_time else 0.0,
+            'duration_s': 0.0 if self._started is None else steady_clock() - self._started,
             'path': self.filename or None,
             'output_verified': self._output_verified,
         })

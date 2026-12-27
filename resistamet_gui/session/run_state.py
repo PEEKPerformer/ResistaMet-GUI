@@ -89,5 +89,5 @@ class Acquisition:
     state: Any
     #: "2400", "2420", ...: which accuracy table applies.
     model: str
-    #: Unix time from which the file counts its elapsed seconds.
+    #: When the file starts to count its elapsed seconds, on steady_clock().
     started_at: float

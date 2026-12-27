@@ -13,7 +13,8 @@ from resistamet_gui.session.control import RunControl
 from resistamet_gui.session.emitter import EventEmitter, ListSink
 from resistamet_gui.session.run_summary import summarise
 
-from .test_session_sweep_failures import _no_sleep_inhibitor, _settings  # noqa: F401 (fixture)
+from .test_session_sweep_failures import (  # noqa: F401 (fixtures)
+    _no_sleep_inhibitor, _settings, failing_rows)
 
 COMPLIANCE = 8      # bit 3 of the status word
 
@@ -71,6 +72,19 @@ def test_a_sample_that_warmed_up_has_two_resistances_and_no_pooled_one(sweep):
     # Widest at 1 V: 10 mA against 9.615 mA, of a span of 10 mA.
     assert recorded['hysteresis_pct'] == pytest.approx(100 * (1 - 1 / 1.04), rel=1e-4)
     assert recorded['hysteresis_at'] == 1.0
+
+
+def test_a_point_the_file_did_not_take_is_not_in_its_result(sweep, failing_rows):
+    """It is measured, and the event has it, but no reader of the file can."""
+    up = ohmic(100.0, UP)
+    up[2] = (0.4, 0.4 / 50.0, 0)        # off the line, so that it would show
+    failing_rows.add(2)
+    sink = sweep(up, ohmic(100.0, UP[::-1]), sweep_direction='up_down')
+    recorded = footer(sink)
+    assert (recorded['forward.n'], recorded['reverse.n'], recorded['pooled.n']) == (5, 6, 11)
+    assert recorded['forward.r'] == pytest.approx(100.0, rel=1e-5)
+    assert recorded['hysteresis_pct'] == pytest.approx(0.0, abs=1e-3)   # still step against step
+    assert sink.of_type('sweep_segment')[0].payload['currents'][2] == 0.008
 
 
 def test_the_event_and_the_footer_are_the_same_numbers(sweep):

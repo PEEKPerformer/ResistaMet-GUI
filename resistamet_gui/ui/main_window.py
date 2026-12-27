@@ -3068,9 +3068,11 @@ class ResistanceMeterApp(QMainWindow):
             return
         finished_mode = self.active_mode
         # Capture filename before clearing the worker reference
-        saved_file = None
+        saved_file, saved_as = None, "Data saved"
         if self.measurement_worker and hasattr(self.measurement_worker, 'filename'):
             saved_file = self.measurement_worker.filename
+            if self.measurement_worker.file_incomplete:
+                saved_as = "Data file INCOMPLETE"
         self.measurement_running = False
         self.active_mode = None
         self.measurement_worker = None
@@ -3092,7 +3094,7 @@ class ResistanceMeterApp(QMainWindow):
         self.shortcut_mark.setEnabled(False)
         # Show last saved file path in status bar
         if saved_file:
-            self.statusBar().showMessage(f"Data saved: {saved_file}")
+            self.statusBar().showMessage(f"{saved_as}: {saved_file}")
         else:
             self.statusBar().showMessage("Ready", 0)
         self.log_status("Measurement stopped. UI controls re-enabled.")

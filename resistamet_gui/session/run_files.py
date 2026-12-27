@@ -56,6 +56,13 @@ def create_base_path(data_directory, username, sample_name, mode, source_value_s
     return user_dir / base_name
 
 
+def finalize_failure(exporter, error) -> str:
+    """What to tell the operator when a run's file could not be completed."""
+    return (f"The data file could not be completed: {error}. "
+            f"{exporter.output_paths[0]} has the {exporter.row_count} rows written "
+            f"before that, and no end block.")
+
+
 def open_exporter(base_path, mode, settings, measurement_settings, username, sample_name,
                    instrument_idn, start_time, aux_columns, aux_units,
                    on_compress=None, on_large_file=None, effective=None, spot=None):

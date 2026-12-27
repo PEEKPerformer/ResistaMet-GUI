@@ -314,14 +314,12 @@ class TestJunkInTheDataDirectory:
         assert len(files) == len(set(files))
         assert all(math.isfinite(s.index) for s in found.spots)
 
-    @pytest.mark.xfail(strict=True, raises=OverflowError, reason=(
-        "assemble_map validates each run inside a guard so that an edited header "
-        "costs the map that run only, but the spread between spots is computed "
-        "outside it: inter_spot_statistics squares (mean - grand mean) with `**`, "
-        "and one footer edited to `spot_stats.rs.mean: 1e200` raises OverflowError "
-        "for the whole map (spot_map.py, inter_spot_statistics)."))
-    def test_one_absurd_mean_does_not_cost_the_whole_map(self, tmp_path):
+    @pytest.mark.parametrize("absurd", [1e200, 1.7e308])
+    def test_one_absurd_mean_does_not_cost_the_whole_map(self, tmp_path, absurd):
         directory = _fresh_dir(tmp_path)
         _write_run(directory, 1000, "wafer", 0, 100.0)
-        _write_run(directory, 1001, "wafer", 1, 1e200)
-        assert isinstance(assemble_map(directory, "m1"), SpotMap)
+        _write_run(directory, 1001, "wafer", 1, absurd)
+        _write_run(directory, 1002, "wafer", 2, absurd)
+        found = assemble_map(directory, "m1")
+        assert [spot.stats.rs.mean for spot in found.spots] == [100.0, absurd, absurd]
+        assert (found.rs.n, found.rs.mean, found.rs.sd) == (3, None, None)

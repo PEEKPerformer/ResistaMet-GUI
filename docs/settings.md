@@ -152,7 +152,7 @@ The file name and `params.source_current_A` carry the current the run used; the 
 
 | Setting | Default | Notes |
 |---|---|---|
-| **Auto-save Interval** | `60 s` | How often to flush data to disk during a measurement. Lower = less data loss on crash, but more I/O. |
+| **Auto-save Interval** | `60 s` | How often the CSV + Legacy JSON format writes its `.json.tmp` checkpoint during a run. Rows are on disk as they are measured, in every format, whatever this says. |
 | **Data Directory** | `measurement_data` | Root for run output. A subdirectory is created for each user. **Browse...** button opens a folder picker. |
 
 ## Output tab
