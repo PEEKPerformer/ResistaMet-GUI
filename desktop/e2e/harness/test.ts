@@ -1,0 +1,45 @@
+// `test` with a backend of its own and the app open on it.
+//
+// A backend per test, not per worker: it starts in under a second, and no
+// test can leave a run, a profile or a dead process behind for the next one.
+
+import { test as base } from "@playwright/test";
+import { App } from "./app.ts";
+import { Backend } from "./backend.ts";
+import { serveBundle } from "./bundle.ts";
+
+interface Fixtures {
+  backend: Backend;
+  app: App;
+}
+
+export const test = base.extend<Fixtures>({
+  backend: async ({}, use, testInfo) => {
+    const backend = new Backend(testInfo.outputPath("backend"));
+    await backend.start();
+    await use(backend);
+    await backend.close();
+    if (testInfo.status !== testInfo.expectedStatus) {
+      await testInfo.attach("backend log", { body: backend.log(), contentType: "text/plain" });
+    }
+  },
+
+  app: async ({ context, page, backend, browserName }, use) => {
+    await serveBundle(context);
+    const faults: string[] = [];
+    page.on("pageerror", (error) => {
+      // WebKit's word for "the plot was resized twice in one frame".
+      if (!String(error).includes("ResizeObserver loop")) faults.push(String(error));
+    });
+    page.on("console", (message) => {
+      // Not in WebKit, which holds its own <select> internals to the policy.
+      if (browserName === "chromium" && /Content.Security.Policy/i.test(message.text())) faults.push(message.text());
+    });
+    await use(new App(page, backend));
+    // Whatever a spec looked at, the page must not have thrown or been
+    // refused something by the policy the shell ships with.
+    if (faults.length > 0) throw new Error(`The page reported:\n${faults.join("\n")}`);
+  },
+});
+
+export { expect } from "@playwright/test";

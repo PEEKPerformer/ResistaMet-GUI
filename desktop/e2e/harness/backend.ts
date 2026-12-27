@@ -1,0 +1,126 @@
+// A simulated measurement backend: a real process on a port of its own, with a
+// home, a working directory and a config.json nobody else uses.
+
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync } from "node:fs";
+import { mkdir, readdir, readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { parseDataFile, type DataFile } from "./dataFile.ts";
+
+const REPO = join(import.meta.dirname, "..", "..", "..");
+const TOKEN = "e2e";
+
+/** The interpreter the shell would use: RESISTAMET_PYTHON, then the repo's venv. */
+function python(): string {
+  if (process.env.RESISTAMET_PYTHON) return process.env.RESISTAMET_PYTHON;
+  const venv = process.platform === "win32" ? [".venv", "Scripts", "python.exe"] : [".venv", "bin", "python"];
+  const path = join(REPO, ...venv);
+  return existsSync(path) ? path : "python3";
+}
+
+export class Backend {
+  url = "";
+  readonly token: string = TOKEN;
+  private child: any = null;
+  private stderr = "";
+
+  /** `folder` is the backend's home, its working directory and where it keeps
+   *  config.json; it outlives a kill, as a lab PC's disk does. */
+  constructor(private readonly folder: string) {}
+
+  async start(): Promise<void> {
+    await mkdir(this.folder, { recursive: true });
+    // The same port after a restart: a page in a plain browser holds the URL.
+    const port = this.url ? new URL(this.url).port : "0";
+    const child = spawn(
+      python(),
+      ["-m", "resistamet_gui.api", "--simulate", "--port", port, "--token", TOKEN, "--config", join(this.folder, "config.json")],
+      {
+        cwd: this.folder,
+        env: {
+          ...process.env,
+          HOME: this.folder,
+          USERPROFILE: this.folder,
+          PYTHONPATH: REPO,
+          PYTHONDONTWRITEBYTECODE: "1",
+          RESISTAMET_DISABLE_NI_USB: "1",
+        },
+      },
+    );
+    this.child = child;
+    child.stderr.on("data", (chunk: unknown) => (this.stderr += String(chunk)));
+    for await (const line of createInterface({ input: child.stdout })) {
+      this.url = JSON.parse(line).url;
+      return;
+    }
+    throw new Error(`The backend did not start:\n${this.stderr}`);
+  }
+
+  /** The process dies on the spot, as in a crash or a power cut. */
+  async kill(): Promise<void> {
+    await this.end((child) => child.kill("SIGKILL"));
+  }
+
+  /** A new process at the old address, over the same files. */
+  async restart(): Promise<void> {
+    await this.kill();
+    await this.start();
+  }
+
+  /** The ordered exit the shell asks for: stop the run, output off, close the file. */
+  async close(): Promise<void> {
+    await this.end((child) => child.stdin.end());
+  }
+
+  private async end(how: (child: any) => void): Promise<void> {
+    const child = this.child;
+    if (child === null) return;
+    this.child = null;
+    const exited = once(child, "exit");
+    how(child);
+    await exited;
+  }
+
+  log(): string {
+    return this.stderr;
+  }
+
+  async call(method: string, path: string, body?: unknown): Promise<any> {
+    const reply = await fetch(this.url + path, {
+      method,
+      headers: { Authorization: `Bearer ${TOKEN}`, "Content-Type": "application/json" },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    if (!reply.ok) throw new Error(`${method} ${path} answered ${reply.status}: ${await reply.text()}`);
+    return reply.json();
+  }
+
+  async addOperator(name: string): Promise<void> {
+    await this.call("POST", "/users", { username: name });
+  }
+
+  // --- what is on disk ------------------------------------------------------
+
+  /** The names of the files an operator's runs have written, oldest first. */
+  async dataFiles(operator: string): Promise<string[]> {
+    const folder = join(this.folder, "measurement_data", operator);
+    if (!existsSync(folder)) return [];
+    return (await readdir(folder, { recursive: true })).filter((name: string) => /\.(csv|h5|json|gz)$/.test(name)).sort();
+  }
+
+  /** The operator's only data file. */
+  async dataFile(operator: string): Promise<DataFile> {
+    const names = await this.dataFiles(operator);
+    if (names.length !== 1) throw new Error(`Expected one data file for ${operator}, found ${names.length}: ${names.join(", ")}`);
+    return parseDataFile(await readFile(join(this.folder, "measurement_data", operator, names[0]!), "utf8"));
+  }
+
+  /** config.json as it is on disk. */
+  async config(): Promise<any> {
+    // Python writes an unmeasured temperature as a bare NaN, which JSON lacks.
+    const text = await readFile(join(this.folder, "config.json"), "utf8");
+    return JSON.parse(text.replace(/\bNaN\b/g, "null"));
+  }
+}

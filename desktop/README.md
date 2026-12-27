@@ -16,6 +16,7 @@ desktop/
 │   └── views/           one directory per measurement view + results
 ├── src-tauri/           Rust shell: backend process, window, bundling
 ├── sidecar/             the frozen backend, when built (see Packaging)
+├── e2e/                 browser tests and their harness
 ├── scripts/             generate-types.mjs
 └── index.html, vite.config.ts, tsconfig.json
 ```
@@ -52,6 +53,39 @@ pass its handshake to the page:
 `--no-watchdog` matters: the backend otherwise exits when its stdin closes,
 which is what a backgrounded shell does to it.
 
+## Test the UI
+
+```bash
+npm test                              # unit tests, no browser
+npx playwright install chromium webkit   # once
+npm run e2e                           # the built app in both engines
+npm run e2e -- vdp --project=chromium    # one file, one engine
+```
+
+`npm run e2e` builds `dist/` and opens it in Chromium (WebView2) and WebKit
+(WKWebView) under the shell's own content security policy. No dev server and
+no fixed port, so several checkouts can run it at once. Each test starts its
+own simulated backend with its own home, config and data folder, from
+`RESISTAMET_PYTHON` or the repo's `.venv`; what it left on disk, its log and a
+trace are under `test-results/` when it fails.
+
+A spec speaks through `e2e/harness/app.ts` and checks what the operator sees
+and what is on disk:
+
+```ts
+test("…", async ({ app, backend }) => {
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await app.startRun();
+  await app.measureMore(3);
+  await backend.kill();
+  expect((await backend.dataFile("Ada")).rows.length).toBeGreaterThan(3);
+});
+```
+
+`test.fail` marks a known defect: the list prints a ✘ and the run still
+passes. When the defect is fixed the test reports "Expected to fail, but
+passed"; drop the `.fail`.
+
 ## Types from the contract
 
 `npm run gen:types` regenerates `src/generated/*.ts` from
@@ -73,8 +107,8 @@ cd desktop && npm run tauri build
 ```
 
 `.github/workflows/desktop.yml` does this for Windows (msi, nsis) and macOS
-(dmg) on pushes to the migration branch and on pull requests that touch the
-desktop app or the backend, and on a `desktop-v<version>` tag — the version in
+(dmg) on pushes to `main` and on pull requests that touch the desktop app or
+the backend, and on a `desktop-v<version>` tag — the version in
 `src-tauri/tauri.conf.json`, e.g. `desktop-v2.0.0-1` — it uploads the bundles to
 the release of that name. The release must already exist (`gh release create
 desktop-v<version> ...`): a workflow never creates one, and a `v*` tag of the

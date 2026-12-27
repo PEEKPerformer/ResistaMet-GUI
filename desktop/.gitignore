@@ -7,3 +7,7 @@ sidecar/*
 !sidecar/resistamet-api/
 sidecar/resistamet-api/*
 !sidecar/resistamet-api/README.md
+
+# Playwright output: traces, reports, local visual baselines
+test-results/
+playwright-report/
