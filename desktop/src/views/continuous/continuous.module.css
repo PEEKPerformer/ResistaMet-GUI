@@ -3,34 +3,6 @@
   display: contents;
 }
 
-.more {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3) var(--space-6);
-  min-width: 0;
-}
-
-.group h3 {
-  padding-bottom: 2px;
-  font-size: var(--type-label);
-  font-weight: 700;
-}
-
-.group > div {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-2) var(--space-3);
-}
-
-.changed {
-  display: flex;
-  flex: 1 0 100%;
-  align-items: center;
-  gap: var(--space-4);
-  color: var(--ink-2);
-}
-
 .plain {
   display: flex;
   flex-wrap: wrap;

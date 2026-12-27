@@ -9,6 +9,7 @@ import { SIZE_KEYS, isComplete } from "../../lib/map/sampleSize";
 import { hazardNote, rateNote } from "../../lib/continuous/startNote";
 import { setSampleName, useUi } from "../../state/ui";
 import { Key, NumberField } from "../../ui";
+import { Changed, Group, More } from "../shared/More";
 import { Marked, SettingField, differs, held, type Settings } from "../shared/SettingField";
 import { useStartReasons } from "../shared/useStartReasons";
 import { KeepAsTest } from "../tests/KeepAsTest";
@@ -35,7 +36,7 @@ export function SpotStrip({ fp, ref }: { fp: FourPoint; ref: Ref<HTMLDivElement>
         reasons={useStartReasons(fp.blockers)}
         note={hazardNote(run.resolved, Date.now()) ?? undefined}
         onStart={fp.start}
-        more={<More fp={fp} />}
+        more={<Further fp={fp} />}
         moreOpen={more}
         onMore={() => setMore(!more)}
       >
@@ -52,7 +53,7 @@ export function SpotStrip({ fp, ref }: { fp: FourPoint; ref: Ref<HTMLDivElement>
   );
 }
 
-function More({ fp }: { fp: FourPoint }) {
+function Further({ fp }: { fp: FourPoint }) {
   const { run, check } = fp;
   const f84 = check.answer?.correction.method === "f84";
   const from = startedFrom(run);
@@ -61,33 +62,30 @@ function More({ fp }: { fp: FourPoint }) {
     keys: group.fields.map(({ key }) => key as string).filter((key) => key !== "fpp_current" && !held(run, key) && !(f84 && K_ONLY.has(key))),
   }));
   return (
-    <div className={styles.more}>
+    <More>
       {[...groups, { title: "Reading", keys: MODE_TIMING.four_point as string[] }].map(({ title, keys }) => (
-        <section key={title} className={styles.group}>
-          <h3>{title}</h3>
-          <div>
-            {keys.map((key) =>
-              key === "fpp_spacing_cm" ? (
-                <TipSpacing key={key} settings={run} />
-              ) : (
-                <SettingField key={key} mode="four_point" name={key} settings={run} figures={5} />
-              ),
-            )}
-            {title === "Reading" && rateNote(run.resolved) ? <p className={styles.unused}>{rateNote(run.resolved)}</p> : null}
-            {title === "Correction" && f84 ? <p className={styles.unused}>F84 uses no K, α or model.</p> : null}
-          </div>
-        </section>
+        <Group key={title} title={title}>
+          {keys.map((key) =>
+            key === "fpp_spacing_cm" ? (
+              <TipSpacing key={key} settings={run} />
+            ) : (
+              <SettingField key={key} mode="four_point" name={key} settings={run} figures={5} />
+            ),
+          )}
+          {title === "Reading" && rateNote(run.resolved) ? <p className={styles.unused}>{rateNote(run.resolved)}</p> : null}
+          {title === "Correction" && f84 ? <p className={styles.unused}>F84 uses no K, α or model.</p> : null}
+        </Group>
       ))}
-      <p className={styles.changed}>
+      <Changed>
         {run.changed === 0 ? `As in the ${from}.` : `${run.changed} ${run.changed === 1 ? "value differs" : "values differ"} from the ${from}.`}
         {run.changed > 0 ? (
           <Key size="small" onClick={run.reset}>
             Back to the {from}
           </Key>
         ) : null}
-      </p>
+      </Changed>
       {run.test ? null : <KeepAsTest mode="four_point" run={run} />}
-    </div>
+    </More>
   );
 }
 
