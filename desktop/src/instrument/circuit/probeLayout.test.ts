@@ -98,3 +98,11 @@ test("the sample is to scale in both directions and inside its pane", () => {
     }
   }
 });
+
+test("without the probe the sample has the whole box, in any size", () => {
+  for (const [width, height] of [[720, 470], [260, 460], [240, 200]] as const) {
+    const { head, pane } = layoutProbe(width, height, { x: 10, y: 10 }, false, false);
+    assert.equal(head, null);
+    assert.equal(pane.width, width - 8);
+  }
+});

@@ -317,6 +317,13 @@
   min-height: 240px;
 }
 
+.film {
+  display: flex;
+  flex: 1;
+  min-height: 220px;
+  padding-bottom: var(--space-2);
+}
+
 .path {
   overflow-wrap: anywhere;
   user-select: all;

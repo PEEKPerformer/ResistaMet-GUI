@@ -87,7 +87,7 @@ export function OpenedRun({ run: listed, file: { detail, rows, problem }, onOpen
   );
 }
 
-const spreadOf = (film: RunEntry) => (film.figure?.sd ? [{ label: "SD between spots", value: spreadText(film.figure.sd, film.figure.unit) }] : []);
+const spreadOf = (film: RunEntry) => (film.figure?.sd ? [{ label: "Between spots, SD", value: spreadText(film.figure.sd, film.figure.unit) }] : []);
 
 function endNote(run: RunEntry): string {
   if (run.spots.length > 0) return "";

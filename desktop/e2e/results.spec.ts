@@ -70,7 +70,7 @@ test("the arrow keys go through the runs and into a film, and Space ticks what i
   // 100, 102 and 107: mean 103, SD sqrt((9 + 1 + 16) / 2) = 3.6.
   await expect(pane).toContainText("3 runs");
   await expect(pane).toContainText("103.00 Ω");
-  await expect(pane).toContainText(/SD between samples\s*3\.6 Ω/);
+  await expect(pane).toContainText(/Between samples, SD\s*3\.6 Ω/);
 });
 
 test("a run is found by sample, day or operator, and what is not listed is counted", async ({ app, backend, page }) => {
@@ -144,7 +144,7 @@ test("looking, comparing and exporting change nothing in the data folder", async
   await page.getByRole("radio", { name: "File header" }).check({ force: true });
   await expect(app.main).toContainText("statistics.r.mean");
   for (const sample of ["a", "b"]) await row(page, sample).getByRole("checkbox").check();
-  await expect(app.main).toContainText("SD between samples");
+  await expect(app.main).toContainText("Between samples, SD");
 
   const saved = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export table" }).click();

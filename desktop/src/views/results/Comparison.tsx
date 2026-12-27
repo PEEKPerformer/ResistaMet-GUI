@@ -74,7 +74,7 @@ function Between({ compared: { mean, sd, rsd_pct: rsd, n, unit, left_out: left }
     <>
       <Readout reading={{ value: mean }} unit={unit} size="small" />
       <Stats>
-        <Stat label="SD between samples" value={sd === null ? "–" : spreadText(sd, unit)} note={rsd === null ? undefined : `${toSignificant(rsd, 2)} %`} />
+        <Stat label="Between samples, SD" value={sd === null ? "–" : spreadText(sd, unit)} note={rsd === null ? undefined : `${toSignificant(rsd, 2)} %`} />
         <Stat label="Samples" value={String(n)} />
       </Stats>
       <p className={styles.basis}>
