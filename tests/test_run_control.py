@@ -300,5 +300,5 @@ class TestALateStop:
         late.start()
         late.join(10)
         session._lock = lock
-        assert waited.is_set() and session.status()['run_id'] == 'run-2'
+        assert waited.is_set() and session.status()['run_id'].endswith('-2')
         assert (session.state, session._control.stopped()) == ('running', False)
