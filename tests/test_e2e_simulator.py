@@ -692,33 +692,94 @@ def test_cable_null_subtracts_from_subsequent_run(sim_window, app, monkeypatch):
 # Window close during measurement
 # --------------------------------------------------------------------------
 
-def test_close_event_stops_worker_cleanly(sim_window, app, monkeypatch):
-    """Closing the window mid-measurement should answer the confirmation
-    dialog Yes (in the test), stop the worker, and exit cleanly without
-    leaving a zombie thread. Catches a regression where closeEvent fails to
-    join the worker, hanging the process at shutdown.
-    """
+def _answer_boxes(monkeypatch, question=None, warning=None):
+    """Answer the window's modal boxes, and list the ones it showed."""
     from PySide6.QtWidgets import QMessageBox
-    monkeypatch.setattr(
-        QMessageBox, "question",
-        staticmethod(lambda *a, **kw: QMessageBox.Yes),
-    )
+    shown = []
+    for kind, answer in (("question", question), ("warning", warning)):
+        def box(_parent, title, *_a, _answer=answer, **_kw):
+            shown.append(title)
+            return _answer
+        monkeypatch.setattr(QMessageBox, kind, staticmethod(box))
+    return shown
 
+
+def test_closing_during_a_run_stops_it_and_closes_the_window(sim_window, app, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    _answer_boxes(monkeypatch, question=QMessageBox.Yes)
     _switch_to(sim_window, "Resistance Measurement", app)
     sim_window.tab_resistance.start_button.click()
     app.processEvents()
     _pump_for(0.4, app)
     assert sim_window.measurement_running
+    worker = sim_window.measurement_worker
 
-    # closeEvent is what we're testing — call it the way Qt would.
-    from PySide6.QtCore import QEvent
-    from PySide6.QtGui import QCloseEvent
-    ev = QCloseEvent()
-    sim_window.closeEvent(ev)
-    app.processEvents()
+    sim_window.close()
 
-    # Worker should be stopping/stopped; give it a moment.
-    assert _wait_until(
-        lambda: not sim_window.measurement_running, timeout=5.0, app=app
-    ), "worker didn't stop after closeEvent"
-    assert ev.isAccepted(), "closeEvent did not accept the event after Yes"
+    assert _wait_until(lambda: not sim_window.isVisible(), timeout=5.0, app=app)
+    assert worker.isFinished()
+
+
+class TestClosingDuringASweepLeg:
+    """A leg is one :READ? that nothing interrupts, and the output is on until
+    it returns. ``leg_done`` lets the test say when it does."""
+
+    @pytest.fixture
+    def leg(self, sim_window, app, monkeypatch):
+        import threading
+        from resistamet_gui._simulator import FakeKeithley
+        started, leg_done, output = threading.Event(), threading.Event(), []
+        query, write = FakeKeithley.query, FakeKeithley.write
+
+        def slow_query(fake, cmd):
+            if cmd.strip() == ":READ?":
+                started.set()
+                assert leg_done.wait(30)
+            return query(fake, cmd)
+
+        def noted_write(fake, cmd):
+            if cmd.strip().upper() in (":OUTP ON", ":OUTP OFF"):
+                output.append(cmd.strip().upper())
+            return write(fake, cmd)
+
+        monkeypatch.setattr(FakeKeithley, "query", slow_query)
+        monkeypatch.setattr(FakeKeithley, "write", noted_write)
+        sim_window.start_measurement("sweep")
+        assert _wait_until(started.is_set, timeout=5.0, app=app)
+        yield leg_done, output
+        leg_done.set()
+        _wait_until(lambda: not sim_window.measurement_running, timeout=5.0, app=app)
+
+    def test_the_window_stays_until_the_output_is_off(self, sim_window, app, monkeypatch, leg):
+        from PySide6.QtWidgets import QMessageBox
+        leg_done, output = leg
+        shown = _answer_boxes(monkeypatch, question=QMessageBox.Yes)
+
+        assert not sim_window.close()
+        assert sim_window.isVisible() and output[-1] == ":OUTP ON"
+        assert "output may still be ON" in sim_window.tab_sweep.status_label.text()
+
+        leg_done.set()
+        assert _wait_until(lambda: not sim_window.isVisible(), timeout=5.0, app=app)
+        assert output[-1] == ":OUTP OFF"
+        assert shown == ["Exit Confirmation"]    # not asked again when it closes
+
+    def test_closing_again_says_the_output_may_be_on_and_waits_unless_told_not_to(
+            self, sim_window, app, monkeypatch, leg):
+        from PySide6.QtWidgets import QMessageBox
+        shown = _answer_boxes(monkeypatch, question=QMessageBox.Yes, warning=QMessageBox.No)
+        sim_window.close()
+        assert not sim_window.close() and sim_window.isVisible()
+        assert shown == ["Exit Confirmation", "Output May Still Be ON"]
+
+        _answer_boxes(monkeypatch, warning=QMessageBox.Yes)
+        assert sim_window.close()
+
+    def test_no_keeps_the_run_going(self, sim_window, app, monkeypatch, leg):
+        from PySide6.QtWidgets import QMessageBox
+        leg_done, _output = leg
+        _answer_boxes(monkeypatch, question=QMessageBox.No)
+        assert not sim_window.close()
+        leg_done.set()
+        assert _wait_until(lambda: not sim_window.measurement_running, timeout=5.0, app=app)
+        assert sim_window.isVisible()
