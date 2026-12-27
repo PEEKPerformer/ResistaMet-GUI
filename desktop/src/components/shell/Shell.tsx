@@ -1,10 +1,12 @@
 // The frame every view sits in: top bar, mode rail, main area, status log.
 
 import { Fragment, useEffect, useRef, type ReactNode } from "react";
+import { version } from "../../../package.json";
 import logo from "../../assets/logo.svg";
 import type { ViewEntry } from "../../views/registry";
 import { Icons } from "../icons";
 import { runGoing } from "../../lib/runState";
+import { viewIndexForKey } from "../../lib/viewKeys";
 import { useSession, clearLog } from "../../state/session";
 import { useUi, setView, setLogOpen, setSampleName } from "../../state/ui";
 import { BackendNotice } from "../BackendNotice";
@@ -12,6 +14,9 @@ import { CutOffNotice } from "../CutOffNotice";
 import { OutputNotice } from "../OutputNotice";
 import { RunBar } from "./RunBar";
 import styles from "./Shell.module.css";
+
+/** The modifier the shortcuts are written with on this keyboard. */
+const MOD = /Mac/.test(navigator.platform) ? "⌘" : "Ctrl";
 
 const SECTIONS: ViewEntry["section"][] = ["Measure", "Review"];
 
@@ -24,6 +29,18 @@ interface ShellProps {
 
 export function Shell({ views, children, onOpenSettings, onOpenUser }: ShellProps) {
   const ui = useUi();
+  useEffect(() => {
+    // A dialog that is open keeps the keyboard, so this waits for it.
+    const onKey = (e: KeyboardEvent) => {
+      const index = viewIndexForKey(e, views.length);
+      if (index === null) return;
+      e.preventDefault();
+      setView(views[index]!.id);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [views]);
+
   return (
     <div className={styles.shell} data-log-closed={!ui.logOpen}>
       <TopBar onOpenSettings={onOpenSettings} onOpenUser={onOpenUser} />
@@ -63,7 +80,7 @@ function TopBar({ onOpenSettings, onOpenUser }: Pick<ShellProps, "onOpenSettings
       <div className={styles.brand}>
         <img src={logo} alt="" />
         <span>ResistaMet</span>
-        <span className={styles.brandVersion}>2.0</span>
+        <span className={styles.brandVersion}>{version}</span>
       </div>
 
       <div className={styles.sample}>
@@ -138,7 +155,7 @@ function NavRail({ views }: Pick<ShellProps, "views">) {
                   type="button"
                   className={styles.railItem}
                   aria-label={label}
-                  title={label}
+                  title={`${label} (${MOD}+${views.findIndex((v) => v.id === id) + 1})`}
                   aria-current={ui.view === id ? "page" : undefined}
                   onClick={() => setView(id)}
                 >
