@@ -98,6 +98,9 @@ _ERRORS = {
     -220: "Parameter error",
     -221: "Settings conflict",
     -222: "Parameter data out of range",
+    # Table B-1 prints 802 beside this message, but its number column is one
+    # row out: section 18 gives 801 to "Insufficient vector data", two up.
+    803: "Not permitted with OUTPUT off",
     825: "Invalid with auto-ohms on",
 }
 
@@ -423,7 +426,9 @@ class FakeKeithley:
         changed = value != state[key]
         state[key] = value
 
-        if header == ":SENS:FUNC:CONC" and changed and not value:
+        if header in (":SYST:RSEN", ":ROUT:TERM") and changed:
+            state["outp"] = False                      # manual 2-2 and 2-12
+        elif header == ":SENS:FUNC:CONC" and changed and not value:
             state["sens_func"] = ("VOLT:DC",)          # manual 18-58
         elif header == ":SOUR:DEL:AUTO" and value:
             state["sour_del"] = 0.001
@@ -500,6 +505,9 @@ class FakeKeithley:
     # ---------------------------------------------------------------- readings
 
     def _compute_read(self) -> str:
+        if not self.state["outp"]:
+            self._queue_error(803)
+            raise self._no_reply()
         readings = []
         for level in self._levels():
             v, i, r, in_compliance = self._compute_one_point(level)

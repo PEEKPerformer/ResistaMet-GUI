@@ -234,6 +234,23 @@ class TestAutoOhms:
         assert 0 in reading['STAT'] and 3 not in reading['STAT']
 
 
+class TestTheOutput:
+    def test_nothing_is_measured_with_the_output_off(self, fake_instrument):
+        """Manual 17-5 and 18-55. The error number is Table B-1's."""
+        assert _times_out(fake_instrument, ':READ?')
+        assert _errors(fake_instrument) == [803]
+
+    @pytest.mark.parametrize('command, same', [
+        (':SYST:RSEN ON', ':SYST:RSEN OFF'), (':ROUT:TERM REAR', ':ROUT:TERM FRON')])
+    def test_changing_sense_or_terminals_turns_it_off(self, fake_instrument, command, same):
+        """Manual 2-12 and 2-2."""
+        _source_v(fake_instrument, 1.0)
+        fake_instrument.write(same)
+        assert fake_instrument.query(':OUTP?') == '1'
+        fake_instrument.write(command)
+        assert fake_instrument.query(':OUTP?') == '0'
+
+
 def test_a_query_it_does_not_know_is_not_answered(fake_instrument):
     assert _times_out(fake_instrument, ':NOT:A:QUERY?')
     assert _errors(fake_instrument) == [-113]
