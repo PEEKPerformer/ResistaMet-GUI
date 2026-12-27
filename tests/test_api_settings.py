@@ -135,6 +135,15 @@ class TestUsersAndProfiles:
         assert response.status_code == 422
         assert response.json()['detail']['issues'][0]['section'] == 'output'
 
+    @pytest.mark.parametrize('key,value', [('nplc', '1'), ('nplc', False),
+                                           ('stop_on_compliance', 'true')])
+    def test_a_value_start_would_refuse_for_its_type_is_not_stored(self, client, config,
+                                                                   key, value):
+        response = client.patch('/profiles/alice', json={'measurement': {key: value}})
+        assert response.status_code == 422
+        assert [issue['key'] for issue in response.json()['detail']['issues']] == [key]
+        assert config.get_user_settings('alice')['measurement'][key] != value
+
     def test_an_old_out_of_range_value_does_not_block_other_edits(self, client, config):
         """A drifted profile must stay editable, one key at a time."""
         config.update_user_settings('alice', {'measurement': {'vdp_current': 5.0}})

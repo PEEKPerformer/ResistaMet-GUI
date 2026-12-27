@@ -308,7 +308,7 @@ def resolve_run_settings(profile: Dict[str, Any], mode: str,
     )
 
 
-def _model_issues(model, values: Dict[str, Any], *, strict: bool = False) -> List[Issue]:
+def model_issues(model, values: Dict[str, Any], *, strict: bool = False) -> List[Issue]:
     """Validate one group, reporting rather than raising.
 
     Lenient validation coerces a copy and leaves ``values`` alone: a stored
@@ -348,13 +348,13 @@ def value_issues(mode: str, values: Dict[str, Any]) -> List[Issue]:
     ``values`` as the ``1.0`` a run would use.
     """
     return [issue for model in (MODE_MODELS[mode], InstrumentSettings, AuxSensorSettings)
-            for issue in _model_issues(model, values, strict=True)]
+            for issue in model_issues(model, values, strict=True)]
 
 
 def _validate(m_cfg: Dict[str, Any], mode: str, *, strict: bool) -> List[Issue]:
     issues: List[Issue] = []
     for model in (MODE_MODELS[mode], InstrumentSettings, AuxSensorSettings, SafetySettings):
-        issues.extend(_model_issues(model, m_cfg, strict=strict))
+        issues.extend(model_issues(model, m_cfg, strict=strict))
     if mode == 'four_point':
         issues.extend(_sample_geometry_issues(m_cfg))
     if not strict:
@@ -397,7 +397,7 @@ def _section_issues(settings: Dict[str, Any]) -> List[Issue]:
     """
     issues: List[Issue] = []
     for section, model, severity in SECTION_MODELS:
-        for issue in _model_issues(model, settings[section], strict=True):
+        for issue in model_issues(model, settings[section], strict=True):
             issues.append(Issue(f"{section}.{issue.key}", issue.message, severity))
     return issues
 
