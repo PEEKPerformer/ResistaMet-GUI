@@ -22,14 +22,18 @@ from pydantic import BaseModel
 from ..session.run_files import sanitize_path_component
 from ..session.spot_map import MAP_IMAGE_SIDECAR_SUFFIX, MAP_SUMMARY_SUFFIX
 from .app import require_token
+from .result_text import TooLarge, Unreadable, read_text
 
 router = APIRouter(prefix="/results", tags=["results"])
 
 #: What a run can produce; anything else in the directory is ignored.
 RESULT_SUFFIXES = ('.csv', '.csv.gz', '.h5', '.json')
 
-#: Cap on a single read: a 17-hour run is ~13 MB and that is what a browser
-#: can hold comfortably. Larger files are still listed, just not previewed.
+#: What can be read back. A legacy ``.json`` has its ``.csv`` beside it.
+READABLE_SUFFIXES = ('.csv', '.csv.gz', '.h5')
+
+#: Cap on a single read, as text: a 17-hour run is ~13 MB and that is what a
+#: browser can hold comfortably. Larger files are still listed.
 MAX_PREVIEW_BYTES = 32 * 1024 * 1024
 
 
@@ -145,18 +149,20 @@ def list_results(request: Request, user: Optional[str] = Query(default=None),
 def read_result(request: Request, path: str = Query(min_length=1),
                  user: Optional[str] = Query(default=None),
                  role: str = Depends(require_token)) -> str:
-    """The file's text. CSV only; HDF5 is binary and gets 415."""
+    """The run's CSV text, however the file stores it (``result_text``)."""
     target = _safe_path(request, path, user)
     if not target.is_file():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="no such file")
-    if not target.name.endswith('.csv'):
+    if not target.name.endswith(READABLE_SUFFIXES):
         raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-                             detail="only .csv files can be previewed")
-    if target.stat().st_size > MAX_PREVIEW_BYTES:
+                             detail="only .csv, .csv.gz and .h5 files can be previewed")
+    try:
+        return read_text(target, MAX_PREVIEW_BYTES)
+    except TooLarge:
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
                              detail="file too large to preview; open it from the data directory")
-    with open(target, 'r', encoding='utf-8', errors='replace') as handle:
-        return handle.read()
+    except Unreadable as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
 
 
 @router.get("/directory")
