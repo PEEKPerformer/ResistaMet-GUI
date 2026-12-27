@@ -87,6 +87,8 @@ export function LiveKey({ off = false, typed = false, about, enter = false, disa
   return (
     <Key
       {...rest}
+      // Nothing puts the focus on it but the person: see useModal.
+      data-starts=""
       ref={button}
       disabled={disabled}
       aria-disabled={off || !ready || undefined}

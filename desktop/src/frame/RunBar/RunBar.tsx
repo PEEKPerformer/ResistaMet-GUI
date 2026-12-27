@@ -72,7 +72,8 @@ export function RunBar(props: RunBarProps) {
           </Key>
         ) : null}
         <div className={styles.stop} data-running={running}>
-          <Key kind={running ? "stop" : "plain"} aria-label="Stop and turn the output off" onClick={onStop}>
+          {/* A click leaves the focus where it is: Enter after it is not for Stop. */}
+          <Key kind={running ? "stop" : "plain"} aria-label="Stop and turn the output off" onMouseDown={(e) => e.preventDefault()} onClick={onStop}>
             <i className={styles.square} />
             {stopping ? "Stopping" : "Stop"}
           </Key>

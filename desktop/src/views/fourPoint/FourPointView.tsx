@@ -3,7 +3,7 @@
 // running spot's stands left with the spots under it, and the probe on the
 // film, to scale, right.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AskedStrip, TodaysSamples } from "../../frame";
 import { fileName } from "../../lib/format";
 import { askedOfSpot } from "../../lib/map/correctionWords";
@@ -37,7 +37,6 @@ export function FourPointView() {
   const photo = useSamplePhoto(fp);
   const maps = useEarlierMaps(owner, fp.map);
   const prompt = status?.pending_prompt?.kind === "fpp_current_decision" ? status.pending_prompt : null;
-  const strip = useStartInReach(run.running, lastRunEnded?.runId ?? null);
   const path = runs.going?.path ?? status?.path ?? null;
 
   return (
@@ -51,7 +50,7 @@ export function FourPointView() {
         run.running ? (
           <AskedStrip asked={run.panel.values === null ? ["not seen by this window"] : askedOfSpot(fp.measurement, fp.foundCurrent)} file={fileName(path)} />
         ) : (
-          <SpotStrip ref={strip} fp={fp} />
+          <SpotStrip fp={fp} />
         )
       }
     >
@@ -79,20 +78,4 @@ function Before({ fp, maps, today }: { fp: FourPoint; maps: ReturnType<typeof us
       <TodaysSamples title={fp.run.test?.definition.headline ?? "Films"} {...today} />
     </div>
   );
-}
-
-/** Enter starts the next spot: once for each run that is over, Start gets the
- *  focus, unless somebody is typing. */
-function useStartInReach(running: boolean, ended: string | null) {
-  const strip = useRef<HTMLDivElement>(null);
-  // What ended before the view was opened is not news.
-  const seen = useRef(ended);
-  useEffect(() => {
-    if (running || ended === null || seen.current === ended) return;
-    seen.current = ended;
-    const at = document.activeElement;
-    if (at !== null && at !== document.body && !(at instanceof HTMLButtonElement)) return;
-    strip.current?.querySelector<HTMLButtonElement>("button[type=submit]")?.focus({ preventScroll: true });
-  }, [running, ended]);
-  return strip;
 }

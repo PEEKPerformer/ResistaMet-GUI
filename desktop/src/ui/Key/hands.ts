@@ -38,3 +38,6 @@ export const endsCutWord = (): boolean => cut;
 
 /** The person has just moved the focus, not the program. */
 export const byHand = (): boolean => performance.now() - moved < AT_ONCE_MS;
+
+/** Nothing has the focus, so that nothing would lose it. */
+export const focusIsNowhere = (): boolean => document.activeElement === null || document.activeElement === document.body;

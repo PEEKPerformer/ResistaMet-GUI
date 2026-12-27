@@ -1,7 +1,7 @@
 // The strip before a spot: the film, its size and thickness and the current,
 // everything else under More, and Start with the number of the spot.
 
-import { useState, type Ref } from "react";
+import { useState } from "react";
 import { SampleField, SettingsStrip } from "../../frame";
 import { FIELD_META } from "../../generated/settings";
 import { FOUR_POINT_FIELDS, MODE_TIMING } from "../../lib/fields";
@@ -22,17 +22,19 @@ const BOUNDS = FIELD_META.FourPointSettings ?? {};
 /** What F84 has no use for: shown only where the rows use it. */
 const K_ONLY = new Set(["fpp_k_factor", "fpp_alpha", "fpp_model"]);
 
-export function SpotStrip({ fp, ref }: { fp: FourPoint; ref: Ref<HTMLDivElement> }) {
+export function SpotStrip({ fp }: { fp: FourPoint }) {
   const { run, size, index, state } = fp;
   const { sampleName } = useUi();
   const [more, setMore] = useState(false);
   return (
-    <div ref={ref} className={styles.strip}>
+    <div className={styles.strip}>
       <SettingsStrip
         startLabel={state.redo ? `Redo spot ${index}` : `Start spot ${index}`}
         reasons={useStartReasons(fp.blockers)}
         note={hazardNote(run.resolved, Date.now()) ?? undefined}
         onStart={fp.start}
+        // The hands are at the probe. After the last place there is no next.
+        enter={run.again && !(fp.patternDone && state.pending === null)}
         more={<Further fp={fp} />}
         moreOpen={more}
         onMore={() => setMore(!more)}

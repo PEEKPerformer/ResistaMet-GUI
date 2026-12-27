@@ -6,6 +6,7 @@ export { ALWAYS_LIVE, useModal } from "./Dialog/useModal";
 export { Drawer, type DrawerProps } from "./Drawer/Drawer";
 export { FixedField, TextField, type TextFieldProps } from "./Field/Field";
 export { NumberField, RefusalScopeContext, type NumberFieldProps } from "./Field/NumberField";
+export { focusIsNowhere } from "./Key/hands";
 export { Key, type KeyProps } from "./Key/Key";
 export { LiveKey } from "./Key/LiveKey";
 export { Notice, Reason, type NoticeProps } from "./Notice/Notice";

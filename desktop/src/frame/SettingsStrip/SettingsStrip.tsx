@@ -30,10 +30,12 @@ export interface SettingsStripProps {
   /** What Start will do, where the plane does not say it: "at 6.0, 16.0 mm". */
   note?: string | undefined;
   onStart: () => void;
+  /** Enter starts wherever the focus is not on something else. */
+  enter?: boolean | undefined;
 }
 
 export function SettingsStrip(props: SettingsStripProps) {
-  const { children, more, moreOpen = false, onMore, startLabel = "Start", reasons, note, onStart } = props;
+  const { children, more, moreOpen = false, onMore, startLabel = "Start", reasons, note, onStart, enter } = props;
   const why = useId();
   const [first, ...others] = reasons;
   const off = first !== undefined;
@@ -62,7 +64,7 @@ export function SettingsStrip(props: SettingsStripProps) {
         </div>
         {/* Not `disabled`: it keeps its place in the tab order, and with it
             the reason it is off. */}
-        <LiveKey type="submit" kind="primary" size="large" off={off} typed={reasons.every(({ typed }) => typed)} aria-describedby={why}>
+        <LiveKey type="submit" kind="primary" size="large" off={off} typed={reasons.every(({ typed }) => typed)} enter={enter} aria-describedby={why}>
           {startLabel}
         </LiveKey>
       </div>

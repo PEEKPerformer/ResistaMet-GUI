@@ -10,6 +10,7 @@ import { expect, test } from "./harness/test.ts";
 // 60 V through it is 60 µA, far from the limit.
 test.use({ instrument: { ohms: 1e6 } });
 
+const stopKey = (app: App) => app.runBar.getByRole("button", { name: /^Stop/ });
 const files = (backend: Backend) => backend.dataFiles("Ada");
 const state = async (backend: Backend): Promise<string> => (await backend.call("GET", "/session")).state;
 
@@ -30,6 +31,19 @@ async function staysOff(app: App, backend: Backend, runs: number): Promise<void>
   expect(await files(backend)).toHaveLength(runs);
 }
 
+test("Enter on Stop is Stop, however often", async ({ app, backend, page }) => {
+  await at60V(app, backend);
+  await stopKey(app).focus();
+  for (const gap of [400, 120, 120, 250, 250]) {
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(gap);
+  }
+  await staysOff(app, backend, 1);
+  await expect(stopKey(app)).toBeFocused();
+  await page.keyboard.press("Enter");
+  await staysOff(app, backend, 1);
+});
+
 test("Start is not ready the moment a run is over, and a deliberate Enter then repeats it with the next name", async ({ app, backend, page }) => {
   await at60V(app, backend);
   await app.stop();
@@ -47,6 +61,20 @@ test("Start is not ready the moment a run is over, and a deliberate Enter then r
   await app.startButton.click();
   await expect.poll(() => files(backend)).toHaveLength(3);
   expect((await files(backend)).filter((name) => /film_[345]/.test(name))).toHaveLength(3);
+});
+
+test("the rest of a mark's label starts nothing when the run ends under it", async ({ app, backend, page }) => {
+  await at60V(app, backend);
+  await app.measureMore(3);
+  await page.keyboard.press("m");
+  await page.keyboard.press("l");
+  await page.keyboard.type("tip lif");
+  await backend.call("POST", "/session/stop");
+  await staysOff(app, backend, 1);
+  await page.keyboard.type("ted");
+  await page.keyboard.press("Enter");
+  await staysOff(app, backend, 1);
+  await expect(app.sample).toHaveValue("film 4");
 });
 
 test("Enter held down is one press", async ({ app, backend, page }) => {

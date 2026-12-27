@@ -10,7 +10,7 @@ import type { HandStep } from "../../generated/tests";
 import { parseEngineering } from "../../lib/engineeringParse";
 import { useReadableSample } from "../../state/samples";
 import { useSession } from "../../state/session";
-import { Key } from "../../ui";
+import { focusIsNowhere, Key } from "../../ui";
 import { Steps } from "./Steps";
 import { useTestResult } from "./TestResult";
 import styles from "./tests.module.css";
@@ -25,7 +25,7 @@ export function StepEntry({ step: { quantity, unit = "" } }: { step: HandStep })
   const measuring = status?.state === "running" && read !== null;
   const steps = useTestResult()?.steps ?? [];
   useEffect(() => {
-    if (measuring) input.current?.focus({ preventScroll: true });
+    if (measuring && focusIsNowhere()) input.current?.focus({ preventScroll: true });
   }, [measuring]);
 
   const value = parseEngineering(text.trim(), { unit, prefixes: false });

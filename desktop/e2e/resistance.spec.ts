@@ -71,9 +71,10 @@ test("the next sample is one name and Enter away, and starts without the last on
   await app.expectEnded("user stop");
   await expect(app.result).toContainText("film 3");
   await expect(app.sample).toHaveValue("film 4");
-  await expect(app.sample).toBeFocused();
+  await expect(app.sample).not.toBeFocused();
 
-  // It is selected: typing replaces it.
+  // A click selects it: typing replaces it.
+  await app.sample.click();
   await page.keyboard.type("film 9");
   await expect(app.sample).toHaveValue("film 9");
   await expect(app.startButton).toBeEnabled();

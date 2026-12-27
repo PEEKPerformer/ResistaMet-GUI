@@ -89,13 +89,16 @@ four("five places on a wafer, one after the other, by Enter", async ({ app, fp, 
 
   for (let spot = 2; spot <= 6; spot++) {
     await expect(app.main).toContainText("Output is off. Lift the probe.");
-    // The next Start has the keyboard: the hands are at the probe.
-    await expect(fp.start(spot)).toBeFocused();
+    // Enter starts the next, wherever the pointer is: the hands are at the probe.
     await expect(fp.start(spot)).toBeEnabled();
     if (spot < 6) await page.keyboard.press("Enter");
     if (spot < 6) await expect(fp.start(spot + 1)).toBeVisible();
   }
   await expect(app.main).toContainText("Every place of the pattern has its spot.");
+  // One Enter too many measures nothing.
+  await expect(fp.start(6)).not.toHaveAttribute("aria-keyshortcuts");
+  await page.keyboard.press("Enter");
+  await expect(fp.start(6)).toBeEnabled();
   await expect(fp.spots.getByRole("row")).toHaveCount(6);
   await expect(fp.result).toContainText("mean of 5 spots on film 3");
   await expect(fp.result).toContainText("451.7 Ω/sq");

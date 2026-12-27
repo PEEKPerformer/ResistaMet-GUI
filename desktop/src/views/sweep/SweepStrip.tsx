@@ -22,13 +22,13 @@ import { Key, NumberField, Segmented } from "../../ui";
 import { useRemembered } from "../../components/plot/useRemembered";
 import { Group, More, WayBack } from "../shared/More";
 import { held, Marked, refuses, SettingField, type Settings } from "../shared/SettingField";
-import type { ModeSettings } from "../shared/useModeSettings";
+import type { Run } from "../shared/useRun";
 import styles from "./SweepView.module.css";
 
 interface Props {
   /** The sample's name, as the first field. */
   sample: ReactNode;
-  run: Settings & Pick<ModeSettings, "changed" | "reset" | "test">;
+  run: Settings & Pick<Run, "again" | "changed" | "reset" | "test">;
   reasons: readonly StartReason[];
   note: string | undefined;
   onStart: () => void;
@@ -88,6 +88,7 @@ export function SweepStrip({ sample, run, reasons, note, onStart, keep }: Props)
       reasons={reasons}
       note={note}
       onStart={onStart}
+      enter={run.again}
       moreOpen={form.moreOpen}
       onMore={() => setForm({ moreOpen: !form.moreOpen })}
       more={

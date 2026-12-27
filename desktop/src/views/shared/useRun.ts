@@ -22,6 +22,9 @@ export interface Run extends ModeSettings {
   own: boolean;
   /** Such a run is going. */
   running: boolean;
+  /** The last one is over as it was meant to be, and this window started it:
+   *  Enter goes on with the next. */
+  again: boolean;
   /** Any run is going: the settings are locked. */
   locked: boolean;
   commands: RunCommands;
@@ -63,6 +66,8 @@ export function useNewRun(mode: Mode): Run {
   const { runSettings } = session;
   const user = runSettings !== null && runSettings.runId === status?.run_id ? runSettings.user : null;
   const own = here && (running || user === null || user === ui.username);
+  const { lastRunEnded, lastStart } = session;
+  const again = own && !running && lastRunEnded?.ok === true && lastRunEnded.runId === lastStart?.runId;
 
   const blockers = (own: Blocker[] = []) => [
     ...startBlockers({
@@ -95,5 +100,5 @@ export function useNewRun(mode: Mode): Run {
   const runValues = running ? (runPanelSettings(session, mode) ?? (status?.run_id === ownRun ? overrides : null)) : overrides;
   const panel = { values: runValues };
 
-  return { ...settings, mode, own, running, locked, commands, blockers, start, panel };
+  return { ...settings, mode, own, running, again, locked, commands, blockers, start, panel };
 }

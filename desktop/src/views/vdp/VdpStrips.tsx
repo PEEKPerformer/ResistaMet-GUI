@@ -29,6 +29,7 @@ export function SettingsOfNext({ run, after, note }: { run: Run; after: string |
       reasons={waiting("start") ? [{ text: "Starting" }] : reasons}
       note={note}
       onStart={() => void run.start()}
+      enter={run.again}
       moreOpen={more}
       onMore={() => setMore(!more)}
       more={
