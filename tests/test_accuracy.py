@@ -523,6 +523,32 @@ def test_ten_volts_on_a_2420_uses_the_2420s_20_v_row():
     assert voltage_uncertainty(10.0, model="2400") == pytest.approx(0.00015 * 10.0 + 1.5e-3)
 
 
+# Datasheet 1KW-2798-3 (April 2021), p. 7, "Resistance Measurement Accuracy",
+# Enhanced Accuracy column, 2400 and 2401: (range in Ohm, % rdg, offset in
+# Ohm). The ranges left out read "Source I_ACC + Meas. V_ACC". The older
+# 2400 specification sheet prints the same eight rows.
+_DATASHEET_ENHANCED = (
+    (20.0,    0.07, 0.001),
+    (200.0,   0.05, 0.01),
+    (2.0e3,   0.05, 0.1),
+    (20.0e3,  0.04, 1.0),
+    (200.0e3, 0.05, 10.0),
+    (2.0e6,   0.05, 100.0),
+    (20.0e6,  0.05, 500.0),
+    (200.0e6, 0.35, 5.0e3),
+)
+
+
+@pytest.mark.parametrize("model", ["2400", "2401", "2410", "2420", "2440"])
+def test_enhanced_resistance_rows_are_the_datasheets(model):
+    """Note 4 of the table: "Also available on 2410, 2420, and 2440 with
+    similar accuracy enhancement", without numbers, so those three are given
+    the 2400's."""
+    from resistamet_gui import accuracy as acc
+
+    assert _rows(acc._R_ENHANCED[model]) == _approx_rows(_DATASHEET_ENHANCED)
+
+
 # ---------------------------------------------------------------------------
 # Models the datasheet does not cover: row by row from their own sheets
 # ---------------------------------------------------------------------------
