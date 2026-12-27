@@ -157,27 +157,7 @@ class Backend:
             raise _error_of(response)
         return response.json()
 
-    async def get_text(self, path: str, *, params: Optional[Mapping[str, Any]] = None,
-                       max_bytes: int) -> str:
-        """A text reply, refused past ``max_bytes`` rather than held in memory."""
-        response = await self._send('GET', path, params=params, stream=True)
-        try:
-            if response.status_code >= 400:
-                await response.aread()
-                raise _error_of(response)
-            chunks = []
-            size = 0
-            async for chunk in response.aiter_bytes():
-                size += len(chunk)
-                if size > max_bytes:
-                    raise BackendError(413, f"the reply is larger than {max_bytes} bytes")
-                chunks.append(chunk)
-            return b''.join(chunks).decode('utf-8', errors='replace')
-        finally:
-            await response.aclose()
-
-    async def _send(self, method: str, path: str, *, params=None, json_body=None,
-                    stream: bool = False) -> httpx2.Response:
+    async def _send(self, method: str, path: str, *, params=None, json_body=None) -> httpx2.Response:
         """Send once; on no answer or a 401, re-read the file and send once more."""
         for attempt in (1, 2):
             if self._connection is None or attempt == 2:
@@ -189,14 +169,13 @@ class Backend:
                 method, connection.url + path, params=params, json=json_body,
                 headers={'Authorization': f'Bearer {connection.token}'})
             try:
-                response = await self._http.send(request, stream=stream)
+                response = await self._http.send(request)
             except httpx2.ConnectError:
                 if attempt == 1:
                     continue
                 raise BackendUnavailable(f"nothing answers at {connection.url}") from None
             audit.note_http_status(response.status_code)
             if response.status_code == 401:
-                await response.aclose()
                 if attempt == 1:
                     continue
                 raise BackendUnavailable(f"the backend at {connection.url} refuses the agent "

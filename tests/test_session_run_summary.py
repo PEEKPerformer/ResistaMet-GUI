@@ -1,13 +1,11 @@
-"""Run files as statistics, from literal file text with hand-computed answers.
-
-No SDK and no network: ``summary`` is pure.
-"""
+"""Run files as statistics, from literal file text with hand-computed answers."""
 import math
 
 import pytest
 
-from resistamet_gui.mcp.summary import (MAX_ROWS, column_stats, find_listed, fit_sweep,
-                                        read_slice, summarise)
+from resistamet_gui.session.run_summary import (
+    MAX_ROWS, column_stats, fit_sweep, read_slice, summarise,
+)
 
 RESISTANCE = """\
 # resistamet_format_version: 2.0
@@ -179,28 +177,6 @@ class TestReadSlice:
 
     def test_nan_is_null(self):
         assert read_slice('a,b\nnan,x\n')['rows'] == [[None, 'x']]
-
-
-class TestFindListed:
-    FILES = [
-        {'path': 'bob/1_s1_R_1.00mA.csv', 'name': '1_s1_R_1.00mA.csv'},
-        {'path': 'alice/1_s1_R_1.00mA.csv', 'name': '1_s1_R_1.00mA.csv'},
-    ]
-
-    def test_the_listed_path_the_run_path_ends_with(self):
-        assert find_listed('measurement_data/alice/1_s1_R_1.00mA.csv',
-                           self.FILES) == 'alice/1_s1_R_1.00mA.csv'
-
-    def test_an_absolute_windows_path(self):
-        assert find_listed('C:\\data\\alice\\1_s1_R_1.00mA.csv',
-                           self.FILES) == 'alice/1_s1_R_1.00mA.csv'
-
-    def test_failing_that_the_newest_of_the_same_name(self):
-        assert find_listed('/elsewhere/1_s1_R_1.00mA.csv',
-                           self.FILES) == 'bob/1_s1_R_1.00mA.csv'
-
-    def test_none(self):
-        assert find_listed('measurement_data/alice/other.csv', self.FILES) is None
 
 
 class TestFitSweep:

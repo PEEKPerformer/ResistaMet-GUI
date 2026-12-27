@@ -23,14 +23,13 @@ import json
 from typing import Annotated, Any, Dict, List, Optional
 from urllib.parse import quote
 
-import anyio
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import Field
 
 from ..constants import __version__
-from . import audit, summary, waiting
+from . import audit, waiting
 from . import describe as describing
 from .client import Backend, BackendError, BackendUnavailable
 
@@ -82,8 +81,8 @@ ACT_IDEMPOTENT = ToolAnnotations(read_only_hint=False, destructive_hint=False,
 #: The program that asks for a run, as the data file's client.* lines name it.
 CLIENT = {'name': 'resistamet-mcp', 'version': __version__}
 
-#: The largest file the backend serves (``routes_results.MAX_PREVIEW_BYTES``).
-MAX_FILE_BYTES = 32 * 1024 * 1024
+#: Rows ``read_result`` gives, and the most the backend gives at once.
+DEFAULT_ROWS, MAX_ROWS = 50, 500
 
 User = Annotated[str, Field(description="Operator name, as list_users gives it. Their "
                                         "profile supplies every setting not overridden.")]
@@ -567,46 +566,6 @@ def _register_results(server: MCPServer, backend: Backend) -> None:
     async def get(path: str, params: Optional[Dict[str, Any]] = None) -> Any:
         return await ask(backend, 'GET', path, params=params)
 
-    async def read_file(path: str) -> str:
-        try:
-            return await backend.get_text('/results/file', params={'path': path},
-                                          max_bytes=MAX_FILE_BYTES)
-        except BackendUnavailable as exc:
-            raise ToolError(str(exc)) from None
-        except BackendError as exc:
-            if exc.status == 415:
-                raise ToolError(f"{path} is not a plain .csv (a compressed .csv.gz or an HDF5 "
-                                "file), and only those can be read here; it is in the data "
-                                "directory.") from None
-            raise ToolError(explain(exc)) from None
-
-    async def run_file(run_id: Optional[str]):
-        """The listed path of the file a run wrote, and the run's id."""
-        status = await get('/session')
-        run_id = run_id or status.get('run_id')
-        if not run_id:
-            raise ToolError("No run yet. list_results lists the data files; pass one as path.")
-        if run_id == status.get('run_id'):
-            # The current or last run: its status names the file, after any
-            # compression at the end.
-            run_path = status.get('path')
-        else:
-            events, _, _ = await waiting.read_history(get, run_id, 0)
-            paths = [(event.get('payload') or {}).get('path') for event in events
-                     if event.get('type') in ('file_opened', 'file_finalized', 'run_ended')]
-            run_path = next((path for path in reversed(paths) if path), None)
-            if not events:
-                raise ToolError(f"The backend no longer remembers {run_id} (run ids restart "
-                                "with the backend). list_results lists the data files; pass "
-                                "one as path.")
-        if not run_path:
-            raise ToolError(f"{run_id} wrote no data file; get_run_events says how it ended.")
-        listing = await get('/results', params={'limit': 5000})
-        listed = summary.find_listed(run_path, listing.get('files', []))
-        if listed is None:
-            raise ToolError(f"{run_path} is not among the files the backend lists.")
-        return listed, run_id
-
     async def get_run_summary(
             run_id: Annotated[Optional[str], Field(description=(
                 "Which run; default the current or last."))] = None,
@@ -616,12 +575,11 @@ def _register_results(server: MCPServer, backend: Backend) -> None:
                 "Summarise only the first N data rows, e.g. the N readings asked for "
                 "when a run was stopped after N."))] = None,
     ) -> CallToolResult:
-        if path is None:
-            path, run_id = await run_file(run_id)
-        text = await read_file(path)
-        summarised = await anyio.to_thread.run_sync(summary.summarise, text, first_rows)
-        audit.note_run_id(run_id)
-        return result({'run_id': run_id, 'path': path, **summarised})
+        asked = {'path': path, 'run_id': run_id, 'first_rows': first_rows}
+        summary = await get('/results/summary', params={
+            key: value for key, value in asked.items() if value is not None})
+        audit.note_run_id(summary.get('run_id'))
+        return result(summary)
 
     server.add_tool(get_run_summary, annotations=READ, title="Run summary", description=(
         "Statistics of a run from its data file, which holds every row: per numeric "
@@ -639,7 +597,7 @@ def _register_results(server: MCPServer, backend: Backend) -> None:
         "least-squares R with its standard error, intercept, n and r2. Its headline says "
         "it in one line, and its uncertainty says what the uncertainties are (standard, "
         "k = 1). first_rows=N: statistics, compliance and marks over the first N rows "
-        "only (rows_total says how many the file has). Plain .csv files only."))
+        "only (rows_total says how many the file has). .csv and .csv.gz files only."))
 
     async def list_results(
             user: Annotated[Optional[str], Field(description="Only this user's files.")] = None,
@@ -665,16 +623,15 @@ def _register_results(server: MCPServer, backend: Backend) -> None:
             path: Annotated[str, Field(description="A data file, as list_results gives it.")],
             offset: Annotated[int, Field(description=(
                 "First row, from 0; negative counts from the end (-10: the last ten)."))] = 0,
-            rows: Annotated[int, Field(ge=1, le=summary.MAX_ROWS, description=(
-                f"How many rows, at most {summary.MAX_ROWS}."))] = summary.DEFAULT_ROWS,
+            rows: Annotated[int, Field(ge=1, le=MAX_ROWS, description=(
+                f"How many rows, at most {MAX_ROWS}."))] = DEFAULT_ROWS,
     ) -> CallToolResult:
-        text = await read_file(path)
-        sliced = await anyio.to_thread.run_sync(summary.read_slice, text, offset, rows)
-        return result({'path': path, **sliced})
+        return result(await get('/results/rows', params={
+            'path': path, 'offset': offset, 'rows': rows}))
 
     server.add_tool(read_result, annotations=READ, title="Read result", description=(
         "A data file's header, end block, columns and units, and a slice of its rows "
-        f"(default {summary.DEFAULT_ROWS}, at most {summary.MAX_ROWS}), never the whole "
+        f"(default {DEFAULT_ROWS}, at most {MAX_ROWS}), never the whole "
         "file; total_rows says how many there are. For statistics use get_run_summary."))
 
     async def list_maps(user: User) -> CallToolResult:

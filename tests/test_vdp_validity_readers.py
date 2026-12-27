@@ -11,10 +11,10 @@ import math
 import pytest
 
 from resistamet_gui.constants import KEITHLEY_STAT_BIT_COMPLIANCE
-from resistamet_gui.mcp import summary as mcp_summary
-from resistamet_gui.mcp.summary import summarise
+from resistamet_gui.session import run_summary
 from resistamet_gui.session.events import (VdpGeometryCompletePayload,
                                            VdpResultPayload)
+from resistamet_gui.session.run_summary import summarise
 
 from .test_vdp_validity import (CLEAN, _footer, _no_sleep_inhibitor,  # noqa: F401
                                 _run, _script_reads)
@@ -133,11 +133,11 @@ class TestTheSummarySaysInvalid:
         assert 'NOT homogeneous' in result['headline']
 
     def test_the_uncertainty_text_is_the_model_the_calculation_uses(self):
-        text = mcp_summary.UNCERTAINTY_VDP
+        text = run_summary.UNCERTAINTY_VDP
         assert 'reciprocal pairs' in text
         assert '(1/4) sqrt((R_1 - R_3)^2 + (R_2 - R_4)^2)' in text
         assert 'standard error of the four' not in text
-        assert 'source accuracy of I' in mcp_summary.UNCERTAINTY_FOUR_POINT
+        assert 'source accuracy of I' in run_summary.UNCERTAINTY_FOUR_POINT
 
 
 # --------------------------------------------------------------------------

@@ -1,4 +1,6 @@
 """Listing and reading run output, without escaping the data directory."""
+import threading
+
 import pytest
 
 pytest.importorskip("fastapi")
@@ -91,6 +93,88 @@ class TestReading:
         body = client.get('/results/directory').json()
         assert body['root'] == str(data_dir.resolve())
         assert body['exists'] is True
+
+
+class TestSummaries:
+    """``/results/summary`` and ``/results/rows``: which file is read, and refusals.
+
+    What a summary says of a file is ``test_session_run_summary.py``'s."""
+
+    def test_a_listed_path_is_summarised(self, client):
+        listed = client.get('/results', params={'user': 'alice'}).json()['files'][0]['path']
+        summary = client.get('/results/summary', params={'path': listed}).json()
+        assert (summary['run_id'], summary['path'], summary['rows']) == (None, listed, 1)
+        assert summary['columns']['R_ohm']['mean'] == 100.0
+
+    def test_a_compressed_run_reads_like_any_other(self, client, data_dir):
+        import gzip
+        plain = data_dir / 'alice' / '100_wafer_R_1.csv'
+        with gzip.open(data_dir / 'alice' / '101_wafer_R_1.csv.gz', 'wb') as handle:
+            handle.write(plain.read_bytes())
+        summary = client.get('/results/summary', params={'path': 'alice/101_wafer_R_1.csv.gz'}).json()
+        assert summary['columns']['R_ohm']['mean'] == 100.0
+        sliced = client.get('/results/rows', params={'path': 'alice/101_wafer_R_1.csv.gz'}).json()
+        assert sliced['rows'] == [[0.1, 100]]
+
+    @pytest.mark.parametrize('route', ['/results/summary', '/results/rows'])
+    @pytest.mark.parametrize('path, status', [
+        ('../config.json', 400), ('alice/none.csv', 404), ('bob/notes.txt', 415)])
+    def test_the_same_files_are_refused_as_elsewhere(self, client, route, path, status):
+        assert client.get(route, params={'path': path}).status_code == status
+
+    def test_before_any_run_there_is_nothing_to_summarise(self, client):
+        reply = client.get('/results/summary')
+        assert reply.status_code == 404 and 'no run yet' in reply.json()['detail']
+
+    def test_a_run_of_another_process_is_not_guessed_at(self, client):
+        reply = client.get('/results/summary', params={'run_id': 'run-7'})
+        assert reply.status_code == 404 and 'run-7' in reply.json()['detail']
+
+    def test_it_needs_a_token(self, client):
+        assert client.get('/results/summary', headers={'Authorization': ''}).status_code == 401
+        assert client.get('/results/rows', params={'path': 'a.csv'},
+                          headers={'Authorization': ''}).status_code == 401
+
+
+class TestARunsOwnFile:
+    """Named by run id, a file is found wherever that run put it."""
+
+    @pytest.fixture
+    def runs(self, tmp_path, fake_rm, monkeypatch):
+        """Two finished runs in a data directory given relative to the backend's own."""
+        monkeypatch.chdir(tmp_path)
+        config = ConfigManager(config_file=str(tmp_path / 'config.json'))
+        config.add_user('alice')
+        config.merge_user_settings('alice', {
+            'file': {'data_directory': 'here'},
+            'measurement': {'settling_time': 0.0, 'sampling_rate': 50.0, 'nplc': 0.1}})
+        ended = threading.Event()
+        session = MeasurementSession(
+            lambda event: ended.set() if event.type == 'run_ended' else None)
+        app = create_app(session, token=TOKEN, config=config)
+        with TestClient(app) as client:
+            client.headers.update({'Authorization': f'Bearer {TOKEN}'})
+            for sample in ('first', 'second'):
+                ended.clear()
+                session.start(config.get_user_settings('alice'), 'four_point', sample, 'alice',
+                              overrides={'fpp_samples': 2})
+                assert ended.wait(30)
+                session.close()
+            yield client, config
+        session.close(timeout=2.0)
+
+    def test_the_last_run_by_default_and_an_earlier_one_by_its_id(self, runs):
+        client, _ = runs
+        last = client.get('/results/summary').json()
+        assert last['run_id'] == 'run-2' and '_second_' in last['path']
+        first = client.get('/results/summary', params={'run_id': 'run-1'}).json()
+        assert first['path'].startswith('alice/') and '_first_' in first['path']
+        assert first['metadata']['sample'] == 'first'
+
+    def test_a_run_is_found_after_the_data_folder_was_changed(self, runs):
+        client, config = runs
+        config.merge_user_settings('alice', {'file': {'data_directory': 'elsewhere'}})
+        assert client.get('/results/summary').json()['metadata']['sample'] == 'second'
 
 
 class TestTheOperatorsOwnDirectory:

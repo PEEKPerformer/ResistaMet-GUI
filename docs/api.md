@@ -199,6 +199,8 @@ Passing `visa_library` or `gpib_interface` tries a value before it is saved. The
 |---|---|---|---|
 | `GET /results` | query `user`?, `limit` (500, max 5000) | `{"root", "files": [{"path","name","user","size","modified"}]}`, newest first. `path` is relative to the data directory with forward slashes. Lists `.csv`, `.csv.gz`, `.h5`, `.json`; map summaries are left out. | |
 | `GET /results/file` | query `path` | The file's text (`text/plain`) | 400 path outside the data directory; 404; 415 not a `.csv`; 413 over 32 MB |
+| `GET /results/summary` | query `path`, or `run_id`; neither: the current or last run. `first_rows`?: over the first N data rows only | `{"run_id", "path", "metadata", "end", "finalized", "rows", "columns", "compliance", "marks", "marks_total", "result"}`: the file as statistics. `result` is the run's headline, with a unit on every number and a line saying what its uncertainties are ([MCP → Results](mcp.md#results)). A run is found by its id wherever its settings put the file | 400 path outside the data directory; 404 no such file, or a run id of another backend process; 415 neither `.csv` nor `.csv.gz` |
+| `GET /results/rows` | query `path`, `offset` (0; negative counts from the end), `rows` (50, max 500) | `{"path", "metadata", "end", "finalized", "columns", "units", "total_rows", "offset", "rows"}` | As `/results/summary` |
 | `GET /results/directory` | | `{"root", "exists", "separator"}` | |
 | `GET /maps` | query `user` | `{"user", "maps": [map_id…]}` | |
 | `GET /maps/{map_id}` | query `user` | A `SpotMap`, the structure of [`<map_id>_map.json`](outputs.md#map-summary), assembled from the run files at the time of the call | 404 no run of that user names the map; 422 malformed id |

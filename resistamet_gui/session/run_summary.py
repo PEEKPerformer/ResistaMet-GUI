@@ -1,8 +1,8 @@
-"""A run's data file as an agent should see it: statistics, not rows.
+"""A run's data file as statistics, not rows.
 
-An agent's context must not fill with samples, and the event history sheds
-them first on a long run, so summaries are computed from the file, which
-holds every row and is the record a paper cites. ``summarise`` gives, per
+A client should not have to hold a run's samples to say what it measured, and
+the event history sheds them first on a long run, so summaries are computed
+from the file, which holds every row and is the record a paper cites. ``summarise`` gives, per
 numeric column, the count, mean, sample SD, min, max and last value; the
 rows in compliance; the marks; and the file's header and end blocks.
 ``read_slice`` gives the header and a bounded slice of rows, never the
@@ -439,7 +439,6 @@ def fit_sweep(points: Sequence[Sequence[Any]], sourced: str) -> Dict[str, Any]:
     the sourced one is zero: a current offset (A) for a voltage sweep, a
     voltage offset (V) for a current sweep.
 
-    Pure Python: the MCP server does not depend on numpy.
     """
     voltage_sourced = sourced != 'current'
     xs: List[float] = []
@@ -518,27 +517,6 @@ def read_slice(text: str, offset: int = 0, rows: int = DEFAULT_ROWS) -> Dict[str
         'offset': start,
         'rows': [[_cell(cell) for cell in row] for row in chosen],
     }
-
-
-def find_listed(run_path: str, files: Sequence[Dict[str, Any]]) -> Optional[str]:
-    """Which listed result is the file a run wrote.
-
-    A run names its file as the backend opened it (``measurement_data/
-    alice/…csv``, relative to the backend's working directory, or
-    absolute); ``GET /results`` names it relative to the data directory
-    (``alice/…csv``). The listed path that the run's path ends with is
-    the one; failing that, the newest with the same file name.
-    """
-    wanted = run_path.replace('\\', '/')
-    name = wanted.rsplit('/', 1)[-1]
-    for listed in files:
-        path = str(listed.get('path', ''))
-        if wanted == path or wanted.endswith('/' + path):
-            return path
-    for listed in files:
-        if listed.get('name') == name:
-            return str(listed.get('path'))
-    return None
 
 
 def _cell(cell: str) -> Any:
