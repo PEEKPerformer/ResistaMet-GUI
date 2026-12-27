@@ -10,13 +10,6 @@ from resistamet_gui.session import ListSink
 from resistamet_gui.session.reading import allow_for_reading_time, estimate_reading_time_s
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 class TestSweepLimits:
     def test_more_points_than_the_instrument_has_is_refused_before_any_command(self, fake_rm):
         from resistamet_gui.instrument import Keithley2400

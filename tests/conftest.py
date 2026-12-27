@@ -51,6 +51,21 @@ def _private_instrument_locks(request, tmp_path_factory, monkeypatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _no_sleep_inhibitor(request, monkeypatch) -> None:
+    """No simulated run asks this computer to stay awake.
+
+    A test of the inhibitor itself opts out with
+    ``@pytest.mark.real_sleep_inhibitor``.
+    """
+    from resistamet_gui.system_utils import SleepInhibitor
+
+    if request.node.get_closest_marker('real_sleep_inhibitor'):
+        return
+    monkeypatch.setattr(SleepInhibitor, 'inhibit', lambda self, reason='': True)
+    monkeypatch.setattr(SleepInhibitor, 'uninhibit', lambda self: None)
+
+
+@pytest.fixture(autouse=True)
 def _private_machine_settings(tmp_path_factory, monkeypatch) -> None:
     """No test reads or writes the developer's own machine settings.
 

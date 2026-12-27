@@ -41,13 +41,6 @@ COMMON = {
 }
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 def _writes_until_output_on(golden, fake_rm, tmp_path):
     settings = {
         "measurement": {**COMMON, **golden["measurement"]},

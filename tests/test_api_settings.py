@@ -46,13 +46,6 @@ def client(session, config):
         yield test_client
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 def _wait_for(predicate, timeout=5.0):
     deadline = time.time() + timeout
     while time.time() < deadline:

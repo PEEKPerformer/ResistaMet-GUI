@@ -30,13 +30,6 @@ UI_TOKEN = 'ui-token'
 AGENT_TOKEN = 'agent-token'
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 @pytest.fixture
 def config(tmp_path):
     manager = ConfigManager(config_file=str(tmp_path / 'config.json'))

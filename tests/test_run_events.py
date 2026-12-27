@@ -46,13 +46,6 @@ def _reasons(sink):
     return [e.payload['reason'] for e in sink.of_type('run_ended')]
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 class TestRunEnded:
     def test_connect_failure_still_reports_the_end(self, tmp_path, monkeypatch):
         """No instrument, no file — the run still says why it stopped.

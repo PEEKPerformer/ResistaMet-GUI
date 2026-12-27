@@ -132,13 +132,6 @@ def _settings(tmp_path, **measurement):
     return settings
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 def _script_reads(monkeypatch, reads):
     """Every ``:READ?`` answers from ``reads``: voltages, or (voltage, stat)."""
     from resistamet_gui._simulator import FakeKeithley

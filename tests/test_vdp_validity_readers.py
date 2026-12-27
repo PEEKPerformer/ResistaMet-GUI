@@ -16,8 +16,7 @@ from resistamet_gui.mcp.summary import summarise
 from resistamet_gui.session.events import (VdpGeometryCompletePayload,
                                            VdpResultPayload)
 
-from .test_vdp_validity import (CLEAN, _footer, _no_sleep_inhibitor,  # noqa: F401
-                                _run, _script_reads)
+from .test_vdp_validity import CLEAN, _footer, _run, _script_reads
 
 #: Sense leads swapped at geometries 2 and 4.
 SWAPPED = [0.1, -0.1, -0.3, 0.3, 0.1, -0.1, -0.3, 0.3]

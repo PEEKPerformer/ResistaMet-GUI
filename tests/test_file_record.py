@@ -19,13 +19,6 @@ from resistamet_gui.session import ListSink, MeasurementSession
 from resistamet_gui.session.samples import build_row
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 def _fpp(**overrides):
     settings = {
         'fpp_current': 1e-3, 'fpp_voltage_compliance': 5.0, 'fpp_voltage_range_auto': True,
