@@ -213,3 +213,11 @@ test("a name too long for its place keeps its ending, which tells one wafer from
   const today = app.main.getByRole("region", { name: /today's samples/ });
   await expect(today.getByText("wafer 12")).toBeInViewport({ ratio: 1 });
 });
+
+test("Start stays where it is while More is open", async ({ app }) => {
+  await app.open({ operator: "Ada", sample: "film 3" });
+  const at = await app.startButton.boundingBox();
+  await app.main.getByRole("button", { name: "More" }).click();
+  await expect(app.field("NPLC")).toBeVisible();
+  expect(await app.startButton.boundingBox()).toEqual(at);
+});
