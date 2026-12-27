@@ -618,11 +618,15 @@ class FakeKeithley:
             return [state[source]] * count
         start, stop = state[source + "_start"], state[source + "_stop"]
         unit = "V" if state["sour_func"] == "VOLT" else "A"
+        # One range for the whole sweep, or none to choose the best for each
+        # level (manual 18-83). FIXed does not go past the range it is on.
+        whole = {"BEST": max(abs(start), abs(stop)), "FIX": state[source + "_rang"],
+                 "AUTO": None}[state["sour_swe_rang"]]
         levels = []
         for k in range(count):                         # more triggers than points start over
             level = start + (stop - start) * (k % points) / (points - 1)
-            resolution = self._range_for(unit, level).resolution
-            levels.append(round(level / resolution) * resolution)
+            top, resolution = self._range_for(unit, level if whole is None else whole)
+            levels.append(round(max(-top, min(top, level)) / resolution) * resolution)
         return levels
 
     def _measures(self, function: str) -> bool:

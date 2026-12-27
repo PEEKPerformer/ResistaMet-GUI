@@ -107,6 +107,7 @@ the 100 Ω traces add about 0.15 Ω.
 | A value beyond the model's limits is refused with −222 and the old one stays | 2026-11-16; other models' limits from their sheets |
 | A level above a range picked by hand is refused | p. 18-78; that the number is −222 is an assumption |
 | A sweep keeps its number of points and derives the step: 0.3 V over 0 to 1 V becomes 4 points, 0.3333 V apart. A step away from the stop value is refused with −222 | 2026-11-16 |
+| A sweep's levels are held to the resolution of one range (`BEST`), of the best range for each (`AUTO`), or of the present range, which they then do not pass (`FIXed`) | p. 18-83 |
 | A step larger than the sweep is refused with −221 | p. 18-88 |
 | `:SOUR:DEL` turns auto delay off, and auto delay replaces the delay with 1 ms | 2026-11-16 |
 | In auto-ohms, `:SOUR:CURR`, `:SOUR:CURR:RANG` and `:SENS:VOLT:PROT` are refused with 825 | Traces |

@@ -372,6 +372,20 @@ def test_the_ohms_function_does_not_tell_of_compliance():
     assert (reading['VOLT'], reading['CURR']) == (0.5, 10e-3)
     assert reading['RES'] == pytest.approx(50.0)
     assert 3 not in reading['STAT']
+@pytest.mark.parametrize('ranging, volts', [
+    # 0.1 V + 12 uV, 1 V + 12 uV: 5 uV steps on the 200 mV range, 50 uV on the 2 V range.
+    ('AUTO', [0.10001, 1.0]),
+    ('BEST', [0.1, 1.0]),
+    # Left on the 200 mV range, the source stops at its top.
+    ('FIX', [0.10001, 0.21])])
+def test_a_sweep_s_ranging_decides_its_levels(fake_instrument, ranging, volts):
+    """Manual 18-83."""
+    dev = fake_instrument
+    _source_v(dev, 0)
+    _send(dev, ':SOUR:VOLT:RANG 0.2', ':SOUR:VOLT:START 0.100012', ':SOUR:VOLT:STOP 1.000012',
+          ':SOUR:SWE:POIN 2', f':SOUR:SWE:RANG {ranging}', ':SOUR:VOLT:MODE SWE',
+          ':TRIG:COUN 2', ':FORM:ELEM VOLT')
+    assert [float(v) for v in dev.query(':READ?').split(',')] == volts
 
 
 class TestAutoOhms:
