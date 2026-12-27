@@ -36,14 +36,16 @@ export interface RunBarProps {
   onMark?: (() => void) | undefined;
   /** Pause and Mark cannot get through. Stop is never off. */
   outOfReach?: boolean | undefined;
+  /** The person has clicked or tabbed in it. */
+  onReach?: (() => void) | undefined;
   /** Left of the keys: the field for the last mark's label. */
   children?: ReactNode;
 }
 
 export function RunBar(props: RunBarProps) {
-  const { output, drawLamp, facts, running, stopping = false, stopFailed, onStop, pause, onMark, outOfReach = false, children } = props;
+  const { output, drawLamp, facts, running, stopping = false, stopFailed, onStop, pause, onMark, outOfReach = false, onReach, children } = props;
   return (
-    <header className={styles.bar} aria-label="Run" {...ALWAYS_LIVE}>
+    <header className={styles.bar} aria-label="Run" {...ALWAYS_LIVE} onPointerDown={onReach} onFocus={onReach}>
       <Lamp output={output} draw={drawLamp} />
       {stopFailed === undefined ? (
         <dl className={styles.facts}>

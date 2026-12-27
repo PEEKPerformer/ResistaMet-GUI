@@ -116,6 +116,27 @@ test("a voltage question that comes up under the pointer is not answered by the 
   await expect(app.runBar).toContainText("On");
 });
 
+test("a word that was being typed when an agent's run began marks nothing", async ({ app, backend, page }) => {
+  await app.open({ operator: "Ada", sample: "film", view: "resistance" });
+  const agent = await backend.asAgent();
+  await app.sample.click();
+  await page.keyboard.type(" alu");
+  await agent("POST", "/session/start", { mode: "resistance", sample_name: "agent film", username: "Ada", overrides: {} });
+  await app.measureMore(3);
+  await page.keyboard.type("minium mm l");
+  // Nor a letter later, before the person has been in the run bar.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("m");
+  await expect(app.runBar.getByRole("textbox")).toHaveCount(0);
+  await app.runBar.getByText("agent film").click();
+  await page.keyboard.press("m");
+  await expect(app.runBar.getByRole("textbox")).toBeVisible();
+  await app.stop();
+  await expect.poll(() => state(backend)).toBe("idle");
+  const [file] = await files(backend);
+  expect((await backend.dataText("Ada", file!)).match(/MARK/g)).toHaveLength(1);
+});
+
 test("a name typed where there was none is one Enter away from its run", async ({ app, backend, page }) => {
   await app.open({ operator: "Ada", sample: "film 3", view: "resistance" });
   await expect(app.startButton).toBeEnabled();

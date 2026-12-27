@@ -1,11 +1,12 @@
-// Marking the moment, on any view: M, unless the operator is typing, or the
-// key in the run bar. The label comes after, if at all: L, or a click, goes to
-// it, and M still marks.
+// Marking the moment, on any view: M, unless the operator is typing, or was
+// when the field went, or the key in the run bar. The label comes after, if at
+// all: L, or a click, goes to it, and M still marks.
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { isLetterKey } from "../lib/letterKey";
 import { MAX_TYPED_LENGTH, markLabel } from "../lib/markLabel";
 import { offerLabel, useMarkOffer, withdrawOffer } from "../state/markOffer";
+import { endsCutWord } from "../ui";
 import styles from "./MarkLabel.module.css";
 
 export interface Marking {
@@ -15,7 +16,8 @@ export interface Marking {
   field: ReactNode;
 }
 
-export function useMarking(enabled: boolean, send: (label?: string) => void): Marking {
+/** `letters`: M and L are for this run. */
+export function useMarking(enabled: boolean, letters: boolean, send: (label?: string) => void): Marking {
   const offer = useMarkOffer();
   const [typed, setTyped] = useState("");
   const input = useRef<HTMLInputElement>(null);
@@ -39,8 +41,9 @@ export function useMarking(enabled: boolean, send: (label?: string) => void): Ma
   const mark = useCallback(() => latest.current(), []);
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !letters) return;
     const onKey = (e: KeyboardEvent) => {
+      if (endsCutWord()) return;
       const targetTag = (e.target as HTMLElement | null)?.tagName ?? null;
       const { metaKey, ctrlKey, altKey, repeat, key } = e;
       const pressed = { key, metaKey, ctrlKey, altKey, repeat, targetTag };
@@ -52,7 +55,7 @@ export function useMarking(enabled: boolean, send: (label?: string) => void): Ma
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [enabled, mark]);
+  }, [enabled, letters, mark]);
   // The offer ends with the run.
   useEffect(() => (enabled ? withdrawOffer : undefined), [enabled]);
 
