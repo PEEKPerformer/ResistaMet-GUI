@@ -4,6 +4,7 @@
 
 import type { RunEntry, RunFigure, RunSetting } from "../../generated/results";
 import type { Mode } from "../../generated/settings";
+import { grouped } from "../continuous/figures.ts";
 import { MODE_LABEL } from "../fields.ts";
 import { engineering, formatEngineering } from "../format.ts";
 import { flagText } from "../reading.ts";
@@ -14,11 +15,6 @@ import { clock } from "../resultsToday.ts";
 export function measuredWith({ test, mode }: Pick<RunEntry, "test" | "mode">): string {
   if (test) return test.name;
   return mode ? (MODE_LABEL[mode as Mode] ?? mode.replace(/_/g, " ")) : "Not known";
-}
-
-/** 1260 as "1 260", with a space that does not break. */
-export function grouped(count: number): string {
-  return String(count).replace(/\B(?=(\d{3})+$)/g, "\u202f");
 }
 
 export const counted = (count: number, one: string, many = `${one}s`): string => `${grouped(count)} ${count === 1 ? one : many}`;

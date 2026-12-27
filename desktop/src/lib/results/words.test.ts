@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { endingOf, figureWords, flagsIn, grouped, measuredWith, notebookLine, settingsLine, settingWords } from "./words.ts";
+import { endingOf, figureWords, flagsIn, measuredWith, notebookLine, settingsLine, settingWords } from "./words.ts";
 import { flagText } from "../reading.ts";
 import { entry, figure, spotEntry } from "./entry.fixture.ts";
 
@@ -63,9 +63,6 @@ test("the line for a notebook can be traced to its file", () => {
   assert.match(notebookLine(entry({ figure: null, doubts: ["at the limit"] })), /^wafer A3: resistance, no result; at the limit;/);
 });
 
-test("large counts are set in thousands", () => {
-  assert.deepEqual([grouped(214), grouped(2814), grouped(1234567)], ["214", "2\u202f814", "1\u202f234\u202f567"]);
-});
 
 test("what is flagged in a file is said by its own name", () => {
   assert.deepEqual(flagsIn({ compliance: { rows: 13, kinds: { V_COMP: 12, NEW_FLAG: 1 } } }), [`12 readings: ${flagText("V_COMP")}`, "1 reading: NEW_FLAG"]);

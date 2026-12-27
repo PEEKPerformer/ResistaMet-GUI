@@ -3,10 +3,10 @@
 
 import type { QuantityStats } from "../../generated/events";
 import type { RunEntry } from "../../generated/results";
-import { figuresOf, type Figure } from "../continuous/figures.ts";
+import { figuresOf, grouped, type Figure } from "../continuous/figures.ts";
 import { toSignificant } from "../format.ts";
 import { readout } from "../readout.ts";
-import { counted, grouped } from "./words.ts";
+import { counted } from "./words.ts";
 
 /** A summary is JSON as deep as the file's blocks; this walks into it. */
 export type Json = Readonly<Record<string, unknown>>;

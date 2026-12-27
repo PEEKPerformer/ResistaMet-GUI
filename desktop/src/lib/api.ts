@@ -305,11 +305,6 @@ export class ApiClient {
     return (await response.json()) as RunDetail;
   }
 
-  /** Show a run's file in this PC's file manager. */
-  async showRun(id: string): Promise<void> {
-    await this.request("POST", `/results/show?id=${encodeURIComponent(id)}`);
-  }
-
   /** Open the run's folder on this PC, with its file selected. */
   async showRun(id: string): Promise<void> {
     await this.request("POST", `/results/show?id=${encodeURIComponent(id)}`);
