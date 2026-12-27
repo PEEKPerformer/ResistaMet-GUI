@@ -18,7 +18,7 @@ import numpy as np
 import pyvisa
 
 from ..constants import (
-    AUX_READY_TIMEOUT_S, FPP_AUTOSELECT_DISCARD_READINGS,
+    AUX_READY_TIMEOUT_S, FPP_AUTOSELECT_DISCARD_READINGS, HEALTH_CHECK_INTERVAL_S,
     KEITHLEY_COMPLIANCE_MAGIC_NUMBER, MAX_READ_ATTEMPTS, MAX_WRITE_FAILURES,
     MODE_DISPLAY_NAMES,
     KEITHLEY_STAT_BIT_COMPLIANCE as _STAT_BIT_COMPLIANCE,
@@ -67,6 +67,57 @@ def _aux_connection_message(exc: BaseException, address: str) -> str:
             or 'rsrc_nfound' in lowered):
         return f"nothing found at {where}. Check the USB cable and the port in Settings."
     return f"could not open {where}: {text}"
+
+
+@dataclass(frozen=True)
+class RunPlan:
+    """The settings the run itself acts on.
+
+    Read in one go before the connect, so that a setting that is missing or
+    of the wrong type ends the run with no instrument opened.
+    """
+
+    address: str
+    visa_library: str
+    gpib_interface: str
+    #: From one reading's request to the next one's.
+    sample_interval_s: float
+    nplc: float
+    settling_time_s: float
+    auto_save_interval_s: float
+
+    @classmethod
+    def from_settings(cls, settings) -> 'RunPlan':
+        measurement, file_settings = settings['measurement'], settings['file']
+        rate = measurement['sampling_rate']
+        return cls(
+            sample_interval_s=1.0 / rate if rate > 0 else 0.1,
+            nplc=measurement['nplc'],
+            settling_time_s=measurement['settling_time'],
+            address=measurement['gpib_address'],
+            visa_library=measurement.get('visa_library', ''),
+            gpib_interface=measurement.get('gpib_interface', ''),
+            auto_save_interval_s=file_settings['auto_save_interval'],
+        )
+
+
+@dataclass(frozen=True)
+class Acquisition:
+    """A run that is ready to measure: configured, and its file open."""
+
+    keithley: Any
+    control: Any
+    events: Any
+    exporter: Any
+    mode: str
+    #: The ``measurement`` settings in force, with the current finder's choice.
+    measurement: Dict[str, Any]
+    #: What this mode's configure step decided (``configure.py``).
+    state: Any
+    #: "2400", "2420", ...: which accuracy table applies.
+    model: str
+    #: Unix time from which the file counts its elapsed seconds.
+    started_at: float
 
 
 def estimate_reading_time_s(measurement_settings, line_freq, mode=None) -> float:
@@ -562,13 +613,13 @@ class SweepRun:
     two legs, the second with start and stop exchanged.
     """
 
-    def __init__(self, keithley, control, events, exporter, state, delay_s, reading_time_s):
-        self._keithley = keithley
-        self._control = control
-        self._events = events
-        self._exporter = exporter
-        self._state = state
-        self._delay_s = delay_s
+    def __init__(self, run: Acquisition, reading_time_s: float):
+        self._keithley = run.keithley
+        self._control = run.control
+        self._events = run.events
+        self._exporter = run.exporter
+        self._state = run.state
+        self._delay_s = run.measurement.get('sweep_delay', 0.0)
         self._reading_time_s = reading_time_s
         self._write_failures = 0    # in a row
 
@@ -693,6 +744,278 @@ class SweepRun:
                 pass
 
 
+def parse_reading(run: Acquisition, reading: Reading):
+    """The values and compliance of one reading, by the rules of the run's mode.
+
+    Returns ``(values, compliance_status, compliance_type)``.
+    """
+    # All modes include STAT as the last element. Fixed element order:
+    # VOLT,CURR,RES,STAT or VOLT,CURR,STAT.
+    parts = [p.strip() for p in reading.raw.split(',') if p.strip()]
+    stat_word = 0
+    try:
+        stat_word = int(float(parts[-1]))
+    except (ValueError, IndexError):
+        pass
+    hw_compliance = bool(stat_word & _STAT_BIT_COMPLIANCE)
+    args = (parts, stat_word, hw_compliance, run.measurement, run.measurement['nplc'],
+            run.model, run.state, run.events)
+    if run.mode == 'resistance':
+        return parse_resistance(*args, reading.raw)
+    if run.mode == 'source_v':
+        return parse_source_v(*args)
+    if run.mode == 'source_i':
+        return parse_source_i(*args)
+    return parse_four_point(*args)
+
+
+def progress_line(mode: str, elapsed_s: float, values, compliance: str) -> str:
+    """The log's running line: how long, and the values of the last sample."""
+    def shown(name, key, unit, digits):
+        value = values.get(key, float('nan'))
+        return f" | {name}: {value:{digits}} {unit}" if np.isfinite(value) else f" | {name}: Invalid"
+
+    line = f"Running {MODE_DISPLAY_NAMES[mode]}: {time.strftime('%H:%M:%S', time.gmtime(elapsed_s))}"
+    if mode == 'resistance':
+        line += shown('R', 'resistance', 'Ω', '.4f')
+    elif mode == 'source_v':
+        line += shown('I', 'current', 'A', '.4e') + shown('V', 'voltage', 'V', '.4e')
+    else:
+        line += shown('V', 'voltage', 'V', '.4e') + shown('I', 'current', 'A', '.4e')
+    if compliance != 'OK':
+        line += f" ({compliance})"
+    return line
+
+
+def instrument_error(keithley) -> Optional[str]:
+    """The oldest entry of the instrument's error queue; None when it is empty."""
+    try:
+        # code,"message"
+        response = keithley.query(":SYST:ERR?").strip()
+        if response:
+            parts = response.split(',', 1)
+            error_code = int(parts[0])
+            if error_code != 0:
+                error_msg = parts[1].strip('"') if len(parts) > 1 else "Unknown error"
+                return f"Instrument error {error_code}: {error_msg}"
+    except Exception as e:
+        logger.debug(f"Error checking instrument status: {e}")
+    return None
+
+
+class PollingLoop:
+    """Takes a sample every interval until something ends the run.
+
+    ``run`` is the timer: pauses, the sampling interval, the duration limit.
+    ``_take_sample`` is everything one sample goes through, in order, from the
+    query to the row in the file and the event. The run ends when any step
+    calls ``control.finish`` or the operator stops it.
+    """
+
+    def __init__(self, run: Acquisition, plan: RunPlan, aux: Optional[AuxLog],
+                 spot: Optional[SpotResult]):
+        self._run = run
+        self._control = run.control
+        self._events = run.events
+        self._plan = plan
+        self._aux = aux
+        self._spot = spot       # four-point only, as the next two
+        self._watch = None
+        self._target_samples = 0    # 0 = until stopped
+        delta_state = None
+        if run.mode == 'four_point':
+            self._watch = FourPointWatch(run.keithley, run.control, run.events, run.state)
+            self._target_samples = self._sample_target()
+            delta_state = run.state if run.state.delta_mode else None
+        self._reader = Reader(run.keithley, run.control, run.events, delta_state)
+        self._ends_at = self._deadline()
+
+        self._last_asked = 0.0
+        self._samples = 0
+        self._write_failures = 0    # in a row
+        self._last_save = run.started_at
+        self._last_health_check = 0.0
+        self._pause_began: Optional[float] = None
+        #: Excluded from the duration limit: a run paused across its own
+        #: deadline still gets the measuring time it was asked for.
+        self._paused_s = 0.0
+
+    def _sample_target(self) -> int:
+        try:
+            return int(self._run.measurement.get('fpp_samples', 0))
+        except Exception:
+            return 0
+
+    def _deadline(self) -> Optional[float]:
+        """When a source mode's duration limit is up; None without one."""
+        key = {'source_v': 'vsource_duration_hours',
+               'source_i': 'isource_duration_hours'}.get(self._run.mode)
+        try:
+            duration_s = float(self._run.measurement.get(key)) * 3600.0
+            return self._run.started_at + duration_s if duration_s > 0 else None
+        except Exception:
+            return None
+
+    def run(self) -> None:
+        interval = self._plan.sample_interval_s
+        poll_s = 0.01 if interval <= 0.001 else max(0.001, interval / 10.0)
+        while self._control.running:
+            if self._control.paused:
+                self._note_paused()
+                time.sleep(0.1)
+                continue
+            self._note_resumed()
+            now = time.time()
+            if now - self._last_asked >= interval:
+                if not self._take_sample(now):
+                    break
+            time.sleep(poll_s)
+            if self._ends_at is not None and time.time() - self._paused_s >= self._ends_at:
+                self._events.log('duration_reached', "Reached configured duration. Stopping.")
+                self._control.finish('duration')
+
+    def _note_paused(self) -> None:
+        if self._pause_began is None:
+            self._pause_began = time.time()
+            self._events.emit('paused', {'reason': 'user'})
+
+    def _note_resumed(self) -> None:
+        if self._pause_began is not None:
+            self._paused_s += time.time() - self._pause_began
+            self._pause_began = None
+            self._events.emit('resumed', {'reason': 'user'})
+
+    def _take_sample(self, now: float) -> bool:
+        """One sample, from the query to the event. False ends the loop at once."""
+        reading = self._reader.take()
+        if self._control.stopped():
+            return False
+        if reading is None:
+            self._control.finish('read_error')
+            return False
+        # The next reading is due one interval after this one was asked for.
+        # Counting from when it came back added the read time to every
+        # period: 10 Hz asked for with a 50 ms read ran at 6 Hz under a
+        # header that said 10.
+        self._last_asked = now
+        elapsed_s = reading.taken_at - self._run.started_at
+
+        values, compliance, compliance_type = parse_reading(self._run, reading)
+        if self._aux is not None:
+            values.update(self._aux.latest())
+        self._report_compliance(compliance, compliance_type)
+        if self._watch is not None:
+            self._watch.check(values, compliance)
+
+        # The marks are read here and taken off the queue only once the row
+        # that carries them is in the file.
+        marks = self._control.pending_marks()
+        event_marker = "; ".join(marks)
+        if event_marker:
+            self._events.log('event_marked', f"Event marked at {elapsed_s:.3f}s: {event_marker}")
+        row, derived = self._build_row(reading, elapsed_s, values, compliance, event_marker)
+        if not self._write_row(row, len(marks)):
+            return False
+        # The failure count is zero exactly when this row reached the file,
+        # so the statistics cover the rows the file holds.
+        if self._spot is not None and self._write_failures == 0:
+            self._spot.keep(values, derived, compliance)
+
+        payload = {
+            't_unix': now,
+            'elapsed_s': elapsed_s,
+            'compliance': compliance,
+            'event_marker': event_marker,
+            'values': values,
+        }
+        if derived:
+            payload['derived'] = derived
+        if reading.delta:
+            payload['delta'] = dict(reading.delta)
+        self._events.emit('sample', payload)
+
+        self._samples += 1
+        if 0 < self._target_samples <= self._samples:
+            self._events.log('target_reached', f"Reached target samples: {self._target_samples}. Stopping.")
+            self._control.finish('target_samples')
+        self._auto_save(now)
+        self._check_health(now)
+        self._events.log('progress', progress_line(self._run.mode, elapsed_s, values, compliance))
+        return True
+
+    def _report_compliance(self, compliance: str, compliance_type) -> None:
+        """Say that the source hit its limit, and end the run if that was asked for."""
+        if compliance == 'OK' or not compliance_type:
+            return
+        stop = bool(self._run.measurement.get('stop_on_compliance', False))
+        try:
+            self._events.emit('compliance', {
+                'kind': compliance_type,
+                'stop_on_compliance': stop,
+            })
+            self._events.warn('compliance', f"Warning: {compliance_type} Compliance Hit!")
+        except Exception:
+            pass
+        if stop:
+            self._events.log('compliance_stop', "Stopping due to compliance (per settings).")
+            self._control.finish('compliance_stop')
+
+    def _build_row(self, reading: Reading, elapsed_s, values, compliance, event_marker):
+        """The row in the order of the file's columns, and the values derived with it."""
+        row, derived = build_row(
+            self._run.mode, elapsed_s, values, compliance, event_marker,
+            self._run.measurement, self._plan.nplc, reading.delta is not None,
+            self._run.model, reading.delta)
+        if self._aux is not None:
+            # After any delta columns and before compliance and event, where
+            # get_column_config() puts the aux columns.
+            row = splice_before_tail(row, [
+                values.get(name, float('nan')) for name in self._aux.columns])
+        return row, derived
+
+    def _write_row(self, row, marks: int) -> bool:
+        """Write the row and take its marks off the queue.
+
+        A row the file refuses is a warning, and its marks wait for the next
+        one. Three in a row end the run as 'write_error': False.
+        """
+        try:
+            self._run.exporter.write_row(row)
+            self._write_failures = 0
+            self._control.consume_marks(marks)
+        except Exception as e:
+            self._write_failures += 1
+            self._events.warn('write_failed',
+                f"Warning: Error writing data ({self._write_failures}/{MAX_WRITE_FAILURES}): {str(e)}")
+            if self._write_failures >= MAX_WRITE_FAILURES:
+                self._events.error('write_failed', 'file',
+                    f"CRITICAL: {self._write_failures} consecutive write failures. "
+                    f"Possible disk full or write permission issue. Stopping measurement to prevent data loss."
+                )
+                self._control.finish('write_error')
+                return False
+        return True
+
+    def _auto_save(self, now: float) -> None:
+        if now - self._last_save < self._plan.auto_save_interval_s:
+            return
+        try:
+            self._run.exporter.flush()
+            self._last_save = now
+        except Exception as e:
+            self._events.warn('autosave_failed', f"Warning: Auto-save failed - {str(e)}")
+
+    def _check_health(self, now: float) -> None:
+        """Ask for the instrument's own errors every so often, and pass one on."""
+        if now - self._last_health_check < HEALTH_CHECK_INTERVAL_S:
+            return
+        self._last_health_check = now
+        error = instrument_error(self._run.keithley)
+        if error:
+            self._events.warn('instrument_error_queue', f"Warning: {error}")
+            logger.warning(f"Instrument error during measurement: {error}")
+
+
 class ContinuousRun:
     """One continuous-mode or sweep run, start to finalize.
 
@@ -743,7 +1066,6 @@ class ContinuousRun:
         # Start/stop/pause state and the marker queue, shared with whoever is
         # driving the run.
         self._control = control
-        self._csv_error_count = 0  # Track consecutive CSV write failures
 
         self.keithley = None
         self.exporter = None
@@ -757,10 +1079,6 @@ class ContinuousRun:
 
         # System sleep prevention
         self._sleep_inhibitor = SleepInhibitor()
-
-        # Instrument health monitoring
-        self._last_error_check = 0
-        self._error_check_interval = 30.0  # Check instrument errors every 30 seconds
 
     def _open_aux_sensor(self, measurement_settings):
         """Open the auxiliary sensor, if this run co-logs one. False on failure.
@@ -1037,24 +1355,15 @@ class ContinuousRun:
                 refused = True
                 return
 
+            plan = RunPlan.from_settings(self.settings)
             measurement_settings = self.settings['measurement']
-            file_settings = self.settings['file']
-
-            sampling_rate = measurement_settings['sampling_rate']
-            nplc = measurement_settings['nplc']
-            settling_time = measurement_settings['settling_time']
-            gpib_address = measurement_settings['gpib_address']
-            visa_library = measurement_settings.get('visa_library', '')
-            gpib_interface = measurement_settings.get('gpib_interface', '')
-            auto_save_interval = file_settings['auto_save_interval']
-
-            sample_interval = 1.0 / sampling_rate if sampling_rate > 0 else 0.1
+            nplc, settling_time, gpib_address = plan.nplc, plan.settling_time_s, plan.address
 
             # Connect instrument
             try:
                 self._events.log('connecting', f"Connecting to instrument at {gpib_address}...")
-                self.keithley = Keithley2400(gpib_address, visa_library=visa_library,
-                                             gpib_interface=gpib_interface).connect()
+                self.keithley = Keithley2400(gpib_address, visa_library=plan.visa_library,
+                                             gpib_interface=plan.gpib_interface).connect()
                 self._instrument_idn = self.keithley.query("*IDN?").strip()
                 self._events.log('connected', f"Connected to: {self._instrument_idn}")
                 # Identify model and surface its limits — informational only;
@@ -1220,9 +1529,11 @@ class ContinuousRun:
 
             # Sweep mode: one atomic operation, then straight to finalization
             if self.mode == 'sweep':
-                SweepRun(self.keithley, self._control, self._events, self.exporter,
-                         self._mode_state, measurement_settings.get('sweep_delay', 0.0),
-                         self._reading_time_s).run()
+                SweepRun(Acquisition(
+                    keithley=self.keithley, control=self._control, events=self._events,
+                    exporter=self.exporter, mode=self.mode, measurement=measurement_settings,
+                    state=self._mode_state, model=self._model_name, started_at=self.start_time,
+                ), self._reading_time_s).run()
 
             # For sweep mode, self.running is already False — skip the polling loop
             if self.mode != 'sweep':
@@ -1247,223 +1558,11 @@ class ContinuousRun:
                     # in _cleanup.
                     self._shut_down(instrument_ready, file_ready, nplc)
                     return
-
-            last_save = self.start_time
-            last_measurement_time = 0
-            # For 4PP: respect a finite number of samples if provided
-            target_samples = 0
-            sample_count = 0
-            if self.mode == 'four_point':
-                try:
-                    target_samples = int(measurement_settings.get('fpp_samples', 0))
-                except Exception:
-                    target_samples = 0
-            four_point_watch = None
-            if self.mode == 'four_point':
-                four_point_watch = FourPointWatch(self.keithley, self._control, self._events,
-                                                  self._mode_state)
-            end_time = None
-            if self.mode in ('source_v', 'source_i'):
-                dur = measurement_settings.get('vsource_duration_hours') if self.mode == 'source_v' else measurement_settings.get('isource_duration_hours')
-                try:
-                    dur_s = float(dur) * 3600.0
-                    if dur_s > 0:
-                        end_time = self.start_time + dur_s
-                except Exception:
-                    end_time = None
-
-            reader = Reader(self.keithley, self._control, self._events,
-                            delta_state=self._mode_state if self.mode == 'four_point'
-                            and self._mode_state.delta_mode else None)
-            was_paused = False
-            # Time spent paused, excluded from the duration limit: a run
-            # paused across its own deadline should still get the measuring
-            # time it was asked for.
-            paused_total = 0.0
-            pause_began = 0.0
-
-            while self._control.running:
-                if self._control.paused:
-                    if not was_paused:
-                        was_paused = True
-                        pause_began = time.time()
-                        self._events.emit('paused', {'reason': 'user'})
-                    time.sleep(0.1)
-                    continue
-                if was_paused:
-                    was_paused = False
-                    paused_total += time.time() - pause_began
-                    self._events.emit('resumed', {'reason': 'user'})
-                now = time.time()
-                if now - last_measurement_time >= sample_interval:
-                    reading = reader.take()
-                    if self._control.stopped():
-                        break
-                    if reading is None:
-                        self._control.finish('read_error')
-                        break
-
-                    # The next reading is due one interval after this one was
-                    # asked for. Counting from when it came back added the
-                    # read time to every period: 10 Hz asked for with a 50 ms
-                    # read ran at 6 Hz under a header that said 10.
-                    last_measurement_time = now
-                    elapsed_time = reading.taken_at - self.start_time
-                    compliance_status = 'OK'
-                    compliance_type = None
-                    data_dict: Dict[str, float] = {}
-
-                    # Parse reading — all modes include STAT as last element
-                    # Fixed element order: RES,STAT or VOLT,CURR,STAT
-                    parts = [p.strip() for p in reading.raw.split(',') if p.strip()]
-
-                    # Extract status word (last element) for compliance detection
-                    stat_word = 0
-                    try:
-                        stat_word = int(float(parts[-1]))
-                    except (ValueError, IndexError):
-                        pass
-                    hw_compliance = bool(stat_word & _STAT_BIT_COMPLIANCE)
-
-                    if self.mode == 'resistance':
-                        parsed = parse_resistance(
-                            parts, stat_word, hw_compliance, measurement_settings, nplc,
-                            self._model_name, self._mode_state, self._events, reading.raw)
-                    elif self.mode == 'source_v':
-                        parsed = parse_source_v(
-                            parts, stat_word, hw_compliance, measurement_settings, nplc,
-                            self._model_name, self._mode_state, self._events)
-                    elif self.mode == 'source_i':
-                        parsed = parse_source_i(
-                            parts, stat_word, hw_compliance, measurement_settings, nplc,
-                            self._model_name, self._mode_state, self._events)
-                    elif self.mode == 'four_point':
-                        parsed = parse_four_point(
-                            parts, stat_word, hw_compliance, measurement_settings, nplc,
-                            self._model_name, self._mode_state, self._events)
-                    else:
-                        parsed = ({}, 'OK', None)
-                    data_dict, compliance_status, compliance_type = parsed
-
-                    if self._aux is not None:
-                        aux_values = self._aux.latest()
-                        data_dict.update(aux_values)
-
-                    stop_on_comp = bool(measurement_settings.get('stop_on_compliance', False))
-                    if compliance_status != 'OK' and compliance_type:
-                        try:
-                            self._events.emit('compliance', {
-                                'kind': compliance_type,
-                                'stop_on_compliance': stop_on_comp,
-                            })
-                            self._events.warn('compliance', f"Warning: {compliance_type} Compliance Hit!")
-                        except Exception:
-                            pass
-                        if stop_on_comp:
-                            self._events.log('compliance_stop', "Stopping due to compliance (per settings).")
-                            self._control.finish('compliance_stop')
-
-                    if four_point_watch is not None:
-                        four_point_watch.check(data_dict, compliance_status)
-
-                    # Read the pending marks without taking them: they come
-                    # off the queue only once the row that carries them is
-                    # in the file.
-                    pending_marks = self._control.pending_marks()
-                    event_marker = "; ".join(pending_marks)
-                    if event_marker:
-                        self._events.log('event_marked', f"Event marked at {elapsed_time:.3f}s: {event_marker}")
-
-                    row_data, derived = build_row(
-                        self.mode, elapsed_time, data_dict, compliance_status, event_marker,
-                        measurement_settings, nplc, reading.delta is not None,
-                        self._model_name, reading.delta)
-
-                    # After any delta columns and before compliance and event,
-                    # where get_column_config() puts the aux columns.
-                    if self._aux is not None:
-                        row_data = splice_before_tail(row_data, [
-                            aux_values.get(name, float('nan')) for name in self._aux.columns])
-
-                    # Write to exporter (handles both JSON and CSV)
-                    try:
-                        self.exporter.write_row(row_data)
-                        self._csv_error_count = 0  # Reset error count on success
-                        self._control.consume_marks(len(pending_marks))
-                    except Exception as e:
-                        self._csv_error_count += 1
-                        error_msg = f"Error writing data ({self._csv_error_count}/{MAX_WRITE_FAILURES}): {str(e)}"
-                        self._events.warn('write_failed', f"Warning: {error_msg}")
-
-                        if self._csv_error_count >= MAX_WRITE_FAILURES:
-                            # Escalate: too many consecutive write failures (likely disk full)
-                            self._events.error('write_failed', 'file', 
-                                f"CRITICAL: {self._csv_error_count} consecutive write failures. "
-                                f"Possible disk full or write permission issue. Stopping measurement to prevent data loss."
-                            )
-                            self._control.finish('write_error')
-                            break
-
-                    # The error count is zero exactly when this row reached the
-                    # file, so the statistics cover the rows the file holds.
-                    if self._spot_result is not None and self._csv_error_count == 0:
-                        self._spot_result.keep(data_dict, derived, compliance_status)
-
-                    sample_payload = {
-                        't_unix': now,
-                        'elapsed_s': elapsed_time,
-                        'compliance': compliance_status,
-                        'event_marker': event_marker,
-                        'values': data_dict,
-                    }
-                    if derived:
-                        sample_payload['derived'] = derived
-                    if reading.delta:
-                        sample_payload['delta'] = dict(reading.delta)
-                    self._events.emit('sample', sample_payload)
-
-                    # Increment sample count for 4PP and stop if target reached
-                    if self.mode == 'four_point':
-                        sample_count += 1
-                        if target_samples > 0 and sample_count >= target_samples:
-                            self._events.log('target_reached', f"Reached target samples: {target_samples}. Stopping.")
-                            self._control.finish('target_samples')
-
-                    if now - last_save >= auto_save_interval:
-                        try:
-                            if self.exporter:
-                                self.exporter.flush()
-                            last_save = now
-                        except Exception as e:
-                            self._events.warn('autosave_failed', f"Warning: Auto-save failed - {str(e)}")
-
-                    # Periodic instrument health check
-                    self._periodic_health_check(now)
-
-                    elapsed_time_formatted = time.strftime("%H:%M:%S", time.gmtime(elapsed_time))
-                    status_msg = f"Running {self._mode_name}: {elapsed_time_formatted}"
-                    if self.mode == 'resistance':
-                        rv = data_dict.get('resistance', float('nan'))
-                        status_msg += f" | R: {rv:.4f} Ω" if np.isfinite(rv) else " | R: Invalid"
-                    elif self.mode == 'source_v':
-                        cv = data_dict.get('current', float('nan'))
-                        vv = data_dict.get('voltage', float('nan'))
-                        status_msg += (f" | I: {cv:.4e} A" if np.isfinite(cv) else " | I: Invalid")
-                        status_msg += (f" | V: {vv:.4e} V" if np.isfinite(vv) else " | V: Invalid")
-                    else:
-                        vv = data_dict.get('voltage', float('nan'))
-                        iv = data_dict.get('current', float('nan'))
-                        status_msg += (f" | V: {vv:.4e} V" if np.isfinite(vv) else " | V: Invalid")
-                        status_msg += (f" | I: {iv:.4e} A" if np.isfinite(iv) else " | I: Invalid")
-                    if compliance_status != 'OK':
-                        status_msg += f" ({compliance_status})"
-                    self._events.log('progress', status_msg)
-
-                time.sleep(0.01 if sample_interval <= 0.001 else max(0.001, sample_interval / 10.0))
-
-                if end_time is not None and time.time() - paused_total >= end_time:
-                    self._events.log('duration_reached', "Reached configured duration. Stopping.")
-                    self._control.finish('duration')
+                PollingLoop(Acquisition(
+                    keithley=self.keithley, control=self._control, events=self._events,
+                    exporter=self.exporter, mode=self.mode, measurement=measurement_settings,
+                    state=self._mode_state, model=self._model_name, started_at=self.start_time,
+                ), plan, self._aux, self._spot_result).run()
 
             self._shut_down(instrument_ready, file_ready, nplc)
 
@@ -1671,39 +1770,3 @@ class ContinuousRun:
             # process that got the address before it landed could have its
             # own output turned off under it, or on before ours was off.
             self._release_instrument_lock()
-
-    def _check_instrument_errors(self) -> Optional[str]:
-        """Check instrument error queue and return any errors.
-
-        Returns:
-            Error message if instrument has errors, None otherwise.
-        """
-        if not self.keithley:
-            return None
-
-        try:
-            # Query error queue - format: error_code,"error_message"
-            response = self.keithley.query(":SYST:ERR?").strip()
-            if response:
-                parts = response.split(',', 1)
-                error_code = int(parts[0])
-                if error_code != 0:
-                    error_msg = parts[1].strip('"') if len(parts) > 1 else "Unknown error"
-                    return f"Instrument error {error_code}: {error_msg}"
-        except Exception as e:
-            logger.debug(f"Error checking instrument status: {e}")
-
-        return None
-
-    def _periodic_health_check(self, now: float) -> None:
-        """Perform periodic instrument health check.
-
-        Args:
-            now: Current timestamp
-        """
-        if now - self._last_error_check >= self._error_check_interval:
-            self._last_error_check = now
-            error = self._check_instrument_errors()
-            if error:
-                self._events.warn('instrument_error_queue', f"Warning: {error}")
-                logger.warning(f"Instrument error during measurement: {error}")

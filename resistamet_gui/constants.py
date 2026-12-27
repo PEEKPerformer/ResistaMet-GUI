@@ -245,6 +245,9 @@ MAX_READ_ATTEMPTS = 5
 # 'write_error'.
 MAX_WRITE_FAILURES = 3
 
+# How often a run asks the instrument for its own errors (:SYST:ERR?).
+HEALTH_CHECK_INTERVAL_S = 30.0
+
 # The 2400 series' largest trigger count, and so its longest sweep
 # (user's manual, :TRIGger:COUNt).
 MAX_SWEEP_POINTS = 2500
