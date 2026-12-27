@@ -67,7 +67,8 @@
 }
 
 .key:disabled,
-.key[aria-disabled="true"] {
+.key[aria-disabled="true"],
+.key[data-kind][aria-disabled="true"]:hover {
   background: transparent;
   color: var(--ink-2);
   box-shadow: none;
