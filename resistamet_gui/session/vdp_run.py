@@ -8,9 +8,10 @@ voltage readings F76 averages. Reports through an outputs facade, no Qt.
 import logging
 import math
 import time
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, Iterator, List, Tuple
 
 from ..constants import KEITHLEY_COMPLIANCE_MAGIC_NUMBER as _OVERFLOW_READING
 from ..constants import KEITHLEY_STAT_BIT_COMPLIANCE as _STAT_BIT_COMPLIANCE
@@ -35,6 +36,28 @@ _COMPLIANCE_FRACTION = 0.99
 
 class _VdpAborted(Exception):
     """Internal: worker was stopped via stop_measurement()."""
+
+
+class _VdpFailed(Exception):
+    """A step of the run failed. ``reason`` is the end reason, and with
+    ``source`` what the error event says; ContinuousRun uses the same ones."""
+
+    def __init__(self, reason: str, source: str, message: str, code: str = ''):
+        super().__init__(message)
+        self.reason = reason
+        self.source = source
+        self.code = code or reason
+
+
+@contextmanager
+def _step(reason: str, source: str, doing: str) -> Iterator[None]:
+    """Anything unexpected in the block ends the run as ``reason``."""
+    try:
+        yield
+    except (RunStopped, _VdpAborted, _VdpFailed):
+        raise
+    except Exception as e:
+        raise _VdpFailed(reason, source, f"{doing}: {e}") from e
 
 
 class _Reading:
@@ -282,12 +305,14 @@ class VdpRun:
                 return
 
             self._connect()
-            self._configure()
+            with _step('configure_failed', 'smu', "Error configuring instrument"):
+                self._configure()
             # A stop during the connect and configure: no file for a run that
             # measured nothing. The output has not been on.
             if self._control.stopped():
                 raise _VdpAborted()
-            self._open_output_file()
+            with _step('file_create_failed', 'file', "Error creating output files"):
+                self._open_output_file()
             self._run_geometries()
             self._compute_and_emit_result()
         except (RunStopped, _VdpAborted):
@@ -301,6 +326,10 @@ class VdpRun:
                 self._events.log('aborted', "vdP measurement abandoned: no answer at the prompt")
             else:
                 self._events.log('aborted', "vdP measurement aborted by user")
+        except _VdpFailed as e:
+            self._control.finish(e.reason)
+            logger.warning("vdP measurement failed", exc_info=True)
+            self._events.error(e.code, e.source, str(e))
         except Exception as e:
             self._control.finish('worker_error')
             logger.exception("vdP measurement failed")
@@ -334,13 +363,11 @@ class VdpRun:
         try:
             self.keithley = Keithley2400(gpib, visa_library=visa_library,
                                          gpib_interface=gpib_interface).connect()
+            self._instrument_idn = self.keithley.query("*IDN?").strip()
+            self._events.log('connected', f"Connected to: {self._instrument_idn}")
+            spec = self.keithley.detect_model()
         except Exception as e:
-            # Re-raise so the run() catch still fires, but with a message
-            # the user can actually act on.
-            raise RuntimeError(humanize_connection_error(e, gpib)) from e
-        self._instrument_idn = self.keithley.query("*IDN?").strip()
-        self._events.log('connected', f"Connected to: {self._instrument_idn}")
-        spec = self.keithley.detect_model()
+            raise _VdpFailed('connect_failed', 'smu', humanize_connection_error(e, gpib)) from e
         self._model_name = spec.model if spec else "2400"
         try:
             self._events.emit('instrument_connected', {
@@ -419,8 +446,10 @@ class VdpRun:
 
         refused_settings = rejected_settings(self.keithley)
         if refused_settings:
-            raise RuntimeError("The instrument refused a setting: "
-                               + "; ".join(refused_settings) + ". The run was not started.")
+            raise _VdpFailed('configure_failed', 'smu',
+                             "The instrument refused a setting: "
+                             + "; ".join(refused_settings) + ". The run was not started.",
+                             code='configure_rejected')
 
         self._i_mag = i_mag
         self._v_comp = v_comp
@@ -510,20 +539,11 @@ class VdpRun:
                 # geometry needs them. Anything else leaves the output off.
                 raise _VdpAborted()
 
-            self.keithley.write(":OUTP ON")
-            self.keithley.write(f":SOUR:CURR {self._i_mag}")
-            self._control.sleep(settling)
-            pos = self._read_averaged(n_avg)
-
-            self.keithley.write(f":SOUR:CURR {-self._i_mag}")
-            self._control.sleep(settling)
-            neg = self._read_averaged(n_avg)
+            with _step('output_on_failed', 'smu', "Error turning on output"):
+                self.keithley.write(":OUTP ON")
+            with _step('read_error', 'smu', f"Read error at {geom.name}"):
+                pos, neg = self._read_both_polarities(settling, n_avg)
             v_pos, v_neg = pos.voltage, neg.voltage
-
-            # Return polarity to +I and disable output so the user can
-            # safely reconnect leads for the next geometry.
-            self.keithley.write(f":SOUR:CURR {self._i_mag}")
-            self.keithley.write(":OUTP OFF")
 
             in_compliance = [label for label, reading in
                              ((geom.label_pos, pos), (geom.label_neg, neg))
@@ -588,7 +608,7 @@ class VdpRun:
                     # No result can come of this run, so it ends here rather
                     # than after the remaining rewirings. The row above
                     # keeps the raw value for the record.
-                    raise ValueError(
+                    raise _VdpFailed('read_error', 'smu',
                         f"{label} is not a usable voltage: {reading.unusable} of "
                         f"{reading.count} raw reading(s) at {geom.name} overflowed or "
                         f"were not a number ({reading.voltage!r}). Check the connections "
@@ -613,6 +633,22 @@ class VdpRun:
             v_fixed_range=self._v_fixed_range,
         )
         return u.u_rs, u.u_rho
+
+    def _read_both_polarities(self, settling: float, n_avg: int) -> Tuple[_Reading, _Reading]:
+        """The readings at +I and at -I, leaving the output off."""
+        self.keithley.write(f":SOUR:CURR {self._i_mag}")
+        self._control.sleep(settling)
+        pos = self._read_averaged(n_avg)
+
+        self.keithley.write(f":SOUR:CURR {-self._i_mag}")
+        self._control.sleep(settling)
+        neg = self._read_averaged(n_avg)
+
+        # Return polarity to +I and disable output so the user can
+        # safely reconnect leads for the next geometry.
+        self.keithley.write(f":SOUR:CURR {self._i_mag}")
+        self.keithley.write(":OUTP OFF")
+        return pos, neg
 
     def _read_averaged(self, n: int) -> _Reading:
         """Issue N :READ? queries; each raw reading is checked, then the mean.

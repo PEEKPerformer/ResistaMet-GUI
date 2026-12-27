@@ -134,7 +134,7 @@ class TestEveryExitAfterTheFileIsOpen:
         driven.wait_for_prompt()
         driven.run.proceed()
         sink = driven.join()
-        _check_closed_properly(sink, fake_rm, 'worker_error', rows=1)
+        _check_closed_properly(sink, fake_rm, 'read_error', rows=1)
         assert sink.of_type('run_ended')[0].payload['ok'] is False
 
     def test_a_run_that_completes(self, fake_rm, tmp_path):

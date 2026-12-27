@@ -282,7 +282,7 @@ class TestEveryRawReadingIsChecked:
         sink = _run(tmp_path, vdp_readings_per_polarity=3)
 
         ended = sink.of_type('run_ended')[0].payload
-        assert (ended['reason'], ended['ok']) == ('worker_error', False)
+        assert (ended['reason'], ended['ok']) == ('read_error', False)
         errors = [e.payload['message'] for e in sink.of_type('error')]
         assert any('V_21,34' in m and '1 of 3' in m for m in errors), errors
         assert sink.of_type('vdp_result') == []
@@ -293,7 +293,7 @@ class TestEveryRawReadingIsChecked:
         assert float(rows[0]['V_neg']) == pytest.approx(-0.1)
         assert rows[0]['compliance'] == 'V_COMP'
         footer = _footer(sink)
-        assert footer['end_reason'] == 'worker_error'
+        assert footer['end_reason'] == 'read_error'
         assert not any(key.startswith('vdp_result') for key in footer)
 
     def test_good_reads_are_still_averaged(self, fake_rm, tmp_path, monkeypatch):
