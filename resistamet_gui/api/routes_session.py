@@ -292,12 +292,15 @@ def mark(body: MarkRequest, session: MeasurementSession = Depends(get_session),
           role: str = Depends(require_token)):
     """Mark the next row: with a label, or with the step a test is now at.
 
-    A step is 422 when the run's test has none, or there is no test. Only a
-    person may withdraw one: what was set is theirs to say.
+    A step is 422 when the run's test has none, or there is no test, and so
+    is a label that reads as one. Only a person may withdraw one, or enter one
+    in a run a person started: what was set is theirs to say.
     """
-    if body.withdraw_step is not None and role != UI_ROLE:
+    if role != UI_ROLE and (body.withdraw_step is not None or (
+            body.step is not None and session.status()['started_by'] != role)):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
-                             detail="only a person at the window can withdraw a step")
+                             detail="only a person at the window can withdraw a step, or enter "
+                                    "one in a run a person started")
     try:
         if body.withdraw_step is not None:
             session.withdraw_step(body.withdraw_step)

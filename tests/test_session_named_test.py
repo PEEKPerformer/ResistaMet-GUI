@@ -175,6 +175,19 @@ class TestStrainSteps:
         assert len(refused) == 4
         assert parse_metadata(path)['test_steps.withdrawn'] == [None]
 
+    @pytest.mark.parametrize("label", ['strain = 50 %', 'strain = 0 %', 'lamp on; strain = 50 %'])
+    def test_a_label_that_reads_as_a_step_is_refused(self, bench, profile, label):
+        refused = []
+
+        def label_it():
+            with pytest.raises(ValueError, match='step') as said:
+                bench.session.mark_event(label)
+            refused.append(said)
+        bench.after_row = {5: bench.set_sample(102.0, 1.0), 7: label_it, 10: bench.session.stop}
+        path = bench.run(profile, PIEZORESISTIVE, STRAIN_INPUTS)
+        assert refused
+        assert parse_metadata(path)['test_steps.value'] == [1.0]
+
     @pytest.mark.parametrize("definition", [PIEZORESISTIVE, PIEZORESISTIVE_VOLTAGE],
                              ids=lambda d: d.id)
     def test_the_file_alone_gives_its_own_result_again(self, bench, profile, definition):
