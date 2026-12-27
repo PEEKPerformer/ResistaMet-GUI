@@ -171,7 +171,7 @@ class ContinuousRun(RunBase):
         except Exception as e:
             self._events.connection_error('connect_failed',
                                           diagnose(e, plan.address, self.keithley))
-            self._control.finish('connect_failed')
+            self._control.fail('connect_failed')
             raise RunAbandoned() from e
 
     def _configure(self, plan: RunPlan, instrument: Instrument, line_hz: float) -> Setup:
@@ -197,7 +197,7 @@ class ContinuousRun(RunBase):
             raise
         except Exception as e:
             self._events.error('configure_failed', 'smu', f"Error configuring instrument: {str(e)}")
-            self._control.finish('configure_failed')
+            self._control.fail('configure_failed')
             raise RunAbandoned() from e
 
     def _configure_mode(self, plan: RunPlan, instrument: Instrument):
@@ -216,7 +216,7 @@ class ContinuousRun(RunBase):
             configured = configure_sweep(*args)
         if configured is None:
             # The four-point pre-flight refused the power envelope.
-            self._control.finish('power_envelope')
+            self._control.fail('power_envelope')
             raise RunAbandoned()
         state, _metadata, _csv_headers, source_label = configured
         return state, source_label
@@ -232,7 +232,7 @@ class ContinuousRun(RunBase):
                     "The instrument refused a setting: "
                     + "; ".join(refused_settings)
                     + ". The run was not started.")
-            self._control.finish('configure_failed')
+            self._control.fail('configure_failed')
             raise RunAbandoned()
 
     def _open_aux_sensor(self) -> None:
@@ -255,7 +255,7 @@ class ContinuousRun(RunBase):
             self._events.error('aux_connect_failed', 'aux',
                 "Auxiliary sensor: " + aux_connection_message(e, aux_address)
             )
-            self._control.finish('aux_connect_failed')
+            self._control.fail('aux_connect_failed')
             raise RunAbandoned() from e
 
     def _choose_current(self, plan: RunPlan, instrument: Instrument, setup: Setup) -> Setup:
@@ -284,7 +284,7 @@ class ContinuousRun(RunBase):
         except Exception as e:
             self._events.error('autoselect_failed', 'smu',
                                 f"Error selecting the source current: {str(e)}")
-            self._control.finish('autoselect_failed')
+            self._control.fail('autoselect_failed')
         if chosen is None:
             # finish() keeps the first reason: a stop or a timeout reports as
             # itself.
@@ -333,7 +333,7 @@ class ContinuousRun(RunBase):
             self._events.log('file_opened', f"Data file: {names}")
         except Exception as e:
             self._events.error('file_create_failed', 'file', f"Error creating output files: {str(e)}")
-            self._control.finish('file_create_failed')
+            self._control.fail('file_create_failed')
             raise RunAbandoned() from e
 
     def _measure(self, plan: RunPlan, instrument: Instrument, setup: Setup) -> None:
@@ -376,7 +376,7 @@ class ContinuousRun(RunBase):
             raise
         except Exception as e:
             self._events.error('output_on_failed', 'smu', f"Error turning on output: {str(e)}")
-            self._control.finish('output_on_failed')
+            self._control.fail('output_on_failed')
             return False
 
     # --- the end of a run
@@ -453,7 +453,7 @@ class ContinuousRun(RunBase):
     def _report_fault(self, fault: Exception) -> None:
         """An exception no step expected. A file that was opened still gets its
         footer, unless the fault came out of the shutdown itself."""
-        self._control.finish('worker_error')
+        self._control.fail('worker_error')
         self._events.error('worker_error', 'run', f"Unexpected Worker Error ({self._mode_name}): {str(fault)}")
         if self.exporter is None:
             return

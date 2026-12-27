@@ -93,7 +93,7 @@ class SweepRun:
             raise
         except Exception as e:
             # First writer wins, so the 'completed' below leaves this be.
-            self._control.finish('sweep_error')
+            self._control.fail('sweep_error')
             self._events.error('sweep_error', 'smu', f"Sweep error: {str(e)}")
             self._abort()
         self._control.finish('completed')
@@ -170,7 +170,7 @@ class SweepRun:
                     f"CRITICAL: {self._write_failures} consecutive write failures at sweep "
                     f"row {row_data[0]}. Possible disk full or write permission issue. "
                     f"The data file is incomplete.")
-                self._control.finish('write_error')
+                self._control.fail('write_error')
             return False
 
     @staticmethod

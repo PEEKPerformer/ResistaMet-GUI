@@ -102,7 +102,7 @@ class RunBase:
             if self._instrument_lock is None:
                 self._instrument_lock = HeldInstrument(address)
         except InstrumentBusy as exc:
-            self._control.finish('instrument_busy')
+            self._control.fail('instrument_busy')
             self._events.connection_error('instrument_busy', diagnose(exc, address))
             raise RunAbandoned(refused=True) from exc
 

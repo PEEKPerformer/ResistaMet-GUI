@@ -236,7 +236,7 @@ class VdpRun:
                     self._instrument_lock = HeldInstrument(address)
             except InstrumentBusy as exc:
                 refused = True
-                self._control.finish('instrument_busy')
+                self._control.fail('instrument_busy')
                 self._events.connection_error('instrument_busy', diagnose(exc, address))
                 return
             if self._control.stopped():
@@ -262,6 +262,7 @@ class VdpRun:
             # A stop during the connect and configure: no file for a run that
             # measured nothing. The output has not been on.
             if self._control.stopped():
+                refused = True
                 raise _VdpAborted()
             with _step('file_create_failed', 'file', "Error creating output files"):
                 self._open_output_file()
@@ -279,14 +280,14 @@ class VdpRun:
             else:
                 self._events.log('aborted', "vdP measurement aborted by user")
         except _VdpFailed as e:
-            self._control.finish(e.reason)
+            self._control.fail(e.reason)
             logger.warning("vdP measurement failed", exc_info=True)
             if e.diagnosis is not None:
                 self._events.connection_error(e.code, e.diagnosis)
             else:
                 self._events.error(e.code, e.source, str(e))
         except Exception as e:
-            self._control.finish('worker_error')
+            self._control.fail('worker_error')
             logger.exception("vdP measurement failed")
             self._events.error('worker_error', 'run', f"vdP error: {e}")
         finally:
@@ -556,7 +557,7 @@ class VdpRun:
                     f"CRITICAL: could not write the row for {geom.name}: {e}. "
                     f"Possible disk full or write permission issue. "
                     f"The data file is incomplete; the run is ended.")
-                self._control.finish('write_error')
+                self._control.fail('write_error')
                 raise _VdpAborted()
 
             self._events.emit('vdp_geometry_complete', {

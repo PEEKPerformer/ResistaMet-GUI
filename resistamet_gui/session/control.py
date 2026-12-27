@@ -117,7 +117,7 @@ class RunControl:
             return True
 
     def finish(self, reason: str) -> None:
-        """End the run, recording why. First writer wins.
+        """End the run as it was meant to, or as somebody chose. First writer wins.
 
         Several things can end a run within milliseconds of each other — a
         compliance stop the operator also clicked stop on, say. Keeping the
@@ -132,11 +132,11 @@ class RunControl:
         self.proceed_event.set()
 
     def fail(self, reason: str) -> None:
-        """End the run, over a good reason but not over another failure.
+        """End the run on a fault: over a good reason, not over another failure.
 
-        For a fault found after the run has ended: a data file that could
-        not be completed. ``finish`` would keep the reason the measuring
-        stopped (``target_samples``), and with it a run reported as ok.
+        A stop can land while a step is failing, and a run can reach its
+        target before its file turns out incomplete. ``finish`` would keep
+        that reason, and with it a run reported as ok beside its own error.
         """
         with self._lock:
             if self._finish_reason in OK_REASONS:

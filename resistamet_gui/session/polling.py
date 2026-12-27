@@ -162,10 +162,10 @@ class PollingLoop:
         """One sample, from the query to the event. False ends the loop at once."""
         t_unix = time.time()
         reading = self._reader.take()
-        if self._control.stopped():
-            return False
         if reading is None:
-            self._control.finish('read_error')
+            self._control.fail('read_error')
+            return False
+        if self._control.stopped():
             return False
         # The next reading is due one interval after this one was asked for.
         # Counting from when it came back added the read time to every
@@ -264,7 +264,7 @@ class PollingLoop:
                     f"CRITICAL: {self._write_failures} consecutive write failures. "
                     f"Possible disk full or write permission issue. Stopping measurement to prevent data loss."
                 )
-                self._control.finish('write_error')
+                self._control.fail('write_error')
                 return False
         return True
 
