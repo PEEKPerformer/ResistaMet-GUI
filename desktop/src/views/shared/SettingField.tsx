@@ -34,12 +34,16 @@ export function refuses(settings: Pick<Settings, "resolved">, key: string): bool
   return settings.resolved?.issues.some((issue) => issue.key === key && issue.severity === "error") ?? false;
 }
 
+/** What the values on the tab were before anybody changed one. */
+export const startedFrom = ({ test }: { test?: unknown }): "test" | "profile" => (test ? "test" : "profile");
+
 /** The mark of a value that is not the one the tab started from, on any field. */
-export function Marked({ on, from = "profile", children }: { on: boolean; from?: "profile" | "test"; children: ReactNode }) {
+export function Marked({ settings, name, children }: { settings: Settings; name: string | readonly string[]; children: ReactNode }) {
+  const on = [name].flat().some((key) => differs(settings, key));
   return (
     <div className={styles.marked} data-on={on}>
       {children}
-      {on ? <span className="spoken">differs from the {from}</span> : null}
+      {on ? <span className="spoken">differs from the {startedFrom(settings)}</span> : null}
     </div>
   );
 }
@@ -59,7 +63,7 @@ export function SettingField({ mode, name, settings, figures, digits }: SettingF
   if (held(settings, name)) return null;
   if (spec.showWhen && !spec.showWhen.in.includes(overrides[spec.showWhen.key])) return null;
   return (
-    <Marked on={differs(settings, name)} from={settings.test ? "test" : "profile"}>
+    <Marked settings={settings} name={name}>
       <Control
         spec={spec}
         meta={metaOf(mode, name)}

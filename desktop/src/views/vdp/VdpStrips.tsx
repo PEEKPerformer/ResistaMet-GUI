@@ -7,6 +7,7 @@ import { formatEngineering } from "../../lib/format";
 import { KEEP, PROCEED, type VdpAsk } from "../../lib/vdpAsk";
 import { setSampleName, useUi } from "../../state/ui";
 import { Key } from "../../ui";
+import { WayBack } from "../shared/More";
 import { SettingField } from "../shared/SettingField";
 import type { Run } from "../shared/useRun";
 import { useStartReasons } from "../shared/useStartReasons";
@@ -37,7 +38,7 @@ export function SettingsOfNext({ run, after, note }: { run: Run; after: string |
           <SettingField {...field} name="nplc" digits={2} figures={4} />
           <SettingField {...field} name="vdp_voltage_range_auto" />
           <CableColours />
-          {run.changed > 0 ? <Key onClick={run.reset}>Reset to {run.test ? "the test" : "profile"}</Key> : null}
+          <WayBack run={run} />
           {run.test ? null : <KeepAsTest mode="vdp" run={run} />}
         </>
       }

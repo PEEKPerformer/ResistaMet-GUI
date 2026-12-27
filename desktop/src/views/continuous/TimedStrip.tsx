@@ -11,9 +11,9 @@ import { DURATION_KEY } from "../../lib/continuous/words";
 import { settingValue } from "../../lib/settingWords";
 import type { Blocker } from "../../lib/startBlockers";
 import { setSampleName, useUi } from "../../state/ui";
-import { FixedField, Key, NumberField, Segmented } from "../../ui";
-import { Changed, Group, More } from "../shared/More";
-import { differs, held, Marked, refuses, SettingField, type Settings } from "../shared/SettingField";
+import { FixedField, NumberField, Segmented } from "../../ui";
+import { Changed, Group, More, WayBack } from "../shared/More";
+import { differs, held, Marked, refuses, SettingField, startedFrom, type Settings } from "../shared/SettingField";
 import type { Run } from "../shared/useRun";
 import { useStartReasons } from "../shared/useStartReasons";
 import { KeepAsTest } from "../tests/KeepAsTest";
@@ -81,11 +81,9 @@ export function TimedStrip({ mode, run, after }: Props) {
           {changed.length > 0 ? (
             <Changed>
               <span>
-                Not as in the {run.test ? "test" : "profile"}: {changed.join(", ")}
+                Not as in the {startedFrom(run)}: {changed.join(", ")}
               </span>
-              <Key size="small" onClick={run.reset}>
-                Reset to {run.test ? "the test" : "profile"}
-              </Key>
+              <WayBack run={run} />
             </Changed>
           ) : null}
           {run.test ? null : <KeepAsTest mode={mode} run={run} />}
@@ -95,7 +93,7 @@ export function TimedStrip({ mode, run, after }: Props) {
       <fieldset key={run.resets} ref={fields} className={styles.fields} disabled={run.locked}>
         <SampleField value={sampleName} onChange={setSampleName} after={after} />
         {mode === "resistance" && !held(run, "res_auto_range") ? (
-          <Marked on={differs(run, "res_auto_range")} from={run.test ? "test" : "profile"}>
+          <Marked settings={run} name="res_auto_range">
             <Segmented
               label="Range"
               options={RANGES}
@@ -131,7 +129,7 @@ function StopAfter({ mode, settings }: { mode: TimedMode; settings: Settings }) 
   const hours = settings.overrides[name];
   const { max } = metaOf(mode, name);
   return (
-    <Marked on={differs(settings, name)}>
+    <Marked settings={settings} name={name}>
       <NumberField
         label="Stop after"
         unit="min"

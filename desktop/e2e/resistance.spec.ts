@@ -111,7 +111,7 @@ test("what is not as in the profile is named, and goes back in one press", async
   await app.setField("Current", "2");
   await app.main.getByRole("button", { name: "More" }).click();
   await expect(app.main).toContainText("Not as in the profile: current (1 mA)");
-  await app.main.getByRole("button", { name: "Reset to profile" }).click();
+  await app.main.getByRole("button", { name: "Back to the profile" }).click();
   await expect(app.field("Current")).toHaveValue("1.000");
   await expect(app.main).not.toContainText("Not as in the profile");
 });

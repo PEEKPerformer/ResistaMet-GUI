@@ -4,7 +4,7 @@
 import { metaOf } from "../../lib/fieldOf";
 import { fromCm, lengthUnit, toCm } from "../../lib/thickness";
 import { NumberField } from "../../ui";
-import { differs, Marked, refuses, type Settings } from "../shared/SettingField";
+import { Marked, refuses, type Settings } from "../shared/SettingField";
 
 const KEY = "vdp_thickness_cm";
 
@@ -14,7 +14,7 @@ export function ThicknessField({ settings }: { settings: Settings }) {
   const unit = lengthUnit(cm);
   const { max } = metaOf("vdp", KEY);
   return (
-    <Marked on={differs(settings, KEY)}>
+    <Marked settings={settings} name={KEY}>
       <NumberField
         label="Thickness"
         unit={unit}
