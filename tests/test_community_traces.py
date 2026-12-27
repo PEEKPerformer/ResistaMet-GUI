@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.fakes.fake_keithley import FakeKeithley
+from resistamet_gui._simulator import FakeKeithley
 from tests.fakes.trace_format import Trace
 from tests.test_fake_matches_hardware import replay
 

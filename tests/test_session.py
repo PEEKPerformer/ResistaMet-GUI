@@ -256,7 +256,7 @@ class TestOpenSenseLeads:
     def floating_sense(self, monkeypatch):
         """The fake with the voltmeter floating at -0.95 V, as on the bench."""
         import pyvisa
-        from tests.fakes.fake_keithley import FakeResourceManager
+        from resistamet_gui._simulator import FakeResourceManager
         rm = FakeResourceManager(dut_voltage_offset=-0.95)
         monkeypatch.setattr(pyvisa, "ResourceManager", lambda *args, **kwargs: rm)
         return rm

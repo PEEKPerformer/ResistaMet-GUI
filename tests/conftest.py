@@ -13,7 +13,7 @@ from typing import Iterator
 import pyvisa
 import pytest
 
-from .fakes.fake_keithley import FakeKeithley, FakeResourceManager
+from resistamet_gui._simulator import FakeKeithley, FakeResourceManager
 
 
 @pytest.fixture(autouse=True)

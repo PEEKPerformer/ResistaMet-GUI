@@ -237,7 +237,7 @@ class TestModelDetection:
     def test_unknown_model_warns_but_proceeds(self, qapp, fake_rm, tmp_path):
         # Reach into the FakeResourceManager and re-init opening with an
         # IDN that won't match any model in the spec table.
-        from tests.fakes.fake_keithley import FakeKeithley
+        from resistamet_gui._simulator import FakeKeithley
         original = fake_rm.open_resource
 
         def open_with_unknown(name, **kw):

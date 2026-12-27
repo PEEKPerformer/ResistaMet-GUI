@@ -18,7 +18,7 @@ import math
 
 import pytest
 
-from tests.fakes.fake_keithley import FakeKeithley
+from resistamet_gui._simulator import FakeKeithley
 from tests.fakes.trace_format import Trace, iter_trace_files
 
 
