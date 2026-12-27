@@ -223,6 +223,7 @@ python -m resistamet_gui.api --port 0 --config config.json --no-watchdog
 ```bash
 resistamet-gui --simulate --sim-resistance 1000      # 1 kΩ DUT
 resistamet-gui --simulate --sim-resistance 1e6        # 1 MΩ DUT
+resistamet-gui --simulate --sim-lead-resistance 0.5   # 0.5 Ω that only a 2-wire reading includes
 resistamet-gui --simulate --sim-model 2410            # advertise as a 2410
 resistamet-gui --simulate --sim-noise-rsd 1e-3       # add 0.1% Gaussian noise
 ```
@@ -231,7 +232,7 @@ By default the simulator returns perfect Ohm's-law readings (`--sim-noise-rsd 0.
 
 ### Simulator behaves slightly differently from my real Keithley
 
-**Cause:** Most likely. The in-package simulator is reverse-engineered from captured SCPI traces on a specific 2420 + 2400 pair (firmware C30), not built from spec. Some firmware-version-dependent behavior is intentionally simplified.
+**Cause:** Most likely. The in-package simulator follows captured SCPI traces from a specific 2420 + 2400 pair (firmware C30) and, where there is none, the manual. Some behavior is simplified.
 
 **Fix:** See [Simulator Fidelity](sim_fidelity.md) for what's validated and what's known to differ. If you find a divergence we don't document, please run `scripts/community_capture.py` against your instrument and [open an issue](https://github.com/PEEKPerformer/ResistaMet-GUI/issues) with the trace attached.
 

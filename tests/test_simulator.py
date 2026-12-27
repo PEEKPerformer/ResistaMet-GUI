@@ -132,6 +132,68 @@ class TestLevelsAndRanges:
         assert _errors(dev) == [-222, -222]
 
 
+class TestTheLeads:
+    """100 Ohm behind 1.5 Ohm of leads and contacts."""
+
+    @pytest.fixture
+    def dev(self):
+        return FakeKeithley(dut_resistance_ohms=100.0, lead_resistance_ohms=1.5)
+
+    @pytest.mark.parametrize('sense, ohms', [('OFF', 101.5), ('ON', 100.0)])
+    def test_only_a_2_wire_reading_includes_them(self, dev, sense, ohms):
+        _source_i(dev, 1e-3, sense)
+        assert _read(dev)['VOLT'] / 1e-3 == pytest.approx(ohms)
+        _source_v(dev, 1.0, sense)
+        assert 1.0 / _read(dev)['CURR'] == pytest.approx(ohms)
+        _send(dev, ":SENS:FUNC 'RES'")
+        assert _read(dev)['RES'] == pytest.approx(ohms)
+
+    def test_a_four_point_probe_without_sense_reads_the_force_path(self):
+        """The lab's copper plate at 1 mA (tests/hardware/rsen_diagnostic.py):
+        3200 mV with sense off, nothing with it on."""
+        plate = FakeKeithley(dut_resistance_ohms=0.0, lead_resistance_ohms=3200.0)
+        _source_i(plate, 1e-3, sense='OFF')
+        assert _read(plate)['VOLT'] == pytest.approx(3.2)
+        _source_i(plate, 1e-3, sense='ON')
+        assert _read(plate)['VOLT'] == 0.0
+
+
+class TestTheElementsOfAReading:
+    def test_what_is_neither_sourced_nor_measured_is_not_a_number(self, fake_instrument):
+        """Manual 18-49 and 18-50: 9.91E37."""
+        _source_v(fake_instrument, 1.0)
+        assert _read(fake_instrument)['RES'] == 9.91e37
+        _send(fake_instrument, ":SENS:FUNC 'VOLT:DC'")
+        assert _read(fake_instrument)['CURR'] == 9.91e37
+
+    def test_a_measured_voltage_takes_priority_over_the_programmed_one(self, fake_instrument):
+        """1 V into 100 Ohm held at 1 mA: the terminals are at 0.1 V."""
+        _source_v(fake_instrument, 1.0, limit=1e-3)
+        assert _read(fake_instrument)['VOLT'] == 1.0
+        _send(fake_instrument, ':SENS:FUNC:CONC ON', ":SENS:FUNC 'VOLT:DC'")
+        reading = _read(fake_instrument)
+        assert reading['VOLT'] == pytest.approx(0.1)
+        assert {3, 11, 12} <= reading['STAT']
+
+    def test_offset_compensation_takes_out_a_thermal_voltage(self):
+        dev = FakeKeithley(dut_resistance_ohms=1.0, dut_voltage_offset=1e-3)
+        _source_i(dev, 0.1)
+        _send(dev, ':SENS:RES:MODE MAN', ":SENS:FUNC 'RES'")
+        assert _read(dev)['RES'] == pytest.approx(1.01)
+        _send(dev, ':SENS:RES:OCOM ON')
+        assert _read(dev)['RES'] == pytest.approx(1.0)
+
+    def test_as_many_readings_as_triggers(self, fake_instrument):
+        """Manual 17-4, and 10-14: five points and ten triggers run the sweep twice."""
+        dev = fake_instrument
+        _source_v(dev, 1.0)
+        _send(dev, ':FORM:ELEM VOLT', ':TRIG:COUN 3')
+        assert dev.query(':READ?').split(',') == ['+1.000000E+00'] * 3
+        _send(dev, ':SOUR:VOLT:START 0', ':SOUR:VOLT:STOP 1', ':SOUR:SWE:POIN 2',
+              ':SOUR:VOLT:MODE SWE', ':TRIG:COUN 4')
+        assert [float(v) for v in dev.query(':READ?').split(',')] == [0, 1, 0, 1]
+
+
 def test_the_ohms_function_does_not_tell_of_compliance():
     """100 Ohm at 10 mA under a 0.5 V limit, the 2400 and 2420 of 2026-09-18:
     the reading is wrong and only its voltage shows why."""

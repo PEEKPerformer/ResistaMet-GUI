@@ -259,11 +259,14 @@ class FakeKeithley:
         model: Optional[str] = None,
         dut_resistance_callable=None,
         noise_rsd: float = 0.0,
+        lead_resistance_ohms: float = 0.0,
     ):
         """Construct a fake instrument, just switched on.
 
         Args:
-            dut_resistance_ohms: Resistance the fake DUT presents to Ohm's law.
+            dut_resistance_ohms: What the voltmeter's leads see: the resistor
+                of a 4-wire connection, or V/I between the inner pins of a
+                four-point probe.
             dut_voltage_offset: Offset added to V (simulates thermoelectric EMF).
             idn: Override the *IDN? response verbatim. Mutually exclusive
                 with ``model``.
@@ -284,6 +287,11 @@ class FakeKeithley:
                 replay/fixture-driven test bit-exact). Typical demo value
                 is 1e-3 (0.1% RSD) which makes the live trace look alive
                 without crossing the σ derived from the datasheet specs.
+            lead_resistance_ohms: Everything else in the current's path,
+                which a 2-wire reading includes and a 4-wire one does not:
+                both leads and contacts, and for a four-point probe also the
+                sample between the outer pins. 0 by default, so that a
+                simulated 100 Ohm part reads 100 Ohm however it is wired.
         """
         if idn is not None and model is not None:
             raise ValueError("pass either idn= or model=, not both")
@@ -292,6 +300,7 @@ class FakeKeithley:
         self._dut_r_static = dut_resistance_ohms
         self._dut_r_callable = dut_resistance_callable
         self.dut_voltage_offset = dut_voltage_offset
+        self.lead_resistance_ohms = lead_resistance_ohms
         self._idn = idn
         self._noise_rsd = float(noise_rsd)
         # Seeded so test runs that opt in are still deterministic per-process.
@@ -503,7 +512,7 @@ class FakeKeithley:
         state, source = self.state, "sour_" + self.state["sour_func"].lower()
         count, points = state["trig_coun"], state["sour_swe_poin"]
         if state[source + "_mode"] != "SWE":
-            return [state[source]]
+            return [state[source]] * count
         start, stop = state[source + "_start"], state[source + "_stop"]
         unit = "V" if state["sour_func"] == "VOLT" else "A"
         levels = []
@@ -543,11 +552,14 @@ class FakeKeithley:
     def _compute_one_point(self, level: float) -> tuple[float, float, float, bool]:
         """One reading's (V, I, R, in compliance) with the source set to ``level``.
 
-        The sourced quantity is reported as programmed, also in compliance,
-        and the other as measured (the traces).
+        A quantity that is measured is reported as measured. One that is only
+        sourced is reported as programmed, also in compliance, and one that is
+        neither is not a number (manual 18-49, 18-50).
         """
         state = self.state
         resistance = self.dut_resistance
+        if not state["syst_rsen"]:
+            resistance += self.lead_resistance_ohms
         if self._auto_ohms():
             if state["sens_res_rang_auto"]:
                 state["sens_res_rang"] = next(
@@ -557,15 +569,22 @@ class FakeKeithley:
             level = state["sour_curr"]
 
         volts, amps, in_compliance = self._at_the_terminals(level, resistance)
-        if state["sour_func"] == "VOLT":
-            v, i = level, self._apply_noise(amps)
+        source, ohms = state["sour_func"], self._measures("RES")
+        if source == "VOLT":
+            amps = self._apply_noise(amps)
         else:
-            v, i = self._apply_noise(volts), level
-        r = math.nan
+            volts = self._apply_noise(volts)
+
+        def element(name, measured):
+            if self._measures(name) or (ohms and name != source):
+                return measured
+            return level if name == source else math.nan
+
+        v, i, r = element("VOLT", volts), element("CURR", amps), math.nan
         if self._auto_ohms() and in_compliance:
             r = math.inf
-        elif i:
-            r = v / i
+        elif ohms and i:
+            r = (v - (self.dut_voltage_offset if state["sens_res_ocom"] else 0.0)) / i
         return v, i, r, in_compliance
 
     def _apply_noise(self, value: float) -> float:
@@ -754,12 +773,14 @@ class FakeResourceManager:
         aux_address: str = "ASRL6::INSTR",
         sim_temp_c: float = 25.0,
         stream_address: str = "ASRL7::INSTR",
+        lead_resistance_ohms: float = 0.0,
     ):
         if idn is not None and model is not None:
             raise ValueError("pass either idn= or model=, not both")
         self._addr = gpib_address
         self._dut_r = dut_resistance_ohms
         self._dut_v = dut_voltage_offset
+        self._lead_r = lead_resistance_ohms
         self._noise_rsd = float(noise_rsd)
         self._idn = idn if idn is not None else (
             _idn_for_model(model) if model is not None else DEFAULT_IDN
@@ -790,6 +811,7 @@ class FakeResourceManager:
             dut_voltage_offset=self._dut_v,
             idn=self._idn,
             noise_rsd=self._noise_rsd,
+            lead_resistance_ohms=self._lead_r,
         )
         if self._faults_for_next is not None:
             dev.fail_next_query(**self._faults_for_next)

@@ -72,6 +72,8 @@ def _parse_args(argv):
     parser.add_argument("--simulate", action="store_true",
                          help="Run against the in-package simulator.")
     parser.add_argument("--sim-resistance", type=float, default=100.0, metavar="OHMS")
+    parser.add_argument("--sim-lead-resistance", type=float, default=0.0, metavar="OHMS",
+                         help="What a 2-wire reading adds to it (default: 0).")
     parser.add_argument("--no-watchdog", action="store_true",
                          help="Do not exit when stdin closes (for interactive use).")
     parser.add_argument("--check-visa", nargs="?", const="quiet", default=None,
@@ -226,7 +228,8 @@ def main(argv=None):
 
     if args.simulate:
         from ..simulator import enable_simulation
-        enable_simulation(dut_resistance_ohms=args.sim_resistance, model="2420")
+        enable_simulation(dut_resistance_ohms=args.sim_resistance,
+                          lead_resistance_ohms=args.sim_lead_resistance, model="2420")
 
     import uvicorn
 
