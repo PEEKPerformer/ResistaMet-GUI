@@ -71,3 +71,27 @@ test("Stop is sent even when this window knows of no run", async ({ app, backend
   await expect.poll(async () => (await backend.call("GET", "/session")).state).toBe("idle");
   expect((await backend.dataFiles("Ada")).length).toBeLessThanOrEqual(1);
 });
+
+test("a result is shown to the operator whose run it was, and counts up nobody else's sample", async ({ app, backend, context }) => {
+  await backend.addOperator("Bob");
+  await app.open({ operator: "Ada", sample: "film 3" });
+  const other = await anotherWindow(context, backend);
+  await other.selectOperator("Bob");
+  await other.sample.fill("film 3");
+  await app.startRun();
+  await app.measureMore(3);
+  await app.stop();
+  await expect(app.result).toContainText(/100\.\d+ ± 0\.\d+ Ω/);
+  await expect(app.sample).toHaveValue("film 4");
+  await expect(other.startButton).toBeEnabled();
+  await expect(other.runBar).toContainText(/Output, read back \d/);
+  await expect(other.result).toBeHidden();
+  await expect(other.sample).toHaveValue("film 3");
+
+  // Bob sits down at Ada's window, and she comes back.
+  for (const name of ["Bob", "Ada"]) {
+    await app.selectOperator(name);
+    await expect(app.startButton).toBeVisible();
+    await expect(app.result).toBeHidden();
+  }
+});

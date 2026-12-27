@@ -18,7 +18,7 @@ import { useRunCommands, type RunCommands } from "../../app/useRunCommands";
 export interface Run extends ModeSettings {
   mode: Mode;
   /** The run the session is on, or was last on, is this screen's: of its mode,
-   *  and of its test or of none. */
+   *  and of its test or of none. One that is over is only its operator's. */
   own: boolean;
   /** Such a run is going. */
   running: boolean;
@@ -57,8 +57,12 @@ export function useNewRun(mode: Mode): Run {
 
   const { status } = session;
   const locked = status !== null && status.state !== "idle";
-  const own = status?.mode === mode && (status.test?.id ?? null) === (test?.definition.id ?? null);
-  const running = own && runGoing(status);
+  const here = status?.mode === mode && (status.test?.id ?? null) === (test?.definition.id ?? null);
+  const running = here && runGoing(status);
+  // Null for a run this window did not see start.
+  const { runSettings } = session;
+  const user = runSettings !== null && runSettings.runId === status?.run_id ? runSettings.user : null;
+  const own = here && (running || user === null || user === ui.username);
 
   const blockers = (own: Blocker[] = []) => [
     ...startBlockers({
