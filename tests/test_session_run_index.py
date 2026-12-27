@@ -76,6 +76,22 @@ class TestAChangedFile:
         assert len(listed(index, tmp_path)) == 1
 
 
+class TestADriveThatFailedForAMoment:
+    def test_its_files_are_asked_for_again(self, index, tmp_path, ana, monkeypatch):
+        """The file did not change, so its stamp cannot say that the failure is over."""
+        write(ana)
+        ends = run_index.read_ends
+
+        def gone(path):
+            raise OSError(60, 'Operation timed out')
+
+        monkeypatch.setattr(run_index, 'read_ends', gone)
+        run, = listed(index, tmp_path)
+        assert (run.state, 'timed out' in run.error) == ('unreadable', True)
+        monkeypatch.setattr(run_index, 'read_ends', ends)
+        assert value(listed(index, tmp_path)[0]) == 102.539
+
+
 class TestAFileThatDidNotChange:
     def test_is_read_once(self, index, tmp_path, ana, monkeypatch):
         read = []

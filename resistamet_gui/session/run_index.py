@@ -139,6 +139,7 @@ class RunIndex:
     def _read(self, file: _File) -> Optional[_Record]:
         """The file's record; None when it is no longer there."""
         going = self._going()
+        lasting = True      # what was found out holds until the file changes
         try:
             ends = read_ends(file.path)
             with self._making_sense:
@@ -146,12 +147,14 @@ class RunIndex:
                                   going is not None and os.path.realpath(going) == str(file.path))
         except FileNotFoundError:
             return None
-        except (Unreadable, NotARun, OSError) as exc:
+        except (Unreadable, NotARun) as exc:
             record = _unreadable(file, str(exc))
+        except OSError as exc:      # the drive's failure, which may be over by the next time
+            record, lasting = _unreadable(file, str(exc)), False
         except Exception as exc:
             logger.exception("%s could not be read", file.path)
             record = _unreadable(file, f"{type(exc).__name__}: {exc}")
-        if record[0].state != 'going' and self._settled(file):
+        if lasting and record[0].state != 'going' and self._settled(file):
             with self._lock:
                 self._known[file.path] = file.stamp, record
         return record
