@@ -198,7 +198,7 @@ Passing `visa_library` or `gpib_interface` tries a value before it is saved. The
 | Method and path | Request | Reply | Errors |
 |---|---|---|---|
 | `GET /results` | query `user`?, `limit` (500, max 5000) | `{"root", "files": [{"path","name","user","size","modified"}]}`, newest first. `path` is relative to the data directory with forward slashes. Lists `.csv`, `.csv.gz`, `.h5`, `.json`; map summaries are left out. | |
-| `GET /results/file` | query `path` | The file's text (`text/plain`) | 400 path outside the data directory; 404; 415 not a `.csv`; 413 over 32 MB |
+| `GET /results/file` | query `path` | The file's text (`text/plain`), without a last row that was [cut short](outputs.md#csv-layout) | 400 path outside the data directory; 404; 415 not a `.csv`; 413 over 32 MB |
 | `GET /results/directory` | | `{"root", "exists", "separator"}` | |
 | `GET /maps` | query `user` | `{"user", "maps": [map_id…]}` | |
 | `GET /maps/{map_id}` | query `user` | A `SpotMap`, the structure of [`<map_id>_map.json`](outputs.md#map-summary), assembled from the run files at the time of the call | 404 no run of that user names the map; 422 malformed id |

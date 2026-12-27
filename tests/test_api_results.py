@@ -148,3 +148,28 @@ class TestTheOperatorsOwnDirectory:
     def test_escaping_every_directory_is_still_refused(self, custom):
         client, _ = custom
         assert client.get('/results/file', params={'path': '../config.json'}).status_code == 400
+
+
+class TestARowThatWasCutShort:
+    """A power cut in the middle of a write: 1.234567 on the disk as 1.23."""
+
+    HEAD = "# resistamet_format_version: 2.0\nelapsed_s,V_meas,R_ohm,compliance,event\n0.1,1.5,100,OK,\n"
+
+    def _read(self, client, data_dir, text):
+        (data_dir / 'alice' / '101_wafer_R_1.csv').write_text(text, encoding='utf-8')
+        return client.get('/results/file', params={'path': 'alice/101_wafer_R_1.csv'}).text
+
+    @pytest.mark.parametrize('cut', ['0', '0.2,1.23', '0.2,1.23,', '0.2,1.5,101,O'])
+    def test_it_is_left_out(self, client, data_dir, cut):
+        assert self._read(client, data_dir, self.HEAD + cut) == self.HEAD
+
+    @pytest.mark.parametrize('text', [
+        HEAD,
+        HEAD + '0.2,1.5,101,OK,',                          # whole: only the line break is missing
+        HEAD + '0.2,1.5,101,OK,"a, b"',
+        HEAD + '# --- run completed ---\n# total_samples: 1',
+        '# resistamet_format_version: 2.0\n# user: alice',  # no rows yet
+        '',
+    ])
+    def test_anything_else_is_served_as_it_is(self, client, data_dir, text):
+        assert self._read(client, data_dir, text) == text

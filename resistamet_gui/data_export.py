@@ -209,6 +209,26 @@ def metadata_from_lines(lines: Iterable[str], text_keys: Iterable[str] = ()) -> 
     return meta
 
 
+#: The column names: the first line of a data file that is not metadata.
+_COLUMN_LINE = re.compile(r'^[^#\r\n].*$', re.MULTILINE)
+
+
+def without_cut_row(text: str) -> str:
+    """A data file's text, less a last row that was cut short.
+
+    A machine that lost power in the middle of a write can leave one, and its
+    last number then reads as a smaller one. It has no line break after it
+    and fewer cells than there are columns; a whole row that only lacks the
+    break, as an editor may leave it, stays.
+    """
+    whole, line_break, last = text.rpartition('\n')
+    columns = _COLUMN_LINE.search(whole)
+    if not last or last.startswith('#') or columns is None:
+        return text
+    cells, names = (next(csv.reader([line])) for line in (last, columns.group()))
+    return whole + line_break if len(cells) < len(names) else text
+
+
 def parse_metadata(path: Union[str, Path], text_keys: Iterable[str] = ()) -> Dict[str, Any]:
     """Parse the ``#`` metadata header (and trailing end block, if present) from a CSV.
 

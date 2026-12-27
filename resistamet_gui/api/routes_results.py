@@ -19,6 +19,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
+from ..data_export import without_cut_row
 from ..session.run_files import sanitize_path_component
 from ..session.spot_map import MAP_IMAGE_SIDECAR_SUFFIX, MAP_SUMMARY_SUFFIX
 from .app import require_token
@@ -129,7 +130,8 @@ def list_results(request: Request, user: Optional[str] = Query(default=None),
 def read_result(request: Request, path: str = Query(min_length=1),
                  user: Optional[str] = Query(default=None),
                  role: str = Depends(require_token)) -> str:
-    """The file's text. CSV only; HDF5 is binary and gets 415."""
+    """The file's text, less a last row cut short by a crash. CSV only; HDF5
+    is binary and gets 415."""
     target = _safe_path(request, path, user)
     if not target.is_file():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="no such file")
@@ -140,7 +142,7 @@ def read_result(request: Request, path: str = Query(min_length=1),
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
                              detail="file too large to preview; open it from the data directory")
     with open(target, 'r', encoding='utf-8', errors='replace') as handle:
-        return handle.read()
+        return without_cut_row(handle.read())
 
 
 @router.get("/directory")

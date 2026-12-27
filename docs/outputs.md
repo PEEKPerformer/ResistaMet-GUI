@@ -144,7 +144,7 @@ A row the disk does not take is reported, and whatever part of it got in is remo
 A file that was cut short shows it:
 
 - **No trailing block**: the run did not reach finalize, or its trailing block could not be written.
-- **No line break after the last row**: the file was cut in the middle of that row, and its last number may be short. Drop the row.
+- **A last row with no line break and fewer cells than there are columns**: the file was cut in the middle of that row, and its last number may be short. Drop the row, as the Results view does.
 
 `parse_metadata(path)` in [`resistamet_gui/data_export.py`](https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/resistamet_gui/data_export.py) reads both blocks of a `.csv` or `.csv.gz` and returns one flat dict keyed by the dotted names. It coerces values back to Python types, so an identifier that looks like a literal changes (`client.version: 1.0` comes back as the float `1.0`, a map id of `12_3` as the integer `123`). Pass `text_keys=("spot.map_id", "spot.label", ...)` for keys you compare as text.
 
