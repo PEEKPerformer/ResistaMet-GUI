@@ -58,48 +58,6 @@ def _rows(path):
     return rows[0], rows[1:]
 
 
-class TestTheSimulatorRefusesWhatTheInstrumentDoes:
-    def _errors(self, dev):
-        found = []
-        while True:
-            reply = dev.query(':SYST:ERR?')
-            if reply.startswith('0,'):
-                return found
-            found.append(reply)
-
-    def test_a_step_away_from_the_stop_value(self, fake_instrument):
-        dev = fake_instrument
-        for cmd in (':SOUR:FUNC VOLT', ':SOUR:VOLT:START 0.5', ':SOUR:VOLT:STOP 0.0',
-                    ':SOUR:VOLT:STEP 0.125'):
-            dev.write(cmd)
-        assert any(e.startswith('-222') for e in self._errors(dev))
-        dev.write(':SOUR:VOLT:STEP -0.125')
-        assert self._errors(dev) == []
-        assert dev.state['sour_volt_step'] == -0.125
-
-    def test_the_step_follows_a_swap_of_start_and_stop(self, fake_instrument):
-        dev = fake_instrument
-        for cmd in (':SOUR:VOLT:START 0', ':SOUR:VOLT:STOP 0.5', ':SOUR:VOLT:STEP 0.125',
-                    ':SOUR:VOLT:START 0.5', ':SOUR:VOLT:STOP 0'):
-            dev.write(cmd)
-        assert self._errors(dev) == []
-        assert dev.state['sour_volt_step'] == -0.125
-
-    def test_a_trigger_count_past_2500(self, fake_instrument):
-        dev = fake_instrument
-        dev.write(':TRIG:COUN 2500')
-        dev.write(':TRIG:COUN 2501')
-        assert any(e.startswith('-222') for e in self._errors(dev))
-        assert dev.query(':TRIG:COUN?').strip() == '2500'
-
-    def test_auto_delay_replaces_a_set_delay(self, fake_instrument):
-        dev = fake_instrument
-        dev.write(':SOUR:DEL 0.5')
-        assert (dev.state['sour_del'], dev.state['sour_del_auto']) == (0.5, False)
-        dev.write(':SOUR:DEL:AUTO ON')
-        assert (dev.state['sour_del'], dev.state['sour_del_auto']) == (0.001, True)
-
-
 class TestSweep:
     def _sweep(self, profile, **settings):
         profile['measurement'].update({

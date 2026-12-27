@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import math
 import random
+import re
 import time
 from collections import deque
 from typing import Callable, NamedTuple, Optional
@@ -48,6 +49,30 @@ def _idn_for_model(model: str) -> str:
     )
 
 
+# ------------------------------------------------------------------- ranges
+
+class _Range(NamedTuple):
+    full_scale: float    # 105 % of the nominal range (110 % on the 2410's 1 kV)
+    resolution: float    # of a programmed source level
+
+
+# "Programming resolution" in each model's specifications (docs/_refs).
+_VOLTS = [_Range(0.21, 5e-6), _Range(2.1, 50e-6), _Range(21.0, 500e-6)]
+_AMPS = [_Range(1.05e-6, 50e-12), _Range(10.5e-6, 500e-12), _Range(105e-6, 5e-9),
+         _Range(1.05e-3, 50e-9), _Range(10.5e-3, 500e-9), _Range(105e-3, 5e-6),
+         _Range(1.05, 50e-6)]
+_RANGES = {
+    "2400": (_VOLTS + [_Range(210.0, 5e-3)], _AMPS),
+    "2401": (_VOLTS, _AMPS),
+    "2410": (_VOLTS + [_Range(1100.0, 50e-3)],
+             _AMPS[:4] + [_Range(21e-3, 500e-9)] + _AMPS[5:]),
+    "2420": (_VOLTS + [_Range(63.0, 1.5e-3)], _AMPS[1:] + [_Range(3.15, 50e-6)]),
+    "2425": (_VOLTS + [_Range(105.0, 2.5e-3)], _AMPS[1:] + [_Range(3.15, 500e-6)]),
+    "2430": (_VOLTS + [_Range(105.0, 2.5e-3)], _AMPS[1:] + [_Range(3.15, 500e-6)]),
+    "2440": (_VOLTS[:2] + [_Range(10.5, 500e-6), _Range(42.0, 5e-3)],
+             _AMPS[1:] + [_Range(5.25, 50e-6)]),
+}
+
 # ----------------------------------------------------------------- settings
 
 class _Refused(Exception):
@@ -63,6 +88,7 @@ _ERRORS = {
     -113: "Undefined header",
     -148: "Character data not allowed",
     -220: "Parameter error",
+    -221: "Settings conflict",
     -222: "Parameter data out of range",
     825: "Invalid with auto-ohms on",
 }
@@ -137,10 +163,10 @@ _FUNCTIONS = _Kind(_names(("VOLT:DC", "CURR:DC", "RES")),
 class _Setting(NamedTuple):
     reset: object                 # its value after *RST
     kind: _Kind
-    limits: Optional[tuple] = None    # (low, high)
+    limits: object = None         # (low, high), or the source's own: 'V' or 'A'
 
 
-_NPLC = _Setting(1.0, _FIXED_2)
+_NPLC = _Setting(1.0, _FIXED_2, (0.01, 10))
 _SOURCE_MODE = _Setting("FIX", _one_of("FIXed", "SWEep", "LIST"))
 _SETTINGS = {
     ":SYST:LFR":            _Setting(60, _COUNT),
@@ -154,12 +180,12 @@ _SETTINGS = {
     ":SENS:FUNC":           _Setting(("CURR:DC",), _FUNCTIONS),
     ":SENS:FUNC:CONC":      _Setting(True, _SWITCH),
     ":SENS:VOLT:NPLC":      _NPLC,
-    ":SENS:VOLT:PROT":      _Setting(21.0, _VALUE),
-    ":SENS:VOLT:RANG":      _Setting(21.0, _FIXED_2),
+    ":SENS:VOLT:PROT":      _Setting(21.0, _VALUE, "V"),
+    ":SENS:VOLT:RANG":      _Setting(21.0, _FIXED_2, "V"),
     ":SENS:VOLT:RANG:AUTO": _Setting(True, _SWITCH),
     ":SENS:CURR:NPLC":      _NPLC,
-    ":SENS:CURR:PROT":      _Setting(1.05e-4, _VALUE),
-    ":SENS:CURR:RANG":      _Setting(1.05e-4, _VALUE),
+    ":SENS:CURR:PROT":      _Setting(1.05e-4, _VALUE, "A"),
+    ":SENS:CURR:RANG":      _Setting(1.05e-4, _VALUE, "A"),
     ":SENS:CURR:RANG:AUTO": _Setting(True, _SWITCH),
     ":SENS:RES:NPLC":       _NPLC,
     ":SENS:RES:MODE":       _Setting("AUTO", _one_of("AUTO", "MANual")),
@@ -168,31 +194,33 @@ _SETTINGS = {
     ":SENS:RES:RANG:AUTO":  _Setting(True, _SWITCH),
     ":SENS:AVER":           _Setting(False, _SWITCH),
     ":SENS:AVER:TCON":      _Setting("REP", _one_of("REPeat", "MOVing")),
-    ":SENS:AVER:COUN":      _Setting(10, _COUNT),
+    ":SENS:AVER:COUN":      _Setting(10, _COUNT, (1, 100)),
 
     ":SOUR:FUNC":           _Setting("VOLT", _one_of("VOLTage", "CURRent")),
-    ":SOUR:VOLT":           _Setting(0.0, _VALUE),
-    ":SOUR:VOLT:RANG":      _Setting(21.0, _FIXED_2),
+    ":SOUR:VOLT":           _Setting(0.0, _VALUE, "V"),
+    ":SOUR:VOLT:RANG":      _Setting(21.0, _FIXED_2, "V"),
     ":SOUR:VOLT:RANG:AUTO": _Setting(True, _SWITCH),
     ":SOUR:VOLT:MODE":      _SOURCE_MODE,
-    ":SOUR:VOLT:START":     _Setting(0.0, _VALUE),
-    ":SOUR:VOLT:STOP":      _Setting(0.0, _VALUE),
-    ":SOUR:CURR":           _Setting(0.0, _VALUE),
-    ":SOUR:CURR:RANG":      _Setting(1.05e-4, _VALUE),
+    ":SOUR:VOLT:START":     _Setting(0.0, _VALUE, "V"),
+    ":SOUR:VOLT:STOP":      _Setting(0.0, _VALUE, "V"),
+    ":SOUR:CURR":           _Setting(0.0, _VALUE, "A"),
+    ":SOUR:CURR:RANG":      _Setting(1.05e-4, _VALUE, "A"),
     ":SOUR:CURR:RANG:AUTO": _Setting(True, _SWITCH),
     ":SOUR:CURR:MODE":      _SOURCE_MODE,
-    ":SOUR:CURR:START":     _Setting(0.0, _VALUE),
-    ":SOUR:CURR:STOP":      _Setting(0.0, _VALUE),
-    ":SOUR:VOLT:STEP":      _Setting(0.0, _VALUE),
-    ":SOUR:CURR:STEP":      _Setting(0.0, _VALUE),
+    ":SOUR:CURR:START":     _Setting(0.0, _VALUE, "A"),
+    ":SOUR:CURR:STOP":      _Setting(0.0, _VALUE, "A"),
+    ":SOUR:SWE:POIN":       _Setting(2500, _COUNT, (2, 2500)),
     ":SOUR:SWE:SPAC":       _Setting("LIN", _one_of("LINear", "LOGarithmic")),
     ":SOUR:SWE:RANG":       _Setting("BEST", _one_of("BEST", "AUTO", "FIXed")),
     ":SOUR:SWE:DIR":        _Setting("UP", _one_of("UP", "DOWN")),
-    ":SOUR:DEL":            _Setting(0.001, _FIXED_5),
+    ":SOUR:DEL":            _Setting(0.001, _FIXED_5, (0, 9999.999)),
     ":SOUR:DEL:AUTO":       _Setting(True, _SWITCH),
-    ":TRIG:COUN":           _Setting(1, _COUNT, (-math.inf, 2500)),
-    ":TRIG:DEL":            _Setting(0.0, _FIXED_5),
+    ":TRIG:COUN":           _Setting(1, _COUNT, (1, 2500)),
+    ":TRIG:DEL":            _Setting(0.0, _FIXED_5, (0, 999.9999)),
 }
+
+# Not stored: the instrument keeps the number of points and derives the step.
+_STEPS = (":SOUR:VOLT:STEP", ":SOUR:CURR:STEP")
 
 # Refused with auto-ohms on.
 _AUTO_OHMS_OWNS = (":SOUR:CURR", ":SOUR:CURR:RANG", ":SENS:VOLT:PROT")
@@ -256,6 +284,15 @@ class FakeKeithley:
         self._noise_rsd = float(noise_rsd)
         # Seeded so test runs that opt in are still deterministic per-process.
         self._noise_rng = random.Random(0xC0FFEE)
+
+        named = re.search(r"MODEL\s+(\d{4})", idn)
+        model = named.group(1) if named and named.group(1) in _RANGES else "2400"
+        volts, amps = _RANGES[model]
+        self._ranges = {"V": volts, "A": amps}
+        self._limits = {
+            "V": (-volts[-1].full_scale, volts[-1].full_scale),
+            "A": (-amps[-1].full_scale, amps[-1].full_scale),
+        }
 
         # PyVISA-compatible knobs
         self.timeout = 5000
@@ -328,7 +365,7 @@ class FakeKeithley:
                 self._error_queue.clear()
             elif header.startswith("*"):
                 pass                                   # not modelled
-            elif header not in _SETTINGS:
+            elif header not in _SETTINGS and header not in _STEPS:
                 raise _Refused(-113)
             elif not argument:
                 raise _Refused(-109)
@@ -341,31 +378,72 @@ class FakeKeithley:
         """Take one setting, as the instrument would, or raise :class:`_Refused`."""
         if header in _AUTO_OHMS_OWNS and self._auto_ohms():
             raise _Refused(825)
+        if header in _STEPS:
+            self._set_step(header, _number(argument))
+            return
         setting, state, key = _SETTINGS[header], self.state, _key(header)
         value = setting.kind.parse(argument)
         if setting.limits is not None:
-            low, high = setting.limits
+            low, high = self._limits.get(setting.limits, setting.limits)
             if not low <= value <= high:
                 raise _Refused(-222)
 
-        # On the bench (2420, 2026-11-16) a step away from the stop value was
-        # refused, the step followed a swap of start and stop, a delay turned
-        # auto delay off, and auto delay replaced the delay with 1 ms.
-        source = key.rpartition("_")[0]
-        if header.endswith(":STEP") and value * self._span(source) < 0:
-            raise _Refused(-222)
+        if header.endswith(":RANG") and setting.limits:
+            value = self._range_for(setting.limits, value).full_scale
+        elif header in (":SOUR:VOLT", ":SOUR:CURR"):
+            value = self._source_level(header, value)
+        elif header == ":SENS:FUNC" and state["sens_func_conc"]:
+            value = _FUNCTIONS.parse(",".join(state[key] + value))
+
+        changed = value != state[key]
         state[key] = value
-        if header == ":SOUR:DEL":
-            state["sour_del_auto"] = False
+
+        if header == ":SENS:FUNC:CONC" and changed and not value:
+            state["sens_func"] = ("VOLT:DC",)          # manual 18-58
         elif header == ":SOUR:DEL:AUTO" and value:
             state["sour_del"] = 0.001
-        elif header == ":SENS:FUNC" and "RES" in value:
-            state["sens_res_mode"] = "AUTO"
-        elif header.endswith((":START", ":STOP")) and state[source + "_step"] * self._span(source) < 0:
-            state[source + "_step"] *= -1
+        elif key + "_auto" in state:
+            state[key + "_auto"] = False               # a range or delay picked by hand
 
-    def _span(self, source: str) -> float:
-        return self.state[source + "_stop"] - self.state[source + "_start"]
+    def _range_for(self, unit: str, value: float) -> _Range:
+        """The lowest range that can take ``value``."""
+        return next(r for r in self._ranges[unit] if abs(value) <= r.full_scale)
+
+    def _source_level(self, header: str, value: float) -> float:
+        """The level the source can set nearest to ``value``, on its present range.
+
+        Auto range moves to the best range first. A range picked by hand does
+        not, and refuses a level above it (manual 18-78; the error number is
+        the one a level beyond the model gets).
+        """
+        unit, range_key = _SETTINGS[header].limits, _key(header) + "_rang"
+        best = self._range_for(unit, value)
+        if self.state[range_key + "_auto"]:
+            self.state[range_key] = best.full_scale
+        elif best.full_scale > self.state[range_key]:
+            raise _Refused(-222)
+        resolution = self._range_for(unit, self.state[range_key]).resolution
+        return round(value / resolution) * resolution
+
+    def _set_step(self, header: str, step: float) -> None:
+        """Turn a step into a number of points, which is what is kept.
+
+        0.3 over 0 to 1 V became 4 points, 0.3333 V apart, and a step away
+        from the stop value was refused, on the bench.
+        """
+        span = self._span(header)
+        if step * span < 0:
+            raise _Refused(-222)
+        if step == 0 or abs(step) > abs(span):
+            raise _Refused(-221)                       # manual 18-88
+        points = round(span / step) + 1
+        if points > 2500:
+            raise _Refused(-222)
+        self.state["sour_swe_poin"] = points
+
+    def _span(self, header: str) -> float:
+        source = header.rpartition(":")[0]
+        return self.state[_key(source) + "_stop"] - self.state[_key(source) + "_start"]
 
     # ----------------------------------------------------------------- queries
 
@@ -382,6 +460,8 @@ class FakeKeithley:
             return "0"                                 # not modelled
         if header == ":READ":
             return self._compute_read()
+        if header in _STEPS:
+            return _scientific(self._span(header) / (self.state["sour_swe_poin"] - 1))
         if header in _SETTINGS:
             return _SETTINGS[header].kind.show(self.state[_key(header)])
         self._queue_error(-113)
@@ -403,13 +483,17 @@ class FakeKeithley:
     def _levels(self) -> list[float]:
         """The source level of each reading that one :READ? takes."""
         state, source = self.state, "sour_" + self.state["sour_func"].lower()
+        count, points = state["trig_coun"], state["sour_swe_poin"]
         if state[source + "_mode"] != "SWE":
             return [state[source]]
-        start, stop, step = (state[source + end] for end in ("_start", "_stop", "_step"))
-        count = max(1, state["trig_coun"])
-        if not step or start == stop:
-            step = (stop - start) / max(1, count - 1)
-        return [start + step * k for k in range(count)]
+        start, stop = state[source + "_start"], state[source + "_stop"]
+        unit = "V" if state["sour_func"] == "VOLT" else "A"
+        levels = []
+        for k in range(count):                         # more triggers than points start over
+            level = start + (stop - start) * (k % points) / (points - 1)
+            resolution = self._range_for(unit, level).resolution
+            levels.append(round(level / resolution) * resolution)
+        return levels
 
     def _measures(self, function: str) -> bool:
         return any(name.startswith(function) for name in self.state["sens_func"])

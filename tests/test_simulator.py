@@ -51,6 +51,81 @@ def _times_out(dev, command):
     return caught.value.error_code == pyvisa.constants.StatusCode.error_timeout
 
 
+class TestWhatA2420AnsweredWithItsOutputOff:
+    """Each row: the writes, the errors they queued, a query and its reply."""
+
+    @pytest.mark.parametrize('writes, errors, query, reply', [
+        # A range is the lowest that takes the value, and reads back as its full scale.
+        ([':SENS:VOLT:PROT 5', ':SENS:VOLT:RANG:AUTO OFF', ':SENS:VOLT:RANG 5'],
+         [], ':SENS:VOLT:RANG?', '21.00'),
+        ([':SOUR:CURR:RANG 0.0001'], [], ':SOUR:CURR:RANG?', '1.050000E-04'),
+        # A level is held to the range's resolution: 50 nA on the 1 mA range.
+        ([':SOUR:CURR:RANG 0.00069512829', ':SOUR:CURR 0.00069512829'],
+         [], ':SOUR:CURR?', '6.951500E-04'),
+        # What the model cannot do is refused, and the old value stays.
+        ([':SOUR:VOLT:RANG 100'], [-222], ':SOUR:VOLT:RANG?', '21.00'),
+        ([':SOUR:VOLT 100'], [-222], ':SOUR:VOLT?', '0.000000E+00'),
+        ([':TRIG:COUN 2500', ':TRIG:COUN 2501'], [-222], ':TRIG:COUN?', '2500'),
+        # The step gives way to a whole number of points.
+        ([':SOUR:VOLT:START 0', ':SOUR:VOLT:STOP 1', ':SOUR:VOLT:STEP 0.3'],
+         [], ':SOUR:VOLT:STEP?', '3.333333E-01'),
+        ([':SOUR:VOLT:START 0', ':SOUR:VOLT:STOP 1', ':SOUR:VOLT:STEP 0.3'],
+         [], ':SOUR:SWE:POIN?', '4'),
+        # Until one is set there are 2500 points; a step the wrong way changes nothing.
+        ([':SOUR:VOLT:START 0.5', ':SOUR:VOLT:STOP 0.0', ':SOUR:VOLT:STEP 0.125'],
+         [-222], ':SOUR:VOLT:STEP?', '-2.000800E-04'),
+        ([':SOUR:CURR:START 0.001', ':SOUR:CURR:STOP 0', ':SOUR:CURR:STEP -0.00025'],
+         [], ':SOUR:SWE:POIN?', '5'),
+        ([':SOUR:DEL 0.5'], [], ':SOUR:DEL:AUTO?', '0'),
+        ([':SOUR:DEL 0.5', ':SOUR:DEL:AUTO ON'], [], ':SOUR:DEL?', '0.00100'),
+        ([':SYST:RSEN ON'], [], ':SYST:RSEN?', '1'),
+        ([':SENS:FUNC:CONC OFF', ":SENS:FUNC 'VOLT:DC'"], [], ':SENS:FUNC?', '"VOLT:DC"'),
+    ])
+    def test_it_is_answered(self, fake_instrument, writes, errors, query, reply):
+        _send(fake_instrument, *writes)
+        assert _errors(fake_instrument) == errors
+        assert fake_instrument.query(query) == reply
+
+    def test_a_reversed_sweep_keeps_its_points(self, fake_instrument):
+        dev = fake_instrument
+        _send(dev, ':SOUR:VOLT:START 0', ':SOUR:VOLT:STOP 0.5', ':SOUR:VOLT:STEP 0.125',
+              ':SOUR:VOLT:START 0.5', ':SOUR:VOLT:STOP 0')
+        assert _errors(dev) == []
+        assert dev.query(':SOUR:VOLT:STEP?') == '-1.250000E-01'
+
+
+class TestLevelsAndRanges:
+    def test_a_level_above_a_range_picked_by_hand_is_refused(self, fake_instrument):
+        """Manual 18-78: on the 2 V range the amplitude cannot be set to 3 V."""
+        _send(fake_instrument, ':SOUR:VOLT:RANG 2', ':SOUR:VOLT 1', ':SOUR:VOLT 3')
+        assert _errors(fake_instrument) == [-222]
+        assert fake_instrument.query(':SOUR:VOLT?') == '1.000000E+00'
+
+    def test_a_step_larger_than_the_sweep_is_a_conflict(self, fake_instrument):
+        """Manual 18-88."""
+        _send(fake_instrument, ':SOUR:VOLT:STOP 1', ':SOUR:VOLT:STEP 1.5')
+        assert _errors(fake_instrument) == [-221]
+        assert fake_instrument.query(':SOUR:SWE:POIN?') == '2500'
+
+    def test_functions_add_up_until_concurrent_measurement_is_turned_off(self, fake_instrument):
+        """Manual 18-58 and 18-59: turning it off leaves volts."""
+        _send(fake_instrument, ":SENS:FUNC 'RES'")
+        assert fake_instrument.query(':SENS:FUNC?') == '"CURR:DC","RES"'
+        _send(fake_instrument, ':SENS:FUNC:CONC OFF')
+        assert fake_instrument.query(':SENS:FUNC?') == '"VOLT:DC"'
+
+    @pytest.mark.parametrize('model, volts, amps', [
+        # "Source/sink limits" of each specification sheet.
+        ('2400', 210, 1.05), ('2401', 21, 1.05), ('2410', 1100, 1.05), ('2420', 63, 3.15),
+        ('2425', 105, 3.15), ('2430', 105, 3.15), ('2440', 42, 5.25)])
+    def test_each_model_stops_at_its_own_limits(self, model, volts, amps):
+        dev = FakeKeithley(model=model)
+        _send(dev, f':SOUR:VOLT {volts}', f':SOUR:CURR -{amps}')
+        assert _errors(dev) == []
+        _send(dev, f':SOUR:VOLT {volts * 1.01}', f':SENS:CURR:PROT {amps * 1.01}')
+        assert _errors(dev) == [-222, -222]
+
+
 def test_the_ohms_function_does_not_tell_of_compliance():
     """100 Ohm at 10 mA under a 0.5 V limit, the 2400 and 2420 of 2026-09-18:
     the reading is wrong and only its voltage shows why."""
