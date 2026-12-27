@@ -69,9 +69,11 @@ class TestListing:
         assert listed['entries'][1] == {
             'map_id': 'wafer7', 'sample': 'wafer7', 'last_at': '2026-09-19T12:03:00',
             'spots': 2, 'excluded': 0,
-            # 100 and 120: s = sqrt(200), over a mean of 110.
+            # 100 and 120: s = sqrt(200), over a mean of 110. Their u_inst are 0.10
+            # and 0.12, so u = sqrt(200 / 2 + 0.11^2).
             'rs': {'n': 2, 'mean': 110.0, 'sd': pytest.approx(200 ** 0.5),
-                   'rsd_pct': pytest.approx(100 * 200 ** 0.5 / 110)}}
+                   'rsd_pct': pytest.approx(100 * 200 ** 0.5 / 110),
+                   'u': pytest.approx(100.0121 ** 0.5)}}
 
     def test_one_samples_maps(self, client, data_root):
         """The sample is told by its name as entered. In a file's name

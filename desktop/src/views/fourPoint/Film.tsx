@@ -1,6 +1,5 @@
-// The film between two spots: the mean of its spots and what they are spread
-// by. There is no ± on the mean, because the backend defines none; the spread
-// between the spots is given as what it is.
+// The film between two spots: the mean of its spots with its uncertainty, and
+// what they are spread by, which is the film's and not the mean's.
 
 import { Caption } from "../../frame";
 import { askFor } from "../../instrument/plane/fromBackend";
@@ -9,6 +8,7 @@ import { formatEngineering, toSignificant } from "../../lib/format";
 import { readout, type Reading } from "../../lib/readout";
 import type { InterSpotStats, MapSpot } from "../../generated/maps";
 import { Readout, Stat, Stats, type StatProps } from "../../ui";
+import { uncertaintyWords } from "../../lib/map/correctionWords";
 import { Cautions, CorrectionLine } from "./CorrectionLine";
 import type { FourPoint } from "./useFourPoint";
 import styles from "./fourPoint.module.css";
@@ -31,6 +31,8 @@ export function Film({ fp }: { fp: FourPoint }) {
   const counted = spots.filter((spot) => spot.excluded == null);
   const out = spots.length - counted.length;
   const only = counted.length === 1 ? counted[0]! : null;
+  const reading = filmReading(fp);
+  const basis = uncertaintyWords(counted.length, reading.u);
   const said = [
     only ? `spot ${only.index} on ${sample}` : counted.length === 0 ? `no spot of ${sample} counts` : `mean of ${plural(counted.length, "spot")} on ${sample}`,
     out > 0 ? `${out} left out` : null,
@@ -38,7 +40,8 @@ export function Film({ fp }: { fp: FourPoint }) {
   return (
     <section className={styles.head} aria-label="Result">
       <Caption title="Sheet resistance" note={said.filter(Boolean).join(", ")} />
-      <Readout reading={filmReading(fp)} unit="Ω/sq" digits={DIGITS} />
+      <Readout reading={reading} unit="Ω/sq" digits={DIGITS} />
+      {basis ? <p className={styles.basis}>{basis}</p> : null}
       <Stats>
         {[...spread(map.rs, only, counted), ...derived(map, only)].map((stat) => (
           <Stat key={stat.label} {...stat} />
@@ -54,12 +57,11 @@ export function Film({ fp }: { fp: FourPoint }) {
  *  percent or so on a good film. */
 const DIGITS = 4;
 
-/** The number of the film: the mean of the spots that count, or the one spot's
- *  with its own ±. */
+/** The number of the film: the mean of the spots that count, or the one spot's. */
 function filmReading({ map, spots }: FourPoint): Reading {
   const counted = spots.filter((spot) => spot.excluded == null);
   const only = counted.length === 1 ? counted[0]!.stats.rs : null;
-  return only ? { value: only.mean ?? null, u: only.u_total } : { value: map?.rs.mean ?? null };
+  return only ? { value: only.mean ?? null, u: only.u_total } : { value: map?.rs.mean ?? null, u: map?.rs.u };
 }
 
 /** As it is copied; null while there is none. */
@@ -100,7 +102,7 @@ function spread(rs: InterSpotStats, only: MapSpot | null, counted: readonly MapS
 /** ρ and σ, or that they want the thickness. */
 function derived(map: NonNullable<FourPoint["map"]>, only: MapSpot | null): StatProps[] {
   const figure = (label: string, quantity: "rho" | "sigma", unit: string): StatProps => {
-    const [mean, u] = only ? [only.stats[quantity].mean, only.stats[quantity].u_total] : [map[quantity].mean, undefined];
+    const [mean, u] = only ? [only.stats[quantity].mean, only.stats[quantity].u_total] : [map[quantity].mean, map[quantity].u];
     if (typeof mean !== "number") return { label, value: "needs thickness" };
     const { sure, doubtful, uncertainty, unit: shown } = readout({ value: mean, u }, unit, 4);
     return { label, value: `${sure}${doubtful} ${shown}`, note: uncertainty === null ? undefined : `± ${uncertainty}` };

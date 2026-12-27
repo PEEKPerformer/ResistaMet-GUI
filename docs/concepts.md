@@ -171,6 +171,8 @@ Three flavors appear in the GUI and CSV:
 
 The live results panel and CSV finalize metadata report all three for 4PP per-spot stats and for vdP final results.
 
+The **mean of a film's spots** has an uncertainty of its own, `u = √((SD/√n)² + ū_inst²)`, with `SD` the sample standard deviation between the means of the `n` spots that count and `ū_inst` the plain average of their `u_inst`. More spots make the first part smaller and not the second: the same instrument measured them all, so what it is off by is common to them (GUM §5.2.2, correlated inputs). The scatter of the readings within a spot is not added again, since the spots' means scatter by it already. `SD` and RSD stay beside it: they say how even the film is, `u` how well its mean is known. Like the ± of a spot it leaves out the probe spacing, the thickness and the position. With one spot there is no spread to go by, and the film's number is that spot's, with its `u_total`.
+
 ## RSS vs linear-sum propagation
 
 When propagating uncertainty through `R = V/I`, the Keithley user manual sums the relative uncertainties *linearly* — the conservative worst-case bound, fine for spec-sheet language. ResistaMet uses **root-sum-of-squares (RSS)** per GUM §5.1.6 Eq. 12:

@@ -12,8 +12,8 @@ from resistamet_gui.data_export import CsvExporter, Hdf5Exporter
 from resistamet_gui.schema.spots import MapEditRequest
 from resistamet_gui.session.run_header import build_metadata
 from resistamet_gui.session.spot_map import (
-    NotTheSpotsRun, _CORRECTION_PARAMS, assemble_map, edit_map, inter_spot_statistics, list_maps, map_summary_path,
-    write_map_summary,
+    _CORRECTION_PARAMS, NotTheSpotsRun, assemble_map, edit_map, inter_spot_statistics, list_maps,
+    map_summary_path, uncertainty_of_the_mean, write_map_summary,
 )
 
 
@@ -22,15 +22,15 @@ def _soon():
     return int(time.time()) + 1
 
 
-def _quantity(mean, n=5):
+def _quantity(mean, n=5, **more):
     return {'n': n, 'mean': mean, 'sd': mean * 0.01, 'rsd_pct': 1.0,
-            'u_stat': mean * 0.004, 'u_inst': mean * 0.001, 'u_total': mean * 0.0042}
+            'u_stat': mean * 0.004, 'u_inst': mean * 0.001, 'u_total': mean * 0.0042, **more}
 
 
 def _write_run(directory, stamp, map_id, index, rs_mean, label=None, *, mode='four_point',
                footer=True, n=5, exporter=CsvExporter, tag='4PP', compression='never',
                position=None, started_at=None, base_name=None, params=None,
-               sample='wafer7', started_by='ui', flagged=0, ended=None):
+               sample='wafer7', started_by='ui', flagged=0, ended=None, **u):
     """One finished run file, as ContinuousRun would have left it."""
     meta = {
         'user': 'alice', 'sample': sample, 'mode': mode,
@@ -51,8 +51,8 @@ def _write_run(directory, stamp, map_id, index, rs_mean, label=None, *, mode='fo
     if footer:
         end['spot_stats'] = {
             'n': n, 'n_excluded': flagged, 'end_reason': ended,
-            'rs': _quantity(rs_mean, n) if n else {'n': 0, 'mean': float('nan')},
-            'rho': _quantity(rs_mean * 1e-4, n), 'sigma': {'n': 0, 'mean': float('nan')},
+            'rs': _quantity(rs_mean, n, **u) if n else {'n': 0, 'mean': float('nan')},
+            'rho': _quantity(rs_mean * 1e-4, n, **{k: v and v * 1e-4 for k, v in u.items()}), 'sigma': {'n': 0, 'mean': float('nan')},
         }
         exp.finalize(end)
     else:
@@ -79,7 +79,57 @@ class TestInterSpotStatistics:
 
     def test_no_spots(self):
         assert inter_spot_statistics([]).model_dump() == {
-            'n': 0, 'mean': None, 'sd': None, 'rsd_pct': None}
+            'n': 0, 'mean': None, 'sd': None, 'rsd_pct': None, 'u': None}
+
+
+class TestTheUncertaintyOfAFilmsMean:
+    """u = sqrt((SD/sqrt(n))^2 + (the mean u_inst)^2), k = 1."""
+
+    #: 100, 104, 108 with u_inst 1.0, 1.3, 1.6. SD = sqrt((16 + 0 + 16)/2) = 4 and
+    #: SD/sqrt(3) = 2.309401; the mean u_inst is 1.3; so
+    #: u = sqrt(5.333333 + 1.69) = sqrt(7.023333) = 2.650157.
+    SPOTS = [(100.0, 1.0), (104.0, 1.3), (108.0, 1.6)]
+    U = 2.650157
+
+    def test_by_hand(self):
+        means, u_inst = zip(*self.SPOTS)
+        assert uncertainty_of_the_mean(inter_spot_statistics(means), u_inst) == pytest.approx(
+            self.U, abs=5e-7)
+
+    def test_more_spots_do_not_make_the_instrument_better(self):
+        """It measured every one of them, so what it is off by does not average out."""
+        between = inter_spot_statistics([100.0] * 400)
+        assert uncertainty_of_the_mean(between, [1.0] * 400) == 1.0
+
+    @pytest.mark.parametrize('means, u_inst', [
+        ([], []), ([100.0], [1.0]),                     # no spread between fewer than two
+        ([100.0, 104.0], [1.0, None]), ([100.0, 104.0], [float('nan'), 1.0])])
+    def test_none_rather_than_one_that_leaves_something_out(self, means, u_inst):
+        assert uncertainty_of_the_mean(inter_spot_statistics(means), u_inst) is None
+
+    def _film(self, directory, *spots):
+        return [_write_run(directory, index, 'wafer7', index, rs, u_inst=u_inst)
+                for index, (rs, u_inst) in enumerate(spots)]
+
+    def test_a_map_has_it_for_each_quantity(self, tmp_path):
+        self._film(tmp_path, *self.SPOTS)
+        found = assemble_map(tmp_path, 'wafer7')
+        assert found.rs.u == pytest.approx(self.U, abs=5e-7)
+        assert found.rho.u == pytest.approx(self.U * 1e-4, abs=5e-11)
+        assert (found.sigma.n, found.sigma.u) == (0, None)
+        assert (found.rs.sd, found.rs.rsd_pct) == (4.0, pytest.approx(400 / 104))
+        assert list_maps(tmp_path)[0].rs.u == found.rs.u
+
+    def test_a_spot_left_out_is_not_in_it(self, tmp_path):
+        *_, slip = self._film(tmp_path, *self.SPOTS, (900.0, 50.0))
+        found = edit_map(tmp_path, 'wafer7', MapEditRequest(
+            action='exclude', file=slip.name, reason='slipped'), by='alice')
+        assert found.rs.u == pytest.approx(self.U, abs=5e-7)
+
+    def test_a_spot_without_one_leaves_the_film_without(self, tmp_path):
+        self._film(tmp_path, (100.0, 1.0), (104.0, None))
+        found = assemble_map(tmp_path, 'wafer7')
+        assert (found.rs.mean, found.rs.u, found.rho.u) == (102.0, None, None)
 
 
 class TestSettingsOfTheSpots:

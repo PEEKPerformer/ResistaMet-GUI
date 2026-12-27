@@ -87,7 +87,7 @@
       "$defs": {
         "InterSpotStats": {
           "additionalProperties": false,
-          "description": "The spread of one quantity between the spots of a map.\n\nOver the spots' means, each spot counting once. ``sd`` is the sample\nstandard deviation and needs two spots; ``rsd_pct`` is ``sd / |mean|``.",
+          "description": "The spread of one quantity between the spots of a map.\n\nOver the spots' means, each spot counting once. ``sd`` is the sample\nstandard deviation and needs two spots; ``rsd_pct`` is ``sd / |mean|``.\nThey describe the film; ``u`` is one standard uncertainty of ``mean``\n(``uncertainty_of_the_mean``).",
           "properties": {
             "mean": {
               "anyOf": [
@@ -128,6 +128,18 @@
               ],
               "default": null,
               "title": "Sd"
+            },
+            "u": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "U"
             }
           },
           "required": [
@@ -193,7 +205,7 @@
       "$defs": {
         "InterSpotStats": {
           "additionalProperties": false,
-          "description": "The spread of one quantity between the spots of a map.\n\nOver the spots' means, each spot counting once. ``sd`` is the sample\nstandard deviation and needs two spots; ``rsd_pct`` is ``sd / |mean|``.",
+          "description": "The spread of one quantity between the spots of a map.\n\nOver the spots' means, each spot counting once. ``sd`` is the sample\nstandard deviation and needs two spots; ``rsd_pct`` is ``sd / |mean|``.\nThey describe the film; ``u`` is one standard uncertainty of ``mean``\n(``uncertainty_of_the_mean``).",
           "properties": {
             "mean": {
               "anyOf": [
@@ -234,6 +246,18 @@
               ],
               "default": null,
               "title": "Sd"
+            },
+            "u": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "U"
             }
           },
           "required": [

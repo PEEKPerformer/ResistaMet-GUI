@@ -214,9 +214,14 @@
   gap: var(--space-2);
 }
 
-.quiet {
+.quiet,
+.basis {
   color: var(--ink-2);
   font-size: var(--type-label);
+}
+
+.basis {
+  padding-bottom: var(--space-2);
 }
 
 /* --- before the first spot ---------------------------------------------- */

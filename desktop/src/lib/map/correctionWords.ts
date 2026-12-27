@@ -94,6 +94,14 @@ export function differsWords(names: readonly string[]): string | null {
   return `The spots were not all measured with the same ${names.map((name) => NAMES[name] ?? name.replace(/_/g, " ")).join(", ")}.`;
 }
 
+/** What the ± of the film's number is, and what it leaves out; or why there is
+ *  none. `n` spots count: of one, the number is the spot's own. */
+export function uncertaintyWords(n: number, u: number | null | undefined): string | null {
+  if (n === 0) return null;
+  if (typeof u !== "number") return "No ±: a spot has no instrument uncertainty in its file.";
+  return `±: ${n === 1 ? "scatter" : "spread of the spots"} and instrument, k = 1. Not in it: probe spacing, thickness, position.`;
+}
+
 /** The run's settings in one line, for the strip under it. */
 export function askedOfSpot(m: Readonly<Record<string, unknown>>, chosenCurrent: number | null): string[] {
   const n = (key: string) => (typeof m[key] === "number" && Number.isFinite(m[key]) ? (m[key] as number) : null);

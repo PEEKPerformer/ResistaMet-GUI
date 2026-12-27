@@ -4,8 +4,9 @@ import { useEffect, useState } from "react";
 import { useApi } from "../../app/AppContext";
 import type { MapEntry, SpotMap } from "../../generated/maps";
 import { reasonText } from "../../lib/apiError";
-import { formatEngineering, toSignificant } from "../../lib/format";
+import { toSignificant } from "../../lib/format";
 import type { MapOwner } from "../../lib/map/mapId";
+import { readout } from "../../lib/readout";
 import { openMap, startNewMap } from "../../state/spots";
 import { Key, Reason, Table, type Column } from "../../ui";
 import styles from "./fourPoint.module.css";
@@ -48,7 +49,7 @@ export function EarlierMapsList({ maps, owner, current, locked }: { maps: Earlie
   const columns: Column<MapEntry>[] = [
     { id: "when", head: "Last spot", text: true, cell: ({ last_at }) => when(last_at) },
     { id: "spots", head: "Spots", cell: ({ spots, excluded }) => `${spots ?? 0}${excluded ? `, ${excluded} out` : ""}` },
-    { id: "rs", head: "Rs", cell: ({ rs }) => (typeof rs.mean === "number" ? formatEngineering(rs.mean, "Ω/sq") : "–") },
+    { id: "rs", head: "Rs", cell: ({ rs }) => (typeof rs.mean === "number" ? readout({ value: rs.mean, u: rs.u }, "Ω/sq", 4).text : "–") },
     { id: "sd", head: "SD", minor: true, cell: ({ rs }) => (typeof rs.rsd_pct === "number" ? `${toSignificant(rs.rsd_pct, 2)} %` : "") },
     {
       id: "go",

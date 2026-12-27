@@ -30,7 +30,7 @@ from .instrument_log import FOLDER as INSTRUMENT_LOG_FOLDER
 from .map_edits import map_edits_path
 from .map_files import is_map_file
 from .old_files import from_the_name
-from .run_entry import NotARun, Record, record_of
+from .run_entry import OF_A_FILM, NotARun, Record, record_of
 from .run_files import PRACTICE_FOLDER
 from .run_text import Unreadable, read_ends, read_lines
 from .spot_map import RUN_SUFFIXES, assemble_runs, map_summary_path
@@ -305,6 +305,7 @@ def _film(summary: Path, records: List[Record], incomplete: bool, about_maps: Se
         figure = next(entry.figure for entry in spots if entry.name in counted)
     elif counted:
         figure = RunFigure(name='Sheet resistance', value=film.rs.mean, unit='Ω/sq', quantity='r',
+                           u=film.rs.u, u_is=OF_A_FILM if film.rs.u is not None else '',
                            sd=film.rs.sd, n=film.rs.n)
     # What it was measured with is said by a run that is in the value.
     shown = next((entry for entry, _ in records if entry.name in counted), newest)
