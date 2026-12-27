@@ -77,7 +77,7 @@ export class App {
 
   async expectConnected(): Promise<void> {
     await expect(this.runBar).toBeVisible();
-    await expect(this.runBar).not.toContainText(/connecting|no contact/);
+    await expect(this.runBar).not.toContainText(/Connecting|no contact/);
   }
 
   /** By its whole name: "Resistance" is also the start of a test's. */

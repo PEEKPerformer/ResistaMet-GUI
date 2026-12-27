@@ -209,6 +209,10 @@
 }
 
 @media (max-width: 1199px), (max-height: 720px) {
+  .voltages :is(th, td) {
+    padding-block: 1px; /* all eight, over what is reported and the cables */
+  }
+
   .cables {
     gap: 2px;
   }

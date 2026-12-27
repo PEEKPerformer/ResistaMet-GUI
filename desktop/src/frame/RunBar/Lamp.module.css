@@ -39,8 +39,15 @@
     inset -1px 0 0 var(--line);
 }
 
-.lamp[data-edge="off"] .small {
+.lamp[data-edge="off"] .small,
+.lamp[data-edge="unconnected"] .small {
   color: var(--ink-2);
+}
+
+/* As quiet as off, but dashed: nobody has asked the instrument. */
+.lamp[data-edge="unconnected"] {
+  border: 1px dashed var(--edge);
+  border-bottom: 0;
 }
 
 .lamp[data-edge="on"] {

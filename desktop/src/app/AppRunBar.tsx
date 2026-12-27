@@ -2,7 +2,7 @@
 // measured, and the run's commands. It is outside the views so that no view,
 // busy, broken or not open, can be in the way of Stop.
 
-import { RunBar, type Draw, type Fact } from "../frame";
+import { drawnOutput, RunBar, type Draw, type Fact } from "../frame";
 import { Plane } from "../instrument/plane/Plane";
 import { readingFrom } from "../instrument/plane/fromBackend";
 import { contactOf } from "../lib/contact";
@@ -11,6 +11,7 @@ import { formatElapsed } from "../lib/format";
 import { touchThreshold } from "../lib/outputState";
 import { isContinuous, runGoing } from "../lib/runState";
 import { runTitle } from "../lib/runTitle";
+import { useRunFacts } from "../state/runFacts";
 import { getSeries } from "../state/samples";
 import { useSession, type SessionSnapshot } from "../state/session";
 import { useTests, type TestsState } from "../state/tests";
@@ -35,6 +36,7 @@ export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommand
   const paused = status?.state === "paused";
   const { mark, field } = useMarking(reads && !lost, (label) => void commands.send("mark", () => api.mark(label)));
 
+  const { report } = useRunFacts(going ? status!.run_id : null);
   const reading = latest && readingFrom(latest);
   const drawLamp: Draw = (size) => (
     <Plane
@@ -42,8 +44,9 @@ export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommand
       {...size}
       limits={instrument}
       ask={ask}
-      reported={{ source: reading !== null, limit: false }}
-      output={output.state}
+      // Nothing reads the limit back: the status word does not carry it.
+      reported={{ source: report !== null && !lost && report.source === ask?.source, limit: false }}
+      output={drawnOutput(output)}
       reading={reading}
       hazardV={touchThreshold(measurement)}
     />
@@ -87,9 +90,9 @@ function runFacts({ status, runs, runStartedBy }: SessionSnapshot, time: string 
   ];
 }
 
-/** Which instrument the next run would be on, as last seen. */
+/** The instrument as last seen; before that the lamp says where it would be. */
 function idleFacts({ instrument }: SessionSnapshot, checks: TestsState["checks"]): Fact[] {
-  if (instrument === null) return [{ label: "Instrument", value: "not seen yet" }];
+  if (instrument === null) return [];
   const checked = lastCheck(checks, instrument.idn);
   return [
     { label: "Instrument", value: instrument.model === null ? "unknown model" : `Keithley ${instrument.model}` },

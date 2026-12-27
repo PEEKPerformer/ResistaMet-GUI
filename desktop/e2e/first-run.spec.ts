@@ -81,3 +81,13 @@ test("each operator's runs are filed under their own name", async ({ app, backen
   expect(await backend.dataFiles("Ada")).toEqual([]);
   expect((await backend.dataFile("Grace")).header.user).toBe("Grace");
 });
+
+test("on an ordinary morning nothing is in doubt: the lamp says where the instrument would be", async ({ app }) => {
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await expect(app.runBar).toContainText(/GPIB0::24::INSTR\s*Not connected/);
+  await expect(app.runBar).not.toContainText("Unknown");
+  await app.startRun();
+  await expect(app.runBar).toContainText(/On\s*[\d.]+ V/);
+  await app.stop();
+  await expect(app.runBar).toContainText(/Output, read back \d/);
+});

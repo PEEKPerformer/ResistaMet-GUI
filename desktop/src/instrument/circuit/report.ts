@@ -4,6 +4,8 @@
 // comes from read-backs and from the status word of a reading; a setting never
 // makes a line solid. Pure.
 
+import type { ReportedState } from "../../generated/events";
+
 export interface CircuitReport {
   /** "unknown": the instrument stopped answering, or was never asked. */
   output: "on" | "off" | "unknown";
@@ -12,6 +14,12 @@ export interface CircuitReport {
   terminals: "front" | "rear" | null;
   /** The last reading was taken with the source at its limit. */
   atLimit: boolean;
+}
+
+/** The circuit from a run's own report. `reported` is null before the first
+ *  reading, when it could not be read, and once readings have stopped. */
+export function circuitReport(output: CircuitReport["output"], reported: ReportedState | null, atLimit: boolean): CircuitReport {
+  return { output, wires: reported === null ? null : reported.sense === "4-wire" ? 4 : 2, terminals: reported?.terminals ?? null, atLimit };
 }
 
 /** How a conductor is drawn. */

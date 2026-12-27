@@ -1,5 +1,5 @@
 // One quantity against another, in the order it was measured: an I-V sweep.
-// Each leg is its own curve. Every point is drawn, those in compliance
+// Each leg is its own curve. Every point is drawn, those with a flag
 // hollow; the line joins them as they came, so a curve that turns back on
 // itself is drawn turning back.
 
@@ -7,7 +7,7 @@ import { formatEngineering } from "../format.ts";
 import { flagText, plottable } from "../reading.ts";
 import { autoRange, project, type Range, type Scale } from "./axis.ts";
 import { layoutPlot, magnitudeLabel, type DataColor, type Frame, type PlotFigure } from "./figure.ts";
-import { extent, measuredRuns, type Run } from "./trace.ts";
+import { extent, measuredRuns } from "./trace.ts";
 
 export interface XYCurve {
   label: string;
@@ -15,7 +15,7 @@ export interface XYCurve {
   dashed?: boolean;
   x: number[];
   y: number[];
-  /** Per point: "OK", or anything else when the source was in compliance. */
+  /** Per point: "OK", or the flag of its row (lib/reading.ts). */
   compliance?: string[];
   /** Read by the cursor, and not in the key. */
   unlisted?: boolean;
@@ -48,11 +48,13 @@ export function curvePlot(
   const drawn = curves.map((curve) => {
     const x = curve.x.map(plottable);
     const y = curve.y.map(plottable);
-    const hollow: Run = { x: [], y: [] };
+    const hollow = { x: [] as number[], y: [] as number[], said: [] as string[] };
     x.forEach((value, i) => {
-      if ((curve.compliance?.[i] ?? "OK") === "OK" || !drawable(value, y[i]!)) return;
+      const said = flagText(curve.compliance?.[i] ?? "OK");
+      if (said === "" || !drawable(value, y[i]!)) return;
       hollow.x.push(value);
       hollow.y.push(y[i]!);
+      if (!hollow.said.includes(said)) hollow.said.push(said);
     });
     return { curve, runs: measuredRuns(x, y, drawable), hollow };
   });
@@ -104,8 +106,8 @@ export function readCurvePlot(curves: XYCurve[], axes: XYAxes, figure: PlotFigur
         `${axes.x.label} ${formatEngineering(curve.x[i]!, axes.x.unit, 6)}`,
         `${axes.y.label} ${formatEngineering(curve.y[i]!, axes.y.unit, 6)}`,
       ];
-      const flag = curve.compliance?.[i] ?? "OK";
-      if (flag !== "OK") said.push(flag === "COMP" ? "in compliance" : flagText(flag));
+      const flag = flagText(curve.compliance?.[i] ?? "OK");
+      if (flag !== "") said.push(flag);
       best = { text: said.join("   "), x, y };
     }
   }

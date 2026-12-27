@@ -9,7 +9,7 @@ test("a run nobody answers says what is wrong and what to check, until it is rea
   await expect(failure).toContainText("Nothing answers at GPIB0::5::INSTR");
   await expect(failure).toContainText(/On the bus: .*GPIB0::24::INSTR/);
   await expect(failure).toContainText("Nothing was measured, and no file was made.");
-  await expect(app.runBar).toContainText("Unknown");
+  await expect(app.runBar).toContainText(/GPIB0::5::INSTR\s*Not connected/);
   expect(await backend.dataFiles("Ada")).toEqual([]);
 
   // On whatever view, and over a reload; then it has been read.
@@ -20,7 +20,7 @@ test("a run nobody answers says what is wrong and what to check, until it is rea
   await expect(failure).toBeHidden();
   await page.reload();
   await app.expectConnected();
-  await expect(app.main.getByText("Files", { exact: true })).toBeVisible();
+  await expect(app.main.getByRole("searchbox", { name: "Search runs" })).toBeVisible();
   await expect(failure).toBeHidden();
 
   // The next one that fails is news again.

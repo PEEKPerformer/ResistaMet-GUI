@@ -203,3 +203,13 @@ test("the bench's cable colours are on the drawing and stay on this PC", async (
   await expect(app.main.getByRole("combobox", { name: "Force HI" })).toHaveValue("red");
   await expect(app.main.getByRole("combobox", { name: "Force LO" })).toHaveValue("");
 });
+
+test("all eight voltages are in sight in the smallest window", async ({ app }) => {
+  await app.page.setViewportSize({ width: 1024, height: 640 });
+  await atTheBench(app);
+  await app.startRun();
+  await app.measureWiring(1);
+  const rows = app.main.getByRole("region", { name: "Voltages" }).getByRole("row");
+  await expect(rows).toHaveCount(8);
+  await expect(rows.last()).toBeInViewport({ ratio: 1 });
+});

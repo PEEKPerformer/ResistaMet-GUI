@@ -46,6 +46,8 @@ test("the big number says which reading it is, and what it is less", () => {
   assert.equal(note({ paused: true }), "last reading before the pause");
   assert.equal(note({ paused: true, staleS: 14.4 }), "last reading, 0:14 ago");
   assert.equal(note({ gap: true, sample: at("V_COMP") }), "reading ≥ 1 260, at the limit");
+  assert.equal(note({ sample: at("RANGE_COMP") }), "reading 1 260, held by the measurement range");
+  assert.equal(note({ sample: at("NO_STATUS") }), "reading 1 260, status not read");
   assert.equal(note({ settings: { ...RESISTANCE, res_cable_null: 0.183 } }), "reading 1 260, less 183 mΩ cable null");
 });
 

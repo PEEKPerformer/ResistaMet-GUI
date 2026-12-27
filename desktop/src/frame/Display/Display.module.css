@@ -5,7 +5,8 @@
   border-radius: 0 var(--round-glass) var(--round-glass) var(--round-glass);
 }
 
-.edge[data-edge="off"] {
+.edge[data-edge="off"],
+.edge[data-edge="unconnected"] {
   --width: 1px;
   background: var(--line);
 }

@@ -104,7 +104,7 @@ function Ready({ mode, run }: Pick<Props, "mode" | "run">) {
               ask={ask}
               reported={{ source: false, limit: false }}
               // On is another mode's run: nothing of this one's is live.
-              output={output.state === "on" ? "unknown" : output.state}
+              output={output.state === "off" ? "off" : "unknown"}
               reading={null}
               hazardV={touchThreshold(resolved?.settings.measurement ?? null)}
               last={last}

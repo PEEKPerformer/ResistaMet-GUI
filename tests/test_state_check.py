@@ -547,6 +547,9 @@ def _assert_ended_as_a_mismatch(outcome, said):
     warned = outcome.logged('state_mismatch')
     assert len(warned) == 1 and said in warned[0] and 'the run goes on' in warned[0]
     assert len(outcome.errors) == 1 and said in outcome.errors[0]
+    # The first sentence is a title in the window: it has to carry the doubt.
+    assert outcome.errors[0].startswith('Not confirmed: the instrument reports ')
+    assert warned[0].startswith('Warning: Not confirmed: the instrument reports ')
     # The current finder's readings count on both sides, or on neither.
     met, taken = re.search(r'\((\d+) of (\d+) readings\)', outcome.errors[0]).groups()
     assert 1 <= int(met) <= int(taken)

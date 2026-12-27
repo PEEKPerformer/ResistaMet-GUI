@@ -24,25 +24,42 @@ export type Output =
       above?: string | undefined;
     }
   | {
+      /** Nothing here has reached the instrument yet, and nothing says that an
+       *  output was left on: an ordinary morning. */
+      state: "unconnected";
+      /** On the way there now. */
+      connecting: boolean;
+      /** Its address, "GPIB0::24::INSTR". */
+      where: string;
+    }
+  | {
+      /** There is a reason for doubt. */
       state: "unknown";
-      /** "was on 0:14 ago", "not read yet". */
+      /** "was on 0:14 ago", "not confirmed off". */
       detail: string;
       /** It was on when contact was lost, so it may still be. */
       mayBeOn: boolean;
     };
 
 /** The look the lamp and the display's edge share. */
-export type Edge = "off" | "on" | "hazard" | "lost" | "unknown";
+export type Edge = "off" | "on" | "hazard" | "lost" | "unknown" | "unconnected";
 
 export function edgeOf(output: Output): Edge {
   switch (output.state) {
     case "off":
-      return "off";
+    case "unconnected":
+      return output.state;
     case "on":
       return output.above === undefined ? "on" : "hazard";
     case "unknown":
       return output.mayBeOn ? "lost" : "unknown";
   }
+}
+
+/** The output as the drawings of the instrument take it: without contact there
+ *  is nothing they could show of it. */
+export function drawnOutput({ state }: Output): "on" | "off" | "unknown" {
+  return state === "unconnected" ? "unknown" : state;
 }
 
 /** The lamp's words. The big one is the output's own state, so a paused run
@@ -60,6 +77,8 @@ export function lampWords(output: Output): { word: string; volts: string | null;
         small: small.filter(Boolean).join(", "),
       };
     }
+    case "unconnected":
+      return { word: output.connecting ? "Connecting" : "Not connected", volts: null, small: output.where };
     case "unknown":
       return { word: "Unknown", volts: null, small: `Output, ${output.detail}` };
   }
@@ -68,6 +87,6 @@ export function lampWords(output: Output): { word: string; volts: string | null;
 /** Said beside a question, where somebody decides whether to touch the leads. */
 export function besideQuestion(output: Output): string {
   if (output.state === "off") return "Output is off.";
-  if (output.state === "unknown" && !output.mayBeOn) return "Whether the output is off is not known.";
+  if (output.state === "unconnected" || (output.state === "unknown" && !output.mayBeOn)) return "Whether the output is off is not known.";
   return "An output may still be on: check the front panel.";
 }

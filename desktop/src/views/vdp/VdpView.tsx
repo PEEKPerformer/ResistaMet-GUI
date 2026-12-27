@@ -8,11 +8,13 @@
 
 import { useState, type ReactNode } from "react";
 import { useOutput } from "../../app/useOutput";
-import { AskedStrip, Drawing, TodaysSamples } from "../../frame";
+import { AskedStrip, drawnOutput, Drawing, TodaysSamples } from "../../frame";
+import { circuitReport } from "../../instrument/circuit/report";
 import { VdpWiring, type VdpWiringProps } from "../../instrument/circuit/VdpWiring";
 import type { ReportedState } from "../../generated/events";
 import type { Hazard } from "../../lib/api";
 import { leadVoltage, touchThreshold } from "../../lib/outputState";
+import { isOwnLimit } from "../../lib/reading";
 import { ABORT, askedWords, keptWords, retake } from "../../lib/vdpAsk";
 import { useRunFacts } from "../../state/runFacts";
 import { originOf } from "../../state/samples";
@@ -21,6 +23,7 @@ import { runPanelSettings, useSession } from "../../state/session";
 import { useUi } from "../../state/ui";
 import { inForce, leadsOn } from "../../state/vdp";
 import { Dialog, Key, Notice } from "../../ui";
+import { RunReport } from "../shared/RunReport";
 import { Stage } from "../shared/Stage";
 import { useNextSample } from "../shared/useNextSample";
 import { useRun, type Run } from "../shared/useRun";
@@ -153,6 +156,7 @@ function Going({ run }: { run: Run }) {
         <span>{begun ? `wiring ${at + 1} of 4` : "connecting"}</span>
       </header>
       {steps ? <Voltages steps={steps} readings={readings} now={begun ? at : null} /> : null}
+      {begun ? <RunReport mode={MODE} settings={measurement ?? {}} flag={readings.at(-1)?.flag ?? null} /> : null}
       <CableColours />
     </>
   );
@@ -166,7 +170,7 @@ function Going({ run }: { run: Run }) {
         readings={readings}
         sample={sample}
         words={ask ? askedWords(ask, from) : begun ? null : { step: "First wiring", note: "Connecting to the instrument.", preview: true }}
-        output={begun ? output.state : "off"}
+        output={begun ? drawnOutput(output) : "off"}
         hazard={volts !== null && volts >= touchThreshold(measurement) ? plainVolts(volts) : null}
         onRetake={open ? (i) => answer(retake(i)) : undefined}
       />
@@ -210,12 +214,7 @@ function Wiring({ reported = null, connected = null, readings = [], output, word
           {...rest}
           steps={steps}
           connected={connected}
-          report={{
-            output,
-            wires: reported === null ? null : reported.sense === "4-wire" ? 4 : 2,
-            terminals: reported?.terminals ?? null,
-            atLimit: (last?.compliance?.length ?? 0) > 0,
-          }}
+          report={circuitReport(output, reported, isOwnLimit(last?.flag ?? "OK"))}
           resistances={at.map(ohms)}
           doubtful={at.flatMap((reading, i) => (reading?.problem ? [i] : []))}
           cables={cables}
