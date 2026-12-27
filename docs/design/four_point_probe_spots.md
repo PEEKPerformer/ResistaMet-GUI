@@ -229,7 +229,7 @@ bare outline, and a picture, when given, sits under it.
   `<map_id>_sample.<ext>` with its SHA-256 in the map summary; the original
   is never modified; registration is stored as numbers, not baked into
   pixels. The routes (`api/routes_maps.py`, storage in
-  `session/spot_map.py`), all with `?user=` and the bearer token:
+  `session/map_image.py`), all with `?user=` and the bearer token:
   - `PUT /maps/{map_id}/image` — the body is the image, `Content-Type` one
     of `image/png`, `image/jpeg`, `image/webp`, `image/tiff`; the first
     bytes must agree with it (415), at most 25 MB (413), nothing is decoded.
@@ -320,20 +320,22 @@ identical numbers (a test pins this).
    a notice, a near-edge warning sits with the spot; a "Sample" settings
    group. The form does not show the factor yet: `POST /spots/preflight`
    without a spot returns `geometry_factor` and `factor_rows` for it.)*
-7. Tauri: the map canvas, registration, figure export. *(landed:
-   `lib/map/` — geometry and the y flip, viridis, the figure as a list of
-   primitives rendered on screen and into the SVG, the CSV — with
-   `npm test`; `views/continuous/MapPanel.tsx`; `state/mapPhoto.ts`.
-   Defaults taken for the open questions, each one line: Q2 one array angle
-   per map, the setting (`useFigureInputs` in `MapPanel.tsx`); Q3 the
-   PySide6 rule, a new map on application start
-   (`NEW_MAP_ON_APP_START` in `state/spots.ts`); Q4 σ when the map has any,
-   else Rs, labels off (`defaultQuantity` in `lib/map/figure.ts`,
-   `DEFAULTS` in `state/mapView.ts`); Q5 no outline = the photograph is the
-   canvas, no edge check, a two-point scale. Not done in the UI: the image
-   is still kept as name, size, SHA-256 and registration in `localStorage`
-   and the pre-flight edge check is distance-only; the routes of §2 layer 3
-   that replace both exist and are not called yet.)*
+7. Tauri: the map canvas, registration, figure export. *(landed, and
+   rebuilt around spots: `views/fourPoint/`. The map on the screen is the
+   drawing of the probe, `instrument/circuit/Probe.tsx`; `lib/map/figure.ts`
+   lays out the printed figure only. The film's size is entered once and
+   written to both groups of settings (`lib/map/sampleSize.ts`). Exports are
+   written by the backend, `session/map_export.py`. Defaults taken for the
+   open questions: Q2 one array angle per map, the setting; Q3 a new map on
+   application start (`NEW_MAP_ON_APP_START` in `state/spots.ts`), with the
+   earlier maps of the sample offered to go on with; Q4 Rs, as in the
+   headline, labels off; Q5 no outline = the photograph is the canvas, no
+   edge check, a two-point scale.)*
+8. Decisions about a spot after it was measured: leave it out with a reason,
+   restore, rename, move. *(landed: `session/map_edits.py`, `PATCH
+   /maps/{id}`. Kept apart from `<map_id>_map.json` because that file is
+   derived and replaced whole, also by programs that know nothing of
+   decisions.)*
 
 Steps 1–5 change no measurement behaviour and have landed without waiting
 for the questions below. Steps 6–7 were built on defaults for them.

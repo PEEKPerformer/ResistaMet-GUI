@@ -93,15 +93,18 @@ With **Range** on Auto in Resistance, the instrument's auto-ohms function picks 
 
 ### Four-point probe
 
-The continuous view plus three panels:
+A spot is one placement of the probe and one run; a film is the map of its spots. The screen is built around them.
 
-- **Spot.** Rs, ρ and σ of the current sample as the backend derived them, and, when the run ends, the spot's statistics from the backend's `spot_complete` event: mean ± combined uncertainty, n, and whether the run was cut short. The name field labels the next spot.
-- **Spots.** The current map's spots as the backend assembles them from the run files (`GET /maps/{id}`): mean, RSD, the edge effect where known, and the spread across spots. **Redo** on a row makes the next run measure that spot again; the newer run stands for the spot and the older file stays on disk. **New map** makes the next run start a new map; the files of the old one stay.
-- **Map.** The sample outline to scale with one marker per spot that has a position, colored by the chosen quantity, with optional labels and a nearest-spot fill (not an interpolation). It needs the sample's shape and dimensions from the **Sample** group of the settings panel. Click the drawing to say where the next run measures, or type the coordinates (millimeters from the center of the sample, y up); with the drawing focused the arrow keys move the position by 0.1 mm, with Shift by 1 mm. The marker shows the four tips to scale at the array angle, which is one setting for the whole map. It turns red, and Start is disabled, when a tip is on or beyond the edge; it turns amber near an edge, where the backend will report the size of the effect when the run starts. A run without a position is allowed. **Redo** puts a spot's recorded position back.
+- **The number.** Between spots, the mean Rs of the film's spots with the standard deviation between them, ρ and σ. The mean has no ±, because none is defined for it; a single spot has its own. While a spot runs, its mean so far with ±, the number of readings and their SD, so that you can press Stop when it has settled.
+- **The line under it** says how Rs comes from V and I: `K` or `F84`, the whole factor, what chose the method, t/s, and whether ρ is corrected to 23 °C. When a setting switches the method the line says so. If the film is thick for K (t/s from 0.4), or has a size there is no factor for, a notice says by how much Rs is off. The numbers themselves are not changed.
+- **Size, once.** The film's shape and size on the strip set the correction, the drawing and the edge check together. A profile whose two older groups of size settings disagree is asked about before anything is measured. A rectangle that is not 1, 2, 3 or 4 times as long as wide has no tabulated factor; Rs is then worked out as for an endless sheet, and the notice says what that costs.
+- **The drawing.** The probe under a magnifier, and the film to scale with its spots, colored by value. Click, drag, type x and y, or use the arrow keys (0.1 mm, with Shift 1 mm) to say where the next spot goes; **5 points** and **9 points** suggest the places in turn. The effect of an edge is shown as the backend works it out and never applied. Start stays off while a tip is off the film.
+- **After each spot** the display says "Output is off. Lift the probe." once the instrument has read back off, and Enter starts the next one.
+- **The spots** as a table with each one's distance from the mean, its readings as a small histogram and the edge effect; beside each other; or one spot's readings in full. Pick a spot to measure it again, to leave it out of the mean with a reason, or to correct its name or place. What you decide is recorded beside the runs with your name and the time ([Decisions about spots](outputs.md#decisions-about-spots)); no data file is changed.
+- **Maps** lists the earlier maps of the film and goes on with any of them. **New map** asks nothing, since every spot is on disk already.
+- **Export** writes the spots as a CSV and the figure as SVG and PNG beside the runs, and says which files it wrote. **Map** has the coloring, the labels, the nearest-spot fill (not an interpolation) and an optional photograph under the outline.
 
-Each four-point run is sent with its spot (map id, index, label, and the position if one was given), so the [map](concepts.md#spots-and-maps) exists in the files and survives the app. A new map starts with the first run after the app starts, after the operator or sample name changes, and on New map.
-
-The map is still being built, and this paragraph will date fastest. At the time of writing there is no sample photo underlay and no figure export, and none of the map has been used at a bench.
+Each four-point run is sent with its spot, so the [map](concepts.md#spots-and-maps) exists in the files and survives the app. A new map starts with the first run after the app starts, after the operator or sample name changes, and on New map.
 
 A run refused because a tip would be off the sample shows the backend's message in the view with "Nothing was measured."
 
