@@ -175,8 +175,10 @@ The PySide6 UI runs on the new code through a thin adapter and looks the same to
                             │ .execute(emitter)   ← synchronous, runs on caller's thread
              ┌──────────────┴──────────── procedures ──────────────┐
              │ session/continuous_run.py  session/vdp_run.py        │
-             │ session/configure.py  samples.py  delta.py           │
-             │ session/run_files.py                                 │
+             │ session/run_base.py  bring_up.py  configure.py       │
+             │ session/polling.py  reading.py  sweep_run.py         │
+             │ session/fpp_spot.py  fpp_watch.py  aux_log.py        │
+             │ session/samples.py  run_files.py                     │
              └──────────────┬───────────────────────────────────────┘
                             │ calls
              instrument.py  calculations*.py  accuracy.py  data_export.py  sensors.py  (unchanged)
@@ -936,7 +938,9 @@ MW:2014-2049; widget reads MW:1950-2012 stay). No `api.py` or session god object
 - Match existing style: module docstring explaining *why*, comment density of `workers.py`/`sensors.py`,
   `logger = logging.getLogger(__name__)`.
 - Python 3.9 syntax: `Optional[X]`, `List[X]`.
-- Prefer duplication over premature abstraction: `ContinuousRun` and `VdpRun` share no base class.
+- Prefer duplication over premature abstraction: `ContinuousRun` and `VdpRun` shared no base class while
+  both were being moved. The parts that turned out identical (address lock, touch-safety question, the way
+  out) are now in `session/run_base.py`; `ContinuousRun` is on it, `VdpRun` still has its own copies.
 - No new `except Exception: pass`. The four existing defensive blocks around emits (W:166-169, W:843-847,
   W:867-870, W:1445-1448) move unchanged.
 - **Extraction pattern (Phase 2):** method first (indentation-only diff, `self.` kept, emits and early

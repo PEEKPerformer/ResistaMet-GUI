@@ -1,7 +1,7 @@
 """What the steps of a continuous run hand to one another.
 
-Small frozen records, so that what a step needs from the ones before it is
-in its arguments and nothing it was given can change under it.
+Small frozen records, so that what a step needs from the ones before it can
+be read off its arguments.
 """
 from dataclasses import dataclass
 from typing import Any, Dict, Optional
@@ -13,8 +13,8 @@ from ..instrument import ModelSpec
 class RunPlan:
     """The settings the run itself acts on.
 
-    Read in one go before the connect, so that a setting that is missing or
-    of the wrong type ends the run with no instrument opened.
+    Read in one go before the connect, so that a missing setting ends the run
+    with no instrument opened.
     """
 
     address: str
