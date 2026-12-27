@@ -213,8 +213,8 @@ class TestComplianceIsRecorded:
         assert footer['vdp_result.compliance'] is True
         assert footer['vdp_result.compliance_readings'] == 'V_32,41'
         assert 'compliance at V_32,41' in footer['vdp_result.invalid_reason']
-        # The numbers are still there to look at.
-        assert footer['vdp_result.sheet_resistance'] > 0
+        # The numbers are still there to look at: pi / ln 2 of 100 Ohm.
+        assert footer['vdp_result.sheet_resistance'] == pytest.approx(453.236, rel=1e-5)
         assert footer['vdp_result.asymmetry_pct'] == pytest.approx(0.0, abs=1e-9)
 
         assert sink.of_type('vdp_result')[0].payload['homogeneous'] is False

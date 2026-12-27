@@ -22,7 +22,9 @@ class TestRateEstimateByMode:
         from resistamet_gui.schema.resolve import resolve_run_settings
         profile = copy.deepcopy(DEFAULT_SETTINGS)
         profile['measurement']['res_offset_comp'] = True
+        profile['measurement'].update(nplc=1.0, auto_zero='on', filter_enabled=True,
+                                      filter_type='repeat', filter_count=10)
         resolved = resolve_run_settings(profile, 'four_point', {}, strict=False)
-        expected = TimingSettings.from_dict(resolved.settings['measurement'],
-                                            'four_point').max_rate_hz()
-        assert resolved.derived['max_rate_hz'] == pytest.approx(expected)
+        # Three conversions of 1/60 s and 6 ms of settling, ten times, and
+        # 6 ms on the bus: 0.566 s. The bench 2400 read at 1.79 Hz.
+        assert resolved.derived['max_rate_hz'] == pytest.approx(1 / 0.566)
