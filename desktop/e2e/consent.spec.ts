@@ -164,11 +164,25 @@ test("a number typed and Start clicked is one run with that number", async ({ ap
   await at60V(app, backend);
   await app.stop();
   await expect(app.startButton).toBeEnabled();
-  await typeOver(app, "Voltage", "61");
+  await typeOver(app, "Voltage", "59");
   await pressStart(app);
-  await expect(app.runBar).toContainText(/On\s*61\.\d+ V/);
+  await expect(app.runBar).toContainText(/On\s*59\.\d+ V/);
   await app.stop();
   await staysOff(app, backend, 2);
+});
+
+test("a voltage typed above the silenced one is asked about, also by the click that ends its typing", async ({ app, backend }) => {
+  await at60V(app, backend);
+  await app.stop();
+  await expect(app.startButton).toBeEnabled();
+  await typeOver(app, "Voltage", "61");
+  await pressStart(app);
+  await expect(app.dialog.getByRole("button", { name: "Turn on 61 V" })).toBeVisible();
+  await expect(app.runBar).toContainText(/Output, until you answer\s*Off/);
+  expect(await state(backend)).toBe("awaiting_prompt");
+  await app.answerPrompt("Do not start");
+  await expect.poll(() => state(backend)).toBe("idle");
+  expect(await files(backend)).toHaveLength(1);
 });
 
 test("a number the check refuses starts nothing, nor does the right one after it", async ({ app, backend, page }) => {
