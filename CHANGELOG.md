@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.13.2] - 2026-12-27
+
 ### Fixed
 
 - **Closing the window during a sweep left the output on.** It waited 2 s for the run and then exited, which ended the run's thread without turning the output off. A sweep leg, or a slow averaged reading, takes longer than that. The window now closes by itself once the output is off, and closing it a second time asks first. Releases 1.2.0 to 1.13.1 do this.
