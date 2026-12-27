@@ -42,13 +42,13 @@ export function VdpView() {
 
 /** No run of this mode is going: the first wiring, or the last run's end. */
 function Idle({ run }: { run: Run }) {
-  const { status, lastRunEnded } = useSession();
+  const { lastRunEnded } = useSession();
   const { sampleName } = useUi();
   const { vdp } = useVdpRun(run);
   const steps = useWiringSteps();
   const today = useTodaysSamples(MODE);
   // Cancelled at the touch-safety question: there is nothing to tell.
-  const ended = status?.mode === MODE && lastRunEnded?.reason !== "cancelled" ? lastRunEnded : null;
+  const ended = run.own && lastRunEnded?.reason !== "cancelled" ? lastRunEnded : null;
   const measured = ended !== null && ended.ok && vdp.result !== null && vdp.result.valid !== false;
   const after = useNextSample(today.samples.map((sample) => sample.name), measured);
   // With nothing of a run to show, what the next one begins with.
@@ -58,6 +58,7 @@ function Idle({ run }: { run: Run }) {
   const high = highVoltage(resolved?.hazard ?? null);
   return (
     <Stage
+      done={measured}
       pane={
         <>
           <TodaysSamples title="van der Pauw" {...today} current={measured ? today.current : undefined} />
