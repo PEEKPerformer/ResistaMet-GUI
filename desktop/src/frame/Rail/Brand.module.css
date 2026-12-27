@@ -1,0 +1,22 @@
+.brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  height: var(--frame-bar);
+  font-size: var(--type-title);
+  font-weight: 700;
+}
+
+.brand svg {
+  width: 1.55em;
+  height: 1.55em;
+}
+
+.ink {
+  fill: var(--ink);
+}
+
+.arrow {
+  fill: var(--quantity-r);
+}

@@ -1,0 +1,50 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+.list {
+  margin: 0;
+  padding: 24px;
+  color: var(--ink);
+  background: var(--panel);
+  font: 500 18px / 1.8 var(--font);
+}
+
+.list a {
+  color: inherit;
+}
+
+/* The sheet of primitives. */
+.sheet {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: 24px;
+  height: 100%;
+  padding: 24px;
+  overflow: auto;
+}
+
+.sheet section {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 14px;
+  padding: 16px;
+}
+
+.sheet .glass {
+  flex-flow: column nowrap;
+  align-items: stretch;
+  border-radius: var(--round-glass);
+  background: var(--glass);
+}
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px 16px;
+}

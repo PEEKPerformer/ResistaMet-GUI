@@ -1,0 +1,33 @@
+.frame {
+  position: relative;
+  display: grid;
+  grid-template: var(--frame-bar) minmax(0, 1fr) auto / var(--frame-rail) minmax(0, 1fr);
+  height: 100%;
+  overflow: hidden;
+}
+
+.rail {
+  grid-row: 1 / 4;
+  min-height: 0;
+}
+
+.bar {
+  min-width: 0;
+}
+
+.display {
+  position: relative;
+  grid-column: 2;
+  min-height: 0;
+  padding-right: var(--frame-gutter);
+}
+
+.frame[data-strip="false"] .display {
+  grid-row: 2 / 4;
+  padding-bottom: var(--frame-gutter);
+}
+
+.strip {
+  grid-column: 2;
+  min-width: 0;
+}

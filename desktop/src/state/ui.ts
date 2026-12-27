@@ -1,36 +1,20 @@
-// UI-only state: which mode is showing, who the operator is, what the sample
-// is called, whether the log is open. Persisted to localStorage so a restart
-// lands where the operator left off — the PySide6 app remembers the last user
-// the same way.
+// UI-only state: which view is showing, who the operator is, what the sample
+// is called, whether the log is open. What of it outlives a launch is decided
+// in lib/uiState.ts.
 
 import { useSyncExternalStore } from "react";
-import type { Mode } from "../generated/settings";
+import { asStored, restoreUi, withOperator, type UiState, type View } from "../lib/uiState";
 
-export type View = Mode | "results";
+export type { UiState, View };
 
-export interface UiState {
-  view: View;
-  username: string | null;
-  sampleName: string;
-  logOpen: boolean;
-  theme: "dark" | "light" | "system";
-}
-
-const STORAGE_KEY = "resistamet.ui";
+const LASTING_KEY = "resistamet.ui";
+const LAUNCH_KEY = "resistamet.launch";
 
 function load(): UiState {
-  const defaults: UiState = {
-    view: "resistance",
-    username: null,
-    sampleName: "",
-    logOpen: true,
-    theme: "dark",
-  };
   try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    return stored ? { ...defaults, ...(JSON.parse(stored) as Partial<UiState>) } : defaults;
+    return restoreUi(localStorage.getItem(LASTING_KEY), sessionStorage.getItem(LAUNCH_KEY));
   } catch {
-    return defaults;
+    return restoreUi(null, null);
   }
 }
 
@@ -38,9 +22,12 @@ let state: UiState = load();
 const listeners = new Set<() => void>();
 
 function publish(next: UiState): void {
+  if (next === state) return;
   state = next;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+    const { lasting, launch } = asStored(next);
+    localStorage.setItem(LASTING_KEY, lasting);
+    sessionStorage.setItem(LAUNCH_KEY, launch);
   } catch {
     // storage full or unavailable; the session still works
   }
@@ -62,22 +49,14 @@ export function getUi(): UiState {
   return state;
 }
 
-export function setView(view: View): void {
-  if (state.view !== view) publish({ ...state, view });
+function set<K extends keyof UiState>(key: K, value: UiState[K]): void {
+  if (state[key] !== value) publish({ ...state, [key]: value });
 }
 
-export function setUsername(username: string | null): void {
-  if (state.username !== username) publish({ ...state, username });
-}
+export const setView = (view: View): void => set("view", view);
+export const setSampleName = (sampleName: string): void => set("sampleName", sampleName);
+export const setLogOpen = (logOpen: boolean): void => set("logOpen", logOpen);
+export const setTheme = (theme: UiState["theme"]): void => set("theme", theme);
 
-export function setSampleName(sampleName: string): void {
-  if (state.sampleName !== sampleName) publish({ ...state, sampleName });
-}
-
-export function setLogOpen(logOpen: boolean): void {
-  if (state.logOpen !== logOpen) publish({ ...state, logOpen });
-}
-
-export function setTheme(theme: UiState["theme"]): void {
-  if (state.theme !== theme) publish({ ...state, theme });
-}
+/** The operator chose their name, or another took over. */
+export const setUsername = (username: string): void => publish(withOperator(state, username));

@@ -32,6 +32,7 @@ export function SettingsForm({ mode, groups, values, onChange, issues = [], disa
           <SectionTitle>{group.title}</SectionTitle>
           {group.fields.map((spec) => {
             if (spec.showWhen && !spec.showWhen.in.includes(values[spec.showWhen.key] ?? meta[spec.showWhen.key]?.default)) return null;
+            const sibling = spec.zeroLike === undefined ? undefined : values[spec.zeroLike];
             const overridden = spec.overriddenBy !== undefined && values[spec.overriddenBy.key] === spec.overriddenBy.when;
             return (
               <FieldRow
@@ -42,6 +43,7 @@ export function SettingsForm({ mode, groups, values, onChange, issues = [], disa
                 onChange={(v) => onChange(spec.key, v)}
                 issue={issueFor(spec.key)}
                 disabled={disabled || overridden}
+                zeroLike={typeof sibling === "number" && sibling !== 0 ? sibling : undefined}
               />
             );
           })}
@@ -58,9 +60,11 @@ interface RowProps {
   onChange: (value: unknown) => void;
   issue?: Issue | undefined;
   disabled: boolean;
+  /** The value of the field named by `spec.zeroLike`. */
+  zeroLike?: number | undefined;
 }
 
-export function FieldRow({ spec, meta, value, onChange, issue: reported, disabled }: RowProps) {
+export function FieldRow({ spec, meta, value, onChange, issue: reported, disabled, zeroLike }: RowProps) {
   // An error marks the field invalid; a warning is said under it and the
   // field stays as it is, because the run is allowed.
   const issue = reported?.severity === "warning" ? undefined : reported;
@@ -105,40 +109,20 @@ export function FieldRow({ spec, meta, value, onChange, issue: reported, disable
     );
   }
 
-  if (meta.type === "integer") {
-    // Counts are counts: no prefixes, no decimals.
-    const current = typeof value === "number" ? value : ((meta.default as number | undefined) ?? 0);
-    return (
-      <Field label={spec.label} hint={spec.hint} error={error} warning={warning}>
-        <Input
-          type="number"
-          inputMode="numeric"
-          step={1}
-          min={meta.min}
-          max={meta.max}
-          value={String(current)}
-          unit={spec.unit}
-          disabled={disabled}
-          invalid={issue !== undefined}
-          onChange={(e) => {
-            const parsed = Number.parseInt(e.target.value, 10);
-            if (Number.isFinite(parsed)) onChange(parsed);
-          }}
-        />
-      </Field>
-    );
-  }
-
-  // number (possibly nullable)
+  // A number, possibly nullable, or a count.
   const numeric = typeof value === "number" && Number.isFinite(value) ? value : null;
+  const fallback = typeof meta.default === "number" ? meta.default : null;
   const lower = meta.exclusiveMin !== undefined ? meta.exclusiveMin + Number.EPSILON : meta.min;
   return (
     <Field label={spec.label} hint={spec.hint} error={error} warning={warning}>
       <EngineeringInput
-        value={numeric ?? (meta.nullable ? null : ((meta.default as number | undefined) ?? 0))}
+        label={spec.label}
+        value={numeric ?? (meta.nullable ? null : (fallback ?? 0))}
         min={lower}
         max={meta.max}
         unit={spec.unit}
+        zeroLike={zeroLike ?? fallback}
+        integer={meta.type === "integer"}
         nullable={Boolean(meta.nullable)}
         disabled={disabled}
         invalid={issue !== undefined}

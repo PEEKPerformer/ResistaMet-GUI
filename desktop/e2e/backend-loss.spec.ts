@@ -15,20 +15,25 @@ test("a backend that dies mid-run is said so, and its readings are on disk", asy
 
   await backend.restart();
   await app.expectConnected();
-  await expect(app.main.getByRole("alert")).toBeHidden();
+  await expect(app.main).not.toContainText("not answering");
   await expect(app.startButton).toBeEnabled();
 });
 
-test.fail("E4: a dead backend's run is not shown as still measuring", async ({ app, backend }) => {
+test("a dead backend's run is not shown as still measuring", async ({ app, backend }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.startRun();
-  await app.expectMeasuring();
+  await app.measureMore(1);
   await backend.kill();
   await expect(app.main.getByRole("alert")).toContainText("not answering");
   await expect(app.badge("Measuring")).toBeHidden();
+  await expect(app.badge("Lost contact")).toBeVisible();
+  await expect(app.badge("not live")).toBeVisible();
+  // Stop is still offered, and says that it did not get through.
+  await app.stop();
+  await expect(app.main).toContainText("Stop did not get through");
 });
 
-test.fail("E4: after a restart the operator is told the run was cut off", async ({ app, backend }) => {
+test("after a restart the operator is told the run was cut off", async ({ app, backend }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.startRun();
   await app.expectMeasuring();
@@ -37,5 +42,8 @@ test.fail("E4: after a restart the operator is told the run was cut off", async 
   await backend.restart();
   await app.expectConnected();
   await expect(app.startButton).toBeVisible();
-  await expect(app.main).toContainText(/cut off|interrupted|did not finish|lost/i);
+  await expect(app.main).toContainText("The Resistance run on film 3 was cut off");
+  await expect(app.main).toContainText(/Rows up to then: \S+\.csv/);
+  await expect(app.main).toContainText("output may still be ON");
+  await expect(app.badge("cut off")).toBeVisible();
 });

@@ -8,6 +8,7 @@ import {
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
+  type Ref,
   type SelectHTMLAttributes,
 } from "react";
 import { CONTAINER, trappedTabStop } from "../../lib/focusTrap";
@@ -70,6 +71,7 @@ export function Field({ label, hint, error, warning, stacked = false, children }
 }
 
 type InputProps = InputHTMLAttributes<HTMLInputElement> & {
+  ref?: Ref<HTMLInputElement> | undefined;
   invalid?: boolean | undefined;
   unit?: string | undefined;
 };
@@ -83,11 +85,13 @@ export function Input({ invalid, unit, className, ...rest }: InputProps) {
       {...rest}
     />
   );
-  if (!unit) return control;
+  // An empty unit keeps the frame: taking it away would remount the input
+  // under the cursor.
+  if (unit === undefined) return control;
   return (
     <span className={styles.unitControl}>
       {control}
-      <span className={styles.unit}>{unit}</span>
+      {unit ? <span className={styles.unit}>{unit}</span> : null}
     </span>
   );
 }
@@ -157,8 +161,9 @@ interface DialogProps {
   children: ReactNode;
 }
 
+/** A group of radio buttons is one stop, at the chosen one. */
 const TAB_STOPS =
-  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+  'a[href], button:not(:disabled), input:not(:disabled, [type="radio"]:not(:checked)), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 /** Open dialogs, the one on top last. Only that one owns the keyboard. */
 const openDialogs: HTMLElement[] = [];
@@ -176,6 +181,8 @@ export function Dialog({ title, onClose, footer, size = "md", dismissable = true
     latest.current = { dismissable, onClose };
   });
 
+  const pressedOutside = useRef(false);
+
   // The dialog is modal to the keyboard as well as to the eye: Tab cycles
   // inside it, and a key pressed with focus behind it goes no further, so a
   // view's shortcut (M marks a run) cannot fire through a safety prompt.
@@ -191,10 +198,8 @@ export function Dialog({ title, onClose, footer, size = "md", dismissable = true
         const stops = Array.from(dialog.querySelectorAll<HTMLElement>(TAB_STOPS));
         const active = stops.findIndex((stop) => stop === document.activeElement);
         const to = trappedTabStop(stops.length, active, e.shiftKey);
-        if (to !== null) {
-          e.preventDefault();
-          (to === CONTAINER ? dialog : stops[to]!).focus();
-        }
+        e.preventDefault();
+        (to === CONTAINER ? dialog : stops[to]!).focus();
       }
       if (e.target instanceof Node && dialog.contains(e.target)) return; // onKeyDown below
       e.stopPropagation();
@@ -212,7 +217,13 @@ export function Dialog({ title, onClose, footer, size = "md", dismissable = true
     <div
       className={styles.backdrop}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget && dismissable) onClose?.();
+        pressedOutside.current = e.target === e.currentTarget;
+      }}
+      // On the click, not the press: by then a field that had the cursor has
+      // given up its text. Both have to be outside, or selecting text and
+      // letting go beyond the edge would close the dialog.
+      onClick={(e) => {
+        if (e.target === e.currentTarget && pressedOutside.current && dismissable) onClose?.();
       }}
     >
       <div

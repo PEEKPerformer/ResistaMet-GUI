@@ -7,7 +7,7 @@ import { ORIGIN } from "./bundle.ts";
 
 export type Mode = "Resistance" | "Voltage source" | "Current source" | "Four-point probe" | "I-V sweep" | "van der Pauw";
 
-/** What the app remembered from the last time it was open. */
+/** What this launch of the app has been told so far. */
 export interface Remembered {
   operator?: string;
   sample?: string;
@@ -21,14 +21,24 @@ export class App {
     private readonly backend: Pick<Backend, "url" | "token" | "addOperator">,
   ) {}
 
-  /** Open the app as a first launch, or as one that remembers something. */
+  /** Open the app as a first launch, or as one whose operator has already
+   *  said who they are and what the sample is called. */
   async open(remembered: Remembered = {}): Promise<void> {
     const { operator = null, sample = "", view = "resistance", theme = "dark" } = remembered;
     if (operator !== null) await this.backend.addOperator(operator);
     // Once: a reload must find what the app itself stored, not this again.
-    await this.page.addInitScript((ui) => {
-      if (localStorage.getItem("resistamet.ui") === null) localStorage.setItem("resistamet.ui", ui);
-    }, JSON.stringify({ username: operator, sampleName: sample, view, theme }));
+    await this.page.addInitScript(
+      ({ lasting, launch }) => {
+        if (localStorage.getItem("resistamet.ui") === null) localStorage.setItem("resistamet.ui", lasting);
+        if (sessionStorage.getItem("resistamet.launch") === null) sessionStorage.setItem("resistamet.launch", launch);
+      },
+      { lasting: JSON.stringify({ view, theme }), launch: JSON.stringify({ username: operator, sampleName: sample }) },
+    );
+    await this.launch();
+  }
+
+  /** Start the app with whatever this browser remembers. */
+  async launch(): Promise<void> {
     await this.page.goto(`${ORIGIN}/?backend=${this.backend.url}&token=${this.backend.token}`);
     await this.expectConnected();
   }
@@ -133,7 +143,7 @@ export class App {
   }
 
   async stop(): Promise<void> {
-    await this.main.getByRole("button", { name: /^(Stop|Abort)$/ }).click();
+    await this.main.getByRole("button", { name: "Stop" }).click();
   }
 
   /** Answer the question the run is waiting on. */

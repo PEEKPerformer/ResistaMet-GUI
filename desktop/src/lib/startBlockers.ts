@@ -1,0 +1,62 @@
+// Why Start is off. A view offers Start exactly when this list is empty, and
+// shows the list when it is not, so the button is never dead without a word.
+
+import type { SessionStatus } from "../generated/session";
+import type { Mode } from "../generated/settings";
+import { MODE_LABEL } from "./fields.ts";
+import { describeIssue } from "./issueText.ts";
+import { runGoing } from "./runState.ts";
+import type { SettingsCheck } from "./settingsCheck";
+
+export interface Blocker {
+  text: string;
+  /** Offered when trying again may be all it takes. */
+  retry?: () => void;
+  /** Usually over by itself within a moment. */
+  passing?: boolean;
+}
+
+export interface StartFacts {
+  mode: Mode;
+  /** Whether the backend answers; null before the first reply. */
+  reachable: boolean | null;
+  session: Pick<SessionStatus, "state" | "mode"> | null;
+  username: string | null;
+  sampleName: string;
+  check: SettingsCheck;
+  retryCheck: () => void;
+  /** Text on screen that a field refused: the run would use another number. */
+  refused: readonly { label: string; reason: string }[];
+}
+
+export function startBlockers(facts: StartFacts): Blocker[] {
+  if (facts.reachable === false) return [{ text: "The measurement backend is not answering." }];
+  if (facts.reachable === null) return [{ text: "The measurement backend has not answered yet.", passing: true }];
+  if (facts.session?.state === "identifying") return [{ text: "The instrument is being identified.", passing: true }];
+  if (runGoing(facts.session)) {
+    const mode = facts.session?.mode;
+    return [{ text: `The ${mode ? `${MODE_LABEL[mode]} ` : ""}run has to end first.` }];
+  }
+
+  const blockers: Blocker[] = [];
+  if (facts.username === null) blockers.push({ text: "Choose the operator." });
+  if (facts.sampleName.trim() === "") blockers.push({ text: "Name the sample." });
+  blockers.push(...facts.refused.map(({ label, reason }) => ({ text: `${label}: ${reason}` })));
+  if (facts.username !== null) blockers.push(...checkBlockers(facts));
+  return blockers;
+}
+
+function checkBlockers({ mode, check, retryCheck }: StartFacts): Blocker[] {
+  switch (check.state) {
+    case "waiting":
+      return [{ text: "The settings are being checked.", passing: true }];
+    case "failed":
+      return [{ text: `The settings could not be checked. ${check.reason}`, retry: retryCheck }];
+    case "answered": {
+      if (check.resolved.ok) return [];
+      const errors = check.resolved.issues.filter((issue) => issue.severity === "error");
+      if (errors.length === 0) return [{ text: "The backend refuses these settings." }];
+      return errors.map((issue) => ({ text: describeIssue(mode, issue) }));
+    }
+  }
+}

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   applyEvent,
+  dismissCutOff,
   dismissOutputNotice,
   getSessionSnapshot,
   backendRestarted,
@@ -9,6 +10,8 @@ import {
   promptRunId,
   runPanelSettings,
   selectedSourceCurrent,
+  setBackendReachable,
+  setConnected,
   setStatus,
 } from "./session.ts";
 import type { SessionStatus } from "../generated/session.ts";
@@ -158,24 +161,60 @@ function runningStatus(runId: string, startedBy: string | null, state: SessionSt
   };
 }
 
-test("an agent's run shows its own measurement settings in that mode's panel", () => {
+test("a run that failed ends with the error that ended it, and the next one without", () => {
+  const error = (message: string, fatal: boolean): AnyEvent =>
+    ({ type: "error", seq: 40, t: 0, run_id: "run-1", v: 1, payload: { code: "x", source: "smu", message, fatal } }) as unknown as AnyEvent;
+  applyEvent(runStartedWith("run-1", "ui"));
+  applyEvent(error("A sweep of 10001 points is more than the instrument's 2500.", true));
+  applyEvent(error("Aux sensor lost.", false));
+  applyEvent(runEnded({ ok: false, reason: "configure_failed", path: "/d/a.csv" }));
+  assert.equal(getSessionSnapshot().lastRunEnded?.error, "A sweep of 10001 points is more than the instrument's 2500.");
+
+  applyEvent(runStartedWith("run-1", "ui"));
+  applyEvent(runEnded({ ok: true, reason: "user_stop" }));
+  assert.equal(getSessionSnapshot().lastRunEnded?.error, null);
+});
+
+test("a backend that dies under a run leaves its name, its file and doubt about the output", () => {
+  dismissOutputNotice();
+  applyEvent(runStartedWith("run-3", "ui"));
+  setStatus({ ...runningStatus("run-3", "ui"), path: "/data/alice/s.csv" });
+  setConnected(false);
+  setBackendReachable(false);
+  assert.equal(getSessionSnapshot().runs.going?.sample, "s");
+
+  setStatus({ ...runningStatus("run-3", null, "idle"), mode: null, run_id: null });
+  assert.equal(getSessionSnapshot().runs.going, null);
+  assert.equal(getSessionSnapshot().runs.cutOff?.path, "/data/alice/s.csv");
+  assert.equal(getSessionSnapshot().outputUnverified, true);
+
+  // Read and dismissed, neither comes back with the next status.
+  dismissCutOff();
+  dismissOutputNotice();
+  setStatus({ ...runningStatus("run-3", null, "idle"), mode: null, run_id: null });
+  assert.equal(getSessionSnapshot().runs.cutOff, null);
+  assert.equal(getSessionSnapshot().outputUnverified, false);
+});
+
+test("a run shows its own measurement settings in that mode's panel, whoever started it", () => {
   applyEvent(runStartedWith("run-10", "agent"));
   setStatus(runningStatus("run-10", "agent"));
   assert.deepEqual(runPanelSettings(getSessionSnapshot(), "resistance"), AGENT_MEASUREMENT);
   // Paused, waiting on a prompt or stopping, it is still the run on the bus.
   setStatus(runningStatus("run-10", "agent", "stopping"));
   assert.deepEqual(runPanelSettings(getSessionSnapshot(), "resistance"), AGENT_MEASUREMENT);
-  // A run started without the API is not the window's either.
   applyEvent(runStartedWith("run-11", null));
   setStatus(runningStatus("run-11", null));
   assert.deepEqual(runPanelSettings(getSessionSnapshot(), "resistance"), AGENT_MEASUREMENT);
 });
 
-test("the window's own run, another mode's panel and an ended run show the form", () => {
+test("the window's own run does too: the tab may since be another operator's", () => {
   applyEvent(runStartedWith("run-12", "ui"));
   setStatus(runningStatus("run-12", "ui"));
-  assert.equal(runPanelSettings(getSessionSnapshot(), "resistance"), null);
+  assert.deepEqual(runPanelSettings(getSessionSnapshot(), "resistance"), AGENT_MEASUREMENT);
+});
 
+test("another mode's panel and an ended run show the form", () => {
   applyEvent(runStartedWith("run-13", "agent"));
   setStatus(runningStatus("run-13", "agent"));
   assert.equal(runPanelSettings(getSessionSnapshot(), "source_v"), null);

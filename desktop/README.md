@@ -12,10 +12,16 @@ desktop/
 │   ├── generated/       TypeScript types generated from ../contracts (do not edit)
 │   ├── lib/             API client, event stream, formatting, field presentation
 │   ├── state/           small stores (session, samples, ui, overrides, sweep, vdp, spots)
-│   ├── components/      shell, primitives, plots, dialogs, forms
+│   ├── styles/          tokens and themes (theme.css), typeface
+│   ├── ui/              primitives: key, field, readout, dialog, …  (props only)
+│   ├── frame/           what every screen is put together from: run bar, rail,
+│   │                    display, settings strip, prompt, result  (props only)
 │   ├── instrument/      the drawings, props only: plane/ and circuit/ (wiring, probe, van der Pauw)
-│   └── views/           one directory per measurement view + results
-├── gallery/             plane/ and circuit/: every state of the drawings from fixed data (dev only)
+│   ├── components/      the shell, primitives, plots, dialogs and forms before the redesign
+│   └── views/           registry.tsx lists them; one directory each, shared/ for
+│                        what every measurement view has
+├── gallery/             every primitive, frame state and drawing from fixed data (dev only)
+├── public/fonts/        the bundled typeface and its licence
 ├── src-tauri/           Rust shell: backend process, window, bundling
 ├── sidecar/             the frozen backend, when built (see Packaging)
 ├── e2e/                 browser tests and their harness
@@ -55,6 +61,14 @@ pass its handshake to the page:
 `--no-watchdog` matters: the backend otherwise exits when its stdin closes,
 which is what a backgrounded shell does to it.
 
+### The gallery
+
+`npm run dev`, then <http://localhost:1420/gallery/>: every primitive and every
+state of the frame, in both themes, from fixed data and without a backend. It
+is where a component is worked on, and what the look is tested on. A new state
+is one entry in `gallery/scenes.tsx`. The drawings have pages of their own at
+`/gallery/plane/` and `/gallery/circuit/`. The app's build contains none of it.
+
 ## Test the UI
 
 ```bash
@@ -84,12 +98,16 @@ test("…", async ({ app, backend }) => {
 });
 ```
 
+`e2e/gallery` needs no backend: it opens every scene of the gallery in both
+themes and three window sizes and looks for faint, cut-off or covered text and
+controls without a name, then tries Tab, Enter and Escape on the dialogs.
+
 `test.fail` marks a known defect: the list prints a ✘ and the run still
 passes. When the defect is fixed the test reports "Expected to fail, but
 passed"; drop the `.fail`.
 
 To see what a change does to the look, take pictures before it and compare
-after it. They show recorded runs in both themes and at two window sizes, and
+after it. They show recorded runs and the gallery's scenes in both themes, and
 stay on this machine (`e2e/visual/.baselines`, ignored by git):
 
 ```bash

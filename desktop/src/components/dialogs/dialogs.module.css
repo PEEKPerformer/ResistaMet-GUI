@@ -183,6 +183,17 @@
   font-size: var(--text-sm);
 }
 
+.savedNote[data-tone="warn"] {
+  color: var(--warn);
+}
+
+.refusedNote {
+  align-self: center;
+  margin-right: auto;
+  color: var(--danger);
+  font-size: var(--text-sm);
+}
+
 .addressRow {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;

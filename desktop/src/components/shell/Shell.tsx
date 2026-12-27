@@ -1,43 +1,68 @@
 // The frame every view sits in: top bar, mode rail, main area, status log.
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, type ReactNode } from "react";
+import { version } from "../../../package.json";
 import logo from "../../assets/logo.svg";
-import { Icons, type IconName } from "../icons";
+import type { ViewEntry } from "../../views/registry";
+import { Icons } from "../icons";
+import { runGoing } from "../../lib/runState";
+import { viewIndexForKey } from "../../lib/viewKeys";
 import { useSession, clearLog } from "../../state/session";
-import { useUi, setView, setLogOpen, setSampleName, type View } from "../../state/ui";
+import { useUi, setView, setLogOpen, setSampleName } from "../../state/ui";
+import { BackendNotice } from "../BackendNotice";
+import { CutOffNotice } from "../CutOffNotice";
+import { OutputNotice } from "../OutputNotice";
+import { RunBar } from "./RunBar";
 import styles from "./Shell.module.css";
 
-const NAV: { view: View; label: string; icon: IconName }[] = [
-  { view: "resistance", label: "Resistance", icon: "resistance" },
-  { view: "source_v", label: "Voltage source", icon: "voltage" },
-  { view: "source_i", label: "Current source", icon: "current" },
-  { view: "four_point", label: "Four-point probe", icon: "fourPoint" },
-  { view: "sweep", label: "I-V sweep", icon: "sweep" },
-  { view: "vdp", label: "van der Pauw", icon: "vdp" },
-];
+/** The modifier the shortcuts are written with on this keyboard. */
+const MOD = /Mac/.test(navigator.platform) ? "⌘" : "Ctrl";
+
+const SECTIONS: ViewEntry["section"][] = ["Measure", "Review"];
 
 interface ShellProps {
+  views: readonly ViewEntry[];
   children: ReactNode;
   onOpenSettings: () => void;
   onOpenUser: () => void;
 }
 
-export function Shell({ children, onOpenSettings, onOpenUser }: ShellProps) {
+export function Shell({ views, children, onOpenSettings, onOpenUser }: ShellProps) {
   const ui = useUi();
+  useEffect(() => {
+    // A dialog that is open keeps the keyboard, so this waits for it.
+    const onKey = (e: KeyboardEvent) => {
+      const index = viewIndexForKey(e, views.length);
+      if (index === null) return;
+      e.preventDefault();
+      setView(views[index]!.id);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [views]);
+
   return (
     <div className={styles.shell} data-log-closed={!ui.logOpen}>
       <TopBar onOpenSettings={onOpenSettings} onOpenUser={onOpenUser} />
-      <NavRail />
-      <main className={styles.main}>{children}</main>
+      <NavRail views={views} />
+      <main className={styles.main}>
+        <RunBar />
+        <div className={styles.notices}>
+          <BackendNotice />
+          <CutOffNotice />
+          <OutputNotice />
+        </div>
+        {children}
+      </main>
       <StatusLog />
     </div>
   );
 }
 
-function TopBar({ onOpenSettings, onOpenUser }: Omit<ShellProps, "children">) {
+function TopBar({ onOpenSettings, onOpenUser }: Pick<ShellProps, "onOpenSettings" | "onOpenUser">) {
   const session = useSession();
   const ui = useUi();
-  const running = session.status?.state !== undefined && session.status.state !== "idle";
+  const running = runGoing(session.status);
 
   const instrument = session.instrument;
   const backendState = session.backendReachable === false ? "off" : session.connected ? "live" : "warn";
@@ -55,7 +80,7 @@ function TopBar({ onOpenSettings, onOpenUser }: Omit<ShellProps, "children">) {
       <div className={styles.brand}>
         <img src={logo} alt="" />
         <span>ResistaMet</span>
-        <span className={styles.brandVersion}>2.0</span>
+        <span className={styles.brandVersion}>{version}</span>
       </div>
 
       <div className={styles.sample}>
@@ -86,7 +111,13 @@ function TopBar({ onOpenSettings, onOpenUser }: Omit<ShellProps, "children">) {
           <span className={styles.dot} data-state={backendState} />
           {backendLabel}
         </span>
-        <button className={`${styles.chip} ${styles.chipButton}`} onClick={onOpenUser} type="button">
+        <button
+          className={`${styles.chip} ${styles.chipButton}`}
+          onClick={onOpenUser}
+          type="button"
+          disabled={running}
+          title={running ? "The run is filed under its operator" : "Change the operator"}
+        >
           <Icons.user />
           <strong>{ui.username ?? "Select user"}</strong>
         </button>
@@ -103,41 +134,39 @@ function TopBar({ onOpenSettings, onOpenUser }: Omit<ShellProps, "children">) {
   );
 }
 
-function NavRail() {
+function NavRail({ views }: Pick<ShellProps, "views">) {
   const ui = useUi();
   const session = useSession();
   const activeMode = session.status?.mode ?? null;
-  const running = session.status !== null && session.status.state !== "idle";
+  const running = runGoing(session.status);
 
   return (
     <nav className={styles.rail} aria-label="Measurement modes">
-      <div className={styles.railSection}>Measure</div>
-      {NAV.map(({ view, label, icon }) => {
-        const Icon = Icons[icon];
-        return (
-          <button
-            key={view}
-            type="button"
-            className={styles.railItem}
-            aria-current={ui.view === view ? "page" : undefined}
-            onClick={() => setView(view)}
-          >
-            <Icon />
-            <span>{label}</span>
-            {running && activeMode === view ? <span className={styles.railRunning} /> : null}
-          </button>
-        );
-      })}
-      <div className={styles.railSection}>Review</div>
-      <button
-        type="button"
-        className={styles.railItem}
-        aria-current={ui.view === "results" ? "page" : undefined}
-        onClick={() => setView("results")}
-      >
-        <Icons.results />
-        <span>Results</span>
-      </button>
+      {SECTIONS.map((section) => (
+        <Fragment key={section}>
+          <div className={styles.railSection}>{section}</div>
+          {views
+            .filter((entry) => entry.section === section)
+            .map(({ id, label, icon }) => {
+              const Icon = Icons[icon];
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  className={styles.railItem}
+                  aria-label={label}
+                  title={`${label} (${MOD}+${views.findIndex((v) => v.id === id) + 1})`}
+                  aria-current={ui.view === id ? "page" : undefined}
+                  onClick={() => setView(id)}
+                >
+                  <Icon />
+                  <span>{label}</span>
+                  {running && activeMode === id ? <span className={styles.railRunning} /> : null}
+                </button>
+              );
+            })}
+        </Fragment>
+      ))}
       <div className={styles.railSpacer} />
     </nav>
   );
@@ -184,7 +213,10 @@ function StatusLog() {
           {log.map((line) => (
             <div key={line.seq + ":" + line.t} className={styles.logLine} data-level={line.level}>
               <span className={styles.logTime}>{formatClock(line.t)}</span>
-              <span>{line.message}</span>
+              <span>
+                {line.message}
+                {line.count > 1 ? <strong title={`Last at ${formatClock(line.lastT)}`}> ×{line.count}</strong> : null}
+              </span>
             </div>
           ))}
         </div>

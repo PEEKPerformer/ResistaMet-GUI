@@ -88,12 +88,6 @@ export function formatElapsed(seconds: number): string {
   return h > 0 ? `${h}:${mm}:${String(s).padStart(2, "0")}` : `${mm}:${String(s).padStart(2, "0")}`;
 }
 
-/** Percent with one decimal, e.g. "0.3 %". */
-export function formatPercent(fraction: number): string {
-  if (!Number.isFinite(fraction)) return "—";
-  return `${(fraction * 100).toFixed(1)} %`;
-}
-
 /** A mean with its uncertainty under one prefix, the mean carried to the
  *  uncertainty's second significant figure: "5.6512 ± 0.0036 Ω/sq". Without
  *  a usable uncertainty it is the plain value. */

@@ -23,6 +23,7 @@ import {
   setGap,
   setStatus,
 } from "../state/session";
+import { applyMarkedRow } from "../state/markOffer";
 import { applySample, getSeries, resetSamples, type RunOrigin } from "../state/samples";
 import { clearShownRun, operatorChanged } from "../state/shownRun";
 import { applySweepSegment, resetSweep } from "../state/sweep";
@@ -152,7 +153,10 @@ export function AppProvider({ children, fallback }: ProviderProps) {
           return;
         case "event":
           beginRunIfNew(message.event);
-          if (message.event.type === "sample") applySample(message.event);
+          if (message.event.type === "sample") {
+            applySample(message.event);
+            applyMarkedRow(message.event);
+          }
           if (message.event.type === "sweep_segment") applySweepSegment(message.event);
           if (message.event.type === "vdp_geometry_complete") applyVdpGeometry(message.event);
           if (message.event.type === "vdp_result") applyVdpResult(message.event);

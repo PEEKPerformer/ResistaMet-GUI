@@ -13,6 +13,7 @@ import type { InstrumentInfo, SessionStatus } from "../generated/session";
 import type { MapImage, MapImageRegistration, SpotMap, SpotPreflight, SpotPreflightRequest } from "../generated/maps";
 import { version as packageVersion } from "../../package.json";
 import { describeDetail } from "./apiDetail";
+import { ApiError } from "./apiError";
 import { ReplyOrder } from "./replyOrder";
 import { isTimeout, timeoutFor, timeoutSignal } from "./requestTimeout";
 
@@ -23,7 +24,7 @@ const CLIENT: ClientInfo = { name: "resistamet-desktop", version: packageVersion
 // What GET /session and the session commands answer with: generated from the
 // backend's SessionStatus model, re-exported here so callers keep one import.
 export type { InstrumentInfo, PendingPrompt, SessionStatus } from "../generated/session";
-export type SessionState = SessionStatus["state"];
+export { ApiError };
 
 /** What a view hands to start(): the backend's RunRequest, which is the model
  *  POST /session/start validates and which refuses a field it does not know.
@@ -43,6 +44,9 @@ export interface Hazard {
   voltage_v: number | null;
   threshold_v: number;
   reason: string;
+  /** Whether the run will ask before the output turns on. Absent from a
+   *  backend that does not say; the profile's silence tells then. */
+  will_prompt?: boolean | null;
 }
 
 export interface Resolved {
@@ -113,16 +117,6 @@ export interface ResultPage {
   total: number;
   /** Data directories that are not there: an unmounted share, say. */
   missing: string[];
-}
-
-export class ApiError extends Error {
-  constructor(
-    public readonly status: number,
-    public readonly detail: string,
-  ) {
-    super(detail);
-    this.name = "ApiError";
-  }
 }
 
 /** Where the client reports what the session routes tell it, so the run
@@ -375,8 +369,8 @@ export class ApiClient {
     try {
       response = await fetch(`${this.backend.url}${path}`, init);
     } catch (error) {
-      if (isTimeout(error)) throw new ApiError(0, "The backend did not answer in time.");
-      throw error;
+      // The webview's own words for a dead backend are "Failed to fetch".
+      throw new ApiError(0, isTimeout(error) ? "The backend did not answer in time." : "The backend is not answering.");
     }
     if (!response.ok) {
       let detail = response.statusText;

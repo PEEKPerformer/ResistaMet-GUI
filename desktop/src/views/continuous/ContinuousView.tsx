@@ -8,33 +8,37 @@
 // hazard check) as they change, so Start is only offered for a run the backend
 // will accept.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useApi } from "../../app/AppContext";
-import { FIELD_META, MODE_MODEL, type Mode } from "../../generated/settings";
-import { MODE_FIELDS, MODE_LABEL, MODE_TIMING, TIMING_FIELDS } from "../../lib/fields";
-import type { Resolved } from "../../lib/api";
-import { ApiError } from "../../lib/api";
-import { NAME_THE_SAMPLE } from "../../lib/copy";
-import { formatElapsed, formatEngineering } from "../../lib/format";
-import { runPanelSettings, selectedSourceCurrent, useSession } from "../../state/session";
+import type { Mode } from "../../generated/settings";
+import { MODE_LABEL } from "../../lib/fields";
+import type { Blocker } from "../../lib/startBlockers";
+import { contactOf } from "../../lib/contact";
+import { formatEngineering } from "../../lib/format";
+import { showsCutOff } from "../../lib/runRecord";
+import { selectedSourceCurrent, useSession, type SessionSnapshot } from "../../state/session";
 import { useLatestSample } from "../../state/samples";
 import { useUi } from "../../state/ui";
-import { seedOverrides, setOverride, useOverrides } from "../../state/overrides";
-import { useSpots } from "../../state/spots";
+import { mapUnread, prepareSpot } from "../../state/spotMap";
+import { activeMapId, useSpots } from "../../state/spots";
 import { Badge, Button, Notice, Panel } from "../../components/ui";
-import { BackendNotice } from "../../components/BackendNotice";
-import { OutputNotice } from "../../components/OutputNotice";
 import { AgentRunNotice } from "../../components/AgentRunNotice";
 import { Icons } from "../../components/icons";
 import { LivePlot } from "../../components/plot/LivePlot";
-import { isMarkKey } from "../../lib/markKey";
-import { FieldRow, SettingsForm } from "../../components/forms/SettingsForm";
 import { FourPointPanel } from "./FourPointPanel";
-import { describeClearance, preflightFor, prepareSpot, useMapSync } from "./fourPointSpot";
+import { describeClearance, preflightFor, useMapSync } from "./fourPointSpot";
 import { MapPanel } from "./MapPanel";
-import styles from "./ContinuousView.module.css";
+import { HazardNotice } from "../shared/HazardNotice";
+import { Warnings } from "../shared/Warnings";
+import { SettingsPanel } from "../shared/SettingsPanel";
+import { StartBlockers } from "../shared/StartBlockers";
+import { useRun } from "../shared/useRun";
+import { RunOutcome } from "../shared/RunOutcome";
+import { RunStateBadge } from "../shared/RunStateBadge";
+import styles from "../shared/runView.module.css";
+import own from "./ContinuousView.module.css";
 
-type ContinuousMode = Exclude<Mode, "sweep" | "vdp">;
+export type ContinuousMode = Exclude<Mode, "sweep" | "vdp">;
 
 interface ReadoutSpec {
   key: string;
@@ -64,14 +68,6 @@ const READOUTS: Record<ContinuousMode, ReadoutSpec[]> = {
   ],
 };
 
-export const STATE_LABEL: Record<string, string> = {
-  running: "Measuring",
-  paused: "Paused",
-  awaiting_prompt: "Waiting for you",
-  stopping: "Stopping",
-  identifying: "Identifying",
-};
-
 const WINDOWS: { label: string; seconds: number }[] = [
   { label: "30 s", seconds: 30 },
   { label: "5 min", seconds: 300 },
@@ -83,126 +79,42 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
   const api = useApi();
   const session = useSession();
   const ui = useUi();
-  const overrides = useOverrides(mode);
-  const { warning: spotWarning, pending: pendingSpot } = useSpots();
-  const [resolved, setResolved] = useState<Resolved | null>(null);
-  const [startError, setStartError] = useState<string | null>(null);
+  const run = useRun(mode);
+  const { overrides, resolved, locked, running: thisModeRunning } = run;
+  const { waiting, error } = run.commands;
+  const spots = useSpots();
+  const { warning: spotWarning, pending: pendingSpot, mapError } = spots;
   const [windowS, setWindowS] = useState(300);
-  const [busy, setBusy] = useState(false);
-
-  const status = session.status;
-  const thisModeRunning = status !== null && status.state !== "idle" && status.mode === mode;
-  const otherModeRunning = status !== null && status.state !== "idle" && status.mode !== mode;
-  const locked = thisModeRunning || otherModeRunning;
-
-  // Seed the tab from the profile once per (user, mode).
-  const model = MODE_MODEL[mode];
-  const fieldKeys = useMemo(
-    () => [...Object.keys(FIELD_META[model] ?? {}), ...MODE_TIMING[mode]],
-    [model, mode],
-  );
-  useEffect(() => {
-    if (!ui.username) return;
-    // Seed the operator the profile was fetched for: by the time it answers,
-    // another may have been selected.
-    const username = ui.username;
-    api
-      .profile(username)
-      .then((profile) => seedOverrides(mode, fieldKeys, profile.measurement ?? {}, username))
-      .catch(() => undefined);
-  }, [api, ui.username, mode, fieldKeys]);
-
-  // Resolve on change, debounced: the backend tells us what the run would use
-  // and what is wrong with it.
-  const resolveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    if (!ui.username) return;
-    if (resolveTimer.current) clearTimeout(resolveTimer.current);
-    resolveTimer.current = setTimeout(() => {
-      api
-        .resolve(mode, ui.username!, overrides, true)
-        .then(setResolved)
-        .catch(() => setResolved(null));
-    }, 150);
-    return () => {
-      if (resolveTimer.current) clearTimeout(resolveTimer.current);
-    };
-  }, [api, mode, ui.username, overrides]);
-
-  const onChange = useCallback((key: string, value: unknown) => setOverride(mode, key, value), [mode]);
 
   // Four-point runs belong to a map of one operator on one sample name.
   const owner = useMemo(
     () => (mode === "four_point" && ui.username ? { user: ui.username, sample: ui.sampleName } : null),
     [mode, ui.username, ui.sampleName],
   );
-  useMapSync(api, owner);
+  const readMap = useMapSync(api, owner);
   // What the run would use: the backend's resolution, the tab's values until it answers.
   const measurement = resolved?.settings.measurement ?? overrides;
-
-  // M marks the moment, as in the PySide6 app — unless the operator is typing.
-  useEffect(() => {
-    if (!thisModeRunning) return;
-    const onKey = (e: KeyboardEvent) => {
-      const targetTag = (e.target as HTMLElement | null)?.tagName ?? null;
-      const { key, metaKey, ctrlKey, altKey, repeat } = e;
-      if (isMarkKey({ key, metaKey, ctrlKey, altKey, repeat, targetTag })) void api.mark();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [api, thisModeRunning]);
 
   // The backend refuses a spot with a tip off the sample; the same test here
   // saves the round trip. How much a spot near an edge costs is the backend's.
   const spotPreflight = owner ? preflightFor(measurement, pendingSpot) : null;
   const spotOffSample = spotPreflight?.state === "off";
 
-  const canStart =
-    !spotOffSample &&
-    session.backendReachable === true && !locked && ui.username !== null && ui.sampleName.trim() !== "" && resolved !== null && resolved.ok && !busy;
+  const spotBlockers: Blocker[] = [];
+  if (spotOffSample) spotBlockers.push({ text: `The spot is off the sample: ${describeClearance(spotPreflight!)}. Move it or clear its position.` });
+  if (mapError !== null && activeMapId(spots, owner) !== null) spotBlockers.push({ text: mapUnread(mapError), retry: readMap });
+  const blockers = run.blockers(spotBlockers);
+  const canStart = blockers.length === 0 && !waiting("start");
+  // A four-point run is a spot of a map, and says which.
+  const start = () => run.start(owner ? async () => ({ spot: await prepareSpot(api, owner) }) : undefined);
 
-  const start = async () => {
-    if (!ui.username) return;
-    setBusy(true);
-    setStartError(null);
-    try {
-      const request = { mode, sample_name: ui.sampleName.trim(), username: ui.username, overrides };
-      // A four-point run is a spot of a map, and says which.
-      await api.start(owner ? { ...request, spot: await prepareSpot(api, owner) } : request);
-    } catch (e) {
-      setStartError(e instanceof ApiError ? e.detail : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const command = async (fn: () => Promise<unknown>) => {
-    setBusy(true);
-    try {
-      await fn();
-    } catch (e) {
-      setStartError(e instanceof ApiError ? e.detail : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const errors = resolved?.issues.filter((i) => i.severity === "error") ?? [];
-  const hazard = resolved?.hazard?.hazardous ? resolved.hazard : null;
   const maxRate = typeof resolved?.derived.max_rate_hz === "number" ? resolved.derived.max_rate_hz : null;
-  // What the run will warn about is the backend's judgement, the one an agent
-  // previewing the same settings is given.
-  const warnings = locked ? [] : (resolved?.warnings ?? []);
   // The achievable rate is stated once: in the warning when the rate
   // exceeds it, as a quiet line under the timing fields otherwise.
-  const rateBanner = warnings.some((w) => w.keys.includes("sampling_rate"));
-  // A run an agent started shows its own values, read-only; the tab's wait
-  // underneath, untouched, for when it ends.
-  const runValues = runPanelSettings(session, mode);
+  const rateBanner = !locked && (resolved?.warnings ?? []).some((w) => w.keys.includes("sampling_rate"));
   // The finder's choice replaces the probe current in the form while its run goes.
   const selectedCurrent = selectedSourceCurrent(session, mode);
-  const panelValues = selectedCurrent === null ? (runValues ?? overrides) : { ...(runValues ?? overrides), fpp_current: selectedCurrent };
-  const panelIssues = runValues ? [] : (resolved?.issues ?? []);
+  const panelValues = selectedCurrent === null || run.panel.values === null ? run.panel.values : { ...run.panel.values, fpp_current: selectedCurrent };
 
   return (
     <div className={styles.view}>
@@ -210,60 +122,26 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
         <header className={styles.controls}>
           <div className={styles.title}>
             <h1 title={MODE_LABEL[mode]}>{MODE_LABEL[mode]}</h1>
-            <RunState mode={mode} />
+            <RunStateBadge mode={mode} />
           </div>
           <div className={styles.buttons}>
-            {!thisModeRunning ? (
+            {thisModeRunning ? null : (
               <Button variant="primary" size="lg" disabled={!canStart} onClick={() => void start()}>
                 <Icons.play /> Start
               </Button>
-            ) : (
-              <>
-                {status?.state === "paused" ? (
-                  <Button size="lg" disabled={busy} onClick={() => void command(() => api.resume())}>
-                    <Icons.play /> Resume
-                  </Button>
-                ) : (
-                  <Button size="lg" disabled={busy} onClick={() => void command(() => api.pause())}>
-                    <Icons.pause /> Pause
-                  </Button>
-                )}
-                <Button size="lg" disabled={busy} onClick={() => void command(() => api.mark())} title="Mark this moment in the data (M)">
-                  <Icons.flag /> Mark
-                </Button>
-                <Button variant="danger" size="lg" disabled={busy} onClick={() => void command(() => api.stop())}>
-                  <Icons.stop /> Stop
-                </Button>
-              </>
             )}
           </div>
         </header>
 
-        <BackendNotice />
-        <OutputNotice />
         <AgentRunNotice mode={mode} />
-        {startError ? <Notice tone="danger">{startError}</Notice> : null}
-        {spotOffSample && !locked ? (
-          <Notice tone="warn">The spot is off the sample: {describeClearance(spotPreflight!)}. Move it or clear its position.</Notice>
-        ) : null}
+        {error ? <Notice tone="danger">{error}</Notice> : null}
+        <RunOutcome mode={mode} />
         {mode === "four_point" && spotWarning?.refused ? <Notice tone="danger">{spotWarning.message} Nothing was measured.</Notice> : null}
-        {otherModeRunning ? (
-          <Notice tone="info">A {MODE_LABEL[status!.mode!]} run is in progress. Stop it before starting another.</Notice>
-        ) : null}
-        {ui.sampleName.trim() === "" && !locked ? <Notice tone="info">{NAME_THE_SAMPLE}</Notice> : null}
-        {hazard && !locked ? (
-          <Notice tone="warn">
-            {hazard.reason} = {hazard.voltage_v} V is at or above the {hazard.threshold_v} V touch-safety threshold. You will be asked to
-            acknowledge before the output turns on.
-          </Notice>
-        ) : null}
-        {warnings.map((w) => (
-          <Notice key={w.keys.join(",")} tone="warn">
-            {w.message}
-          </Notice>
-        ))}
+        {thisModeRunning ? null : <StartBlockers blockers={blockers} />}
+        {locked ? null : <HazardNotice resolved={resolved} />}
+        {locked ? null : <Warnings mode={mode} resolved={resolved} />}
 
-        <Readout mode={mode} final={!thisModeRunning} />
+        <Readout mode={mode} stale={staleness(session, mode, thisModeRunning)} />
 
         <Panel
           className={styles.plotPanel}
@@ -272,9 +150,9 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
           actions={
             <>
               {/* The stream lost part of this run; the backend's file did not. */}
-              {session.gap && status?.mode === mode ? <Badge tone="warn">Plot partial — file is complete</Badge> : null}
+              {session.gap && session.status?.mode === mode ? <Badge tone="warn">Plot partial — file is complete</Badge> : null}
               <ThinnedBadge mode={mode} />
-              <div className={styles.windowPicker} role="group" aria-label="Time window">
+              <div className={own.windowPicker} role="group" aria-label="Time window">
                 {WINDOWS.map((w) => (
                   <button
                     key={w.seconds}
@@ -300,44 +178,13 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
         ) : null}
       </div>
 
-      <aside className={styles.settings}>
-        <Panel title="Settings" bodyClassName={styles.settingsBody}>
-          <SettingsForm
-            mode={mode}
-            groups={MODE_FIELDS[mode]}
-            values={panelValues}
-            onChange={onChange}
-            issues={panelIssues}
-            disabled={locked}
-          />
-          <div className={styles.sectionTitle}>Timing</div>
-          {TIMING_FIELDS.filter((f) => MODE_TIMING[mode].includes(f.key)).map((spec) => (
-            <FieldRow
-              key={spec.key}
-              spec={spec}
-              meta={FIELD_META.InstrumentSettings?.[spec.key] ?? {}}
-              value={panelValues[spec.key]}
-              onChange={(v) => onChange(spec.key, v)}
-              issue={panelIssues.find((i) => i.key === spec.key)}
-              disabled={locked}
-            />
-          ))}
-          {maxRate !== null && !rateBanner && !runValues ? (
-            <div className={styles.derived}>
-              Max rate with these settings: <span className="num">{maxRate.toFixed(1)} Hz</span>
-            </div>
-          ) : null}
-          {errors.length > 0 && !locked ? (
-            <div className={styles.issues}>
-              {errors.map((i) => (
-                <div key={i.key}>
-                  <span className="mono">{i.key}</span>: {i.message}
-                </div>
-              ))}
-            </div>
-          ) : null}
-        </Panel>
-      </aside>
+      <SettingsPanel mode={mode} run={run} values={panelValues} issues={run.panel.issues}>
+        {maxRate !== null && !rateBanner && !thisModeRunning ? (
+          <div className={styles.derived}>
+            Max rate with these settings: <span className="num">{maxRate.toFixed(1)} Hz</span>
+          </div>
+        ) : null}
+      </SettingsPanel>
     </div>
   );
 }
@@ -358,63 +205,33 @@ function ThinnedBadge({ mode }: { mode: Mode }) {
   );
 }
 
-function RunState({ mode }: { mode: Mode }) {
-  const { status, lastRunEnded, gap } = useSession();
-  const sample = useLatestSample();
-  const latest = sample && sample.mode === mode ? sample : null;
-  if (status && status.state !== "idle" && status.mode === mode) {
-    const tone = status.state === "running" ? "ok" : "warn";
-    return (
-      <span className={styles.runState}>
-        <Badge tone={tone}>{STATE_LABEL[status.state] ?? status.state}</Badge>
-        {latest ? (
-          <span className={`${styles.runMeta} num`}>
-            {/* With a gap the local count is only what reached this screen. */}
-            {formatElapsed(latest.elapsedS)} · {gap ? "≥ " : ""}{latest.count} samples
-          </span>
-        ) : null}
-      </span>
-    );
-  }
-  if (lastRunEnded && status?.mode === mode) {
-    // The run's totals stay on screen until the next Start: the backend's
-    // own figures when it sent them, the last sample's otherwise.
-    const durationS = lastRunEnded.durationS ?? latest?.elapsedS ?? null;
-    const samples = lastRunEnded.samples ?? latest?.count ?? null;
-    return (
-      <span className={styles.runState}>
-        <Badge tone={lastRunEnded.ok ? undefined : "danger"}>ended: {lastRunEnded.reason.replace(/_/g, " ")}</Badge>
-        {durationS !== null && samples !== null ? (
-          <span className={`${styles.runMeta} num`}>
-            {formatElapsed(durationS)} · {samples} samples
-          </span>
-        ) : null}
-      </span>
-    );
-  }
-  return <Badge>Idle</Badge>;
+type Staleness = "final" | "not live" | "last received";
+
+function staleness(session: SessionSnapshot, mode: Mode, running: boolean): Staleness | null {
+  if (running) return contactOf(session) === "live" ? null : "not live";
+  return showsCutOff(session.runs, mode, session.lastRunEnded !== null) ? "last received" : "final";
 }
 
-/** `final`: no run of this mode is going, so whatever is shown is the last
- *  run's closing reading, not a live one — dimmed and tagged to say so. */
-function Readout({ mode, final }: { mode: ContinuousMode; final: boolean }) {
+/** `stale`: why what is shown is not what the instrument reads now -- the run
+ *  is over, or nothing has arrived since contact was lost. Dimmed and tagged. */
+function Readout({ mode, stale: why }: { mode: ContinuousMode; stale: Staleness | null }) {
   const sample = useLatestSample();
   // Another mode's samples are not this view's numbers.
   const latest = sample && sample.mode === mode ? sample : null;
-  const stale = final && latest !== null;
+  const stale = latest === null ? null : why;
   const specs = READOUTS[mode];
   const derived = mode === "four_point" ? latest?.derived : null;
   return (
-    <div className={styles.readout} data-final={stale || undefined}>
+    <div className={own.readout} data-final={stale !== null || undefined}>
       {specs.map((spec) => {
         const raw = latest?.values[spec.key];
         const value = typeof raw === "number" ? raw : NaN;
         return (
-          <div key={spec.key} className={styles.readoutCell} data-primary={spec.primary}>
-            <span className={styles.readoutLabel} style={{ color: spec.color }}>
+          <div key={spec.key} className={own.readoutCell} data-primary={spec.primary}>
+            <span className={own.readoutLabel} style={{ color: spec.color }}>
               {spec.label}
             </span>
-            <span className={`${styles.readoutValue} num`}>{formatEngineering(value, spec.unit, spec.primary ? 5 : 4)}</span>
+            <span className={`${own.readoutValue} num`}>{formatEngineering(value, spec.unit, spec.primary ? 5 : 4)}</span>
           </div>
         );
       })}
@@ -426,13 +243,13 @@ function Readout({ mode, final }: { mode: ContinuousMode; final: boolean }) {
         </>
       ) : null}
       {latest && latest.compliance !== "OK" ? (
-        <div className={styles.readoutCell}>
+        <div className={own.readoutCell}>
           <Badge tone="danger">{latest.compliance === "V_COMP" ? "Voltage compliance" : "Current compliance"}</Badge>
         </div>
       ) : null}
       {stale ? (
-        <div className={styles.readoutFinal}>
-          <Badge>final</Badge>
+        <div className={own.readoutFinal}>
+          <Badge tone={stale === "final" ? undefined : "warn"}>{stale}</Badge>
         </div>
       ) : null}
     </div>
@@ -442,11 +259,11 @@ function Readout({ mode, final }: { mode: ContinuousMode; final: boolean }) {
 function DerivedCell({ label, value, unit }: { label: string; value: unknown; unit: string }) {
   const n = typeof value === "number" ? value : NaN;
   return (
-    <div className={styles.readoutCell}>
-      <span className={styles.readoutLabel} style={{ color: "var(--data-derived)" }}>
+    <div className={own.readoutCell}>
+      <span className={own.readoutLabel} style={{ color: "var(--data-derived)" }}>
         {label}
       </span>
-      <span className={`${styles.readoutValue} num`}>{formatEngineering(n, unit)}</span>
+      <span className={`${own.readoutValue} num`}>{formatEngineering(n, unit)}</span>
     </div>
   );
 }

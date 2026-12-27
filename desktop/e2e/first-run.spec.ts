@@ -1,3 +1,4 @@
+import { App } from "./harness/app.ts";
 import { expect, test } from "./harness/test.ts";
 
 test("a first launch asks who is measuring, then for a sample name", async ({ app, backend }) => {
@@ -14,7 +15,7 @@ test("a first launch asks who is measuring, then for a sample name", async ({ ap
   expect((await backend.config()).users).toEqual(["Ada"]);
 });
 
-test("a restart lands on the operator and sample of the last launch", async ({ app }) => {
+test("a reload keeps the operator and the sample", async ({ app }) => {
   await app.open();
   await app.selectOperator("Ada");
   await app.sample.fill("film 3");
@@ -25,9 +26,36 @@ test("a restart lands on the operator and sample of the last launch", async ({ a
   await expect(app.sample).toHaveValue("film 3");
 });
 
+test("the next launch asks again: the last operator is one Enter away, the sample has no name", async ({ app, backend, page }) => {
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await backend.addOperator("Grace");
+  await app.selectOperator("Ada");
+  // Another window of the same browser: what outlives the app, and no more.
+  const next = new App(await page.context().newPage(), backend);
+  await next.launch();
+  await expect(next.dialog.getByRole("button", { name: "Ada" })).toBeFocused();
+  await next.page.keyboard.press("Enter");
+  await expect(next.dialog).toBeHidden();
+  await expect(next.topBar).toContainText("Ada");
+  await expect(next.sample).toHaveValue("");
+});
+
+test("the operator cannot change while a run is going", async ({ app }) => {
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await app.startRun();
+  await app.expectMeasuring();
+  await expect(app.topBar.getByRole("button", { name: "Ada" })).toBeDisabled();
+  await app.stop();
+  await app.expectEnded("user stop");
+  await expect(app.topBar.getByRole("button", { name: "Ada" })).toBeEnabled();
+});
+
 test("each operator's runs are filed under their own name", async ({ app, backend }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.selectOperator("Grace");
+  // The name on the sample was Ada's.
+  await expect(app.sample).toHaveValue("");
+  await app.sample.fill("film 4");
   await app.startRun();
   await app.measureMore(1);
   await app.stop();

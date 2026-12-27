@@ -26,6 +26,9 @@ export interface FieldSpec<K extends string = string> {
    *  value; the row is shown disabled with `hint` so the number on screen is
    *  not mistaken for the number in use. */
   overriddenBy?: { key: string; when: unknown; hint: string };
+  /** At zero this field is shown on the scale of another: a sweep that runs
+   *  from 0 to 1 mA starts at "0 mA", and 1 typed there is not 1 A. */
+  zeroLike?: string;
   /** Shown only while another field has one of these values: a circle has
    *  no width to ask for. */
   showWhen?: { key: string; in: unknown[] };
@@ -206,9 +209,9 @@ export const SWEEP_FIELDS: FieldGroup<Keys<SweepSettings>>[] = [
     title: "Sweep",
     fields: [
       { key: "sweep_source", label: "Source", options: { voltage: "Voltage", current: "Current" } },
-      { key: "sweep_start", label: "Start" },
-      { key: "sweep_stop", label: "Stop" },
-      { key: "sweep_step", label: "Step" },
+      { key: "sweep_start", label: "Start", zeroLike: "sweep_stop" },
+      { key: "sweep_stop", label: "Stop", zeroLike: "sweep_start" },
+      { key: "sweep_step", label: "Step", zeroLike: "sweep_stop" },
       { key: "sweep_direction", label: "Direction", options: { up: "Up", down: "Down", up_down: "Up then down" } },
     ],
   },

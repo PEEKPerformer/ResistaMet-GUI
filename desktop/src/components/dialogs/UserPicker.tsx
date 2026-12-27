@@ -1,9 +1,11 @@
 // Who is measuring. Profiles live on the backend; this picks one or makes one.
-// Opens on its own when no operator is selected, and cannot be dismissed
-// until one is — every file the run writes is filed under the operator.
+// Opens on its own at each launch, with whoever was last a press of Enter
+// away, and cannot be dismissed until somebody is chosen — every file the run
+// writes is filed under the operator.
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApi } from "../../app/AppContext";
+import { reasonText } from "../../lib/apiError";
 import { setUsername, useUi } from "../../state/ui";
 import { Button, Dialog, Input } from "../ui";
 import { Icons } from "../icons";
@@ -17,6 +19,7 @@ export function UserPicker({ onClose }: Props) {
   const api = useApi();
   const ui = useUi();
   const [users, setUsers] = useState<string[] | null>(null);
+  const [lastUser, setLastUser] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -26,12 +29,15 @@ export function UserPicker({ onClose }: Props) {
       .users()
       .then(({ users, last_user }) => {
         setUsers(users);
-        if (ui.username === null && last_user && users.includes(last_user)) {
-          setUsername(last_user);
-        }
+        setLastUser(last_user);
       })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
-  }, [api, ui.username]);
+      .catch((e: unknown) => setError(reasonText(e)));
+  }, [api]);
+
+  // Who was last at this window, else on this machine.
+  const offered = [ui.username, ui.lastUsername, lastUser].find((name) => name !== null && users?.includes(name)) ?? null;
+  const offeredItem = useRef<HTMLButtonElement>(null);
+  useEffect(() => offeredItem.current?.focus(), [offered]);
 
   const choose = async (name: string) => {
     setBusy(true);
@@ -41,7 +47,7 @@ export function UserPicker({ onClose }: Props) {
       setUsername(name);
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(reasonText(e));
     } finally {
       setBusy(false);
     }
@@ -70,13 +76,14 @@ export function UserPicker({ onClose }: Props) {
               <button
                 type="button"
                 className={styles.userItem}
-                data-selected={name === ui.username}
+                ref={name === offered ? offeredItem : undefined}
+                data-selected={name === offered}
                 disabled={busy}
                 onClick={() => void choose(name)}
               >
                 <Icons.user />
                 <span>{name}</span>
-                {name === ui.username ? <Icons.check size={14} /> : null}
+                {name === offered ? <Icons.check size={14} /> : null}
               </button>
             </li>
           ))}

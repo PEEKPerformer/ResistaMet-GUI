@@ -126,7 +126,12 @@
   transition: background var(--dur-fast) var(--ease), border-color var(--dur-fast) var(--ease);
 }
 
-.chipButton:hover {
+.chipButton:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.chipButton:hover:not(:disabled) {
   background: var(--bg-hover);
   border-color: var(--border-strong);
 }
@@ -264,6 +269,40 @@
   min-height: 0;
   overflow: hidden;
   display: flex;
+  flex-direction: column;
+}
+
+.runBar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+
+/* What concerns the instrument, whichever view is open. */
+.notices {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4) 0;
+}
+
+.notices:empty {
+  display: none;
+}
+
+.markLabel {
+  width: 260px;
+}
+
+.runBarText {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
 }
 
 /* --- log ---------------------------------------------------------------- */
