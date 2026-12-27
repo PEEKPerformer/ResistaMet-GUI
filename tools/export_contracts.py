@@ -9,8 +9,7 @@ Usage::
 
     python tools/export_contracts.py
 
-Writes ``contracts/settings.schema.json``, ``contracts/events.schema.json``,
-``contracts/maps.schema.json`` and ``contracts/session.schema.json``.
+Writes ``contracts/<name>.schema.json`` for each of ``CONTRACTS``.
 ``tests/test_contracts_up_to_date.py`` fails when the committed files are
 stale.
 """
@@ -94,6 +93,18 @@ def session_schema():
     }}
 
 
+def results_schema():
+    """What ``GET /results/runs`` answers with. As it is sent, where every
+    field is there, not as it is validated, where one with a default need not be."""
+    from resistamet_gui.schema.results import RunList
+
+    return {'definitions': {'RunList': RunList.model_json_schema(mode='serialization')}}
+
+
+CONTRACTS = {'settings': settings_schema, 'events': events_schema, 'maps': maps_schema,
+             'session': session_schema, 'results': results_schema}
+
+
 def render(schema):
     """Stable text: sorted keys, fixed indent, trailing newline."""
     return json.dumps(schema, indent=2, sort_keys=True) + "\n"
@@ -101,10 +112,9 @@ def render(schema):
 
 def main():
     CONTRACT_DIR.mkdir(exist_ok=True)
-    for name, schema in (('settings', settings_schema()), ('events', events_schema()),
-                         ('maps', maps_schema()), ('session', session_schema())):
+    for name, schema in CONTRACTS.items():
         path = CONTRACT_DIR / f"{name}.schema.json"
-        path.write_text(render(schema))
+        path.write_text(render(schema()))
         print(f"wrote {path.relative_to(REPO_ROOT)}")
 
 

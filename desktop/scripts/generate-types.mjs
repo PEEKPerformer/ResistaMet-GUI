@@ -176,20 +176,11 @@ async function eventTypes() {
   return BANNER + dedupeInterfaces(parts.join("\n"));
 }
 
-async function mapTypes() {
-  // What GET /maps/{map_id} returns. Nested models (the spots, their
-  // statistics) come out of the one definition's $defs.
-  const contract = JSON.parse(readFileSync(join(contractsDir, "maps.schema.json"), "utf8"));
-  const parts = [];
-  for (const [name, schema] of Object.entries(contract.definitions)) {
-    parts.push(await compileDefinition(schema, name));
-  }
-  return BANNER + dedupeInterfaces(parts.join("\n"));
-}
-
-async function sessionTypes() {
-  // What GET /session and the session commands answer with.
-  const contract = JSON.parse(readFileSync(join(contractsDir, "session.schema.json"), "utf8"));
+/** The types of a contract that is only a list of models: what the maps,
+ *  session and results routes answer with. Nested models come out of each
+ *  definition's $defs. */
+async function definitionTypes(contractName) {
+  const contract = JSON.parse(readFileSync(join(contractsDir, `${contractName}.schema.json`), "utf8"));
   const parts = [];
   for (const [name, schema] of Object.entries(contract.definitions)) {
     parts.push(await compileDefinition(schema, name));
@@ -205,8 +196,9 @@ async function main() {
   const outputs = {
     "settings.ts": await settingsTypes(),
     "events.ts": await eventTypes(),
-    "maps.ts": await mapTypes(),
-    "session.ts": await sessionTypes(),
+    "maps.ts": await definitionTypes("maps"),
+    "session.ts": await definitionTypes("session"),
+    "results.ts": await definitionTypes("results"),
   };
   mkdirSync(outDir, { recursive: true });
   let stale = false;
