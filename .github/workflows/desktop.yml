@@ -291,7 +291,12 @@ jobs:
         # It names nobody ("-"), but macOS calls a downloaded app damaged
         # when the signature does not match what is in the bundle.
         if: runner.os == 'macOS'
-        run: codesign --verify --deep --strict --verbose=2 desktop/src-tauri/target/release/bundle/macos/ResistaMet.app
+        # In the dmg, which is what people get: the bundler deletes the .app
+        # beside it once it is packed.
+        run: |
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" desktop/src-tauri/target/release/bundle/dmg/*.dmg
+          codesign --verify --deep --strict --verbose=2 "$RUNNER_TEMP/dmg/ResistaMet.app"
+          hdiutil detach "$RUNNER_TEMP/dmg"
 
       - name: Upload bundles
         uses: actions/upload-artifact@v4
