@@ -54,11 +54,12 @@ interface ScreenProps {
   over?: ReactNode;
   /** A question is open: a run is going with its output off. */
   asking?: boolean;
+  stopFailed?: string;
   children: ReactNode;
 }
 
 /** The frame around a scene, as a view would put it together. */
-function Screen({ output, facts, mode = "resistance", pane, strip, drawer, over, asking = false, children }: ScreenProps) {
+function Screen({ output, facts, mode = "resistance", pane, strip, drawer, over, asking = false, stopFailed, children }: ScreenProps) {
   const [at, setAt] = useState(mode);
   const running = asking || output.state === "on" || (output.state === "unknown" && output.mayBeOn);
   const going = output.state === "on";
@@ -80,6 +81,7 @@ function Screen({ output, facts, mode = "resistance", pane, strip, drawer, over,
           drawLamp={plane(LAMP[edgeOf(output)])}
           facts={facts}
           running={running}
+          stopFailed={stopFailed}
           onStop={nothing}
           pause={going ? { paused: output.phase === "paused", onToggle: nothing } : undefined}
           onMark={going ? nothing : undefined}
@@ -225,6 +227,7 @@ function Prompt() {
       <HazardPrompt
         volts="60 V"
         sample="PVDF film 7"
+        output="Output is off."
         bounds="Limit 1 mA, up to 60 mW."
         reason="60 V is above the 30 V touch threshold."
         asker="an agent, for Ana"
@@ -253,6 +256,7 @@ function Lost() {
     <Screen
       output={{ state: "unknown", detail: "was on 0:14 ago", mayBeOn: true }}
       facts={runFacts(ELAPSED)}
+      stopFailed="The backend is not answering."
       pane={<RunPane lost show="lost" />}
       strip={<AskedStrip asked={ASKED} file={FILE} onLog={nothing} />}
     >

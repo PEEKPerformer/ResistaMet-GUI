@@ -6,7 +6,7 @@
 // reloaded or opened late shows the one the run is still waiting on.
 
 import { useState, type ReactNode } from "react";
-import { HazardPrompt, type Draw } from "../frame";
+import { besideQuestion, HazardPrompt, type Draw } from "../frame";
 import { Plane } from "../instrument/plane/Plane";
 import type { PendingPrompt } from "../lib/api";
 import { reasonText } from "../lib/apiError";
@@ -63,7 +63,7 @@ function useAnswer(prompt: PendingPrompt) {
 function TouchSafety({ prompt }: { prompt: PendingPrompt }) {
   const { answer, busy, error } = useAnswer(prompt);
   const { instrument, runStartedBy } = useSession();
-  const { ask, measurement } = useOutput();
+  const { output, ask, measurement } = useOutput();
   const [silence, setSilence] = useState<SilenceChoice>("ask");
   const { volts, sample, reason, bounds, asker } = touchSafety({ started_by: runStartedBy, ...prompt.detail }, ask);
   const draw: Draw = (size) => (
@@ -83,6 +83,7 @@ function TouchSafety({ prompt }: { prompt: PendingPrompt }) {
     <HazardPrompt
       volts={volts}
       sample={sample}
+      output={besideQuestion(output)}
       bounds={bounds}
       reason={reason}
       asker={asker}
@@ -151,13 +152,14 @@ function Asked({ prompt, title, message, lines, go }: { prompt: PendingPrompt; t
   );
 }
 
-/** What is asked, and what is true of every question. */
+/** What is asked, and what the output is doing meanwhile. */
 function Text({ children }: { children: ReactNode }) {
+  const { output } = useOutput();
   return (
     <div className={styles.text}>
       {children ? <p>{children}</p> : null}
       <p>
-        <b>Output is off.</b>
+        <b>{besideQuestion(output)}</b>
       </p>
     </div>
   );

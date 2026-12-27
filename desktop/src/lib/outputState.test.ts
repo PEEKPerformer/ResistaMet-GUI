@@ -72,6 +72,12 @@ test("with no run, off is said only once the instrument has read back off", () =
   assert.equal(edgeOf(outputOf({ ...RUNNING, energized: false, reading: null, inDoubt: true })), "lost");
 });
 
+test("a question asked before the run has reached an output left on does not call it off", () => {
+  // The touch-safety question comes before the instrument is opened, and only
+  // the run's reset turns off what a crash left on.
+  assert.equal(edgeOf(outputOf({ ...inState("awaiting_prompt"), energized: false, reading: null, inDoubt: true })), "lost");
+});
+
 test("the hazard is what the leads can reach, not what they read", () => {
   // 0.1 V across the sample; lifted off it, the probe goes to the limit.
   assert.equal(edgeOf(outputOf({ ...RUNNING, measurement: { isource_voltage_compliance: 40 } })), "hazard");

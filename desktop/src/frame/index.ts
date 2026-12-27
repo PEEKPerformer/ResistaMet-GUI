@@ -5,7 +5,7 @@ export { Caption, Display, PlotBar, type DisplayProps } from "./Display/Display"
 export { Drawing, type Draw, type Size } from "./Drawing/Drawing";
 export { Frame, Work, type FrameProps, type WorkProps } from "./Frame/Frame";
 export { HazardPrompt, type HazardPromptProps } from "./HazardPrompt/HazardPrompt";
-export { edgeOf, type Edge, type Output } from "./output";
+export { besideQuestion, edgeOf, type Edge, type Output } from "./output";
 export { Rail, type RailEntry, type RailGroup, type RailProps } from "./Rail/Rail";
 export { Reported, type ReportedItem, type ReportedProps } from "./Reported/Reported";
 export { ResultCard, type ResultCardProps } from "./ResultCard/ResultCard";

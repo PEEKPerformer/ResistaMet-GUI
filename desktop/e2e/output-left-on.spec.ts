@@ -55,3 +55,16 @@ test("what was seen while the backend was gone counts when it is back", async ({
   await expect.poll(async () => (await backend.call("GET", "/session")).output_may_be_on).toEqual([]);
   await expect(app.main).not.toContainText(LEFT_ON);
 });
+
+test("a 40 V question over an output left on does not say that the output is off", async ({ app, backend }) => {
+  await dieWithTheOutputOn(app, backend);
+  await app.goTo("Voltage source");
+  await app.setField("Voltage", "40");
+  await app.startRun();
+  await expect(app.dialog).toContainText("40 V on the leads");
+  await expect(app.dialog).toContainText("An output may still be on: check the front panel.");
+  await expect(app.dialog).not.toContainText("Output is off");
+  await expect(app.runBar).toContainText("Unknown");
+  await app.answerPrompt("Do not start");
+  await expect(app.main).toContainText(LEFT_ON);
+});

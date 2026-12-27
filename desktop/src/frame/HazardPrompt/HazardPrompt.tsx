@@ -1,5 +1,6 @@
 // The question before a voltage above the touch threshold goes on. It takes
-// the whole display, a flush one, with the output still off.
+// the whole display, a flush one, and with it whatever else was said there:
+// an output left on by an earlier run has to be said here.
 //
 // It is modal, and there is no way past it but its two keys: Escape does
 // nothing, and focus starts on the prompt itself, so that the Enter that
@@ -14,6 +15,8 @@ export interface HazardPromptProps {
   /** "60 V". */
   volts: string;
   sample: string;
+  /** "Output is off.", or what is known instead. */
+  output: string;
   /** "Limit 1 mA, up to 60 mW." */
   bounds?: string | undefined;
   /** Why it is asked: "60 V is above the 30 V touch threshold." */
@@ -33,7 +36,7 @@ export interface HazardPromptProps {
 }
 
 export function HazardPrompt(props: HazardPromptProps) {
-  const { volts, sample, bounds, reason, asker, draw, silence, busy = false, error, onCancel, onConfirm } = props;
+  const { volts, sample, output, bounds, reason, asker, draw, silence, busy = false, error, onCancel, onConfirm } = props;
   const ref = useRef<HTMLDivElement>(null);
   const title = useId();
   const text = useId();
@@ -60,7 +63,7 @@ export function HazardPrompt(props: HazardPromptProps) {
       <div className={styles.question}>
         <div id={text} className={styles.text}>
           <p>
-            <b>Output is off.</b> {bounds}
+            <b>{output}</b> {bounds}
           </p>
           <p className={styles.quiet}>{reason}</p>
           {asker ? <p>Asked for by {asker}.</p> : null}

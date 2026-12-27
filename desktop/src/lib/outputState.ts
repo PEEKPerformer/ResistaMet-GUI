@@ -80,7 +80,9 @@ export function outputOf(facts: OutputFacts): Output {
       const ago = reading === null ? "contact lost" : `was on ${formatElapsed((now - reading.at) / 1000)} ago`;
       return { state: "unknown", detail: ago, mayBeOn: true };
     }
-    if (status!.state === "awaiting_prompt") return { state: "off", readBack: null };
+    // A run's first question comes before it has touched the instrument: it
+    // has turned nothing on, and nothing off that was left on.
+    if (status!.state === "awaiting_prompt" && (energized || !inDoubt)) return { state: "off", readBack: null };
     if (energized) return on(facts);
     if (!inDoubt) return { state: "unknown", detail: "connecting", mayBeOn: false };
   }
