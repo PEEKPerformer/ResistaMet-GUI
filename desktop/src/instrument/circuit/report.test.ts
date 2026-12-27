@@ -1,8 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { describeWiring, forceLook, inOneLine, measuredPath, notesFor, outputWords, senseLook, terminalsReported, wiringDisagrees, wiringWords, type CircuitReport } from "./report.ts";
+import { circuitReport, describeWiring, forceLook, inOneLine, measuredPath, notesFor, outputWords, senseLook, terminalsReported, wiringDisagrees, wiringWords, type CircuitReport } from "./report.ts";
 
 const reported = (over: Partial<CircuitReport> = {}): CircuitReport => ({ output: "on", wires: 4, terminals: "front", atLimit: false, ...over });
+
+test("the circuit has the wiring the instrument reports, and none before it has", () => {
+  const said = { sense: "2-wire", source: "current", measure: ["voltage"], filter: false, terminals: "rear" } as const;
+  assert.deepEqual(circuitReport("on", { ...said, measure: [...said.measure] }, false), { output: "on", wires: 2, terminals: "rear", atLimit: false });
+  assert.equal(senseLook(circuitReport("on", null, false), 4, false), "asked");
+});
 
 test("only a reported output lights the force leads", () => {
   assert.equal(forceLook(reported(), false), "live");

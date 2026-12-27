@@ -163,6 +163,9 @@ def mismatch_message(asked: AskedState, reported: ReportedState, wrong: Sequence
                      doubt: str = '') -> str:
     """What was reported, what was asked, and what that did to the number.
 
+    The first sentence is what a window shows as the title, so what goes before
+    it says how sure this is: "Stopped" or "Not confirmed".
+
     ``doubt`` says why the report itself is not certain; what it did to the
     number is then said with an "if".
     """
@@ -366,8 +369,8 @@ class StateCheck:
             return
         self._mismatch, self._mismatch_at = message, where
         self._events.warn('state_mismatch',
-            f"Warning, at {where}: {message} So the run goes on. Rows like this are flagged, and "
-            f"it will not end as a good run.")
+            f"Warning: Not confirmed: {message} First at {where}: the run goes on, rows like "
+            f"this are flagged, and it will not end as a good run.")
 
     def conclude(self, stands: bool = True) -> None:
         """Once the readings are over and before the footer is written. A run
@@ -379,8 +382,8 @@ class StateCheck:
         if self._mismatch is not None and stands and not self.ended_run:
             self._control.fail('state_mismatch')
             self._events.error('state_mismatch', 'smu',
-                f"First at {self._mismatch_at} ({self._mismatched} of "
-                f"{self._checked + self._unreadable} readings): {self._mismatch}")
+                f"Not confirmed: {self._mismatch} First at {self._mismatch_at} "
+                f"({self._mismatched} of {self._checked + self._unreadable} readings).")
         elif self._layout_known and self._unreadable and not self._checked:
             self._control.fail('state_unverified')
             self._events.error('state_unverified', 'smu',

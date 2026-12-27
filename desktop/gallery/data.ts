@@ -27,7 +27,10 @@ export const RAIL: readonly RailGroup[] = [
   },
 ];
 
-export const RAIL_FOOT = [{ id: "results", label: "Results", icon: "results" }] as const;
+export const RAIL_FOOT = [
+  { id: "results", label: "Results", icon: "results" },
+  { id: "settings", label: "Settings", icon: "settings" },
+] as const;
 
 export const IDLE_FACTS: readonly Fact[] = [
   { label: "Mode", value: "Resistance" },

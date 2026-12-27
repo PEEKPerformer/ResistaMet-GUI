@@ -19,6 +19,7 @@ import { useSession } from "../../state/session";
 import { useSweep } from "../../state/sweep";
 import { setSampleName, useUi } from "../../state/ui";
 import { Notice } from "../../ui";
+import { RunReport } from "../shared/RunReport";
 import { held } from "../shared/SettingField";
 import { Stage } from "../shared/Stage";
 import { useNextSample } from "../shared/useNextSample";
@@ -101,7 +102,12 @@ export function SweepView() {
   return (
     <Stage
       done={finding !== null}
-      pane={<TodaysSamples title="Sweeps" {...feed} current={current} compare={shown ? compare : undefined} />}
+      pane={
+        <>
+          <TodaysSamples title="Sweeps" {...feed} current={current} compare={shown ? compare : undefined} />
+          {run.running ? <RunReport mode={MODE} settings={ran ?? {}} flag={sweep.legs.at(-1)?.compliance.at(-1) ?? null} /> : null}
+        </>
+      }
       strip={
         run.running ? (
           <AskedStrip asked={askedWords(ran ?? {}, ranAsk, ranPlan)} file={fileName(status?.path)} />

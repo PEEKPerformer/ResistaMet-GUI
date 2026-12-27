@@ -62,8 +62,9 @@ export interface Curve {
   runs: Run[];
   /** Mark every point. Otherwise only one with a gap on both sides is. */
   points?: boolean;
-  /** Points drawn hollow: taken in compliance. */
-  hollow?: Run;
+  /** Points drawn hollow: something held the source, or the reading is in
+   *  doubt. `said` is what, in words. */
+  hollow?: Run & { said: readonly string[] };
   /** Not in the key over the panel, which has room for a few. */
   unlisted?: boolean;
 }
@@ -309,10 +310,11 @@ function panelHead(prims: Prim[], panel: Panel, title: string, left: number, y: 
       text(curve.label, palette.muted);
     }
   }
-  if (panel.curves.some((curve) => curve.hollow && curve.hollow.x.length > 0)) {
+  const flagged = [...new Set(panel.curves.flatMap((curve) => curve.hollow?.said ?? []))];
+  if (flagged.length > 0) {
     prims.push({ kind: "circle", cx: x + 4, cy: y - 4, r: 3, fill: palette.plot, stroke: palette.text, strokeWidth: 1.2 });
     x += 13;
-    text("in compliance", palette.muted);
+    text(flagged.join(", "), palette.muted);
   }
 }
 

@@ -1,4 +1,4 @@
-import { useState, type ComponentType, type ReactNode } from "react";
+import { useState, type ComponentProps, type ComponentType, type ReactNode } from "react";
 import {
   AskedStrip,
   Caption,
@@ -106,17 +106,17 @@ interface RunningProps {
   phase?: "paused" | "stopping";
   drawer?: ReactNode;
   over?: ReactNode;
-  logOpen?: boolean;
-  onLog?: () => void;
+  log?: ComponentProps<typeof Screen>["log"];
 }
 
-function Running({ phase, drawer, over, logOpen, onLog = nothing }: RunningProps) {
+function Running({ phase, drawer, over, log }: RunningProps) {
   return (
     <Screen
       output={{ ...ON, phase }}
       facts={runFacts(ELAPSED)}
       pane={<RunPane />}
-      strip={<AskedStrip asked={ASKED} file={FILE} logOpen={logOpen} onLog={onLog} />}
+      strip={<AskedStrip asked={ASKED} file={FILE} />}
+      log={log}
       drawer={drawer}
       over={over}
     >
@@ -140,7 +140,7 @@ function AboveThreshold() {
       output={{ state: "on", volts: "60.0 V", limit: "1 mA", above: "30 V" }}
       facts={[{ label: "Voltage source", value: "PVDF film 7" }, { label: "Elapsed", value: "2:11" }]}
       pane={<RunPane show="running-hazard" />}
-      strip={<AskedStrip asked={["60 V", "limit 1 mA", "2-wire", "10 Hz"]} file="1798351390_PVDF_film_7_VSRC_60V.csv" onLog={nothing} />}
+      strip={<AskedStrip asked={["60 V", "limit 1 mA", "2-wire", "10 Hz"]} file="1798351390_PVDF_film_7_VSRC_60V.csv" />}
     >
       <Caption title="Current" note="reading 655" />
       <Readout reading={{ value: 12.5293e-6, u: 0.0158e-6 }} unit="A" />
@@ -198,7 +198,7 @@ function Lost() {
       facts={runFacts(ELAPSED)}
       stopFailed="The backend is not answering."
       pane={<RunPane lost show="lost" />}
-      strip={<AskedStrip asked={ASKED} file={FILE} onLog={nothing} />}
+      strip={<AskedStrip asked={ASKED} file={FILE} />}
     >
       <Caption title="Resistance" note="last reading, 0:14 ago" />
       <Readout reading={OHMS} unit="Ω" state="lost" />
@@ -227,7 +227,7 @@ function Mismatched() {
 
 function FailedRun() {
   return (
-    <Screen output={{ state: "unknown", detail: "not read yet", mayBeOn: false }} facts={IDLE_FACTS} strip={<Settings />} pane={<TodaysSamples title="Resistance" unit="Ω" quantity="r" samples={[]} />}>
+    <Screen output={{ state: "unconnected", connecting: false, where: "GPIB0::24::INSTR" }} facts={IDLE_FACTS} strip={<Settings />} pane={<TodaysSamples title="Resistance" unit="Ω" quantity="r" samples={[]} />}>
       <Caption title="Resistance" note="wafer A3" />
       <Readout reading={{ value: null }} unit="Ω" state="past" />
       <Failed what="No answer from GPIB 24" check="Check the cable and that the instrument is on." kept="Nothing was measured, and no file was made." onSeen={nothing} />
@@ -287,7 +287,7 @@ function OpenDialog() {
       </div>
     </Dialog>
   );
-  return <Running onLog={() => setOpen(true)} over={open ? settings : null} />;
+  return <Running log={{ open: false, onToggle: () => setOpen(true) }} over={open ? settings : null} />;
 }
 
 function Question() {
@@ -339,7 +339,7 @@ function OpenDrawer() {
       <p>14:34:46 Mark: lamp on</p>
     </Drawer>
   );
-  return <Running logOpen={open} onLog={() => setOpen(!open)} drawer={open ? log : null} />;
+  return <Running log={{ open, onToggle: () => setOpen(!open) }} drawer={open ? log : null} />;
 }
 
 export const SCENES: Record<string, ComponentType> = {

@@ -25,7 +25,7 @@ test("a dangerous voltage stays a hazard through a pause and the way off", () =>
   }
 });
 
-test("a lost output that was on is an alarm, one never read is not", () => {
+test("a lost output that was on is an alarm, one that was off is not", () => {
   assert.equal(edgeOf({ state: "unknown", detail: "was on 0:14 ago", mayBeOn: true }), "lost");
-  assert.equal(edgeOf({ state: "unknown", detail: "not read yet", mayBeOn: false }), "unknown");
+  assert.equal(edgeOf({ state: "unknown", detail: "no contact", mayBeOn: false }), "unknown");
 });

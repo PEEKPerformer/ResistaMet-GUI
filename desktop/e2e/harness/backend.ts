@@ -21,12 +21,16 @@ function python(): string {
   return existsSync(path) ? path : "python3";
 }
 
-/** The simulated instrument and what is connected to it. */
+/** The simulated instrument (instrument.py) and what is connected to it. */
 export interface Instrument {
   /** The sample's resistance; 100 unless given. */
   ohms?: number;
   /** Seconds a reading takes. Without it a sweep is over at once. */
   readingS?: number;
+  /** What it answers to *IDN?. */
+  idn?: string;
+  /** A setting it takes without effect: ":SYST:RSEN". */
+  ignores?: string;
 }
 
 export class Backend {
@@ -34,8 +38,6 @@ export class Backend {
   readonly token: string = TOKEN;
   private child: any = null;
   private stderr = "";
-  /** The sample is one that connectSample() changes. */
-  private changing = false;
 
   /** `folder` is the backend's home, its working directory and where it keeps
    *  config.json; it outlives a kill, as a lab PC's disk does. */
@@ -51,11 +53,11 @@ export class Backend {
     await mkdir(this.folder, { recursive: true });
     // The same port after a restart: a page in a plain browser holds the URL.
     const port = this.url ? new URL(this.url).port : "0";
-    const { ohms, readingS } = this.instrument;
-    const program = readingS === undefined && !this.changing ? ["-m", "resistamet_gui.api"] : [join(import.meta.dirname, "slow_instrument.py")];
+    const { ohms = 100, readingS = 0, idn = "", ignores = "" } = this.instrument;
+    const program = this.simulate ? [join(import.meta.dirname, "instrument.py"), "--simulate", "--sim-resistance", String(ohms)] : ["-m", "resistamet_gui.api"];
     const child = spawn(
       python(),
-      [...program, ...(this.simulate ? ["--simulate"] : []), ...(ohms === undefined ? [] : ["--sim-resistance", String(ohms)]), "--port", port, "--token", TOKEN, "--config", join(this.folder, "config.json")],
+      [...program, "--port", port, "--token", TOKEN, "--config", join(this.folder, "config.json")],
       {
         cwd: this.folder,
         env: {
@@ -65,7 +67,9 @@ export class Backend {
           PYTHONPATH: REPO,
           PYTHONDONTWRITEBYTECODE: "1",
           RESISTAMET_DISABLE_NI_USB: "1",
-          SIM_READING_S: String(readingS ?? 0),
+          SIM_READING_S: String(readingS),
+          SIM_IDN: idn,
+          SIM_IGNORES: ignores,
         },
       },
     );
@@ -78,19 +82,23 @@ export class Backend {
     throw new Error(`The backend did not start:\n${this.stderr}`);
   }
 
+  /** Press a key on the instrument's front, in time for its next reading. */
+  press = (key: "2-wire" | "rear"): Promise<void> => this.handle("front-panel", key);
+
+  /** Connect a sample of this many ohms; again, during a run, to change it. */
+  connectSample = (ohms: number): Promise<void> => this.handle("sample_ohms", String(ohms));
+
+  /** What a hand does at the bench is a file that instrument.py looks at. */
+  private async handle(what: string, text: string): Promise<void> {
+    const file = join(this.folder, what);
+    // Whole at once: the instrument may be reading it.
+    await writeFile(`${file}.new`, text);
+    await rename(`${file}.new`, file);
+  }
+
   /** The process dies on the spot, as in a crash or a power cut. */
   async kill(): Promise<void> {
     await this.end((child) => child.kill("SIGKILL"));
-  }
-
-  /** Connect a sample of this many ohms; again, during a run, to change it. */
-  async connectSample(ohms: number): Promise<void> {
-    // Whole at once: the instrument may be reading it.
-    await writeFile(join(this.folder, "sample_ohms.new"), String(ohms));
-    await rename(join(this.folder, "sample_ohms.new"), join(this.folder, "sample_ohms"));
-    if (this.changing) return;
-    this.changing = true;
-    await this.restart();
   }
 
   /** A new process at the old address, over the same files. */

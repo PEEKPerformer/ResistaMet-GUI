@@ -1,7 +1,8 @@
 // What this window can say of the instrument's output, for the lamp.
 //
 // On while a run may have it on, off only once the instrument has read back
-// off or while a run waits with it off, and unknown for everything else.
+// off or while a run waits with it off. Unknown is for real doubt; before
+// anything has reached the instrument it is simply not connected.
 
 import type { Output } from "../frame/output";
 import type { SessionStatus } from "../generated/session";
@@ -69,6 +70,8 @@ export interface OutputFacts {
   seenOffAt: number | null;
   /** When the instrument last read back off (ms). */
   offAt: number | null;
+  /** The instrument's address; null while the settings are not read. */
+  address: string | null;
   now: number;
 }
 
@@ -84,14 +87,16 @@ export function outputOf(facts: OutputFacts): Output {
     // has turned nothing on, and nothing off that was left on.
     if (status!.state === "awaiting_prompt" && (energized || !inDoubt)) return { state: "off", readBack: null };
     if (energized) return on(facts);
-    if (!inDoubt) return { state: "unknown", detail: "connecting", mayBeOn: false };
+    if (!inDoubt) return unconnected(facts, true);
   }
   if (inDoubt) return { state: "unknown", detail: "not confirmed off", mayBeOn: true };
   if (lost) return { state: "unknown", detail: "no contact", mayBeOn: false };
-  if (status === null) return { state: "unknown", detail: "connecting", mayBeOn: false };
-  if (offAt === null) return { state: "unknown", detail: "not read yet", mayBeOn: false };
+  if (status === null) return { state: "unconnected", connecting: true, where: "Measurement backend" };
+  if (offAt === null) return unconnected(facts, false);
   return { state: "off", readBack: clockTime(offAt) };
 }
+
+const unconnected = ({ address }: OutputFacts, connecting: boolean): Output => ({ state: "unconnected", connecting, where: address ?? "Instrument" });
 
 function on({ status, measurement, limit, reading }: OutputFacts): Output {
   const { state, mode } = status!;

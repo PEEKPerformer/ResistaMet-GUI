@@ -22,7 +22,7 @@ export function Lamp({ output, draw }: { output: Output; draw?: Draw | undefined
       </div>
       {/* The word alone is announced; the volts change with every reading. */}
       <div className={styles.announced} role="status">
-        Output {word.toLowerCase()}
+        {output.state === "unconnected" ? "Instrument" : "Output"} {word.toLowerCase()}
       </div>
     </div>
   );

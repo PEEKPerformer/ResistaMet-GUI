@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { warningText, withWarning } from "./runWarnings.ts";
+import { warningParts, warningText, withoutTheEnd, withWarning } from "./runWarnings.ts";
 import type { LogEntry } from "./logLines.ts";
 
 const entry = (code: string, message: string, level: LogEntry["level"] = "warning"): LogEntry => ({ seq: 1, t: 0, level, code, message });
@@ -25,4 +25,16 @@ test("the ordinary course of a run is no warning, and compliance has its own pla
   assert.deepEqual(withWarning([], entry("compliance", "Warning: Voltage Compliance Hit!"), NONE), []);
   // The van der Pauw run asks for such a wiring again, and says why there.
   assert.deepEqual(withWarning([], entry("vdp_negative", "Geometry 2 of 4: The resistance is negative."), NONE), []);
+});
+
+test("a long warning has its first sentence for a title", () => {
+  const long = entry("state_mismatch", "Warning: Not confirmed: the instrument reports 2-wire. This run asked for 4-wire. The run goes on.");
+  assert.deepEqual(warningParts(long), { title: "Not confirmed: the instrument reports 2-wire.", rest: "This run asked for 4-wire. The run goes on." });
+  assert.deepEqual(warningParts(entry("model_unknown", "The model could not be read.")), { title: "The model could not be read.", rest: "" });
+});
+
+test("what a run warned of and then ended on is said once, with the end", () => {
+  const warned = [entry("state_mismatch", "a"), entry("autosave_failed", "b")];
+  assert.deepEqual(withoutTheEnd(warned, "state_mismatch").map((w) => w.message), ["b"]);
+  assert.deepEqual(withoutTheEnd(warned, "user_stop"), warned);
 });

@@ -4,6 +4,7 @@
 // bench would see it before the sample is off the probes.
 
 import type { LogEntry } from "./logLines";
+import { firstSentence } from "./runFailure.ts";
 
 /** Said elsewhere, or nothing anybody has to do anything about. */
 const NOT_NEWS: ReadonlySet<string> = new Set([
@@ -41,4 +42,15 @@ export function withWarning(warnings: readonly LogEntry[], entry: LogEntry, seen
 /** The backend starts most of them with the word; the notice says so already. */
 export function warningText({ message }: Pick<LogEntry, "message">): string {
   return message.replace(/^Warning:\s*/, "");
+}
+
+/** As a notice has it: the first sentence, and what follows. */
+export function warningParts(entry: Pick<LogEntry, "message">): { title: string; rest: string } {
+  const [first, rest] = firstSentence(warningText(entry));
+  return { title: `${first}.`, rest };
+}
+
+/** The run has ended on what it warned of, and that is said with the end. */
+export function withoutTheEnd(warnings: readonly LogEntry[], reason: string | undefined): readonly LogEntry[] {
+  return warnings.filter(({ code }) => code !== reason);
 }

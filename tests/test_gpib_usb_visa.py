@@ -783,6 +783,11 @@ class TestDispatch:
 
 
 class TestBoardRegistry:
+    def test_a_module_named_gpib_that_is_not_linux_gpib_counts_no_boards(self, monkeypatch):
+        # Numbering asks it for its boards; without this, listing any instrument would raise.
+        monkeypatch.setitem(sys.modules, 'gpib', types.ModuleType('gpib'))
+        assert boards._linux_gpib_board_count() == 0
+
     def test_adapters_keep_their_numbers_across_refreshes(self, enumeration, monkeypatch):
         disposed: List[AdapterInfo] = []
         monkeypatch.setattr(transport, 'dispose_adapter', disposed.append)

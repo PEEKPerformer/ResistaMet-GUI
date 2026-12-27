@@ -12,6 +12,7 @@ import { discoverBackend, type BackendInfo } from "../lib/backend";
 import { ApiClient } from "../lib/api";
 import { EventStream } from "../lib/events";
 import type { AnyEvent } from "../generated/events";
+import type { SessionStatus } from "../generated/session";
 import {
   applyEvent,
   backendRestarted,
@@ -27,7 +28,7 @@ import {
 import { applyProfileChanged } from "../state/agentChanges";
 import { applyMarkedRow } from "../state/markOffer";
 import { profileChanged } from "../state/profileRevision";
-import { applyRunFacts } from "../state/runFacts";
+import { applyRunFacts, applyStatusState } from "../state/runFacts";
 import { applySample, getSeries, resetSamples, type RunOrigin } from "../state/samples";
 import { clearShownRun, operatorChanged } from "../state/shownRun";
 import { applySweep, resetSweep } from "../state/sweep";
@@ -89,6 +90,11 @@ function beginRunIfNew(event: AnyEvent): void {
   setGap(false);
 }
 
+function takeStatus(status: SessionStatus): void {
+  setStatus(status);
+  applyStatusState(status.run_id, status.instrument_state);
+}
+
 export function useServices(): AppServices {
   const services = useContext(ServicesContext);
   if (!services) throw new Error("useServices outside <AppProvider>");
@@ -125,7 +131,7 @@ export function AppProvider({ children, fallback }: ProviderProps) {
 
   const services = useMemo<AppServices | null>(() => {
     if (!backend) return null;
-    const api = new ApiClient(backend, { onStatus: setStatus, onStarted: noteStart, onPromptAnswered: markPromptAnswered, promptRunId });
+    const api = new ApiClient(backend, { onStatus: takeStatus, onStarted: noteStart, onPromptAnswered: markPromptAnswered, promptRunId });
     const stream = new EventStream(api);
     const retryConnection = async () => {
       try {

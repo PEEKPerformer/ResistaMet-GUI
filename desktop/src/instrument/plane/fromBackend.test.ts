@@ -75,3 +75,10 @@ test("a four-point sample shows V / I, not the sheet resistance", () => {
 test("a sample without V and I is no reading", () => {
   assert.equal(readingFrom({ values: { aux: "fault" }, compliance: "OK" }), null);
 });
+
+test("a reading of something else than was asked for has no place on the plane", () => {
+  const values = { voltage: 0.1, current: 1e-3, resistance: 100 };
+  assert.equal(readingFrom({ values, compliance: "STATE_MISMATCH" }), null);
+  // One whose status could not be read is a reading all the same.
+  assert.equal(readingFrom({ values, compliance: "NO_STATUS" })?.ohms, 100);
+});

@@ -1,7 +1,6 @@
 // The strip during a run: what was asked for, in one line, and where the
 // readings go. Nothing in it can be changed.
 
-import { Key } from "../../ui";
 import styles from "./AskedStrip.module.css";
 
 export interface AskedStripProps {
@@ -11,11 +10,9 @@ export interface AskedStripProps {
   file?: string | undefined;
   /** "1 260 rows in it". */
   rows?: string | undefined;
-  logOpen?: boolean | undefined;
-  onLog?: (() => void) | undefined;
 }
 
-export function AskedStrip({ asked, file, rows, logOpen = false, onLog }: AskedStripProps) {
+export function AskedStrip({ asked, file, rows }: AskedStripProps) {
   return (
     <section className={styles.strip} aria-label="Asked settings">
       <span className={styles.quiet}>Asked</span>
@@ -29,11 +26,6 @@ export function AskedStrip({ asked, file, rows, logOpen = false, onLog }: AskedS
           <b>{file}</b>
           {rows ? <span className={styles.quiet}> {rows}</span> : null}
         </p>
-      ) : null}
-      {onLog ? (
-        <Key size="small" aria-expanded={logOpen} onClick={onLog}>
-          Log
-        </Key>
       ) : null}
     </section>
   );

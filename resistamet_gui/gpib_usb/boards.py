@@ -94,10 +94,15 @@ def _instructions_label(controller: Controller) -> str:
 
 
 def _linux_gpib_board_count() -> int:
-    """How many boards linux-gpib knows, so ours are numbered after them."""
+    """How many boards linux-gpib knows, so ours are numbered after them.
+
+    None when the ``gpib`` that imports is some other module of that name.
+    """
     try:
         import gpib  # type: ignore
     except ImportError:
+        return 0
+    if not (hasattr(gpib, 'ask') and hasattr(gpib, 'GpibError')):
         return 0
     count = 0
     for board in range(16):
