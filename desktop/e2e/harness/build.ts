@@ -1,9 +1,17 @@
 // Runs once before the tests: they serve dist/, and a stale one would test
-// yesterday's UI.
+// yesterday's UI. The gallery is built beside it, not into it.
 
 import { join } from "node:path";
 import { build } from "vite";
 
+const GALLERIES = ["gallery/plane/index.html"];
+
 export default async function buildTheUi(): Promise<void> {
-  await build({ root: join(import.meta.dirname, "..", ".."), logLevel: "warn" });
+  const root = join(import.meta.dirname, "..", "..");
+  await build({ root, logLevel: "warn" });
+  await build({
+    root,
+    logLevel: "warn",
+    build: { outDir: "dist-gallery", rollupOptions: { input: GALLERIES.map((page) => join(root, page)) } },
+  });
 }

@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-gallery/
 src-tauri/target/
 src-tauri/gen/schemas/
 *.local
