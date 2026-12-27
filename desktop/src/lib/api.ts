@@ -16,6 +16,7 @@ import { version as packageVersion } from "../../package.json";
 import { describeDetail } from "./apiDetail";
 import { ApiError } from "./apiError";
 import type { CableNull } from "./cableNull";
+import type { RunSummary } from "./continuous/lastRun";
 import { ReplyOrder } from "./replyOrder";
 import { isTimeout, timeoutFor, timeoutSignal } from "./requestTimeout";
 
@@ -302,6 +303,16 @@ export class ApiClient {
     const params = new URLSearchParams({ q: search, offset: String(offset) });
     if (user) params.set("user", user);
     return this.request("GET", `/results?${params}`);
+  }
+
+  /** Open the run's folder on this PC, with its file selected. */
+  async showRun(id: string): Promise<void> {
+    await this.request("POST", `/results/show?id=${encodeURIComponent(id)}`);
+  }
+
+  /** A run's header, statistics and result, from its file. */
+  runSummary(id: string): Promise<RunSummary> {
+    return this.request("GET", `/results/summary?path=${encodeURIComponent(id)}`);
   }
 
   /** A run's CSV text, also when it is stored as .csv.gz or .h5. */

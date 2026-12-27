@@ -32,13 +32,13 @@ test("an agent's 40 V run asks whoever is there, says who asked, and cannot be s
 
 test("a setting an agent changed is announced with what it was, once, and reaches the open view", async ({ app, backend, page }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
-  await expect(app.field("Sampling rate")).toHaveValue("10.00");
+  await expect(app.field("Rate")).toHaveValue("10.0");
   const agent = await backend.asAgent();
   await agent("PATCH", "/profiles/Ada", { measurement: { sampling_rate: 4 } });
 
   const notice = app.main.getByRole("status").filter({ hasText: "An AI agent changed your settings" });
   await expect(notice).toContainText(/Sampling rate\s*10 Hz, now 4 Hz/);
-  await expect(app.field("Sampling rate")).toHaveValue("4.000");
+  await expect(app.field("Rate")).toHaveValue("4.00");
   await page.reload();
   await expect(notice).toBeVisible();
   await notice.getByRole("button", { name: "Seen" }).click();

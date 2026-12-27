@@ -1,0 +1,55 @@
+/* A fieldset only for what it switches off; its fields are the strip's own. */
+.fields {
+  display: contents;
+}
+
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+  min-width: 0;
+}
+
+.group h3 {
+  padding-bottom: 2px;
+  font-size: var(--type-label);
+  font-weight: 700;
+}
+
+.group > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+
+.changed {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--ink-2);
+}
+
+.note {
+  padding-left: var(--space-3);
+  color: var(--ink-2);
+  font-size: var(--type-label);
+}
+
+.words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.wordsHead {
+  font-size: var(--type-head);
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+/* Figures of readings that stopped coming. */
+.figures[data-live="false"] {
+  color: var(--ink-3);
+}

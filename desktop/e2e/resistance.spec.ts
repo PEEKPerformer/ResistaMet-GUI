@@ -15,8 +15,9 @@ test("a resistance run is paused, marked, stopped, and on disk", async ({ app, b
   const onScreen = await app.samples();
 
   // The simulated resistor is 100 Ω.
-  await expect(app.main).toContainText("100.00 Ω");
+  await expect(app.result).toContainText(/100\.\d+ ± 0\.\d+ Ω/);
   const file = await backend.dataFile("Ada");
+  expect(Number(file.footer["statistics.r.mean"])).toBeCloseTo(100, 6);
   expect(file.header).toMatchObject({ user: "Ada", sample: "film 3", mode: "resistance" });
   expect(file.footer).toMatchObject({ end_reason: "user_stop", total_samples: String(onScreen) });
   expect(file.rows).toHaveLength(onScreen);
@@ -56,4 +57,76 @@ test("the run bar is on every view, and says a paused run has its output on", as
   await expect(app.runBar).toContainText(/Voltage source\s*film 3/);
   await app.stop();
   await expect(app.runBar).toContainText(/Output, read back \d/);
+});
+
+const FIXED = { res_auto_range: false, res_measurement_type: "2-wire", res_test_current: 1e-3, res_voltage_compliance: 5 };
+
+test("the next sample is one name and Enter away, and starts without the last one's number", async ({ app, backend, page }) => {
+  await backend.addOperator("Ada");
+  await backend.call("PATCH", "/profiles/Ada", { measurement: { ...FIXED, settling_time: 2 } });
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await app.startRun();
+  await app.measureMore(2);
+  await app.stop();
+  await app.expectEnded("user stop");
+  await expect(app.result).toContainText("film 3");
+  await expect(app.sample).toHaveValue("film 4");
+  await expect(app.sample).toBeFocused();
+
+  // It is selected: typing replaces it.
+  await page.keyboard.type("film 9");
+  await expect(app.sample).toHaveValue("film 9");
+  await page.keyboard.press("Enter");
+  await expect(app.main).toContainText("settling");
+  await expect(app.result).toBeHidden();
+  await expect(app.main).toContainText("no reading");
+  await expect(app.main).not.toContainText("100.0");
+  await app.measureMore(1);
+  await app.stop();
+  await app.expectEnded("user stop");
+  expect((await backend.dataFiles("Ada")).map((name) => name.replace(/^\d+_/, ""))).toEqual(["film_3_R_1.00mA.csv", "film_9_R_1.00mA.csv"]);
+});
+
+test("in auto range the display says the current that is set is not the one that goes", async ({ app, backend }) => {
+  await backend.addOperator("Ada");
+  await backend.call("PATCH", "/profiles/Ada", { measurement: { ...FIXED, res_auto_range: true } });
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await expect(app.main).toContainText("The instrument picks the current by range.");
+  await expect(app.main).toContainText(/Not used: 1\smA, 5\sV/);
+  await expect(app.main.getByRole("textbox", { name: "Current" })).toBeHidden();
+
+  await app.main.getByRole("radio", { name: "Fixed" }).check({ force: true });
+  await expect(app.main).toContainText(/1\smA\s*up\sto\s5\sV/);
+  await app.startRun();
+  await app.measureMore(1);
+  await app.stop();
+  await app.expectEnded("user stop");
+  expect((await backend.dataFile("Ada")).header["params.auto_range"]).toBe("false");
+});
+
+test("what is not as in the profile is named, and goes back in one press", async ({ app, backend }) => {
+  await backend.addOperator("Ada");
+  await backend.call("PATCH", "/profiles/Ada", { measurement: FIXED });
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await app.setField("Current", "2");
+  await app.main.getByRole("button", { name: "More" }).click();
+  await expect(app.main).toContainText("Not as in the profile: current (1 mA)");
+  await app.main.getByRole("button", { name: "Reset to profile" }).click();
+  await expect(app.field("Current")).toHaveValue("1.000");
+  await expect(app.main).not.toContainText("Not as in the profile");
+});
+
+test("Enter in a number takes the number and does not start a run", async ({ app, backend, page }) => {
+  await backend.addOperator("Ada");
+  await backend.call("PATCH", "/profiles/Ada", { measurement: FIXED });
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await expect(app.startButton).toBeEnabled();
+  await app.field("Current").click();
+  await page.keyboard.type("2");
+  await page.keyboard.press("Enter");
+  await expect(app.field("Current")).toHaveValue("2.000");
+  await expect(app.main).toContainText(/2\smA\s*up\sto\s5\sV/);
+  // Long enough for a start to have reached the backend and come back.
+  await app.setField("Rate", "5");
+  expect((await backend.call("GET", "/session")).run_id).toBeNull();
 });
