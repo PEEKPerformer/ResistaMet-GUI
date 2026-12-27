@@ -127,7 +127,7 @@ elapsed_s,V,I,V_over_I,Rs_ohm_sq,rho_ohm_cm,sigma_S_cm,V_unc_V,I_unc_A,complianc
 # spot_stats.end_reason: target_samples
 ```
 
-How this file was made (2026-11-16, development branch): the in-package simulator as a 2420 with a 12.5 Ω DUT and 0.2 % Gaussian noise, 1 mA, ten samples at 10 Hz, a 50.8 mm circular sample 525 µm thick (`fpp_diameter_cm` 5.08, which puts the rows on the F84 path, and the same circle as the `fpp_sample_*` outline), a spot 18 mm from the center. It shows the format, not a measurement: the simulator answers a read at once, so the row spacing is the sampling interval alone.
+How this file was made (2026-11-16, development branch): the in-package simulator as a 2420 with a 12.5 Ω DUT and 0.2 % Gaussian noise, 1 mA, ten samples at 10 Hz, a 50.8 mm circular sample 525 µm thick (`fpp_diameter_cm` 5.08, which puts the rows on the F84 path, and the same circle as the `fpp_sample_*` outline), a spot 18 mm from the center. It shows the format, not a measurement: the simulator answers a read at once, so the row spacing is the sampling interval alone. Files written since have `min`, `max`, `drift` and `u_drift` in each `spot_stats` group as well.
 
 Two metadata blocks: one at the top (everything known when the file is opened) and one at the bottom (written at finalize), delimited by `# --- run completed ---`. Nested values are flattened with dots. Comments use the `# ` prefix; the column header row is the first non-comment line. The `units:` line is parallel-indexed to the column header.
 
@@ -227,7 +227,7 @@ The closed forms are in `resistamet_gui/calculations_geometry.py`. At the center
 | `duration_s` | s | From file open to finalize |
 | `end_reason` | | Why the run ended, as in the `run_ended` event: `completed`, `target_samples`, `user_stop`, `duration`, `compliance_stop`, `overpower`, `read_error`, `write_error`, `worker_error`, … |
 
-A van der Pauw file that measured all four geometries also has `vdp_result.*`; see [Van der Pauw](#van-der-pauw).
+A van der Pauw file that measured all four geometries also has `vdp_result.*`; see [Van der Pauw](#van-der-pauw). A sweep has [`sweep_result.*`](#sweep_result-every-i-v-sweep), and a resistance or source run [`statistics.*`](#statistics-resistance-and-source-runs).
 
 ### `spot_stats.*` — every four-point run
 
@@ -239,7 +239,7 @@ Written for every four-point run whose file is finalized, with or without a `spo
 | `spot_stats.n_excluded` | Rows left out because `compliance` was not `OK`. A row in compliance records a bound, not a measurement. |
 | `spot_stats.end_reason` | Why the run ended, as in the `run_ended` event: `target_samples` for a spot that ran its course, `user_stop`, `duration`, `compliance_stop`, `overpower`, `read_error`, `write_error`, `worker_error`, … Lets a reader tell a short spot from a whole one. Absent in files written before it was recorded. |
 
-Then one group per derived quantity, `spot_stats.rs.*` (Ω/□), `spot_stats.rho.*` (Ω·cm) and `spot_stats.sigma.*` (S/cm), computed by `quantity_statistics` in `resistamet_gui/session/spot_stats.py`:
+Then one group per derived quantity, `spot_stats.rs.*` (Ω/□), `spot_stats.rho.*` (Ω·cm) and `spot_stats.sigma.*` (S/cm), computed by `resistamet_gui/session/run_statistics.py` from the rows as they are written:
 
 | Field | Meaning |
 |---|---|
@@ -247,6 +247,8 @@ Then one group per derived quantity, `spot_stats.rs.*` (Ω/□), `spot_stats.rho
 | `mean` | Arithmetic mean |
 | `sd` | Sample standard deviation (n − 1). `NaN` for a single value. |
 | `rsd_pct` | `sd / |mean| × 100` |
+| `min`, `max` | The smallest and the largest value |
+| `drift`, `u_drift` | The change from the first row to the last along the least-squares line of the value against `elapsed_s`, and that change's standard error from the scatter about the line. `sd / √n` is the uncertainty of the mean only for readings that scatter about one value: a `drift` of several `u_drift` says they do not. `NaN` below three rows. Absent in files written before they were recorded. |
 | `u_stat` | Standard uncertainty of the mean, `sd / √n`; 0 for a single value. Falls as samples are added. |
 | `u_inst` | Instrument floor: `|mean|` times the mean over the rows of σ_R/R, where σ_R/R is the RSS of the row's σ_V/V and σ_I/I: the voltage-measurement accuracy at the run's NPLC (of the pinned range when auto range was off) and the current-**source** accuracy, for the detected model. These are the two the rows' `V_unc_V` and `I_unc_A` columns carry. The same relative floor serves all three quantities. Does not fall with more samples. |
 | `u_total` | `√(u_stat² + u_inst²)`, GUM §5.1.2 |
@@ -254,6 +256,48 @@ Then one group per derived quantity, `spot_stats.rs.*` (Ω/□), `spot_stats.rho
 `u_stat`, `u_inst` and `u_total` are the values `calculations.four_point_combined_uncertainty` returns, the function the PySide6 result panel has always used, evaluated over the rows that are not in compliance. All are in the unit of their quantity. With no finite value every field but `n` is `NaN`.
 
 In the example, `u_inst` (1.36 Ω/□) dwarfs `u_stat` (0.037 Ω/□) because 12.5 mV on the 200 mV range is dominated by the range's offset specification. That is the simulated setup, not a property of the format.
+
+### `statistics.*` — resistance and source runs
+
+The statistics of the quantity the run was for, over the rows that are not in compliance. The [`statistics` event](api.md#events) carries the same block a few times a second while the run goes, and ends on the numbers recorded here.
+
+| Key | Meaning |
+|---|---|
+| `statistics.n`, `statistics.n_excluded` | Rows that entered, and rows left out for being in compliance |
+| `statistics.r.*` | Resistance, Ω (`R_ohm` or `R_calc`) |
+| `statistics.i.*` | Measured current, A: voltage-source runs |
+| `statistics.v.*` | Measured voltage, V: current-source runs |
+
+Each has `n`, `mean`, `sd`, `rsd_pct`, `min`, `max`, `drift` and `u_drift`, which mean what they do for [`spot_stats`](#spot_stats-every-four-point-run), and `u_inst`, the mean of the rows' own instrument uncertainty (`R_unc_ohm`, `R_calc_unc_ohm`, `I_unc_A`, `V_unc_V`). No combined uncertainty is stated: a run of these modes may be following a change, and then its scatter is not an uncertainty of its mean.
+
+### `sweep_result.*` — every I-V sweep
+
+Written for every sweep that finished at least one leg. The `sweep_result` event carries the same numbers.
+
+| Key | Meaning |
+|---|---|
+| `sweep_result.sourced` | `voltage` or `current` |
+| `sweep_result.forward.*`, `sweep_result.reverse.*` | A straight line through one leg's points. No `reverse` for a sweep of one leg |
+| `sweep_result.pooled.*` | One line through every leg's points: the sweep's result. Absent when the legs differ |
+| `sweep_result.legs_agree` | Whether the two legs give one resistance: they differ by no more than twice their combined standard error, `2·√(u_r₁² + u_r₂²)`. A sample that heats or charges gives two different lines, and one line through both describes neither |
+| `sweep_result.hysteresis_pct` | The largest difference between the legs at the same step, in percent of the span of the readings. A maximum, so scatter alone gives a few standard deviations of it |
+| `sweep_result.hysteresis_at` | The sourced value (V or A) at that step |
+
+Each line has:
+
+| Field | Meaning |
+|---|---|
+| `n` | Points the line was fitted to |
+| `in_compliance`, `not_a_number` | Points left out: taken in compliance (the limit, not the sample), or not a reading |
+| `r` | Resistance, Ω. The measured quantity is regressed on the sourced one: I on V in a voltage sweep, R = 1/slope; V on I in a current sweep, R = slope |
+| `u_r` | Its standard error (k = 1), from the scatter about the line alone; the instrument's accuracy is not in it. `NaN` for two points |
+| `offset`, `u_offset` | The measured quantity where the sourced one is zero: A in a voltage sweep, V in a current sweep |
+| `r2` | Coefficient of determination |
+| `nonlinearity_pct` | A cubic is fitted beside the line. Its largest departure from the line, in percent of the span of the readings. `NaN` below five points |
+| `nonlinearity_p` | The probability that scatter alone gives a departure at least this large (extra-sum-of-squares F test of the quadratic and the cubic term, n − 4 degrees of freedom) |
+| `curved` | `nonlinearity_p` is below 0.01. It says the curvature can be told from the scatter, not that it matters: read it with `nonlinearity_pct` |
+
+The arithmetic is in `resistamet_gui/calculations_sweep.py`.
 
 ## Map summary
 

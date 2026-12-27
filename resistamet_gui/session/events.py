@@ -145,6 +145,52 @@ class SweepSegmentPayload(EventModel):
     compliance: List[str] = Field(default_factory=list)
 
 
+class SweepFit(EventModel):
+    """A straight line through points of a sweep (``calculations_sweep``).
+
+    ``n`` points entered the fit; ``in_compliance`` and ``not_a_number`` were
+    left out. ``r`` is in ohms and ``u_r`` its standard error (k = 1), from the
+    scatter alone. ``offset`` is the measured quantity where the sourced one is
+    zero, in A or V. ``nonlinearity_pct`` is how far a cubic through the points
+    departs from the line at most, in percent of the readings' span,
+    ``nonlinearity_p`` the probability that scatter alone gives such a
+    departure, and ``curved`` whether that is below 1 %. Null where there are
+    too few points.
+    """
+
+    n: int
+    in_compliance: int
+    not_a_number: int
+    r: Optional[float]
+    u_r: Optional[float]
+    offset: Optional[float]
+    u_offset: Optional[float]
+    r2: Optional[float]
+    nonlinearity_pct: Optional[float]
+    nonlinearity_p: Optional[float]
+    curved: Optional[bool]
+
+
+class SweepResultPayload(EventModel):
+    """What a sweep measured, as its file's ``sweep_result`` footer has it.
+
+    ``pooled`` is the result: one line through every leg. It is null when the
+    legs do not agree within their combined standard error at k = 2, and each
+    leg's own line is then all there is. ``reverse`` and ``legs_agree`` are null
+    for a sweep of one leg. ``hysteresis_pct`` is the largest difference between
+    the legs at one step, in percent of the readings' span; ``hysteresis_at`` is
+    the sourced value there.
+    """
+
+    sourced: Literal['voltage', 'current']
+    forward: SweepFit
+    reverse: Optional[SweepFit]
+    pooled: Optional[SweepFit]
+    legs_agree: Optional[bool]
+    hysteresis_pct: Optional[float]
+    hysteresis_at: Optional[float]
+
+
 class GeometryWarningPayload(EventModel):
     """A four-point spot's position is a problem, said before the first sample.
 
@@ -178,20 +224,49 @@ class GeometryWarningPayload(EventModel):
 
 
 class QuantityStats(EventModel):
-    """One derived quantity over a spot's samples (``session.spot_stats``).
+    """One quantity over a run's readings (``session.run_statistics``).
 
     ``n`` counts the finite values. Every other field is null on the wire when
     it does not exist: all of them with no finite value, ``sd`` and
-    ``rsd_pct`` with fewer than two.
+    ``rsd_pct`` with fewer than two, ``drift`` with fewer than three.
+    ``drift`` is the change from the first reading to the last along the
+    least-squares line against time, ``u_drift`` its standard error.
     """
 
     n: int
     mean: Optional[float] = None
     sd: Optional[float] = None
     rsd_pct: Optional[float] = None
+    min: Optional[float] = None
+    max: Optional[float] = None
+    drift: Optional[float] = None
+    u_drift: Optional[float] = None
     u_stat: Optional[float] = None
     u_inst: Optional[float] = None
     u_total: Optional[float] = None
+
+
+class StatisticsPayload(EventModel):
+    """The run's statistics up to now, over the rows its file holds.
+
+    Sent a few times a second at most, and once more after the last row, so the
+    last one is what the footer records. ``n`` rows counted; ``n_excluded``
+    were in compliance and are in none of the quantities. Which quantities
+    there are depends on the mode: ``r`` in resistance; ``i`` and ``r``
+    sourcing voltage; ``v`` and ``r`` sourcing current; ``rs``, ``rho`` and
+    ``sigma`` on the four-point probe, the only ones with ``u_stat`` and
+    ``u_total``. ``u_inst`` of the others is the mean of the readings' own
+    instrument uncertainty.
+    """
+
+    n: int
+    n_excluded: int
+    r: Optional[QuantityStats] = None
+    i: Optional[QuantityStats] = None
+    v: Optional[QuantityStats] = None
+    rs: Optional[QuantityStats] = None
+    rho: Optional[QuantityStats] = None
+    sigma: Optional[QuantityStats] = None
 
 
 class SpotStats(EventModel):
@@ -414,9 +489,11 @@ PAYLOAD_MODELS = {
     'instrument_connected': InstrumentConnectedPayload,
     'line_frequency': LineFrequencyPayload,
     'sample': SamplePayload,
+    'statistics': StatisticsPayload,
     'compliance': CompliancePayload,
     'overpower_trip': OverpowerPayload,
     'sweep_segment': SweepSegmentPayload,
+    'sweep_result': SweepResultPayload,
     'geometry_warning': GeometryWarningPayload,
     'spot_complete': SpotCompletePayload,
     'acquisition_finished': AcquisitionFinishedPayload,

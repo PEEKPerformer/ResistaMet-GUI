@@ -15,6 +15,7 @@ const CONTENT_TYPE: Record<string, string> = {
   ".js": "text/javascript",
   ".css": "text/css",
   ".svg": "image/svg+xml",
+  ".woff2": "font/woff2",
 };
 
 async function contentSecurityPolicy(): Promise<string> {
@@ -24,13 +25,13 @@ async function contentSecurityPolicy(): Promise<string> {
     .join("; ");
 }
 
-export async function serveBundle(context: BrowserContext): Promise<void> {
+export async function serveBundle(context: BrowserContext, build = "dist"): Promise<void> {
   const csp = await contentSecurityPolicy();
   await context.route(`${ORIGIN}/**`, async (route) => {
     const { pathname } = new URL(route.request().url());
-    const file = pathname === "/" ? "/index.html" : pathname;
+    const file = pathname.endsWith("/") ? `${pathname}index.html` : pathname;
     try {
-      const body = await readFile(join(DESKTOP, "dist", file));
+      const body = await readFile(join(DESKTOP, build, file));
       const type = CONTENT_TYPE[extname(file)] ?? "application/octet-stream";
       // On the page only, as the shell does it.
       const policy = type === "text/html" ? { "content-security-policy": csp } : {};

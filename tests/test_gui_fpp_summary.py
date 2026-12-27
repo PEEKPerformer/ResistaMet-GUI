@@ -3,7 +3,7 @@
 The four-point rows on screen carry the worker's own Rs, rho and sigma. The
 summary and the saved-spot statistics are taken from those rows and from the
 settings the run was started with, by the function that writes the run's
-file footer (``session.spot_stats``): rows in compliance are left out, and a
+file footer (``session.run_statistics``): rows in compliance are left out, and a
 quantity nobody could compute is NaN, never 0.
 
 The worker is a stub; the samples are handed to the window's own slots.
@@ -68,6 +68,19 @@ def run(window, samples, method='legacy'):
                                           'sigma': sigma, 'method': method})
         window.update_data(stamp, {'voltage': 1e-3, 'current': 1e-4}, compliance, '')
     window.on_worker_finished()
+
+
+def run_footer(rows, fixed_range=None):
+    """What a run on a 2400 at 1 PLC records for rows of (t, V, I, V/I, Rs, rho, sigma)."""
+    from resistamet_gui.accuracy import current_source_uncertainty, voltage_uncertainty
+    from resistamet_gui.data_export import get_column_config
+    from resistamet_gui.session.run_statistics import RunStatistics
+
+    statistics = RunStatistics('four_point', get_column_config('four_point')[0])
+    for row in rows:
+        statistics.add([*row[:7], voltage_uncertainty(row[1], '2400', 1.0, fixed_range=fixed_range),
+                        current_source_uncertainty(row[2], '2400'), 'OK', ''])
+    return statistics.summary()
 
 
 def export(window, monkeypatch, tmp_path):
@@ -171,12 +184,9 @@ class TestSavedSpots:
         assert len(spot['rows']) == 3
 
     def test_a_spot_matches_the_runs_own_statistics(self, window):
-        from resistamet_gui.session.spot_stats import SpotSamples, spot_statistics
         samples = [(40.0, 0.8, 1.25), (42.0, 0.84, 1.19), (41.5, 0.83, 1.2)]
-        expected = SpotSamples()
-        for rs, rho, sigma in samples:
-            expected.add(1e-3, 1e-4, {'rs': rs, 'rho': rho, 'sigma': sigma})
-        footer = spot_statistics(expected)
+        footer = run_footer([(t, 1e-3, 1e-4, 10.0, *sample)
+                             for t, sample in enumerate(samples)])
 
         run(window, samples)
         window._save_fpp_spot()
@@ -264,13 +274,9 @@ class TestUncertaintyOnAFixedRange:
         assert shown[False] > shown[True]
 
     def test_a_saved_spots_statistics_use_it(self, main_window):
-        from resistamet_gui.session.spot_stats import SpotSamples, spot_statistics
         run = {'measurement': {'nplc': 1.0, 'fpp_voltage_range_auto': False,
                                'fpp_voltage_compliance': 20.0}}
-        samples = SpotSamples()
-        for row in self.ROWS:
-            samples.add(row[1], row[2], {'rs': row[4], 'rho': row[5], 'sigma': row[6]}, 'OK')
-        on_fixed = spot_statistics(samples, model='2400', nplc=1.0, v_fixed_range=20.0)
-        on_auto = spot_statistics(samples, model='2400', nplc=1.0)
+        on_fixed = run_footer(self.ROWS, fixed_range=20.0)
+        on_auto = run_footer(self.ROWS)
         got = main_window._fpp_statistics(self.ROWS, run)
         assert got['rs']['u_inst'] == on_fixed['rs']['u_inst'] != on_auto['rs']['u_inst']

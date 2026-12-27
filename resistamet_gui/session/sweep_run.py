@@ -50,6 +50,7 @@ class SweepRun:
         self._control = run.control
         self._events = run.events
         self._exporter = run.exporter
+        self._results = run.results
         self._state = run.state
         self._delay_s = run.measurement.get('sweep_delay', 0.0)
         self._reading_time_s = reading_time_s
@@ -118,6 +119,7 @@ class SweepRun:
             leg.currents.append(c)
             leg.compliance.append(compliance)
             self._write_row([row, v, c, compliance])
+        self._results.add_leg(direction, leg.voltages, leg.currents, leg.compliance)
         return leg
 
     def _exchange_start_and_stop(self) -> None:
