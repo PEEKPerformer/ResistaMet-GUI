@@ -83,11 +83,13 @@ export function Input({ invalid, unit, className, ...rest }: InputProps) {
       {...rest}
     />
   );
-  if (!unit) return control;
+  // An empty unit keeps the frame: taking it away would remount the input
+  // under the cursor.
+  if (unit === undefined) return control;
   return (
     <span className={styles.unitControl}>
       {control}
-      <span className={styles.unit}>{unit}</span>
+      {unit ? <span className={styles.unit}>{unit}</span> : null}
     </span>
   );
 }
