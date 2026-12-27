@@ -14,6 +14,7 @@ from pyvisa.constants import StatusCode
 
 from resistamet_gui.data_export import parse_metadata
 from resistamet_gui.instrument import split_setting
+from resistamet_gui.session import polling
 from resistamet_gui.session.read_back import RULES, headers_to_ask
 
 from .test_state_check import (OTHER, SWEEP, SWEEP_I, _after_command, _at_geometry,  # noqa: F401
@@ -310,6 +311,83 @@ def test_a_refusal_later_in_the_run_is_met_at_the_end(run):  # noqa: F811
                   before=lambda dev: _after_command(dev, ':SOUR:CURR -0.001', 4, _refuse))
     assert (outcome.ended['reason'], outcome.ended['ok']) == ('state_mismatch', False)
     assert '-222' in outcome.errors[0]
+
+
+def _by_hand(dev):
+    """LOCAL, and another integration time."""
+    dev.press_local()
+    dev.state.update(sens_volt_nplc=0.01)
+
+
+@pytest.mark.parametrize('delta', [False, True])
+def test_what_a_hand_did_is_met_though_a_read_failed_after_it(run, delta):  # noqa: F811
+    """The retry clears the instrument's status, and the LOCAL key's bit with it."""
+    def hand(dev):
+        _by_hand(dev)
+        dev.fail_next_query(1)
+    outcome = run('four_point', fpp_delta_mode=delta, react=_on_sample(3, hand))
+    assert len(outcome.logged('retry')) == 1
+    assert (outcome.ended['reason'], outcome.ended['ok']) == ('state_mismatch', False)
+    assert 'the integration time' in outcome.errors[0]
+    assert 'after a read that failed' in outcome.errors[0]
+    assert outcome.flags == ['OK'] * 3           # not the one read after it
+
+
+def test_a_read_that_failed_with_nothing_changed_goes_on(run):  # noqa: F811
+    outcome = run('four_point', react=_on_sample(3, lambda dev: dev.fail_next_query(1)))
+    assert outcome.ended['ok'] is True and outcome.flags == ['OK'] * 6
+    # Before the output, after the retry, and not again at the end.
+    assert outcome.sent(':SENS:VOLT:NPLC?') == 2
+
+
+def test_the_local_key_changes_one_setting_by_itself(run):  # noqa: F811
+    """...which is not to end a run whose retry cleared the key's bit."""
+    def hand(dev):
+        dev.press_local()
+        dev.fail_next_query(1)
+    outcome = run('four_point', react=_on_sample(3, hand))
+    assert outcome.errors == [] and outcome.ended['ok'] is True
+
+
+def test_a_link_that_fails_again_on_the_question_is_another_retry(run):  # noqa: F811
+    """The settings are asked for again, not taken for held."""
+    def hand(dev):
+        _by_hand(dev)
+        dev.fail_next_query(1)
+    query_failed = []
+
+    def before(dev):
+        query = dev.query
+
+        def hooked(cmd):
+            if cmd == '*ESR?' and dev.state['outp'] and not query_failed:
+                query_failed.append(cmd)
+                raise pyvisa.errors.VisaIOError(StatusCode.error_timeout)
+            return query(cmd)
+        dev.query = hooked
+    outcome = run('four_point', before=before, react=_on_sample(3, hand))
+    assert query_failed and len(outcome.logged('retry')) == 2
+    assert outcome.ended['reason'] == 'state_mismatch'
+
+
+def test_a_refusal_that_the_health_check_took_is_met_at_the_end(run, monkeypatch):  # noqa: F811
+    """It looks into the same queue, every half a minute."""
+    monkeypatch.setattr(polling, 'HEALTH_CHECK_INTERVAL_S', 0.0)
+    outcome = run('four_point', fpp_delta_mode=True,
+                  before=lambda dev: _after_command(dev, ':SOUR:CURR -0.001', 4, _refuse))
+    assert len(outcome.logged('instrument_error_queue')) == 1
+    assert (outcome.ended['reason'], outcome.ended['ok']) == ('state_mismatch', False)
+    assert '-222' in outcome.errors[0]
+
+
+def test_a_refusal_that_is_no_longer_in_the_queue_is_one(run):  # noqa: F811
+    """The register says that there was one."""
+    def gone(dev):
+        _refuse(dev)
+        dev.query(':SYST:ERR?')
+    outcome = run('four_point', react=_on_sample(3, gone))
+    assert (outcome.ended['reason'], outcome.ended['ok']) == ('state_mismatch', False)
+    assert '*ESR? 16' in outcome.errors[0]
 
 
 def test_the_reversed_level_of_a_van_der_pauw_geometry(run):  # noqa: F811

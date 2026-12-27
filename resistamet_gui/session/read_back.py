@@ -195,10 +195,10 @@ class SettingsCheck:
 
     Everything that was sent before the output first comes on; the short check
     of what a result depends on wherever hands or late writes come between:
-    each rewiring of a van der Pauw run, the end of a pause, the current
-    finder's choice, a sweep's second leg, the end of the run. The standard
-    event register says there whether LOCAL was pressed or the power cycled,
-    and then everything is asked for again.
+    each rewiring of a van der Pauw run, the end of a pause, a read that
+    failed, the current finder's choice, a sweep's second leg, the end of the
+    run. The standard event register says there whether LOCAL was pressed or
+    the power cycled, and then everything is asked for again.
 
     For the 2400 series only: how another model answers is not known, and a
     refusal must not come from a guess.
@@ -212,6 +212,9 @@ class SettingsCheck:
         self._ended = False
         self._record: Dict[str, Any] = {}
         self._local_key: List[str] = []
+        #: What somebody else took out of the error queue.
+        self._heard: List[str] = []
+        self._status_cleared = False
         #: When the settings were last found as they were sent.
         self._held_at: Optional[str] = None
 
@@ -236,10 +239,26 @@ class SettingsCheck:
         self._held_at = local_time()
         return None
 
-    def nothing_refused(self, what: str) -> bool:
+    def heard(self, error: str) -> None:
+        """An error that the health check took out of the queue: the register
+        still has its bit, and the queue can no longer say what it was."""
+        self._heard.append(error)
+
+    def status_cleared(self) -> None:
+        """A retry sends *CLS, and what the register said of a hand on the
+        instrument is gone: the next check asks for every setting."""
+        self._status_cleared = True
+
+    def nothing_refused(self, what: str, register: int = 0) -> bool:
         """After writes that a run makes with its output on: the error queue.
-        ``what`` was written, in words."""
-        refused = rejected_settings(self._keithley) if self._applies else []
+        ``what`` was written, in words. ``register``: *ESR? where it says that
+        there was an error, whether or not the queue still has it."""
+        if not self._applies:
+            return True
+        refused = [*self._heard, *rejected_settings(self._keithley)]
+        self._heard = []
+        if register and not refused:
+            refused = [f"*ESR? {register}, and nothing in the error queue"]
         if refused:
             self._stop(f"Stopped: the instrument refused {what}: {'; '.join(refused)}.")
         return not refused
@@ -255,9 +274,12 @@ class SettingsCheck:
             self._local_key.append(when)
             self._events.warn('local_key',
                 f"Warning: the LOCAL key was pressed ({when}). Every setting is read back.")
-        # Hands were on it: everything is in question, not only what is vital.
-        wrong = differences(self._keithley, vital_only=not (local or power),
-                            leave_out=_LOCAL_CHANGES if local else ())
+        # Hands were on it, or may have been: everything is in question, not
+        # only what is vital.
+        cleared = self._status_cleared
+        wrong = differences(self._keithley, vital_only=not (local or power or cleared),
+                            leave_out=_LOCAL_CHANGES if local or cleared else ())
+        self._status_cleared = False
         if wrong:
             self._stop("Stopped: "
                 + ("the instrument was switched off and on" if power else
@@ -265,7 +287,7 @@ class SettingsCheck:
                 + f" ({when}): " + "; ".join(map(str, wrong)) + ".")
             return False
         if register & (ESR_EXECUTION_ERROR | ESR_COMMAND_ERROR) and not self.nothing_refused(
-                "a command of this run"):
+                "a command of this run", register):
             return False
         self._held_at = local_time()
         return True

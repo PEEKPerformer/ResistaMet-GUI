@@ -107,27 +107,30 @@ class Reader:
     ``:READ?``.
     """
 
-    def __init__(self, keithley, control, events, delta_state=None):
+    def __init__(self, keithley, control, events, settings_check, delta_state=None):
         self._keithley = keithley
         self._control = control
         self._events = events
+        self._settings_check = settings_check
         self._delta_state = delta_state
         self._kind = _PLAIN_READ if delta_state is None else _DELTA_READ
 
     def take(self) -> Optional[Reading]:
         """The next reading; None when it could not be had, which is reported.
 
-        A stop during a settle or a back-off raises RunStopped.
+        A stop during a settle or a back-off raises RunStopped, and so does a
+        setting that no longer holds after a retry.
         """
-        reading = None
         for retry in range(MAX_READ_ATTEMPTS):
             try:
                 began = steady_clock()
                 raw, words, polarities = self._read()
                 reading = Reading(raw, words, (began + steady_clock()) / 2.0, polarities)
                 if retry > 0:
+                    if not self._settings_check.still_holds('after a read that failed'):
+                        raise RunStopped()
                     self._events.log('recovered', f"{self._kind.recovered} recovered after {retry} retries")
-                break
+                return reading
             except RunStopped:
                 raise
             except self._kind.retried as e:
@@ -140,7 +143,7 @@ class Reader:
             except Exception as e:
                 self._events.error('read_error', 'smu', f"Unexpected Read Error: {str(e)}. Stopping.")
                 break
-        return reading
+        return None
 
     def _read(self):
         if self._delta_state is None:
@@ -156,6 +159,7 @@ class Reader:
             f"Retrying in {delay:.1f}s"
         )
         self._control.sleep(delay)
+        self._settings_check.status_cleared()
         try:
             self._keithley.write("*CLS")
         except Exception:

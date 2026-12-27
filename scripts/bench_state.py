@@ -378,7 +378,8 @@ def hands(keithley, report, _args, people):
     _four_point(keithley)
     people.please('Press LOCAL, and nothing else.', lambda dev: dev.press_local())
     register = _register(keithley)
-    report.item('LOCAL sets bit 6 of *ESR?', register & ESR_LOCAL_KEY, f'*ESR? {register}')
+    report.item('LOCAL sets bit 6 of *ESR?, and no error bit', register & ESR_LOCAL_KEY
+                and not register & (ESR_EXECUTION_ERROR | ESR_COMMAND_ERROR), f'*ESR? {register}')
     moved = [d for d in differences(keithley) if d.header != ':SENS:FUNC:CONC']
     report.item('LOCAL leaves the settings of a run as they were', not moved,
                 '; '.join(map(str, moved)))
@@ -506,8 +507,12 @@ def _take(seconds):
 
 
 def _timed(said, simulated):
-    """The app's instrument class, noting in ``said`` when each command was done."""
+    """The app's instrument class, noting in ``said`` when each command was done.
+    ``spoil``: which :READ? of a run is given up before its answer can come."""
     class Timed(Keithley2400):
+        spoil = 0
+        _reads = 0
+
         def write(self, cmd):
             result = super().write(cmd)
             said.append((time.perf_counter(), cmd, None))
@@ -517,7 +522,17 @@ def _timed(said, simulated):
             began, model = time.perf_counter(), self.reading_time_s
             if simulated:       # during the reading, which is then under way
                 self.dev.wait = lambda _seconds: _take(model)
-            answer = super().query(cmd)
+            self._reads += cmd == ':READ?'
+            spoilt = cmd == ':READ?' and self._reads == self.spoil
+            patience = self.dev.timeout
+            if spoilt and simulated:
+                self.dev.fail_next_query(1)
+            elif spoilt:
+                self.dev.timeout = 10       # ms, for a reading of about 50
+            try:
+                answer = super().query(cmd)
+            finally:
+                self.dev.timeout = patience
             now = time.perf_counter()
             said.append((now, cmd, answer.strip()))
             if cmd == ':READ?':
@@ -609,6 +624,14 @@ def last(keithley, report, args, _people):
         report.item('the output is read back as off before each wiring is asked for',
                     len(asked) >= 5 and not any(float(answer) for answer in asked),
                     f":OUTP? {', '.join(asked)}; {detail}")
+
+        said.clear()
+        run_base.Keithley2400.spoil = 3
+        good, _recorded, detail, _ended = _run_of_the_app(
+            report, args, 'source_v', dict(RUNS)['source_v'])
+        run_base.Keithley2400.spoil = 0
+        report.item('a read that failed is taken again, and every setting still holds',
+                    good and [cmd for _t, cmd, _a in said].count('*CLS') == 2, detail)
 
         if not 220 <= args.ohms <= 1000:
             print('SKIP  auto range in its first rows: it sources 1 mA from 220 Ohm to 1 kOhm, '

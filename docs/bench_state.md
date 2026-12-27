@@ -22,7 +22,7 @@ python scripts/bench_state.py GPIB0::24::INSTR --ohms 470 --out bench_2420
 | settings | `*ESR?` and refused level | Late refusals are found at the end of a run | `still_holds` has to ask `:SYST:ERR?` instead |
 | settings | changing the sense mode turns the output off | A sense change in mid-run shows as a read error, not as a wrong number | It shows as `STATE_MISMATCH` |
 | settings | every overvoltage protection; `*RST` | The steps of the manual are the model's, and the next run starts without one | A step reads back as another one: correct `protection_steps`. Until then a 4-wire voltage sweep does not start on that model |
-| hands | LOCAL | A press while the leads are moved is recorded, and the run goes on | If settings moved, the detail says which: those belong in the check after LOCAL |
+| hands | LOCAL, with no error bit beside it | A press while the leads are moved is recorded, and the run goes on | If settings moved, the detail says which: those belong in the check after LOCAL |
 | hands | LOCAL and 2-wire | A run stops before its output comes on | |
 | hands | lockout | The option can be offered. If only the last item fails, lockout outlives the run: the LOCAL key stays dead in later runs, and the option needs another way to let go | Leave the option out |
 | hands | power cycle | Told apart from a setting that moved | |
@@ -32,6 +32,7 @@ python scripts/bench_state.py GPIB0::24::INSTR --ohms 470 --out bench_2420
 | last | a leg against the timing model, at two settings | "The output stays on until the leg ends, in about …" is right to a quarter | Send both numbers: the model is `TimingSettings.max_rate_hz`, and the source delay for each point |
 | last | a sweep with a moving filter in the profile | The instrument answers `REP`: every point is averaged by itself | **Do not merge**: each point is averaged with the points before it |
 | last | `:OUTP?` before each wiring | Nobody is told to move a lead before the instrument has said that it is off | **Do not merge.** The answers are in the detail |
+| last | a read given up after 10 ms | A reading that was missed costs that reading. The settings are asked for right after it, and answer | Send the folder. An old answer was taken for that of a setting: a run on a poor link would be stopped for nothing |
 | last | auto range in its first rows (220 Ω to 1 kΩ only) | `current_used.changes` in a file is a real change | The first rows are the instrument looking for its range. `TestCurrent` has to start after them |
 
 ## Without a sense lead

@@ -111,7 +111,7 @@ class PollingLoop:
             self._watch = FourPointWatch(run.keithley, run.control, run.events, run.state)
             self._target_samples = self._sample_target()
             delta_state = run.state if run.state.delta_mode else None
-        self._reader = Reader(run.keithley, run.control, run.events, delta_state)
+        self._reader = Reader(run.keithley, run.control, run.events, run.settings_check, delta_state)
         self._ends_at = self._deadline()
 
         self._open_circuit = OpenCircuitHint(
@@ -318,5 +318,6 @@ class PollingLoop:
         self._last_health_check = now
         error = instrument_error(self._run.keithley)
         if error:
+            self._run.settings_check.heard(error)
             self._events.warn('instrument_error_queue', f"Warning: {error}")
             logger.warning(f"Instrument error during measurement: {error}")
