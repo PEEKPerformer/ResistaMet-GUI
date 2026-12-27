@@ -223,8 +223,7 @@ class ContinuousRun(RunBase):
             # The four-point pre-flight refused the power envelope.
             self._control.fail('power_envelope')
             raise RunAbandoned()
-        state, _metadata, _csv_headers, source_label = configured
-        return state, source_label
+        return configured
 
     def _abandon_if_a_setting_was_refused(self, plan: RunPlan, instrument: Instrument) -> None:
         refused_settings = rejected_settings(self.keithley)
