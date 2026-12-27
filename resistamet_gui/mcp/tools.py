@@ -425,6 +425,8 @@ def _register_runs(server: MCPServer, backend: Backend, shown: ShownPrompt) -> N
             spot: Annotated[Optional[Dict[str, Any]], Field(description=(
                 "four_point only: which placement of a map this run is, {\"map_id\", "
                 "\"index\", \"label\", optional \"x_mm\", \"y_mm\", \"angle_deg\"}. "
+                "Every spot of a map needs the same sample_name; a run of another "
+                "sample is not used, nor one that repeats a spot a person measured. "
                 "A spot off the sample is refused before the output turns on."))] = None,
             prompt_timeout_s: Annotated[Optional[float], Field(gt=0, description=(
                 "How long a prompt may wait for a person before the run is abandoned, "
@@ -679,8 +681,8 @@ def _register_results(server: MCPServer, backend: Backend) -> None:
     server.add_tool(get_map, annotations=READ, title="Get map", description=(
         "A four-point map assembled from the run files now: each spot's index, label, "
         "position (x_mm, y_mm, angle_deg), data file and statistics (rs in ohm/sq, rho "
-        "in ohm cm, sigma in S/cm: mean, sd, u_total), the statistics across spots, runs "
-        "that could not be read (skipped), and the stored sample photo, if any. A spot a "
+        "in ohm cm, sigma in S/cm: mean, sd, u_total), the statistics across spots, the runs "
+        "that are not used, each with the reason (skipped), and the stored sample photo, if any. A spot a "
         "person left out has excluded, with the reason, and is not in the statistics across "
         "spots; differs names settings that were not the same for all of them."))
 

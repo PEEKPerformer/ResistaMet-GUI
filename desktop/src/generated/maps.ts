@@ -9,10 +9,11 @@
  * client that has not heard of a newer run cannot decide about that one.
  * ``exclude`` leaves the spot out of the map's mean and needs a reason;
  * ``restore`` takes that back. ``rename`` and ``move`` correct what was
- * entered; the readings and Rs stay as they are in every case.
+ * entered; the readings and Rs stay as they are in every case. ``use`` names
+ * a run that does not stand for its spot, and makes it.
  */
 export interface MapEditRequest {
-  action: "exclude" | "restore" | "rename" | "move";
+  action: "exclude" | "restore" | "rename" | "move" | "use";
   file: string;
   label?: string | null;
   reason?: string | null;
@@ -64,6 +65,7 @@ export interface SpotMap {
   map_id: string;
   rho: InterSpotStats;
   rs: InterSpotStats;
+  sample?: string | null;
   sigma: InterSpotStats;
   skipped?: SkippedRun[];
   spots?: MapSpot[];
@@ -72,7 +74,7 @@ export interface SpotMap {
  * One decision about a spot, as it was made.
  */
 export interface MapEdit {
-  action: "exclude" | "restore" | "rename" | "move";
+  action: "exclude" | "restore" | "rename" | "move" | "use";
   at: string;
   by: string;
   file: string;
@@ -129,14 +131,18 @@ export interface TwoPointCalibration {
   y2_px: number;
 }
 /**
- * A run that names this map but cannot stand for a spot.
+ * A run that names this map and is not used.
+ *
+ * ``index`` is the spot it was measured as, when a person may choose it for
+ * that spot (the edit ``use``). Without it the run has no result to use.
  */
 export interface SkippedRun {
   file: string;
+  index?: number | null;
   reason: string;
 }
 /**
- * One spot of a map: the newest run with that index.
+ * One spot of a map: the run that stands for that index.
  *
  * ``label``, the position and what it costs are with any later correction;
  * the run's file keeps what was entered when it was measured.

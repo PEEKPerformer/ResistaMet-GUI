@@ -280,6 +280,48 @@ four("a spot left out on the screen is out of the map's file, of the record and 
   await expect(film).toContainText("1 spot left out");
 });
 
+four("a run that may not take a spot is said to be left out, and a person can choose it", async ({ app, backend, fp, page }) => {
+  await app.open(FILM);
+  await fp.readings(30);
+  await fp.measure(1);
+  const map = async () => JSON.parse([...(await fp.files())].find(([name]) => name.endsWith("_map.json"))![1]);
+  const mapId = (await map()).map_id;
+
+  // An agent measures the same spot, and one of another film under the same map.
+  const agent = await backend.asAgent();
+  for (const [index, sample] of [[1, "film 3"], [2, "film 9"]] as const) {
+    await agent("POST", "/session/start", { mode: "four_point", username: "Ada", sample_name: sample, overrides: { fpp_samples: 5 }, spot: { map_id: mapId, index, label: "x" } });
+    await expect.poll(async () => (await backend.call("GET", "/session")).state).toBe("idle");
+  }
+  await expect(app.main).toContainText("Not used for spot 1: measured by an agent.");
+  await expect(app.main).toContainText("Not used for spot 2: of another sample, film 9.");
+  await expect(fp.result).toContainText("spot 1 on film 3");
+  expect(await map()).toMatchObject({ sample: "film 3", rs: { n: 1 } });
+
+  // Measured again, but stopped short: the first run stays the spot.
+  await fp.pick(1);
+  await fp.key("Redo").click();
+  await fp.key("Redo spot 1").click();
+  await expect(app.main).toContainText(/mean of \d+ readings/);
+  await app.stop();
+  const short = app.main.locator("div").filter({ hasText: /^Not used for spot 1: stopped after \d+ of 30 readings\./ }).last();
+  await expect(short).toBeVisible();
+  expect((await map()).spots[0].stats.n).toBe(30);
+
+  await fp.key("Export").click();
+  await expect(app.main.getByText(/^Saved in/)).toContainText("_spots.csv");
+  const table = [...(await fp.files())].find(([name]) => name.endsWith("_spots.csv"))![1];
+  expect(table).toMatch(/run_not_used\.\d: .*spot 2, .*of another sample, film 9/);
+
+  await short.getByRole("button", { name: "Use it" }).click();
+  await expect(app.main).toContainText("Not used for spot 1: Ada chose another run of the spot.");
+  expect((await map()).spots[0].stats.n).toBeLessThan(30);
+
+  await app.goTo("Results");
+  const film = page.getByRole("table", { name: "Runs" }).getByRole("row").filter({ has: page.getByRole("button", { name: "film 3", exact: true }) });
+  await expect(film).toContainText("3 runs not used");
+});
+
 four("a spot is measured again, and its place put right", async ({ app, fp }) => {
   await app.open(FILM);
   await fp.film("circle", { Diameter: "50.8" });

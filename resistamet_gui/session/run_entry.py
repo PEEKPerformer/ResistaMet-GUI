@@ -101,7 +101,8 @@ def record_of(source: Source, lines: Iterable[str], folder: str, size: int, modi
         doubts=[] if going else _doubts(cut_off, figure, summary, end),
         spot=_spot(meta))
     about_the_spot = {key: value for key, value in {**meta, **end}.items()
-                      if key.startswith(_OF_A_SPOT) or key in ('sample', 'started_at')}
+                      if key.startswith(_OF_A_SPOT) or key in ('sample', 'started_at', 'started_by',
+                                                             'params.target_samples')}
     return entry, about_the_spot
 
 

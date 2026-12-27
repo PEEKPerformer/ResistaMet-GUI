@@ -1,8 +1,8 @@
 """What people decided about a map's spots after they were measured.
 
 A map is rebuilt from its run files, and a run file is never written again.
-Leaving a spot out of the mean, correcting its name or saying where the probe
-really was is therefore kept beside the runs, in ``<map_id>_map_edits.json``:
+Leaving a spot out of the mean, using another of its runs, correcting its name
+or saying where the probe really was is therefore kept beside the runs, in ``<map_id>_map_edits.json``:
 what was decided, by whom, when, about which run and, for a spot left out,
 why. The list only grows; taking something back is one more entry.
 
@@ -38,7 +38,7 @@ class MapEdit(EventModel):
     by: str
     #: The run it is about.
     file: str
-    action: Literal['exclude', 'restore', 'rename', 'move']
+    action: Literal['exclude', 'restore', 'rename', 'move', 'use']
     reason: Optional[str] = None
     label: Optional[str] = None
     x_mm: Optional[float] = None

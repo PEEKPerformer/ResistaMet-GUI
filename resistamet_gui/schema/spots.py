@@ -153,12 +153,13 @@ class MapEditRequest(BaseModel):
     client that has not heard of a newer run cannot decide about that one.
     ``exclude`` leaves the spot out of the map's mean and needs a reason;
     ``restore`` takes that back. ``rename`` and ``move`` correct what was
-    entered; the readings and Rs stay as they are in every case.
+    entered; the readings and Rs stay as they are in every case. ``use`` names
+    a run that does not stand for its spot, and makes it.
     """
 
     model_config = ConfigDict(extra='forbid')
 
-    action: Literal['exclude', 'restore', 'rename', 'move']
+    action: Literal['exclude', 'restore', 'rename', 'move', 'use']
     file: str = Field(min_length=1, max_length=255)
     reason: Optional[Annotated[str, StringConstraints(
         strip_whitespace=True, min_length=1, max_length=200, pattern=LABEL_PATTERN)]] = None
@@ -170,7 +171,7 @@ class MapEditRequest(BaseModel):
     @model_validator(mode='after')
     def _says_what_the_action_needs(self):
         needed = {'exclude': {'reason'}, 'restore': set(), 'rename': {'label'},
-                  'move': {'x_mm', 'y_mm'}}[self.action]
+                  'move': {'x_mm', 'y_mm'}, 'use': set()}[self.action]
         given = {name for name in ('reason', 'label', 'x_mm', 'y_mm')
                  if getattr(self, name) is not None}
         if given != needed:

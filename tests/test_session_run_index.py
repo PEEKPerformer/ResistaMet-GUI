@@ -288,6 +288,35 @@ class TestAFilm:
         assert film.figure.n == 3
         assert film.doubts == ['all spots: what was left out could not be read']
 
+    def test_a_run_of_another_sample_is_not_in_its_value_and_says_so(self, index, tmp_path, ana):
+        """45 and 4532 made 2289 ohm/sq here as well."""
+        write(ana, 'four_point', 'film A', at=STARTED, **spot('map1', 1, 45.0))
+        write(ana, 'four_point', 'film B', at=STARTED + 1, **spot('map1', 2, 4532.0))
+        film, = listed(index, tmp_path)
+        assert (film.sample, film.figure.value) == ('film A', 45.0)
+        assert film.doubts == ['1 run not used: of another sample, film B']
+        assert [(s.sample, s.spot.counted, s.doubts) for s in film.spots] == [
+            ('film A', True, []), ('film B', False, ['not used: of another sample, film B'])]
+        assert matching([film], 'film b') == [film]
+
+    def test_a_redo_that_was_stopped_does_not_take_the_spot(self, index, tmp_path, ana):
+        write(ana, 'four_point', at=STARTED, **spot('film-1', 1, 45.0))
+        short = spot('film-1', 1, 2266.0, **{'spot_stats.n': 4, 'spot_stats.rs.n': 4,
+                                             'spot_stats.end_reason': 'user_stop'})
+        short['header']['params.target_samples'] = 20
+        write(ana, 'four_point', at=STARTED + 1, **short)
+        film, = listed(index, tmp_path)
+        assert (film.figure.value, film.doubts) == (
+            45.0, ['1 run not used: stopped after 4 of 20 readings'])
+
+    def test_an_agent_s_run_does_not_take_a_person_s_spot(self, index, tmp_path, ana):
+        write(ana, 'four_point', at=STARTED, **spot('film-1', 1, 45.0))
+        theirs = spot('film-1', 1, 2266.0)
+        theirs['header']['started_by'] = 'agent'
+        write(ana, 'four_point', at=STARTED + 1, **theirs)
+        film, = listed(index, tmp_path)
+        assert (film.figure.value, film.doubts) == (45.0, ['1 run not used: measured by an agent'])
+
     def test_an_exported_table_is_not_a_run(self, index, tmp_path, ana):
         self._film_with_a_slip(ana)
         save_spots_table(ana, 'film-1', 'Ana')

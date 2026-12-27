@@ -79,6 +79,17 @@
   text-underline-offset: 3px;
 }
 
+.unusedRun {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.unusedRun small {
+  color: var(--ink-3);
+}
+
 /* --- the spots ---------------------------------------------------------- */
 
 /* The list scrolls and what can be done about a spot stays under it. */

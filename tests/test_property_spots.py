@@ -190,7 +190,7 @@ runs = st.lists(st.tuples(
 class TestMapAssembly:
     @PROPERTY
     @given(runs, st.randoms(use_true_random=False))
-    def test_the_newest_good_run_of_each_index_whatever_the_writing_order(self, tmp_path, drawn, rnd):
+    def test_the_newest_good_run_of_the_map_s_sample_whatever_the_writing_order(self, tmp_path, drawn, rnd):
         # Distinct stamps, dealt at random so that age is unrelated to the
         # index, to the sample's name and to the order of writing.
         stamps = list(range(1000, 1000 + len(drawn)))
@@ -213,17 +213,24 @@ class TestMapAssembly:
         assert found.model_dump_json() == assemble_map(second, "m1").model_dump_json()
         assert found.model_dump_json() == assemble_map(first, "m1").model_dump_json()
 
-        good = {}
+        # All are as long and a person's, so only the sample keeps a good one out.
+        whose = min((kind != "good", stamp, sample) for stamp, _, sample, _, kind, _ in planned)[-1]
+        assert found.sample == whose
+        good, strayed = {}, {}
         for stamp, index, sample, rs, kind, gz in planned:
-            if kind == "good":
+            if kind == "good" and sample == whose:
                 good.setdefault(index, []).append((stamp, rs))
+            elif kind == "good":
+                strayed[names[stamp]] = (index, f"of another sample, {sample}")
         assert [spot.index for spot in found.spots] == sorted(good)
         for spot in found.spots:
             newest_first = sorted(good[spot.index], reverse=True)
             assert spot.file == names[newest_first[0][0]]
             assert spot.stats.rs.mean == pytest.approx(newest_first[0][1], rel=1e-5)   # .6g in the file
             assert spot.superseded == [names[stamp] for stamp, _ in newest_first[1:]]
-        assert sorted(run.file for run in found.skipped) == sorted(
+        assert {run.file: (run.index, run.reason) for run in found.skipped
+                if run.index is not None} == strayed
+        assert sorted(run.file for run in found.skipped if run.index is None) == sorted(
             names[stamp] for stamp, _, _, _, kind, _ in planned if kind != "good")
         # Every file is somewhere, once.
         everywhere = ([s.file for s in found.spots] + [f for s in found.spots for f in s.superseded]
@@ -306,10 +313,15 @@ class TestJunkInTheDataDirectory:
         assert isinstance(found, SpotMap)
         assert isinstance(list_maps(directory), list)
         by_index = {spot.index: spot for spot in found.spots}
+        strayed = {run.file for run in found.skipped if run.reason == "of another sample, wafer"}
         for k, name in enumerate(good):
             # Indices 10.. belong to the good runs alone, and their stamps
-            # are the newest in the directory bar the absurd one.
-            assert name in [by_index[10 + k].file] + by_index[10 + k].superseded
+            # are the newest in the directory bar the absurd one. Where the
+            # junk began the map under another name, they are said to be left out.
+            if found.sample == "wafer":
+                assert name in [by_index[10 + k].file] + by_index[10 + k].superseded
+            else:
+                assert name in strayed
         files = [s.file for s in found.spots] + [f for s in found.spots for f in s.superseded]
         assert len(files) == len(set(files))
         assert all(math.isfinite(s.index) for s in found.spots)

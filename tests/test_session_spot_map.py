@@ -2,6 +2,7 @@
 import json
 import math
 import os
+import time
 
 import pytest
 
@@ -11,9 +12,14 @@ from resistamet_gui.data_export import CsvExporter, Hdf5Exporter
 from resistamet_gui.schema.spots import MapEditRequest
 from resistamet_gui.session.run_header import build_metadata
 from resistamet_gui.session.spot_map import (
-    _CORRECTION_PARAMS, assemble_map, edit_map, inter_spot_statistics, list_maps, map_summary_path,
+    NotTheSpotsRun, _CORRECTION_PARAMS, assemble_map, edit_map, inter_spot_statistics, list_maps, map_summary_path,
     write_map_summary,
 )
+
+
+def _soon():
+    """The stamp of a run started after what was decided a moment ago."""
+    return int(time.time()) + 1
 
 
 def _quantity(mean, n=5):
@@ -24,11 +30,11 @@ def _quantity(mean, n=5):
 def _write_run(directory, stamp, map_id, index, rs_mean, label=None, *, mode='four_point',
                footer=True, n=5, exporter=CsvExporter, tag='4PP', compression='never',
                position=None, started_at=None, base_name=None, params=None,
-               sample='wafer7'):
+               sample='wafer7', started_by='ui', flagged=0, ended=None):
     """One finished run file, as ContinuousRun would have left it."""
     meta = {
         'user': 'alice', 'sample': sample, 'mode': mode,
-        'started_at': started_at or f'2026-09-19T12:{stamp:02d}:00',
+        'started_at': started_at or f'2026-09-19T12:{stamp:02d}:00', 'started_by': started_by,
     }
     if params is not None:
         meta['params'] = params
@@ -44,7 +50,7 @@ def _write_run(directory, stamp, map_id, index, rs_mean, label=None, *, mode='fo
     end = {'ended_at': 'later', 'total_samples': n}
     if footer:
         end['spot_stats'] = {
-            'n': n, 'n_excluded': 0,
+            'n': n, 'n_excluded': flagged, 'end_reason': ended,
             'rs': _quantity(rs_mean, n) if n else {'n': 0, 'mean': float('nan')},
             'rho': _quantity(rs_mean * 1e-4, n), 'sigma': {'n': 0, 'mean': float('nan')},
         }
@@ -132,6 +138,174 @@ class TestSettingsOfTheSpots:
         out = edit_map(tmp_path, 'wafer7', MapEditRequest(
             action='exclude', file=second.file, reason='before the size was known'), by='alice')
         assert out.differs == []
+
+
+#: How a run of 20 readings ends when it is stopped by hand.
+STOPPED = {'params': {'target_samples': 20}, 'ended': 'user_stop'}
+
+
+class TestWhichRunIsTheSpot:
+    """A map averages one sample, and nothing takes a spot from the person who
+    measured it but a run of theirs that is as good, or their word."""
+
+    def _means(self, found):
+        return {spot.index: spot.stats.rs.mean for spot in found.spots}
+
+    def _not_used(self, found):
+        return [(run.index, run.reason) for run in found.skipped]
+
+    def test_two_samples_are_not_averaged(self, tmp_path):
+        """45 and 4532 made 2289 ohm/sq."""
+        _write_run(tmp_path, 1, 'map1', 1, 45.0, sample='film A')
+        _write_run(tmp_path, 2, 'map1', 2, 4532.0, sample='film B')
+        found = assemble_map(tmp_path, 'map1')
+        assert (found.sample, found.rs.n, found.rs.mean) == ('film A', 1, 45.0)
+        assert self._not_used(found) == [(2, 'of another sample, film B')]
+
+    def test_the_map_is_of_the_sample_a_person_began_it_with(self, tmp_path):
+        _write_run(tmp_path, 1, 'map1', 1, 4532.0, sample='film B', started_by='agent')
+        _write_run(tmp_path, 2, 'map1', 2, 45.0, sample='film A ')
+        _write_run(tmp_path, 3, 'map1', 3, 47.0, sample='film A')
+        found = assemble_map(tmp_path, 'map1')
+        assert (found.sample, self._means(found)) == ('film A', {2: 45.0, 3: 47.0})
+
+    def test_a_run_without_a_result_does_not_say_whose_the_map_is(self, tmp_path):
+        _write_run(tmp_path, 1, 'map1', 1, 45.0, sample='flim A', footer=False)
+        _write_run(tmp_path, 2, 'map1', 2, 45.0, sample='film A')
+        found = assemble_map(tmp_path, 'map1')
+        assert (found.sample, found.rs.n) == ('film A', 1)
+
+    def test_an_agent_s_run_does_not_replace_a_person_s(self, tmp_path):
+        _write_run(tmp_path, 1, 'map1', 1, 45.0)
+        _write_run(tmp_path, 2, 'map1', 1, 2266.0, started_by='agent')
+        found = assemble_map(tmp_path, 'map1')
+        assert self._means(found) == {1: 45.0}
+        assert self._not_used(found) == [(1, 'measured by an agent')]
+
+    def test_a_person_s_run_replaces_an_agent_s_however_short(self, tmp_path):
+        old = _write_run(tmp_path, 1, 'map1', 1, 2266.0, n=20, started_by='agent')
+        _write_run(tmp_path, 2, 'map1', 1, 45.0, n=3)
+        spot, = assemble_map(tmp_path, 'map1').spots
+        assert (spot.stats.rs.mean, spot.superseded) == (45.0, [old.name])
+
+    @pytest.mark.parametrize('ended, target, n, flagged', [
+        ('target_samples', 20, 17, 3),
+        ('target_samples', 5, 5, 0),        # a shorter one was asked for
+        ('user_stop', 0, 5, 0),             # it was to go on until stopped
+        (None, 20, 5, 0),                   # a file from before the end was recorded
+    ])
+    def test_a_redo_that_ended_as_planned_replaces_the_spot(self, tmp_path, ended, target, n, flagged):
+        """Pressing Redo is a decision: a few flagged readings do not undo it."""
+        old = _write_run(tmp_path, 1, 'map1', 1, 45.0, n=20)
+        _write_run(tmp_path, 2, 'map1', 1, 46.0, n=n, flagged=flagged, ended=ended,
+                   params={'target_samples': target})
+        spot, = assemble_map(tmp_path, 'map1').spots
+        assert (spot.stats.rs.mean, spot.superseded) == (46.0, [old.name])
+
+    @pytest.mark.parametrize('ended, target, why', [
+        ('user_stop', 20, 'stopped after 4 of 20 readings'),
+        ('user_stop', None, 'stopped after 4 readings'),
+        ('compliance_stop', 20, 'stopped after 4 of 20 readings'),
+        ('overpower', 20, 'failed after 4 of 20 readings'),
+        ('read_error', 0, 'failed after 4 readings'),
+    ])
+    def test_one_cut_short_does_not_replace_a_longer_one(self, tmp_path, ended, target, why):
+        _write_run(tmp_path, 1, 'map1', 1, 45.0, n=20)
+        _write_run(tmp_path, 2, 'map1', 1, 2266.0, n=3, flagged=1, ended=ended,
+                   params={'target_samples': target})
+        found = assemble_map(tmp_path, 'map1')
+        assert self._means(found) == {1: 45.0}
+        assert self._not_used(found) == [(1, why)]
+
+    def test_one_cut_short_replaces_a_spot_with_no_more_readings(self, tmp_path):
+        """The first was at the limit for most of its readings."""
+        _write_run(tmp_path, 1, 'map1', 1, 2266.0, n=4, flagged=16)
+        _write_run(tmp_path, 2, 'map1', 1, 45.0, n=4, **STOPPED)
+        assert self._means(assemble_map(tmp_path, 'map1')) == {1: 45.0}
+
+    def test_what_took_the_place_of_a_spot_left_out_may_be_shorter(self, tmp_path):
+        slip = _write_run(tmp_path, 1, 'map1', 1, 900.0, n=20)
+        edit_map(tmp_path, 'map1', MapEditRequest(action='exclude', file=slip.name,
+                                                  reason='slipped'), by='alice')
+        again = _write_run(tmp_path, 1, 'map1', 1, 45.0, n=5, **STOPPED,
+                           base_name=f'{_soon()}_wafer7_4PP_1mA')
+        spot, = assemble_map(tmp_path, 'map1').spots
+        assert (spot.file, spot.excluded) == (again.name, None)
+
+    def test_a_short_run_does_not_count_because_the_long_one_is_left_out_later(self, tmp_path):
+        """Leaving a spot out must not bring in what was not used before."""
+        long = _write_run(tmp_path, 1, 'map1', 1, 45.0, n=20)
+        _write_run(tmp_path, 2, 'map1', 1, 2266.0, n=1, **STOPPED)
+        found = edit_map(tmp_path, 'map1', MapEditRequest(action='exclude', file=long.name,
+                                                          reason='scratch'), by='alice')
+        assert (found.spots[0].file, found.rs.n) == (long.name, 0)
+
+
+class TestChoosingARun:
+    """A person's word goes over every rule, and can be taken back."""
+
+    def _use(self, directory, run):
+        return edit_map(directory, 'map1', MapEditRequest(action='use', file=run.name), by='alice')
+
+    @pytest.fixture
+    def film(self, tmp_path):
+        """Spot 1, and three runs that do not stand for it."""
+        return [_write_run(tmp_path, 1, 'map1', 1, 45.0, n=20),
+                _write_run(tmp_path, 2, 'map1', 1, 46.0, n=3, **STOPPED),
+                _write_run(tmp_path, 3, 'map1', 1, 47.0, n=20, started_by='agent'),
+                _write_run(tmp_path, 4, 'map1', 1, 48.0, n=20, sample='wafer 7')]
+
+    @pytest.mark.parametrize('chosen', [1, 2, 3])
+    def test_any_of_them_can_be_chosen(self, tmp_path, film, chosen):
+        found = self._use(tmp_path, film[chosen])
+        spot, = found.spots
+        assert (spot.file, found.sample) == (film[chosen].name, 'wafer7')
+        assert (film[0].name, 'alice chose another run of the spot') in [
+            (run.file, run.reason) for run in found.skipped]
+        back = self._use(tmp_path, film[0])
+        assert back.spots[0].file == film[0].name
+        assert len(back.skipped) == 3
+
+    def test_a_run_that_was_replaced_can_be_chosen_again(self, tmp_path):
+        first = _write_run(tmp_path, 1, 'map1', 1, 45.0)
+        again = _write_run(tmp_path, 2, 'map1', 1, 900.0)
+        found = self._use(tmp_path, first)
+        assert found.spots[0].file == first.name
+        assert [run.file for run in found.skipped] == [again.name]
+
+    def test_a_chosen_run_is_the_person_s_and_can_be_measured_again(self, tmp_path, film):
+        self._use(tmp_path, film[1])
+        later = _soon()
+        for name, mean, more in (('a', 900.0, {'started_by': 'agent'}), ('b', 901.0, {'n': 2, **STOPPED})):
+            _write_run(tmp_path, 1, 'map1', 1, mean, base_name=f'{later}_{name}_4PP_1mA', **more)
+        assert assemble_map(tmp_path, 'map1').spots[0].file == film[1].name
+        good = _write_run(tmp_path, 1, 'map1', 1, 44.0, n=3, base_name=f'{later + 1}_c_4PP_1mA')
+        assert assemble_map(tmp_path, 'map1').spots[0].file == good.name
+
+    def test_a_choice_holds_where_the_clock_is_behind_the_run_s(self, tmp_path):
+        _write_run(tmp_path, 1, 'map1', 1, 45.0)
+        theirs = _write_run(tmp_path, 1, 'map1', 1, 46.0, started_by='agent',
+                            base_name=f'{_soon() + 3600}_wafer7_4PP_1mA')
+        found = self._use(tmp_path, theirs)
+        assert found.spots[0].file == theirs.name
+        assert theirs.name not in [run.file for run in found.skipped]
+
+    def test_a_run_without_a_result_cannot_be(self, tmp_path, film):
+        dead = _write_run(tmp_path, 5, 'map1', 1, 45.0, footer=False)
+        assert [run.index for run in assemble_map(tmp_path, 'map1').skipped if run.file == dead.name] == [None]
+        with pytest.raises(NotTheSpotsRun):
+            self._use(tmp_path, dead)
+
+
+class TestListingBySample:
+    def test_a_map_is_not_listed_for_a_sample_that_only_strayed_into_it(self, tmp_path):
+        _write_run(tmp_path, 1, 'map1', 1, 45.0, tag='film_A_4PP', sample='film A')
+        _write_run(tmp_path, 2, 'map1', 2, 4532.0, tag='film_B_4PP', sample='film B')
+        write_map_summary(tmp_path, 'map1')
+        assert list_maps(tmp_path, 'film B') == []
+        entry, = list_maps(tmp_path, 'film A')
+        assert (entry.map_id, entry.sample, entry.rs.mean) == ('map1', 'film A', 45.0)
+        assert [(one.sample, one.spots) for one in list_maps(tmp_path)] == [('film A', 1)]
 
 
 class TestAssembleMap:
