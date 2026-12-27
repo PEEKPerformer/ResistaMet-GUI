@@ -10,7 +10,6 @@ import logging
 import pytest
 
 from resistamet_gui import __main__ as entry
-from resistamet_gui.logging_config import get_logger
 
 
 @pytest.fixture
@@ -28,7 +27,7 @@ def _log_files(home):
 
 def test_a_log_file_is_written_under_the_home_directory(private_home):
     entry._start_logging()
-    get_logger("test").info("one line from the window")
+    logging.getLogger("resistamet_gui.test").info("one line from the window")
 
     files = _log_files(private_home)
     assert len(files) == 1
@@ -41,7 +40,7 @@ def test_a_home_that_cannot_take_the_file_still_logs_to_the_terminal(private_hom
     (private_home / ".resistamet").write_text("not a directory")
 
     entry._start_logging()
-    get_logger("test").info("still here")
+    logging.getLogger("resistamet_gui.test").info("still here")
 
     out = capsys.readouterr().out
     assert "Not writing a log file" in out

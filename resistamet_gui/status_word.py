@@ -19,7 +19,6 @@ from pydantic import BaseModel, ConfigDict
 # ohms function (2400 and 2420, bench 2026-09-18).
 from .constants import KEITHLEY_STAT_BIT_COMPLIANCE as COMPLIANCE
 
-OVER_RANGE = 1 << 0
 FILTER = 1 << 1
 FRONT_TERMINALS = 1 << 2
 OVERVOLTAGE_PROTECTION = 1 << 4

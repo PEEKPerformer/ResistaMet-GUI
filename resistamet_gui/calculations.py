@@ -974,43 +974,6 @@ def calculate_resistivity_f84(
     )
 
 
-def format_resistivity_formula(
-    spacing_cm: float,
-    model: str,
-    k_factor: float = DEFAULT_K_FACTOR,
-    alpha: float = 1.0,
-    thickness_um: Optional[float] = None
-) -> str:
-    """Generate a human-readable formula string for resistivity calculation.
-
-    Used for displaying the formula in the UI with actual parameter values.
-
-    Args:
-        spacing_cm: Probe spacing in cm
-        model: Measurement model
-        k_factor: Geometric correction factor
-        alpha: Finite sample size correction
-        thickness_um: Film thickness in micrometers (for thin film models)
-
-    Returns:
-        Formatted string showing the formula with values
-    """
-    if model == 'semi_infinite':
-        coeff = 2 * np.pi * spacing_cm
-        return f"rho = 2*pi*s*(V/I) = {coeff:.4g}*(V/I) Ohm*cm"
-    elif model in ('thin_film', 'finite_thin'):
-        if thickness_um is not None:
-            thickness_cm = thickness_um * 1e-4
-            k_eff = k_factor * (alpha if (model == 'thin_film' and alpha != 1.0) else 1.0)
-            coeff = k_eff * thickness_cm
-            return f"rho = K*t*(V/I) = {coeff:.4g}*(V/I) Ohm*cm"
-        else:
-            return f"rho = K*t*(V/I) Ohm*cm (thickness not specified)"
-    else:
-        coeff = alpha * 2 * np.pi * spacing_cm
-        return f"rho = alpha*2*pi*s*(V/I) = {coeff:.4g}*(V/I) Ohm*cm"
-
-
 # ---------------------------------------------------------------------------
 # Combined uncertainty for 4PP per-spot statistics
 # ---------------------------------------------------------------------------

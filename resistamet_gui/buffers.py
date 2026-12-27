@@ -27,7 +27,6 @@ class EnhancedDataBuffer:
             'voltage': {'min': float('inf'), 'max': float('-inf'), 'avg': 0.0, 'count': 0},
             'current': {'min': float('inf'), 'max': float('-inf'), 'avg': 0.0, 'count': 0},
         }
-        self.last_compliance_hit = None
 
     @property
     def size(self):
@@ -53,8 +52,6 @@ class EnhancedDataBuffer:
         self.current.append(None)
         self.events.append(event)
         self.compliance_status.append(compliance)
-        if compliance != 'OK':
-            self.last_compliance_hit = compliance
         if np.isfinite(resistance):
             self._update_stat('resistance', resistance)
 
@@ -68,8 +65,6 @@ class EnhancedDataBuffer:
         self.resistance.append(r)
         self.events.append(event)
         self.compliance_status.append(compliance)
-        if compliance != 'OK':
-            self.last_compliance_hit = compliance
         if np.isfinite(v):
             self._update_stat('voltage', v)
         if np.isfinite(i):

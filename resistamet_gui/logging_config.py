@@ -1,17 +1,6 @@
-"""
-Logging Configuration for ResistaMet-GUI
-
-This module provides centralized logging configuration for the application.
-All modules should use:
-
-    from resistamet_gui.logging_config import get_logger
-    logger = get_logger(__name__)
-
-Log files are stored in the user's home directory under .resistamet/logs/
-"""
+"""The application's log: the terminal, and a file under ``~/.resistamet/logs``."""
 
 import logging
-import os
 import sys
 from datetime import datetime
 from logging.handlers import RotatingFileHandler
@@ -86,30 +75,3 @@ def setup_logging(
         root_logger.addHandler(file_handler)
 
     root_logger.info(f"Logging initialized. Level: {logging.getLevelName(level)}")
-
-
-def get_logger(name: str) -> logging.Logger:
-    """Get a logger instance for a module.
-
-    Args:
-        name: Module name (typically __name__)
-
-    Returns:
-        Logger instance configured as child of resistamet_gui logger
-    """
-    if not name.startswith('resistamet_gui'):
-        name = f'resistamet_gui.{name}'
-    return logging.getLogger(name)
-
-
-# Convenience function to adjust log level at runtime
-def set_log_level(level: int) -> None:
-    """Change the log level at runtime.
-
-    Args:
-        level: New logging level (e.g., logging.DEBUG)
-    """
-    logger = logging.getLogger('resistamet_gui')
-    logger.setLevel(level)
-    for handler in logger.handlers:
-        handler.setLevel(level)
