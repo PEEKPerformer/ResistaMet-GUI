@@ -25,10 +25,11 @@ from hypothesis import strategies as st
 from pydantic import ValidationError
 
 from resistamet_gui.data_export import (
-    CsvExporter, _format_scalar, _parse_scalar, build_metadata, parse_metadata,
+    CsvExporter, _format_scalar, _parse_scalar, parse_metadata,
 )
 from resistamet_gui.schema.settings_modes import RunRequest
 from resistamet_gui.schema.spots import SpotRequest
+from resistamet_gui.session.run_header import build_metadata
 
 # No deadline: each example creates a file, and file-system latency on a
 # shared CI runner is not what is being tested. tmp_path is function-scoped,

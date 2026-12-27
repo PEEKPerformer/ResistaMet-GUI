@@ -11,10 +11,9 @@ import time
 import pytest
 
 from resistamet_gui.constants import DEFAULT_SETTINGS
-from resistamet_gui.data_export import (
-    build_metadata, effective_filter_type, parse_metadata,
-)
+from resistamet_gui.data_export import effective_filter_type, parse_metadata
 from resistamet_gui.session import ListSink, MeasurementSession
+from resistamet_gui.session.run_header import build_metadata
 from resistamet_gui.session.samples import build_row
 
 

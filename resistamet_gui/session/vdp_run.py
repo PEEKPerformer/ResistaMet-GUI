@@ -15,8 +15,7 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from ..connection import diagnose, wrong_command_set
 from ..constants import F76_HOMOGENEITY_TOLERANCE_PCT
-from ..data_export import (build_metadata, effective_filter_type, get_column_config,
-                           make_exporter)
+from ..data_export import effective_filter_type, get_column_config, make_exporter
 from ..instrument import Keithley2400, limits_of
 from ..schema.connection import ConnectionDiagnosis
 from ..status_word import COMPLIANCE, most_serious
@@ -31,6 +30,7 @@ from .open_circuit import OpenCircuitHint
 from .question import ask
 from .reading import volts_and_status
 from .run_files import create_base_path, finalize_failure, missing_rows
+from .run_header import build_metadata
 from .samples import is_overflow, measured
 from .state_check import OTHER_LIMITS, StateCheck
 from .vdp_wirings import GEOMETRIES, RETAKE, Polarity, Wirings

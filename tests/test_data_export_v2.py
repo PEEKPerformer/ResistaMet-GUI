@@ -10,12 +10,12 @@ from resistamet_gui.data_export import (
     CsvExporter,
     Hdf5Exporter,
     LegacyDualExporter,
-    build_metadata,
     get_column_config,
     make_exporter,
     metadata_from_lines,
     parse_metadata,
 )
+from resistamet_gui.session.run_header import build_metadata
 
 
 # --------------------------------- Fixtures ---------------------------------

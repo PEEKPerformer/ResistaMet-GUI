@@ -10,8 +10,9 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from ..data_export import build_metadata, get_column_config, make_exporter
+from ..data_export import get_column_config, make_exporter
 from ..simulator import is_practising
+from .run_header import build_metadata
 
 
 MODE_FILE_TAGS = {
