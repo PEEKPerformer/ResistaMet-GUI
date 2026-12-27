@@ -73,8 +73,9 @@ def resolve_test_run(profile: Dict[str, Any], definition: Definition,
             checks[name] = CheckFound(status=outcome.status, message=outcome.message)
             if outcome.status == REFUSED:
                 resolved.issues.append(Issue(f'test.{name}', outcome.message))
-    used = {**measurement, 'filter_type': effective_filter_type(definition.mode, measurement),
-            'res_cable_null': cable_null_in_force(measurement)}
+    used = {**measurement, 'filter_type': effective_filter_type(definition.mode, measurement)}
+    if not any(issue.key == 'res_cable_null' for issue in resolved.issues):
+        used['res_cable_null'] = cable_null_in_force(measurement)
     resolved.settings['test'] = TestRecord(
         id=definition.id, title=definition.title, version=definition.version,
         definition=definition.digest, based_on=definition.based_on, inputs=entered,

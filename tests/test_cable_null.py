@@ -22,6 +22,8 @@ from resistamet_gui.session.continuous_run import ContinuousRun
 from resistamet_gui.session.control import RunControl
 from resistamet_gui.session.emitter import EventEmitter
 from resistamet_gui.session.instrument_lock import InstrumentBusy, hold_instrument
+from resistamet_gui.testdefs.builtin import RESISTANCE_OVER_TIME
+from resistamet_gui.testdefs.resolve import resolve_test_run
 
 ADDRESS = 'GPIB0::24::INSTR'
 
@@ -154,6 +156,21 @@ def test_a_record_that_cannot_be_read_is_no_record(fake_rm):
     (path,) = cable_null.default_record_dir().glob('*.json')
     path.write_text('{"resistance_ohm": 0.1')
     assert cable_null.last_measured(ADDRESS) is None
+
+
+@pytest.mark.parametrize('null', ['abc', '1,5', [1.0], None, -0.3])
+@pytest.mark.parametrize('wires', ['2-wire', '4-wire'])
+def test_one_that_cannot_be_is_named_like_any_other_setting(null, wires):
+    """It raised in 2-wire, where the run would take it off: a Start that did
+    nothing in the PySide6 window, and a 500 from the API."""
+    profile = copy.deepcopy(DEFAULT_SETTINGS)
+    asked = {'res_measurement_type': wires, 'res_cable_null': null}
+    profile['measurement'].update(asked)
+    for resolved in (resolve_run_settings(profile, 'resistance'),
+                     resolve_run_settings(profile, 'resistance', strict=True),
+                     resolve_test_run(profile, RESISTANCE_OVER_TIME, overrides=asked)):
+        assert 'res_cable_null' in [issue.key for issue in resolved.issues
+                                    if issue.severity == 'error']
 
 
 class TestARunWithANull:
