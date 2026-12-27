@@ -5,7 +5,7 @@
 import type { Ask } from "../instrument/plane/operating.ts";
 import { limitText, sourceText } from "../instrument/plane/planeWords.ts";
 
-interface TouchSafety {
+export interface TouchSafety {
   /** "40 V". */
   volts: string;
   /** "1 V", when that is what the run asks for and `volts` is what a lost

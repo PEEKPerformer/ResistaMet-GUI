@@ -174,9 +174,9 @@ function Prompt() {
         draw={askedPlane}
         silence={
           <Segmented
-            look="quiet"
+            look="lines"
             label="Next time"
-            options={silenceChoices("60 V", false)}
+            options={silenceChoices({ volts: "60 V", asked: undefined, leadOnly: false })}
             value={silence}
             onChange={setSilence}
           />

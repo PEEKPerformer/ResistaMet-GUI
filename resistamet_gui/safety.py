@@ -10,9 +10,9 @@ with a hot output.
 This module exposes a pure-data check the GUI uses to decide whether
 to warn before a measurement starts. Threshold is per-user-profile
 (``safety_voltage_warn_v``, default 30 V; ``0`` disables). Whoever
-answers the question can have it left out for the rest of the day, up
-to the voltage it showed: :func:`silence_for_today` is what is stored
-for that, and :func:`covering_silence` the one place that goes by it.
+answers the question can have it left out for the rest of the day, for
+the voltage they set and no more: :func:`silence_for_answer` is what is
+stored for that, and :func:`covering_silence` the one place that goes by it.
 
 The *compliance* voltage matters, not the sourced — an open-circuit
 current source swings up to compliance, so even a 1 mA test current
@@ -262,13 +262,35 @@ def _end_of_day(now: float) -> float:
 
 def silence_for_today(now: float, volts: float, about_sense_leads: bool = False) -> Dict[str, float]:
     """The ``measurement`` keys that keep the question away until midnight, for
-    runs up to ``volts``, the voltage it showed.
+    runs up to ``volts``.
 
     ``about_sense_leads``: only where a lost sense lead alone takes a run past
     the threshold. Whoever runs a 1 V sweep thirty times a day can stop that
     question, and is still asked before a voltage they set.
     """
     return dict(zip(SILENCE_KEYS[about_sense_leads], (_end_of_day(now), volts)))
+
+
+def silence_for_answer(now: float, asked_v: float, voltage_v: float,
+                       only_if_sense_lead_off: bool) -> Dict[str, float]:
+    """What "not again today" stores, in answer to a question about these
+    voltages (:class:`HazardCheck`).
+
+    What the settings asked for is agreed to for any run. What a lost sense lead
+    could make of it is agreed to for that alone: it is the model's limit, or the
+    largest there is, and nobody set it.
+    """
+    keys = {} if only_if_sense_lead_off else silence_for_today(now, asked_v)
+    if asked_v < voltage_v:
+        keys.update(silence_for_today(now, voltage_v, about_sense_leads=True))
+    return keys
+
+
+def answer_covers(check: HazardCheck) -> str:
+    """The same in words, for the question and the log."""
+    if check.only_if_sense_lead_off or not check.asked_v < check.voltage_v:
+        return f"up to {check.voltage_v:g} V"
+    return f"up to {check.asked_v:g} V, or {check.voltage_v:g} V if a sense lead comes off"
 
 
 def silence_in_force(settings: Mapping, now: float,
@@ -292,20 +314,24 @@ def covering_silence(settings: Mapping, now: float, check: HazardCheck) -> Optio
     """The silence that stands for a person's answer to ``check``; None: ask.
 
     It covers no voltage above the one it was given for: other settings, or
-    another model, can do more. While the model is not known the largest only
-    stands in for it, so the silence is held against what the settings ask
-    for, and the run compares again (:func:`agreed_v`).
+    another model, can do more. The silence about sense leads speaks for what a
+    lost one adds, and only to settings that are below the threshold or covered
+    by the other. While the model is not known the largest only stands in for
+    it, so what the settings ask for is enough, and the run compares again
+    (:func:`agreed_v`).
 
     The session runs and the PySide6 window both ask here, so the two cannot
     disagree about whether a person is asked. For a run an agent started it
     does not count: it is a person's choice for their own runs
     (``docs/design/mcp_layer.md`` M5).
     """
+    general = silence_in_force(settings, now)
+    given = [general]
+    as_set = check.asked_v < check.threshold_v or general and general.volts >= check.asked_v
+    if as_set and check.asked_v < check.voltage_v:
+        # Hazardous or not: where this model stays low, another may not.
+        given.append(silence_in_force(settings, now, about_sense_leads=True))
     needed = check.voltage_v if check.model_known else check.asked_v
-    # Hazardous or not: where this model stays low, another may not.
-    on_sense_leads = check.asked_v < min(check.voltage_v, check.threshold_v)
-    given = [silence_in_force(settings, now),
-             silence_in_force(settings, now, about_sense_leads=True) if on_sense_leads else None]
     return max((silence for silence in given if silence and silence.volts >= needed),
                key=lambda silence: silence.volts, default=None)
 
@@ -338,7 +364,7 @@ def silence_note(fields: Mapping, check: HazardCheck) -> Optional[str]:
         return None
     about = " about a lost sense lead" if check.only_if_sense_lead_off else ""
     return (f"Touch-safety warning{about} silenced for this profile until midnight, "
-            f"up to {check.voltage_v:g} V.")
+            f"{answer_covers(check)}.")
 
 
 def warning_message(check: HazardCheck) -> str:

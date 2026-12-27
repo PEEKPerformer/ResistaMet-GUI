@@ -489,6 +489,25 @@ class TestASweepWithLostSenseLeads:
             'source_v', main_window.gather_settings_for_mode('source_v'))
         assert len(shown) == 3
 
+    def test_a_voltage_that_was_set_is_silenced_no_further_than_that(self, main_window,
+                                                                      monkeypatch):
+        from PySide6.QtWidgets import QMessageBox
+        offered = []
+
+        def tick(box):
+            offered.append(box.checkBox().text())
+            box.checkBox().setChecked(True)
+        monkeypatch.setattr(QMessageBox, 'exec', tick)
+        main_window.tab_sweep.sweep_measurement_type.setCurrentText('4-wire')
+        settings = main_window.gather_settings_for_mode('sweep')
+        settings['measurement'].update(sweep_source='voltage', sweep_start=0.0, sweep_stop=40.0)
+        for _ in range(2):
+            main_window._confirm_voltage_safety('sweep', settings)
+        assert offered == ["Don't ask again today, up to 40 V, or 1100 V if a sense lead comes off"]
+        stored = main_window.config_manager.get_user_settings(main_window.current_user)['measurement']
+        assert (stored['safety_voltage_warn_silenced_v'], stored['safety_sense_lead_silenced_v']) == (
+            40.0, 1100.0)
+
     def test_the_run_is_told_what_was_asked_by_and_may_ask_again(self, main_window,
                                                                   monkeypatch):
         """Another model answers than the one the window knew."""

@@ -3,11 +3,15 @@ import assert from "node:assert/strict";
 import { silenceChoices, silencedUpTo } from "./safetySilence.ts";
 
 test("the question offers to ask every time, first, or not again today up to its voltage", () => {
-  assert.deepEqual(silenceChoices("40 V", false), [
+  assert.deepEqual(silenceChoices({ volts: "40 V", asked: undefined, leadOnly: false }), [
     { value: "ask", label: "Ask every time" },
     { value: "today", label: "Don't ask again today, up to 40 V" },
   ]);
-  assert.equal(silenceChoices("210 V", true)[1]!.label, "Don't ask about lost sense leads today, up to 210 V");
+  assert.equal(silenceChoices({ volts: "210 V", asked: "1 V", leadOnly: true })[1]!.label, "Don't ask about lost sense leads today, up to 210 V");
+});
+
+test("a voltage that was set is told from what a lost sense lead makes of it", () => {
+  assert.equal(silenceChoices({ volts: "1100 V", asked: "40 V", leadOnly: false })[1]!.label, "Don't ask again today, up to 40 V, or 1100 V if a sense lead comes off");
 });
 
 const NOW = new Date(2026, 11, 27, 14).getTime();

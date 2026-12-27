@@ -11,21 +11,21 @@ export interface SegmentedProps<T extends string | number> {
   value: T;
   onChange: (value: T) => void;
   /** "field" stands among fields with its label over it; "quiet" is for a
-   *  plot's own controls and keeps the label for screen readers. */
-  look?: "field" | "quiet" | undefined;
+   *  plot's own controls and keeps the label for screen readers; "lines" is
+   *  that for whole sentences, one under the other and never cut. */
+  look?: "field" | "quiet" | "lines" | undefined;
   disabled?: boolean | undefined;
 }
 
 export function Segmented<T extends string | number>({ label, options, value, onChange, look = "field", disabled }: SegmentedProps<T>) {
   const name = useId();
-  const quiet = look === "quiet";
   return (
     <div className={field.field} role="radiogroup" aria-label={label}>
-      {quiet ? null : (
+      {look === "field" ? (
         <span className={field.label} aria-hidden="true">
           {label}
         </span>
-      )}
+      ) : null}
       <div className={styles.track} data-look={look}>
         {options.map((option) => (
           <label key={option.value} className={styles.option}>

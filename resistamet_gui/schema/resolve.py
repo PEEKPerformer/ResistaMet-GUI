@@ -568,7 +568,7 @@ def _warnings(m_cfg: Dict[str, Any], mode: str, failed: set,
     why = why_not_moving(mode, m_cfg)
     if why and m_cfg.get('filter_enabled'):
         warnings.append(SettingsWarning(keys=['filter_type'], message=repeat_filter_note(why)))
-    if (mode == 'resistance' and m_cfg.get('res_cable_null')
+    if (mode == 'resistance' and 'res_cable_null' not in failed and m_cfg.get('res_cable_null')
             and not cable_null_in_force(m_cfg)):
         warnings.append(SettingsWarning(keys=['res_cable_null', 'res_measurement_type'],
                                         message=CABLE_NULL_IN_4_WIRE))

@@ -157,10 +157,10 @@ class SafetySettings(SettingsModel):
 
     ``safety_voltage_warn_silenced_until`` and ``_v`` are a silence given with
     an answer to the warning: until midnight that day, a Unix time, and up to
-    the voltage the question named. A later time, or none of the two, silences
-    nothing (``safety.silence_in_force``). ``safety_sense_lead_silenced_until``
-    and ``_v`` are the same for one question alone: a 4-wire sweep that passes
-    the threshold only if a sense lead comes off.
+    the voltage the run's settings asked for. A later time, or none of the two,
+    silences nothing (``safety.silence_in_force``).
+    ``safety_sense_lead_silenced_until`` and ``_v`` are the same for what a
+    4-wire sweep can reach if a sense lead comes off, and for nothing else.
 
     The threshold runs to 1100 V, the 2410's range and the Settings dialog's
     maximum: a threshold the dialog can save must not make the profile
