@@ -28,6 +28,7 @@ import { FourPointPanel } from "./FourPointPanel";
 import { describeClearance, preflightFor, prepareSpot, useMapSync } from "./fourPointSpot";
 import { MapPanel } from "./MapPanel";
 import { HazardNotice } from "../shared/HazardNotice";
+import { Warnings } from "../shared/Warnings";
 import { SettingsPanel } from "../shared/SettingsPanel";
 import { StartBlockers } from "../shared/StartBlockers";
 import { useRun } from "../shared/useRun";
@@ -116,12 +117,9 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
   const start = () => run.start(owner ? async () => ({ spot: await prepareSpot(api, owner) }) : undefined);
 
   const maxRate = typeof resolved?.derived.max_rate_hz === "number" ? resolved.derived.max_rate_hz : null;
-  // What the run will warn about is the backend's judgement, the one an agent
-  // previewing the same settings is given.
-  const warnings = locked ? [] : (resolved?.warnings ?? []);
   // The achievable rate is stated once: in the warning when the rate
   // exceeds it, as a quiet line under the timing fields otherwise.
-  const rateBanner = warnings.some((w) => w.keys.includes("sampling_rate"));
+  const rateBanner = !locked && (resolved?.warnings ?? []).some((w) => w.keys.includes("sampling_rate"));
   // The finder's choice replaces the probe current in the form while its run goes.
   const selectedCurrent = selectedSourceCurrent(session, mode);
   const panelValues = selectedCurrent === null ? run.panel.values : { ...run.panel.values, fpp_current: selectedCurrent };
@@ -168,11 +166,7 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
         {mode === "four_point" && spotWarning?.refused ? <Notice tone="danger">{spotWarning.message} Nothing was measured.</Notice> : null}
         {thisModeRunning ? null : <StartBlockers blockers={blockers} />}
         {locked ? null : <HazardNotice hazard={resolved?.hazard} />}
-        {warnings.map((w) => (
-          <Notice key={w.keys.join(",")} tone="warn">
-            {w.message}
-          </Notice>
-        ))}
+        {locked ? null : <Warnings mode={mode} resolved={resolved} />}
 
         <Readout mode={mode} final={!thisModeRunning} />
 

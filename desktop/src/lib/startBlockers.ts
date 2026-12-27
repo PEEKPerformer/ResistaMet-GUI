@@ -2,7 +2,9 @@
 // shows the list when it is not, so the button is never dead without a word.
 
 import type { SessionStatus } from "../generated/session";
+import type { Mode } from "../generated/settings";
 import { MODE_LABEL } from "./fields.ts";
+import { describeIssue } from "./issueText.ts";
 import { runGoing } from "./runState.ts";
 import type { SettingsCheck } from "./settingsCheck";
 
@@ -15,6 +17,7 @@ export interface Blocker {
 }
 
 export interface StartFacts {
+  mode: Mode;
   /** Whether the backend answers; null before the first reply. */
   reachable: boolean | null;
   session: Pick<SessionStatus, "state" | "mode"> | null;
@@ -40,7 +43,7 @@ export function startBlockers(facts: StartFacts): Blocker[] {
   return blockers;
 }
 
-function checkBlockers({ check, retryCheck }: StartFacts): Blocker[] {
+function checkBlockers({ mode, check, retryCheck }: StartFacts): Blocker[] {
   switch (check.state) {
     case "waiting":
       return [{ text: "The settings are being checked.", passing: true }];
@@ -50,7 +53,7 @@ function checkBlockers({ check, retryCheck }: StartFacts): Blocker[] {
       if (check.resolved.ok) return [];
       const errors = check.resolved.issues.filter((issue) => issue.severity === "error");
       if (errors.length === 0) return [{ text: "The backend refuses these settings." }];
-      return errors.map((issue) => ({ text: `${issue.key}: ${issue.message}` }));
+      return errors.map((issue) => ({ text: describeIssue(mode, issue) }));
     }
   }
 }

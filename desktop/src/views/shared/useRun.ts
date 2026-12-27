@@ -40,6 +40,7 @@ export function useRun(mode: Mode): Run {
 
   const blockers = (own: Blocker[] = []) => [
     ...startBlockers({
+      mode,
       reachable: session.backendReachable,
       session: status,
       username: ui.username,

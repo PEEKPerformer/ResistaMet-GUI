@@ -8,6 +8,7 @@ function resolved(over: Partial<Resolved> = {}): Resolved {
 }
 
 const READY: StartFacts = {
+  mode: "sweep",
   reachable: true,
   session: { state: "idle", mode: null },
   username: "ada",
@@ -52,6 +53,18 @@ test("a check that failed gives its reason and can be made again", () => {
 
 test("every reason is given at once, not one after another", () => {
   assert.equal(texts({ sampleName: "", username: null }).length, 2);
+});
+
+test("every setting the backend refuses is listed, the ones the tab has no field for too", () => {
+  const issues: Resolved["issues"] = [
+    { key: "sweep_step", message: "Input should be greater than 0", severity: "error" },
+    { key: "aux_log_enabled", message: "not available for this mode", severity: "error" },
+    { key: "nplc", message: "said, not refused", severity: "warning" },
+  ];
+  assert.deepEqual(texts({ check: { state: "answered", resolved: resolved({ ok: false, issues }) } }), [
+    "Step: Input should be greater than 0",
+    "Settings ▸ Aux sensor ▸ Co-log an auxiliary sensor: not available for this mode",
+  ]);
 });
 
 test("a reply that is not ok keeps Start off even if it names no issue", () => {

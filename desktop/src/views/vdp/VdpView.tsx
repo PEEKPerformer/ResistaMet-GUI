@@ -21,6 +21,7 @@ import { OutputNotice } from "../../components/OutputNotice";
 import { AgentRunNotice } from "../../components/AgentRunNotice";
 import { Icons } from "../../components/icons";
 import { HazardNotice } from "../shared/HazardNotice";
+import { Warnings } from "../shared/Warnings";
 import { STATE_LABEL } from "../shared/RunStateBadge";
 import { SettingsPanel } from "../shared/SettingsPanel";
 import { StartBlockers } from "../shared/StartBlockers";
@@ -101,6 +102,7 @@ export function VdpView() {
         {/* Said before Start, as in the other modes: the compliance voltage
             reaches contacts the operator rewires by hand. */}
         {running ? null : <HazardNotice hazard={resolved?.hazard} />}
+        {running ? null : <Warnings mode={MODE} resolved={resolved} />}
 
         <div className={own.body}>
           <Panel className={own.wizard} bodyClassName={own.wizardBody} title={<Stepper done={done} active={geometry?.index ?? null} running={thisRunning} />}>

@@ -1,7 +1,7 @@
 // The settings that live with the operator's profile rather than on a tab: how
 // the Settings dialog presents them, and what to call them elsewhere.
 
-import type { FieldSpec } from "./fields";
+import type { FieldSpec } from "./fields.ts";
 
 export type Section = "timing" | "instrument" | "aux" | "safety" | "agents" | "files" | "display";
 

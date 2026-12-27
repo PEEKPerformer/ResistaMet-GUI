@@ -22,6 +22,7 @@ import { XYPlot } from "../../components/plot/XYPlot";
 import { IV_AXES, type XYCurve } from "../../lib/plot/curvePlot";
 import { originOf } from "../../state/samples";
 import { HazardNotice } from "../shared/HazardNotice";
+import { Warnings } from "../shared/Warnings";
 import { SettingsPanel } from "../shared/SettingsPanel";
 import { StartBlockers } from "../shared/StartBlockers";
 import { useRun } from "../shared/useRun";
@@ -128,6 +129,7 @@ export function SweepView() {
         {reset ? <Notice tone="info">{reset}</Notice> : null}
         {thisRunning ? null : <StartBlockers blockers={blockers} />}
         {running ? null : <HazardNotice hazard={resolved?.hazard} />}
+        {running ? null : <Warnings mode={MODE} resolved={resolved} />}
 
         <div className={own.summary}>
           <div className={own.stat}>
