@@ -10,6 +10,7 @@ import type { ParsedCsv } from "../../lib/csv";
 import { formatEngineering } from "../../lib/format";
 import type { PlotAbout } from "../../lib/plot/about";
 import { IV_AXES } from "../../lib/plot/curvePlot";
+import { flagText } from "../../lib/reading";
 import { columnTrace, fileCurves, fileTimeData, openingTraces, quantityColumns } from "../../lib/resultFile";
 import { measuredWith } from "../../lib/results/words";
 import { Table } from "../../ui";
@@ -44,7 +45,6 @@ export function RunPlot({ run, rows }: { run: RunEntry; rows: ParsedCsv }) {
 
 function Wirings({ rows: { text, data, rows } }: { rows: ParsedCsv }) {
   const volts = (name: string, i: number) => formatEngineering(data[name]?.[i] ?? NaN, "V", 6);
-  const atLimit = (i: number) => (text.compliance?.[i] ?? "OK") !== "OK";
   return (
     <Table
       label="The four wirings"
@@ -53,7 +53,7 @@ function Wirings({ rows: { text, data, rows } }: { rows: ParsedCsv }) {
         { id: "forward", head: "+ I", cell: (i) => `${text.label_pos?.[i] ?? ""} ${volts("V_pos", i)}` },
         { id: "back", head: "− I", cell: (i) => `${text.label_neg?.[i] ?? ""} ${volts("V_neg", i)}` },
         { id: "current", head: "I", minor: true, cell: (i) => formatEngineering(data.current_A?.[i] ?? NaN, "A") },
-        { id: "note", head: "", text: true, cell: (i) => (atLimit(i) ? <span className={styles.flagged}>at the limit</span> : "") },
+        { id: "note", head: "", text: true, cell: (i) => <span className={styles.flagged}>{flagText(text.compliance?.[i] ?? "OK")}</span> },
       ]}
       rows={Array.from({ length: rows }, (_, i) => i)}
       rowKey={String}

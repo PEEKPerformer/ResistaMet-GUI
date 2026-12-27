@@ -51,8 +51,8 @@ class TestBetweenSamples:
 
     def test_a_run_without_a_value_is_left_out_and_says_why(self, runs, tmp_path):
         write(tmp_path / 'Ana', sample='a', **of(100.0))
-        write(tmp_path / 'Ana', sample='b', at=STARTED + 1, end={
-            'statistics.n_excluded': 9, 'statistics.r.n': 0, 'statistics.r.mean': 'NaN'})
+        write(tmp_path / 'Ana', sample='b', at=STARTED + 1, rows=['0.1,5,0.001,5000,0.06,V_COMP,'], end={
+            'statistics.n_excluded': 1, 'statistics.r.n': 0, 'statistics.r.mean': 'NaN'})
         found = compare(runs())
         assert (found.n, [(left.sample, left.reason) for left in found.left_out]) == (1, [('b', 'at the limit')])
 

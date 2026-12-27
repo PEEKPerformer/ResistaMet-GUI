@@ -4,7 +4,7 @@ import type { RunEntry } from "../../generated/results";
 import type { ParsedCsv } from "../../lib/csv";
 import { formatElapsed } from "../../lib/format";
 import { numberIn, within, type Json } from "../../lib/results/stats";
-import { counted, settingWords } from "../../lib/results/words";
+import { flagsIn, settingWords } from "../../lib/results/words";
 import styles from "./results.module.css";
 
 export function RunSettings({ run, summary }: { run: RunEntry; summary: Json | null }) {
@@ -20,7 +20,6 @@ export function RunSettings({ run, summary }: { run: RunEntry; summary: Json | n
     ["Measured with", said("software_version") && `ResistaMet ${said("software_version")}`],
     ["Started by", said("started_by") === "agent" ? "An agent" : null],
   ];
-  const compliance = numberIn(summary, "compliance", "rows");
   const marks = (within(summary, "marks") ?? []) as { elapsed_s: number | null; label: string }[];
   const marked = numberIn(summary, "marks_total") ?? marks.length;
   return (
@@ -35,7 +34,11 @@ export function RunSettings({ run, summary }: { run: RunEntry; summary: Json | n
           ) : null,
         )}
       </dl>
-      {compliance ? <p className={styles.flagged}>{counted(compliance, "reading")} at the limit</p> : null}
+      {flagsIn(summary).map((line) => (
+        <p key={line} className={styles.flagged}>
+          {line}
+        </p>
+      ))}
       {marks.length > 0 ? (
         <>
           <h3>Marks</h3>

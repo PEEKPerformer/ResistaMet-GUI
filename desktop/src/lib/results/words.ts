@@ -6,6 +6,7 @@ import type { RunEntry, RunFigure, RunSetting } from "../../generated/results";
 import type { Mode } from "../../generated/settings";
 import { MODE_LABEL } from "../fields.ts";
 import { engineering, formatEngineering } from "../format.ts";
+import { flagText } from "../reading.ts";
 import { readout } from "../readout.ts";
 import { clock } from "../resultsToday.ts";
 
@@ -57,6 +58,13 @@ export function endingOf({ state, end_reason: reason, spots }: Pick<RunEntry, "s
   if (reason in EXPECTED) return { text: EXPECTED[reason]!, flagged: false };
   const words = UNEXPECTED[reason] ?? reason.replace(/_/g, " ");
   return { text: words.charAt(0).toUpperCase() + words.slice(1), flagged: true };
+}
+
+/** How many rows of the file carry each flag: "12 readings: voltage
+ *  compliance". `summary` is GET /results/run's. */
+export function flagsIn(summary: unknown): string[] {
+  const kinds = (summary as { compliance?: { kinds?: Record<string, number> } } | null)?.compliance?.kinds ?? {};
+  return Object.entries(kinds).map(([flag, count]) => `${counted(count, "reading")}: ${flagText(flag)}`);
 }
 
 export interface FigureWords {

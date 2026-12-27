@@ -71,7 +71,7 @@ def read_run(source: Source, ends: List[str], folder: str, size: int, modified: 
     summary = run_summary.summarise(ends, mode=mode, only_result=True)
     if going:
         summary.pop('result', None)
-    elif not run_summary.is_recorded(summary.get('result', {})):
+    elif _needs_the_rows(summary.get('result', {})):
         summary = run_summary.summarise(read_lines(source), mode=mode, only_result=True)
     meta, end = summary['metadata'], summary['end'] or {}
     mode = meta.get('mode')
@@ -88,11 +88,17 @@ def read_run(source: Source, ends: List[str], folder: str, size: int, modified: 
         state='going' if going else 'cut_off' if cut_off else 'finished',
         end_reason=end.get('end_reason') or end.get('spot_stats.end_reason'),
         settings=_settings(mode, meta), figure=figure,
-        doubts=[] if going else _doubts(cut_off, figure, summary.get('result', {}), end),
+        doubts=[] if going else _doubts(cut_off, figure, summary, end),
         spot=_spot(meta))
     about_the_spot = {key: value for key, value in {**meta, **end}.items()
                       if key.startswith(_OF_A_SPOT) or key in ('sample', 'started_at')}
     return entry, about_the_spot
+
+
+def _needs_the_rows(result: Dict[str, Any]) -> bool:
+    """For a result the run did not record, and to say why it left readings
+    out: the end block has only how many."""
+    return not run_summary.is_recorded(result) or bool(result.get('excluded_in_compliance'))
 
 
 def _figure(mode: str, result: Dict[str, Any], end: Dict[str, Any]) -> Optional[RunFigure]:
@@ -120,16 +126,26 @@ def _first(found: Dict[str, Any], *keys: str) -> Optional[float]:
     return next((found[key] for key in keys if found.get(key) is not None), None)
 
 
-def _doubts(cut_off: bool, figure: Optional[RunFigure], result: Dict[str, Any],
+#: Flags of a row for which something held the source: the operator's limit,
+#: the range or the overvoltage protection.
+_AT_A_LIMIT = ('V_COMP', 'I_COMP', 'COMP', 'OVP', 'RANGE_COMP', 'OVERRANGE')
+
+
+def _doubts(cut_off: bool, figure: Optional[RunFigure], summary: Dict[str, Any],
             end: Dict[str, Any]) -> List[str]:
+    result = summary.get('result', {})
     found = ['cut off'] if cut_off else []
     missing = end.get('rows_unwritten')
     if missing:
         found.append(f"{missing} rows missing")
     valueless = figure is None or figure.value is None
-    at_the_limit = result.get('excluded_in_compliance')
-    if at_the_limit:
-        found.append('at the limit' if valueless else f"{at_the_limit} at the limit")
+    kinds = summary.get('compliance', {}).get('kinds', {})
+    limited = sum(count for kind, count in kinds.items() if kind in _AT_A_LIMIT)
+    others = sum(kinds.values()) - limited
+    if limited:
+        found.append('at the limit' if valueless and not others else f"{limited} at the limit")
+    if others:
+        found.append('every reading flagged' if valueless and not limited else f"{others} flagged")
     if result.get('valid') is False or end.get('test_result.valid') is False:
         found.append('not valid')
     asymmetry = result.get('homogeneity', {}).get('asymmetry_pct')

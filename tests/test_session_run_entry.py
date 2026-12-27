@@ -57,13 +57,25 @@ class TestTheDoubts:
         run = entry()
         assert (run.state, run.end_reason, run.doubts) == ('finished', 'user_stop', [])
 
-    def test_rows_at_the_limit_are_counted(self):
-        assert entry(end={'statistics.n_excluded': 12}).doubts == ['12 at the limit']
+    def flagged(self, *flags, **end):
+        """Three readings with these flags, of which the end block counted some."""
+        rows = [f'0.{i},0.1,0.001,100,0.06,{flag},' for i, flag in enumerate(flags)]
+        left_out = sum(flag != 'OK' for flag in flags)
+        return entry(rows=rows, end={'statistics.n_excluded': left_out, **end})
 
-    def test_a_run_wholly_at_the_limit_has_no_number(self):
-        run = entry(end={'statistics.n_excluded': 40, 'statistics.r.n': 0, 'statistics.r.mean': 'NaN',
-                         'statistics.r.u_inst': 'NaN'})
-        assert (run.figure.value, run.doubts) == (None, ['at the limit'])
+    def test_rows_at_the_limit_are_counted(self):
+        assert self.flagged('V_COMP', 'V_COMP', 'OK').doubts == ['2 at the limit']
+
+    def test_a_row_flagged_for_another_reason_is_not_said_to_be_at_the_limit(self):
+        """The end block counts what was left out and not why; the rows say."""
+        assert self.flagged('OK', 'STATE_MISMATCH', 'OK').doubts == ['1 flagged']
+        assert self.flagged('RANGE_COMP', 'NO_STATUS', 'OK').doubts == ['1 at the limit', '1 flagged']
+
+    @pytest.mark.parametrize('flag, said', [('V_COMP', 'at the limit'), ('STATE_MISMATCH', 'every reading flagged')])
+    def test_a_run_with_no_reading_left_has_no_number(self, flag, said):
+        run = self.flagged(flag, flag, flag, **{
+            'statistics.r.n': 0, 'statistics.r.mean': 'NaN', 'statistics.r.u_inst': 'NaN'})
+        assert (run.figure.value, run.doubts) == (None, [said])
 
     def test_a_cut_off_run_says_so_and_keeps_what_it_measured(self):
         run = entry(end=False)

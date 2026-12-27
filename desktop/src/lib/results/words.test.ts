@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { endingOf, figureWords, grouped, measuredWith, notebookLine, settingsLine, settingWords } from "./words.ts";
+import { endingOf, figureWords, flagsIn, grouped, measuredWith, notebookLine, settingsLine, settingWords } from "./words.ts";
+import { flagText } from "../reading.ts";
 import { entry, figure, spotEntry } from "./entry.fixture.ts";
 
 test("a number stands to the digits of its uncertainty, and one without a value is a dash", () => {
@@ -64,4 +65,9 @@ test("the line for a notebook can be traced to its file", () => {
 
 test("large counts are set in thousands", () => {
   assert.deepEqual([grouped(214), grouped(2814), grouped(1234567)], ["214", "2\u202f814", "1\u202f234\u202f567"]);
+});
+
+test("what is flagged in a file is said by its own name", () => {
+  assert.deepEqual(flagsIn({ compliance: { rows: 13, kinds: { V_COMP: 12, NEW_FLAG: 1 } } }), [`12 readings: ${flagText("V_COMP")}`, "1 reading: NEW_FLAG"]);
+  assert.deepEqual([flagsIn(null), flagsIn({}), flagsIn({ compliance: { rows: 0, kinds: {} } })], [[], [], []]);
 });

@@ -9,7 +9,7 @@ import { reasonText } from "../../lib/apiError";
 import { formatElapsed } from "../../lib/format";
 import { dayAndTime } from "../../lib/results/rows";
 import { basisOf, statsOf, within } from "../../lib/results/stats";
-import { counted, endingOf, measuredWith, notebookLine, spreadText, valueText } from "../../lib/results/words";
+import { counted, endingOf, flagsIn, measuredWith, notebookLine, spreadText, valueText } from "../../lib/results/words";
 import { changeRecord, useRecordState, type Face } from "../../state/record";
 import { Key, Notice, Segmented } from "../../ui";
 import { FileHeader, RunSettings } from "./RunRecord";
@@ -112,6 +112,9 @@ function Doubts({ run, detail }: { run: RunEntry; detail: RunDetail | null }) {
     <Notice tone="attention" title={[first!.charAt(0).toUpperCase() + first!.slice(1), ...others].join(", ")}>
       {run.state === "cut_off" ? <p>The file has no end block: the run was cut off, or another program is still writing it.</p> : null}
       {typeof invalid === "string" && invalid ? <p>{invalid}</p> : null}
+      {flagsIn(detail?.summary ?? null).map((line) => (
+        <p key={line}>{line}</p>
+      ))}
     </Notice>
   );
 }
