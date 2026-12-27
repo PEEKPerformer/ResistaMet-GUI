@@ -10,12 +10,14 @@ import errno
 import io
 import json
 import os
+import shutil
 import stat
 
 import pytest
 
 from resistamet_gui import data_export
 from resistamet_gui.data_export import CsvExporter, Hdf5Exporter, LegacyDualExporter, parse_metadata
+from resistamet_gui.session.run_files import finalize_failure
 
 COLUMNS = ['elapsed_s', 'V', 'event']
 
@@ -353,3 +355,64 @@ class TestTheCompressedCopy:
         assert [p.name for p in tmp_path.iterdir()] == ['run.csv.gz']
         assert finished.output_paths == [tmp_path / 'run.csv.gz']
         assert parse_metadata(tmp_path / 'run.csv.gz')['end_reason'] == 'completed'
+
+
+@pytest.mark.skipif(os.name == 'nt', reason="Windows does not let go of a folder with an open file")
+class TestAFolderThatGoesAway:
+    """Moved or deleted while the run writes on: every write still succeeds,
+    into a file that is somewhere else or nowhere."""
+
+    @pytest.fixture(params=['csv', 'csv.gz', 'hdf5', 'legacy'])
+    def running(self, request, tmp_path):
+        if request.param == 'hdf5':
+            pytest.importorskip('h5py')
+        kind = {'hdf5': Hdf5Exporter, 'legacy': LegacyDualExporter}.get(request.param, CsvExporter)
+        options = {'compression': 'always'} if request.param == 'csv.gz' else {}
+        exporter = kind(tmp_path / 'alice' / 'run', {'sample': 's'}, COLUMNS, **options)
+        exporter.write_row([0.5, 1.0, ''])
+        return exporter
+
+    def test_deleted(self, running, tmp_path):
+        shutil.rmtree(tmp_path / 'alice')
+        running.write_row([1.5, 2.0, ''])
+        with pytest.raises(FileNotFoundError):
+            running.finalize({'end_reason': 'completed'})
+        assert list(tmp_path.iterdir()) == []
+        message = finalize_failure(running, FileNotFoundError(2, 'gone'))
+        assert 'no longer at' in message and 'could not be completed' not in message
+
+    def test_renamed(self, running, tmp_path):
+        (tmp_path / 'alice').rename(tmp_path / 'moved')
+        running.write_row([1.5, 2.0, ''])
+        with pytest.raises(FileNotFoundError):
+            running.finalize({'end_reason': 'completed'})
+        # Where it is now, it is whole.
+        assert _rows(tmp_path / 'moved' / 'run.csv') == [['0.5', '1', ''], ['1.5', '2', '']]
+        if not isinstance(running, LegacyDualExporter):  # whose CSV has no footer
+            assert parse_metadata(tmp_path / 'moved' / 'run.csv')['end_reason'] == 'completed'
+        assert [p.name for p in tmp_path.iterdir()] == ['moved']
+
+    def test_renamed_and_another_made_in_its_place(self, running, tmp_path):
+        """As a sync program does. The folder is there and the file is not."""
+        (tmp_path / 'alice').rename(tmp_path / 'moved')
+        (tmp_path / 'alice').mkdir()
+        with pytest.raises(FileNotFoundError):
+            running.finalize({'end_reason': 'completed'})
+        assert list((tmp_path / 'alice').iterdir()) == []
+
+    def test_the_auto_save_notices(self, running, tmp_path):
+        """Up to a minute later, and not at the end of the night."""
+        running.flush()
+        (tmp_path / 'alice').rename(tmp_path / 'moved')
+        with pytest.raises(FileNotFoundError):
+            running.flush()
+
+
+def test_a_file_without_its_footer_is_said_to_have_its_rows(exporter, fsync_error):
+    exporter.write_row([0.5, 1.0, ''])
+    fsync_error['errno'] = errno.EIO
+    with pytest.raises(OSError) as failed:
+        exporter.finalize({'end_reason': 'completed'})
+    message = finalize_failure(exporter, failed.value)
+    assert 'could not be completed' in message
+    assert f"{exporter.csv_path} has the 1 rows" in message

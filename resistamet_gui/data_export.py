@@ -815,6 +815,12 @@ class _DurableFile:
         self._file.seek(self.size)
         self._cut = False
 
+    def check_in_place(self) -> None:
+        """Raise if the file is not where it was opened. If its folder has
+        been moved or deleted, every write still succeeds; Windows allows
+        neither while the file is open."""
+        os.stat(self.path)
+
     def close(self) -> None:
         self._file.close()
 
@@ -965,6 +971,10 @@ class CsvExporter(_BaseExporter):
             raise
         self._row_count += 1
 
+    def flush(self, checkpoint: bool = True) -> None:
+        """Every row is on the disk already: see that they can be found."""
+        self._csv_file.check_in_place()
+
     def finalize(self, end_metadata: Optional[Dict[str, Any]] = None) -> None:
         if self._finalized:
             return
@@ -974,6 +984,7 @@ class CsvExporter(_BaseExporter):
                 if self.refused_rows:
                     end_metadata = {**end_metadata, 'rows_unwritten': self.refused_rows}
                 self._csv_file.append(f"{_CSV_END_MARKER}\n" + _metadata_block(end_metadata))
+            self._csv_file.check_in_place()
         finally:
             self._csv_file.close()
 
@@ -1211,6 +1222,7 @@ class LegacyDualExporter(_BaseExporter):
         self._data_rows.append(row)
 
     def flush(self, checkpoint: bool = True) -> None:
+        self._csv_file.check_in_place()
         if checkpoint and len(self._data_rows) > self._last_checkpoint_count:
             self._write_checkpoint()
 
@@ -1252,6 +1264,7 @@ class LegacyDualExporter(_BaseExporter):
         if self._finalized:
             return
         self._csv_file.close()
+        self._csv_file.check_in_place()
         self._write_json(self._document({**self.metadata, **(end_metadata or {})}))
         self._finalized = True
         _discard(_with_extension(self.base_path, '.json.tmp'))

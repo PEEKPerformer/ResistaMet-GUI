@@ -143,6 +143,8 @@ On a drive that has no `fsync` (some network drives) a run says so when it start
 
 A row the disk does not take is tried once more, then reported, and whatever part of it got in is removed. Three in a row end the run as `write_error`; a van der Pauw run ends at the first.
 
+A run whose file or folder was moved or deleted while it went on ends as `write_error`, with the path where the file no longer is. Until then the auto-save warns of it.
+
 A file that was cut short shows it:
 
 - **No trailing block**: the run did not reach finalize, or its trailing block could not be written.

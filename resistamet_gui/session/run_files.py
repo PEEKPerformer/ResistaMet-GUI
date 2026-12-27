@@ -4,6 +4,7 @@ Began as part of ``workers.py``. Pure path and exporter construction: no
 Qt, no instrument, so the headless session builds a run's files the same way
 the GUI worker does.
 """
+import os
 import re
 import time
 from datetime import datetime
@@ -58,9 +59,13 @@ def create_base_path(data_directory, username, sample_name, mode, source_value_s
 
 def finalize_failure(exporter, error) -> str:
     """What to tell the operator when a run's file could not be completed."""
-    return (f"The data file could not be completed: {error}. "
-            f"{exporter.output_paths[0]} has the {exporter.row_count} rows written "
-            f"before that, and no end block.")
+    path = exporter.output_paths[0]
+    if not os.path.exists(path):
+        return (f"The data file is no longer at {path}: the file, its folder or its drive "
+                f"was moved, deleted or disconnected during the run. If it still exists, "
+                f"it has the {exporter.row_count} rows.")
+    return (f"The data file could not be completed: {error}. {path} has the "
+            f"{exporter.row_count} rows written before that, and no end block.")
 
 
 def open_exporter(base_path, mode, settings, measurement_settings, username, sample_name,
