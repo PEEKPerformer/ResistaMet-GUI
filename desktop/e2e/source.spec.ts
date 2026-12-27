@@ -20,6 +20,9 @@ test("a source held at its limit shows bounds, on the display, in the result and
   await app.expectEnded("user stop");
   await expect(app.result).toContainText(/≥ 10\.\d+ mA/);
   await expect(app.result).toContainText("every reading was at the limit");
+  await app.goTo("Results");
+  await expect(app.result).toContainText(/≥ 10\.\d+ mA/);
+  await expect(app.result).not.toContainText("no reading");
   const { rows, footer } = await backend.dataFile("Ada");
   expect(new Set(rows.map((row) => row.compliance))).toEqual(new Set(["I_COMP"]));
   expect(footer["statistics.n"]).toBe("0");

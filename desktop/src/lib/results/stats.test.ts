@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { basisOf, statsOf } from "./stats.ts";
+import { readout } from "../readout.ts";
+import { basisOf, readingOfRun, statsOf } from "./stats.ts";
 import { entry, figure, spotEntry } from "./entry.fixture.ts";
 
 const said = (...args: Parameters<typeof statsOf>) => statsOf(...args).map(({ label, value, note }) => [label, value, note].filter((one) => one !== undefined).join(" | "));
@@ -43,4 +44,17 @@ test("the number says what it is of", () => {
   assert.equal(basisOf(entry({ figure: figure({ n: 3, u: null, u_is: "" }), spots: [spotEntry(1)] })), "mean of 3 spots");
   assert.match(basisOf(entry({ figure: figure({ worked_out: true }) })), /worked out now from the rows/);
   assert.equal(basisOf(entry({ figure: null })), "");
+});
+
+test("a run that was at its limit throughout gives the bound its own screen gave", () => {
+  const run = entry({ figure: figure({ value: null, u: null, n: 0 }) });
+  const summary = (kinds: Record<string, number>, rows = 8) => ({ rows, columns: { R_ohm: { last: 5000 } }, compliance: { rows: 8, kinds }, result: { R: { n: 0 } } });
+  const shown = (...args: Parameters<typeof readingOfRun>) => readout(readingOfRun(...args), "Ω").text;
+  assert.equal(shown(run, summary({ V_COMP: 8 })), "≥ 5.00 kΩ");
+  assert.deepEqual(said(run, summary({ V_COMP: 8 })).at(-1), "Readings | 0 of 8");
+  // Not every row was held, or not by a limit: nothing bounds the sample.
+  assert.equal(shown(run, summary({ V_COMP: 8 }, 9)), "no reading");
+  assert.equal(shown(run, summary({ V_COMP: 7, NO_STATUS: 1 })), "no reading");
+  assert.equal(shown(run, null), "no reading");
+  assert.equal(shown(entry(), summary({ V_COMP: 3 })), "102.539 ± 0.062 Ω");
 });

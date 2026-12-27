@@ -7,9 +7,10 @@ import { ResultCard } from "../../frame";
 import type { RunDetail, RunEntry } from "../../generated/results";
 import { reasonText } from "../../lib/apiError";
 import { formatElapsed, sentence } from "../../lib/format";
+import { readout } from "../../lib/readout";
 import { dayAndTime } from "../../lib/results/rows";
-import { basisOf, statsOf, within } from "../../lib/results/stats";
-import { counted, endingOf, flagsIn, measuredWith, notebookLine, spreadText, valueText } from "../../lib/results/words";
+import { basisOf, readingOfRun, statsOf, within } from "../../lib/results/stats";
+import { counted, endingOf, flagsIn, measuredWith, notebookLine, spreadText } from "../../lib/results/words";
 import { changeRecord, useRecordState, type Face } from "../../state/record";
 import { Key, Notice, Segmented } from "../../ui";
 import { useUi } from "../../state/ui";
@@ -37,6 +38,8 @@ export function OpenedRun({ run: listed, file: { detail, rows, problem }, onOpen
   const film = run.spots.length > 0;
   const { copied, copy, trouble, show } = useFileKeys(run);
   const summary = detail?.summary ?? null;
+  const reading = readingOfRun(run, summary);
+  const value = readout(reading, run.figure?.unit).text;
   const faces: { value: Face; label: string }[] = [
     { value: "plot", label: film ? "Spots" : run.mode === "sweep" ? "Curve" : run.mode === "vdp" ? "Wirings" : "Readings" },
     { value: "settings", label: "Settings" },
@@ -48,13 +51,13 @@ export function OpenedRun({ run: listed, file: { detail, rows, problem }, onOpen
         size="small"
         title={run.sample}
         note={[measuredWith(run), dayAndTime(run.started_at, new Date()), run.operator].filter(Boolean).join(", ")}
-        reading={run.figure === null ? { value: null } : { value: run.figure.value, u: run.figure.u }}
+        reading={reading}
         unit={run.figure?.unit ?? ""}
         stats={film ? spreadOf(run) : statsOf(run, summary)}
         file={{ name: film ? counted(run.spots.length, "file") : run.name, note: [run.folder || (given ? "Not in the data folder" : ""), endNote(run)].filter(Boolean).join(". ") }}
         onOpenFolder={given ? undefined : show}
-        onCopy={run.figure?.value == null ? undefined : () => copy(valueText(run.figure))}
-        copied={copied === valueText(run.figure)}
+        onCopy={reading.value === null ? undefined : () => copy(value)}
+        copied={copied === value}
       >
         <p className={styles.basis}>{basisOf(run)}</p>
         <Doubts run={run} detail={detail} />
