@@ -1033,6 +1033,42 @@ class TestTwoManagers:
         assert len(users) == 45
 
 
+class TestTwoProgramsOnOneMachineFile:
+    """The PySide6 window and a backend each read the machine file once, at start."""
+
+    @pytest.fixture
+    def pair(self, temp_config_file, machine_file):
+        first = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        first.set_machine_local('allow_agents', True)
+        first.set_gpib_address('GPIB0::25::INSTR')
+        return first, ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+
+    def _stored(self, machine_file):
+        return json.loads(Path(machine_file).read_text())
+
+    def test_saving_one_setting_keeps_what_the_other_changed(self, pair, machine_file):
+        window, backend = pair
+        backend.set_machine_local('allow_agents', False)
+
+        window.set_gpib_address('GPIB0::5::INSTR')
+
+        assert self._stored(machine_file) == {'allow_agents': False,
+                                              'gpib_address': 'GPIB0::5::INSTR'}
+        assert window.get_allow_agents() is False
+
+    def test_a_settings_dialog_does_not_send_back_what_it_only_showed(self, pair, machine_file):
+        """The PySide6 dialog saves whole sections, with the switch as it was loaded."""
+        window, backend = pair
+        shown = window.get_user_settings('alice')
+        backend.set_machine_local('allow_agents', False)
+
+        shown['measurement']['gpib_address'] = 'GPIB0::5::INSTR'
+        window.update_user_settings('alice', shown)
+
+        assert self._stored(machine_file)['allow_agents'] is False
+        assert self._stored(machine_file)['gpib_address'] == 'GPIB0::5::INSTR'
+
+
 class TestMachineLocalVisaLibrary:
     """The VISA backend is per-machine too: it describes this PC's driver stack."""
 

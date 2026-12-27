@@ -308,6 +308,25 @@ class ConfigManager:
     def _save_machine_file(self) -> None:
         self._write(self.machine_file, self._machine)
 
+    def _change_machine_file(self, key: str, value: Any) -> None:
+        """Store one key; every other one stays as it is in the file now.
+
+        The PySide6 window and a backend each read the file once, at start.
+        Writing memory out whole put back what the other had changed since:
+        agent access a person had just turned off came back on when the
+        other window saved an instrument address.
+        """
+        directory = os.path.dirname(os.path.abspath(self.machine_file))
+        try:
+            os.makedirs(directory, exist_ok=True)
+        except OSError:
+            pass  # the save below reports it
+        with _file_lock(f"{self.machine_file}.lock"):
+            if os.path.exists(self.machine_file):
+                self._machine = self._load_machine_file() or self._machine
+            self._machine[key] = value
+            self._save_machine_file()
+
     def _legacy_machine_slot(self) -> Dict:
         """What config.json holds for this hostname, from before the machine file."""
         slot = self.config.get('machines', {}).get(self._hostname, {})
@@ -374,8 +393,7 @@ class ConfigManager:
         with self._lock:
             if not self._machine_local_is_settable(key, value):
                 return
-            self._machine[key] = value
-            self._save_machine_file()
+            self._change_machine_file(key, value)
             stale = False
             shared = self.config.get('measurement')
             if isinstance(shared, dict) and key in shared:
@@ -418,12 +436,19 @@ class ConfigManager:
         return self.get_machine_local('allow_agents') is True
 
     def _store_machine_local_from(self, measurement_in) -> None:
-        """Route any machine-local keys in an incoming measurement block."""
+        """Route any machine-local keys in an incoming measurement block.
+
+        Only the ones that differ from what this manager last knew, judged
+        before the first is stored: a dialog that saves everything it showed
+        must not write back a value another program has changed since.
+        """
         if not isinstance(measurement_in, dict):
             return
-        for key in _MACHINE_LOCAL_MEASUREMENT_KEYS:
-            if key in measurement_in:
-                self.set_machine_local(key, measurement_in[key])
+        changed = [key for key in _MACHINE_LOCAL_MEASUREMENT_KEYS if key in measurement_in
+                   and not (key in self._machine
+                            and self.get_machine_local(key) == measurement_in[key])]
+        for key in changed:
+            self.set_machine_local(key, measurement_in[key])
 
     # --- migrations -------------------------------------------------------
 
