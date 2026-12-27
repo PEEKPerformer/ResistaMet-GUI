@@ -18,6 +18,7 @@ from .run_text import Source, read_ends, read_lines
 INSTRUMENT = 'instrument accuracy'
 COMBINED = 'scatter and instrument accuracy'
 ABOUT_THE_LINE = 'scatter about the line'
+OF_A_FILM = 'spread between the spots and instrument accuracy'
 
 #: mode -> what its number is called, where a summary's result has it, the
 #: trace it is of, and what its uncertainty is of.

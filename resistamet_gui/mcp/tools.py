@@ -668,7 +668,7 @@ def _register_results(server: MCPServer, backend: Backend) -> None:
 
     server.add_tool(list_maps, annotations=READ, title="List maps", description=(
         "A user's four-point maps, newest first: the ids, and per map (entries) its sample, "
-        "time, number of spots and mean sheet resistance. A map is the set of four-point "
+        "time, number of spots and mean sheet resistance with its uncertainty. A map is the set of four-point "
         "runs that share a map_id, one spot each."))
 
     async def get_map(
@@ -681,10 +681,14 @@ def _register_results(server: MCPServer, backend: Backend) -> None:
     server.add_tool(get_map, annotations=READ, title="Get map", description=(
         "A four-point map assembled from the run files now: each spot's index, label, "
         "position (x_mm, y_mm, angle_deg), data file and statistics (rs in ohm/sq, rho "
-        "in ohm cm, sigma in S/cm: mean, sd, u_total), the statistics across spots, the runs "
-        "that are not used, each with the reason (skipped), and the stored sample photo, if any. A spot a "
-        "person left out has excluded, with the reason, and is not in the statistics across "
-        "spots; differs names settings that were not the same for all of them."))
+        "in ohm cm, sigma in S/cm: mean, sd, u_total), the statistics across spots "
+        "(sd and rsd_pct describe the film; u is one standard uncertainty of the mean, without "
+        "the probe spacing, the thickness and the position; null with one spot, or where a spot "
+        "has no u_inst), the runs "
+        "that are not used, each with the reason (skipped), and the stored sample photo, if "
+        "any. A spot a person left out has excluded, with the reason, and is not in the "
+        "statistics across spots; differs names settings that were not the same for all of "
+        "them."))
 
 
 def _segment(value: str) -> str:

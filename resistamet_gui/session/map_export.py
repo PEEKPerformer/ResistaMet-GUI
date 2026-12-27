@@ -55,6 +55,8 @@ def spots_table(found: SpotMap, operator: str, exported_at: datetime) -> str:
         'counted': 'no: left out of between_spots; its readings are in its file',
         'sd': 'sample standard deviation of the readings of a spot',
         'u': 'one standard uncertainty, statistical and instrument, as in the footer of the run',
+        'between_spots.u': 'one standard uncertainty of the mean: the spread between the spots and '
+                           'the instrument; not the probe spacing, the thickness or the position',
         'edge_effect_pct': 'how far Rs is off for where the probe was; not applied to any value',
     }
     if found.differs:

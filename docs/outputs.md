@@ -488,9 +488,9 @@ A map is the set of four-point runs in one user directory whose headers carry th
     },
     { "index": 2, "label": "east edge", "...": "..." }
   ],
-  "rs":    {"n": 2, "mean": 56.31, "sd": 0.0, "rsd_pct": 0.0},
-  "rho":   {"n": 2, "mean": 2.956, "sd": 0.0, "rsd_pct": 0.0},
-  "sigma": {"n": 2, "mean": 0.3383, "sd": 0.0, "rsd_pct": 0.0},
+  "rs":    {"n": 2, "mean": 56.31, "sd": 0.0, "rsd_pct": 0.0, "u": 1.358},
+  "rho":   {"n": 2, "mean": 2.956, "sd": 0.0, "rsd_pct": 0.0, "u": 0.0713},
+  "sigma": {"n": 2, "mean": 0.3383, "sd": 0.0, "rsd_pct": 0.0, "u": 0.00816},
   "skipped": []
 }
 ```
@@ -503,7 +503,7 @@ A map is the set of four-point runs in one user directory whose headers carry th
 | `image` | `null` when no photograph of the sample is stored for the map; otherwise its file name, SHA-256, size in bytes and, once a client has stored one, its registration onto the sample. |
 | `spots[]` | One entry per spot index, in index order: the header's `spot.*` values, `sample`, `started_at`, the run's `file` name and its `spot_stats` block as `stats`. |
 | `spots[].superseded` | The runs this one replaced, newest first. They stay on disk and are not used. A later run with the same index replaces the one before. Two do not: an AI agent's run does not replace a person's, and a run that was stopped early or failed needs at least as many readings that count, unless the one before was left out or an AI agent's. With a target of 0 readings, stopping is not early. "Later" is decided by the Unix stamp in the file name, then `started_at`, then the `-N` suffix. |
-| `rs`, `rho`, `sigma` | Spread between spots: `n`, `mean`, sample `sd` and `rsd_pct` over the spots' means, each spot counting once. `sd` needs two spots. |
+| `rs`, `rho`, `sigma` | Spread between spots: `n`, `mean`, sample `sd` and `rsd_pct` over the spots' means, each spot counting once, and `u`, one standard uncertainty (k = 1) of `mean`: `√((sd/√n)² + ū²)`, with `ū` the plain average of the spots' `u_inst` ([why](concepts.md#uncertainty-instrument-vs-statistical-vs-combined)). `sd` and `u` need two spots, and `u` is `null` too where a spot has no `u_inst`. Probe spacing, thickness and position are not in it. |
 | `skipped[]` | `{file, reason, index}` for the other runs that name the map. With an `index` the run could stand for that spot and does not: `of another sample, …`, `measured by an agent`, `stopped after 4 of 20 readings`, `failed after 4 of 20 readings`, `alice chose another run of the spot`. A person can choose it with `use`. With `index` `null` it cannot: `no footer: the run did not finish`, `no valid sample`, `unreadable spot block: …`, and files that could not be read at all (`h5py not installed`, `unreadable: …`). |
 
 Only files in the user's own directory (not subdirectories) whose names contain `_4PP_` are opened.

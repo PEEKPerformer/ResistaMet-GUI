@@ -39,12 +39,15 @@ export interface MapEntry {
  *
  * Over the spots' means, each spot counting once. ``sd`` is the sample
  * standard deviation and needs two spots; ``rsd_pct`` is ``sd / |mean|``.
+ * They describe the film; ``u`` is one standard uncertainty of ``mean``
+ * (``uncertainty_of_the_mean``).
  */
 export interface InterSpotStats {
   mean?: number | null;
   n: number;
   rsd_pct?: number | null;
   sd?: number | null;
+  u?: number | null;
 }
 
 /**

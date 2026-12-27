@@ -146,12 +146,15 @@ class InterSpotStats(EventModel):
 
     Over the spots' means, each spot counting once. ``sd`` is the sample
     standard deviation and needs two spots; ``rsd_pct`` is ``sd / |mean|``.
+    They describe the film; ``u`` is one standard uncertainty of ``mean``
+    (``uncertainty_of_the_mean``).
     """
 
     n: int
     mean: Optional[float] = None
     sd: Optional[float] = None
     rsd_pct: Optional[float] = None
+    u: Optional[float] = None
 
 
 class SkippedRun(EventModel):
@@ -224,6 +227,36 @@ def inter_spot_statistics(means: List[Optional[float]]) -> InterSpotStats:
         return InterSpotStats(n=n)
     rsd_pct = sd / abs(mean) * 100.0 if mean != 0 else None
     return InterSpotStats(n=n, mean=mean, sd=sd, rsd_pct=rsd_pct)
+
+
+def uncertainty_of_the_mean(between: InterSpotStats,
+                            u_inst: Sequence[Optional[float]]) -> Optional[float]:
+    """One standard uncertainty (k = 1) of the mean of a film's spots:
+    ``sqrt((SD / sqrt(n))^2 + (the average of their u_inst)^2)``.
+
+    The instrument's part does not shrink with the number of spots. The same
+    one measured them all, so what it is off by is common to them (GUM 5.2.2,
+    correlated inputs). The scatter of the readings within a spot is not added:
+    the spots' means scatter by it already. The probe spacing, the thickness
+    and the position of the spots are not in it.
+
+    None with fewer than two spots, and where one of them has no ``u_inst``:
+    a ± with a part missing would only look like a better measurement.
+    """
+    if between.sd is None or not all(isinstance(u, (int, float)) and math.isfinite(u)
+                                     for u in u_inst):
+        return None
+    u = math.hypot(between.sd / math.sqrt(between.n), math.fsum(u / between.n for u in u_inst))
+    return u if math.isfinite(u) else None
+
+
+def _film_statistics(spots: Sequence[MapSpot], quantity: str) -> InterSpotStats:
+    """``quantity`` over the spots that have it, with the mean's uncertainty."""
+    found = [stats for spot in spots for stats in [getattr(spot.stats, quantity)]
+             if stats.mean is not None and math.isfinite(stats.mean)]
+    between = inter_spot_statistics([stats.mean for stats in found])
+    return between.model_copy(update={
+        'u': uncertainty_of_the_mean(between, [stats.u_inst for stats in found])})
 
 
 def read_run_metadata(path: Path) -> Dict[str, Any]:
@@ -647,7 +680,7 @@ def assemble_runs(directory: Path, map_id: str, runs: List[_Run],
         edits, edits_unread = [], brief(exc)
         spots, skipped = spots_of(runs)
     counted = [spot for spot in spots if spot.excluded is None]
-    rs = inter_spot_statistics([spot.stats.rs.mean for spot in counted])
+    rs = _film_statistics(counted, 'rs')
     if rs.n > 1 and rs.mean:
         spots = [spot if spot.excluded is not None else spot.model_copy(
                      update={'from_mean': spot.stats.rs.mean / rs.mean - 1.0})
@@ -658,8 +691,8 @@ def assemble_runs(directory: Path, map_id: str, runs: List[_Run],
         image=None,
         spots=spots,
         rs=rs,
-        rho=inter_spot_statistics([spot.stats.rho.mean for spot in counted]),
-        sigma=inter_spot_statistics([spot.stats.sigma.mean for spot in counted]),
+        rho=_film_statistics(counted, 'rho'),
+        sigma=_film_statistics(counted, 'sigma'),
         differs=_differing([spot.settings for spot in counted]),
         skipped=sorted([*unreadable, *skipped], key=lambda run: run.file),
         edits=edits,

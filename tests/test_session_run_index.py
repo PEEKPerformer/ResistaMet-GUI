@@ -242,7 +242,10 @@ class TestAFilm:
         other, film = listed(index, tmp_path)
         assert (other.spots, len(film.spots)) == ([], 3)
         # 440, 450, 460: mean 450, SD sqrt((100 + 0 + 100) / 2) = 10.
-        assert (film.figure.value, film.figure.sd, film.figure.n, film.figure.u) == (450.0, 10.0, 3, None)
+        assert (film.figure.value, film.figure.sd, film.figure.n) == (450.0, 10.0, 3)
+        # Each spot's u_inst is 0.4: sqrt(10^2 / 3 + 0.4^2) = 5.787343.
+        assert film.figure.u == pytest.approx(5.787343, abs=1e-6)
+        assert 'between the spots' in film.figure.u_is
         assert (film.sample, film.started_at, film.doubts) == ('wafer C', STARTED + 3, [])
 
     def test_a_spot_measured_again_counts_once(self, index, tmp_path, ana):
