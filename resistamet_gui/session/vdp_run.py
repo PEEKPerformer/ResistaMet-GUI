@@ -18,6 +18,7 @@ from ..data_export import (build_metadata, effective_filter_type, get_column_con
                            make_exporter)
 from ..instrument import Keithley2400, humanize_connection_error
 from ..system_utils import SleepInhibitor
+from ..timing import steady_clock
 from .configure import current_label, rejected_settings
 from .control import OK_REASONS, RunStopped
 from .events import PAYLOAD_MODELS
@@ -148,7 +149,7 @@ class VdpRun:
         self.exporter = None
         self._instrument_idn = ""
         self._sleep_inhibitor = SleepInhibitor()
-        self._start_time = 0.0
+        self._started = None  # steady_clock() once the file is open
         self._i_mag = 0.0
         self.filename = ""
         self._shut_down_started = False   # _shut_down runs once per run
@@ -349,7 +350,7 @@ class VdpRun:
                 'reason': reason,
                 'ok': not refused and reason in OK_REASONS,
                 'samples': samples,
-                'duration_s': time.time() - self._start_time if self._start_time else 0.0,
+                'duration_s': 0.0 if self._started is None else steady_clock() - self._started,
                 'path': self.filename or None,
                 'output_verified': self._output_verified,
             })
@@ -459,6 +460,7 @@ class VdpRun:
         self._v_fixed_range = None if auto_range else v_comp
 
     def _open_output_file(self) -> None:
+        self._started = steady_clock()
         measurement = self.settings['measurement']
         base_path = create_base_path(
             self.settings['file']['data_directory'], self.username,
@@ -493,7 +495,6 @@ class VdpRun:
         self._events.log('file_opened', f"Data file: {names}")
 
         self._sleep_inhibitor.inhibit(f"ResistaMet: vdP on {self.sample_name}")
-        self._start_time = time.time()
 
     def _run_geometries(self) -> None:
         from ..calculations_vdp import f76_geometries
@@ -563,7 +564,7 @@ class VdpRun:
             self._voltages[geom.label_pos] = v_pos
             self._voltages[geom.label_neg] = v_neg
 
-            elapsed = time.time() - self._start_time
+            elapsed = steady_clock() - self._started
             # Taken off the queue only once they are in the file, as in
             # ContinuousRun: the footer has any that are left.
             marks = self._control.pending_marks()
@@ -772,7 +773,7 @@ class VdpRun:
             end_metadata = {
                 'ended_at': datetime.now().isoformat(),
                 'total_samples': self.exporter.row_count,
-                'duration_s': time.time() - self._start_time,
+                'duration_s': steady_clock() - self._started,
                 'end_reason': self._control.finish_reason or 'completed',
             }
             leftover_marks = self._control.pending_marks()
