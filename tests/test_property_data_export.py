@@ -92,19 +92,12 @@ class TestScalars:
     def test_any_text_parses_to_something(self, text):
         """A header is read long after it was written, possibly by another
         version: a value that is not a literal must come back as text, not as
-        an exception. (Set and dict displays are the exception; see below.)"""
-        if "{" in text:
-            return
+        an exception."""
         _parse_scalar(text)
         assert _format_scalar(text) == text
 
-    @pytest.mark.xfail(strict=True, raises=TypeError, reason=(
-        "_parse_scalar catches ValueError and SyntaxError from ast.literal_eval, "
-        "but a set or dict display with an unhashable member -- '{[]}', '{{1}}' -- "
-        "raises TypeError, and parse_metadata with it. Any header value read "
-        "without text_keys can do this (data_export.py, _parse_scalar)."))
-    @pytest.mark.parametrize("text", ["{[]}", "{{1}}", "{[1]: 2}", "{{}}"])
-    def test_a_display_with_an_unhashable_member_comes_back_as_text(self, text):
+    @pytest.mark.parametrize("text", ["{[]}", "{{1}}", "{[1]: 2}", "{{}}", "-" * 100_000 + "1"])
+    def test_a_literal_python_cannot_evaluate_comes_back_as_text(self, text):
         assert _parse_scalar(text) == text
 
 

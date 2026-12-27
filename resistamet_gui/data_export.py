@@ -134,7 +134,8 @@ def _parse_scalar(value: str) -> Any:
         return float('-inf')
     try:
         return ast.literal_eval(value)
-    except (ValueError, SyntaxError):
+    except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+        # Every way literal_eval has of saying no; {[]} is a TypeError.
         return value
 
 
