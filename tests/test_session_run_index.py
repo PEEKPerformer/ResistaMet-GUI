@@ -1,0 +1,319 @@
+"""The record of the runs in a folder: never stale, never hiding, never writing."""
+import os
+import sys
+import threading
+import time
+
+import pytest
+
+from resistamet_gui.session import run_index
+from resistamet_gui.session.run_index import Place, RunIndex, by_sample, matching
+
+from . import run_files
+from .run_files import STARTED, spot, write
+
+
+@pytest.fixture
+def index():
+    index = RunIndex()
+    yield index
+    index.close()
+
+
+@pytest.fixture
+def ana(tmp_path):
+    return tmp_path / 'Ana'
+
+
+def listed(index, root, wait_s=None):
+    return index.listing([Place(root)], wait_s).runs
+
+
+def value(run):
+    return run.figure.value
+
+
+class TestAChangedFile:
+    """What is remembered of a file is never shown once the file says another."""
+
+    def rewrite(self, path, mean, at):
+        """As long as before, as an editor or a sync client may leave it."""
+        old = path.read_text()
+        new = old.replace('102.539', mean)
+        assert len(new) == len(old) and new != old
+        path.write_text(new)
+        os.utime(path, (at, at))
+
+    def test_shows_its_new_value(self, index, tmp_path, ana):
+        path = write(ana)
+        assert value(listed(index, tmp_path)[0]) == 102.539
+        self.rewrite(path, '205.111', STARTED + 60)
+        assert value(listed(index, tmp_path)[0]) == 205.111
+
+    def test_even_when_changed_twice_in_one_tick_of_the_drive_s_clock(self, index, tmp_path, ana, monkeypatch):
+        """Same size and same times: nothing in the listing tells them apart."""
+        path = write(ana)
+        now = int(time.time())
+        os.utime(path, (now, now))
+        stamp = run_index._file(path, 'Ana', path.stat())
+        monkeypatch.setattr(run_index, '_file', lambda path, folder, info: stamp)
+        assert value(listed(index, tmp_path)[0]) == 102.539
+        self.rewrite(path, '205.111', now)
+        assert value(listed(index, tmp_path)[0]) == 205.111
+
+    @pytest.mark.skipif(sys.platform == 'win32', reason='Windows keeps no time of change apart from the modification time')
+    def test_even_when_its_old_times_were_put_back(self, index, tmp_path, ana):
+        path = write(ana)
+        assert value(listed(index, tmp_path)[0]) == 102.539
+        self.rewrite(path, '205.111', STARTED)
+        assert value(listed(index, tmp_path)[0]) == 205.111
+
+    def test_is_gone_when_it_is_deleted(self, index, tmp_path, ana):
+        path = write(ana)
+        write(ana, at=STARTED + 60)
+        assert len(listed(index, tmp_path)) == 2
+        path.unlink()
+        assert len(listed(index, tmp_path)) == 1
+
+
+class TestADriveThatFailedForAMoment:
+    def test_its_files_are_asked_for_again(self, index, tmp_path, ana, monkeypatch):
+        """The file did not change, so its stamp cannot say that the failure is over."""
+        write(ana)
+        ends = run_index.read_ends
+
+        def gone(path):
+            raise OSError(60, 'Operation timed out')
+
+        monkeypatch.setattr(run_index, 'read_ends', gone)
+        run, = listed(index, tmp_path)
+        assert (run.state, 'timed out' in run.error) == ('unreadable', True)
+        monkeypatch.setattr(run_index, 'read_ends', ends)
+        assert value(listed(index, tmp_path)[0]) == 102.539
+
+
+class TestAFileThatDidNotChange:
+    def test_is_read_once(self, index, tmp_path, ana, monkeypatch):
+        read = []
+        ends = run_index.read_ends
+        monkeypatch.setattr(run_index, 'read_ends', lambda path: read.append(path.name) or ends(path))
+        paths = [write(ana, at=STARTED + i) for i in range(5)]
+        for _ in range(3):
+            listed(index, tmp_path)
+        assert sorted(read) == sorted(path.name for path in paths)
+
+    def test_nothing_is_written_to_the_data_folder(self, index, tmp_path, ana):
+        for i in range(3):
+            write(ana, 'four_point', at=STARTED + i, **spot('film-1', i + 1))
+        (tmp_path / 'broken.csv.gz').write_bytes(b'not an archive')
+        before = {path: (path.stat().st_mtime_ns, path.read_bytes() if path.is_file() else None)
+                  for path in tmp_path.rglob('*')}
+        listed(index, tmp_path)
+        assert {path: (path.stat().st_mtime_ns, path.read_bytes() if path.is_file() else None)
+                for path in tmp_path.rglob('*')} == before
+
+
+class TestASlowDrive:
+    def test_a_listing_says_what_it_has_not_read(self, index, tmp_path, ana, monkeypatch):
+        answers = threading.Event()
+        ends = run_index.read_ends
+        newest = write(ana, at=STARTED + 9)
+
+        def slow(path):
+            if path != newest:
+                assert answers.wait(30)
+            return ends(path)
+
+        monkeypatch.setattr(run_index, 'read_ends', slow)
+        for i in range(4):
+            write(ana, at=STARTED + i)
+        try:
+            deadline = time.monotonic() + 30
+            while True:     # until the one that answers has been read
+                first = index.listing([Place(tmp_path)], wait_s=0.01)
+                if first.runs or time.monotonic() > deadline:
+                    break
+            assert [run.id for run in first.runs] == [str(newest)]
+            assert (first.files, first.unread) == (5, 4)
+        finally:
+            answers.set()
+        rest = index.listing([Place(tmp_path)], wait_s=None)
+        assert (len(rest.runs), rest.unread) == (5, 0)
+
+    def test_a_film_has_no_value_until_all_its_spots_are_read(self, index, tmp_path, ana, monkeypatch):
+        late = write(ana, 'four_point', at=STARTED, **spot('film-1', 1, 400.0))
+        for i in (2, 3):
+            write(ana, 'four_point', at=STARTED + i, **spot('film-1', i, 460.0))
+        answers = threading.Event()
+        ends = run_index.read_ends
+        monkeypatch.setattr(run_index, 'read_ends',
+                            lambda path: (path != late or answers.wait(30)) and ends(path))
+        try:
+            deadline = time.monotonic() + 30
+            while True:
+                part = index.listing([Place(tmp_path)], wait_s=0.01)
+                if part.unread == 1 or time.monotonic() > deadline:
+                    break
+            assert (part.runs[0].figure, part.runs[0].doubts) == (None, ['still reading its spots'])
+        finally:
+            answers.set()
+        assert value(listed(index, tmp_path)[0]) == 440.0
+
+
+    def test_one_file_at_a_time_is_made_sense_of(self, index, tmp_path, ana, monkeypatch):
+        """The threads wait for the drive together; the processor is a run's too."""
+        inside, together = threading.Lock(), []
+        record_of = run_index.record_of
+
+        def alone(*args, **how):
+            together.append(not inside.acquire(blocking=False))
+            time.sleep(0)       # let another thread in, if one can come
+            try:
+                return record_of(*args, **how)
+            finally:
+                if inside.locked():
+                    inside.release()
+
+        monkeypatch.setattr(run_index, 'record_of', alone)
+        for i in range(40):
+            write(ana, at=STARTED + i)
+        assert len(listed(index, tmp_path)) == 40
+        assert not any(together)
+
+
+class TestWhatIsListed:
+    def test_newest_first_by_when_it_was_measured_not_copied(self, index, tmp_path, ana):
+        older, newer = write(ana, at=STARTED), write(ana, at=STARTED + 60)
+        os.utime(older, (STARTED + 900, STARTED + 900))
+        assert [run.id for run in listed(index, tmp_path)] == [str(newer), str(older)]
+
+    def test_one_operator_s_folder_or_every_one_s(self, index, tmp_path, ana):
+        write(ana)
+        write(tmp_path / 'Ben')
+        assert {run.folder for run in listed(index, tmp_path)} == {'Ana', 'Ben'}
+        assert [run.folder for run in index.listing([Place(tmp_path, 'Ben')], None).runs] == ['Ben']
+
+    def test_a_folder_that_is_not_there_is_named(self, index, tmp_path):
+        """An unmounted share is not an empty record. An operator who has
+        not measured yet has no folder, and that is no fault."""
+        gone = tmp_path / 'share'
+        assert index.listing([Place(gone), Place(tmp_path, 'Newcomer')], None).missing == [str(gone)]
+
+    def test_a_file_that_cannot_be_read_is_listed_with_the_reason(self, index, tmp_path, ana):
+        write(ana)
+        (ana / f'{STARTED - 60}_film_R_1.csv.gz').write_bytes(b'\x1f\x8b\x08\x00cut')
+        (ana / 'gases.csv').write_text('date,bottle\n2026-12-01,N2\n')
+        broken = {run.name: run for run in listed(index, tmp_path) if run.state == 'unreadable'}
+        assert 'damaged or cut off' in broken[f'{STARTED - 60}_film_R_1.csv.gz'].error
+        assert 'not a run' in broken['gases.csv'].error
+        assert broken[f'{STARTED - 60}_film_R_1.csv.gz'].sample == 'film'
+
+    def test_a_link_out_of_the_folder_is_not_followed(self, index, tmp_path, ana):
+        outside = write(tmp_path / 'elsewhere')
+        ana.mkdir()
+        try:
+            (ana / outside.name).symlink_to(outside)
+            (ana / 'linked').symlink_to(outside.parent, target_is_directory=True)
+        except OSError:
+            pytest.skip('no links on this system')
+        assert index.listing([Place(ana)], None).runs == []
+
+    def test_the_run_that_is_going_is_not_taken_for_a_cut_off_one(self, tmp_path, ana):
+        path = write(ana, end=False)
+        going = [str(path)]
+        index = RunIndex(lambda: going[0])
+        try:
+            assert listed(index, tmp_path)[0].state == 'going'
+            going[0] = None
+            assert listed(index, tmp_path)[0].state == 'cut_off'
+        finally:
+            index.close()
+
+
+class TestAFilm:
+    def test_is_one_entry_with_the_mean_of_its_spots(self, index, tmp_path, ana):
+        for i, mean in enumerate((440.0, 450.0, 460.0), start=1):
+            write(ana, 'four_point', 'wafer C', at=STARTED + i, **spot('film-1', i, mean))
+        write(ana, at=STARTED + 9)
+        other, film = listed(index, tmp_path)
+        assert (other.spots, len(film.spots)) == ([], 3)
+        # 440, 450, 460: mean 450, SD sqrt((100 + 0 + 100) / 2) = 10.
+        assert (film.figure.value, film.figure.sd, film.figure.n, film.figure.u) == (450.0, 10.0, 3, None)
+        assert (film.sample, film.started_at, film.doubts) == ('wafer C', STARTED + 3, ['all spots'])
+
+    def test_a_spot_measured_again_counts_once(self, index, tmp_path, ana):
+        write(ana, 'four_point', at=STARTED, **spot('film-1', 1, 999.0))
+        write(ana, 'four_point', at=STARTED + 1, **spot('film-1', 2, 460.0))
+        write(ana, 'four_point', at=STARTED + 2, **spot('film-1', 1, 440.0))
+        film, = listed(index, tmp_path)
+        assert (film.figure.value, film.figure.n) == (450.0, 2)
+        assert [(s.spot.index, s.figure.value, s.spot.counted) for s in film.spots] == [
+            (1, 440.0, True), (1, 999.0, False), (2, 460.0, True)]
+        assert film.spots[1].doubts == ['measured again']
+
+    def test_one_spot_keeps_its_own_uncertainty(self, index, tmp_path, ana):
+        write(ana, 'four_point', **spot('film-1', 1, 440.0))
+        film, = listed(index, tmp_path)
+        assert (film.figure.value, film.figure.u, len(film.spots)) == (440.0, 0.5, 1)
+
+    def test_a_spot_that_was_cut_off_is_missed_not_hidden(self, index, tmp_path, ana):
+        write(ana, 'four_point', at=STARTED, **spot('film-1', 1, 440.0))
+        write(ana, 'four_point', at=STARTED + 1, header=spot('film-1', 2)['header'], end=False)
+        film, = listed(index, tmp_path)
+        assert (film.figure.value, len(film.spots), film.doubts) == (440.0, 2, ['1 spot without a result'])
+
+    def test_two_operators_films_of_one_name_are_two(self, index, tmp_path, ana):
+        write(ana, 'four_point', **spot('film-1', 1, 440.0))
+        write(tmp_path / 'Ben', 'four_point', **spot('film-1', 2, 500.0))
+        assert sorted(value(run) for run in listed(index, tmp_path)) == [440.0, 500.0]
+
+
+class TestSearching:
+    @pytest.fixture
+    def runs(self, index, tmp_path, ana):
+        write(ana, 'resistance', 'wafer A3', at=STARTED)
+        write(ana, 'vdp', 'square 1', at=STARTED - 86400 * 40)
+        write(tmp_path / 'Ben', 'four_point', 'wafer C', at=STARTED - 60, header={
+            'user': 'Ben', **spot('C-map', 1)['header'], 'spot.label': 'centre', 'test.id': 'film_rs',
+            'test.title': 'Film sheet resistance'})
+        return listed(index, tmp_path)
+
+    @pytest.mark.parametrize('words, found', [
+        ('wafer', {'wafer A3', 'wafer C'}), ('WAFER a3', {'wafer A3'}), ('ben', {'wafer C'}),
+        ('van der pauw', {'square 1'}), ('film sheet', {'wafer C'}), ('centre', {'wafer C'}),
+        ('2025-12', {'wafer A3', 'wafer C'}), ('november 2025', {'square 1'}), ('wafer pauw', set()),
+        ('', {'wafer A3', 'wafer C', 'square 1'}),
+    ])
+    def test_every_word_is_found_somewhere(self, runs, words, found):
+        assert {run.sample for run in matching(runs, words)} == found
+
+    def test_a_sample_s_number_is_not_looked_for_in_dates_and_time_stamps(self, index, tmp_path, ana):
+        """Every file name begins with a Unix time and every run is of some
+        year: "wafer 2" would find all of this year's wafers."""
+        for number in (2, 17, 3):
+            write(ana, sample=f'wafer {number}', at=STARTED - number)
+        runs = listed(index, tmp_path)
+        assert [run.sample for run in matching(runs, 'wafer 2')] == ['wafer 2']
+        assert [run.sample for run in matching(runs, 'wafer 17')] == ['wafer 17']
+
+    @pytest.mark.parametrize('words', [
+        '2025-12-27', '2025-12', '2025', 'december', 'dec 2025', '27 dec', 'dec 27', '27 december 2025', 'wafer 27 dec'])
+    def test_a_day_is_found_the_ways_it_is_written(self, index, tmp_path, ana, words):
+        write(ana, at=STARTED)
+        write(ana, at=STARTED - 400 * 86400, sample='other')     # November 2024
+        assert [run.sample for run in matching(listed(index, tmp_path), words)] == ['wafer A3']
+
+    def test_a_file_by_its_whole_name(self, runs):
+        name = f'{STARTED}_wafer_A3_R_1.00mA.csv'
+        assert [run.name for run in matching(runs, name)] == [name]
+        assert [run.name for run in matching(runs, str(STARTED))] == [name]
+
+    def test_by_mode_test_and_time(self, runs):
+        assert [run.sample for run in matching(runs, mode='vdp')] == ['square 1']
+        assert [run.sample for run in matching(runs, test='film_rs')] == ['wafer C']
+        assert {run.sample for run in matching(runs, since=STARTED - 60)} == {'wafer A3', 'wafer C'}
+
+    def test_runs_of_one_sample_side_by_side(self, index, tmp_path, ana):
+        for i, sample in enumerate(['a 1', 'b', 'A_1', 'c', 'b']):
+            write(ana, sample=sample, at=STARTED - i)
+        assert [run.sample for run in by_sample(listed(index, tmp_path))] == ['a 1', 'A_1', 'b', 'b', 'c']

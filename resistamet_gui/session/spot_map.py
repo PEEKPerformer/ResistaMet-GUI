@@ -326,11 +326,25 @@ def assemble_map(directory: Union[str, Path], map_id: str) -> SpotMap:
     """
     if not re.fullmatch(MAP_ID_PATTERN, map_id):
         raise ValueError(f"'{map_id}' is not a valid map id")
-    runs, skipped = _map_runs(Path(directory))
+    runs, unreadable = _map_runs(Path(directory))
+    spots, skipped = spots_of([run for run in runs if str(run[1]['spot.map_id']) == map_id])
+    return SpotMap(
+        map_id=map_id,
+        image=read_map_image(directory, map_id),
+        spots=spots,
+        rs=inter_spot_statistics([spot.stats.rs.mean for spot in spots]),
+        rho=inter_spot_statistics([spot.stats.rho.mean for spot in spots]),
+        sigma=inter_spot_statistics([spot.stats.sigma.mean for spot in spots]),
+        skipped=sorted(unreadable + skipped, key=lambda run: run.file),
+    )
+
+
+def spots_of(runs: List[Tuple[Path, Dict[str, Any]]]) -> Tuple[List[MapSpot], List[SkippedRun]]:
+    """The runs of one map, each with its flat metadata, as spots in index
+    order, and the runs that cannot stand for one."""
     candidates: Dict[int, List[Tuple[Tuple, MapSpot]]] = {}
+    skipped = []
     for path, meta in runs:
-        if str(meta['spot.map_id']) != map_id:
-            continue
         # Everything read from the file is validated here, inside the guard:
         # one run with a header somebody edited must cost the map that run,
         # not the whole map.
@@ -354,15 +368,7 @@ def assemble_map(directory: Union[str, Path], map_id: str) -> SpotMap:
                                               reverse=True)]
         spots.append(ordered[0].model_copy(
             update={'superseded': [older.file for older in ordered[1:]]}))
-    return SpotMap(
-        map_id=map_id,
-        image=read_map_image(directory, map_id),
-        spots=spots,
-        rs=inter_spot_statistics([spot.stats.rs.mean for spot in spots]),
-        rho=inter_spot_statistics([spot.stats.rho.mean for spot in spots]),
-        sigma=inter_spot_statistics([spot.stats.sigma.mean for spot in spots]),
-        skipped=sorted(skipped, key=lambda run: run.file),
-    )
+    return spots, skipped
 
 
 def map_summary_path(directory: Union[str, Path], map_id: str) -> Path:

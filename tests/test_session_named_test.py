@@ -15,6 +15,7 @@ from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.data_export import parse_metadata
 from resistamet_gui.session.emitter import ListSink
 from resistamet_gui.session.manager import MeasurementSession
+from resistamet_gui.session.run_index import Place, RunIndex
 from resistamet_gui.testdefs.builtin import (
     BUILTIN, FILM_SHEET_RESISTANCE, IV_CONTACT_CHECK, PIEZORESISTIVE, PIEZORESISTIVE_VOLTAGE,
     STANDARD_RESISTOR, VAN_DER_PAUW)
@@ -382,3 +383,30 @@ def test_a_calculation_that_fails_does_not_cost_the_file_its_footer(bench, profi
     assert footer['end_reason'] == 'user_stop'
     assert footer['test_result.valid'] is False
     assert 'by zero' in footer['test_result.reason']
+
+
+class TestInTheRecordOfRuns:
+    """What the list of runs makes of the files these tests really write."""
+
+    def listed(self, profile):
+        index = RunIndex()
+        try:
+            return index.listing([Place(Path(profile['file']['data_directory']))], wait_s=None).runs
+        finally:
+            index.close()
+
+    def test_a_run_is_listed_by_its_test_s_own_number(self, bench, profile):
+        bench.after_row = {5: bench.set_sample(102.0, 1.0), 10: bench.set_sample(105.0, 2.0),
+                           15: bench.session.stop}
+        bench.run(profile, PIEZORESISTIVE, STRAIN_INPUTS)
+        run, = self.listed(profile)
+        assert (run.test.id, run.test.name) == ('piezoresistive_response', 'Piezoresistive response')
+        assert run.figure.value == pytest.approx(2.5, rel=1e-4)
+        assert run.figure.u == pytest.approx(math.sqrt(1 / 12), rel=1e-4)
+        assert (run.figure.unit, run.figure.quantity, run.doubts) == ('', None, [])
+
+    def test_the_instrument_s_log_is_not_a_run(self, bench, profile):
+        """It is a CSV in the data folder, and no run wrote its rows."""
+        bench.run(profile, STANDARD_RESISTOR, TestStandardResistorCheck.INPUTS)
+        assert list(Path(profile['file']['data_directory']).glob('instrument_checks/*.csv'))
+        assert [run.test.id for run in self.listed(profile)] == ['standard_resistor_check']

@@ -10,6 +10,7 @@ import platform
 import subprocess
 import sys
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -214,3 +215,30 @@ def get_platform_info() -> dict:
         'machine': platform.machine(),
         'python_version': sys.version,
     }
+
+
+#: How long a file manager may take to say that it cannot open a folder.
+_SHOW_TIMEOUT_S = 5.0
+
+
+def show_in_file_manager(path: Path) -> None:
+    """Open the folder ``path`` is in, with the file selected where the
+    platform can. Raises ``OSError`` when it could not be opened.
+
+    The program is started with a list of arguments, never through a shell.
+    """
+    if IS_WINDOWS:
+        command = ['explorer', '/select,', str(path)]
+    elif IS_MACOS:
+        command = ['open', '-R', str(path)]
+    else:
+        command = ['xdg-open', str(path.parent)]
+    process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL)
+    try:
+        code = process.wait(_SHOW_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        return      # still open, as some file managers stay
+    # Explorer answers 1 for a folder it has opened.
+    if code != 0 and not IS_WINDOWS:
+        raise OSError(f"{command[0]} answered {code}")

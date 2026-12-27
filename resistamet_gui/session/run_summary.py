@@ -27,6 +27,7 @@ from typing import Any, Dict, Iterable, Iterator, List, Optional
 from ..calculations_sweep import SweepLeg, analyse_sweep
 from ..constants import F76_HOMOGENEITY_TOLERANCE_PCT
 from ..data_export import metadata_from_lines
+from .old_files import OLD_BLOCK, old_metadata, todays_columns
 from .run_statistics import NOT_IN_COMPLIANCE, QUANTITIES, Running, RunStatistics, number
 
 #: Columns that hold words, not numbers.
@@ -36,11 +37,20 @@ DEFAULT_ROWS = 50
 MAX_ROWS = 500
 MAX_MARKS = 50
 
+#: Values that are names, kept as they are written: a sample called 1e5 or
+#: 12_3 is not a number.
+TEXT_KEYS = ('user', 'sample', 'started_at', 'ended_at', 'spot.map_id', 'spot.label',
+             'test.id', 'test.title')
+
 
 class RunFile:
-    """A data file read once, from the top: the header, the rows, the end block."""
+    """A data file read once, from the top: the header, the rows, the end block.
 
-    def __init__(self, lines: Iterable[str]):
+    ``mode`` is for a file that does not say its own, as those of early
+    versions do not; the file's name does (``old_files.from_the_name``).
+    """
+
+    def __init__(self, lines: Iterable[str], mode: Optional[str] = None):
         self._lines = iter(lines)
         self._end: List[str] = []
         self.columns: List[str] = []
@@ -51,7 +61,12 @@ class RunFile:
             elif line.strip():
                 self.columns = next(csv.reader([line]))
                 break
-        self.metadata = _json_safe(metadata_from_lines(header))
+        self._old = header[:1] == [OLD_BLOCK]
+        self.metadata = self._read(header)
+        if mode is not None:
+            self.metadata.setdefault('mode', mode)
+        if self._old:
+            self.columns = todays_columns(self.columns, self.metadata.get('mode'))
         units = self.metadata.get('units')
         self.units: List[str] = units if isinstance(units, list) else []
 
@@ -71,21 +86,29 @@ class RunFile:
     @property
     def end(self) -> Optional[Dict[str, Any]]:
         """The end block, once the rows have been read. None in an open run's file."""
-        return _json_safe(metadata_from_lines(self._end)) if self._end else None
+        return self._read(self._end) if self._end else None
+
+    def _read(self, block: List[str]) -> Dict[str, Any]:
+        return _json_safe(old_metadata(block) if self._old
+                          else metadata_from_lines(block, TEXT_KEYS))
 
 
-def summarise(lines: Iterable[str], first_rows: Optional[int] = None) -> Dict[str, Any]:
+def summarise(lines: Iterable[str], first_rows: Optional[int] = None,
+              mode: Optional[str] = None, only_result: bool = False) -> Dict[str, Any]:
     """The numbers a run's file holds, without its rows.
 
     ``first_rows``: only the first N data rows count, for the statistics, the
     result, the compliance rows and the marks alike. A mode with no sample
     count runs until it is stopped and always writes a few rows past the N that
     were wanted; this summarises the N. ``rows`` is then how many were
-    summarised and ``rows_total`` how many the file holds.
+    summarised and ``rows_total`` how many the file holds. ``mode``: as
+    ``RunFile`` takes it. ``only_result`` leaves the statistics of each column
+    out, which is half the time of a long file.
     """
-    run = RunFile(lines)
+    run = RunFile(lines, mode)
     result = _Result(run)
-    columns = {name: Running() for name in run.columns if name not in TEXT_COLUMNS}
+    columns = {name: Running() for name in run.columns
+               if name not in TEXT_COLUMNS and not only_result}
     kinds: Counter = Counter()
     marks: List[Dict[str, Any]] = []
     marked = 0
@@ -203,6 +226,11 @@ HOMOGENEITY_CRITERION = (
     f"section 11.1), worked out on R_s,A and R_s,B, in which the thickness cancels")
 
 FROM_THE_ROWS = "worked out now from the rows: "
+
+
+def is_recorded(result: Dict[str, Any]) -> bool:
+    """Whether a result's numbers are the ones its run wrote in the file."""
+    return not str(result.get('note', '')).startswith(FROM_THE_ROWS)
 
 #: How a result names a quantity of the statistics, and its unit.
 NAMED = {'i': ('I', 'A'), 'v': ('V', 'V'), 'r': ('R', 'Ω'), 'rs': ('Rs', 'Ω/□'),

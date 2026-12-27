@@ -1,0 +1,204 @@
+"""A result file as text, whichever way it was written.
+
+A run is one CSV; compression and HDF5 are how it is stored. Read back, all
+three are the same lines -- ``#`` header, column row, data rows, ``#`` end
+block -- so a client parses one format and needs to know nothing about the
+others.
+
+``read_ends`` leaves the rows out: what a run was and what it came out at are
+in the two blocks, and a listing of thousands of runs reads only those.
+"""
+import gzip
+import io
+import zlib
+from contextlib import contextmanager
+from itertools import dropwhile
+from pathlib import Path
+from typing import BinaryIO, Iterable, Iterator, List, Optional, Tuple, Union
+
+from ..data_export import _CSV_END_MARKER, _csv_line, _metadata_line
+
+#: What a run writes when it ends (``ContinuousRun`` and ``VdpRun``). HDF5
+#: keeps all of a file's attributes in one unordered set, header and end
+#: alike; these tell the end block from the header.
+_END_KEYS = ('ended_at', 'total_samples', 'duration_s', 'end_reason', 'marks_unwritten',
+             'rows_unwritten')
+_END_BLOCKS = ('instrument_state.', 'spot_stats.', 'statistics.', 'sweep_result.', 'vdp_result.',
+               'test_state.', 'test_result.')
+
+_CHUNK = 1 << 20
+_ROWS = 4096
+
+#: How much of each end of a file is read to find its blocks, in bytes. A
+#: header is about 2 kB and an end block about 1 kB.
+_END_BYTES = 1 << 14
+
+
+class GivenFile:
+    """A data file somebody handed over: its name and its bytes, no path."""
+
+    def __init__(self, name: str, data: bytes):
+        self.name = name
+        self._data = data
+
+    def __str__(self) -> str:
+        return self.name
+
+    @property
+    def size(self) -> int:
+        return len(self._data)
+
+    def open(self, mode: str = 'rb') -> BinaryIO:
+        return io.BytesIO(self._data)
+
+
+Source = Union[Path, GivenFile]
+
+
+class Unreadable(Exception):
+    """The file cannot be read back; the message says why."""
+
+
+class TooLarge(Exception):
+    """The file's text is longer than the caller will take."""
+
+
+def read_text(path: Source, limit: int) -> str:
+    """The text of a ``.csv``, ``.csv.gz`` or ``.h5`` result, at most
+    ``limit`` characters of it: a small archive can hold a very long run."""
+    out, length = [], 0
+    for piece in _pieces(path):
+        length += len(piece)
+        if length > limit:
+            raise TooLarge()
+        out.append(piece)
+    return ''.join(out)
+
+
+def read_lines(path: Source) -> Iterator[str]:
+    """The same text a line at a time, each with its line break; as long a file
+    as there is, in the memory of a short one. A damaged file raises
+    ``Unreadable`` where the damage is reached."""
+    rest = ''
+    for piece in _pieces(path):
+        *whole, rest = (rest + piece).split('\n')
+        for line in whole:
+            yield line + '\n'
+    if rest:
+        yield rest
+
+
+def read_ends(path: Source) -> List[str]:
+    """The lines of the file without its rows: the header, the column names,
+    and the end block if there is one. As quick for a long run as for a short
+    one, unless it is compressed."""
+    if path.name.endswith('.h5'):
+        return list(io.StringIO(''.join(_hdf5_pieces(path, rows=False)), newline=None))
+    with _damage_named(path), _opened(path) as handle:
+        head, tail = _both_ends(handle)
+    lines = head.split('\n')
+    if tail is not None:
+        # The first piece ends, and the last begins, in the middle of a line.
+        first, last = lines[:-1], tail.split('\n')[1:]
+        if all(map(_in_a_block, first)) or all(map(_in_a_block, last)):
+            return list(_without_rows(read_lines(path)))    # a block longer than its piece
+        lines = first + last
+    return list(_without_rows(line + '\n' for line in lines))
+
+
+def _in_a_block(line: str) -> bool:
+    return line.startswith('#') or not line.strip()
+
+
+def _without_rows(lines: Iterable[str]) -> Iterator[str]:
+    lines = (line for line in lines if line.strip())
+    for line in lines:
+        yield line
+        if not line.startswith('#'):
+            break
+    # No row begins with a #, so the first line that does opens the end block.
+    yield from dropwhile(lambda line: not line.startswith('#'), lines)
+
+
+def _both_ends(handle: BinaryIO) -> Tuple[str, Optional[str]]:
+    """The first and the last ``_END_BYTES`` of a stream; a shorter stream
+    whole, and None."""
+    start = handle.read(2 * _END_BYTES)
+    if len(start) < 2 * _END_BYTES:
+        return _text(start), None
+    if isinstance(handle, gzip.GzipFile):
+        tail = start
+        for piece in iter(lambda: handle.read(_CHUNK), b''):
+            tail = (tail + piece)[-_END_BYTES:]
+    else:
+        handle.seek(-_END_BYTES, io.SEEK_END)
+        tail = handle.read()
+    return _text(start[:_END_BYTES]), _text(tail[-_END_BYTES:])
+
+
+def _text(data: bytes) -> str:
+    return data.decode('utf-8', 'replace').replace('\r\n', '\n').replace('\r', '\n')
+
+
+@contextmanager
+def _opened(path: Source) -> Iterator[BinaryIO]:
+    with path.open('rb') as handle:
+        yield gzip.GzipFile(fileobj=handle) if path.name.endswith('.csv.gz') else handle
+
+
+def _pieces(path: Source) -> Iterator[str]:
+    if path.name.endswith('.h5'):
+        yield from _hdf5_pieces(path)
+        return
+    with _damage_named(path), _opened(path) as handle, \
+            io.TextIOWrapper(handle, encoding='utf-8', errors='replace') as text:
+        yield from iter(lambda: text.read(_CHUNK), '')
+
+
+@contextmanager
+def _damage_named(path: Source) -> Iterator[None]:
+    try:
+        yield
+    except (gzip.BadGzipFile, EOFError, zlib.error) as e:
+        raise Unreadable(f"{path.name} is damaged or cut off: {e}") from e
+
+
+def _hdf5_pieces(path: Source, rows: bool = True) -> Iterator[str]:
+    """What ``Hdf5Exporter`` wrote, as ``CsvExporter`` would have."""
+    try:
+        import h5py
+    except ImportError as e:
+        raise Unreadable("HDF5 files need the h5py package, which is not installed here") from e
+    try:
+        file = h5py.File(path if isinstance(path, Path) else path.open(), 'r')
+    except OSError as e:
+        # Also a run still going: HDF5 will not share a file being written.
+        raise Unreadable(f"{path.name} cannot be opened. It is still being written, "
+                         f"or its run was cut off: {e}") from e
+    with file:
+        attributes = {key: _plain(value) for key, value in file.attrs.items()}
+        columns = attributes.pop('columns', None)
+        if columns is None or 'data' not in file:
+            raise Unreadable(f"{path.name} is not a ResistaMet file")
+        end = {key: value for key, value in attributes.items()
+               if key in _END_KEYS or key.startswith(_END_BLOCKS)}
+        units = attributes.pop('units', None)
+        if units is not None:
+            attributes['units'] = ','.join(units)
+        yield ''.join(_metadata_line(key, value) for key, value in attributes.items() if key not in end)
+        yield _rows([columns])
+        data = file['data'] if rows else ()
+        for start in range(0, len(data), _ROWS):
+            yield _rows([cell.decode('utf-8', 'replace') if isinstance(cell, bytes) else cell for cell in row]
+                        for row in data[start:start + _ROWS].tolist())
+        if end:
+            yield f"{_CSV_END_MARKER}\n" + ''.join(_metadata_line(key, value) for key, value in end.items())
+
+
+def _rows(rows) -> str:
+    return ''.join(map(_csv_line, rows))
+
+
+def _plain(value):
+    """An attribute as the Python value it was: h5py answers in numpy's."""
+    return value.tolist() if hasattr(value, 'tolist') else value

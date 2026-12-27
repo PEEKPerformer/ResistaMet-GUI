@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import type { Reading } from "../../lib/readout";
-import { Key, Readout, Stat, Stats, type StatProps } from "../../ui";
+import { Key, Readout, Stat, Stats, type ReadoutProps, type StatProps } from "../../ui";
 import { Caption } from "../Display/Display";
 import styles from "./ResultCard.module.css";
 
@@ -18,15 +18,17 @@ export interface ResultCardProps {
   onCopy?: (() => void) | undefined;
   /** The value is on the clipboard. */
   copied?: boolean | undefined;
+  /** "small" beside a list; a screen of its own has the full size. */
+  size?: ReadoutProps["size"];
   /** What qualifies the number: a Notice, a formula. */
   children?: ReactNode;
 }
 
-export function ResultCard({ title, note, reading, unit, stats, file, onOpenFolder, onCopy, copied = false, children }: ResultCardProps) {
+export function ResultCard({ title, note, reading, unit, stats, file, onOpenFolder, onCopy, copied = false, size, children }: ResultCardProps) {
   return (
     <section className={styles.card} aria-label="Result">
       <Caption title={title} note={note} />
-      <Readout reading={reading} unit={unit} />
+      <Readout reading={reading} unit={unit} size={size} />
       <Stats>
         {stats.map((stat) => (
           <Stat key={stat.label} {...stat} />

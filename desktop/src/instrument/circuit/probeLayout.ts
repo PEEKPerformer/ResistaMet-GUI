@@ -42,12 +42,13 @@ export interface ProbeLayout {
 export const LENS_REACH = 2.3;
 
 /** `half` is what the pane has to show, mm either side of the middle. With
- *  `upright` there is room at the right for a height written up the side. */
-export function layoutProbe(width: number, height: number, half: Point, upright = false): ProbeLayout {
+ *  `upright` there is room at the right for a height written up the side.
+ *  Without `probe` the sample has the whole box. */
+export function layoutProbe(width: number, height: number, half: Point, upright = false, probe = true): ProbeLayout {
   const text = width >= 900 ? 16 : width >= 420 ? 14.5 : width >= 320 ? 13.5 : 12.5;
   const lead = width >= 900 ? 9 : width >= 420 ? 8 : 6;
-  const beside = width >= 1.15 * height && width >= 500 && height >= 250;
-  const above = !beside && height >= 400 && width >= 230;
+  const beside = probe && width >= 1.15 * height && width >= 500 && height >= 250;
+  const above = probe && !beside && height >= 400 && width >= 230;
   const row = text * 3.4; // the dimension line, and the colour scale under it
   const measure = upright ? text * 1.9 : 0;
 

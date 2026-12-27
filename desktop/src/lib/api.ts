@@ -10,7 +10,7 @@ import type { BackendInfo } from "./backend";
 import type { AgentLimitCheck, ClientInfo, ConfigStatus, Mode, RunRequest, SettingsWarning } from "../generated/settings";
 import type { EventEnvelope } from "../generated/events";
 import type { InstrumentInfo, SessionStatus } from "../generated/session";
-import type { RunList } from "../generated/results";
+import type { Comparison, RunDetail, RunList } from "../generated/results";
 import type { MapImage, MapImageRegistration, SpotMap, SpotPreflight, SpotPreflightRequest } from "../generated/maps";
 import { version as packageVersion } from "../../package.json";
 import { describeDetail } from "./apiDetail";
@@ -104,23 +104,6 @@ export interface StoredImage {
 }
 
 export type Profile = Record<string, Record<string, unknown>>;
-
-export interface ResultFile {
-  path: string;
-  name: string;
-  user: string | null;
-  size: number;
-  modified: number;
-}
-
-export interface ResultPage {
-  root: string;
-  files: ResultFile[];
-  /** How many match, of which `files` is one page. */
-  total: number;
-  /** Data directories that are not there: an unmounted share, say. */
-  missing: string[];
-}
 
 /** Which runs of the record to list. */
 export interface RunQuery {
@@ -298,11 +281,28 @@ export class ApiClient {
     return this.request("GET", `/results/runs?${params}`);
   }
 
-  /** One page of the data files, newest first. `search` is words of the name. */
-  results({ user, search, offset = 0 }: { user: string | null; search: string; offset?: number }): Promise<ResultPage> {
-    const params = new URLSearchParams({ q: search, offset: String(offset) });
-    if (user) params.set("user", user);
-    return this.request("GET", `/results?${params}`);
+  /** One run or film, with what its file says but its rows. `id`: a run's
+   *  path will do. */
+  run(id: string): Promise<RunDetail> {
+    return this.request("GET", `/results/run?id=${encodeURIComponent(id)}`);
+  }
+
+  /** The runs' values by sample, with the spread between samples. */
+  compareRuns(ids: readonly string[]): Promise<Comparison> {
+    return this.request("POST", "/results/compare", { ids });
+  }
+
+  /** The runs as one CSV table that names each run's file. */
+  async runsTable(ids: readonly string[], user: string | null): Promise<Blob> {
+    const query = user ? `?user=${encodeURIComponent(user)}` : "";
+    return (await this.send("POST", `/results/table${query}`, JSON.stringify({ ids }), "application/json")).blob();
+  }
+
+  /** A data file the person picked anywhere on this PC. Its bytes are sent;
+   *  the backend never learns, or opens, where it is. */
+  async readGiven(file: File): Promise<RunDetail> {
+    const response = await this.send("POST", `/results/given?name=${encodeURIComponent(file.name)}`, file, "application/octet-stream");
+    return (await response.json()) as RunDetail;
   }
 
   /** Open the run's folder on this PC, with its file selected. */

@@ -94,6 +94,11 @@ class TestSummarise:
         assert set(summary['columns']) == {'elapsed_s', 'V_meas', 'I_meas', 'R_ohm',
                                            'R_unc_ohm'}
 
+    def test_the_result_alone_is_the_same_result(self):
+        whole = summarise(RESISTANCE)
+        alone = run_summary.summarise(io.StringIO(RESISTANCE), only_result=True)
+        assert alone == {**whole, 'columns': {}}
+
     def test_compliance_and_marks(self):
         summary = summarise(RESISTANCE)
         assert summary['compliance'] == {'rows': 1, 'kinds': {'V_COMP': 1}}

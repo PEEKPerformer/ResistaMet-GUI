@@ -1,0 +1,77 @@
+"""Files of the versions before May 2026, as that code wrote them.
+
+The first is what ``workers.py`` wrote at cc0cb7a^ (``csv.writer`` rows, the
+metadata block at both ends); the second what ``DualExporter`` wrote after it.
+"""
+import io
+
+import pytest
+
+from resistamet_gui.session.old_files import from_the_name
+from resistamet_gui.session.run_summary import summarise
+
+OLDEST = """\
+### METADATA START ###
+# User,Ana
+# Sample Name,"film 7, second"
+# Start Time (Human Readable),2025-08-25T08:00:00
+# Test Current (A),0.001
+### METADATA END ###
+
+Timestamp (Unix),Elapsed Time (s),Voltage (V),Current (A),V/I (Ohms),Sheet Rs (Ohms/sq),Resistivity (Ohm*cm),Conductivity (S/cm),Compliance Status,Event
+1756123200,0.103,1.0e-01,1.0e-03,1.0e+02,4.50e+02,4.5e-03,nan,OK,
+1756123201,1.104,1.0e-01,1.0e-03,1.0e+02,4.56e+02,4.5e-03,nan,OK,MARK
+1756123202,2.104,5.0e+00,1.0e-03,5.0e+03,2.27e+04,2.3e-01,nan,V_COMP,
+
+### METADATA START ###
+# User,Ana
+# Sample Name,"film 7, second"
+# End Time (Human Readable),2025-08-25T08:00:03
+### METADATA END ###
+
+"""
+
+HEADERLESS = """\
+elapsed_s,V_set,I_meas,R_calc,compliance,event
+0.1,1,0.010,100,OK,
+0.2,1,0.012,83.3,OK,
+0.3,1,9.9e37,nan,I_COMP,
+"""
+
+
+def read(text, mode):
+    return summarise(io.StringIO(text), mode=mode)
+
+
+def test_the_oldest_files_say_whose_and_what_they_are():
+    summary = read(OLDEST, 'four_point')
+    assert (summary['metadata']['user'], summary['metadata']['sample'], summary['metadata']['started_at']) == (
+        'Ana', 'film 7, second', '2025-08-25T08:00:00')
+    assert summary['metadata']['Test Current (A)'] == 0.001
+    assert summary['end']['ended_at'] == '2025-08-25T08:00:03'
+
+
+def test_their_numbers_are_worked_out_like_any_run_s():
+    rs = read(OLDEST, 'four_point')['result']['Rs']
+    # 450 and 456; the row at the voltage limit is not a measurement of Rs.
+    assert (rs['n'], rs['mean']) == (2, 453.0)
+    assert rs['sd'] == pytest.approx(18 ** 0.5)
+    current = read(HEADERLESS, 'source_v')['result']['I']
+    assert (current['n'], current['mean']) == (2, pytest.approx(0.011))
+
+
+def test_a_file_that_says_its_mode_is_not_told_another():
+    assert summarise(io.StringIO('# mode: resistance\nelapsed_s,R_ohm\n0,5\n'), mode='sweep')['result']['mode'] == 'resistance'
+
+
+@pytest.mark.parametrize('name, expected', [
+    ('1756123200_film_7_4PP_1.00mA.csv', (1756123200, 'film_7', 'four_point')),
+    ('1798350987_wafer_A3_R_1mA-2.csv.gz', (1798350987, 'wafer_A3', 'resistance')),
+    # A sample may itself be named like a tag; the last one is the mode's.
+    ('1766000000_R_2_VSRC_1.000V.csv', (1766000000, 'R_2', 'source_v')),
+    ('1789000000_film_vdP_1.00mA.h5', (1789000000, 'film', 'vdp')),
+    ('1779631128_test1_DATA_sweep_0.0to1.csv', (1779631128, 'test1', 'sweep')),
+    ('copy of film 7.csv', (None, None, None)),
+])
+def test_a_run_s_name_says_when_what_and_how(name, expected):
+    assert from_the_name(name) == expected

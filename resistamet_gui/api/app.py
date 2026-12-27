@@ -42,6 +42,7 @@ from ..schema.agent_limits import AgentLimitCheck, check_agent_limits
 from ..schema.config_status import ConfigStatus, UnreadableFile
 from ..schema.settings_modes import CLIENT_TEXT_PATTERN
 from ..session.manager import MeasurementSession, SessionBusy
+from ..session.run_index import RunIndex
 from ..session.status import ConnectionRefusal, Health
 from .agent_access import AgentAccess
 
@@ -340,6 +341,7 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
     from .events_ws import router as events_router
     from .routes_import import router as import_router
     from .routes_maps import router as maps_router
+    from .routes_record import router as record_router
     from .routes_results import router as results_router
     from .routes_session import router as session_router
     from .routes_settings import router as settings_router
@@ -360,10 +362,12 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
     )
     app.state.api = ApiState(session, token or secrets.token_urlsafe(32), role,
                               profile_provider, config, hub or EventHub(), connection_file)
+    app.state.runs = RunIndex(session.file_being_written)
     app.include_router(session_router)
     app.include_router(settings_router)
     app.include_router(import_router)
     app.include_router(results_router)
+    app.include_router(record_router)
     app.include_router(maps_router)
     app.include_router(spots_router)
     app.include_router(tests_router)
@@ -407,6 +411,10 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
 
     # Now, not at the first request: what git says later may not be what runs.
     build = build_info()
+
+    @app.on_event("shutdown")
+    def _stop_reading():
+        app.state.runs.close()
 
     @app.get("/health")
     def health(client: Optional[str] = Query(default=None, pattern=CLIENT_TEXT_PATTERN),

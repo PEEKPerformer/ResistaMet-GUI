@@ -1,16 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { clock, startOfDay, todaysList } from "./resultsToday.ts";
-import type { RunEntry, RunFigure } from "../generated/results.ts";
+import type { RunEntry } from "../generated/results.ts";
+import { entry, figure } from "./results/entry.fixture.ts";
 
-const figure = (over: Partial<RunFigure>): RunFigure => ({
-  name: "Resistance", value: 100, u: 0.06, u_is: "", unit: "Ω", quantity: "r", sd: 0.1, n: 10, worked_out: false, ...over,
-});
-
-const run = (id: string, over: Partial<RunEntry> = {}): RunEntry => ({
-  id, name: id, folder: "Ada", size: 1, modified: 0, sample: id, operator: "Ada", mode: "resistance", test: null,
-  started_at: 0, duration_s: 1, state: "finished", end_reason: "completed", error: null, figure: figure({}), doubts: [], spot: null, spots: [], ...over,
-});
+const run = (id: string, over: Partial<RunEntry> = {}): RunEntry => entry({ id, name: id, sample: id, figure: figure({ value: 100 }), ...over });
 
 test("a run without a number stands in the list and says why", () => {
   const { samples } = todaysList(
@@ -26,15 +20,18 @@ test("the run still going is on the display, not in the list", () => {
 });
 
 test("a spot that has just ended marks its film", () => {
-  const film = run("film", { spots: [run("/d/1.csv"), run("/d/2.csv")] });
-  assert.equal(todaysList([run("/d/9.csv"), film], "four_point", "/d/2.csv").current, "film");
-  assert.equal(todaysList([film], "four_point", "/d/3.csv").current, undefined);
+  const film = run("film", { figure: figure({ unit: "Ω/sq" }), spots: [run("1_C.csv"), run("2_C.csv.gz")] });
+  // The run names its file from the backend's folder, and before it was packed.
+  assert.equal(todaysList([run("9_C.csv"), film], "four_point", "measurement_data/Ana/2_C.csv").current, "film");
+  assert.equal(todaysList([film], "four_point", "C:\\data\\Ana\\1_C.csv").current, "film");
+  assert.equal(todaysList([film], "four_point", "measurement_data/Ana/3_C.csv").current, undefined);
 });
 
-test("only values of one unit share the scale", () => {
-  const { samples, unit } = todaysList([run("a", { figure: figure({ unit: "", quantity: null, value: 2.3 }) }), run("b")], "resistance", null);
-  assert.equal(unit, "");
-  assert.deepEqual(samples.map((s) => s.value), [2.3, null]);
+test("a run that came out at another quantity is not on this scale", () => {
+  const gauge = run("a", { figure: figure({ name: "Gauge factor", unit: "", quantity: null, value: 2.3 }) });
+  assert.deepEqual(todaysList([gauge, run("b")], "resistance", null).samples.map((s) => s.id), ["b"]);
+  const named = todaysList([gauge], "resistance", null, "piezo_steps");
+  assert.deepEqual([named.unit, named.samples.map((s) => s.value)], ["", [2.3]]);
 });
 
 test("a day begins at midnight where the bench is", () => {
