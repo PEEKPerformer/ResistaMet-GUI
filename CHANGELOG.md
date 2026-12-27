@@ -97,7 +97,6 @@ Development branch `phase0/reviewable-baseline`. The measuring code is separated
 
 ### Fixed
 - **The silicon temperature coefficient follows every row of ASTM F84-02 Table 5.** At 30 Ω·cm n-type it was 0.00829 where the standard prints 0.00828, and nine rows above 100 Ω·cm were interpolated. ρ corrected to 23 °C changes only for n-type between 25 and 35 Ω·cm and for p-type above 100 Ω·cm, by at most 0.012 % at 18 or 28 °C.
-- **Closing the PySide6 window during a sweep left the output on.** It waited 2 s for the run and then exited, which ended the run's thread without turning the output off. A sweep leg, or a slow averaged reading, takes longer than that. The window now closes by itself once the output is off, and closing it a second time asks first. Releases 1.2.0 to 1.13.1 do this.
 - **The edge warning without a thickness.** With a sample size and no thickness, a spot near an edge was compared with the centre of the outline instead of with what the rows applied.
 - **Exports of a map that never arrived.** On a Mac the desktop app said a figure was in the downloads folder when the shell had dropped it. Exports are now written by the backend, beside the runs.
 - **Quitting in the middle of a sweep leg no longer leaves the output on.** Nothing cuts a reading short, and a sweep takes a whole leg in one: the backend gave up after 35 s and exited, with the output on and an empty file. It now waits for the reading, the window for the backend, and the question before closing says for how long. After Stop the run bar says so too, in place of "Turning off". `reading_ends_at` in the session's status has the time.
@@ -139,6 +138,12 @@ Development branch `phase0/reviewable-baseline`. The measuring code is separated
 - **A user's stored setting replaced their other settings with factory defaults.** Once a user had any stored section, every other section came from the defaults, not from the shared settings: ticking "Don't show this again" on the voltage warning moved the next run's data folder. Effective settings are the defaults, then the shared settings, then the user's stored keys, key by key.
 - **Switching user kept the previous user's tab values** for four-point delta mode and the whole sweep tab, and **saving the Settings dialog reset values typed on a tab** (a four-point thickness or diameter going back to 0 changes the formula used). Every tab value is loaded on a user switch, and a Settings save changes only what that save changed. Load Profile restores everything Save Profile writes, and the cable-null label always shows the null a run would apply.
 - **Export Summary recomputed four-point results from the tab** at export time, with the legacy formula whatever the run used, including compliance rows, and wrote a mean of 0 for a spot with no value. It writes the run's own rows, settings and statistics.
+## [1.13.2] - 2026-12-27
+
+### Fixed
+
+- **Closing the window during a sweep left the output on.** It waited 2 s for the run and then exited, which ended the run's thread without turning the output off. A sweep leg, or a slow averaged reading, takes longer than that. The window now closes by itself once the output is off, and closing it a second time asks first. Releases 1.2.0 to 1.13.1 do this.
+
 ## [1.13.1] - 2026-07-01
 
 ### Added
