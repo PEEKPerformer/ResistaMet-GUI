@@ -44,7 +44,7 @@ test("the arrow keys go through the runs and into a film, and Space ticks what i
     recordedRun({ sample: "film", at: NOW - 50, mean: 460, spot: { film: "film-1", index: 2 } }),
   ]);
   await app.open({ operator: "Ada", view: "results" });
-  await expect(card(page)).toContainText("a");
+  await expect(card(page)).toContainText("100.000 ± 0.050 Ω");
 
   await search(page).press("ArrowDown");
   await expect(run(page, "a")).toBeFocused();

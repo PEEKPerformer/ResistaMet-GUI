@@ -22,7 +22,7 @@ import time
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Tuple
+from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Tuple
 
 from ..schema.results import RunEntry, RunFigure
 from .named_test import INSTRUMENT_LOG_FOLDER
