@@ -47,8 +47,8 @@ class ResistanceSettings(SettingsModel):
     # rides in the same dict because the worker subtracts it per reading.
     res_cable_null: float = Field(
         default=_M['res_cable_null'], ge=0.0,
-        description="Lead resistance subtracted from every reading, in ohms; set by the "
-                    "cable-null procedure.")
+        description="Lead resistance subtracted from every 2-wire reading, in ohms; set by "
+                    "the cable-null procedure.")
 
 
 class VoltageSourceSettings(SettingsModel):

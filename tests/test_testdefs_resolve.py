@@ -48,9 +48,15 @@ class TestOrder:
         assert resolved.settings['test']['departures'] == {}
 
     def test_what_the_run_does_not_do_is_no_departure(self, profile):
-        """A sweep repeats whatever is set."""
-        resolved = resolve_test_run(profile, IV_CONTACT_CHECK, overrides={'filter_type': 'moving'})
-        assert resolved.settings['test']['departures'] == {}
+        """A sweep repeats, and a 4-wire run takes no null off, whatever is set."""
+        for definition, setting in ((IV_CONTACT_CHECK, {'filter_type': 'moving'}),
+                                    (PIEZORESISTIVE, {'res_cable_null': 0.35})):
+            resolved = resolve_test_run(profile, definition, overrides=setting)
+            assert resolved.settings['test']['departures'] == {}, setting
+        resolved = resolve_test_run(profile, PIEZORESISTIVE, overrides={
+            'res_cable_null': 0.35, 'res_measurement_type': '2-wire'})
+        assert resolved.settings['test']['departures']['res_cable_null'] == {
+            'test': 0.0, 'used': 0.35}
 
     def test_a_request_is_held_to_the_same_rules_as_without_a_test(self, profile):
         resolved = resolve_test_run(profile, PIEZORESISTIVE,

@@ -351,7 +351,11 @@ class TestCableNull:
         switch_user(window, monkeypatch, 'bob')
 
         assert null_label_matches_the_run(window) == 0.35
-        assert window.tab_resistance.null_label.text() == "Cable null: 350.0 mΩ"
+        label, wires = window.tab_resistance.null_label, window.tab_resistance.res_measurement_type
+        wires.setCurrentText('2-wire')
+        assert label.text() == "Cable null: 350.0 mΩ"
+        wires.setCurrentText('4-wire')
+        assert label.text() == "Cable null: 350.0 mΩ, not used in 4-wire"
 
 
 # --- 4. Save Profile / Load Profile -----------------------------------------

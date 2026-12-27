@@ -11,7 +11,7 @@ run's, so nothing a test holds escapes a check a request is held to.
 """
 from typing import Any, Dict, List, Literal, Optional, Tuple
 
-from ..data_export import effective_filter_type
+from ..data_export import cable_null_in_force, effective_filter_type
 from ..schema.resolve import Issue, ResolvedRun, resolve_run_settings
 from .definition import Definition, Input, Part, Value
 from .prechecks import PRECHECKS, REFUSED
@@ -73,7 +73,8 @@ def resolve_test_run(profile: Dict[str, Any], definition: Definition,
             checks[name] = CheckFound(status=outcome.status, message=outcome.message)
             if outcome.status == REFUSED:
                 resolved.issues.append(Issue(f'test.{name}', outcome.message))
-    used = {**measurement, 'filter_type': effective_filter_type(definition.mode, measurement)}
+    used = {**measurement, 'filter_type': effective_filter_type(definition.mode, measurement),
+            'res_cable_null': cable_null_in_force(measurement)}
     resolved.settings['test'] = TestRecord(
         id=definition.id, title=definition.title, version=definition.version,
         definition=definition.digest, based_on=definition.based_on, inputs=entered,

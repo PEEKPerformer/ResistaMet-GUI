@@ -21,6 +21,9 @@ const NOT_NEWS: ReadonlySet<string> = new Set([
   "vdp_not_reciprocal",
   // Before Start, with the settings that cause it.
   "power_envelope",
+  "cable_null_in_4_wire",
+  // Where it is a choice of the screen, a sweep, before Start as well.
+  "filter_type_overridden",
   // How the run ended, or an output left on: notices of their own.
   "prompt_timeout",
   "output_unverified",
@@ -29,7 +32,6 @@ const NOT_NEWS: ReadonlySet<string> = new Set([
   // Over by itself, or the run ends with a read error.
   "retry",
   "large_file",
-  "filter_type_overridden",
 ]);
 
 /** The warnings of one run, each once however often it is repeated. */

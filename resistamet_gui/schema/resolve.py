@@ -36,7 +36,7 @@ from pydantic import BaseModel, ConfigDict
 from ..calculations import four_point_power_level, four_point_worst_case_power_w
 from ..calculations_sweep import points_one_way
 from ..constants import MAX_SWEEP_POINTS, MODE_DISPLAY_NAMES, MODE_TIMING_OVERRIDES
-from ..data_export import why_not_moving
+from ..data_export import cable_null_in_force, why_not_moving
 from ..formatting import (CABLE_NULL_IN_4_WIRE, format_power, four_point_power_warning,
                           repeat_filter_note)
 from .settings_common import (
@@ -527,14 +527,8 @@ def _derive(m_cfg: Dict[str, Any], mode: str, failed: set,
 
 def _warnings(m_cfg: Dict[str, Any], mode: str, failed: set,
               derived: Dict[str, Any]) -> List[SettingsWarning]:
-    """What the run would warn about, from the numbers it would judge.
-
-    Three today. A sampling rate above ``derived['max_rate_hz']``, the timing
-    model the PySide6 window caps its rate with (``timing.py``): the run
-    does not refuse it, it reads as fast as the instrument answers. And a
-    four-point worst-case power above ``fpp_power_warn_w``, judged by the
-    function the run's pre-flight uses (``session/configure.py``), which
-    logs a warning and goes on. And a cable null in a 4-wire run.
+    """What the run would warn about, or do otherwise than is set, said before
+    it starts. Each is judged by the function the run judges by.
 
     Each reads only values that validated, like ``_derive``. Never raises.
     """
@@ -574,8 +568,8 @@ def _warnings(m_cfg: Dict[str, Any], mode: str, failed: set,
     why = why_not_moving(mode, m_cfg)
     if why and m_cfg.get('filter_enabled'):
         warnings.append(SettingsWarning(keys=['filter_type'], message=repeat_filter_note(why)))
-    if (mode == 'resistance' and m_cfg.get('res_measurement_type') == '4-wire'
-            and m_cfg.get('res_cable_null')):
+    if (mode == 'resistance' and m_cfg.get('res_cable_null')
+            and not cable_null_in_force(m_cfg)):
         warnings.append(SettingsWarning(keys=['res_cable_null', 'res_measurement_type'],
                                         message=CABLE_NULL_IN_4_WIRE))
     return warnings

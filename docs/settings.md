@@ -214,7 +214,7 @@ The data folder is offered as the full path of the one version 1 used, and only 
 | Setting | Why |
 |---|---|
 | Output format and compression | Version 1 stored them and always wrote plain CSV. |
-| Cable null | It belongs to the leads of the day it was measured, and would be subtracted from every reading. |
+| Cable null | It belongs to the leads of the day it was measured, and would be subtracted from every 2-wire reading. |
 | A silenced voltage warning, or a threshold above 30 V or at 0 | The question starts switched on here; each operator can change it. |
 | A value outside the bounds on this page, or a setting this version does not have | |
 

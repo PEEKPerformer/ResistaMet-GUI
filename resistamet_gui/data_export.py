@@ -468,6 +468,14 @@ def effective_filter_type(mode: str, measurement_settings: Dict[str, Any]) -> st
     return 'moving' if moving and not why_not_moving(mode, measurement_settings) else 'repeat'
 
 
+def cable_null_in_force(measurement_settings: Dict[str, Any]) -> float:
+    """The ohms a resistance run takes off every reading: the cable null that is
+    set, and nothing in 4-wire, where the reading does not include the cables."""
+    if measurement_settings.get('res_measurement_type') == '4-wire':
+        return 0.0
+    return float(measurement_settings.get('res_cable_null') or 0.0)
+
+
 # --------------------------------- File names --------------------------------
 
 

@@ -654,15 +654,15 @@ def test_iv_sweep_all_directions(sim_window, app, direction):
 # Cable null subtraction
 # --------------------------------------------------------------------------
 
-def test_cable_null_subtracts_from_subsequent_run(sim_window, app, monkeypatch):
-    """Setting a cable_null reference should subtract from later resistance
-    readings. Verified by setting a fake null of 25 Ω against a 100 Ω DUT
-    and watching the recorded R drop to ~75 Ω.
-    """
+@pytest.mark.parametrize('wires, expected', [('2-wire', 75.0), ('4-wire', 100.0)])
+def test_cable_null_subtracts_from_a_2_wire_run(sim_window, app, monkeypatch, wires, expected):
+    """A null of 25 Ω against a 100 Ω DUT: 75 Ω in 2-wire. A 4-wire reading
+    does not include the cables, so there it stays 100 Ω."""
     # Skip the QMessageBox.question dialog that _null_cables shows.
     # We bypass _null_cables() entirely and write the null directly into
     # user_settings — the production path's value is sourced from there.
     sim_window.user_settings["measurement"]["res_cable_null"] = 25.0
+    sim_window.tab_resistance.res_measurement_type.setCurrentText(wires)
 
     _switch_to(sim_window, "Resistance Measurement", app)
     sim_window.tab_resistance.start_button.click()
@@ -678,14 +678,12 @@ def test_cable_null_subtracts_from_subsequent_run(sim_window, app, monkeypatch):
     rs = [r for r in list(sim_window.data_buffers["resistance"].resistance)
           if r is not None and not math.isnan(r)]
     assert rs, "no resistance recorded"
-    # DUT was 100 Ω in this test (fixture default); null = 25 → recorded R = 75.
-    bad = [r for r in rs if abs(r - 75.0) > 0.01]
-    assert not bad, (
-        f"cable null not applied: expected 75.0 Ω after null=25 on 100Ω DUT, got {bad[:3]}"
-    )
+    bad = [r for r in rs if abs(r - expected) > 0.01]
+    assert not bad, f"{wires}: expected {expected} Ω with null=25 on a 100 Ω DUT, got {bad[:3]}"
 
     # Cleanup so other tests don't inherit the null.
     sim_window.user_settings["measurement"]["res_cable_null"] = 0.0
+    sim_window.tab_resistance.res_measurement_type.setCurrentText('2-wire')
 
 
 # --------------------------------------------------------------------------

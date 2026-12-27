@@ -211,6 +211,9 @@ MUTATIONS: Tuple[Mutation, ...] = (
     M('F84 row: V and I uncertainties in each other\'s column', SAMPLES,
       'rho_report, sigma, v_sigma, i_sigma,', 'rho_report, sigma, i_sigma, v_sigma,',
       'test_samples_uncertainty.py'),
+    M('cable null taken off a 4-wire reading', 'data_export.py',
+      "if measurement_settings.get('res_measurement_type') == '4-wire':", 'if False:',
+      'test_cable_null.py::TestARunWithANull'),
 
     # --------------------------------------------------- what is sent first
     M('four-point: remote sense off', CONFIGURE,

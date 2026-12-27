@@ -70,7 +70,7 @@ const RESISTANCE_FIELDS: FieldGroup<Keys<ResistanceSettings>>[] = [
       { key: "res_measurement_type", label: "Leads" },
       { key: "res_auto_range", label: "Auto range" },
       { key: "res_offset_comp", label: "Offset compensation", hint: "Halves throughput; tightens σR." },
-      { key: "res_cable_null", label: "Cable null", unit: "Ω", hint: "Subtracted from every reading. 0 = none." },
+      { key: "res_cable_null", label: "Cable null", unit: "Ω", hint: "Taken off every 2-wire reading. 0 = none." },
     ],
   },
 ];

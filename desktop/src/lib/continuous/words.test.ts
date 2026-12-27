@@ -48,7 +48,9 @@ test("the big number says which reading it is, and what it is less", () => {
   assert.equal(note({ gap: true, sample: at("V_COMP") }), "reading ≥ 1 260, at the limit");
   assert.equal(note({ sample: at("RANGE_COMP") }), "reading 1 260, held by the measurement range");
   assert.equal(note({ sample: at("NO_STATUS") }), "reading 1 260, status not read");
-  assert.equal(note({ settings: { ...RESISTANCE, res_cable_null: 0.183 } }), "reading 1 260, less 183 mΩ cable null");
+  const nulled = { ...RESISTANCE, res_cable_null: 0.183 };
+  assert.equal(note({ settings: { ...nulled, res_measurement_type: "2-wire" } }), "reading 1 260, less 183 mΩ cable null");
+  assert.equal(note({ settings: nulled }), "reading 1 260");       // 4-wire
 });
 
 test("a current that cannot be told from zero is not passed off as one", () => {

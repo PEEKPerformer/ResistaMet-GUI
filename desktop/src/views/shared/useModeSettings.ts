@@ -9,7 +9,6 @@ import { FIELD_META, MODE_MODEL, type Mode } from "../../generated/settings";
 import type { Resolved } from "../../lib/api";
 import { reasonText } from "../../lib/apiError";
 import { MODE_TIMING } from "../../lib/fields";
-import { asSent } from "../../lib/cableNull";
 import { askAfterRest } from "../../lib/latestAnswer";
 import { broughtBy, inputsOf, settingsOf } from "../../lib/namedTest";
 import { changedCount, type Overrides } from "../../lib/overridesModel";
@@ -27,7 +26,7 @@ export interface ModeSettings {
   tab: View;
   /** The named test this screen carries out, or null for a manual run. */
   test: RunTest | null;
-  /** The tab's values, as a run is started with them. */
+  /** The tab's values: a run is started with them. */
   overrides: Overrides;
   /** The values the tab started from: the operator's stored ones, with the
    *  test's over them; null until they are read. */
@@ -54,8 +53,7 @@ export function useModeSettings(mode: Mode): ModeSettings {
   const listed = useListedTest();
   const definition = listed?.definition ?? null;
   const tab: View = definition === null ? mode : `test:${definition.id}`;
-  const values = useOverrides(tab);
-  const overrides = useMemo(() => asSent(values), [values]);
+  const overrides = useOverrides(tab);
   const typed = useOverrides(`${tab} inputs`);
   const test = useMemo<RunTest | null>(() => {
     if (listed === null || definition === null) return null;
@@ -128,7 +126,7 @@ export function useModeSettings(mode: Mode): ModeSettings {
     resolved: check.state === "answered" ? check.resolved : null,
     onChange,
     retry,
-    changed: seeded ? changedCount(values, profileOf.measurement) : 0,
+    changed: seeded ? changedCount(overrides, profileOf.measurement) : 0,
     reset,
     resets,
   };

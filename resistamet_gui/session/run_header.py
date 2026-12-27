@@ -14,7 +14,8 @@ from ..accuracy import range_holding
 from ..build_info import build_info
 from ..calculations import four_point_method
 from ..calculations_sweep import points_one_way
-from ..data_export import AUX_LOG_MODES, _format_scalar, effective_filter_type, why_not_moving
+from ..data_export import (AUX_LOG_MODES, _format_scalar, cable_null_in_force,
+                           effective_filter_type, why_not_moving)
 from ..simulator import is_simulating
 from .cable_null import last_measured
 from .run_log import RunLog, local_time
@@ -73,6 +74,8 @@ _STOPS = _unless(lambda run: run.mode != 'sweep' or run.m.get('sweep_direction')
 _FILTER = _unless(_on('filter_enabled'), "the filter is off")
 _MANUAL = _unless(lambda run: not run.m.get('res_auto_range'),
                   "auto range chooses its own; see current_used")
+_NULLED = _unless(lambda run: cable_null_in_force(run.m) or not run.m.get('res_cable_null'),
+                  "a 4-wire reading does not include the cables")
 _LEGACY = _unless(lambda run: _METHOD.source(run) == 'legacy', "the F84 factors are applied")
 _F84 = _unless(lambda run: _METHOD.source(run) == 'f84', "K and alpha are applied")
 _ALPHA = _unless(lambda run: run.m.get('fpp_model') in ('thin_film', 'finite_alpha'),
@@ -141,8 +144,10 @@ LINES: Dict[str, tuple] = {
         # Whether R_unc_ohm is the datasheet's Enhanced figure or worked out
         # from V and I; the two are not comparable.
         Line('params.offset_compensated_ohms', _on('res_offset_comp')),
-        # Off every R_ohm of the file; V_meas and I_meas are as read.
-        Line('params.cable_null_ohm', lambda run: float(run.m.get('res_cable_null') or 0.0)),
+        # Off every R_ohm of the file; V_meas and I_meas are as read. Up to
+        # 2.0.0rc4 a 4-wire run took it off too, and its file has it here.
+        Line('params.cable_null_ohm', 'res_cable_null', _NULLED),
+        Line('params.cable_null_ohm', lambda run: cable_null_in_force(run.m)),
         Line('range.source_A', _range('source A', 'res_test_current', 'res_auto_range')),
         Line('range.measure_ohm', _ohms_range),
     ),
@@ -361,8 +366,9 @@ def temperature_factor(m: Mapping[str, Any], stats: Mapping[str, Any]) -> Dict[s
 def _whose_null(m: Mapping[str, Any]) -> Dict[str, Any]:
     """Who measured the cable null in force. Empty for one that is not the
     last measured on this PC: typed in, or older."""
-    record = last_measured(m.get('gpib_address') or '') if m.get('res_cable_null') else None
-    if record is None or record.resistance_ohm != m['res_cable_null']:
+    null = cable_null_in_force(m)
+    record = last_measured(m.get('gpib_address') or '') if null else None
+    if record is None or record.resistance_ohm != null:
         return {}
     return {'measured_by': record.measured_by, 'measured_at': local_time(record.measured_at),
             'test_current_A': record.test_current_a}
