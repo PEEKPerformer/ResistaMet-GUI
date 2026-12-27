@@ -180,7 +180,7 @@ The most a run started by an AI agent may put on the device ([API → Agent limi
 
 None (an empty field) means no cap beyond the instrument's own limits; a cap is a number greater than 0. Only the window can change them: through the API a role other than `ui` gets 403, and a run request may not send them as overrides.
 
-Raising `max_voltage_v` does not take the person out of the loop. Every agent-started run at or above the profile's touch-safety threshold waits for a person to acknowledge it at the window, even on a profile where the warning was silenced: `safety_voltage_warn_silenced` applies only to runs a person starts ([API → An agent's run always asks](api.md#an-agents-run-always-asks)).
+Raising `max_voltage_v` does not take the person out of the loop. Every agent-started run at or above 30 V, or the profile's touch-safety threshold if that is lower, waits for a person to acknowledge it at the window. Silencing the warning, turning it off or raising its threshold applies only to runs a person starts ([API → An agent's run always asks](api.md#an-agents-run-always-asks)).
 
 ## Configuration storage
 

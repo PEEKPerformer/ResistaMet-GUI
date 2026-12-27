@@ -144,9 +144,11 @@ class MeasurementSession:
         values the run would use, without resolving them a second time.
 
         ``ignore_safety_silence`` makes a hazardous run ask the touch-safety
-        question even on a profile that silenced it. The API sets it for every
-        role but the window's: the silence is a person's choice for their own
-        runs, not for one an agent started (``docs/design/mcp_layer.md`` M5).
+        question even on a profile that silenced it, and judges the hazard at
+        30 V or the profile's lower threshold (``safety.agent_threshold_v``).
+        The API sets it for every role but the window's: the silence and the
+        threshold are a person's choice for their own runs, not for one an
+        agent started (``docs/design/mcp_layer.md`` M5).
 
         ``started_by`` is who started the run, as the caller vouches for it:
         the API passes the role of the token, never anything the request

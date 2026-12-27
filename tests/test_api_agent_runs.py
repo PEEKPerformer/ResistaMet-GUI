@@ -145,6 +145,36 @@ class TestAnAgentsHazardousRunAlwaysAsks:
         _samples_without_a_prompt(sink)
         _end(ui)
 
+    @pytest.mark.parametrize('stored, volts, judged_at', [
+        (0.0, 30.0, 30.0),      # a person turned the warning off for themselves
+        (200.0, 60.0, 30.0),    # or raised it
+        (10.0, 12.0, 10.0),     # a stricter one still counts
+    ])
+    def test_the_threshold_of_a_person_cannot_spare_an_agent(self, agent, ui, fake_rm, sink,
+                                                              stored, volts, judged_at):
+        assert ui.patch('/profiles/alice', json={
+            'measurement': {'safety_voltage_warn_v': stored}}).status_code == 200
+        preview = agent.post('/settings/resolve', json={
+            'mode': 'source_v', 'username': 'alice', 'overrides': {'vsource_voltage': volts}})
+        assert preview.json()['hazard'] == {
+            'hazardous': True, 'voltage_v': volts, 'threshold_v': judged_at,
+            'reason': 'Source V'}
+
+        assert _start(agent, {'vsource_voltage': volts}).status_code == 202
+        assert _wait_for(lambda: _pending(agent) is not None)
+        assert _pending(agent)['detail']['threshold_v'] == judged_at
+        assert fake_rm.opened == []
+        _end(ui)
+
+    def test_the_window_keeps_the_threshold_its_person_chose(self, ui, fake_rm, sink):
+        ui.patch('/profiles/alice', json={'measurement': {'safety_voltage_warn_v': 0.0}})
+        preview = ui.post('/settings/resolve', json={
+            'mode': 'source_v', 'username': 'alice', 'overrides': {}})
+        assert preview.json()['hazard']['hazardous'] is False
+        assert _start(ui).status_code == 202
+        _samples_without_a_prompt(sink)
+        _end(ui)
+
     def test_a_person_silencing_it_at_an_agents_prompt_does_not_silence_the_next(
             self, agent, ui, fake_rm, sink):
         """The person's answer is theirs to give; the next agent run asks again.

@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, ValidationError
 
 from .. import visa_backend
+from ..safety import agent_threshold_v, is_potentially_hazardous
 from ..schema.describe import fixed_values, key_descriptions
 from ..schema.resolve import allowed_override_keys, resolve_run_settings
 from ..schema.settings_common import (AgentLimitSettings, AuxSensorSettings, DisplaySettings,
@@ -340,6 +341,10 @@ def resolve(body: ResolveRequest, request: Request,
     profile = _config(request).get_user_settings(body.username)
     resolved = resolve_run_settings(profile, body.mode, body.overrides, strict=body.strict)
     hazard = resolved.hazard
+    if hazard is not None and role != UI_ROLE:
+        # As the run would judge it for this role (M5).
+        hazard = is_potentially_hazardous(resolved.settings, body.mode,
+                                          agent_threshold_v(resolved.settings))
     verdict = None
     if resolved.ok:
         try:

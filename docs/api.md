@@ -93,7 +93,7 @@ The 422 `detail` is an object:
 
 ### An agent's run always asks
 
-A run started by any role but `ui` raises the [`safety_voltage_ack`](#prompts) prompt whenever its gating voltage reaches the profile's threshold, even on a profile where the warning is silenced (`safety_voltage_warn_silenced`, or `safety_voltage_warn_silenced_until` still ahead). The silence is a person's choice for the runs they start. The prompt is `requires_human`, so the run waits for someone at the window. The `ui` role's runs are unchanged: a silenced profile is not asked.
+A run started by any role but `ui` raises the [`safety_voltage_ack`](#prompts) prompt whenever its gating voltage reaches 30 V, or the profile's threshold if that is lower: even on a profile where the warning is silenced (`safety_voltage_warn_silenced`, or `safety_voltage_warn_silenced_until` still ahead), turned off (`safety_voltage_warn_v` 0) or raised above 30 V. Those are a person's choices for the runs they start. `POST /settings/resolve` judges `hazard` the same way for these roles. The prompt is `requires_human`, so the run waits for someone at the window. The `ui` role's runs are unchanged: a silenced profile is not asked.
 
 ### Who started a run
 
@@ -294,7 +294,7 @@ A prompt is a decision the run cannot make. The run emits `prompt`, the session 
 
 | `kind` | Raised | `options` | `detail` |
 |---|---|---|---|
-| `safety_voltage_ack` | After `run_started`, before the instrument is opened, when the run's [gating voltage](concepts.md#touch-safety-warning) reaches the profile's threshold and the profile has not silenced the warning; on a run started by a role other than `ui`, [whether or not it has](#an-agents-run-always-asks) | `acknowledge`, `cancel` | `voltage_v`, `threshold_v`, `reason`, `message` |
+| `safety_voltage_ack` | After `run_started`, before the instrument is opened, when the run's [gating voltage](concepts.md#touch-safety-warning) reaches the profile's threshold and the profile has not silenced the warning; on a run started by a role other than `ui`, at 30 V or the profile's lower threshold, [silenced or not](#an-agents-run-always-asks) | `acknowledge`, `cancel` | `voltage_v`, `threshold_v`, `reason`, `message` |
 | `vdp_geometry` | Before each of the four van der Pauw geometries, with the output off | `proceed`, `abort` | `index`, `name`, `group`, the four contact numbers `source_high`, `source_low`, `sense_high`, `sense_low`, `label_pos`, `label_neg`, and `message`, the wiring in words (`Geometry 1 of 4: connect Force HI→C2, Force LO→C1, Sense HI→C3, Sense LO→C4, then press Measure.`), as the run's log line says it. Both windows answer `proceed` with a button labelled Measure |
 
 A third kind, `cable_null_shorted`, is declared in the contract; no run raises it at this commit.

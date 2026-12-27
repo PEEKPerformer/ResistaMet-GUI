@@ -143,6 +143,23 @@ def is_potentially_hazardous(
     return HazardCheck(value >= threshold_v, value, threshold_v, reason)
 
 
+def agent_threshold_v(settings: Mapping) -> float:
+    """The threshold a run an AI agent started is judged against, in V.
+
+    The profile's, but never above :data:`DEFAULT_THRESHOLD_V`; 0 (off), or
+    a value that is not a voltage, counts as that. A person may turn the
+    warning off or raise it for the runs they start, and be beside the
+    leads knowing they did. That says nothing about a run an agent chose
+    (``docs/design/mcp_layer.md`` M5).
+    """
+    m = settings.get('measurement', {}) if isinstance(settings, Mapping) else {}
+    try:
+        stored = float(m.get('safety_voltage_warn_v', DEFAULT_THRESHOLD_V))
+    except (TypeError, ValueError):
+        return DEFAULT_THRESHOLD_V
+    return stored if 0 < stored < DEFAULT_THRESHOLD_V else DEFAULT_THRESHOLD_V
+
+
 def warning_silenced(settings: Mapping, now: float) -> bool:
     """Whether the profile has silenced the touch-safety warning at ``now``.
 

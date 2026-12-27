@@ -520,18 +520,20 @@ class ContinuousRun:
         60 V.
 
         safety_ack='always' asks even when the profile has silenced the
-        warning. The silence was a person's choice for runs they start
+        warning, turned it off or raised its threshold. The silence was a person's choice for runs they start
         themselves; a run an agent started is not one of them
         (``docs/design/mcp_layer.md`` M5).
         """
         if self._safety_ack not in ('prompt', 'always'):
             return False
-        from ..safety import (is_potentially_hazardous, silence_note, warning_message,
-                              warning_silenced)
+        from ..safety import (agent_threshold_v, is_potentially_hazardous, silence_note,
+                              warning_message, warning_silenced)
 
         if self._safety_ack == 'prompt' and warning_silenced(self.settings, time.time()):
             return False
-        check = is_potentially_hazardous(self.settings, self.mode)
+        check = is_potentially_hazardous(
+            self.settings, self.mode,
+            agent_threshold_v(self.settings) if self._safety_ack == 'always' else None)
         if not check.hazardous:
             return False
         if self._control.stopped():

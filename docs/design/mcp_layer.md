@@ -164,7 +164,7 @@ agent_limits:
   for the sample and the experiment, and the user is a scientist who knows the
   sample. Any of the three can be set, raised or cleared from the window.
 - **Raising the voltage limit.** It does not remove the person from the loop.
-  Above the profile's touch-safety threshold, M5 applies to every such run.
+  At 30 V and above, M5 applies to every such run.
 - **Hardware limits.** `ModelSpec` limits are checked too: an agent asking a
   2400 for 3 A gets a clear refusal, not a SCPI error.
 - **Errors.** A refusal is a 422 that names the key, the value and the limit.
@@ -176,9 +176,11 @@ agent_limits:
 so even on a profile where a person once ticked "don't show again".
 
 The silence was given by a person, for runs they start themselves. It does not
-carry over to a run an agent chose. With the M4 defaults it comes up only at
+carry over to a run an agent chose. Nor does a threshold a person raised, or
+set to 0 to turn the warning off (2026-12-27): an agent's run is judged at the
+profile's threshold or 30 V, whichever is lower. With the M4 defaults it comes up only at
 exactly 30 V, the threshold itself. Once someone raises `max_voltage_v`,
-every agent run at or above the profile's threshold waits for a person at the
+every agent run at or above that threshold waits for a person at the
 window, as a vdP run does at each rewire.
 
 **M6. The server stamps the role into the run.** `RunRequest.client` stays

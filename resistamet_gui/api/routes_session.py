@@ -103,8 +103,9 @@ def start(body: RunRequest, request: Request,
     lists each violation. The window is never checked.
 
     The same roles are asked the touch-safety question on a hazardous run
-    even where the profile silenced it (M5): a person silenced it for the
-    runs they start, not for an agent's.
+    even where the profile silenced it, turned it off or raised its
+    threshold (M5): a person chose that for the runs they start, not for an
+    agent's.
 
     The run records the role that started it (M6), from the token: the body
     cannot say, and a ``started_by`` in it is refused like any unknown field.

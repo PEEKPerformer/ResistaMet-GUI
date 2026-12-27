@@ -9,6 +9,7 @@ from resistamet_gui.safety import (
     HazardCheck,
     is_potentially_hazardous,
     warning_message,
+    agent_threshold_v,
     warning_silenced,
 )
 
@@ -273,3 +274,16 @@ class TestSafetyAckFields:
 
     def test_no_fields_store_nothing(self):
         assert self._change() == {}
+
+
+class TestTheThresholdForAnAgentsRun:
+    """30 V DC is the IEC 61010-1 SELV bound; a profile can only lower it."""
+
+    @pytest.mark.parametrize('stored, judged_at', [
+        (30.0, 30.0), (12.0, 12.0), (0.0, 30.0), (200.0, 30.0), (-5.0, 30.0),
+        (float('nan'), 30.0), ('off', 30.0), (None, 30.0)])
+    def test_the_profile_can_only_lower_it(self, stored, judged_at):
+        assert agent_threshold_v(_settings({'safety_voltage_warn_v': stored})) == judged_at
+
+    def test_a_profile_without_one(self):
+        assert agent_threshold_v({}) == 30.0
