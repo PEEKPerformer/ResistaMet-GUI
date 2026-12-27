@@ -10,7 +10,7 @@ from ..instrument import Keithley2400
 from ..system_utils import SleepInhibitor
 from ..timing import steady_clock
 from . import touch_safety
-from .bring_up import identify
+from .bring_up import identify, lock_front_panel, release_front_panel, reset
 from .configure import asked_state, rejected_settings
 from .control import OK_REASONS, RunStopped
 from .instrument_lock import HeldInstrument, InstrumentBusy
@@ -95,6 +95,7 @@ class RunBase:
         self._state_check = None
         #: Asks for the settings back; from the configure step on.
         self._settings_check = None
+        self._front_panel_locked = False
         self._sleep_inhibitor = SleepInhibitor()
         #: When the file was opened, on steady_clock(): what the times within
         #: the run count from. None until there is a file.
@@ -233,6 +234,13 @@ class RunBase:
             address, visa_library=measurement.get('visa_library', ''),
             gpib_interface=measurement.get('gpib_interface', '')).connect()
         return identify(self.keithley, self._events, address)
+
+    def _reset(self, instrument: Instrument) -> None:
+        """A known state, and the front panel locked if the settings ask for it."""
+        measurement = self.settings['measurement']
+        reset(self.keithley, self._events, measurement.get('auto_zero', 'on'),
+              output_in_doubt=self._recover_output, spec=instrument.spec)
+        self._front_panel_locked = lock_front_panel(self.keithley, self._events, measurement)
 
     def _hold_to_the_settings(self, instrument: Instrument) -> None:
         """End here if the instrument refused one of them, or answers another
@@ -417,6 +425,8 @@ class RunBase:
             self._output_verified = False
             self._events.warn('output_unverified',
                 "Instrument output may still be ON — check the front panel.")
+        if self._front_panel_locked:
+            release_front_panel(self.keithley, self._events)
         try:
             self.keithley.close()
             self._events.log('cleanup', "Instrument disconnected.")

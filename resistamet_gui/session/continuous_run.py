@@ -29,7 +29,7 @@ from ..constants import FPP_AUTOSELECT_DISCARD_READINGS
 from ..data_export import AUX_LOG_MODES
 from . import current_finder
 from .aux_log import AuxLog, aux_connection_message
-from .bring_up import line_frequency, output_on, reset, say_the_model, turn_filter_on
+from .bring_up import line_frequency, output_on, say_the_model, turn_filter_on
 from .configure import (
     configure_four_point, configure_resistance, configure_source_i, configure_source_v,
     configure_sweep, four_point_at_current,
@@ -133,8 +133,7 @@ class ContinuousRun(RunBase):
             instrument = self._open_link()
             say_the_model(self._events, instrument, self.settings['measurement']['gpib_address'])
             line_hz = line_frequency(self.keithley, self._events)
-            reset(self.keithley, self._events, self.settings['measurement'].get('auto_zero', 'on'),
-                  output_in_doubt=self._recover_output, spec=instrument.spec)
+            self._reset(instrument)
             return instrument, line_hz
 
     def _configure(self, plan: RunPlan, instrument: Instrument, line_hz: float) -> Setup:

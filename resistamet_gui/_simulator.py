@@ -22,7 +22,7 @@ from typing import Callable, NamedTuple, Optional
 
 import pyvisa
 import pyvisa.errors
-from pyvisa.constants import StatusCode
+from pyvisa.constants import RENLineOperation, StatusCode
 
 
 # The order in which a reading's elements are sent, whatever order
@@ -344,6 +344,8 @@ class FakeKeithley:
         self.reading_duration_s = 0.0
         self.wait: Callable[[float], object] = lambda seconds: None
 
+        self.locked = False                        # local lockout
+
         # While set, the measured quantity is past its range: 9.9E37 and bit 0.
         self.over_range = False
 
@@ -401,6 +403,12 @@ class FakeKeithley:
         # Mirror real-device cleanup; no real resources to free.
         pass
 
+    def control_ren(self, mode: RENLineOperation) -> StatusCode:
+        """Local lockout, and go to local (manual 14-5, 14-6)."""
+        self._check_link()
+        self.locked = mode in (RENLineOperation.asrt_llo, RENLineOperation.asrt_address_llo)
+        return StatusCode.success
+
     def _check_link(self) -> None:
         if self._link_error is not None:
             raise self._link_error
@@ -424,8 +432,11 @@ class FakeKeithley:
     def press_local(self) -> None:
         """Press LOCAL (manual 14-3, 15-11, 18-73).
 
-        The output stays as it is: readings go on "if OUTPUT is on".
+        The output stays as it is: readings go on "if OUTPUT is on". Under
+        local lockout the key does nothing.
         """
+        if self.locked:
+            return
         self._esr |= 1 << 6
         self.state["sens_func_conc"] = True
         for unit in ("volt", "curr"):

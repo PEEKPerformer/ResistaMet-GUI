@@ -84,7 +84,7 @@ class TestProfileOwnedKeys:
 #: profile-owned keys) and the aux sensor group.
 SHARED_OVERRIDE_KEYS = {
     'nplc', 'sampling_rate', 'auto_zero', 'filter_enabled', 'filter_type', 'filter_count',
-    'stop_on_compliance', 'aux_log_enabled', 'aux_driver', 'aux_address',
+    'stop_on_compliance', 'front_panel_lockout', 'aux_log_enabled', 'aux_driver', 'aux_address',
 }
 
 

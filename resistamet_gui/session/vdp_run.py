@@ -12,7 +12,7 @@ from ..calculations_vdp import calculate_van_der_pauw, vdp_combined_uncertainty
 from ..constants import F76_HOMOGENEITY_TOLERANCE_PCT
 from ..status_word import COMPLIANCE, LIMIT_FLAGS, most_serious
 from ..timing import TimingSettings, steady_clock
-from .bring_up import output_on, reset, turn_filter_on
+from .bring_up import output_on, turn_filter_on
 from .configure import current_label
 from .control import RunStopped
 from .events import PAYLOAD_MODELS
@@ -144,8 +144,7 @@ class VdpRun(RunBase):
         if v_comp <= 0:
             raise ValueError("vdp_voltage_compliance must be > 0 V")
 
-        reset(self.keithley, self._events, measurement.get('auto_zero', 'on'),
-              output_in_doubt=self._recover_output, spec=instrument.spec)
+        self._reset(instrument)
 
         # F76 sec. 7.3.2 requires the voltmeter to draw <0.1 % of the
         # source current. Routing V through the Force terminals (RSEN OFF)

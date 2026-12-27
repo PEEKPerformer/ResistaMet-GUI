@@ -195,6 +195,34 @@ def test_local_with_nothing_changed_is_recorded_and_the_run_goes_on(run):  # noq
     assert len(outcome.logged('local_key')) == 1
 
 
+@pytest.mark.parametrize('mode', ['vdp', 'four_point'])
+def test_the_front_panel_can_be_locked_for_a_run_and_is_given_back(run, mode):  # noqa: F811
+    locked = []
+    react = _at_geometry(1, _local) if mode == 'vdp' else _on_sample(1, _local)
+
+    def watched(event, dev, control):
+        locked.append(dev.locked)
+        react(event, dev, control)
+    outcome = run(mode, react=watched, front_panel_lockout=True)
+    assert True in locked and outcome.dev.locked is False
+    assert outcome.ended['ok'] is True and 'local_key_pressed' not in _read_back(outcome)
+
+
+def test_the_front_panel_is_left_alone_unless_asked(run):  # noqa: F811
+    locked = []
+    run('four_point', react=lambda event, dev, control: locked.append(dev.locked))
+    assert not any(locked)
+
+
+def test_a_link_without_lockout_does_not_stop_the_run(run):  # noqa: F811
+    def before(dev):
+        def refuse(_mode):
+            raise NotImplementedError('serial')
+        dev.control_ren = refuse
+    outcome = run('four_point', before=before, front_panel_lockout=True)
+    assert outcome.ended['ok'] is True and len(outcome.logged('lockout_failed')) == 1
+
+
 def _pause_after(n, meanwhile):
     """Pause at the nth sample, do something, and resume."""
     seen = []

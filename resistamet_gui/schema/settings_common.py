@@ -116,6 +116,10 @@ class InstrumentSettings(SettingsModel):
     stop_on_compliance: bool = Field(default=_M['stop_on_compliance'],
                                      description="End the run when the output reaches "
                                                  "its compliance limit.")
+    front_panel_lockout: bool = Field(
+        default=_M['front_panel_lockout'],
+        description="Lock the instrument's LOCAL key during a run (GPIB local lockout). "
+                    "Its OUTPUT key goes on working.")
 
     @field_validator('gpib_interface')
     @classmethod

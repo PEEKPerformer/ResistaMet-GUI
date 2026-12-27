@@ -41,6 +41,7 @@ export const TIMING: FieldSpec[] = [
   { key: "filter_type", label: "Filter type", options: { repeat: "Repeat", moving: "Moving" }, showWhen: { key: "filter_enabled", in: [true] } },
   { key: "filter_count", label: "Filter count", showWhen: { key: "filter_enabled", in: [true] } },
   { key: "stop_on_compliance", label: "Stop at the limit" },
+  { key: "front_panel_lockout", label: "Lock the front panel during a run" },
 ];
 
 /** How this PC reaches the instrument. The Instrument section draws them

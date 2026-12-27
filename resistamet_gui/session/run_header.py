@@ -55,6 +55,7 @@ NOT_RECORDED = {
                      'fpp_sample_length_mm', 'fpp_array_angle_deg', 'fpp_edge_warn_pct',
                      'fpp_position_correction'),
                     "in spot.* of a run that has a spot; no row depends on them"),
+    'front_panel_lockout': "whether the LOCAL key does anything; no reading depends on it",
 }
 
 

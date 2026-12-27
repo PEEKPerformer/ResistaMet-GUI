@@ -6,6 +6,8 @@ is the behaviour, and a change to it is bench work first.
 import time
 from typing import Optional
 
+from pyvisa.constants import RENLineOperation
+
 from ..connection import unsupported_model
 from ..data_export import effective_filter_type, why_not_moving
 from ..formatting import repeat_filter_note
@@ -102,6 +104,32 @@ def reset(keithley, events, auto_zero, output_in_doubt: bool,
         keithley.write(f":SYST:AZER:STAT {azer}")
     keithley.write(":SENS:FUNC:CONC OFF")
     keithley.write(":OUTP:SMOD HIMP")
+
+
+def lock_front_panel(keithley, events, measurement) -> bool:
+    """Local lockout, when the settings ask for it: the LOCAL key does nothing.
+
+    True when it took. A link without it (serial, some adapters) is a warning:
+    the run is as good without, and the settings are read back either way.
+    """
+    if not measurement.get('front_panel_lockout', False):
+        return False
+    try:
+        keithley.dev.control_ren(RENLineOperation.asrt_address_llo)
+        events.log('front_panel_locked', "Front panel locked for this run (except OUTPUT).")
+        return True
+    except Exception as e:
+        events.warn('lockout_failed', f"Warning: the front panel could not be locked ({e}).")
+        return False
+
+
+def release_front_panel(keithley, events) -> None:
+    """Give the keys back: go to local, for this instrument alone."""
+    try:
+        keithley.dev.control_ren(RENLineOperation.address_gtl)
+    except Exception as e:
+        events.warn('lockout_failed', f"Warning: the front panel may still be locked ({e}). "
+                                      f"Switching the instrument off and on frees it.")
 
 
 def turn_filter_on(keithley, events, mode, measurement) -> str:
