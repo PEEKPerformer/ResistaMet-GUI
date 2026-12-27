@@ -48,24 +48,30 @@ def _asked_by(commands) -> AskedState:
 INSTRUMENT = {}
 
 
-def _bench_readings():
+#: The traces taken at the rear terminals, by name.
+REAR = set()
+
+
+def read_trace(path):
     """(trace, what it had asked for, the status words of one reply), for every
-    :READ?. ``INSTRUMENT`` has the *IDN? of each trace."""
-    for path in sorted(FIXTURES.glob('scpi_traces*/**/*.json')):
-        writes, elements, trace = [], 0, json.loads(path.read_text())
-        INSTRUMENT[path.stem] = trace.get('instrument_idn', '')
-        for event in trace.get('events', []):
-            command = event['cmd']
-            if event['op'] == 'write':
-                writes.append(command)
-                if command.startswith(':FORM:ELEM'):
-                    elements = command.count(',') + 1
-            elif command == ':READ?':
-                reply = event['response'].split(',')
-                yield path.stem, _asked_by(writes), reply[elements - 1::elements]
+    :READ? of one trace. ``INSTRUMENT`` gets its *IDN?."""
+    writes, elements, trace = [], 0, json.loads(path.read_text())
+    INSTRUMENT[path.stem] = trace.get('instrument_idn', '')
+    for event in trace.get('events', []):
+        command = event['cmd']
+        if event['op'] == 'write':
+            writes.append(command)
+            if command == ':ROUT:TERM REAR':
+                REAR.add(path.stem)
+            elif command.startswith(':FORM:ELEM'):
+                elements = command.count(',') + 1
+        elif command == ':READ?':
+            reply = event['response'].split(',')
+            yield path.stem, _asked_by(writes), reply[elements - 1::elements]
 
 
-BENCH = list(_bench_readings())
+BENCH = [reading for path in sorted(FIXTURES.glob('scpi_traces*/**/*.json'))
+         for reading in read_trace(path)]
 
 
 def test_the_bench_took_this_many_readings():
@@ -83,7 +89,7 @@ def test_a_real_instrument_reports_what_it_was_told(trace, asked, words):
         reported = ReportedState.from_word(word)
         assert disagreements(asked, reported) == []
         assert reported.filter == asked.filter
-        assert reported.terminals == 'front'       # every trace was taken at the front
+        assert reported.terminals == ('rear' if trace in REAR else 'front')
 
 
 #: Per field of a run's request: the bits that say otherwise when they flip.

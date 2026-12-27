@@ -1,0 +1,494 @@
+"""Fifteen minutes at the bench: is the instrument's own word what we take it for?
+
+Run it once on the 2420 and once on the 2400:
+
+    python scripts/bench_state.py GPIB0::24::INSTR
+
+Connect one resistor of 100 Ohm to 1 kOhm, 4-wire, to the FRONT terminals, and
+say its value with --ohms. The output is on only while a reading is taken and
+never with more than 1 V or 1 mA set; the script refuses to switch it on
+otherwise. Auto ohms is left out for that reason: it picks its own current. So
+is sourcing voltage in 4-wire: with a sense lead off, the instrument raises its
+output to make up for the 0 V it senses (user's manual, 2-7). The first two
+readings make sure that the resistor and the sense leads are there.
+
+Four parts, each PASS or FAIL per item:
+
+  words      The status word in the states no recording shows yet, the ones a
+             run cannot be cut short on until it has been seen: on the 2400
+             2-wire, manual ohms and offset compensation; on both the rear
+             terminals. Each is saved as a trace.
+  settings   Output off throughout. Every sequence the app sends, asked for
+             back; what is refused; what *ESR? says.
+  hands      Someone presses LOCAL, changes a setting, cycles the power.
+  runs       Six short runs of the app itself.
+
+``--only words,settings`` does those parts. ``--simulate`` goes through all of
+it against the simulator, the hands included. The checklist with what each
+item decides is docs/bench_state.md.
+"""
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import sys
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+import pyvisa  # noqa: E402
+
+from resistamet_gui.constants import DEFAULT_SETTINGS  # noqa: E402
+from resistamet_gui.instrument import Keithley2400, parse_model_from_idn  # noqa: E402
+from resistamet_gui.session.bring_up import (  # noqa: E402
+    lock_front_panel, release_front_panel,
+)
+from resistamet_gui.session.configure import rejected_settings  # noqa: E402
+from resistamet_gui.session.read_back import (  # noqa: E402
+    ESR_COMMAND_ERROR, ESR_EXECUTION_ERROR, ESR_LOCAL_KEY, ESR_POWER_ON, differences,
+    headers_to_ask,
+)
+from resistamet_gui.status_word import (  # noqa: E402
+    COMPLIANCE, RANGE_COMPLIANCE, ReportedState, parse_status_word,
+)
+
+OVER_RANGE = 1 << 0     #: of the status word
+MAX_VOLTS, MAX_AMPS = 1.0, 1e-3
+GOLDENS = ROOT / 'tests' / 'goldens' / 'scpi'
+
+
+class TooMuch(Exception):
+    """The output was not switched on: more is set than this script may use."""
+
+
+class Bench(Keithley2400):
+    """The app's own instrument class, with a limit on what may be switched on
+    and a record of what was said."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.events = []
+
+    def write(self, cmd):
+        if cmd.upper() == ':OUTP ON':
+            self._refuse_too_much()
+        self.events.append({'op': 'write', 'cmd': cmd, 'response': None})
+        return super().write(cmd)
+
+    def query(self, cmd):
+        answer = super().query(cmd).strip()
+        self.events.append({'op': 'query', 'cmd': cmd, 'response': answer})
+        return answer
+
+    def _refuse_too_much(self):
+        # Asked of the instrument and not taken from what was sent: this is
+        # the script that is here to find out whether the two are the same.
+        ask = lambda header: abs(float(super(Bench, self).query(f'{header}?')))  # noqa: E731
+        sweeping = 'SWE' in self.sent.get(':SOUR:VOLT:MODE', '') + self.sent.get(
+            ':SOUR:CURR:MODE', '')
+        levels = (':START', ':STOP') if sweeping else ('',)
+        if super().query(':SENS:RES:MODE?').strip() == 'AUTO' and 'RES' in super().query(
+                ':SENS:FUNC?'):
+            raise TooMuch('auto ohms chooses its own current')
+        if super().query(':SOUR:FUNC?').strip() == 'VOLT':
+            if super().query(':SYST:RSEN?').strip() == '1' and ask(':SOUR:VOLT'):
+                raise TooMuch('a 4-wire voltage source depends on its sense leads')
+            volts, amps = max(ask(':SOUR:VOLT' + s) for s in levels), ask(':SENS:CURR:PROT')
+        else:
+            volts, amps = ask(':SENS:VOLT:PROT'), max(ask(':SOUR:CURR' + s) for s in levels)
+        if volts > MAX_VOLTS * 1.001 or amps > MAX_AMPS * 1.001:
+            raise TooMuch(f'{volts:g} V and {amps:g} A are set')
+
+
+class Report:
+    def __init__(self, out: Path):
+        self.out, self.items = out, []
+
+    def item(self, name: str, good: bool, detail: str = '') -> bool:
+        self.items.append({'item': name, 'pass': bool(good), 'detail': detail})
+        print(f"{'PASS' if good else 'FAIL'}  {name}" + (f"\n      {detail}" if detail else ''),
+              flush=True)
+        return bool(good)
+
+    def finish(self, idn: str) -> int:
+        failed = [item for item in self.items if not item['pass']]
+        path = self.out / 'report.json'
+        path.write_text(json.dumps({'instrument': idn, 'items': self.items}, indent=2) + '\n',
+                        encoding='utf-8')
+        print(f"\n{len(self.items) - len(failed)} passed, {len(failed)} failed. {path}")
+        for item in failed:
+            print(f"  FAIL  {item['item']}: {item['detail']}")
+        return 1 if failed else 0
+
+
+# ----------------------------------------------------------------------- words
+
+_SOURCE_I = [":SENS:FUNC 'VOLT:DC'", ':SOUR:FUNC CURR', ':SOUR:CURR:RANG 0.001',
+             ':SOUR:CURR 0.0005', ':SENS:VOLT:PROT 1.0']
+_SOURCE_V = [":SENS:FUNC 'CURR:DC'", ':SOUR:FUNC VOLT', ':SOUR:VOLT:RANG 0.1', ':SOUR:VOLT 0.1',
+             ':SENS:CURR:PROT 0.001']
+_MANUAL_OHMS = [":SENS:FUNC 'RES'", ':SENS:RES:MODE MAN', ':SOUR:FUNC CURR',
+                ':SOUR:CURR:RANG 0.001', ':SOUR:CURR 0.0005', ':SENS:VOLT:PROT 1.0',
+                ':SENS:RES:RANG 2000']
+
+
+def _word(sense, source, measure, **others):
+    """What the word should say; what is left out is as after *RST."""
+    return {'sense': sense, 'source': source, 'measure': [measure], 'auto_ohms': None,
+            'offset_compensation': None, 'filter': False, 'terminals': 'front', **others}
+
+
+#: (trace name, writes after *RST, what the word should say). The first five
+#: are the ones a run cannot be cut short on yet.
+WORDS = [
+    ('source_i_2wire', [':SYST:RSEN OFF', *_SOURCE_I], _word('2-wire', 'current', 'voltage')),
+    ('source_v_2wire', [':SYST:RSEN OFF', *_SOURCE_V], _word('2-wire', 'voltage', 'current')),
+    ('resistance_4wire_manual', [':SYST:RSEN ON', *_MANUAL_OHMS],
+     _word('4-wire', 'current', 'resistance', auto_ohms=False, offset_compensation=False)),
+    ('resistance_4wire_manual_compensated',
+     [':SYST:RSEN ON', *_MANUAL_OHMS, ':SENS:RES:OCOM ON'],
+     _word('4-wire', 'current', 'resistance', auto_ohms=False, offset_compensation=True)),
+    # The resistor is on the front, so this one measures nothing: 0.1 V open.
+    ('source_v_2wire_rear', [':ROUT:TERM REAR', ':SYST:RSEN OFF', *_SOURCE_V],
+     _word('2-wire', 'voltage', 'current', terminals='rear')),
+    ('resistance_2wire_manual', [':SYST:RSEN OFF', *_MANUAL_OHMS],
+     _word('2-wire', 'current', 'resistance', auto_ohms=False, offset_compensation=False)),
+    ('source_i_4wire_negative',
+     [':SYST:RSEN ON', *_SOURCE_I, ':SOUR:CURR -0.0005'], _word('4-wire', 'current', 'voltage')),
+    ('source_i_4wire_moving_filter',
+     [':SYST:RSEN ON', *_SOURCE_I, ':SENS:AVER:TCON MOV', ':SENS:AVER:COUN 5', ':SENS:AVER ON'],
+     _word('4-wire', 'current', 'voltage', filter=True)),
+    ('sweep_i_2wire', [
+        ':SYST:RSEN OFF', *_SOURCE_I, ':SOUR:CURR:START 0.0001', ':SOUR:CURR:STOP 0.0005',
+        ':SOUR:CURR:STEP 0.0002', ':SOUR:CURR:MODE SWE', ':TRIG:COUN 3'],
+     _word('2-wire', 'current', 'voltage')),
+]
+
+
+def _read_words(keithley, writes):
+    """*RST, the writes, and the status words of one :READ?; output off again."""
+    keithley.write('*RST')
+    keithley.write('*CLS')
+    keithley.events = [{'op': 'write', 'cmd': '*RST', 'response': None},
+                       {'op': 'write', 'cmd': '*CLS', 'response': None}]
+    for command in [':SENS:FUNC:CONC OFF', ':OUTP:SMOD HIMP', *writes,
+                    ':FORM:ELEM VOLT,CURR,STAT', ':TRIG:DEL 0']:
+        keithley.write(command)
+    try:
+        keithley.write(':OUTP ON')
+        reply = keithley.query(':READ?').split(',')
+    finally:
+        keithley.write(':OUTP OFF')
+    return reply, [parse_status_word(text) for text in reply[2::3]]
+
+
+def connected(keithley, args) -> str:
+    """'' when the resistor is there, 4-wire, or what is wrong with it.
+
+    2-wire first, at 0.1 V; then 10 uA in 4-wire, which reads about 0 V when a
+    sense lead is off.
+    """
+    reply, _ = _read_words(keithley, [':SYST:RSEN OFF', *_SOURCE_V])
+    amps = abs(float(reply[1]))
+    two_wire = 0.1 / amps if amps else float('inf')
+    if not 50 <= two_wire <= 2000:
+        return f'2-wire it reads {two_wire:.4g} Ohm; this needs 100 Ohm to 1 kOhm at the front'
+    reply, _ = _read_words(keithley, [
+        ':SYST:RSEN ON', *_SOURCE_I, ':SOUR:CURR 1e-05', ':SENS:VOLT:PROT 0.1'])
+    four_wire = abs(float(reply[0])) / 1e-5
+    if not 0.8 * args.ohms <= four_wire <= 1.2 * args.ohms:
+        return (f'4-wire it reads {four_wire:.4g} Ohm, not {args.ohms:g}: '
+                f'check the sense leads and --ohms')
+    return ''
+
+
+def words(keithley, report, args, _hands):
+    folder = report.out / 'traces'
+    folder.mkdir(exist_ok=True)
+    idn = keithley.idn()
+
+    def save(name):
+        """As a trace, in the form of those in tests/fixtures."""
+        (folder / f"{name}.json").write_text(json.dumps({
+            'name': name, 'description': 'scripts/bench_state.py', 'instrument_idn': idn,
+            'captured_at': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+            'dut_resistance_ohms': args.ohms, 'events': keithley.events}, indent=2) + '\n',
+            encoding='utf-8')
+
+    for name, writes, expected in WORDS:
+        reply, found = _read_words(keithley, writes)
+        said = [ReportedState.from_word(word).model_dump() if word is not None else None
+                for word in found]
+        wrong = [f"{field} {one[field]}, not {expected[field]}" for one in said if one
+                 for field in expected if one[field] != expected[field]]
+        report.item(f"{name}: the word says what was set", bool(said) and None not in said
+                    and not wrong, '; '.join(wrong) or f"{','.join(reply)}")
+        save(name)
+
+    # 0.1 V into the resistor on the 1 uA or 10 uA range: held by the range.
+    _reply, (word,) = _read_words(keithley, [
+        ':SYST:RSEN OFF', *_SOURCE_V, ':SENS:CURR:RANG:AUTO OFF', ':SENS:CURR:RANG 1e-6'])
+    save('source_v_held_by_the_range')
+    report.item('held by the measurement range: bit 16 and not bit 3',
+                word is not None and word & RANGE_COMPLIANCE and not word & COMPLIANCE,
+                f'{word}' + (' (bit 0 is set)' if word is not None and word & OVER_RANGE else ''))
+    _reply, (word,) = _read_words(keithley, [
+        ':SYST:RSEN OFF', *_SOURCE_V, ':SENS:CURR:PROT 1e-5'])
+    save('source_v_held_by_the_limit')
+    report.item('held by the compliance limit: bit 3 and not bit 16',
+                word is not None and word & COMPLIANCE and not word & RANGE_COMPLIANCE, f'{word}')
+
+
+# -------------------------------------------------------------------- settings
+
+def settings(keithley, report, _args, _hands):
+    """Output off throughout."""
+    answers = {}
+    for path in sorted(GOLDENS.glob('*.json')):
+        writes = json.loads(path.read_text(encoding='utf-8'))['writes']
+        for command in writes[:writes.index(':OUTP ON')]:
+            keithley.write(command)
+        refused = rejected_settings(keithley)
+        began = time.perf_counter()
+        wrong = differences(keithley)
+        whole = time.perf_counter() - began
+        differences(keithley, vital_only=True)
+        short = time.perf_counter() - began - whole
+        asked = headers_to_ask(keithley.sent)
+        answers[path.stem] = {event['cmd']: event['response'] for event in keithley.events
+                              if event['op'] == 'query'}
+        report.item(f"{path.stem}: {len(asked)} settings read back as sent",
+                    not refused and not wrong,
+                    '; '.join([*refused, *map(str, wrong)])
+                    or f"{whole * 1e3:.0f} ms, short check {short * 1e3:.0f} ms")
+        keithley.events = []
+    (report.out / 'answers.json').write_text(json.dumps(answers, indent=2) + '\n',
+                                             encoding='utf-8')
+
+    keithley.write(':ROUT:TERM REAR')
+    rear = keithley.query(':ROUT:TERM?')
+    keithley.write('*RST')
+    front = keithley.query(':ROUT:TERM?')
+    report.item('*RST goes from the rear terminals to the front ones',
+                (rear, front) == ('REAR', 'FRON'), f':ROUT:TERM? {rear}, then {front}')
+    keithley.write('*CLS')
+    report.item('*ESR? is 0 after *CLS', int(float(keithley.query('*ESR?'))) == 0)
+    keithley.write(':RESISTAMET:NONSENSE 1')
+    register = int(float(keithley.query('*ESR?')))
+    report.item('an unknown command sets the command error bit',
+                register & ESR_COMMAND_ERROR, f'*ESR? {register}')
+    keithley.write('*CLS')
+    keithley.write(':SOUR:VOLT 5000')
+    register = int(float(keithley.query('*ESR?')))
+    report.item('a level beyond the model sets the execution error bit',
+                register & ESR_EXECUTION_ERROR, f'*ESR? {register}')
+    wrong = differences(keithley)
+    report.item('and the read-back names it', any(d.header == ':SOUR:VOLT' for d in wrong),
+                '; '.join(map(str, wrong)))
+    keithley.write('*CLS')
+
+    keithley.write(':SOUR:VOLT 0')
+    keithley.write(':OUTP ON')      # 0 V, at the reset limit of 105 uA
+    keithley.write(':SYST:RSEN ON')
+    answer = keithley.query(':OUTP?')
+    keithley.write(':OUTP OFF')
+    report.item('changing the sense mode turns the output off', answer == '0', f':OUTP? {answer}')
+
+
+# ----------------------------------------------------------------------- hands
+
+class Hands:
+    """The person at the instrument, or the simulator's stand-in for one."""
+
+    def __init__(self, simulated):
+        self._simulated = simulated
+
+    def please(self, what: str, stand_in) -> None:
+        print(f"\n>>>   {what}", flush=True)
+        if self._simulated is not None:
+            stand_in(self._simulated())
+        else:
+            input('      Then press Enter here. ')
+
+
+def _four_point(keithley):
+    writes = json.loads((GOLDENS / 'four_point.json').read_text(encoding='utf-8'))['writes']
+    for command in writes[:writes.index(':OUTP ON')]:
+        keithley.write(command)
+
+
+def _register(keithley) -> int:
+    return int(float(keithley.query('*ESR?')))
+
+
+def hands(keithley, report, _args, people):
+    """Output off throughout."""
+    _four_point(keithley)
+    people.please('Press LOCAL, and nothing else.', lambda dev: dev.press_local())
+    register = _register(keithley)
+    report.item('LOCAL sets bit 6 of *ESR?', register & ESR_LOCAL_KEY, f'*ESR? {register}')
+    moved = [d for d in differences(keithley) if d.header != ':SENS:FUNC:CONC']
+    report.item('LOCAL leaves the settings of a run as they were', not moved,
+                '; '.join(map(str, moved)))
+
+    _four_point(keithley)
+    people.please('Press LOCAL, then CONFIG, MEAS V, SENSE MODE, 2-WIRE, ENTER.',
+                  lambda dev: (dev.press_local(), dev.state.update(syst_rsen=False)))
+    wrong = differences(keithley, vital_only=True)
+    report.item('the short check finds 2-wire', [d.header for d in wrong] == [':SYST:RSEN'],
+                '; '.join(map(str, wrong)))
+
+    _four_point(keithley)
+
+    class Log:
+        said = []
+        log = warn = staticmethod(lambda code, message: Log.said.append(message))
+    if report.item('the front panel can be locked', lock_front_panel(
+            keithley, Log, {'front_panel_lockout': True}), '; '.join(Log.said)):
+        _register(keithley)
+        people.please('Press LOCAL. It should do nothing.', lambda dev: dev.press_local())
+        register = _register(keithley)
+        report.item('a locked LOCAL key does nothing', not register & ESR_LOCAL_KEY,
+                    f'*ESR? {register}')
+        release_front_panel(keithley, Log)
+        people.please('Press LOCAL twice. Do the keys work again?', lambda dev: None)
+        _four_point(keithley)
+        people.please('Press LOCAL once more, now that the app has addressed it again.',
+                      lambda dev: dev.press_local())
+        register = _register(keithley)
+        report.item('after the release LOCAL works in the next run', register & ESR_LOCAL_KEY,
+                    f'*ESR? {register}: if this fails, lockout outlives the run')
+
+    _four_point(keithley)
+    people.please('Switch the instrument off, wait 5 s, on, and wait until it is ready.',
+                  lambda dev: dev.power_cycle())
+    register = _register(keithley)
+    report.item('a power cycle sets bit 7 of *ESR?', register & ESR_POWER_ON, f'*ESR? {register}')
+    wrong = {d.header for d in differences(keithley, vital_only=True)}
+    report.item('and the short check finds it reset', {':SYST:RSEN', ':SOUR:FUNC'} <= wrong,
+                ', '.join(sorted(wrong)))
+
+
+# ------------------------------------------------------------------------ runs
+
+RUNS = [
+    ('resistance', {'res_test_current': 5e-4, 'res_voltage_compliance': 1.0,
+                    'res_auto_range': False, 'res_measurement_type': '4-wire'}),
+    ('source_v', {'vsource_voltage': 0.1, 'vsource_current_compliance': 1e-3}),
+    ('source_i', {'isource_current': 5e-4, 'isource_voltage_compliance': 1.0}),
+    ('four_point', {'fpp_current': 5e-4, 'fpp_voltage_compliance': 1.0, 'fpp_delta_mode': True,
+                    'fpp_samples': 5, 'fpp_autoselect_current': False}),
+    ('sweep', {'sweep_source': 'voltage', 'sweep_start': 0.0, 'sweep_stop': 0.1,
+               'sweep_step': 0.02, 'sweep_compliance': 1e-3, 'sweep_direction': 'up_down',
+               'sweep_measurement_type': '2-wire', 'sweep_delay': 0.0}),
+    ('vdp', {'vdp_current': 5e-4, 'vdp_voltage_compliance': 1.0,
+             'vdp_readings_per_polarity': 2}),
+]
+
+
+def runs(keithley, report, args, _hands):
+    """The app's own run procedures, start to file. A van der Pauw run on one
+    resistor gives no useful result; what is tested is that nothing stops it."""
+    from resistamet_gui.data_export import parse_metadata
+    from resistamet_gui.session.continuous_run import ContinuousRun
+    from resistamet_gui.session.control import RunControl
+    from resistamet_gui.session.emitter import EventEmitter
+    from resistamet_gui.session.vdp_run import VdpRun
+
+    keithley.close()        # a run opens the instrument for itself
+    for mode, measurement in RUNS:
+        profile = copy.deepcopy(DEFAULT_SETTINGS)
+        profile['measurement'].update({
+            'gpib_address': args.address, 'visa_library': args.visa_library,
+            'gpib_interface': args.gpib_interface, 'settling_time': 0.1, 'nplc': 1.0,
+            'sampling_rate': 10.0, **measurement})
+        profile['file']['data_directory'] = str(report.out / 'data')
+        control, seen = RunControl(), []
+
+        def follow(event):
+            seen.append(event)
+            if event.type == 'prompt':
+                control.answer_prompt(event.payload['prompt_id'], 'proceed')
+            elif [e.type for e in seen].count('sample') >= 5:
+                control.finish('user_stop')
+        inputs = ('bench', 'bench', profile, control, EventEmitter(follow))
+        began = time.perf_counter()
+        (VdpRun(*inputs) if mode == 'vdp' else ContinuousRun(mode, *inputs)).execute()
+        ended = seen[-1].payload
+        footer = parse_metadata(ended['path']) if ended['path'] else {}
+        said = [e.payload['message'] for e in seen if e.type == 'error']
+        report.item(f"a {mode} run ends well, its state verified",
+                    ended['ok'] and ended['state_verified']
+                    and footer.get('read_back.at_end') == 'as sent',
+                    '; '.join(said) or f"{ended['reason']}, {time.perf_counter() - began:.1f} s, "
+                                       f"read back at the end: {footer.get('read_back.at_end')}")
+
+
+# ------------------------------------------------------------------------ main
+
+PARTS = {'words': words, 'settings': settings, 'hands': hands, 'runs': runs}
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument('address', nargs='?', default='GPIB0::24::INSTR')
+    parser.add_argument('--ohms', type=float, default=100.0, help='the resistor connected')
+    parser.add_argument('--visa-library', default='')
+    parser.add_argument('--gpib-interface', default='')
+    parser.add_argument('--only', default=','.join(PARTS), help='parts, comma-separated')
+    parser.add_argument('--out', type=Path, help='folder for the traces and the report')
+    parser.add_argument('--simulate', metavar='MODEL', nargs='?', const='2420')
+    args = parser.parse_args(argv)
+    chosen = args.only.split(',')
+    if set(chosen) - set(PARTS):
+        parser.error(f"--only takes {', '.join(PARTS)}")
+
+    simulated = None
+    if args.simulate:
+        from resistamet_gui._simulator import FakeResourceManager
+        manager = FakeResourceManager(gpib_address=args.address, model=args.simulate,
+                                      dut_resistance_ohms=args.ohms)
+        pyvisa.ResourceManager = lambda *_args, **_kwargs: manager
+        simulated = lambda: manager.opened[-1]      # noqa: E731
+
+    report = Report(args.out or Path(tempfile.mkdtemp(prefix='bench_state_')))
+    report.out.mkdir(parents=True, exist_ok=True)
+    idn = ''
+    for name in PARTS:
+        if name not in chosen:
+            continue
+        print(f'\n--- {name}', flush=True)
+        # A session of its own for each part: the runs open one themselves.
+        keithley = Bench(args.address, visa_library=args.visa_library,
+                         gpib_interface=args.gpib_interface).connect()
+        try:
+            idn = keithley.idn()
+            if parse_model_from_idn(idn) is None:
+                print(f'Not an instrument this is for: {idn}')
+                return 2
+            print(idn)
+            wrong = connected(keithley, args) if name in ('words', 'runs') else ''
+            if wrong:
+                report.item('the resistor is connected, 4-wire, at the front', False, wrong)
+                break
+            PARTS[name](keithley, report, args, Hands(simulated))
+        except (TooMuch, pyvisa.errors.VisaIOError, ValueError) as fault:
+            report.item(f'{name} could be carried out', False, f'{type(fault).__name__}: {fault}')
+        finally:
+            if keithley.dev is not None:        # the runs have closed it
+                try:
+                    keithley.write(':OUTP OFF')
+                    keithley.write('*RST')
+                except pyvisa.errors.VisaIOError as fault:
+                    print(f'CHECK THE OUTPUT ON THE FRONT PANEL: {fault}')
+                keithley.close()
+    return report.finish(idn)
+
+
+if __name__ == '__main__':
+    sys.exit(main())

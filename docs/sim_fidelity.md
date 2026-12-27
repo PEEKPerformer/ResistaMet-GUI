@@ -199,6 +199,7 @@ The four ways a reading can say it ran into something, in a run at 10 V and a
 | SCPI wrapper | No | `test_instrument.py` | 21/21 |
 | Worker integration | No | `test_workers.py` | 17/17 |
 | Hardware quirks | Yes | `tests/hardware/test_quirk_triggers.py` | 6/6 on 2420 + 6/6 on 2400 (validated 2026-04-30) |
+| Bench check of the status word and the read-back | Yes | `scripts/bench_state.py` ([checklist](bench_state.md)); against the simulator in `test_bench_state.py` | not run yet |
 | Hardware recapture | Yes | `tests/hardware/test_recapture_traces.py` | 29/29 on 2420 + 29/29 cross-model on 2400 (validated 2026-04-30); set `RESISTAMET_DUT_OHMS` to filter |
 
 The CI pipeline (`.github/workflows/`) runs the no-hardware tiers on

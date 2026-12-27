@@ -1,0 +1,38 @@
+# Bench check: the instrument's own word
+
+What `scripts/bench_state.py` finds out, and what follows from each answer. About fifteen minutes an instrument; run it on the 2420 and on the 2400.
+
+**Before.** One resistor of 100 Ω to 1 kΩ, 4-wire, on the FRONT terminals. No other program connected. The script switches the output on only to read, and refuses to above 1 V or 1 mA.
+
+```bash
+python scripts/bench_state.py GPIB0::24::INSTR --ohms 100 --out bench_2420
+```
+
+`--only words` is the first four minutes and needs nobody at the instrument. `--simulate 2400` shows what is coming.
+
+| Part | Item | If it passes | If it fails |
+|---|---|---|---|
+| words | `source_i_2wire`, `source_v_2wire`, `resistance_4wire_manual`, `…_compensated` | Copy the traces of the 2400 to `tests/fixtures/scpi_traces_community/<model>_<serial>/`. `test_status_word.py` then asks for the wider `BENCH_SEEN`, and a run on a 2400 is stopped at once in these states too | The word does not mean on that model what the manual says. Send the trace; leave the table as it is |
+| words | `source_v_2wire_rear` | Copy the trace as well: it is the first one at the rear | The same |
+| words | the others: 2-wire ohms, negative current, moving filter, current sweep | Nothing to do: the bits were known one by one, this shows them together | A healthy run raises a false alarm. Do not merge before it is understood |
+| words | held by the range, held by the limit | Copy the first: no recording has range compliance. `RANGE_COMP` and `V_COMP` / `I_COMP` are told apart rightly | The flags are wrong: the words of the row and the event have to change |
+| settings | one line a mode | The read-back can go in: no false refusal, and the time it adds is printed | The detail names the setting and the answer. A rule in `read_back.RULES` is too strict, or the instrument did not take it, which is the bug this was built for |
+| settings | `*RST` and the terminals | The branch keeps the terminals the person had selected: it asks before its reset and goes back to the rear ones after it | If the reset leaves them alone, `rear_selected` and `keep_rear` can go |
+| settings | `*ESR?` and refused level | Late refusals are found at the end of a run | `still_holds` has to ask `:SYST:ERR?` instead |
+| settings | changing the sense mode turns the output off | A sense change in mid-run shows as a read error, not as a wrong number | It shows as `STATE_MISMATCH` |
+| hands | LOCAL | A press while the leads are moved is recorded, and the run goes on | If settings moved, the detail says which: those belong in the check after LOCAL |
+| hands | LOCAL and 2-wire | A run stops before its output comes on | |
+| hands | lockout | The option can be offered. If only the last item fails, lockout outlives the run: the LOCAL key stays dead in later runs, and the option needs another way to let go | Leave the option out |
+| hands | power cycle | Told apart from a setting that moved | |
+| runs | six short runs of the app | Nothing in the read-back or the state check stops a healthy run | The reason is in the detail, and the files are in the folder |
+
+The table `BENCH_SEEN` matters less with this branch: where a status word is in doubt, the run asks the instrument for the setting itself, once, and believes that.
+
+Send the folder: `report.json`, `answers.json` (what each setting was answered with) and `traces/`.
+
+## What it does not try
+
+- **A 4-wire voltage source.** With a sense lead off, the instrument senses 0 V and raises its output to make up for it (user's manual, 2-7), past any 1 V.
+- **Auto ohms with the output on.** It picks its own current, 10 mA into 100 Ω. The recordings of April 2026 have it.
+- **Overvoltage protection and over-range.** The lowest protection limit is 6 V on a 2420 and 20 V on a 2400; past the top range takes more than 1 V. Their flags rest on the manual.
+- **A 2450.**
