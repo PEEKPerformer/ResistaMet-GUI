@@ -1,35 +1,167 @@
+import { createHash } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import type { Locator, Page } from "@playwright/test";
+import { parseDataFile } from "./harness/dataFile.ts";
+import { recordedRun } from "./harness/recordedRuns.ts";
 import { expect, test } from "./harness/test.ts";
 
-test("a van der Pauw file opens on its sheet resistance", async ({ app }) => {
-  await app.open({ operator: "Ada", sample: "film 3", view: "vdp" });
-  await app.startRun();
-  for (let wiring = 1; wiring <= 4; wiring += 1) await app.measureWiring(wiring);
-  await expect(app.badge("Done")).toBeVisible();
+const NOW = Math.floor(Date.now() / 1000);
+const DAY = 86_400;
 
-  await app.goTo("Results");
-  await app.main.getByRole("button", { name: /film_3_vdP/ }).click();
-  // (π / ln 2) · 100 Ω, as in vdp.spec.ts.
-  await expect(app.main).toContainText(/Sheet resistance\s*453\.24 ± [\d.]+ Ω\/sq/);
-  await expect(app.main).toContainText(/V_21,34 = 100\.0 mV/);
+const list = (page: Page): Locator => page.getByRole("table", { name: "Runs" });
+/** A run's row, by the sample it is of. */
+const row = (page: Page, sample: string): Locator => list(page).getByRole("row").filter({ has: page.getByRole("button", { name: sample, exact: true }) });
+const run = (page: Page, sample: string): Locator => row(page, sample).getByRole("button", { name: sample, exact: true });
+const card = (page: Page): Locator => page.getByRole("region", { name: "Result" });
+const search = (page: Page): Locator => page.getByRole("searchbox", { name: "Search runs" });
+
+test("a run just measured is at the top of the record with the number in its file", async ({ app, backend, page }) => {
+  await backend.leaveRuns("Ada", [recordedRun({ sample: "older", at: NOW - DAY })]);
+  await app.open({ operator: "Ada", view: "results" });
+  await expect(run(page, "older")).toBeVisible();
+
+  await backend.call("POST", "/session/start", { mode: "resistance", username: "Ada", sample_name: "film 3" });
+  await expect(row(page, "film 3")).toContainText("Going now");
+  await expect.poll(async () => (await backend.call("GET", "/session/events?limit=5000")).events.filter((e: any) => e.type === "sample").length).toBeGreaterThan(5);
+  await backend.call("POST", "/session/stop");
+
+  await expect(row(page, "film 3")).toContainText("Stopped");
+  const name = (await backend.dataFiles("Ada")).find((file) => file.includes("film_3"))!;
+  const { footer } = parseDataFile(await backend.dataText("Ada", name));
+  const mean = Number(footer["statistics.r.mean"]);
+  const shown = await row(page, "film 3").getByRole("cell").nth(4).textContent();
+  const [, value, u] = /^([\d.]+) ± ([\d.]+) Ω$/.exec(shown!)!;
+  expect(Math.abs(Number(value) - mean)).toBeLessThanOrEqual(Number(u) / 10);
+  await expect(list(page).getByRole("row").nth(2)).toContainText("film 3");
 });
 
-test("files are found by name, and a list that cannot be read says so", async ({ app, backend, page }) => {
-  await app.open({ operator: "Ada", sample: "film 3" });
-  await app.startRun();
-  await app.measureMore(3);
-  await app.stop();
-  await app.expectEnded("user stop");
+test("the arrow keys go through the runs and into a film, and Space ticks what is compared", async ({ app, backend, page }) => {
+  await backend.leaveRuns("Ada", [
+    recordedRun({ sample: "a", at: NOW - 10, mean: 100 }),
+    recordedRun({ sample: "b", at: NOW - 20, mean: 102 }),
+    recordedRun({ sample: "c", at: NOW - 30, mean: 107 }),
+    recordedRun({ sample: "film", at: NOW - 40, mean: 440, spot: { film: "film-1", index: 1 } }),
+    recordedRun({ sample: "film", at: NOW - 50, mean: 460, spot: { film: "film-1", index: 2 } }),
+  ]);
+  await app.open({ operator: "Ada", view: "results" });
+  await expect(card(page)).toContainText("a");
 
-  await app.goTo("Results");
-  const file = app.main.getByRole("button", { name: /film_3_R_/ });
-  await expect(file).toBeVisible();
-  const search = page.getByRole("searchbox", { name: "Search file names" });
-  await search.fill("wafer");
-  await expect(app.main).toContainText("No file has that in its name.");
-  await search.fill("FILM");
-  await expect(file).toBeVisible();
+  await search(page).press("ArrowDown");
+  await expect(run(page, "a")).toBeFocused();
+  for (const _ of ["b", "c", "film"]) await page.keyboard.press("ArrowDown");
+  await expect(run(page, "film")).toBeFocused();
+  // The film: the mean of its spots' 440 and 460.
+  await expect(card(page)).toContainText("450.00 Ω/sq");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowDown");
+  await expect(run(page, "spot 1")).toBeFocused();
+  await expect(card(page)).toContainText("440.000 ± 0.050 Ω/sq");
+  await page.keyboard.press("ArrowLeft");
+  await expect(run(page, "film")).toBeFocused();
+  await expect(run(page, "spot 1")).toBeHidden();
 
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Space");
+  const pane = page.getByRole("complementary");
+  // 100, 102 and 107: mean 103, SD sqrt((9 + 1 + 16) / 2) = 3.6.
+  await expect(pane).toContainText("3 runs");
+  await expect(pane).toContainText("103.00 Ω");
+  await expect(pane).toContainText(/SD between samples\s*3\.6 Ω/);
+});
+
+test("a run is found by sample, day or operator, and what is not listed is counted", async ({ app, backend, page }) => {
+  await backend.leaveRuns("Ada", Array.from({ length: 205 }, (_, i) => recordedRun({ sample: `wafer ${i}`, at: NOW - i })));
+  await backend.leaveRuns("Ben", [recordedRun({ sample: "contact", operator: "Ben", at: Date.UTC(2025, 2, 14, 12) / 1000 })]);
+  await backend.addOperator("Ben");
+  await app.open({ operator: "Ada", view: "results" });
+  await expect(app.main).toContainText("205 runs");
+  await expect(app.main).toContainText("and 5 more");
+  await page.getByRole("button", { name: "Show 5 more" }).click();
+  await expect(run(page, "wafer 204")).toBeVisible();
+  await expect(app.main).not.toContainText("and 5 more");
+
+  await search(page).fill("WAFER 17");
+  // 17, 117 and 170 to 179.
+  await expect(app.main).toContainText("12 runs match");
+  await search(page).fill("ben");
+  await expect(app.main).toContainText("No run matches.");
+  await page.getByRole("radio", { name: "Everyone's" }).check({ force: true });
+  await expect(run(page, "contact")).toBeVisible();
+  await search(page).fill("14 march 2025");
+  await expect(app.main).toContainText("1 run matches");
+  await search(page).press("Escape");
+  await expect(app.main).toContainText("206 runs");
+});
+
+test("a file that is cut off or cannot be read is listed and says so", async ({ app, backend, page }) => {
+  await backend.leaveRuns("Ada", [
+    recordedRun({ sample: "whole", at: NOW - 10 }),
+    recordedRun({ sample: "short", at: NOW - 20, cutOff: true }),
+    { name: `${NOW - 30}_broken_R_1.00mA.csv.gz`, text: "not an archive" },
+  ]);
+  await app.open({ operator: "Ada", view: "results" });
+  await expect(row(page, "short")).toContainText("Cut off");
+  await run(page, "short").click();
+  // Its own rows are all there is: 700, 702, 704.
+  await expect(card(page)).toContainText("702.000 ± 0.060 Ω");
+  await expect(card(page)).toContainText("worked out now from the rows");
+  await expect(row(page, "broken")).toContainText("Not readable");
+  await run(page, "broken").click();
+  await expect(card(page)).toContainText("damaged or cut off");
+});
+
+test("a file from elsewhere is shown without being put into the record", async ({ app, backend, page }) => {
+  await backend.leaveRuns("Ada", [recordedRun({ sample: "mine", at: NOW })]);
+  await app.open({ operator: "Ada", view: "results" });
+  await expect(run(page, "mine")).toBeVisible();
+  const before = await backend.dataFolder();
+  const { name, text } = recordedRun({ sample: "a colleague's", at: NOW - DAY, mean: 55.5 });
+  const picker = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Open a file" }).click();
+  await (await picker).setFiles({ name, mimeType: "text/csv", buffer: Buffer.from(text) });
+  await expect(card(page)).toContainText("55.500 ± 0.050 Ω");
+  await expect(card(page)).toContainText("Not in the data folder");
+  await expect(card(page).getByRole("button", { name: "Open folder" })).toBeHidden();
+  expect(await backend.dataFolder()).toEqual(before);
+
+  const again = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Open a file" }).click();
+  await (await again).setFiles({ name: "gases.csv", mimeType: "text/csv", buffer: Buffer.from("date,bottle\n1,N2\n") });
+  await expect(page.getByRole("alert")).toContainText("gases.csv is not a run's file");
+});
+
+test("looking, comparing and exporting change nothing in the data folder", async ({ app, backend, page }) => {
+  const files = [recordedRun({ sample: "a", at: NOW - 10, mean: 100 }), recordedRun({ sample: "b", at: NOW - 20, mean: 104 })];
+  await backend.leaveRuns("Ada", files);
+  const before = await backend.dataFolder();
+  await app.open({ operator: "Ada", view: "results" });
+  await run(page, "b").click();
+  await expect(card(page)).toContainText("104.000");
+  await page.getByRole("radio", { name: "File header" }).check({ force: true });
+  await expect(app.main).toContainText("statistics.r.mean");
+  for (const sample of ["a", "b"]) await row(page, sample).getByRole("checkbox").check();
+  await expect(app.main).toContainText("SD between samples");
+
+  const saved = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Export table" }).click();
+  const table: string = await readFile((await (await saved).path())!, "utf8");
+  for (const { name, text } of files) {
+    const line = table.split(/\r?\n/).find((one) => one.includes(name))!;
+    expect(line).toContain(createHash("sha256").update(text).digest("hex"));
+  }
+  expect(await backend.dataFolder()).toEqual(before);
+});
+
+test("a list that cannot be read again says so and keeps what it had", async ({ app, backend, page }) => {
+  await backend.leaveRuns("Ada", [recordedRun({ sample: "a", at: NOW })]);
+  await app.open({ operator: "Ada", view: "results" });
+  await expect(run(page, "a")).toBeVisible();
   await backend.kill();
-  await app.main.getByRole("button", { name: "Refresh" }).click();
-  await expect(app.main).toContainText("The files could not be listed");
+  await search(page).fill("b");
+  await expect(app.main.getByRole("alert").filter({ hasText: "The runs could not be listed" })).toBeVisible();
+  await expect(run(page, "a")).toBeVisible();
 });

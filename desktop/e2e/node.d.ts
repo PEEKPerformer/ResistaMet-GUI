@@ -2,12 +2,14 @@
 // a few places, and those are left untyped.
 
 declare module "node:child_process";
+declare module "node:crypto";
 declare module "node:events";
 declare module "node:fs";
 declare module "node:fs/promises";
 declare module "node:path";
 declare module "node:readline";
 
+declare const Buffer: any;
 declare const process: any;
 
 interface ImportMeta {

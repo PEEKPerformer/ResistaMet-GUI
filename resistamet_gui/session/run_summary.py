@@ -94,7 +94,7 @@ class RunFile:
 
 
 def summarise(lines: Iterable[str], first_rows: Optional[int] = None,
-              mode: Optional[str] = None) -> Dict[str, Any]:
+              mode: Optional[str] = None, only_result: bool = False) -> Dict[str, Any]:
     """The numbers a run's file holds, without its rows.
 
     ``first_rows``: only the first N data rows count, for the statistics, the
@@ -102,11 +102,13 @@ def summarise(lines: Iterable[str], first_rows: Optional[int] = None,
     count runs until it is stopped and always writes a few rows past the N that
     were wanted; this summarises the N. ``rows`` is then how many were
     summarised and ``rows_total`` how many the file holds. ``mode``: as
-    ``RunFile`` takes it.
+    ``RunFile`` takes it. ``only_result`` leaves the statistics of each column
+    out, which is half the time of a long file.
     """
     run = RunFile(lines, mode)
     result = _Result(run)
-    columns = {name: Running() for name in run.columns if name not in TEXT_COLUMNS}
+    columns = {name: Running() for name in run.columns
+               if name not in TEXT_COLUMNS and not only_result}
     kinds: Counter = Counter()
     marks: List[Dict[str, Any]] = []
     marked = 0

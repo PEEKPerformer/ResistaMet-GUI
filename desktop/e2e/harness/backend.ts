@@ -4,10 +4,11 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { parseDataFile, type DataFile } from "./dataFile.ts";
+import type { RecordedFile } from "./recordedRuns.ts";
 
 const REPO = join(import.meta.dirname, "..", "..", "..");
 const TOKEN = "e2e";
@@ -138,6 +139,10 @@ export class Backend {
     return (await readdir(folder, { recursive: true })).filter((name: string) => /\.(csv|h5|json|gz)$/.test(name)).sort();
   }
 
+  async dataText(operator: string, name: string): Promise<string> {
+    return readFile(join(this.folder, "measurement_data", operator, name), "utf8");
+  }
+
   /** The operator's only data file. */
   async dataFile(operator: string): Promise<DataFile> {
     const names = await this.dataFiles(operator);
@@ -149,6 +154,25 @@ export class Backend {
   async copiesOfConfig(): Promise<string[]> {
     const names = (await readdir(this.folder)).filter((name: string) => name.startsWith("config.json.corrupt-"));
     return Promise.all(names.map((name: string) => readFile(join(this.folder, name), "utf8")));
+  }
+
+  /** Files that earlier runs of this operator left. */
+  async leaveRuns(operator: string, files: RecordedFile[]): Promise<void> {
+    const folder = join(this.folder, "measurement_data", operator);
+    await mkdir(folder, { recursive: true });
+    for (const { name, text } of files) await writeFile(join(folder, name), text);
+  }
+
+  /** Every file in the data folder with its contents and time: what must be
+   *  the same after somebody has only looked. */
+  async dataFolder(): Promise<Record<string, string>> {
+    const root = join(this.folder, "measurement_data");
+    const found: Record<string, string> = {};
+    for (const name of (await readdir(root, { recursive: true })).sort()) {
+      const { mtimeMs, size } = await stat(join(root, name));
+      found[name] = `${size} ${mtimeMs} ${/\.(csv|gz|json)$/.test(name) ? await readFile(join(root, name), "base64") : ""}`;
+    }
+    return found;
   }
 
   /** config.json as it is on disk. */

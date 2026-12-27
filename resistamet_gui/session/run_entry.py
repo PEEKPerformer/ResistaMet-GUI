@@ -68,11 +68,11 @@ def read_run(source: Source, ends: List[str], folder: str, size: int, modified: 
 
     ``going``: its run is still writing it, so it has no number yet."""
     stamp, named, mode = from_the_name(source.name)
-    summary = run_summary.summarise(ends, mode=mode)
+    summary = run_summary.summarise(ends, mode=mode, only_result=True)
     if going:
         summary.pop('result', None)
     elif not run_summary.is_recorded(summary.get('result', {})):
-        summary = run_summary.summarise(read_lines(source), mode=mode)
+        summary = run_summary.summarise(read_lines(source), mode=mode, only_result=True)
     meta, end = summary['metadata'], summary['end'] or {}
     mode = meta.get('mode')
     if not isinstance(mode, str):
