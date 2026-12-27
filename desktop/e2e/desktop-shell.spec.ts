@@ -42,7 +42,7 @@ test.describe("in the middle of a sweep leg", () => {
     await app.startRun();
     await expect(app.runBar).toContainText(/On/);
     await shell.emit("close-requested");
-    await expect(app.dialog).toContainText(/This leg cannot be interrupted: the output stays on for about \d+\s?s more\. The app closes when it is off\./);
+    await expect(app.dialog).toContainText(/This leg cannot be interrupted: the output stays on until it ends, in about \d+\s?s\. The app closes when it is off\./);
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     await app.dialog.getByRole("button", { name: "Stop and exit" }).click();
     await expect.poll(() => shell.commands).toContain("confirm_close");

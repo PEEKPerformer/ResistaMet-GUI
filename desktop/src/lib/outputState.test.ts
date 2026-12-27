@@ -97,12 +97,14 @@ test("the hazard is what the leads can reach, not what they read", () => {
 });
 
 test("stopping in the middle of a reading, the output is on until that is over", () => {
-  const offIn = (state: "running" | "stopping", seconds: number) => {
+  const offWhen = (state: "running" | "stopping", seconds: number) => {
     const output = outputOf({ ...RUNNING, status: { state, mode: "sweep", reading_ends_at: NOW / 1000 + seconds } });
-    return output.state === "on" ? output.offIn : "not on";
+    return output.state === "on" ? output.offWhen : "not on";
   };
-  assert.equal(offIn("stopping", 56), "56\u00a0s");
-  assert.equal(offIn("stopping", 0.5), undefined);
+  assert.equal(offWhen("stopping", 56), "in about 56\u00a0s");
+  // Past the estimate it is still on, and still nothing cuts it short.
+  assert.equal(offWhen("stopping", 0.5), "any moment now");
+  assert.equal(offWhen("stopping", -40), "any moment now");
   // Before anybody asked it to stop, nothing goes off.
-  assert.equal(offIn("running", 56), undefined);
+  assert.equal(offWhen("running", 56), undefined);
 });

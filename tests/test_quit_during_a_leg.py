@@ -12,12 +12,15 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 from resistamet_gui.constants import DEFAULT_SETTINGS
+from resistamet_gui.instrument import UnderWay
 from resistamet_gui.session.emitter import ListSink
 from resistamet_gui.session.manager import MeasurementSession
+from resistamet_gui.timing import steady_clock
 
 #: The backend as it is run, on a simulator whose readings take their time, and
 #: with a grace far shorter than the leg. What the instrument was last told
@@ -130,10 +133,26 @@ class TestTheSession:
         profile['measurement']['settling_time'] = 0.0
         profile['file']['data_directory'] = str(tmp_path)
         session.start(profile, mode, 'film', 'ana', overrides=LEG if mode == 'sweep' else {})
-        assert _wait_for(lambda: session.status()['reading_ends_at'] is not None)
+        assert _wait_for(lambda: session._reading_under_way() is not None)
 
     def test_between_readings_there_is_none(self, session):
         assert session.status()['reading_ends_at'] is None
+
+    @pytest.mark.parametrize('began, ends, said', [
+        (-0.1, 0.4, False),         # over in a moment: it would come and go on the screen
+        (-0.1, 60.0, True), (-59.5, 0.5, True),
+        (-90.0, -30.0, True),       # longer than the model thought, and not over
+        (-10.0, -9.5, True)])
+    def test_one_that_holds_somebody_up_is_told_until_it_is_over(self, session, began, ends, said):
+        now = steady_clock()
+        keithley = SimpleNamespace(under_way=UnderWay(now + began, now + ends, now + 200.0))
+        session._run = SimpleNamespace(keithley=keithley, filename='')
+        told = session.status()['reading_ends_at']
+        assert (told is not None) is said
+        assert not said or told - time.time() == pytest.approx(ends, abs=0.2)
+        keithley.under_way = None
+        assert session.status()['reading_ends_at'] is None
+        session._run = None
 
     def test_closing_waits_for_the_reading_and_then_as_long_as_it_was_given(
             self, session, fake_rm, tmp_path):

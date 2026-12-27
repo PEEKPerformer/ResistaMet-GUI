@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decideClose } from "./closeDecision.ts";
+import { decideClose, heldOn } from "./closeDecision.ts";
 import type { SessionStatus } from "../generated/session.ts";
 
 function status(state: SessionStatus["state"], mode: SessionStatus["mode"] = null): SessionStatus {
@@ -21,4 +21,16 @@ test("every state that holds the instrument asks, naming the mode", () => {
 
 test("a backend that did not answer is not taken for an idle one", () => {
   assert.deepEqual(decideClose(null), { kind: "ask-unknown" });
+});
+
+test("the question says what holds the output on for as long as it does", () => {
+  const now = 1_798_000_000_000;
+  const said = (mode: SessionStatus["mode"], seconds: number | null) =>
+    heldOn({ ...status("running", mode), reading_ends_at: seconds === null ? null : now / 1000 + seconds }, now);
+  assert.equal(said("sweep", 56), "This leg cannot be interrupted: the output stays on until it ends, in about 56\u00a0s. The app closes when it is off.");
+  // The instrument takes longer than the timing model thought.
+  assert.equal(said("sweep", -12), "This leg cannot be interrupted: the output stays on until it ends, any moment now. The app closes when it is off.");
+  assert.match(said("source_v", 20)!, /^This reading cannot be interrupted/);
+  assert.equal(said("sweep", null), null);
+  assert.equal(heldOn(null, now), null);
 });

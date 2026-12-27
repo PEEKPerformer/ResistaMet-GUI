@@ -9,9 +9,8 @@ import type { BackendInfo } from "../lib/backend";
 import type { SessionStatus } from "../generated/session";
 import { useNow } from "../app/useNow";
 import { MODE_LABEL } from "../lib/fields";
-import { readingLeft, readingName } from "../lib/runState";
 import { Dialog, Key } from "../ui";
-import { decideClose, type CloseDecision } from "./closeDecision";
+import { decideClose, heldOn, type CloseDecision } from "./closeDecision";
 import { CLOSE_REQUESTED, invokeShell, onShellEvent } from "./tauri";
 
 /** How long the backend gets to say what the session is doing. */
@@ -75,7 +74,7 @@ export function CloseGuard() {
     void invokeShell("confirm_close");
   };
 
-  const left = readingLeft(status, now);
+  const held = heldOn(status, now);
   const run = question.kind === "ask" ? `${question.mode ? `${MODE_LABEL[question.mode]} ` : ""}run` : null;
   return (
     <Dialog
@@ -95,11 +94,7 @@ export function CloseGuard() {
         {run ? "" : "The measurement backend is not answering. "}
         Exiting stops {run ? "it" : "any run"}, turns the output off and closes the data file.
       </p>
-      {left ? (
-        <p>
-          This {readingName(status!.mode)} cannot be interrupted: the output stays on for about {left} more. The app closes when it is off.
-        </p>
-      ) : null}
+      {held ? <p>{held}</p> : null}
     </Dialog>
   );
 }

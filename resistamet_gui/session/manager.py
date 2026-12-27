@@ -54,6 +54,9 @@ STATES = get_args(SessionState)
 
 VDP_MODE = 'vdp'
 
+#: A shorter reading holds nobody up, and would come and go with every status.
+LONG_READING_S = 2.0
+
 OUTPUT_UNVERIFIED = "Instrument output may still be ON — check the front panel."
 
 
@@ -142,7 +145,6 @@ class MeasurementSession:
             started_by, test = self._started_by, self._test
         control = self._control
         prompt = control.pending_prompt if control else None
-        under_way = self._reading_under_way()
         # Built through the model so the reply and its exported contract
         # cannot drift; callers still get the plain dict they always did.
         return SessionStatus(
@@ -163,8 +165,7 @@ class MeasurementSession:
                 requires_human=prompt.requires_human,
                 detail=dict(prompt.detail),
             ),
-            reading_ends_at=None if under_way is None else (
-                time.time() + under_way.ends - steady_clock()),
+            reading_ends_at=self._reading_ends_at(),
             instrument=self._instrument,
             instrument_state=self._instrument_state,
             output_may_be_on=[OutputInDoubt(**marker._asdict())
@@ -600,6 +601,13 @@ class MeasurementSession:
             if now >= until:
                 return
             thread.join(min(0.25, until - now))
+
+    def _reading_ends_at(self) -> Optional[float]:
+        """For ``status``, and only for a reading that takes long enough to say."""
+        now, under_way = steady_clock(), self._reading_under_way()
+        if under_way is None or max(now, under_way.ends) - under_way.began < LONG_READING_S:
+            return None
+        return time.time() + under_way.ends - now
 
     def _reading_under_way(self) -> Optional[UnderWay]:
         return getattr(getattr(self._run, 'keithley', None), 'under_way', None)

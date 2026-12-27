@@ -8,7 +8,7 @@ import type { Output } from "../frame/output";
 import type { SessionStatus } from "../generated/session";
 import type { Mode } from "../generated/settings";
 import { clockTime, formatElapsed, formatEngineering } from "./format.ts";
-import { readingLeft, runGoing } from "./runState.ts";
+import { readingEnds, runGoing } from "./runState.ts";
 
 /** Touch threshold where a profile has none: IEC 61010-1's 30 V. */
 const TOUCH_V = 30;
@@ -107,7 +107,7 @@ function on({ status, measurement, limit, reading, now }: OutputFacts): Output {
     volts: reading === null || reading.volts === null ? null : formatEngineering(reading.volts, "V"),
     limit,
     phase: state === "paused" || state === "stopping" ? state : undefined,
-    offIn: state === "stopping" ? (readingLeft(status, now) ?? undefined) : undefined,
+    offWhen: state === "stopping" ? (readingEnds(status, now) ?? undefined) : undefined,
     above: reach >= threshold ? `${threshold} V` : undefined,
   };
 }

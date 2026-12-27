@@ -172,7 +172,7 @@ Exiting does not abandon the instrument:
 2. The backend stops the run: `:OUTP OFF`, the file finalized with its footer (end reason `user_stop`), the instrument closed, the lock released. It allows itself 35 s for that, after the reading under way: nothing cuts a reading short, and a sweep takes a whole leg in one, which can last minutes. Until it is over the output stays on.
 3. The shell waits up to 40 s for the backend to exit, or as long as the backend says it needs, and only then kills it. The window stays open until then.
 
-The question says so when it applies: *This leg cannot be interrupted: the output stays on for about 56 s more. The app closes when it is off.* To turn the output off sooner, press OUTPUT on the instrument. If the window is closed over that, the backend finishes by itself.
+The question says so when it applies: *This leg cannot be interrupted: the output stays on until it ends, in about 56 s. The app closes when it is off.* The time is an estimate; once it has passed, *any moment now* stands in its place until the leg is over. To turn the output off sooner, press OUTPUT on the instrument. If the window is closed over that, the backend finishes by itself.
 
 So closing the window mid-run ends the run cleanly and keeps the data. The same ordered shutdown was checked on a 2420 through `POST /session/shutdown` on 2026-09-18, with the output confirmed off afterwards by asking the instrument directly.
 
