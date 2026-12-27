@@ -9,7 +9,7 @@
 
 import { useSyncExternalStore } from "react";
 import type { Mode } from "../generated/settings";
-import { followingProfile, readTabs, readUntracked, resetToProfile, tabOf, withEdit, type AllTabs, type Overrides } from "../lib/overridesModel";
+import { followingProfile, readTabs, readUntracked, resetToProfile, tabOf, withEdit, withoutEdit, type AllTabs, type Overrides } from "../lib/overridesModel";
 import { getUi, useUi } from "./ui";
 
 const STORAGE_KEY = "resistamet.overrides.v3";
@@ -55,6 +55,22 @@ export function useOverrides(mode: Mode): Overrides {
     snapshot,
     snapshot,
   );
+}
+
+/** Every operator's values on every tab, for Settings to name them. */
+export function useAllTabs(): AllTabs {
+  return useSyncExternalStore(
+    (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    () => all,
+  );
+}
+
+/** Let a tab follow the profile again in one setting, which has `value`. */
+export function giveBack(mode: Mode, key: string, value: unknown): void {
+  publish(withoutEdit(all, getUi().username ?? "", mode, key, value));
 }
 
 /** The selected operator changed a value on a tab. */
