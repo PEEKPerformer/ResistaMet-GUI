@@ -1248,20 +1248,19 @@ class TestFourPointDeltaReadRetry:
     """A transient delta read error must retry, not end the run."""
 
     @staticmethod
-    def _fail_first_delta_reads(monkeypatch, worker, failures):
+    def _fail_first_delta_reads(monkeypatch, failures):
         """Make the first ``failures`` delta reads raise, then read normally."""
-        # The run procedure owns the delta read; the worker is the adapter.
-        run = worker._run
-        real_read_delta = run._read_delta
+        from resistamet_gui.session import continuous_run
+        real_read = continuous_run.read_delta_pair
         state = {'calls': 0}
 
-        def flaky():
+        def flaky(*args):
             state['calls'] += 1
             if state['calls'] <= failures:
                 raise OSError(f"simulated delta failure {state['calls']}")
-            return real_read_delta()
+            return real_read(*args)
 
-        monkeypatch.setattr(run, '_read_delta', flaky)
+        monkeypatch.setattr(continuous_run, 'read_delta_pair', flaky)
         # The retries back off through RunControl.sleep, not time.sleep, so
         # there is nothing to patch for speed. Patching time.sleep made the
         # test's own event loop below spin without yielding, which starved
@@ -1271,7 +1270,7 @@ class TestFourPointDeltaReadRetry:
     def test_transient_failure_retries_and_completes(self, qapp, fake_rm, tmp_path, monkeypatch):
         settings = _four_point_settings(tmp_path, samples=2, delta_mode=True)
         worker = MeasurementWorker("four_point", "wafer1", "alice", settings)
-        self._fail_first_delta_reads(monkeypatch, worker, failures=1)
+        self._fail_first_delta_reads(monkeypatch, failures=1)
 
         spies = _drive_worker(qapp, worker, timeout_s=10.0)
 
@@ -1283,7 +1282,7 @@ class TestFourPointDeltaReadRetry:
     def test_persistent_failure_reports_an_error(self, qapp, fake_rm, tmp_path, monkeypatch):
         settings = _four_point_settings(tmp_path, samples=2, delta_mode=True)
         worker = MeasurementWorker("four_point", "wafer1", "alice", settings)
-        self._fail_first_delta_reads(monkeypatch, worker, failures=99)
+        self._fail_first_delta_reads(monkeypatch, failures=99)
 
         spies = _drive_worker(qapp, worker, timeout_s=10.0)
 

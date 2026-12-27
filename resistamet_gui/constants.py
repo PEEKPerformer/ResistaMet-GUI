@@ -237,6 +237,10 @@ MODE_DISPLAY_NAMES = {
 # Bit 3: Compliance -- the source is in real compliance.
 KEITHLEY_STAT_BIT_COMPLIANCE = 1 << 3
 
+# A run asks for a reading this many times before it gives up (a wiggled
+# cable, a busy bus), with 0.1, 0.2, 0.4 and 0.8 s between the attempts.
+MAX_READ_ATTEMPTS = 5
+
 # The 2400 series' largest trigger count, and so its longest sweep
 # (user's manual, :TRIGger:COUNt).
 MAX_SWEEP_POINTS = 2500

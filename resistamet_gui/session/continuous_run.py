@@ -9,6 +9,7 @@ code. No Qt here.
 import logging
 import math
 import time
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, Optional
@@ -18,7 +19,7 @@ import pyvisa
 
 from ..constants import (
     AUX_READY_TIMEOUT_S, FPP_AUTOSELECT_DISCARD_READINGS,
-    KEITHLEY_COMPLIANCE_MAGIC_NUMBER, MODE_DISPLAY_NAMES,
+    KEITHLEY_COMPLIANCE_MAGIC_NUMBER, MAX_READ_ATTEMPTS, MODE_DISPLAY_NAMES,
     KEITHLEY_STAT_BIT_COMPLIANCE as _STAT_BIT_COMPLIANCE,
 )
 from ..data_export import AUX_LOG_MODES, effective_filter_type, splice_before_tail
@@ -65,6 +66,163 @@ def _aux_connection_message(exc: BaseException, address: str) -> str:
             or 'rsrc_nfound' in lowered):
         return f"nothing found at {where}. Check the USB cable and the port in Settings."
     return f"could not open {where}: {text}"
+
+
+def estimate_reading_time_s(measurement_settings, line_freq, mode=None) -> float:
+    """How long one reading takes at these settings, by the timing model."""
+    try:
+        rate = TimingSettings.from_dict(measurement_settings, mode).max_rate_hz(line_freq)
+        return 1.0 / rate if rate > 0 else 1.0
+    except Exception:
+        return 1.0
+
+
+def allow_for_reading_time(keithley, reading_time_s: float) -> None:
+    """Give :READ? at least three readings' time before it times out.
+
+    The session's 5 s is ample for most settings and too short for the
+    slow ones a profile may hold (10 PLC averaged ten times with
+    auto-zero on is about 5 s a reading): every read then timed out and
+    the run ended with no rows.
+    """
+    dev = getattr(keithley, 'dev', None)
+    if dev is None:
+        return
+    needed_ms = int(reading_time_s * 3000) + 2000
+    try:
+        if dev.timeout is not None and dev.timeout < needed_ms:
+            dev.timeout = needed_ms
+    except Exception:
+        pass
+
+
+@dataclass(frozen=True)
+class Reading:
+    """One answer from the instrument, in ``:FORM:ELEM`` order, and its time."""
+
+    raw: str
+    #: The middle of the read. The instrument integrates across that whole
+    #: span (half a second with ten averaged conversions), and the time of the
+    #: request put every row that much early, further still after a retry.
+    taken_at: float
+    #: The two polarities behind a reversal pair; None for a plain reading.
+    delta: Optional[Dict[str, float]] = None
+
+
+def read_delta_pair(keithley, control, state):
+    """A current-reversal (delta) pair for 4PP: one reading at +I, one at -I.
+
+    V_delta = (V+ - V-) / 2 cancels the thermoelectric EMF. Returns the pair
+    as a string in the format of a ``:READ?`` answer (VOLT,CURR,STAT), and the
+    values of each polarity: F84 section 13.1 keeps the forward and reverse
+    resistances apart, so the row records both.
+    """
+    i_mag = abs(state.source_current)
+
+    # +I reading
+    keithley.write(f":SOUR:CURR {i_mag}")
+    control.sleep(state.delta_settling)
+    v_plus, stat_plus = _volts_and_status(keithley)
+
+    # -I reading
+    keithley.write(f":SOUR:CURR {-i_mag}")
+    control.sleep(state.delta_settling)
+    v_minus, stat_minus = _volts_and_status(keithley)
+
+    # Restore positive polarity for next cycle
+    keithley.write(f":SOUR:CURR {i_mag}")
+
+    v_delta = (v_plus - v_minus) / 2.0
+    # R_r negates I and V- so a symmetric DUT gives R_f ~ R_r > 0; a thermal
+    # offset shows up as a difference between them.
+    polarities = {
+        'v_plus': v_plus, 'v_minus': v_minus,
+        'r_f': v_plus / i_mag if i_mag != 0 else float('nan'),
+        'r_r': (-v_minus) / i_mag if i_mag != 0 else float('nan'),
+    }
+    # In compliance if either polarity was.
+    return f"{v_delta},{i_mag},{stat_plus | stat_minus}", polarities
+
+
+def _volts_and_status(keithley):
+    parts = [p.strip() for p in keithley.query(":READ?").strip().split(',')]
+    return float(parts[0]), int(float(parts[-1]))
+
+
+@dataclass(frozen=True)
+class _ReadKind:
+    """Which faults of a read are worth a retry, and what the log calls them."""
+
+    retried: type
+    failing: str
+    recovered: str
+    exhausted: str
+
+
+_PLAIN_READ = _ReadKind(pyvisa.errors.VisaIOError, "VISA error", "Communication", "VISA Read Error")
+#: Half a pair is no reading, so any fault in one is retried from the start.
+_DELTA_READ = _ReadKind(Exception, "Delta read error", "Delta read", "Delta read error")
+
+
+class Reader:
+    """Takes the run's readings, trying again after a transient fault.
+
+    With ``delta_state`` each reading is a reversal pair; without it, one
+    ``:READ?``.
+    """
+
+    def __init__(self, keithley, control, events, delta_state=None):
+        self._keithley = keithley
+        self._control = control
+        self._events = events
+        self._delta_state = delta_state
+        self._kind = _PLAIN_READ if delta_state is None else _DELTA_READ
+
+    def take(self) -> Optional[Reading]:
+        """The next reading; None when it could not be had, which is reported.
+
+        A stop during a settle or a back-off raises RunStopped.
+        """
+        reading = None
+        for retry in range(MAX_READ_ATTEMPTS):
+            try:
+                began = time.time()
+                raw, polarities = self._read()
+                reading = Reading(raw, (began + time.time()) / 2.0, polarities)
+                if retry > 0:
+                    self._events.log('recovered', f"{self._kind.recovered} recovered after {retry} retries")
+                break
+            except RunStopped:
+                raise
+            except self._kind.retried as e:
+                if retry < MAX_READ_ATTEMPTS - 1:
+                    self._back_off(retry, e)
+                else:
+                    self._events.error('read_error', 'smu',
+                        f"{self._kind.exhausted} after {MAX_READ_ATTEMPTS} retries: {str(e)}. Stopping."
+                    )
+            except Exception as e:
+                self._events.error('read_error', 'smu', f"Unexpected Read Error: {str(e)}. Stopping.")
+                break
+        return reading
+
+    def _read(self):
+        if self._delta_state is None:
+            return self._keithley.query(":READ?").strip(), None
+        return read_delta_pair(self._keithley, self._control, self._delta_state)
+
+    def _back_off(self, retry, fault) -> None:
+        """Say so, wait 0.1, 0.2, 0.4, 0.8 s, and clear the instrument's status."""
+        delay = 0.1 * (2 ** retry)
+        self._events.warn('retry',
+            f"{self._kind.failing} (retry {retry + 1}/{MAX_READ_ATTEMPTS}): {str(fault)[:50]}... "
+            f"Retrying in {delay:.1f}s"
+        )
+        self._control.sleep(delay)
+        try:
+            self._keithley.write("*CLS")
+        except Exception:
+            pass
 
 
 class AuxLog:
@@ -258,8 +416,6 @@ class ContinuousRun:
         # Set by the configure step: the frozen per-mode state the loop reads.
         self._mode_state = None
         self._reading_time_s = 1.0
-        # Set by each delta read: the per-polarity values the row builder logs.
-        self._last_delta = None
         #: True once the pre-run current finder has chosen this run's current.
         self._autoselected = False
         # Set before anything is opened: this run's spot resolved against the
@@ -552,33 +708,6 @@ class ContinuousRun:
             if self._control.stopped():
                 raise RunStopped()
             self.keithley.query(":READ?")
-
-    @staticmethod
-    def _estimate_reading_time_s(measurement_settings, line_freq, mode=None) -> float:
-        """How long one reading takes at these settings, by the timing model."""
-        try:
-            rate = TimingSettings.from_dict(measurement_settings, mode).max_rate_hz(line_freq)
-            return 1.0 / rate if rate > 0 else 1.0
-        except Exception:
-            return 1.0
-
-    def _allow_for_reading_time(self) -> None:
-        """Give :READ? at least three readings' time before it times out.
-
-        The session's 5 s is ample for most settings and too short for the
-        slow ones a profile may hold (10 PLC averaged ten times with
-        auto-zero on is about 5 s a reading): every read then timed out and
-        the run ended with no rows.
-        """
-        dev = getattr(self.keithley, 'dev', None)
-        if dev is None:
-            return
-        needed_ms = int(self._reading_time_s * 3000) + 2000
-        try:
-            if dev.timeout is not None and dev.timeout < needed_ms:
-                dev.timeout = needed_ms
-        except Exception:
-            pass
 
     def _write_sweep_row(self, row_data) -> None:
         """Write one sweep point; a row that cannot be written is reported.
@@ -936,9 +1065,9 @@ class ContinuousRun:
                         + ". The run was not started.")
                     self._control.finish('configure_failed')
                     return
-                self._reading_time_s = self._estimate_reading_time_s(
+                self._reading_time_s = estimate_reading_time_s(
                     measurement_settings, line_freq, self.mode)
-                self._allow_for_reading_time()
+                allow_for_reading_time(self.keithley, self._reading_time_s)
             except Exception as e:
                 self._events.error('configure_failed', 'smu', f"Error configuring instrument: {str(e)}")
                 self._control.finish('configure_failed')
@@ -1031,14 +1160,15 @@ class ContinuousRun:
                 except Exception:
                     end_time = None
 
-            # Retry configuration for transient errors (cable wiggle, etc.)
+            reader = Reader(self.keithley, self._control, self._events,
+                            delta_state=self._mode_state if self.mode == 'four_point'
+                            and self._mode_state.delta_mode else None)
             was_paused = False
             # Time spent paused, excluded from the duration limit: a run
             # paused across its own deadline should still get the measuring
             # time it was asked for.
             paused_total = 0.0
             pause_began = 0.0
-            max_retries = 5
 
             while self._control.running:
                 if self._control.paused:
@@ -1054,75 +1184,10 @@ class ContinuousRun:
                     self._events.emit('resumed', {'reason': 'user'})
                 now = time.time()
                 if now - last_measurement_time >= sample_interval:
-                    reading_str = None
-                    read_success = False
-
-                    # Delta mode: alternating +I/-I for 4PP thermoelectric cancellation
-                    use_delta = (self.mode == 'four_point' and
-                                 self._mode_state.delta_mode and
-                                 self.keithley is not None)
-
-                    if use_delta:
-                        for retry in range(max_retries):
-                            try:
-                                read_began = time.time()
-                                reading_str = self._read_delta()
-                                read_ended = time.time()
-                                read_success = True
-                                if retry > 0:
-                                    self._events.log('recovered', f"Delta read recovered after {retry} retries")
-                                break
-                            except RunStopped:
-                                raise
-                            except Exception as e:
-                                if retry < max_retries - 1:
-                                    delay = 0.1 * (2 ** retry)
-                                    self._events.warn('retry', 
-                                        f"Delta read error (retry {retry + 1}/{max_retries}): {str(e)[:50]}... "
-                                        f"Retrying in {delay:.1f}s"
-                                    )
-                                    self._control.sleep(delay)
-                                    try:
-                                        self.keithley.write("*CLS")
-                                    except Exception:
-                                        pass
-                                else:
-                                    self._events.error('read_error', 'smu', 
-                                        f"Delta read error after {max_retries} retries: {str(e)}. Stopping."
-                                    )
-                    else:
-                        for retry in range(max_retries):
-                            try:
-                                read_began = time.time()
-                                reading_str = self.keithley.query(":READ?").strip()
-                                read_ended = time.time()
-                                read_success = True
-                                if retry > 0:
-                                    self._events.log('recovered', f"Communication recovered after {retry} retries")
-                                break
-                            except pyvisa.errors.VisaIOError as e:
-                                if retry < max_retries - 1:
-                                    delay = 0.1 * (2 ** retry)
-                                    self._events.warn('retry', 
-                                        f"VISA error (retry {retry + 1}/{max_retries}): {str(e)[:50]}... "
-                                        f"Retrying in {delay:.1f}s"
-                                    )
-                                    self._control.sleep(delay)
-                                    try:
-                                        self.keithley.write("*CLS")
-                                    except Exception:
-                                        pass
-                                else:
-                                    self._events.error('read_error', 'smu', 
-                                        f"VISA Read Error after {max_retries} retries: {str(e)}. Stopping."
-                                    )
-                            except Exception as e:
-                                self._events.error('read_error', 'smu', f"Unexpected Read Error: {str(e)}. Stopping.")
-                                break
-
+                    reading = reader.take()
                     if self._control.stopped():
                         break
-                    if not read_success:
+                    if reading is None:
                         self._control.finish('read_error')
                         break
 
@@ -1131,19 +1196,14 @@ class ContinuousRun:
                     # read time to every period: 10 Hz asked for with a 50 ms
                     # read ran at 6 Hz under a header that said 10.
                     last_measurement_time = now
-                    # The middle of the read that produced the row. The
-                    # instrument integrates across that whole span (half a
-                    # second with ten averaged conversions), and the time of
-                    # the request put every row that much early, further
-                    # still after a retry.
-                    elapsed_time = (read_began + read_ended) / 2.0 - self.start_time
+                    elapsed_time = reading.taken_at - self.start_time
                     compliance_status = 'OK'
                     compliance_type = None
                     data_dict: Dict[str, float] = {}
 
                     # Parse reading — all modes include STAT as last element
                     # Fixed element order: RES,STAT or VOLT,CURR,STAT
-                    parts = [p.strip() for p in reading_str.split(',') if p.strip()]
+                    parts = [p.strip() for p in reading.raw.split(',') if p.strip()]
 
                     # Extract status word (last element) for compliance detection
                     stat_word = 0
@@ -1156,7 +1216,7 @@ class ContinuousRun:
                     if self.mode == 'resistance':
                         parsed = parse_resistance(
                             parts, stat_word, hw_compliance, measurement_settings, nplc,
-                            self._model_name, self._mode_state, self._events, reading_str)
+                            self._model_name, self._mode_state, self._events, reading.raw)
                     elif self.mode == 'source_v':
                         parsed = parse_source_v(
                             parts, stat_word, hw_compliance, measurement_settings, nplc,
@@ -1204,8 +1264,8 @@ class ContinuousRun:
 
                     row_data, derived = build_row(
                         self.mode, elapsed_time, data_dict, compliance_status, event_marker,
-                        measurement_settings, nplc, use_delta, self._model_name,
-                        self._last_delta)
+                        measurement_settings, nplc, reading.delta is not None,
+                        self._model_name, reading.delta)
 
                     # After any delta columns and before compliance and event,
                     # where get_column_config() puts the aux columns.
@@ -1243,8 +1303,8 @@ class ContinuousRun:
                     }
                     if derived:
                         sample_payload['derived'] = derived
-                    if use_delta and self._last_delta:
-                        sample_payload['delta'] = dict(self._last_delta)
+                    if reading.delta:
+                        sample_payload['delta'] = dict(reading.delta)
                     self._events.emit('sample', sample_payload)
 
                     # Increment sample count for 4PP and stop if target reached
@@ -1619,57 +1679,3 @@ class ContinuousRun:
             if error:
                 self._events.warn('instrument_error_queue', f"Warning: {error}")
                 logger.warning(f"Instrument error during measurement: {error}")
-
-    def _read_delta(self) -> str:
-        """Perform a current-reversal (delta) measurement for 4PP.
-
-        Takes two readings at +I and -I, computes V_delta = (V+ - V-) / 2
-        to cancel thermoelectric EMF. Returns a synthetic reading string
-        in the same format as a normal :READ? response (VOLT,CURR,STAT).
-
-        Side effect: stashes the raw V+, V- and the derived R_f, R_r on
-        self._last_delta so the main loop can log per-polarity values per
-        F84 §13.1 (forward/reverse resistances kept separate).
-        """
-        i_mag = abs(self._mode_state.source_current)
-        settling = self._mode_state.delta_settling
-
-        # +I reading
-        self.keithley.write(f":SOUR:CURR {i_mag}")
-        self._control.sleep(settling)
-        raw_plus = self.keithley.query(":READ?").strip()
-        parts_plus = [p.strip() for p in raw_plus.split(',')]
-        v_plus = float(parts_plus[0])
-        stat_plus = int(float(parts_plus[-1]))
-
-        # -I reading
-        self.keithley.write(f":SOUR:CURR {-i_mag}")
-        self._control.sleep(settling)
-        raw_minus = self.keithley.query(":READ?").strip()
-        parts_minus = [p.strip() for p in raw_minus.split(',')]
-        v_minus = float(parts_minus[0])
-        stat_minus = int(float(parts_minus[-1]))
-
-        # Restore positive polarity for next cycle
-        self.keithley.write(f":SOUR:CURR {i_mag}")
-
-        # Delta calculation: V_delta = (V+ - V-) / 2
-        v_delta = (v_plus - v_minus) / 2.0
-        # Per-polarity resistances per F84 §13.1. R_r negates I and V_minus
-        # so a symmetric DUT gives R_f ≈ R_r > 0; thermal offset shows up
-        # as a difference between them.
-        try:
-            r_f = v_plus / i_mag if i_mag != 0 else float('nan')
-            r_r = (-v_minus) / i_mag if i_mag != 0 else float('nan')
-        except Exception:
-            r_f = float('nan')
-            r_r = float('nan')
-        self._last_delta = {
-            'v_plus': v_plus, 'v_minus': v_minus,
-            'r_f': r_f, 'r_r': r_r,
-        }
-        # Compliance: OR of both readings
-        stat_combined = stat_plus | stat_minus
-
-        # Return synthetic reading string matching VOLT,CURR,STAT format
-        return f"{v_delta},{i_mag},{stat_combined}"
