@@ -659,6 +659,29 @@ def _discard(path: Path) -> None:
         logger.warning(f"Could not remove {path}: {e}")
 
 
+def _publish(part_path: Path, final_path: Path) -> None:
+    """Give the finished ``part_path`` its final name, never over a file.
+
+    The name is taken with a hard link, which fails if it exists; where the
+    file system has no hard links, with an exclusive create whose partial
+    result is removed on failure. The caller removes ``part_path``.
+    """
+    try:
+        os.link(part_path, final_path)
+    except FileExistsError:
+        raise
+    except OSError:
+        with open(part_path, 'rb') as src, open(final_path, 'xb') as dst:
+            try:
+                shutil.copyfileobj(src, dst)
+                dst.flush()
+                _fsync(dst.fileno())
+            except BaseException:
+                dst.close()
+                final_path.unlink()
+                raise
+
+
 class _DurableFile:
     """A new text file that grows by whole pieces, each on disk or not there.
 
@@ -1131,31 +1154,14 @@ class LegacyDualExporter(_BaseExporter):
         """Write the JSON whole, or not at all, and never over another file.
 
         The document is written to ``<name>.json.part`` first (the base name
-        is this exporter's: it created the CSV exclusively) and only a
-        complete file is given the final name. A finalize that fails part-way
-        therefore leaves no truncated ``.json`` behind, and calling
-        ``finalize()`` again can still succeed. The final name is taken with
-        a hard link, which fails if the name exists; where the file system
-        has no hard links, with an exclusive create whose partial result is
-        removed on failure.
+        is this exporter's: it created the CSV exclusively). A finalize that
+        fails part-way therefore leaves no truncated ``.json`` behind, and
+        calling ``finalize()`` again can still succeed.
         """
         part_path = _with_extension(self.base_path, '.json.part')
         try:
             self._dump(json_data, part_path)
-            try:
-                os.link(part_path, self.json_path)
-            except FileExistsError:
-                raise
-            except OSError:
-                with open(part_path, 'rb') as src, open(self.json_path, 'xb') as dst:
-                    try:
-                        shutil.copyfileobj(src, dst)
-                        dst.flush()
-                        _fsync(dst.fileno())
-                    except BaseException:
-                        dst.close()
-                        self.json_path.unlink()
-                        raise
+            _publish(part_path, self.json_path)
         finally:
             _discard(part_path)
 
