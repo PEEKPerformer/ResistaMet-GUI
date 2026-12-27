@@ -1,0 +1,46 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { basisOf, statsOf } from "./stats.ts";
+import { entry, figure, spotEntry } from "./entry.fixture.ts";
+
+const said = (...args: Parameters<typeof statsOf>) => statsOf(...args).map(({ label, value, note }) => [label, value, note].filter((one) => one !== undefined).join(" | "));
+
+test("a timed run has its spread, its drift and how many readings", () => {
+  const r = { n: 1260, mean: 102.539, sd: 0.081, rsd_pct: 0.079, min: 102.322, max: 102.715, drift: 0.02, u_drift: 0.004, u_inst_per_reading: 0.062 };
+  assert.deepEqual(said(entry(), { result: { R: r } }), ["SD | 81 mΩ | 0.079 %", "Min | 102.322 Ω", "Max | 102.715 Ω", "Drift | +20.0 mΩ | ± 4.0", "Readings | 1\u202f260"]);
+});
+
+test("a source run gives the resistance beside what it measured", () => {
+  const run = entry({ mode: "source_v", figure: figure({ name: "Current", unit: "A", quantity: "i" }) });
+  const stats = said(run, { result: { I: { n: 9, sd: 1e-7 }, R: { mean: 4.83e6, u_inst_per_reading: 1e4 } } });
+  assert.equal(stats.at(-1), "Resistance | 4.830 MΩ | ± 0.010");
+});
+
+test("a van der Pauw run puts the difference beside the standard's limit", () => {
+  const result = { homogeneity: { asymmetry_pct: 1.4, threshold_pct: 10 }, rho: null };
+  assert.deepEqual(said(entry({ mode: "vdp" }), { result }), ["A against B | 1.4 % | F76 limit 10 %"]);
+});
+
+test("a one-way sweep says nothing of a way back", () => {
+  const result = { n: 21, nonlinearity: { pct_of_span: 0.1 }, intercept: { unit: "A", value: 2e-6, standard_error: 1e-6 } };
+  assert.deepEqual(said(entry({ mode: "sweep" }), { result }), ["Off the line | 0.10 %", "Current at 0 V | 2.0 µA | ± 1.0", "Points | 21"]);
+  assert.ok(said(entry({ mode: "sweep" }), { result: { ...result, hysteresis: { pct_of_span: 1.2 } } }).includes("Up against back | 1.2 %"));
+});
+
+test("a file that could not be summarised has no figures, and none are made up", () => {
+  assert.deepEqual(said(entry({ figure: null }), null), []);
+  assert.deepEqual(said(entry(), { metadata: {} }), []);
+});
+
+test("until the file has been read its figures keep their places", () => {
+  const waiting = said(entry(), null);
+  assert.deepEqual(waiting, ["SD | –", "Min | –", "Max | –", "Drift | –", "Readings | 1\u202f260"]);
+});
+
+test("the number says what it is of", () => {
+  assert.equal(basisOf(entry()), "mean of 1\u202f260 readings, ± instrument accuracy, k = 1");
+  assert.equal(basisOf(entry({ figure: figure({ n: 1, u: null, u_is: "" }) })), "mean of 1 reading");
+  assert.equal(basisOf(entry({ figure: figure({ n: 3, u: null, u_is: "" }), spots: [spotEntry(1)] })), "mean of 3 spots");
+  assert.match(basisOf(entry({ figure: figure({ worked_out: true }) })), /worked out now from the rows/);
+  assert.equal(basisOf(entry({ figure: null })), "");
+});

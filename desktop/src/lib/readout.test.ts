@@ -54,3 +54,8 @@ test("the instrument's overflow value is never shown as a number", () => {
 test("the text is the whole statement", () => {
   assert.equal(readout({ value: 0.81422, u: 0.0009 }, "Ω").text, "814.22 ± 0.90 mΩ");
 });
+
+test("a number without a unit takes no prefix", () => {
+  assert.equal(readout({ value: 0.52, u: 0.04 }).text, "0.520 ± 0.040");
+  assert.equal(readout({ value: 2310, u: null }).text, "2310.0");
+});

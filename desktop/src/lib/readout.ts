@@ -6,7 +6,7 @@
 // Without an uncertainty nothing says which digits to trust, so none are set
 // apart.
 
-import { prefixFor, toSignificant } from "./format.ts";
+import { prefixFor as prefixOf, toSignificant } from "./format.ts";
 
 export interface Reading {
   /** In base units; null when there is no reading. */
@@ -33,6 +33,10 @@ export interface Readout {
 const OVERFLOW = 9.9e37;
 
 const DECIMALS_MAX = 9;
+
+/** A number without a unit, such as a gauge factor, takes no prefix: 0.5 is
+ *  not "500 m". */
+const prefixFor = (value: number, unit: string) => (unit === "" ? { scale: 1, prefix: "" } : prefixOf(value, unit));
 
 export function readout({ value, u, bound }: Reading, unit = "", digits = 5): Readout {
   if (value === null || Number.isNaN(value)) return words("–", unit, "no reading");

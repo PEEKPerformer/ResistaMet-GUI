@@ -33,28 +33,30 @@ export function clock(seconds: number): string {
   return `${two(at.getHours())}:${two(at.getMinutes())}`;
 }
 
-/** `finished`: the file of the run this window saw end last. */
-export function todaysList(runs: readonly RunEntry[], mode: Mode, finished: string | null): TodaysList {
+/** `finished`: the file of the run this window saw end last. A mode's list has
+ *  the runs that measured what the mode does; a named `test` has a result of
+ *  its own, in whatever unit that is. */
+export function todaysList(runs: readonly RunEntry[], mode: Mode, finished: string | null, test: string | null = null): TodaysList {
   const ended = runs.filter((run) => run.state !== "going");
-  const measured = ended.find((run) => run.figure !== null && run.figure.value !== null)?.figure;
-  const unit = measured?.unit ?? MEASURED[mode].unit;
+  const own = test === null ? null : (ended.find((run) => run.figure !== null && run.figure.value !== null)?.figure ?? null);
+  const { unit, quantity } = own ?? MEASURED[mode];
+  const listed = ended.filter(({ figure }) => figure === null || figure.value === null || figure.unit === unit);
   return {
-    samples: ended.map(({ id, sample, started_at, figure, doubts }) => {
-      // One scale has one unit.
-      const value = figure?.unit === unit ? figure.value : null;
-      return {
-        id,
-        name: sample,
-        time: clock(started_at),
-        value,
-        u: figure?.u,
-        note: doubts.join(", ") || (value === null ? "no result" : undefined),
-      };
-    }),
+    samples: listed.map(({ id, sample, started_at, figure, doubts }) => ({
+      id,
+      name: sample,
+      time: clock(started_at),
+      value: figure?.value ?? null,
+      u: figure?.u,
+      note: doubts.join(", ") || (figure === null || figure.value === null ? "no result" : undefined),
+    })),
     unit,
-    quantity: measured?.quantity ?? MEASURED[mode].quantity,
-    current: finished === null ? undefined : ended.find((run) => isOf(run, finished))?.id,
+    quantity: quantity ?? MEASURED[mode].quantity,
+    current: finished === null ? undefined : listed.find((run) => isOf(run, stem(finished)))?.id,
   };
 }
 
-const isOf = (run: RunEntry, file: string): boolean => run.id === file || run.spots.some((spot) => spot.id === file);
+/** A run's own events name its file before it was packed or converted. */
+const stem = (path: string): string => path.split(/[\\/]/).at(-1)!.replace(/\.(csv|csv\.gz|h5)$/, "");
+
+const isOf = (run: RunEntry, file: string): boolean => stem(run.name) === file || run.spots.some((spot) => stem(spot.name) === file);

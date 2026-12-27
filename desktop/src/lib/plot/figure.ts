@@ -8,7 +8,8 @@ import { flagText } from "../reading.ts";
 import { project, quantityTicks, timeTicks, type Scale, type Ticks } from "./axis.ts";
 import type { FlagSpan, Run } from "./trace.ts";
 
-export type DataColor = "r" | "v" | "i" | "aux" | "derived";
+/** "rest": the runs beside the one that is looked at. */
+export type DataColor = "r" | "v" | "i" | "aux" | "derived" | "rest";
 
 export interface PlotPalette {
   background: string;
@@ -35,7 +36,7 @@ export const SCREEN: PlotPalette = {
   grid: "var(--glass-line)",
   frame: "var(--glass-dot)",
   flag: "var(--hazard-mark)",
-  data: { r: "var(--quantity-r)", v: "var(--quantity-v)", i: "var(--quantity-i)", aux: "var(--ink-2)", derived: "var(--quantity-r)" },
+  data: { r: "var(--quantity-r)", v: "var(--quantity-v)", i: "var(--quantity-i)", aux: "var(--ink-2)", derived: "var(--quantity-r)", rest: "var(--glass-dot)" },
   fontFamily: "inherit",
 };
 
@@ -49,7 +50,7 @@ export const PRINT: PlotPalette = {
   grid: "#dfe3e0",
   frame: "#8a948e",
   flag: "#a06800",
-  data: { r: "#bc4c00", v: "#0064b0", i: "#8e3f7e", aux: "#414a4c", derived: "#bc4c00" },
+  data: { r: "#bc4c00", v: "#0064b0", i: "#8e3f7e", aux: "#414a4c", derived: "#bc4c00", rest: "#a9b1ac" },
   fontFamily: "Helvetica, Arial, sans-serif",
 };
 
@@ -63,6 +64,8 @@ export interface Curve {
   points?: boolean;
   /** Points drawn hollow: taken in compliance. */
   hollow?: Run;
+  /** Not in the key over the panel, which has room for a few. */
+  unlisted?: boolean;
 }
 
 export interface Panel {
@@ -301,7 +304,7 @@ function panelHead(prims: Prim[], panel: Panel, title: string, left: number, y: 
   if (panel.curves.length === 1) swatch(panel.curves[0]!);
   text(title, palette.text);
   if (panel.curves.length > 1) {
-    for (const curve of panel.curves) {
+    for (const curve of panel.curves.filter((one) => !one.unlisted)) {
       swatch(curve);
       text(curve.label, palette.muted);
     }

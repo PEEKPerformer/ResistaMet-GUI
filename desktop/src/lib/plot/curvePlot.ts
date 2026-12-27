@@ -17,6 +17,8 @@ export interface XYCurve {
   y: number[];
   /** Per point: "OK", or anything else when the source was in compliance. */
   compliance?: string[];
+  /** Read by the cursor, and not in the key. */
+  unlisted?: boolean;
 }
 
 export interface XYAxes {
@@ -72,6 +74,7 @@ export function curvePlot(
           label: curve.label,
           color: curve.color,
           dashed: curve.dashed ?? false,
+          unlisted: curve.unlisted ?? false,
           runs: own,
           points: curve.x.length <= MARKED_POINTS,
           hollow,

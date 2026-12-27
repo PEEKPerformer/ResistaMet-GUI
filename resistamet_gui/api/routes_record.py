@@ -78,7 +78,7 @@ def list_runs(request: Request, user: Optional[str] = Query(default=None),
                q: str = Query(default='', max_length=200), mode: Optional[str] = Query(default=None),
                test: Optional[str] = Query(default=None), since: Optional[float] = Query(default=None),
                by_sample: bool = Query(default=False), offset: int = Query(default=0, ge=0),
-               limit: int = Query(default=200, ge=1, le=1000),
+               limit: int = Query(default=200, ge=1, le=5000),
                role: str = Depends(require_token)) -> dict:
     """One page of the runs, newest first: ``user``'s or everyone's, with every
     word of ``q``, of ``mode`` or ``test``, started since a Unix time.
