@@ -27,6 +27,22 @@ test("an output left on by a crash is said on every view, and Identify turns it 
   expect((await backend.call("GET", "/session")).output_may_be_on).toEqual([]);
 });
 
+test("what the instrument confirms before the window's stream is back still reaches it", async ({ app, backend, page }) => {
+  // The status is polled, so the notice can be answered while the socket is
+  // still waiting out its back-off against the new backend.
+  let held = false;
+  await page.routeWebSocket(/events/, (socket) => (held ? socket.close() : socket.connectToServer()));
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await app.startRun();
+  await app.measureMore(2);
+  held = true;
+  await backend.restart();
+  await app.main.getByRole("button", { name: "Turn it off" }).click();
+  await expect(app.main).not.toContainText(LEFT_ON);
+  held = false;
+  await expect(app.runBar).toContainText(/Output, read back \d/);
+});
+
 test("a person who has looked can say that it is off, and it is not asked again", async ({ app, backend, page }) => {
   await dieWithTheOutputOn(app, backend);
   await page.reload();
