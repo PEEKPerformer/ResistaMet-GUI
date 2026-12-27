@@ -137,6 +137,8 @@ function NavRail({ views }: Pick<ShellProps, "views">) {
                   key={id}
                   type="button"
                   className={styles.railItem}
+                  aria-label={label}
+                  title={label}
                   aria-current={ui.view === id ? "page" : undefined}
                   onClick={() => setView(id)}
                 >

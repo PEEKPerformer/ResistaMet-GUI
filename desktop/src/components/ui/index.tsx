@@ -161,8 +161,9 @@ interface DialogProps {
   children: ReactNode;
 }
 
+/** A group of radio buttons is one stop, at the chosen one. */
 const TAB_STOPS =
-  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+  'a[href], button:not(:disabled), input:not(:disabled, [type="radio"]:not(:checked)), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 /** Open dialogs, the one on top last. Only that one owns the keyboard. */
 const openDialogs: HTMLElement[] = [];
@@ -195,10 +196,8 @@ export function Dialog({ title, onClose, footer, size = "md", dismissable = true
         const stops = Array.from(dialog.querySelectorAll<HTMLElement>(TAB_STOPS));
         const active = stops.findIndex((stop) => stop === document.activeElement);
         const to = trappedTabStop(stops.length, active, e.shiftKey);
-        if (to !== null) {
-          e.preventDefault();
-          (to === CONTAINER ? dialog : stops[to]!).focus();
-        }
+        e.preventDefault();
+        (to === CONTAINER ? dialog : stops[to]!).focus();
       }
       if (e.target instanceof Node && dialog.contains(e.target)) return; // onKeyDown below
       e.stopPropagation();
