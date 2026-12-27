@@ -145,7 +145,7 @@ def test_the_tools_are_listed(bench):
 
     assert asyncio.run(listed()) == {
         'get_status', 'list_instruments', 'identify_instrument', 'list_users', 'get_profile',
-        'describe_mode', 'check_settings', 'start_run', 'stop_run', 'abort_run', 'pause_run',
+        'describe_mode', 'list_tests', 'check_settings', 'start_run', 'stop_run', 'abort_run', 'pause_run',
         'resume_run', 'mark_event', 'wait_for', 'get_run_events', 'get_run_summary',
         'list_results', 'read_result', 'list_maps', 'get_map'}
 
@@ -518,3 +518,22 @@ def test_the_audit_log_has_a_line_per_call_and_no_token(bench):
                                                      'ok', 'ok', 'ok']
     assert starts[1]['http_status'] == 422
     assert starts[0]['run_id'] and starts[0]['http_status'] == 202
+
+
+def test_an_agent_can_read_check_and_run_a_test(bench):
+    async def steps(call):
+        failed, listed = await call('list_tests', {'user': 'alice'})
+        assert not failed
+        film = next(one for one in listed['tests'] if one['id'] == 'film_sheet_resistance')
+        assert 'What it does not do' in film['page']
+        arguments = {'user': 'alice', 'mode': film['mode'], 'test': {'id': film['id']},
+                     'overrides': {'fpp_samples': 2, 'fpp_k_factor': 4.0}}
+        failed, checked = await call('check_settings', arguments)
+        assert not failed and checked['can_start'], checked
+        assert list(checked['test']['departures']) == ['fpp_k_factor']
+        failed, started = await call('start_run', {**arguments, 'sample_name': 'film'})
+        assert not failed, started
+        assert started['status']['test']['id'] == 'film_sheet_resistance'
+        await call('wait_for', {'until': 'run_ended', 'timeout_s': 20})
+
+    agent(bench, steps)

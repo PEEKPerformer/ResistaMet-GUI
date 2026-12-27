@@ -128,7 +128,7 @@ class TestTheToolList:
     def test_the_read_tools_are_read_only(self, connection_file):
         tools = _list_tools(connection_file)
         for name in ('get_status', 'list_instruments', 'identify_instrument', 'list_users',
-                     'get_profile', 'describe_mode', 'check_settings'):
+                     'get_profile', 'describe_mode', 'list_tests', 'check_settings'):
             assert tools[name].annotations.read_only_hint is True, name
 
     def test_nothing_answers_a_prompt_or_talks_scpi_or_shuts_down(self, connection_file):
