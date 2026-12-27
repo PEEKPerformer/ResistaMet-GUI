@@ -20,11 +20,12 @@ export function parseResistametCsv(source: string): ParsedCsv {
   const metadata: Record<string, string> = {};
   const footer: Record<string, string> = {};
   const lines = source.split(/\r?\n/);
+  const old = lines[0] === OLD_BLOCK;
   let i = 0;
   for (; i < lines.length; i++) {
     const line = lines[i] ?? "";
     if (!line.startsWith("#")) break;
-    readMetadataLine(line, metadata);
+    readMetadataLine(line, metadata, old);
   }
   while (i < lines.length && (lines[i] ?? "").trim() === "") i++;
   const columns = splitRow(lines[i] ?? "");
@@ -39,7 +40,7 @@ export function parseResistametCsv(source: string): ParsedCsv {
     const line = lines[i] ?? "";
     if (line.trim() === "") continue;
     if (line.startsWith("#")) {
-      readMetadataLine(line, footer);
+      readMetadataLine(line, footer, old);
       continue;
     }
     const row = splitRow(line);
@@ -69,12 +70,17 @@ function cellNumber(cell: string): number | null {
   return cell === "" || Number.isNaN(value) ? null : value;
 }
 
-/** "# key: value" into `into`. A line without a key, such as the marker that
- *  opens the end block, carries nothing. */
-function readMetadataLine(line: string, into: Record<string, string>): void {
+/** Opens a metadata block as v1 wrote it until December 2025. */
+const OLD_BLOCK = "### METADATA START ###";
+
+/** "# key: value" into `into`, or "# key,value" from an old file. A line
+ *  without a key, such as the marker that opens the end block, carries
+ *  nothing. */
+function readMetadataLine(line: string, into: Record<string, string>, old: boolean): void {
   const body = line.slice(1).trim();
-  const colon = body.indexOf(":");
-  if (colon > 0) into[body.slice(0, colon).trim()] = body.slice(colon + 1).trim();
+  const at = body.indexOf(old ? "," : ":");
+  if (at <= 0) return;
+  into[body.slice(0, at).trim()] = old ? (splitRow(body.slice(at + 1))[0] ?? "") : body.slice(at + 1).trim();
 }
 
 function splitRow(line: string): string[] {

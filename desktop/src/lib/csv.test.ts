@@ -129,3 +129,36 @@ test("Python's nan and inf cells are numbers, and an empty column is not", () =>
   assert.equal("event" in parsed.data, false);
   assert.deepEqual(parsed.text.event, ["", "", "", ""]);
 });
+
+/** As v1 wrote a file before December 2025 (workers.py at cc0cb7a^): the
+ *  header repeated at the end, commas for separators, friendly names. */
+const OLDEST = [
+  "### METADATA START ###",
+  "# User,Ana",
+  '# Sample Name,"film 7, annealed"',
+  "# Start Time (Unix),1756123200",
+  "# Start Time (Human Readable),2025-08-25T08:00:00",
+  "### METADATA END ###",
+  "",
+  "Timestamp (Unix),Elapsed Time (s),Voltage (V),Current (A),Resistance (Ohms),Compliance Status,Event",
+  "1756123200,0.103,1.000000e+00,1.000000e-02,1.000000e+02,OK,",
+  "1756123201,1.104,1.000000e+00,1.000000e-01,1.000000e+01,I_COMP,MARK",
+  "",
+  "### METADATA START ###",
+  "# User,Ana",
+  "# End Time (Human Readable),2025-08-25T08:00:02",
+  "### METADATA END ###",
+].join("\r\n");
+
+test("the oldest files' comma-separated metadata is read whole", () => {
+  const parsed = parseResistametCsv(OLDEST);
+  assert.equal(parsed.metadata["Sample Name"], "film 7, annealed");
+  assert.equal(parsed.metadata["Start Time (Human Readable)"], "2025-08-25T08:00:00");
+  assert.equal(parsed.footer["End Time (Human Readable)"], "2025-08-25T08:00:02");
+  assert.equal(parsed.rows, 2);
+});
+
+test("a key with a comma in it, as the van der Pauw labels have, is one key", () => {
+  const parsed = parseResistametCsv(["elapsed_s,V_pos", "0,0.1", "# vdp_result.voltages.V_21,34: 0.1"].join("\n"));
+  assert.deepEqual(parsed.footer, { "vdp_result.voltages.V_21,34": "0.1" });
+});
