@@ -4,7 +4,7 @@
 // itself is drawn turning back.
 
 import { formatEngineering } from "../format.ts";
-import { plottable } from "../reading.ts";
+import { flagText, plottable } from "../reading.ts";
 import { autoRange, project, type Range, type Scale } from "./axis.ts";
 import { layoutPlot, magnitudeLabel, type DataColor, type Frame, type PlotFigure } from "./figure.ts";
 import { extent, measuredRuns, type Run } from "./trace.ts";
@@ -101,7 +101,8 @@ export function readCurvePlot(curves: XYCurve[], axes: XYAxes, figure: PlotFigur
         `${axes.x.label} ${formatEngineering(curve.x[i]!, axes.x.unit, 6)}`,
         `${axes.y.label} ${formatEngineering(curve.y[i]!, axes.y.unit, 6)}`,
       ];
-      if ((curve.compliance?.[i] ?? "OK") !== "OK") said.push("in compliance");
+      const flag = curve.compliance?.[i] ?? "OK";
+      if (flag !== "OK") said.push(flag === "COMP" ? "in compliance" : flagText(flag));
       best = { text: said.join("   "), x, y };
     }
   }
