@@ -35,6 +35,8 @@ No Qt here.
 """
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
+import pyvisa
+
 from ..instrument import ModelSpec
 from ..status_word import (
     COMPLIANCE, OVERVOLTAGE_PROTECTION, RANGE_COMPLIANCE, AskedState, ReportedState,
@@ -145,6 +147,17 @@ def _shown(value) -> str:
     return 'not applicable' if value is None else str(value)
 
 
+#: How a field is asked for, and what the answer means.
+_ASK: Dict[str, Tuple[str, Dict[str, Any]]] = {
+    'sense': (':SYST:RSEN?', {'1': '4-wire', '0': '2-wire'}),
+    'source': (':SOUR:FUNC?', {'VOLT': 'voltage', 'CURR': 'current'}),
+    'measure': (':SENS:FUNC?', {'VOLT:DC': 'voltage', 'CURR:DC': 'current',
+                                'RES': 'resistance'}),
+    'auto_ohms': (':SENS:RES:MODE?', {'AUTO': True, 'MAN': False}),
+    'offset_compensation': (':SENS:RES:OCOM?', {'1': True, '0': False}),
+}
+
+
 def disagreements(asked: AskedState, reported: ReportedState) -> List[str]:
     """The fields in which the instrument is not doing what a run needs of it."""
     wrong = []
@@ -208,6 +221,8 @@ class StateCheck:
         self._bench_seen = BENCH_SEEN.get((self._model, firmware(idn)), {})
         self._doubt = (f"That a {self._model} with firmware {firmware(idn) or 'not named'} reports "
                        f"this as the manual says has not been confirmed.")
+        #: The fields this instrument's status word has been shown not to tell.
+        self._word_is_wrong_on = set()
         #: The fields an earlier reading of this run has had as asked.
         self._shown = set()
         #: None: the last word could not be read, or there has been none.
@@ -256,7 +271,8 @@ class StateCheck:
         """Whether every reading was checked and as asked; None before the first."""
         if not self._checked + self._unreadable:
             return None
-        return bool(self._layout_known and not self._unreadable and self._mismatch is None)
+        return bool(self._layout_known and not self._unreadable and self._mismatch is None
+                    and not self._word_is_wrong_on)
 
     def check(self, words: Sequence[Optional[int]], judged: str, overflow: bool,
               where: str) -> str:
@@ -321,11 +337,16 @@ class StateCheck:
         self._now = self._last_known = reported
         self._terminals = self._terminals or reported.terminals
 
-        wrong = disagreements(self._asked, reported)
+        wrong = [field for field in disagreements(self._asked, reported)
+                 if field not in self._word_is_wrong_on]
         sure = any(field in self._shown
                    or getattr(self._asked, field) in self._bench_seen.get(field, ())
                    for field in wrong)
-        self._shown.update(set(_MATTERS) - set(wrong))
+        self._shown.update(set(_MATTERS) - set(wrong) - self._word_is_wrong_on)
+        if wrong and not sure:
+            confirmed = self._confirmed_by_asking(wrong)
+            if confirmed is not None:
+                wrong, sure = confirmed, True
         if wrong:
             self._mismatched += 1
             message = mismatch_message(self._asked, reported, wrong, '' if sure else self._doubt)
@@ -346,6 +367,31 @@ class StateCheck:
                 f"asked for it {_shown(self._asked.filter)}. The scatter of the readings differs, "
                 f"not their mean; the file records it.")
         return True
+
+    def _confirmed_by_asking(self, wrong: List[str]) -> Optional[List[str]]:
+        """Settle a report that nothing but the manual backs: ask the instrument.
+
+        Returns the fields it confirms. For one that it answers as asked for,
+        its status word is what is wrong, on this model and firmware, and is
+        not looked at again. None when it does not answer; the doubt stays.
+        """
+        confirmed = []
+        for field in wrong:
+            query, meaning = _ASK[field]
+            try:
+                answer = self._keithley.query(query).strip().replace('"', '')
+            except pyvisa.errors.VisaIOError:
+                return None
+            is_set = [meaning.get(part) for part in answer.split(',')]
+            if getattr(self._asked, field) not in is_set:
+                confirmed.append(field)
+                continue
+            self._word_is_wrong_on.add(field)
+            self._events.warn('status_word_contradicted',
+                f"Warning: the status word disagrees with the instrument's own answer "
+                f"({query} {answer}, which is as asked). On this model and firmware it does not "
+                f"tell the {field.replace('_', ' ')}; the settings read back do.")
+        return confirmed
 
     def end_run(self, message: str, where: str) -> None:
         """Output off, and the end of the run. Once: the rest of a sweep's
@@ -451,6 +497,8 @@ class StateCheck:
                 value = getattr(self._first, name)
                 if value is not None:
                     block[name] = _shown(value)
+        if self._word_is_wrong_on:
+            block['status_word_contradicted'] = ', '.join(sorted(self._word_is_wrong_on))
         if self._changes:
             block['changes'] = '; '.join(self._changes)
         if self._changes_unlisted:

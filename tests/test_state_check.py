@@ -51,6 +51,8 @@ def _without_read_back(monkeypatch):
     """Reading the settings back (test_read_back.py) stops most of these faults
     before there is a reading. What is tested here is the layer behind it."""
     monkeypatch.setattr(read_back, 'differences', lambda *args, **kwargs: [])
+    # As if the instrument did not answer when a report of its is in doubt.
+    monkeypatch.setattr(StateCheck, '_confirmed_by_asking', lambda self, wrong: None)
 
 
 class Outcome:

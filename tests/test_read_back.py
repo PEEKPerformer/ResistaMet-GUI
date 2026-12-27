@@ -9,6 +9,8 @@ import json
 from pathlib import Path
 
 import pytest
+import pyvisa
+from pyvisa.constants import StatusCode
 
 from resistamet_gui.data_export import parse_metadata
 from resistamet_gui.instrument import split_setting
@@ -295,6 +297,64 @@ def test_the_second_leg_of_a_sweep(run):  # noqa: F811
     assert 'the sweep start reads' in outcome.errors[0]
     assert outcome.flags == ['OK'] * 5 and outcome.sent(':READ?') == 1
     assert len(outcome.sink.of_type('sweep_segment')) == 1
+
+
+# --------------------------------------------- a status word that nothing but the manual backs
+
+def _after_output_on(dev, action):
+    """Past the read-back, before the first reading."""
+    write = dev.write
+
+    def hooked(cmd):
+        result = write(cmd)
+        if cmd == ':OUTP ON':
+            action(dev)
+        return result
+    dev.write = hooked
+
+
+def test_the_instrument_is_asked_and_confirms_it(run, fake_rm):  # noqa: F811
+    fake_rm._idn = OTHER
+    outcome = run('four_point', before=lambda dev: _after_output_on(
+        dev, lambda dev: dev.state.update(syst_rsen=False)))
+    assert outcome.flags == ['STATE_MISMATCH']
+    assert outcome.errors[0].startswith('Stopped: the instrument reports 2-wire.')
+    assert 'not been confirmed' not in outcome.errors[0]
+    assert outcome.sent(':SYST:RSEN?') == 2      # read back, and asked again
+
+
+def test_a_word_that_never_has_the_bit_does_not_cost_a_sound_run(run, fake_rm):  # noqa: F811
+    """Say an old firmware that never sets bit 22: the setting answers 4-wire."""
+    fake_rm._idn = OTHER
+
+    def without_bit_22(dev):
+        real = dev._status_word
+        dev._status_word = lambda reached: real(reached) & ~(1 << 22)
+    outcome = run('four_point', before=without_bit_22)
+    assert outcome.errors == [] and outcome.ended['ok'] is True
+    assert outcome.flags == ['OK'] * 6
+    assert len(outcome.logged('status_word_contradicted')) == 1
+    # It is not said to be verified, and the file says what is not told.
+    assert outcome.ended['state_verified'] is False
+    assert outcome.footer['status_word_contradicted'] == 'sense'
+    assert outcome.sent(':SYST:RSEN?') <= 3
+
+
+def test_a_link_that_fails_on_the_question_leaves_the_doubt(run, fake_rm):  # noqa: F811
+    fake_rm._idn = OTHER
+
+    def before(dev):
+        query = dev.query
+
+        def hooked(cmd):
+            if cmd == ':SYST:RSEN?' and dev.state['outp']:
+                raise pyvisa.errors.VisaIOError(StatusCode.error_timeout)
+            return query(cmd)
+        dev.query = hooked
+        _after_output_on(dev, lambda dev: dev.state.update(syst_rsen=False))
+    outcome = run('four_point', before=before)
+    assert outcome.flags == ['STATE_MISMATCH'] * 6
+    assert (outcome.ended['reason'], outcome.ended['ok']) == ('state_mismatch', False)
 
 
 def test_an_unconfirmed_model_is_read_back_like_the_others(run, fake_rm):  # noqa: F811

@@ -365,6 +365,7 @@ Read from the status word that came with each reading, not from the settings. Th
 | `mismatch`, `mismatch_at` | Why the run ended as `state_mismatch`, in words, and the row or point (or van der Pauw reading) at which it was first met |
 | `mismatch_confirmed` | `false` when it rests on the manual alone, for this model and firmware; `mismatch` then says so. `true` when the run was cut short on it |
 | `mismatched_readings` | How many readings had it |
+| `status_word_contradicted` | What this instrument's status word does not tell, by its own answers. Those settings were read back instead |
 
 A row or point is counted from 1 in the continuous modes and is the `point` column in a sweep.
 

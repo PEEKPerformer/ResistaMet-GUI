@@ -17,6 +17,7 @@ from resistamet_gui.session.control import RunControl
 from resistamet_gui.session.emitter import EventEmitter, ListSink
 from resistamet_gui.session.run_summary import summarise
 from resistamet_gui.session.run_text import read_lines
+from resistamet_gui.session.state_check import StateCheck
 from resistamet_gui.session.vdp_run import VdpRun
 
 CURRENT = 1e-3
@@ -234,8 +235,10 @@ class TestTheStateBehindAReading:
         assert ended['state_verified'] is False
 
     @pytest.fixture
-    def unconfirmed(self, fake_rm):
-        """A firmware with no bench recording: a mismatch is flagged, not final."""
+    def unconfirmed(self, fake_rm, monkeypatch):
+        """A firmware with no bench recording, and no answer when it is asked
+        for the setting: a mismatch is flagged, not final."""
+        monkeypatch.setattr(StateCheck, '_confirmed_by_asking', lambda self, wrong: None)
         fake_rm._idn = 'KEITHLEY INSTRUMENTS INC.,MODEL 2420,1,C99   Mar 17 2006 09:29:29/A02  /H/L'
 
     def test_a_mismatch_goes_with_the_reading_that_had_it(self, unconfirmed, ran):
