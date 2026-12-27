@@ -2,6 +2,7 @@
 import copy
 import json
 import time
+from urllib.parse import quote
 
 import pytest
 
@@ -636,6 +637,23 @@ class TestAddUser:
 
     def test_blank_name_is_rejected(self, client):
         assert client.post('/users', json={'username': '   '}).status_code == 422
+
+    @pytest.mark.parametrize('name', ['A/B', '.', '..', 'a\nb'])
+    def test_a_name_no_route_could_give_again_is_refused(self, client, config, name):
+        """``/profiles/A%2FB`` is a path with two parts, and a run takes one line."""
+        assert client.post('/users', json={'username': name}).status_code == 422
+        assert config.get_users() == ['alice']
+
+    @pytest.mark.parametrize('name', ['J. Müller', 'Bo.', 'A\\B', '50 % #2?', '...'])
+    def test_any_other_name_can_be_given_again(self, client, name):
+        assert client.post('/users', json={'username': name}).status_code == 201
+        assert client.patch(f"/profiles/{quote(name, safe='')}",
+                            json={'measurement': {'nplc': 2.0}}).status_code == 200
+        assert client.get(f"/profiles/{quote(name, safe='')}").json()['measurement']['nplc'] == 2.0
+
+    def test_an_operator_who_already_has_such_a_name_can_be_selected(self, client, config):
+        config.add_user('A/B')
+        assert client.post('/users', json={'username': 'A/B'}).json()['last_user'] == 'A/B'
 
 
 LONG, HUGE = 'a' * 5000, 10 ** 400

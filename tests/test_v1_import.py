@@ -278,11 +278,11 @@ class TestAFileThatCannotBeUsed:
 
     def test_names_no_operator_can_have(self, tmp_path, config):
         path = tmp_path / 'config.json'
-        path.write_text(json.dumps({'users': ['Ana', '', 7, 'x' * 65],
+        path.write_text(json.dumps({'users': ['Ana', '', 7, 'x' * 65, 'A/B', '..'],
                                     'user_settings': {'Eve': 'not settings'}}))
         found = offer(str(path), config)
         assert [o.name for o in found.operators] == ['Ana']
-        assert len([i for i in found.left_out if i.setting in ('users', 'user_settings')]) == 4
+        assert len([i for i in found.left_out if i.setting in ('users', 'user_settings')]) == 6
 
 
 def test_the_fixtures_are_what_the_releases_write():

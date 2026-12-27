@@ -426,6 +426,13 @@ Username = Annotated[str, StringConstraints(
     strip_whitespace=True, min_length=1, max_length=USERNAME_MAX_LENGTH,
     pattern=LABEL_PATTERN)]
 
+
+def has_an_address(username: str) -> bool:
+    """Whether ``/profiles/{username}`` leads anywhere: a slash ends the name,
+    and ``.`` and ``..`` are steps in a path."""
+    return '/' not in username and username not in ('.', '..')
+
+
 #: The longest a session run may sit on an unanswered prompt: a day.
 PROMPT_TIMEOUT_MAX_S = 86_400.0
 

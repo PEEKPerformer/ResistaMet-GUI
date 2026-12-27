@@ -28,6 +28,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from .config import ConfigManager, ConfigSaveError
 from .constants import DEFAULT_SETTINGS, OUTPUT_RESET_MIGRATION
 from .schema.profile import section_issues
+from .schema.settings_modes import has_an_address
 from .schema.v1_import import (ImportChoice, ImportOffer, ImportResult, LeftOut, OfferedAddress,
                                OfferedOperator, OfferedSetting)
 
@@ -174,14 +175,15 @@ class _LeftOut:
 def _names(data: Dict[str, Any], left_out: _LeftOut) -> List[str]:
     names = []
     for name in data.get('users') or []:
-        if not isinstance(name, str) or not name.strip() or len(name) > _MAX_NAME:
+        if not isinstance(name, str) or not name.strip() or len(name) > _MAX_NAME \
+                or not has_an_address(name):
             left_out.add(None, 'users', name, "not a name an operator can have")
         elif name not in names:
             names.append(name)
     for name, settings in (data.get('user_settings') or {}).items():
         if not isinstance(settings, dict):
             left_out.add(name, 'user_settings', settings, "not a set of settings")
-        elif name not in names and name.strip() and len(name) <= _MAX_NAME:
+        elif name not in names and name.strip() and len(name) <= _MAX_NAME and has_an_address(name):
             names.append(name)
     return names
 
