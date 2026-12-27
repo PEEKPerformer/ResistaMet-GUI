@@ -1,4 +1,4 @@
-"""Tests for the v2.0 export pipeline (CsvExporter, Hdf5Exporter, parse_metadata, factory)."""
+"""Tests for the export pipeline (CsvExporter, Hdf5Exporter, parse_metadata, factory)."""
 
 import gzip
 import json
@@ -52,7 +52,7 @@ class TestCsvExporter:
         exp.finalize()
 
         text = exp.output_paths[0].read_text(encoding='utf-8')
-        assert "# resistamet_format_version: 2.0" in text
+        assert text.startswith("# resistamet_format_version: 3.0\n")
         assert "# user: brenden" in text
         assert "# params.test_current_A: 0.001" in text
         assert "# units: s,Ω" in text

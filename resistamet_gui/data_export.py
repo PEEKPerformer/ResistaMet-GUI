@@ -24,6 +24,7 @@ import ast
 import csv
 import errno
 import gzip
+import hashlib
 import io
 import json
 import logging
@@ -34,14 +35,20 @@ import shutil
 from datetime import datetime
 from itertools import islice
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Tuple, Union
 
 logger = logging.getLogger(__name__)
 
-FORMAT_VERSION = "2.0"
+#: Of a CSV or HDF5 file. What each version changed is in docs/outputs.md: a
+#: change of what a key means, or of its name, is a new version.
+FORMAT_VERSION = "3.0"
 LEGACY_FORMAT_VERSION = "1.0"
 
 _CSV_END_MARKER = "# --- run completed ---"
+
+#: The last line of a finished file: SHA-256 of every line above it, with its
+#: line breaks as LF, which is all that copying a text file may change.
+CHECKSUM_KEY = 'sha256'
 
 
 def _csv_cell(value: Any) -> str:
@@ -174,6 +181,10 @@ def _metadata_block(meta: Dict[str, Any]) -> str:
     return "".join(_metadata_line(key, value) for key, value in _flatten_metadata(meta))
 
 
+#: Never numbers, though one of digits and a single ``e`` reads as one.
+_HASHES = (CHECKSUM_KEY, 'software_commit')
+
+
 def _absorb_metadata_line(meta: Dict[str, Any], line: str, text_keys: frozenset) -> None:
     """Add one ``# key: value`` line to ``meta``; a key seen before keeps its value."""
     body = line[1:].strip()
@@ -186,7 +197,7 @@ def _absorb_metadata_line(meta: Dict[str, Any], line: str, text_keys: frozenset)
     value = value.strip()
     if key == 'units':
         meta['units'] = value.split(',')
-    elif key in text_keys:
+    elif key in text_keys or key in _HASHES:
         meta.setdefault(key, value)
     else:
         meta.setdefault(key, _parse_scalar(value))
@@ -207,6 +218,28 @@ def metadata_from_lines(lines: Iterable[str], text_keys: Iterable[str] = ()) -> 
         if line.startswith('#'):
             _absorb_metadata_line(meta, line, text_keys)
     return meta
+
+
+class Checked:
+    """The lines of a data file as they go by, and whether they are the ones
+    the run wrote. It finds a file that was edited or damaged; it is no
+    signature, since whoever edits a file can work out a new checksum."""
+
+    def __init__(self, lines: Iterable[str]):
+        self._lines = lines
+        self._sha = hashlib.sha256()
+        #: Once every line has gone by. None for a file without a checksum:
+        #: from before format 3, or of a run that was cut off.
+        self.unchanged: Optional[bool] = None
+
+    def __iter__(self) -> Iterator[str]:
+        for line in self._lines:
+            if line.startswith(f'# {CHECKSUM_KEY}: '):
+                self.unchanged = line.split()[2] == self._sha.hexdigest()
+            elif line.strip() and self.unchanged:
+                self.unchanged = False      # added after the end
+            self._sha.update(line.replace('\r\n', '\n').encode('utf-8'))
+            yield line
 
 
 #: The column names: the first line of a data file that is not metadata.
@@ -578,6 +611,7 @@ class _DurableFile:
         #: False once the first piece has shown that this drive has no fsync.
         self.fsyncs = True
         self.size = 0  # of the whole pieces
+        self._sha = hashlib.sha256()
         self._cut = False  # part of a failed piece may follow them
 
     def append(self, text: str) -> None:
@@ -590,6 +624,12 @@ class _DurableFile:
             # copy of its reading.
             logger.warning(f"{self.path}: {e}; trying once more")
             self._append(data)
+
+    def checksum(self, more: str) -> str:
+        """Of the whole pieces and ``more``; see ``CHECKSUM_KEY``."""
+        sha = self._sha.copy()
+        sha.update(more.encode('utf-8').replace(b'\r\n', b'\n'))
+        return sha.hexdigest()
 
     def _append(self, data: bytes) -> None:
         if self._cut:
@@ -607,6 +647,7 @@ class _DurableFile:
                 logger.error(f"{self.path} may end in part of a row: {e}")
             raise
         self.size += len(data)
+        self._sha.update(data.replace(b'\r\n', b'\n'))
 
     def _fsync(self) -> None:
         """Flush to the drive. Only the first piece, the header, can find out
@@ -718,7 +759,7 @@ class CsvExporter(_BaseExporter):
 
     Layout::
 
-        # resistamet_format_version: 2.0
+        # resistamet_format_version: 3.0
         # user: brenden
         # sample: ...
         # mode: ...
@@ -729,6 +770,7 @@ class CsvExporter(_BaseExporter):
         # --- run completed ---
         # ended_at: ...
         # total_samples: ...
+        # sha256: ...              ← of everything above (``Checked``)
 
     Crash safety: each row is written and fsync'd before ``write_row``
     returns, so a process that is killed outright loses at most the row it
@@ -810,6 +852,8 @@ class CsvExporter(_BaseExporter):
             if end_metadata:
                 if self.refused_rows:
                     end_metadata = {**end_metadata, 'rows_unwritten': self.refused_rows}
+                footer = f"{_CSV_END_MARKER}\n" + _metadata_block(end_metadata)
+                end_metadata = {**end_metadata, CHECKSUM_KEY: self._csv_file.checksum(footer)}
                 self._csv_file.append(f"{_CSV_END_MARKER}\n" + _metadata_block(end_metadata))
             self._csv_file.check_in_place()
         finally:
@@ -975,12 +1019,17 @@ class Hdf5Exporter(CsvExporter):
                 compression='gzip',
                 compression_opts=6,
             )
+            h5.attrs['resistamet_format_version'] = FORMAT_VERSION
             self._set_attrs(h5, self.metadata)
             if self.units:
                 h5.attrs['units'] = self.units
             h5.attrs['columns'] = self.columns
-            h5.attrs['resistamet_format_version'] = FORMAT_VERSION
             self._set_attrs(h5, end_metadata)
+            # HDF5 keeps attributes in no order: which block each is in, and where.
+            h5.attrs['header_keys'] = ['resistamet_format_version',
+                                       *(key for key, _ in _flatten_metadata(self.metadata)),
+                                       *(['units'] if self.units else [])]
+            h5.attrs['footer_keys'] = [key for key, _ in _flatten_metadata(end_metadata)]
             with open(self.csv_path, 'rb') as raw:
                 raw.seek(self._rows_start)
                 rows = csv.reader(io.TextIOWrapper(raw, encoding='utf-8', newline=''))

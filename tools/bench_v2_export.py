@@ -99,7 +99,7 @@ def run_csv_default(app, outdir: Path, gpib: str) -> bool:
 
     text = csvs[0].read_text(encoding="utf-8")
     must_have = [
-        "# resistamet_format_version: 2.0",
+        "# resistamet_format_version: 3.0",
         "# user: preflight",
         "# mode: resistance",
         "# params.test_current_A: 0.001",
@@ -145,7 +145,7 @@ def run_csv_gzip(app, outdir: Path, gpib: str) -> bool:
 
     with gzip.open(gzs[0], "rt", encoding="utf-8") as f:
         head = f.read(2048)
-    if "# resistamet_format_version: 2.0" not in head:
+    if "# resistamet_format_version: 3.0" not in head:
         print("FAIL: gz header missing format version")
         return False
 

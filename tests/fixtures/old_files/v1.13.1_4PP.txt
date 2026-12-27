@@ -1,0 +1,30 @@
+# resistamet_format_version: 2.0
+# user: Ana
+# sample: film
+# mode: four_point
+# started_at: 2026-12-27T09:19:49.162275
+# software_version: 1.13.1
+# instrument: KEITHLEY INSTRUMENTS INC.,MODEL 2420,9999999,C30   Mar 17 2006 09:29:29/A02  /SIM
+# gpib_address: GPIB0::24::INSTR
+# sampling_rate_hz: 20.0
+# nplc: 1
+# settling_time_s: 0.0
+# params.source_current_A: 0.0001
+# params.voltage_compliance_V: 5.0
+# params.voltage_auto_range: true
+# params.probe_spacing_cm: 0.1016
+# params.thickness_um: 525.0
+# params.k_factor: 4.532
+# params.alpha: 1.0
+# params.model: thin_film
+# params.target_samples: 3
+# params.auto_zero: once
+# units: s,V,A,Ω,Ω/□,Ω·cm,S/cm,V,A,,
+elapsed_s,V,I,V_over_I,Rs_ohm_sq,rho_ohm_cm,sigma_S_cm,V_unc_V,I_unc_A,compliance,event
+0.0031848,0.01,0.0001,100,450.266,23.639,0.042303,0.0003012,3.1e-08,OK,
+0.0581179,0.01,0.0001,100,450.266,23.639,0.042303,0.0003012,3.1e-08,OK,
+0.112217,0.01,0.0001,100,450.266,23.639,0.042303,0.0003012,3.1e-08,OK,
+# --- run completed ---
+# ended_at: 2026-12-27T09:19:49.279925
+# total_samples: 3
+# duration_s: 0.11765789985656738

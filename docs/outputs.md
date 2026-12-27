@@ -10,12 +10,12 @@ Every run writes one file (a pair in legacy mode) into `<data_directory>/<saniti
 
 - `unix_timestamp` is whole seconds, UTC, taken when the file is opened.
 - `mode_tag` is `R`, `VSRC`, `ISRC`, `4PP` or `vdP`. An I-V sweep has no tag of its own and is written as `DATA`.
-- `source_value_str` is the source level: `1.00mA`, `0.500V`, `1.00mA_delta` (four-point delta mode), `sweep_0.0to1.0`. A level too small for those decimals is given in the next smaller unit that shows it: `1.00uA`, `0.250mV`.
+- `source_value_str` is the source level: `1.00mA`, `0.500V`, `1.00mA_delta` (four-point delta mode), `sweep_0.0to1.0`, and `auto` for a resistance run in auto range, where the instrument chooses the current. A level too small for those decimals is given in the next smaller unit that shows it: `1.00uA`, `0.250mV`.
 - Username and sample name are sanitized before they touch the filesystem: path separators and `..` are removed, and every character that is not alphanumeric, `-` or `_` becomes `_`.
 
-Examples: `1789858503_api-demo_R_1.00mA.csv`, `1794850152_wafer-07_4PP_1.00mA.csv`, `1789860000_diode_DATA_sweep_0.0to1.0.csv`.
+Examples: `1789858503_api-demo_R_auto.csv`, `1794850152_wafer-07_4PP_1.00mA.csv`, `1789860000_diode_DATA_sweep_0.0to1.0.csv`.
 
-A run on the desktop app's [practice instrument](desktop.md#a-simulated-instrument) is under `_simulated/<operator>/` and has `SIMULATED` before the mode: `1789858503_api-demo_SIMULATED_R_1.00mA.csv`.
+A run on the desktop app's [practice instrument](desktop.md#a-simulated-instrument) is under `_simulated/<operator>/` and has `SIMULATED` before the mode: `1789858503_api-demo_SIMULATED_R_auto.csv`.
 
 Two properties a parser can rely on:
 
@@ -32,46 +32,67 @@ A four-point run that belongs to a map also refreshes `<map_id>_map.json` in the
 | **HDF5** | `hdf5` | `<base>.h5`; a `<base>.csv` until the run ends | Compact archival, attribute-encoded metadata. Always internally gzip-compressed. Requires optional `h5py`. |
 | **CSV + Legacy JSON** | `csv+legacy_json` | `<base>.csv` + `<base>.json` | Pipelines written against pre-2.0 ResistaMet. The CSV has only a column header row (no `#` metadata block); the JSON contains the metadata and a full data copy. |
 
-`<base>` is the name built above. Format version is `2.0` for the CSV and HDF5 backends, `1.0` for the legacy pair, and is recorded in the metadata so a reader can branch on it.
+`<base>` is the name built above. The format version, `3.0` for the CSV and HDF5 backends and `1.0` for the legacy pair, is in the metadata: it goes up when a key gets another name or meaning, or a file another structure ([what each version changed](#what-changed-between-format-versions)).
 
-The legacy pair carries the header metadata in its JSON, but four-point maps are assembled only from the v2.0 CSV and HDF5 files.
+The legacy pair carries the header metadata in its JSON, but four-point maps are assembled only from the CSV and HDF5 files.
 
 ## CSV layout
 
-A four-point run on a simulated instrument, started through a headless session with a spot and a client name. Seven of the ten data rows are elided:
+A four-point run on a simulated instrument, started through a headless session with a spot and a client name:
 
 ```
-# resistamet_format_version: 2.0
+# resistamet_format_version: 3.0
 # user: alice
 # sample: wafer-07
 # mode: four_point
-# started_at: 2026-11-16T12:29:12.724862
+# started_at: 2026-12-27T09:30:36.819-05:00
 # software_version: 2.0.0rc4
+# software_commit: 5aa23f37ae7ab711305ccfd6c3776f717db8b4c3
+# software_modified: false
 # instrument: KEITHLEY INSTRUMENTS INC.,MODEL 2420,9999999,C30   Mar 17 2006 09:29:29/A02  /SIM
+# simulated: true
 # gpib_address: GPIB0::24::INSTR
+# line_frequency_hz: 60.0
 # nplc: 1.0
 # sampling_rate_hz: 10.0
 # settling_time_s: 0.2
 # filter.enabled: true
 # filter.type: repeat
 # filter.count: 10
+# params.auto_zero: on
+# params.stop_on_compliance: false
 # params.source_current_A: 0.001
 # params.voltage_compliance_V: 5.0
 # params.voltage_auto_range: true
 # params.probe_spacing_cm: 0.1016
 # params.thickness_um: 525.0
-# params.k_factor: 4.532
-# params.alpha: 1.0
-# params.model: thin_film
 # params.target_samples: 10
-# params.auto_zero: on
 # params.method: f84
 # params.diameter_cm: 5.08
 # params.geometry: circle
-# params.temperature_c: NaN
-# params.dopant_type: none
 # params.delta_mode: false
 # params.autoselect_current: false
+# params.power_warn_W: 0.01
+# params.power_stop_W: 0.1
+# params.stop_on_overpower: true
+# range.source_A: 0.001
+# range.measure_V: auto
+# correction.because: size entered
+# correction.Rs_over_V_over_I: 4.502659049720769
+# correction.F2: 4.517
+# correction.F_thickness: 0.9968251161657669
+# correction.thickness_over_spacing: 0.516732283464567
+# correction.rho_from: Rs and the thickness
+# uncertainty.basis: Keithley's 1-year accuracy limit taken as one standard deviation, k = 1
+# uncertainty.not_included: probe spacing, thickness, temperature, place on the sample
+# uncertainty.accuracy_table: 2420
+# not_used.k_factor: 4.532 (the F84 factors are applied)
+# not_used.alpha: 1.0 (the F84 factors are applied)
+# not_used.model: thin_film (the F84 factors are applied)
+# not_used.temperature_c: NaN (no temperature correction)
+# not_used.dopant_type: none (no temperature correction)
+# not_used.delta_settling_s: 0.1 (delta mode is off)
+# not_used.autoselect_target_sig_figs: 4 (the current was not searched for)
 # spot.map_id: wafer-07-map
 # spot.index: 2
 # spot.label: east edge
@@ -90,18 +111,22 @@ A four-point run on a simulated instrument, started through a headless session w
 # spot.factor_rows: 4.517
 # spot.relative_error_rows: 0.010650440221050994
 # spot.edge_clearance_s: 5.783464566929132
+# warnings.1.code: spot_near_edge
+# warnings.1.message: Spot 'east edge' is 5.8 s from the edge: the geometry factor this run applies (4.517) differs from the factor at the spot (4.469) by 1.1 % (threshold 1 %). No position correction is applied.
+# warnings.1.at: 2026-12-27T09:30:36.273-05:00
+# warnings.1.count: 1
 # client.name: docs-example
 # client.version: 1.0
 # units: s,V,A,Ω,Ω/□,Ω·cm,S/cm,V,A,,
 elapsed_s,V,I,V_over_I,Rs_ohm_sq,rho_ohm_cm,sigma_S_cm,V_unc_V,I_unc_A,compliance,event
-0.2069821358,0.01253355,0.001,12.53355,56.43430233,2.962800872,0.3375184641,0.000301504026,5.4e-07,OK,
-0.3074221611,0.01249105,0.001,12.49105,56.24293932,2.952754314,0.3386668492,0.000301498926,5.4e-07,OK,
-0.4175102711,0.01253672,0.001,12.53672,56.44857576,2.963550227,0.3374331202,0.0003015044064,5.4e-07,OK,
+0.245006938,0.01253355,0.001,12.53355,56.43430233,2.962800872,0.3375184641,0.000301504026,5.4e-07,OK,
+0.3458128335,0.01249105,0.001,12.49105,56.24293932,2.952754314,0.3386668492,0.000301498926,5.4e-07,OK,
+0.452694188,0.01253672,0.001,12.53672,56.44857576,2.963550227,0.3374331202,0.0003015044064,5.4e-07,OK,
 ...
 # --- run completed ---
-# ended_at: 2026-11-16T12:29:13.889294
+# ended_at: 2026-12-27T09:30:38.034-05:00
 # total_samples: 10
-# duration_s: 1.1644561290740967
+# duration_s: 1.2155848750007863
 # end_reason: target_samples
 # instrument_state.verified: true
 # instrument_state.readings_checked: 10
@@ -116,30 +141,33 @@ elapsed_s,V,I,V_over_I,Rs_ohm_sq,rho_ohm_cm,sigma_S_cm,V_unc_V,I_unc_A,complianc
 # spot_stats.n: 10
 # spot_stats.n_excluded: 0
 # spot_stats.rs.n: 10
-# spot_stats.rs.mean: 56.310353134307036
-# spot_stats.rs.sd: 0.11656252096144196
-# spot_stats.rs.rsd_pct: 0.20700015978132152
-# spot_stats.rs.u_stat: 0.03686030560492763
-# spot_stats.rs.u_inst: 1.3579006719314826
-# spot_stats.rs.u_total: 1.3584008675502457
+# spot_stats.rs.mean: 56.31035313430704
+# spot_stats.rs.sd: 0.11656252096144418
+# spot_stats.rs.rsd_pct: 0.20700015978132544
+# spot_stats.rs.min: 56.12154763503415
+# spot_stats.rs.max: 56.462849191002974
+# spot_stats.rs.drift: -0.1977714779247453
+# spot_stats.rs.u_drift: 0.0996494921747914
+# spot_stats.rs.u_stat: 0.03686030560492833
+# spot_stats.rs.u_inst: 1.3579006719314828
+# spot_stats.rs.u_total: 1.3584008675502461
 # spot_stats.rho.n: 10
 # spot_stats.rho.mean: 2.95629353955112
-# spot_stats.rho.sd: 0.006119532350475712
-# spot_stats.rho.rsd_pct: 0.20700015978132183
-# spot_stats.rho.u_stat: 0.0019351660442587038
+# spot_stats.rho.sd: 0.006119532350475803
+# spot_stats.rho.rsd_pct: 0.2070001597813249
+# spot_stats.rho.min: 2.946381250839293
+# spot_stats.rho.max: 2.9642995825276564
+# spot_stats.rho.drift: -0.010383002591049144
+# spot_stats.rho.u_drift: 0.005231598339176524
+# spot_stats.rho.u_stat: 0.0019351660442587324
 # spot_stats.rho.u_inst: 0.07128978527640285
-# spot_stats.rho.u_total: 0.07131604554638792
-# spot_stats.sigma.n: 10
-# spot_stats.sigma.mean: 0.3382627077192411
-# spot_stats.sigma.sd: 0.0007003999472757331
-# spot_stats.sigma.rsd_pct: 0.20705798519683902
-# spot_stats.sigma.u_stat: 0.00022148591064531615
-# spot_stats.sigma.u_inst: 0.008157064066101114
-# spot_stats.sigma.u_total: 0.008160070476845922
+# spot_stats.rho.u_total: 0.07131604554638793
+# spot_stats.sigma.…
 # spot_stats.end_reason: target_samples
+# sha256: 34ec9d895a71032d72ba27f1f8dabe633a68f8a0d13f6fa1c43a2a7b97702107
 ```
 
-How this file was made (2026-11-16, development branch): the in-package simulator as a 2420 with a 12.5 Ω DUT and 0.2 % Gaussian noise, 1 mA, ten samples at 10 Hz, a 50.8 mm circular sample 525 µm thick (`fpp_diameter_cm` 5.08, which puts the rows on the F84 path, and the same circle as the `fpp_sample_*` outline), a spot 18 mm from the center. It shows the format, not a measurement: the simulator answers a read at once, so the row spacing is the sampling interval alone. Files written since have `min`, `max`, `drift` and `u_drift` in each `spot_stats` group as well.
+How this file was made: the in-package simulator as a 2420 with a 12.5 Ω DUT and 0.2 % Gaussian noise, 1 mA, ten samples at 10 Hz, a 50.8 mm circular sample 525 µm thick (`fpp_diameter_cm` 5.08, which puts the rows on the F84 path, and the same circle as the `fpp_sample_*` outline), a spot 18 mm from the center. Seven of the ten rows and the `sigma` group are elided here, and the checksum is that of the whole file. It shows the format, not a measurement: the simulator answers a read at once, so the row spacing is the sampling interval alone.
 
 Two metadata blocks: one at the top (everything known when the file is opened) and one at the bottom (written at finalize), delimited by `# --- run completed ---`. Nested values are flattened with dots. Comments use the `# ` prefix; the column header row is the first non-comment line. The `units:` line is parallel-indexed to the column header.
 
@@ -159,6 +187,7 @@ A run whose file or folder was moved or deleted while it went on ends as `write_
 
 A file that was cut short shows it:
 
+- **`sha256` does not match**: the file was edited or damaged after the run. See [Is this still the file the run wrote?](#is-this-still-the-file-the-run-wrote)
 - **No trailing block**: the run did not reach finalize, or its trailing block could not be written.
 - **A last row with no line break and fewer cells than there are columns**: the file was cut in the middle of that row, and its last number may be short. Drop the row, as the Results view does.
 
@@ -170,19 +199,26 @@ A file that was cut short shows it:
 
 | Key | Meaning |
 |---|---|
-| `resistamet_format_version` | `2.0` |
+| `resistamet_format_version` | `3.0` |
 | `user`, `sample` | As entered (not sanitized; the sanitized forms are in the path) |
 | `mode` | `resistance`, `source_v`, `source_i`, `four_point`, `sweep`, `vdp` |
-| `started_at` | Local time, ISO 8601, no UTC offset |
-| `software_version` | Version of the ResistaMet backend that wrote the file |
+| `started_at` | Local time with its offset from UTC, ISO 8601 |
+| `software_version`, `software_commit`, `software_modified` | The ResistaMet backend that wrote the file: its version, the commit it was built from (`unknown` for an install without that), and whether its code had been changed since |
 | `simulated` | `true` when the readings came from the simulator; absent from a measurement |
 | `instrument` | The `*IDN?` reply |
 | `gpib_address` | VISA resource the run opened |
+| `line_frequency_hz` | The mains frequency as the instrument gives it: with `nplc`, the integration time in seconds. Empty when it was not asked (van der Pauw) or did not answer |
 | `nplc` | Integration time, in power-line cycles |
-| `sampling_rate_hz`, `settling_time_s` | The timing the run used. Resistance, source and four-point files only: a sweep is one bulk read with its own step delay (`params.delay_s`) and a van der Pauw run has its own settling (`params.settling_s`), so neither header has these two keys |
-| `filter.enabled` | Whether the instrument's averaging filter (`:SENS:AVER`) was on. When it is, every row is the mean of `filter.count` conversions |
-| `filter.type`, `filter.count` | `repeat` or `moving`, and the number of conversions, as sent. Present only when `filter.enabled` is `true`. A van der Pauw run always sends `repeat` (a moving filter would average the two polarities together) |
-| `params.*` | The requested per-mode settings; listed per mode below |
+| `sampling_rate_hz`, `settling_time_s` | The timing asked for. A sweep has its own step delay (`params.delay_s`) and a van der Pauw run its own settling (`params.settling_s`) |
+| `filter.enabled`, `filter.type`, `filter.count` | The instrument's averaging filter (`:SENS:AVER`) as sent. When it is on, every row is the mean of `filter.count` conversions. A van der Pauw or delta run always uses `repeat`: a moving filter would average the two polarities together |
+| `params.*` | The settings that were in force, as asked for; per mode below |
+| `params.auto_zero`, `params.stop_on_compliance` | In every mode |
+| `not_used.*` | Settings the run was given that had no part in it, each with the reason: `not_used.test_current_A: 0.001 (auto range chooses its own; see current_used)`. They are text on purpose |
+| `range.source_*`, `range.measure_*` | The ranges in V, A or Ω: `auto`, or the lowest range of the model that holds what was sent. Worked out, not read back. Empty for an ohms range below 20 Ω |
+| `uncertainty.basis`, `.not_included`, `.accuracy_table` | What the file's uncertainties are, what is not in them, and the model whose accuracy table they come from (`2400` for a model that is not known) |
+| `warnings.N.*`, `answers.N.*` | [What the run warned of and was answered](#warnings-and-answers) |
+
+The settings that are in no file are the VISA library and interface (how this PC reaches the instrument), whether the voltage question is asked (the question and its answer are here), and where the file and the plots go. The table the header is written from, with the reasons, is `resistamet_gui/session/run_header.py`.
 
 `params.aux_sensor_driver`, `params.aux_sensor_address` and `params.aux_channels` are added when auxiliary-sensor co-logging is on.
 
@@ -195,7 +231,42 @@ It exists in resistance mode only, as one of two keys. Both hold the reply to `:
 | Key | Unit | Written when | Meaning |
 |---|---|---|---|
 | `effective.voltage_compliance_V` | V | Manual range (`params.auto_range: false`) | The voltage limit in force for the whole run. Compliance is judged against it; see [Resistance](#resistance). |
-| `effective.voltage_compliance_V_at_configure` | V | **Auto range** (`params.auto_range: true`, the default) | What the limit was at configure time, and no more than that. In Auto range the instrument's auto-ohms function chooses its own test current and voltage limit per ohms range and moves them as it changes range, so no row was necessarily measured under this number, and `params.voltage_compliance_V` and `params.test_current_A` are not what applied either. The `I_meas` column is the record of the current that flowed. |
+| `effective.voltage_compliance_V_at_configure` | V | **Auto range** (`params.auto_range: true`, the default) | What the limit was at configure time, and no more than that. In Auto range the instrument's auto-ohms function chooses its own test current and voltage limit per ohms range and moves them as it changes range, so no row was necessarily measured under this number. The current and the limit that were set are under `not_used`; the `I_meas` column and [`current_used.*`](#current_used-resistance-runs) are the record of the current that flowed. |
+
+### `correction.*` — four-point runs
+
+How Rs and ρ in the rows come from V and I.
+
+| Key | Meaning |
+|---|---|
+| `because` | Why `params.method` is what it is: which input chose the F84 factors, or that there was none |
+| `Rs_over_V_over_I` | The whole factor between `V_over_I` and `Rs_ohm_sq`. Empty when the probe does not fit on the sample |
+| `F2`, `F_thickness` | The F84 factors in it: lateral, F₂ (Table 3), and thickness, F(w/S) (Table 4). Only on the F84 path; on the other the factor is `params.k_factor` × `params.alpha` |
+| `thickness_over_spacing`, `thickness_error` | t/s, and from t/s = 0.4, on the path without a thickness factor, what leaving it out costs, as a fraction of Rs |
+| `rho_from` | What ρ was worked out from |
+| `rho_at_C` | 23 when `rho_ohm_cm` and `sigma_S_cm` are corrected to 23 °C. Absent, they are at the sample's temperature. Rs is never corrected |
+| `F_T` (footer) | The factor of that correction, over the run's means. It depends on ρ, so each row has its own: `rho_ohm_cm / (Rs_ohm_sq · t)` |
+
+### `current_finder.*` — four-point runs that searched for their current
+
+What the [pre-run current finder](settings.md#four-point-current-finder) concluded and what from: `verdict`, `current_a`, `requested_current_a`, `resistance_ohm` (a lower bound when `bound`), `expected_voltage_v`, `noise_floor_v`, `snr`, `sig_figs`, `target_sig_figs`.
+
+### `cable_null.*` — whose cable null it is
+
+`measured_by`, `measured_at` and `test_current_A` of the null in `params.cable_null_ohm`, when it is the last one measured on this PC for this instrument. Absent for any other number: nothing is known of where it came from.
+
+### Warnings and answers
+
+Every warning and error of the run, and every question it asked, numbered through the file: the ones from before the first row are in the header, the rest in the footer.
+
+| Key | Meaning |
+|---|---|
+| `warnings.N.code`, `.message` | What it was; the message is the first one of its kind |
+| `warnings.N.at`, `.count`, `.last_at` | When, how often, and the last time when there was more than one |
+| `answers.N.kind`, `.question` | The voltage question, a wiring of a van der Pauw run, the current finder's, a test's |
+| `answers.N.answer`, `.by`, `.at` | The choice (`none` when nobody answered), who made it (`ui`, a person at a window, or `agent`), and when |
+
+What happens after the footer is written, such as an output that could not be confirmed off, is in the run's events and log only. The PySide6 window asks about a hazardous voltage before it starts the run, so its files do not have that answer.
 
 ### `test.*` — which test the run carried out
 
@@ -254,12 +325,14 @@ The closed forms are in `resistamet_gui/calculations_geometry.py`. At the center
 
 | Key | Unit | Meaning |
 |---|---|---|
-| `ended_at` | | Local time, ISO 8601 |
+| `ended_at` | | Local time with its offset from UTC, ISO 8601 |
 | `total_samples` | | Data rows written |
 | `duration_s` | s | From file open to finalize |
 | `marks_unwritten` | | Labels of the marks made after the last row, joined with `; `. A sweep's marks are all here: its rows have no `event` column. Present only when there were any |
 | `rows_unwritten` | | Rows the disk refused, which are missing from the file. Present only when there were any |
 | `end_reason` | | Why the run ended, as in the `run_ended` event: `completed`, `target_samples`, `user_stop`, `duration`, `compliance_stop`, `overpower`, `read_error`, `write_error`, `state_mismatch`, `state_unverified`, `worker_error`, … |
+
+The last line is `sha256`; see [below](#is-this-still-the-file-the-run-wrote).
 
 `state_unverified` is the end of a run in which not one status word could be read. `state_mismatch` is the end of a run in which the instrument [was not doing what the run asked for](concepts.md#what-is-verified). Its rows are flagged `STATE_MISMATCH` from there on.
 
@@ -334,6 +407,10 @@ The statistics of the quantity the run was for, over the rows that are not in co
 
 Each has `n`, `mean`, `sd`, `rsd_pct`, `min`, `max`, `drift` and `u_drift`, which mean what they do for [`spot_stats`](#spot_stats-every-four-point-run), and `u_inst`, the mean of the rows' own instrument uncertainty (`R_unc_ohm`, `R_calc_unc_ohm`, `I_unc_A`, `V_unc_V`). No combined uncertainty is stated: a run of these modes may be following a change, and then its scatter is not an uncertainty of its mean.
 
+### `current_used.*` — resistance runs
+
+The current the run measured with, from its own `I_meas` column: `first_A`, `last_A`, and `changes`, each with its data row (`row 41: 0.01 to 0.001 A`, the first 20; `changes_not_listed` counts the rest). In auto range the instrument chooses the current by its ohms range, a decade or more apart, so a change is a factor of two.
+
 ### `sweep_result.*` — every I-V sweep
 
 Written for every sweep that finished at least one leg. The `sweep_result` event carries the same numbers.
@@ -405,7 +482,7 @@ Only files in the user's own directory (not subdirectories) whose names contain 
 
 ## HDF5 layout
 
-Single dataset named `data` of compound dtype (every column as a variable-length UTF-8 string for type-mixing safety). Metadata lives in the file's `attrs` under the same dotted names the CSV uses (`params.source_current_A`, `effective.voltage_compliance_V_at_configure`, `spot.map_id`, `spot_stats.rs.mean`, …), plus `columns` and `units` attribute arrays and `resistamet_format_version`. Chunked (1024 rows per chunk), gzip level 6.
+Single dataset named `data` of compound dtype (every column as a variable-length UTF-8 string for type-mixing safety). Metadata lives in the file's `attrs` under the same dotted names the CSV uses (`params.source_current_A`, `effective.voltage_compliance_V_at_configure`, `spot.map_id`, `spot_stats.rs.mean`, …), plus `columns` and `units` attribute arrays, `resistamet_format_version`, and `header_keys` and `footer_keys`, which say what stood in which block and in what order. Chunked (1024 rows per chunk), gzip level 6.
 
 ### CSV and HDF5 parity
 
@@ -415,7 +492,7 @@ The two backends receive the same metadata dict, the same columns and the same r
 |---|---|---|
 | Metadata values | Text, re-typed by `parse_metadata` | Typed attributes (bool, int, float, str, list); `None` is stored as an empty string |
 | Floats in data rows | 10 significant figures | 10 significant figures, stored as strings |
-| Header / footer separation | Two `#` blocks | One flat `attrs` namespace |
+| Header / footer separation | Two `#` blocks | `header_keys`, `footer_keys` |
 | During the run, and after a crash | The file itself, whole up to the last row | The `.csv` it will be made from |
 | Compression | Optional gzip of the whole file at finalize | Always, internal |
 | Map assembly | Read | Read, if `h5py` is installed on the machine doing the reading; otherwise the run is listed under `skipped` |
@@ -451,7 +528,7 @@ One flag per row, in every mode. Only `OK` rows enter a mean, a fit or a van der
 | `compliance` | | `OK` on a normal reading, `V_COMP` when the voltage side hit compliance (see below) |
 | `event` | | Empty, or the labels of the event marks made since the previous row, joined with `; ` |
 
-Metadata `params`: `test_current_A`, `voltage_compliance_V`, `measurement_type`, `auto_range`, `auto_zero`, `offset_compensated_ohms`, `cable_null_ohm` (the offset subtracted from every `R_ohm` in the file, 0 when none; `R_ohm + cable_null_ohm` is the instrument's reading); plus one [`effective.*`](#effective-what-the-instrument-reported-back) key.
+Metadata `params`: `test_current_A` and `voltage_compliance_V` (both under `not_used` in auto range), `measurement_type`, `auto_range`, `auto_zero`, `offset_compensated_ohms`, `cable_null_ohm` (the offset subtracted from every `R_ohm` in the file, 0 when none; `R_ohm + cable_null_ohm` is the instrument's reading); plus one [`effective.*`](#effective-what-the-instrument-reported-back) key.
 
 **How compliance is flagged in resistance mode.** It depends on the range mode, because the voltage limit does.
 
@@ -512,7 +589,7 @@ Per-reading uncertainty on Rs / ρ / σ is recoverable downstream: `σ_X/X = √
 
 Per the F84 §11.2.2.2 forward/reverse diagnostic — `R_f / R_r` should approach 1; large deviation flags thermoelectric or rectification effects.
 
-Metadata `params`: `source_current_A`, `voltage_compliance_V`, `voltage_auto_range`, `probe_spacing_cm`, `thickness_um`, `k_factor`, `alpha`, `model`, `target_samples`, `auto_zero`; then which calculation built the rows and its inputs: `method` (`f84` or `legacy`; on `f84`, `k_factor`, `alpha` and `model` played no part), `diameter_cm`, `geometry`, `temperature_c` (`NaN` when not measured), `dopant_type`, `delta_mode`, and `delta_settling_s` when delta mode is on; last, `autoselect_current` (whether the [pre-run current finder](settings.md#four-point-current-finder) chose the current) and, when it is `true`, `autoselect_requested_current_A` (the `fpp_current` that was asked for and probed at; `source_current_A` is then the current the run used) and `autoselect_target_sig_figs`. Delta mode also shows in the file name (`_delta`) and in the extra columns.
+Metadata `params`: `source_current_A`, `voltage_compliance_V`, `voltage_auto_range`, `probe_spacing_cm`, `thickness_um`, `k_factor`, `alpha`, `model`, `target_samples`, `auto_zero`; then which calculation built the rows and its inputs: `method` (`f84` or `legacy`), `diameter_cm`, `geometry`, `temperature_c`, `dopant_type`; `delta_mode`, `delta_settling_s`; `power_warn_W`, `power_stop_W`, `stop_on_overpower`; last, `autoselect_current` (whether the [pre-run current finder](settings.md#four-point-current-finder) chose the current), `autoselect_requested_current_A` (the `fpp_current` that was asked for and probed at; `source_current_A` is then the current the run used) and `autoselect_target_sig_figs`. The inputs of the calculation that was not used are under `not_used`: `k_factor`, `alpha` and `model` on `f84`. Delta mode also shows in the file name (`_delta`) and in the extra columns.
 
 **The F₂ factor on the F84 path.** For a circle, ASTM F84 Table 3 (linear interpolation) up to S/D = 0.10, the end of the table, and the closed-form image solution the table was computed from beyond it. For a square or an L/W = 2, 3, 4 rectangle, the closed-form image series at every D/s; Smits's printed table agrees with it to 6 parts in 10 000. A sample the probe does not fit on has no factor: `Rs_ohm_sq` is NaN (the one exception is a row Smits prints with the end tips exactly on the edge, L/W = 3 at D/s = 1, returned as printed). A run with a spot adds the [`spot.*`](#spot-four-point-runs-that-carry-a-spot) block, and every four-point run ends with [`spot_stats.*`](#spot_stats-every-four-point-run).
 
@@ -569,11 +646,44 @@ Metadata `params`: `source_current_A`, `voltage_compliance_V`, `voltage_auto_ran
 
 The header row is `point,V_source,I_meas,compliance` for a voltage sweep and `point,V_meas,I_source,compliance` for a current sweep; the voltage is always the second column and the current the third. Files written before this change have `V_source,I_meas` whatever was sourced; for those, `params.source_function` says which column was sourced.
 
-Metadata `params`: `source_function`, `start`, `stop`, `step`, `compliance`, `delay_s`, `direction`, `measurement_type` (`2-wire` or `4-wire`).
+Metadata `params`: `source_function`, `start`, `stop`, `step` (as asked), `points` (one way) and `step_used` (the instrument keeps the number of points: 0.3 over 1 V is four points 0.3333 V apart), `compliance`, `delay_s`, `direction`, `measurement_type` (`2-wire` or `4-wire`).
+
+## Is this still the file the run wrote?
+
+The last line of a finished file is the SHA-256 of every line above it, header, rows and results, with the line breaks as LF. `GET /results/summary` works it out again and answers `unchanged`: `true`, `false`, or `null` for a file that has none (from before format 3.0, or cut off before its end). Without ResistaMet, on a `.csv`:
+
+```
+grep -v '^# sha256: ' FILE.csv | tr -d '\r' | shasum -a 256
+```
+
+A `.csv.gz` has the checksum of the text in it, and an HDF5 file that of the CSV it was made from, which the route puts together again.
+
+It finds an edit made by accident, a spreadsheet that saved the file, a copy that lost its end. **It is not a signature**: whoever changes a file on purpose can work out a new checksum. The CSV of the legacy pair has none.
+
+## What changed between format versions
+
+Every version is still read, by the API, the MCP server, both windows and `parse_metadata`.
+
+**3.0** (2.0.0)
+
+- What a run was given but did not use is under `not_used.*`, not `params.*`: `test_current_A` and `voltage_compliance_V` of a resistance run in auto range, which `params` gave as if they had applied; `k_factor`, `alpha` and `model` with the F84 factors, and the F84 inputs without them; the filter's type and count when it is off; the timing settings of a sweep or a van der Pauw run.
+- The file of a resistance run in auto range is named `..._R_auto`, not after the current that was set.
+- `started_at` and `ended_at` have the offset from UTC, and milliseconds.
+- New in the header: `simulated`, `software_commit`, `software_modified`, `line_frequency_hz`, `range.*`, `correction.*`, `uncertainty.*`, `cable_null.*`, `current_finder.*`, `warnings.*`, `answers.*`, `params.stop_on_compliance`, `params.power_*`, `params.stop_on_overpower`, `params.points`, `params.step_used`, and `params.auto_zero` of a sweep.
+- New in the footer: `sha256`, `current_used.*`, `correction.F_T`, `warnings.*`, `answers.*`, and what came with the 2.0.0 release candidates: `instrument_state.*`, `statistics.*`, `sweep_result.*`, `spot_stats.*`, `end_reason`.
+- A van der Pauw file has the columns `R_geometry_ohm` and `replaces_row`, a row more for every wiring measured again (`replaced_rows` in the footer), `vdp_result.resistances.*` and `vdp_result.asymmetry_limit_pct`. **Do not take its first four rows for the result**: a row that a later one replaces no longer counts.
+- The flags `RANGE_COMP`, `OVP`, `OVERRANGE`, `NO_STATUS` and `STATE_MISMATCH` in `compliance`.
+- An HDF5 file has `header_keys` and `footer_keys`.
+
+No column of numbers changed its meaning or its values.
+
+**2.0** (1.10.0 to 2.0.0rc4): one CSV with a `#` header and an end block, or HDF5. Within it, the release candidates began to write ten digits instead of six, `NaN` for the overflow value, a sweep's columns named for what was sourced, and the end reason; the files did not say so.
+
+**1.0**: a CSV without metadata and a JSON with it (still written as `csv+legacy_json`). Older files have friendly column names and a `### METADATA START ###` block.
 
 ## Reading the data back
 
-A small example to load a v2.0 CSV with metadata into pandas:
+A small example to load a CSV with metadata into pandas:
 
 ```python
 import io
@@ -608,7 +718,7 @@ with h5py.File(path[:-len(".csv")] + ".h5", "r") as f:
     print(data.dtype.names)             # column names
 ```
 
-For per-spot 4PP summaries, the **Export Summary…** button on the 4PP tab writes a separate (non-v2.0) CSV with a header block and two sections:
+For per-spot 4PP summaries, the **Export Summary…** button on the 4PP tab writes a separate CSV, of another format, with a header block and two sections:
 
 ```
 4-Point Probe Summary

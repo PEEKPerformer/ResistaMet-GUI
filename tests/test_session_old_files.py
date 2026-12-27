@@ -1,14 +1,21 @@
-"""Files of the versions before May 2026, as that code wrote them.
+"""Files of earlier versions, as that code wrote them, in every reader.
 
-The first is what ``workers.py`` wrote at cc0cb7a^ (``csv.writer`` rows, the
-metadata block at both ends); the second what ``DualExporter`` wrote after it.
+``OLDEST`` is what ``workers.py`` wrote at cc0cb7a^ (``csv.writer`` rows, the
+metadata block at both ends); ``HEADERLESS`` what ``DualExporter`` wrote after it,
+until May 2026. ``fixtures/old_files`` are whole files of format 2.0, which
+version 1.13.1 wrote from its own workers with its own simulator (a 100 ohm
+sample). ``desktop/src/lib/csv.test.ts`` reads the same files.
 """
 import io
+from pathlib import Path
 
 import pytest
 
 from resistamet_gui.session.old_files import from_the_name
+from resistamet_gui.session.run_entry import read_run
 from resistamet_gui.session.run_summary import summarise
+
+FORMAT_2 = Path(__file__).parent / 'fixtures' / 'old_files'
 
 OLDEST = """\
 ### METADATA START ###
@@ -75,3 +82,60 @@ def test_a_file_that_says_its_mode_is_not_told_another():
 ])
 def test_a_run_s_name_says_when_what_and_how(name, expected):
     assert from_the_name(name) == expected
+
+
+#: mode, where a summary has its number, and the number: 100 ohm; pi/ln 2 times
+#: that for the van der Pauw sheet; F2 F(t/s) for the wafer, 4.517 x 0.99682
+#: (F84 Tables 3 and 4 at S/D = 0.02 and t/s = 0.517).
+WROTE = {'R': ('resistance', ('R', 'mean'), 100.0), 'DATA': ('sweep', ('R', 'value'), 100.0),
+         '4PP': ('four_point', ('Rs', 'mean'), 450.27), 'vdP': ('vdp', ('R_s', 'value'), 453.24)}
+
+
+@pytest.fixture(params=WROTE)
+def of_1_13_1(request, tmp_path):
+    """``(mode, path to the number, number, the file under a name of its day)``."""
+    text = (FORMAT_2 / f'v1.13.1_{request.param}.txt').read_bytes()
+    path = tmp_path / 'Ana' / f'1798381186_film_{request.param}_1.csv'
+    path.parent.mkdir()
+    path.write_bytes(text)
+    return (*WROTE[request.param], path)
+
+
+class TestAFileOfFormat2:
+    def test_in_the_record_of_runs(self, of_1_13_1):
+        mode, _, number, path = of_1_13_1
+        run, _ = read_run(path, 'Ana', 1, 0.0)
+        assert (run.mode, run.sample, run.operator, run.state) == (mode, 'film', 'Ana', 'finished')
+        assert run.figure.value == pytest.approx(number, rel=1e-4)
+
+    def test_over_the_api_and_for_an_agent(self, of_1_13_1, tmp_path):
+        """The MCP server passes on the summary."""
+        pytest.importorskip('fastapi')
+        from fastapi.testclient import TestClient
+
+        from resistamet_gui.api import create_app
+        from resistamet_gui.config import ConfigManager
+        from resistamet_gui.session import ListSink, MeasurementSession
+        _, (quantity, key), number, path = of_1_13_1
+        config = ConfigManager(config_file=str(tmp_path / 'config.json'))
+        config.add_user('Ana')
+        config.merge_user_settings('Ana', {'file': {'data_directory': str(tmp_path)}})
+        app = create_app(MeasurementSession(ListSink()), token='t', config=config)
+        with TestClient(app, headers={'Authorization': 'Bearer t'}) as client:
+            asked = {'path': f'Ana/{path.name}'}
+            summary = client.get('/results/summary', params=asked).json()
+            assert client.get('/results/file', params=asked).text == path.read_text(encoding='utf-8')
+        assert summary['result'][quantity][key] == pytest.approx(number, rel=1e-4)
+        assert summary['unchanged'] is None and summary['finalized'] is True
+
+    def test_in_the_pyside6_results_viewer(self, of_1_13_1, main_window, monkeypatch):
+        from PySide6.QtWidgets import QFileDialog, QMessageBox
+        mode, _, _, path = of_1_13_1
+        said = []
+        monkeypatch.setattr(QFileDialog, 'getOpenFileName', lambda *args, **kwargs: (str(path), ''))
+        monkeypatch.setattr(QMessageBox, 'warning', lambda *args: said.append(args[2]))
+        main_window.open_result_csv()
+        if mode == 'sweep':     # it plots against time and says that it cannot
+            assert 'elapsed-time' in said[0]
+        else:
+            assert len(main_window.results_data['time']) == (4 if mode == 'vdp' else 3)

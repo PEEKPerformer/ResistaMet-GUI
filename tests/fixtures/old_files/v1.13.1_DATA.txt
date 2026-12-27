@@ -1,0 +1,34 @@
+# resistamet_format_version: 2.0
+# user: Ana
+# sample: film
+# mode: sweep
+# started_at: 2026-12-27T09:19:49.786939
+# software_version: 1.13.1
+# instrument: KEITHLEY INSTRUMENTS INC.,MODEL 2420,9999999,C30   Mar 17 2006 09:29:29/A02  /SIM
+# gpib_address: GPIB0::24::INSTR
+# sampling_rate_hz: 20.0
+# nplc: 1
+# settling_time_s: 0.0
+# params.source_function: voltage
+# params.start: 0.0
+# params.stop: 1.0
+# params.step: 0.25
+# params.compliance: 0.1
+# params.delay_s: 0.01
+# params.direction: up_down
+# units: ,V,A,
+point,V_source,I_meas,compliance
+0,0,0,OK
+1,0.25,0.0025,OK
+2,0.5,0.005,OK
+3,0.75,0.0075,OK
+4,1,0.01,OK
+5,1,0.01,OK
+6,0.75,0.0075,OK
+7,0.5,0.005,OK
+8,0.25,0.0025,OK
+9,0,0,OK
+# --- run completed ---
+# ended_at: 2026-12-27T09:19:49.790161
+# total_samples: 10
+# duration_s: 0.0032291412353515625
