@@ -4,6 +4,7 @@
 import { useEffect } from "react";
 import { Rail, type RailGroup } from "../frame";
 import { runGoing } from "../lib/runState";
+import { runView } from "../lib/runTitle";
 import { viewIndexForKey } from "../lib/viewKeys";
 import { useSimulated } from "../shell/useSimulated";
 import { useSession } from "../state/session";
@@ -43,7 +44,7 @@ export function AppRail({ onChangeOperator }: { onChangeOperator: () => void }) 
       foot={REVIEW}
       log={{ open: ui.logOpen, onToggle: () => setLogOpen(!ui.logOpen) }}
       current={ui.view}
-      live={going ? status!.mode : null}
+      live={going ? runView(status!, VIEWS) : null}
       onGo={setView}
       digits={digits}
       simulated={simulated}

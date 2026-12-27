@@ -6,10 +6,10 @@ import { RunBar, type Draw, type Fact } from "../frame";
 import { Plane } from "../instrument/plane/Plane";
 import { readingFrom } from "../instrument/plane/fromBackend";
 import { contactOf } from "../lib/contact";
-import { MODE_LABEL } from "../lib/fields";
 import { formatElapsed } from "../lib/format";
 import { touchThreshold } from "../lib/outputState";
 import { isContinuous, runGoing } from "../lib/runState";
+import { runTitle } from "../lib/runTitle";
 import { getSeries } from "../state/samples";
 import { useSession, type SessionSnapshot } from "../state/session";
 import { useApi } from "./AppContext";
@@ -75,11 +75,10 @@ function elapsed(latestS: number | null, now: number): string | null {
 }
 
 function runFacts({ status, runs, runStartedBy }: SessionSnapshot, time: string | null): Fact[] {
-  const { mode } = status!;
   const waiting = status!.state === "awaiting_prompt";
   return [
     ...(runStartedBy === "agent" ? [{ label: "Started by", value: "AI agent", plate: true }] : []),
-    { label: waiting ? "Waiting for an answer" : mode === null ? "Run" : MODE_LABEL[mode], value: runs.going?.sample ?? "unnamed" },
+    { label: waiting ? "Waiting for an answer" : runTitle(status!), value: runs.going?.sample ?? "unnamed" },
     ...(runs.going?.user ? [{ label: "Operator", value: runs.going.user, minor: true }] : []),
     ...(time === null || waiting ? [] : [{ label: "Elapsed", value: time }]),
   ];
