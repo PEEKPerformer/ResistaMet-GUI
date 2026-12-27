@@ -291,6 +291,9 @@ class TestAnHdf5Run:
     def test_its_end_block_is_all_there(self, fake_rm, tmp_path, mode):
         pytest.importorskip('h5py')
         from resistamet_gui.data_export import _flatten_metadata
+        from resistamet_gui.testdefs import builtin
+        test = {'resistance': builtin.RESISTANCE_OVER_TIME, 'sweep': builtin.IV_CONTACT_CHECK,
+                'four_point': builtin.FILM_SHEET_RESISTANCE, 'vdp': builtin.VAN_DER_PAUW}[mode]
         config = ConfigManager(config_file=str(tmp_path / 'config.json'))
         config.add_user('alice')
         config.merge_user_settings('alice', {
@@ -312,12 +315,14 @@ class TestAnHdf5Run:
         app = create_app(session, token=TOKEN, config=config)
         with TestClient(app) as client:
             client.headers.update({'Authorization': f'Bearer {TOKEN}'})
-            session.start(config.get_user_settings('alice'), mode, 'film', 'alice')
+            session.start(config.get_user_settings('alice'), mode, 'film', 'alice', test=test,
+                          test_inputs={'window_s': 1.0} if mode == 'resistance' else None)
             assert finished.wait(60)
             summary = client.get('/results/summary').json()
         assert summary['path'].endswith('.h5')
         [written] = sink.of_type('file_finalized')
         assert set(summary['end']) == {key for key, _ in _flatten_metadata(written.payload['end_metadata'])}
+        assert any(key.startswith('test_result.') for key in summary['end'])
         assert 'note' not in summary['result']      # read, not worked out again
 
 

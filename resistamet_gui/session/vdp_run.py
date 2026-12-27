@@ -75,13 +75,15 @@ class _Reading:
     one overflow among several is not averaged into a number that looks like
     a measurement. ``unusable`` counts them. ``in_compliance`` is true when
     any raw reading had the compliance status bit set or was within 1 % of
-    the voltage limit, as an overflow always is.
+    the voltage limit, as an overflow always is. ``status_word`` is the raw
+    readings' status words, combined bit by bit (or).
     """
 
-    __slots__ = ('voltage', 'in_compliance', 'unusable', 'count')
+    __slots__ = ('voltage', 'in_compliance', 'unusable', 'count', 'status_word')
 
-    def __init__(self, voltage, in_compliance, unusable, count):
+    def __init__(self, voltage, in_compliance, unusable, count, status_word):
         self.voltage = voltage
+        self.status_word = status_word
         self.in_compliance = in_compliance
         self.unusable = unusable
         self.count = count
@@ -132,7 +134,9 @@ class VdpRun:
 
     def __init__(self, sample_name, username, settings, control, events,
                   safety_ack='skip', prompt_timeout_s=None, instrument_lock=None,
-                  recover_output=False, wait_for_rewiring=False):
+                  recover_output=False, wait_for_rewiring=False, test=None):
+        #: The NamedTest this run carries out; None for a Manual run.
+        self._test = test
         #: See ContinuousRun: the *RST at connect settles an output the last
         #: run left in doubt, and this makes the run say so.
         self._recover_output = recover_output
@@ -240,9 +244,10 @@ class VdpRun:
                 refused = True
                 return
 
-            if touch_safety.declined(self._control, self._events, self.settings, self.MODE,
-                                     self.sample_name, self.username, self._safety_ack,
-                                     self._prompt_timeout_s):
+            if (touch_safety.declined(self._control, self._events, self.settings, self.MODE,
+                                      self.sample_name, self.username, self._safety_ack,
+                                      self._prompt_timeout_s)
+                    or (self._test and self._test.declined(self._prompt_timeout_s))):
                 refused = True
                 # finish() keeps the first reason, so a timeout reports as one.
                 self._control.finish('cancelled')
@@ -562,6 +567,7 @@ class VdpRun:
                 'current_a': self._i_mag,
                 'group': geom.group,
                 'compliance': list(in_compliance),
+                'status_word': (pos.status_word | neg.status_word) or None,
             })
 
             for label, reading in ((geom.label_pos, pos), (geom.label_neg, neg)):
@@ -633,7 +639,7 @@ class VdpRun:
             for v in values)
         voltage = float('nan') if unusable else sum(values) / n
         return _Reading(voltage, bool(stat_or & _STAT_BIT_COMPLIANCE) or at_limit,
-                        unusable, n)
+                        unusable, n, stat_or)
 
     def _compute_and_emit_result(self) -> None:
         from ..calculations_vdp import calculate_van_der_pauw
@@ -745,6 +751,8 @@ class VdpRun:
                 end_metadata['marks_unwritten'] = "; ".join(leftover_marks)
             if result_dict is not None:
                 end_metadata['vdp_result'] = result_dict
+            if self._test:
+                end_metadata.update(self._test.footer(end_metadata))
             self.exporter.finalize(end_metadata)
             self._take_final_path()
             self._events.emit('file_finalized', {
@@ -755,6 +763,8 @@ class VdpRun:
             return
         if self.exporter.refused_rows:
             self._events.error('rows_unwritten', 'file', missing_rows(self.exporter))
+        if self._test:
+            self._test.announce(self.filename)
 
     def _take_final_path(self) -> None:
         """After finalize: the file as it is now on disk.

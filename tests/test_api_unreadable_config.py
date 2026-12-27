@@ -110,6 +110,9 @@ def test_nothing_is_saved_over_it_before_a_person_decides(files, open_api, which
         if client is ui:    # an agent may not import, whatever the files are like
             assert client.post('/settings/import', json={
                 'path': str(broken), 'sha256': '', 'operators': []}).status_code == 503
+        assert client.post('/tests', json={
+            'username': 'alice', 'title': 'Mine', 'mode': 'resistance'}).status_code == 503
+        assert client.delete('/tests/mine', params={'user': 'alice'}).status_code == 503
         assert client.patch('/profiles/alice',
                             json={'measurement': {'nplc': 1.0}}).status_code == 503
     assert broken.read_text() == HALF

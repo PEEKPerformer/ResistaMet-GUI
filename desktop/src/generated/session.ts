@@ -169,6 +169,7 @@ export interface SessionStatus {
   run_id: string | null;
   started_by: string | null;
   state: "idle" | "identifying" | "running" | "paused" | "awaiting_prompt" | "stopping";
+  test: TestRef | null;
 }
 /**
  * The SourceMeter as last seen: what ``identify`` returns, and the data
@@ -199,8 +200,15 @@ export interface PendingPrompt {
   detail: {
     [k: string]: unknown | undefined;
   };
-  kind: "vdp_geometry" | "safety_voltage_ack" | "cable_null_shorted" | "fpp_current_decision";
+  kind: "vdp_geometry" | "safety_voltage_ack" | "cable_null_shorted" | "fpp_current_decision" | "test_question";
   options: string[];
   prompt_id: string;
   requires_human: boolean;
+}
+/**
+ * Which test a run carries out.
+ */
+export interface TestRef {
+  id: string;
+  version: number;
 }

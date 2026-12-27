@@ -106,7 +106,7 @@ class ContinuousRun(RunBase):
             self._take_instrument_lock()
             self._abandon_if_stopped()      # the wait for the lock can take seconds
             self._check_spot()
-            self._ask_about_voltage()
+            self._ask_a_person()
             self._abandon_if_stopped()      # acknowledged and stopped at once: the stop wins
 
             plan = RunPlan.from_settings(self.settings)
@@ -427,6 +427,8 @@ class ContinuousRun(RunBase):
             if leftover_marks:
                 end_metadata['marks_unwritten'] = "; ".join(leftover_marks)
             end_metadata.update(self._results.footer(end_metadata['end_reason']))
+            if self._test:
+                end_metadata.update(self._test.footer(end_metadata))
             self.exporter.finalize(end_metadata)
             self._take_final_path()
             self._events.emit('file_finalized', {
@@ -441,6 +443,8 @@ class ContinuousRun(RunBase):
         if 'spot_stats' in end_metadata:
             self._spot_report = SpotReport(self._events, self._spot_record)
             self._spot_report.announce(self.filename, end_metadata['spot_stats'])
+        if self._test:
+            self._test.announce(self.filename)
         reason = self._control.finish_reason or 'completed'
         self._events.log('completed', f"Measurement ({self._mode_name}) " + (
             f"completed! Data saved to: {self.filename}" if reason in OK_REASONS

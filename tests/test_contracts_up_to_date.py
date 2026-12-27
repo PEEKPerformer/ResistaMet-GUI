@@ -19,6 +19,7 @@ CONTRACTS = [
     ('events', export_contracts.events_schema),
     ('maps', export_contracts.maps_schema),
     ('session', export_contracts.session_schema),
+    ('tests', export_contracts.tests_schema),
 ]
 
 
@@ -34,6 +35,12 @@ def test_committed_contract_matches_models(name, builder):
 @pytest.mark.parametrize("name,builder", CONTRACTS, ids=[n for n, _ in CONTRACTS])
 def test_export_is_deterministic(name, builder):
     assert export_contracts.render(builder()) == export_contracts.render(builder())
+
+
+def test_the_tests_page_prints_the_definitions_as_they_are():
+    text = export_contracts.TESTS_PAGE.read_text(encoding='utf-8')
+    assert export_contracts.tests_page(text) == text, (
+        "docs/tests.md is stale — run python tools/export_contracts.py")
 
 
 def test_every_mode_has_a_definition():

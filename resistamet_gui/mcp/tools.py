@@ -97,6 +97,12 @@ Overrides = Annotated[Optional[Dict[str, Any]], Field(
                 "Numbers must be JSON numbers, booleans JSON booleans. describe_mode "
                 "lists the keys a mode accepts.")]
 
+Test = Annotated[Optional[Dict[str, Any]], Field(
+    description="The test the run carries out, as list_tests gives it: {\"id\", optional "
+                "\"version\", \"inputs\": what the test asks for by name}. Its settings come "
+                "between the profile's and overrides; mode must be the test's. Left out: a "
+                "plain run of the mode.")]
+
 
 def result(value: Dict[str, Any]) -> CallToolResult:
     """A tool result: compact JSON text for the model, the same as structured data."""
@@ -344,11 +350,26 @@ def _register_reads(server: MCPServer, backend: Backend, shown: ShownPrompt) -> 
         "prompt_timeout_s gives how long each prompt waits by default, in s, and the most "
         "start_run may ask for."))
 
-    async def check_settings(user: User, mode: Mode,
-                             overrides: Overrides = None) -> CallToolResult:
+    async def list_tests(user: User) -> CallToolResult:
+        listed = await ask(backend, 'GET', '/tests', params={'user': user})
+        return result({'tests': [
+            {**{key: one['definition'][key] for key in ('id', 'version', 'mode')},
+             'scope': one['scope'], 'page': one['page']} for one in listed['tests']]})
+
+    server.add_tool(list_tests, annotations=READ, title="List tests", description=(
+        "The named tests a user can run: a mode with the settings a question needs, the "
+        "reason for each, and a calculated result (a gauge factor, a sheet resistance, a "
+        "pass or fail). page is the whole definition: what the test does and does not do, "
+        "what it fixes, leaves open and asks for (the names under 'Entered for the test' "
+        "are its inputs). Pass its id and inputs as test to check_settings and start_run. "
+        "A person may override what a test fixes; the file records every such departure."))
+
+    async def check_settings(user: User, mode: Mode, overrides: Overrides = None,
+                             test: Test = None) -> CallToolResult:
         keys = (await mode_entry(backend, mode)).get('override_keys', [])
         resolved = await ask(backend, 'POST', '/settings/resolve', json_body={
-            'mode': mode, 'username': user, 'overrides': overrides or {}})
+            'mode': mode, 'username': user, 'overrides': overrides or {},
+            **({'test': test} if test else {})})
         measurement = resolved.get('settings', {}).get('measurement', {})
         limits = resolved.get('agent_limits')
         hazard = resolved.get('hazard')
@@ -364,6 +385,8 @@ def _register_reads(server: MCPServer, backend: Backend, shown: ShownPrompt) -> 
             'derived': resolved.get('derived'),
             'settings': {key: measurement[key] for key in keys if key in measurement},
         }
+        if test:
+            checked['test'] = resolved.get('settings', {}).get('test')
         notes = setting_notes(mode, measurement, hazard)
         if notes:
             checked['notes'] = notes
@@ -385,7 +408,9 @@ def _register_reads(server: MCPServer, backend: Backend, shown: ShownPrompt) -> 
         "current and power left to the instrument) are this machine's, the same for every "
         "user, and only a person can change them. notes: what these settings mean for the run that is easy to miss, "
         "e.g. a touch-safety prompt, or a resistance run in auto range, where the "
-        "instrument chooses the test current and voltage limit itself."))
+        "instrument chooses the test current and voltage limit itself. With test, test "
+        "says what the file will record of it: inputs, departures from what the test "
+        "fixes, and what its pre-checks found."))
 
 
 def _register_runs(server: MCPServer, backend: Backend, shown: ShownPrompt) -> None:
@@ -402,11 +427,14 @@ def _register_runs(server: MCPServer, backend: Backend, shown: ShownPrompt) -> N
             prompt_timeout_s: Annotated[Optional[float], Field(gt=0, description=(
                 "How long a prompt may wait for a person before the run is abandoned, "
                 "in seconds; default 900."))] = None,
+            test: Test = None,
     ) -> CallToolResult:
         body: Dict[str, Any] = {'mode': mode, 'username': user, 'sample_name': sample_name,
                                 'overrides': overrides or {}, 'client': CLIENT}
         if spot is not None:
             body['spot'] = spot
+        if test is not None:
+            body['test'] = test
         if prompt_timeout_s is not None:
             body['prompt_timeout_s'] = prompt_timeout_s
         started = await ask(backend, 'POST', '/session/start', json_body=body)

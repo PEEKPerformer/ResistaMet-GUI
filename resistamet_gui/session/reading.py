@@ -34,6 +34,14 @@ class Reading:
     #: The two polarities behind a reversal pair; None for a plain reading.
     delta: Optional[Dict[str, float]] = None
 
+    @property
+    def status_word(self) -> int:
+        """The instrument's status word, always the last element; 0 if there is none."""
+        try:
+            return int(float(self.raw.rsplit(',', 1)[-1]))
+        except (ValueError, OverflowError):
+            return 0
+
 
 def read_delta_pair(keithley, control, state):
     """A current-reversal (delta) pair for 4PP: one reading at +I, one at -I.

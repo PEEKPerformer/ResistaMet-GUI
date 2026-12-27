@@ -28,14 +28,9 @@ def parse_reading(run: Acquisition, reading: Reading):
 
     Returns ``(values, compliance_status, compliance_type)``.
     """
-    # All modes include STAT as the last element. Fixed element order:
-    # VOLT,CURR,RES,STAT or VOLT,CURR,STAT.
+    # Fixed element order: VOLT,CURR,RES,STAT or VOLT,CURR,STAT.
     parts = [p.strip() for p in reading.raw.split(',') if p.strip()]
-    stat_word = 0
-    try:
-        stat_word = int(float(parts[-1]))
-    except (ValueError, IndexError):
-        pass
+    stat_word = reading.status_word
     hw_compliance = bool(stat_word & _STAT_BIT_COMPLIANCE)
     args = (parts, stat_word, hw_compliance, run.measurement, run.measurement['nplc'],
             run.model, run.state, run.events)
@@ -202,6 +197,7 @@ class PollingLoop:
             'compliance': compliance,
             'event_marker': event_marker,
             'values': values,
+            'status_word': reading.status_word or None,
         }
         if derived:
             payload['derived'] = derived

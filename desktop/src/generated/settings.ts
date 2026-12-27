@@ -378,6 +378,7 @@ export interface RunRequest {
   prompt_timeout_s?: number;
   sample_name: string;
   spot?: SpotRequest | null;
+  test?: TestRequest | null;
   username: string;
 }
 /**
@@ -407,6 +408,16 @@ export interface SpotRequest {
   map_id: string;
   x_mm?: number | null;
   y_mm?: number | null;
+}
+/**
+ * The test a run is asked to carry out (``testdefs``), and what was
+ * entered for it. ``version`` left out is the newest; one that is given and
+ * is no longer there is refused rather than replaced.
+ */
+export interface TestRequest {
+  id: string;
+  inputs?: {};
+  version?: number | null;
 }
 
 /**
@@ -1071,6 +1082,10 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
       "required": true
     },
     "spot": {
+      "nullable": true,
+      "default": null
+    },
+    "test": {
       "nullable": true,
       "default": null
     },

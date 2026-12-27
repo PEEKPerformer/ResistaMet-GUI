@@ -11,8 +11,9 @@ from .samples import sweep_point
 def parse_sweep(response: str):
     """The points of a sweep's bulk answer, ``V,I,STAT`` after ``V,I,STAT``.
 
-    Yields ``(voltage, current, 'OK' or 'COMP')`` (``samples.sweep_point``). A
-    point that is not three numbers is NaN: the ones after it keep their place.
+    Yields ``(voltage, current, 'OK' or 'COMP', status word)``; the first three
+    as ``samples.sweep_point`` has them. A point that is not three numbers is
+    NaN: the ones after it keep their place.
     """
     parts = [p.strip() for p in response.split(',') if p.strip()]
     for i in range(0, len(parts), 3):
@@ -22,7 +23,7 @@ def parse_sweep(response: str):
             stat = int(float(parts[i + 2])) if i + 2 < len(parts) else 0
         except (ValueError, IndexError):
             v, c, stat = float('nan'), float('nan'), 0
-        yield sweep_point(v, c, stat)
+        yield (*sweep_point(v, c, stat), stat)
 
 
 @dataclass
@@ -35,6 +36,8 @@ class SweepLeg:
     compliance: List[str] = field(default_factory=list)
     #: Whether each point's row reached the file.
     written: List[bool] = field(default_factory=list)
+    #: Of the last point.
+    status_word: int = 0
 
     def add(self, voltage: float, current: float, compliance: str, written: bool) -> None:
         self.voltages.append(voltage)
@@ -82,7 +85,8 @@ class SweepRun:
             for leg in legs:
                 self._events.emit('sweep_segment', {
                     'direction': leg.direction, 'voltages': leg.voltages,
-                    'currents': leg.currents, 'compliance': leg.compliance})
+                    'currents': leg.currents, 'compliance': leg.compliance,
+                    'status_word': leg.status_word or None})
             self._events.log('sweep_finished', f"Sweep complete: {self._summary(legs)}")
         except RunStopped:
             # Not a sweep error: the run shuts down as for any stop.
@@ -129,9 +133,10 @@ class SweepRun:
         response = self._keithley.query(":READ?").strip()
         self._keithley.write(":OUTP OFF")
         leg = SweepLeg(direction)
-        for v, c, compliance in parse_sweep(response):
+        for v, c, compliance, status_word in parse_sweep(response):
             written = self._write_row([first_row + len(leg), v, c, compliance])
             leg.add(v, c, compliance, written)
+            leg.status_word = status_word
         self._results.add_leg(direction, *leg.as_filed())
         return leg
 

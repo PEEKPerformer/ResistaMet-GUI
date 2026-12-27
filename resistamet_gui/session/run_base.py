@@ -41,7 +41,7 @@ class RunBase:
 
     def __init__(self, mode, sample_name, username, settings, control, events,
                   safety_ack='skip', prompt_timeout_s=None, instrument_lock=None,
-                  recover_output=False):
+                  recover_output=False, test=None):
         self.mode = mode
         #: The mode as log messages name it; self.mode stays the internal key.
         self._mode_name = MODE_DISPLAY_NAMES[mode]
@@ -52,6 +52,8 @@ class RunBase:
         #: is driving the run.
         self._control = control
         self._events = events
+        #: The NamedTest this run carries out; None for a Manual run.
+        self._test = test
         self._safety_ack = safety_ack
         #: None = wait forever (the GUI has an operator at the bench).
         self._prompt_timeout_s = prompt_timeout_s
@@ -110,10 +112,12 @@ class RunBase:
         if self._control.stopped():
             raise RunAbandoned(refused=True)
 
-    def _ask_about_voltage(self) -> None:
-        if touch_safety.declined(self._control, self._events, self.settings, self.mode,
-                                 self.sample_name, self.username, self._safety_ack,
-                                 self._prompt_timeout_s):
+    def _ask_a_person(self) -> None:
+        """The voltage at the leads first, then what the test asks, if it does."""
+        if (touch_safety.declined(self._control, self._events, self.settings, self.mode,
+                                  self.sample_name, self.username, self._safety_ack,
+                                  self._prompt_timeout_s)
+                or (self._test and self._test.declined(self._prompt_timeout_s))):
             # finish() keeps the first reason, so a timeout reports as one.
             self._control.finish('cancelled')
             raise RunAbandoned(refused=True)

@@ -30,7 +30,7 @@ class PendingPrompt(EventModel):
 
     prompt_id: str
     kind: Literal['vdp_geometry', 'safety_voltage_ack', 'cable_null_shorted',
-                  'fpp_current_decision']
+                  'fpp_current_decision', 'test_question']
     options: List[str]
     requires_human: bool
     detail: Dict[str, Any]
@@ -146,6 +146,14 @@ class Health(EventModel):
     client_version: Optional[str]
 
 
+class TestRef(EventModel):
+    """Which test a run carries out."""
+
+    id: str
+    version: int
+    title: str
+
+
 class SessionStatus(EventModel):
     """One session: its state and the run it is on, or was last on."""
 
@@ -154,6 +162,8 @@ class SessionStatus(EventModel):
     run_id: Optional[str]
     mode: Optional[Literal['resistance', 'source_v', 'source_i', 'four_point',
                            'sweep', 'vdp']]
+    #: The test that run carries out; None for a plain (Manual) run.
+    test: Optional[TestRef]
     #: Who started that run: the API role of the token that asked for it
     #: (``ui``, ``agent``); None for a run started without one.
     started_by: Optional[str]
