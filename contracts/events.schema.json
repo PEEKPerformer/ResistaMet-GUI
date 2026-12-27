@@ -164,6 +164,7 @@
                 "timeout",
                 "link_lost",
                 "bad_address",
+                "not_shorted",
                 "unknown"
               ],
               "title": "Code",

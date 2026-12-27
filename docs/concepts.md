@@ -155,7 +155,7 @@ Source-then-measure timing matters: switch the source level, wait, then read. To
 
 ## Cable null
 
-"Measure the lead resistance once, subtract it from every subsequent reading." One button in the Resistance tab: short the leads, click **Null**, the measured R becomes a software offset stored as `res_cable_null` until cleared. Useful for thin-film resistance work where lead/probe-tip R is a meaningful fraction of the DUT R but you can't 4-wire (e.g. through a switch matrix).
+"Measure the lead resistance once, subtract it from every subsequent reading." Short the leads and measure them from the Resistance screen: the measured R becomes a software offset, `res_cable_null`, until cleared. Useful for thin-film resistance work where lead/probe-tip R is a meaningful fraction of the DUT R but you can't 4-wire (e.g. through a switch matrix).
 
 ## Uncertainty: instrument vs statistical vs combined
 

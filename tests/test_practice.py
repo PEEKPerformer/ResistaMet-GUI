@@ -94,6 +94,17 @@ def test_a_practice_run_is_marked_in_its_folder_its_name_and_its_header(window, 
     assert any('instrument' in line and ',SIMULATED,' in line for line in header)
 
 
+def test_no_cable_null_comes_from_the_practice_instrument(window):
+    """Its 100 ohm sample would come off every later reading of the real one."""
+    asked = {'username': 'Ada', 'test_current_a': 1e-3}
+    _practise(window)
+    reply = window.post('/instruments/cable-null', json=asked)
+    assert reply.status_code == 409 and 'practice' in reply.json()['detail']
+    assert window.get('/instruments/cable-null').json() == {'cable_null': None}
+    _practise(window, on=False)
+    assert window.get('/instruments/cable-null').json() == {'cable_null': None}
+
+
 def test_no_list_of_results_mixes_practice_with_measurements(window, session, tmp_path):
     measured = tmp_path / 'data' / 'Ada' / '1_real_R_1.00mA.csv'
     measured.parent.mkdir(parents=True)

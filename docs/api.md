@@ -112,6 +112,7 @@ One sidecar drives one instrument and one run at a time.
 |---|---|
 | `idle` | Nothing running. The only state that accepts `start`, `identify` and a resource scan. |
 | `identifying` | `POST /instruments/identify` holds the bus. |
+| `nulling` | `POST /instruments/cable-null` holds the bus, with the output on. |
 | `running` | A run's acquisition thread is alive. |
 | `paused` | Continuous run paused; the output stays on. |
 | `awaiting_prompt` | The run is blocked on a [prompt](#prompts). |
@@ -253,6 +254,8 @@ A [test](tests.md) is a named, versioned definition over one of the modes. The m
 |---|---|---|---|
 | `GET /instruments/resources` | query `visa_library`, `gpib_interface` (both optional: default to this PC's settings) | `{"resources": [...], "backend": {"requested","kind","library","version"}, "gpib_interface": name or null, "diagnosis": …}`. `diagnosis` says why the address this PC is set to is not among `resources`; null when it is ([below](#when-the-instrument-cannot-be-reached)) | 409 session not idle (a scan puts traffic on the bus); 422 override not allowed (below); 503 nothing to list with, or the GPIB interface did not open |
 | `POST /instruments/identify` | `{"address", "visa_library"?, "gpib_interface"?}` | `{"address","idn","model","max_source_v","max_source_i","max_power_w","diagnosis"}`. `diagnosis` is null for a supported model | 409 session not idle, or the instrument lock is held; 422 override not allowed; 503 anything that went wrong talking to it |
+| `GET /instruments/cable-null` | | `{"cable_null": record or null}`: what was last measured of the cables at this PC's address, by anybody. A record is `resistance_ohm`, `test_current_a`, `measured_at` (Unix seconds), `measured_by`, `address`; it is kept in `~/.resistamet/cable_null/` | 403 for an agent |
+| `POST /instruments/cable-null` | `{"username", "test_current_a"}`, with the probe tips shorted together | The new record. A run takes it off its readings only when it is sent as `res_cable_null`. When the output could not be confirmed off, `output_may_be_on` in the session status says so, good reading or not | 403 for an agent; 409 session not idle, the instrument lock is held, or the practice instrument is in use; 422 a current outside `res_test_current`'s bounds; 503 with the diagnosis, `not_shorted` when what it read is no cable |
 
 Passing `visa_library` or `gpib_interface` tries a value before it is saved. The per-request `visa_library` may only be `""`, `@ivi`, `@py`, or the value this PC already has stored; the per-request `gpib_interface` must be a Prologix `…::INTFC` name or the stored value. Anything else is a 422 and nothing is opened. A path to a VISA library can only be stored through `PATCH /profiles/{username}`, by the `ui` role, and only if the file exists. `backend.kind` is `ivi` (vendor library), `py` (pyvisa-py) or `unknown` (the simulator).
 

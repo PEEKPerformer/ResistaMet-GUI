@@ -82,6 +82,7 @@ export interface ConnectionDiagnosis {
     | "timeout"
     | "link_lost"
     | "bad_address"
+    | "not_shorted"
     | "unknown";
   detail?: string;
   identity?: string | null;

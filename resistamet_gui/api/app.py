@@ -43,7 +43,7 @@ from ..schema.config_status import ConfigStatus, UnreadableFile
 from ..schema.settings_modes import CLIENT_TEXT_PATTERN
 from ..session.manager import MeasurementSession, SessionBusy
 from ..session.run_index import RunIndex
-from ..session.status import ConnectionRefusal, Health
+from ..session.status import NO_RUN, ConnectionRefusal, Health
 from .agent_access import AgentAccess
 
 logger = logging.getLogger(__name__)
@@ -129,7 +129,7 @@ class ApiState:
     def _agents_run(self) -> Optional[str]:
         """The id of the run that is going, if an agent started it."""
         now = self.session.status()
-        going = now['state'] not in ('idle', 'identifying')
+        going = now['state'] not in NO_RUN
         return now['run_id'] if going and now['started_by'] == AGENT_ROLE else None
 
     def _withdraw_agent_token(self, token: str) -> None:

@@ -80,6 +80,14 @@ def _private_output_markers(_private_dir, monkeypatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _private_cable_nulls(_private_dir, monkeypatch) -> None:
+    """No test reads or replaces what was measured of this machine's cables."""
+    from resistamet_gui.session import cable_null
+
+    monkeypatch.setattr(cable_null, 'default_record_dir', lambda: _private_dir / 'cable_null')
+
+
+@pytest.fixture(autouse=True)
 def _no_sleep_inhibitor(request, monkeypatch) -> None:
     """No simulated run asks this computer to stay awake.
 

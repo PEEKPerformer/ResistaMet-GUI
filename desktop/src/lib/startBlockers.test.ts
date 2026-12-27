@@ -30,6 +30,7 @@ test("each thing that keeps Start off says so", () => {
   assert.deepEqual(texts({ check: { state: "waiting" } }), ["The settings are being checked."]);
   // The mode of an identify is the last run's; no run of it is going.
   assert.deepEqual(texts({ session: { state: "identifying", mode: "sweep" } }), ["The instrument is being identified."]);
+  assert.deepEqual(texts({ session: { state: "nulling", mode: "sweep" } }), ["The leads are being measured."]);
   assert.deepEqual(texts({ reachable: null }), ["The measurement backend has not answered yet."]);
   assert.deepEqual(texts({ session: { state: "paused", mode: "sweep" } }), ["The I-V sweep run has to end first."]);
   const check = { id: "iv_contact_check", title: "I-V / contact check", version: 1 };

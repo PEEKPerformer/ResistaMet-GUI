@@ -20,8 +20,9 @@ the same VISA resource.
 import logging
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, Iterator, List, Optional, get_args
 
 from .. import output_marker, simulator
 from ..connection import ConnectFailed, diagnose
@@ -30,23 +31,27 @@ from ..schema.settings_modes import ClientInfo
 from ..schema.spots import SpotRequest, check_spot_mode
 from ..testdefs.definition import Definition
 from ..testdefs.resolve import resolve_test_run
+from . import cable_null
 from .aux_log import aux_connection_message, read_once
+from .cable_null import CableNullRecord
 from .continuous_run import ContinuousRun
 from .control import InvalidPromptChoice, RunControl
 from .emitter import EventEmitter
 from .events import InstrumentStatePayload
 from .instrument_lock import HeldInstrument, hold_instrument
 from .named_test import NamedTest
-from .status import (InstrumentInfo, OutputInDoubt, PendingPrompt, SensorReadout, SessionStatus,
-                     TestRef)
+from .status import (InstrumentInfo, OutputInDoubt, PendingPrompt, SensorReadout, SessionState,
+                     SessionStatus, TestRef)
 from .vdp_run import VdpRun
 
 logger = logging.getLogger(__name__)
 
 #: States a session can be in. 'stopping' is brief: the run is winding down.
-STATES = ('idle', 'identifying', 'running', 'paused', 'awaiting_prompt', 'stopping')
+STATES = get_args(SessionState)
 
 VDP_MODE = 'vdp'
+
+OUTPUT_UNVERIFIED = "Instrument output may still be ON — check the front panel."
 
 
 class SessionBusy(RuntimeError):
@@ -425,11 +430,7 @@ class MeasurementSession:
         """
         from ..instrument import Keithley2400, limits_of
 
-        with self._lock:
-            if self._state != 'idle':
-                raise SessionBusy(f"session is {self._state}")
-            self._state = 'identifying'
-        try:
+        with self._bus('identifying'):
             with hold_instrument(address):
                 self._recovering = output_marker.pending(address)
                 instrument = Keithley2400(address, visa_library=visa_library,
@@ -446,8 +447,7 @@ class MeasurementSession:
                                       "Output turned OFF after the previous run lost its link.")
                         else:
                             self._say('output_unverified',
-                                      "Instrument output may still be ON — check the front panel.",
-                                      level='warning')
+                                      OUTPUT_UNVERIFIED, level='warning')
                     spec = instrument.detect_model()
                 except Exception as exc:
                     raise ConnectFailed(diagnose(exc, address, instrument)) from exc
@@ -461,6 +461,36 @@ class MeasurementSession:
             }
             self._instrument = InstrumentInfo(**found)
             return self._instrument.model_dump()
+
+    def measure_cable_null(self, measured_by: str, test_current: float, address: str,
+                           visa_library: str = '', gpib_interface: str = '') -> CableNullRecord:
+        """Measure the cables at ``address`` with the probe tips shorted.
+
+        Raises as ``identify`` does, and ``SessionBusy`` on the practice
+        instrument, whose sample would come off every reading of the real one.
+        An output that could not be confirmed off is in ``status()`` from then
+        on, good reading or not.
+        """
+        if simulator.is_practising():
+            raise SessionBusy("the practice instrument has no cables to measure")
+        with self._bus('nulling'):
+            null = cable_null.measure(address, test_current, measured_by, visa_library,
+                                      gpib_interface)
+            if not null.output_off:
+                self._say('output_unverified', OUTPUT_UNVERIFIED, level='warning')
+        if null.error is not None:
+            raise null.error
+        return null.record
+
+    @contextmanager
+    def _bus(self, state: str) -> Iterator[None]:
+        """Use the bus without a run: refused unless idle, and nothing starts meanwhile."""
+        with self._lock:
+            if self._state != 'idle':
+                raise SessionBusy(f"session is {self._state}")
+            self._state = state
+        try:
+            yield
         finally:
             self._recovering = None
             with self._lock:
@@ -497,17 +527,11 @@ class MeasurementSession:
         Raises ``SessionBusy`` unless idle -- a run has the port -- and
         ``SensorUnreadable`` saying what is wrong.
         """
-        with self._lock:
-            if self._state != 'idle':
-                raise SessionBusy(f"session is {self._state}")
-            self._state = 'identifying'
-        try:
-            return read_once(driver, address)
-        except Exception as exc:
-            raise SensorUnreadable(aux_connection_message(exc, address)) from exc
-        finally:
-            with self._lock:
-                self._state = 'idle'
+        with self._bus('identifying'):
+            try:
+                return read_once(driver, address)
+            except Exception as exc:
+                raise SensorUnreadable(aux_connection_message(exc, address)) from exc
 
     def instrument_at(self, address: Optional[str]) -> Optional[Dict[str, Any]]:
         """The ``InstrumentInfo`` last seen at ``address`` by an ``identify`` or a

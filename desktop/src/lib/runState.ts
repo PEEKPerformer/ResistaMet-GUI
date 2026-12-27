@@ -11,7 +11,8 @@ export function isContinuous(mode: Mode): boolean {
 }
 
 /** A run holds the instrument: measuring, paused, waiting for an answer or
- *  on its way down. Identifying holds it too, but is no run. */
+ *  on its way down. Identifying it and measuring its cables hold it too, but
+ *  are no run. */
 export function runGoing(status: Pick<SessionStatus, "state"> | null): boolean {
-  return status !== null && status.state !== "idle" && status.state !== "identifying";
+  return status !== null && !["idle", "identifying", "nulling"].includes(status.state);
 }
