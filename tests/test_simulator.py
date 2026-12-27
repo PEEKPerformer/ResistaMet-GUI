@@ -51,6 +51,19 @@ def _times_out(dev, command):
     return caught.value.error_code == pyvisa.constants.StatusCode.error_timeout
 
 
+def test_the_ohms_function_does_not_tell_of_compliance():
+    """100 Ohm at 10 mA under a 0.5 V limit, the 2400 and 2420 of 2026-09-18:
+    the reading is wrong and only its voltage shows why."""
+    dev = FakeKeithley(dut_resistance_ohms=100.0)
+    _source_i(dev, 10e-3, limit=0.5)
+    assert 3 in _read(dev)['STAT']
+    _send(dev, ':SENS:RES:MODE MAN', ":SENS:FUNC 'RES'")
+    reading = _read(dev)
+    assert (reading['VOLT'], reading['CURR']) == (0.5, 10e-3)
+    assert reading['RES'] == pytest.approx(50.0)
+    assert 3 not in reading['STAT']
+
+
 def test_a_query_it_does_not_know_is_not_answered(fake_instrument):
     assert _times_out(fake_instrument, ':NOT:A:QUERY?')
     assert _errors(fake_instrument) == [-113]

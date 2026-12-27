@@ -28,24 +28,6 @@ from pyvisa.constants import StatusCode
 # :FORM:ELEM asked for them in.
 _CANONICAL_ELEMS = ("VOLT", "CURR", "RES", "TIME", "STAT")
 
-# Compliance bit in the FORM:ELEM STAT element. Confirmed by hardware diff:
-#   stat_no_compliance ^ stat_compliance == 8 == bit 3.
-# Note: this is NOT the same as the Measurement Event Register's compliance
-# bit (+114 / bit 14). The FORM:ELEM STAT element uses a different bit layout.
-_STAT_BIT_COMPLIANCE = 1 << 3
-
-# Per-function STAT baseline values observed on the Keithley 2420 (firmware
-# C30) with our 100Ω DUT. These are the bits that the instrument sets to
-# encode "current source range, function active, output state" and similar
-# steady-state info. We OR in bit 3 when in compliance.
-_STAT_BASELINE = {
-    "source_v": 4215812,    # source V, measure I, output ON
-    "source_i": 4215812,
-    "resistance": 4236292,  # RES function adds different bits (RES result valid)
-    "sweep": 21508,         # sweep mode trigger model is different
-    "default": 4215812,
-}
-
 # IDN string from the bench Keithley. Override in tests if needed.
 DEFAULT_IDN = (
     "KEITHLEY INSTRUMENTS INC.,MODEL 2420,1230523,"
@@ -164,6 +146,7 @@ _SETTINGS = {
     ":SYST:LFR":            _Setting(60, _COUNT),
     ":SYST:RSEN":           _Setting(False, _SWITCH),
     ":SYST:AZER:STAT":      _Setting("ON", _AUTO_ZERO),
+    ":ROUT:TERM":           _Setting("FRON", _one_of("FRONt", "REAR")),
     ":OUTP":                _Setting(False, _SWITCH),
     ":OUTP:SMOD":           _Setting("NORM", _one_of("NORMal", "ZERO", "HIMPedance", "GUARd")),
     ":FORM:ELEM":           _Setting(_CANONICAL_ELEMS, _ELEMENTS),
@@ -413,7 +396,7 @@ class FakeKeithley:
         readings = []
         for level in self._levels():
             v, i, r, in_compliance = self._compute_one_point(level)
-            stat = self._baseline() | (_STAT_BIT_COMPLIANCE if self._flags(in_compliance) else 0)
+            stat = self._status_word(in_compliance)
             readings.append(self._format_elements(v, i, r, stat))
         return ",".join(readings)
 
@@ -473,19 +456,25 @@ class FakeKeithley:
         sigma = abs(value) * self._noise_rsd
         return value + self._noise_rng.gauss(0.0, sigma)
 
-    def _flags(self, in_compliance: bool) -> bool:
-        # The ohms function leaves the compliance bit clear even with the
-        # source pinned at its voltage limit (2400 and 2420, bench
-        # 2026-09-18); the clamped VOLT element is the only sign.
-        return in_compliance and not self._measures("RES")
-
-    def _baseline(self) -> int:
-        source = self.state["sour_func"]
-        if self.state[f"sour_{source.lower()}_mode"] == "SWE":
-            return _STAT_BASELINE["sweep"]
-        if self._measures("RES"):
-            return _STAT_BASELINE["resistance"]
-        return _STAT_BASELINE["source_v" if source == "VOLT" else "source_i"]
+    def _status_word(self, in_compliance: bool) -> int:
+        """The STAT element (manual 18-50, 18-51)."""
+        state = self.state
+        bits = {
+            1: state["sens_aver"],
+            2: state["rout_term"] == "FRON",
+            # Never set in the ohms function, even with the source pinned at
+            # its voltage limit (2400 and 2420, bench 2026-09-18).
+            3: in_compliance and not self._measures("RES"),
+            10: state["sens_res_mode"] == "AUTO",      # whatever is being measured
+            11: self._measures("VOLT"),
+            12: self._measures("CURR"),
+            13: self._measures("RES"),
+            14: state["sour_func"] == "VOLT",
+            15: state["sour_func"] == "CURR",
+            17: state["sens_res_ocom"],
+            22: state["syst_rsen"],
+        }
+        return sum(1 << bit for bit, is_set in bits.items() if is_set)
 
     def _format_elements(self, v: float, i: float, r: float, stat: int) -> str:
         values = dict(zip(_CANONICAL_ELEMS, (v, i, r, 0.0, stat)))   # TIME is not modelled

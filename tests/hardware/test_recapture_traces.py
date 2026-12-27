@@ -21,7 +21,7 @@ import time
 
 import pytest
 
-from tests.fakes.fake_keithley import _STAT_BIT_COMPLIANCE
+from resistamet_gui.constants import KEITHLEY_STAT_BIT_COMPLIANCE as _STAT_BIT_COMPLIANCE
 from tests.fakes.trace_format import Trace, iter_trace_files
 
 

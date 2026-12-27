@@ -10,7 +10,5 @@ from resistamet_gui._simulator import (  # noqa: F401
     DEFAULT_IDN,
     FakeKeithley,
     FakeResourceManager,
-    _STAT_BASELINE,
-    _STAT_BIT_COMPLIANCE,
     _idn_for_model,
 )
