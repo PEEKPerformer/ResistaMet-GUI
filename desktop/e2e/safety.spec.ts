@@ -7,8 +7,7 @@ async function startAt40V(app: App): Promise<void> {
   await app.setField("Voltage", "40");
   await expect(app.main).toContainText("40 V is at or above the 30 V touch-safety threshold");
   await app.startRun();
-  await expect(app.dialog).toContainText("Touch-safety voltage");
-  await expect(app.dialog).toContainText("40 V");
+  await expect(app.dialog).toContainText("40 V on the leads and on film 3");
   await expect(app.dialog).toContainText("Output is off");
 }
 
@@ -19,14 +18,14 @@ test("a run above 30 V that is cancelled at the prompt measures nothing", async 
   await app.page.mouse.click(5, 5);
   await expect(app.dialog).toBeVisible();
 
-  await app.answerPrompt("Cancel run");
+  await app.answerPrompt("Do not start");
   await expect(app.startButton).toBeEnabled();
   expect(await backend.dataFiles("Ada")).toEqual([]);
 });
 
 test("a run above 30 V measures once it is acknowledged, and asks again next time", async ({ app, backend }) => {
   await startAt40V(app);
-  await app.answerPrompt("Acknowledge and energize");
+  await app.answerPrompt("Turn on 40 V");
   await app.expectMeasuring();
   await app.measureMore(2);
   await app.stop();
@@ -35,5 +34,5 @@ test("a run above 30 V measures once it is acknowledged, and asks again next tim
   expect(file.rows.length).toBeGreaterThanOrEqual(2);
 
   await app.startRun();
-  await expect(app.dialog).toContainText("Touch-safety voltage");
+  await expect(app.dialog).toContainText("40 V on the leads");
 });

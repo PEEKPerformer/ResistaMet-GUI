@@ -50,10 +50,10 @@ test("the run bar is on every view, and says a paused run has its output on", as
   await app.startRun();
   await app.expectMeasuring();
   await app.pause();
-  await expect(app.main).toContainText(/Output on, up to [\d.]+ V/);
   await page.keyboard.press("Control+7");
   await expect(app.main.getByText("Files", { exact: true })).toBeVisible();
-  await expect(app.main).toContainText("Voltage source run on film 3");
+  await expect(app.runBar).toContainText("Paused, output on");
+  await expect(app.runBar).toContainText(/Voltage source\s*film 3/);
   await app.stop();
-  await expect(app.main).not.toContainText("Voltage source run on film 3");
+  await expect(app.runBar).toContainText(/Output, read back \d/);
 });

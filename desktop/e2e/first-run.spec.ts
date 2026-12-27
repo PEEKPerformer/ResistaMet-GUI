@@ -22,7 +22,7 @@ test("a reload keeps the operator and the sample", async ({ app }) => {
   await app.page.reload();
   await app.expectConnected();
   await expect(app.dialog).toBeHidden();
-  await expect(app.topBar).toContainText("Ada");
+  await expect(app.rail).toContainText("Ada");
   await expect(app.sample).toHaveValue("film 3");
 });
 
@@ -36,7 +36,7 @@ test("the next launch asks again: the last operator is one Enter away, the sampl
   await expect(next.dialog.getByRole("button", { name: "Ada" })).toBeFocused();
   await next.page.keyboard.press("Enter");
   await expect(next.dialog).toBeHidden();
-  await expect(next.topBar).toContainText("Ada");
+  await expect(next.rail).toContainText("Ada");
   await expect(next.sample).toHaveValue("");
 });
 
@@ -44,10 +44,10 @@ test("the operator cannot change while a run is going", async ({ app }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.startRun();
   await app.expectMeasuring();
-  await expect(app.topBar.getByRole("button", { name: "Ada" })).toBeDisabled();
+  await expect(app.rail.getByRole("button", { name: "Change operator" })).toBeHidden();
   await app.stop();
   await app.expectEnded("user stop");
-  await expect(app.topBar.getByRole("button", { name: "Ada" })).toBeEnabled();
+  await expect(app.rail.getByRole("button", { name: "Change operator" })).toBeVisible();
 });
 
 test("each operator's runs are filed under their own name", async ({ app, backend }) => {

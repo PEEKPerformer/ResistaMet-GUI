@@ -45,15 +45,21 @@ test("the mode buttons keep their names in the narrowest window", async ({ app, 
   expect(await unnamedControls(page)).toEqual([]);
 });
 
-/** Tab right round a dialog, both ways; focus must never leave it. */
-async function expectFocusStaysIn(dialog: Locator, page: Page): Promise<void> {
-  const stops = await dialog.locator("button, input, select").count();
+/** Tab right round a dialog, both ways: focus is in it, or on the run bar,
+ *  where Stop is never out of reach. */
+async function expectFocusStaysIn(dialog: Locator, app: App): Promise<void> {
+  const stops = await dialog.or(app.runBar).locator("button, input, select").count();
+  let onStop = 0;
   for (const key of ["Tab", "Shift+Tab"]) {
     for (let i = 0; i < stops + 2; i += 1) {
-      await page.keyboard.press(key);
-      expect(await dialog.evaluate((element) => element.contains(document.activeElement)), `${key} ${i + 1}`).toBe(true);
+      await app.page.keyboard.press(key);
+      const focused = app.page.locator(":focus");
+      const inside = await dialog.or(app.runBar).filter({ has: focused }).count();
+      expect(inside, `${key} ${i + 1}`).toBe(1);
+      if (/^Stop/.test((await focused.textContent()) ?? "")) onStop += 1;
     }
   }
+  expect(onStop).toBeGreaterThan(0);
 }
 
 test("focus stays in the settings dialog and goes back where it was", async ({ app, page }) => {
@@ -62,7 +68,7 @@ test("focus stays in the settings dialog and goes back where it was", async ({ a
   await page.getByRole("button", { name: "Settings" }).focus();
   await page.keyboard.press("Enter");
   await expect(app.dialog.getByText("Loading…")).toBeHidden();
-  await expectFocusStaysIn(app.dialog, page);
+  await expectFocusStaysIn(app.dialog, app);
   await page.keyboard.press("Escape");
   await expect(app.dialog).toBeHidden();
   await page.keyboard.press("Enter");
@@ -73,7 +79,7 @@ test("focus stays in the 30 V prompt, and Enter does not energize", async ({ app
   await openSafetyPrompt(app);
   await page.keyboard.press("Enter");
   await expect(app.dialog).toContainText("Output is off");
-  await expectFocusStaysIn(app.dialog, page);
+  await expectFocusStaysIn(app.dialog, app);
 });
 
 async function openSafetyPrompt(app: App): Promise<void> {
@@ -82,5 +88,5 @@ async function openSafetyPrompt(app: App): Promise<void> {
   await app.setField("Voltage", "40");
   await expect(app.main).toContainText("touch-safety threshold");
   await app.startRun();
-  await expect(app.dialog).toContainText("Touch-safety voltage");
+  await expect(app.dialog).toContainText("40 V on the leads");
 }

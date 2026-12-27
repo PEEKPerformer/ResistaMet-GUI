@@ -6,6 +6,7 @@ import { ApiError, type ResultFile } from "../../lib/api";
 import { parseResistametCsv, type ParsedCsv } from "../../lib/csv";
 import { useUi } from "../../state/ui";
 import { Notice } from "../../components/ui";
+import { Stage } from "../shared/Stage";
 import { FileList } from "./FileList";
 import { FilePreview } from "./FilePreview";
 import styles from "./ResultsView.module.css";
@@ -45,23 +46,25 @@ export function ResultsView() {
   };
 
   return (
-    <div className={styles.view}>
-      <FileList username={username} selected={opened?.file.path ?? null} onOpen={open} />
-      <div className={styles.preview}>
-        {opened === null ? (
-          <div className={styles.empty}>Pick a file to preview it.</div>
-        ) : opened.error !== null ? (
-          <Notice tone="danger">
-            {opened.file.name}: {opened.error}
-          </Notice>
-        ) : opened.parsed !== null ? (
-          <FilePreview key={opened.file.path} file={opened.file} parsed={opened.parsed} />
-        ) : READABLE.test(opened.file.name) ? (
-          <div className={styles.empty}>Reading {opened.file.name}…</div>
-        ) : (
-          <Notice tone="info">{opened.file.name} cannot be previewed. The same run's .csv can.</Notice>
-        )}
+    <Stage flush>
+      <div className={styles.view}>
+        <FileList username={username} selected={opened?.file.path ?? null} onOpen={open} />
+        <div className={styles.preview}>
+          {opened === null ? (
+            <div className={styles.empty}>Pick a file to preview it.</div>
+          ) : opened.error !== null ? (
+            <Notice tone="danger">
+              {opened.file.name}: {opened.error}
+            </Notice>
+          ) : opened.parsed !== null ? (
+            <FilePreview key={opened.file.path} file={opened.file} parsed={opened.parsed} />
+          ) : READABLE.test(opened.file.name) ? (
+            <div className={styles.empty}>Reading {opened.file.name}…</div>
+          ) : (
+            <Notice tone="info">{opened.file.name} cannot be previewed. The same run's .csv can.</Notice>
+          )}
+        </div>
       </div>
-    </div>
+    </Stage>
   );
 }

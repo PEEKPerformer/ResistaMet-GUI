@@ -1,0 +1,29 @@
+.quiet {
+  color: var(--ink-2);
+}
+
+.lines li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: 4px 0 4px var(--space-2);
+  border-left: 4px solid transparent;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.lines li + li {
+  border-top: 1px solid var(--line);
+}
+
+.lines li[data-level="warning"] {
+  border-left-color: var(--hazard-mark);
+}
+
+.lines li[data-level="error"] {
+  border-left-color: var(--alarm);
+}
+
+.lines time {
+  color: var(--ink-2);
+}
