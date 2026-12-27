@@ -212,12 +212,14 @@ test("a name too long for its place keeps its ending, which tells one wafer from
   await app.open({ operator: "Ada", sample: film });
   await app.startRun();
   await app.measureMore(1);
-  // Whole: nothing around it cuts it off.
-  await expect(app.runBar.getByText("wafer 12")).toBeInViewport({ ratio: 1 });
-  await expect(app.runBar.getByText(/^\d+:\d\d$/)).toBeInViewport({ ratio: 1 });
+  // Whole: nothing around it cuts it off. WebKit rounds the edge that cuts to
+  // whole pixels, which is up to 4 % of the box; half a letter is 6 %.
+  const whole = { ratio: 0.95 };
+  await expect(app.runBar.getByText("wafer 12")).toBeInViewport(whole);
+  await expect(app.runBar.getByText(/^\d+:\d\d$/)).toBeInViewport(whole);
   await app.stop();
   const today = app.main.getByRole("region", { name: /today's samples/ });
-  await expect(today.getByText("wafer 12")).toBeInViewport({ ratio: 1 });
+  await expect(today.getByText("wafer 12")).toBeInViewport(whole);
 });
 
 test("Start stays where it is while More is open", async ({ app }) => {
