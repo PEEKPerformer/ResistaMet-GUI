@@ -30,7 +30,7 @@ import { profileChanged } from "../state/profileRevision";
 import { applyRunFacts } from "../state/runFacts";
 import { applySample, getSeries, resetSamples, type RunOrigin } from "../state/samples";
 import { clearShownRun, operatorChanged } from "../state/shownRun";
-import { applySweepSegment, resetSweep } from "../state/sweep";
+import { applySweep, resetSweep } from "../state/sweep";
 import { applyVdp, resetVdp } from "../state/vdp";
 import { useUi } from "../state/ui";
 import { applyGeometryWarning, applySpotComplete, applySpotRunEnded, applySpotRunStarted } from "../state/spots";
@@ -166,7 +166,7 @@ export function AppProvider({ children, fallback }: ProviderProps) {
             profileChanged();
           }
           applyRunFacts(message.event);
-          if (message.event.type === "sweep_segment") applySweepSegment(message.event);
+          applySweep(message.event);
           applyVdp(message.event);
           if (message.event.type === "run_started") applySpotRunStarted(message.event);
           if (message.event.type === "geometry_warning") applyGeometryWarning(message.event);

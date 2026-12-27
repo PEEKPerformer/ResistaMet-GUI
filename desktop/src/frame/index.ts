@@ -8,7 +8,7 @@ export { HazardPrompt, type HazardPromptProps } from "./HazardPrompt/HazardPromp
 export { besideQuestion, edgeOf, type Edge, type Output } from "./output";
 export { Rail, type RailEntry, type RailGroup, type RailProps } from "./Rail/Rail";
 export { Reported, type ReportedItem, type ReportedProps } from "./Reported/Reported";
-export { ResultCard, type ResultCardProps } from "./ResultCard/ResultCard";
+export { FileLine, ResultCard, type ResultCardProps } from "./ResultCard/ResultCard";
 export { RunBar, type Fact, type RunBarProps } from "./RunBar/RunBar";
 export { Failed, LostContact } from "./RunNotices/RunNotices";
 export type { FailedProps, LostContactProps } from "./RunNotices/RunNotices";

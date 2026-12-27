@@ -16,10 +16,17 @@ export interface ReadoutProps {
   digits?: number | undefined;
 }
 
+/** How wide it is in figures: the unit and the uncertainty stand beside the
+ *  number, at 0.31 of its size. */
+export function readoutLength(reading: Reading, unit: string, digits?: number): number {
+  const { bound, sure, doubtful, uncertainty, unit: shown } = readout(reading, unit, digits);
+  const beside = Math.max(shown.length, uncertainty === null ? 0 : uncertainty.length + 2);
+  return bound.length + sure.length + doubtful.length + beside * 0.31 + 0.7;
+}
+
 export function Readout({ reading, unit, size = "full", state = "live", digits }: ReadoutProps) {
   const { bound, sure, doubtful, uncertainty, unit: shown, text } = readout(reading, unit, digits);
-  const beside = Math.max(shown.length, uncertainty === null ? 0 : uncertainty.length + 2);
-  const length = bound.length + sure.length + doubtful.length + beside * 0.31 + 0.7;
+  const length = readoutLength(reading, unit, digits);
   return (
     <div className={styles.box}>
       <div className={styles.readout} data-size={size} data-state={state} style={{ "--length": length } as CSSProperties}>
