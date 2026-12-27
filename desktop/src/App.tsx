@@ -5,6 +5,7 @@ import { AppRunBar } from "./app/AppRunBar";
 import { ShellContext, useNewShell } from "./app/shell";
 import { Launch } from "./app/launch/Launch";
 import { Startup } from "./app/launch/Startup";
+import { useTellSeenOff } from "./app/incidents/useTellSeenOff";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Frame } from "./frame";
 import { runGoing } from "./lib/runState";
@@ -37,6 +38,7 @@ function Workspace() {
   const { status } = useSession();
   const shell = useNewShell();
   const [changingOperator, setChangingOperator] = useState(false);
+  useTellSeenOff();
   const going = runGoing(status);
   useEffect(() => {
     if (going) setChangingOperator(false);

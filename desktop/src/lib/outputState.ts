@@ -64,6 +64,9 @@ export interface OutputFacts {
   reading: { volts: number | null; at: number } | null;
   /** A run or a program left the output without reading it back off. */
   inDoubt: boolean;
+  /** When a person saw on the front panel that it is off, with the backend
+   *  gone (ms). */
+  seenOffAt: number | null;
   /** When the instrument last read back off (ms). */
   offAt: number | null;
   now: number;
@@ -73,6 +76,7 @@ export function outputOf(facts: OutputFacts): Output {
   const { status, lost, energized, inDoubt, offAt, reading, now } = facts;
   if (runGoing(status)) {
     if (lost) {
+      if (facts.seenOffAt !== null) return { state: "unknown", detail: `seen off at ${clockTime(facts.seenOffAt)}`, mayBeOn: false };
       const ago = reading === null ? "contact lost" : `was on ${formatElapsed((now - reading.at) / 1000)} ago`;
       return { state: "unknown", detail: ago, mayBeOn: true };
     }

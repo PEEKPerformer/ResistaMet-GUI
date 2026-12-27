@@ -30,6 +30,7 @@ const RUNNING: OutputFacts = {
   limit: "5 V",
   reading: { volts: 0.1024, at: NOW - 14_000 },
   inDoubt: false,
+  seenOffAt: null,
   offAt: null,
   now: NOW,
 };
@@ -52,6 +53,14 @@ test("without contact nothing is known to be off, whatever the run was doing", (
   assert.equal(edgeOf(outputOf({ ...RUNNING, lost: true })), "lost");
   assert.match(lampWords(outputOf({ ...RUNNING, lost: true })).small, /was on 0:14 ago/);
   assert.equal(edgeOf(outputOf({ ...inState("awaiting_prompt"), lost: true })), "lost");
+});
+
+test("a person who has looked at the front panel ends the alarm, and is not taken for the instrument", () => {
+  const output = outputOf({ ...RUNNING, lost: true, seenOffAt: NOW });
+  assert.equal(edgeOf(output), "unknown");
+  assert.match(lampWords(output).small, /seen off at \d/);
+  // Contact again, and the run is still going: it is on after all.
+  assert.equal(outputOf({ ...RUNNING, seenOffAt: NOW }).state, "on");
 });
 
 test("with no run, off is said only once the instrument has read back off", () => {

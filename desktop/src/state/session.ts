@@ -37,10 +37,9 @@ export interface SessionSnapshot {
   runError: string | null;
   log: LogLine[];
   gap: boolean;
-  /** The last run could not confirm the instrument output is off, so the
-   *  source may still be driving the sample. Stays until the operator
-   *  dismisses it or the backend reports the output off or reconnects. */
-  outputUnverified: boolean;
+  /** When the operator saw on the front panel that the output is off, while
+   *  the backend was gone and could not be told (ms). */
+  seenOffAt: number | null;
   /** When the instrument last read back its output off (ms). */
   outputOffAt: number | null;
   /** The run that last connected to the instrument, and the one that has
@@ -86,7 +85,7 @@ let snapshot: SessionSnapshot = {
   runError: null,
   log: [],
   gap: false,
-  outputUnverified: kept.cutOff !== null,
+  seenOffAt: null,
   outputOffAt: null,
   connectedRun: null,
   energizedRun: null,
@@ -149,20 +148,19 @@ export function markPromptAnswered(promptId: string): void {
  *  what was remembered about the old one's would be held against them. */
 export function backendRestarted(): void {
   answeredPrompts.clear();
-  const { runs } = snapshot;
-  publish(
-    withRuns(
-      { ...snapshot, lastRunEnded: null, gap: false, runSettings: null, fppSelectedCurrent: null, outputOffAt: null, connectedRun: null, energizedRun: null },
-      restarted(runs),
-    ),
-  );
+  publish({
+    ...snapshot,
+    lastRunEnded: null,
+    gap: false,
+    runSettings: null,
+    fppSelectedCurrent: null,
+    outputOffAt: null,
+    connectedRun: null,
+    energizedRun: null,
+    runs: restarted(snapshot.runs),
+  });
 }
 
-/** A run whose backend died under it did not turn its output off in order. */
-function withRuns(next: SessionSnapshot, runs: Runs): SessionSnapshot {
-  const cutOffNow = runs.cutOff !== null && runs.cutOff !== snapshot.runs.cutOff;
-  return { ...next, runs, outputUnverified: cutOffNow || next.outputUnverified };
-}
 
 /** The operator has read which run was cut off. */
 export function dismissCutOff(): void {
@@ -181,9 +179,14 @@ export function setStatus(incoming: SessionStatus): void {
   // remembers the last one it saw. Only fills a gap: a live event or an
   // Identify is newer than any status that was in flight.
   const instrument = snapshot.instrument ?? status.instrument;
-  publish(
-    withRuns({ ...snapshot, status, instrument, backendReachable: true, runStartedBy: status.started_by }, statusSeen(snapshot.runs, status)),
-  );
+  publish({
+    ...snapshot,
+    status,
+    instrument,
+    backendReachable: true,
+    runStartedBy: status.started_by,
+    runs: statusSeen(snapshot.runs, status),
+  });
 }
 
 export function setBackendReachable(reachable: boolean): void {
@@ -204,14 +207,6 @@ export function setGap(gap: boolean): void {
  *  instrument as a run connecting to it, and the header badge shows either. */
 export function setIdentifiedInstrument(info: InstrumentInfo): void {
   publish({ ...snapshot, instrument: info });
-}
-
-/** What a log code says about the instrument output: the run could not
- *  confirm it off, the backend has since turned it off, or nothing. */
-function outputUnverifiedAfter(code: string, current: boolean): boolean {
-  if (code === "output_unverified") return true;
-  if (code === "output_off_recovered") return false;
-  return current;
 }
 
 /** The log codes with which a run says that it is turning its output on: to
@@ -245,7 +240,8 @@ export function applyEvent(event: AnyEvent): void {
           code: event.payload.code,
           message: event.payload.message,
         }),
-        outputUnverified: outputUnverifiedAfter(event.payload.code, snapshot.outputUnverified),
+        // Identify says this once the instrument has confirmed it.
+        outputOffAt: event.payload.code === "output_off_recovered" ? event.t * 1000 : snapshot.outputOffAt,
       });
       return;
     case "error":
@@ -271,9 +267,6 @@ export function applyEvent(event: AnyEvent): void {
         ...snapshot,
         instrument: { max_source_v: null, max_source_i: null, max_power_w: null, ...event.payload },
         connectedRun: event.run_id ?? null,
-        // A run that reconnected resets the instrument before it configures
-        // anything, and that reset leaves the output off.
-        outputUnverified: false,
       });
       return;
     case "run_started":
@@ -309,10 +302,9 @@ export function applyEvent(event: AnyEvent): void {
           error: event.payload.ok === false ? snapshot.runError : null,
         },
         runs: runEnded(snapshot.runs, event.run_id ?? null),
-        outputUnverified: event.payload.output_verified === false ? true : snapshot.outputUnverified,
         // A run that never reached the instrument has read nothing back,
         // though it ends with output_verified true.
-        outputOffAt: snapshot.connectedRun === (event.run_id ?? null) && event.payload.output_verified !== false ? event.t * 1000 : snapshot.outputOffAt,
+        outputOffAt: event.payload.output_verified === false ? null : snapshot.connectedRun === (event.run_id ?? null) ? event.t * 1000 : snapshot.outputOffAt,
       });
       return;
     case "prompt_resolved":
@@ -327,9 +319,9 @@ export function clearLog(): void {
   publish({ ...snapshot, log: [] });
 }
 
-/** The operator has checked the front panel. */
-export function dismissOutputNotice(): void {
-  if (snapshot.outputUnverified) publish({ ...snapshot, outputUnverified: false });
+/** The operator has checked the front panel while nobody could be told. */
+export function noteSeenOff(at: number | null): void {
+  if (snapshot.seenOffAt !== at) publish({ ...snapshot, seenOffAt: at });
 }
 
 /** The measurement settings of the run going in a mode, whoever started it:

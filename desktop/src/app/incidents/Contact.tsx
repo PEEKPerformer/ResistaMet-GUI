@@ -1,0 +1,50 @@
+// The backend does not answer: during a run, and with none.
+
+import { useState } from "react";
+import { LostContact } from "../../frame";
+import { clockTime, formatElapsed } from "../../lib/format";
+import { useLatestSample } from "../../state/samples";
+import { noteSeenOff, useSession } from "../../state/session";
+import { Key, Notice } from "../../ui";
+import { useServices } from "../AppContext";
+
+/** The backend is polled at this rate anyway (AppContext). */
+const TRYING = "Trying again every 2 s.";
+
+export function RunOutOfReach() {
+  const latest = useLatestSample();
+  const { runs, seenOffAt } = useSession();
+  const file = runs.going?.path?.split(/[\\/]/).at(-1);
+  const kept = file ? `Its rows are in ${file}.` : "No data file had been reported.";
+  const at = latest ? formatElapsed(latest.elapsedS) : null;
+  if (seenOffAt !== null) {
+    return (
+      <Notice tone="attention" title={`Lost contact${at === null ? "" : ` at ${at}`}. You saw the output off at ${clockTime(seenOffAt)}.`}>
+        {kept} {TRYING}
+      </Notice>
+    );
+  }
+  return <LostContact at={at} kept={kept} trying={TRYING} onSeenOff={() => noteSeenOff(Date.now())} />;
+}
+
+export function BackendGone() {
+  const { retryConnection } = useServices();
+  const [busy, setBusy] = useState(false);
+  const retry = () => {
+    setBusy(true);
+    void retryConnection().finally(() => setBusy(false));
+  };
+  return (
+    <Notice
+      tone="attention"
+      title="The measurement backend is not answering."
+      action={
+        <Key disabled={busy} onClick={retry}>
+          {busy ? "Trying" : "Try now"}
+        </Key>
+      }
+    >
+      Nothing can start until it does. {TRYING}
+    </Notice>
+  );
+}

@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import {
   applyEvent,
   dismissCutOff,
-  dismissOutputNotice,
   getSessionSnapshot,
   backendRestarted,
   markPromptAnswered,
@@ -72,52 +71,20 @@ const connected = {
   payload: { address: "GPIB0::24::INSTR", idn: "KEITHLEY,2420,x,y", model: "2420" },
 } as unknown as AnyEvent;
 
-test("a run that could not confirm its output off raises the notice, by the warning or by run_ended", () => {
-  dismissOutputNotice();
-  assert.equal(getSessionSnapshot().outputUnverified, false);
-  applyEvent(logEvent("output_unverified"));
-  assert.equal(getSessionSnapshot().outputUnverified, true);
-
-  dismissOutputNotice();
-  applyEvent(runEnded({ ok: false, output_verified: false }));
-  assert.equal(getSessionSnapshot().outputUnverified, true);
-});
-
-test("a run that ended normally does not raise it, and an unrelated warning does not clear it", () => {
-  dismissOutputNotice();
-  applyEvent(runEnded({ ok: true, reason: "target_samples", output_verified: true }));
-  applyEvent(runEnded({ ok: true, reason: "user_stop" }));
-  assert.equal(getSessionSnapshot().outputUnverified, false);
-
-  applyEvent(logEvent("output_unverified"));
+test("the backend turning an output off that was in doubt counts as read back, from identify too (no run id)", () => {
+  backendRestarted();
   applyEvent(logEvent("cleanup"));
-  applyEvent(logEvent("progress", "info"));
-  assert.equal(getSessionSnapshot().outputUnverified, true);
+  assert.equal(getSessionSnapshot().outputOffAt, null);
+  applyEvent({ ...logEvent("output_off_recovered", "info", null, 1), t: 1650 } as AnyEvent);
+  assert.equal(getSessionSnapshot().outputOffAt, 1_650_000);
 });
 
-test("the notice stays until dismissed, and dismissing it is enough", () => {
-  applyEvent(logEvent("output_unverified"));
-  assert.equal(getSessionSnapshot().outputUnverified, true);
-  dismissOutputNotice();
-  assert.equal(getSessionSnapshot().outputUnverified, false);
-});
-
-test("the backend turning the output off clears it, from a run or from identify (no run id)", () => {
-  applyEvent(logEvent("output_unverified"));
-  applyEvent(logEvent("output_off_recovered", "info", "run-2"));
-  assert.equal(getSessionSnapshot().outputUnverified, false);
-
-  applyEvent(logEvent("output_unverified"));
-  applyEvent(logEvent("output_off_recovered", "info", null, 1));
-  assert.equal(getSessionSnapshot().outputUnverified, false);
-  assert.equal(getSessionSnapshot().log.at(-1)?.code, "output_off_recovered");
-});
-
-test("a run reconnecting to the instrument clears it", () => {
-  applyEvent(runEnded({ ok: false, output_verified: false }));
-  assert.equal(getSessionSnapshot().outputUnverified, true);
+test("a run that could not confirm its output off takes back what was read before it", () => {
   applyEvent(connected);
-  assert.equal(getSessionSnapshot().outputUnverified, false);
+  applyEvent({ ...runEnded({ output_verified: true }), run_id: "run-2" } as AnyEvent);
+  assert.notEqual(getSessionSnapshot().outputOffAt, null);
+  applyEvent(runEnded({ ok: false, output_verified: false }));
+  assert.equal(getSessionSnapshot().outputOffAt, null);
 });
 
 function runStarted(startedBy: string | null | undefined, runId = "run-5"): AnyEvent {
@@ -175,8 +142,7 @@ test("a run that failed ends with the error that ended it, and the next one with
   assert.equal(getSessionSnapshot().lastRunEnded?.error, null);
 });
 
-test("a backend that dies under a run leaves its name, its file and doubt about the output", () => {
-  dismissOutputNotice();
+test("a backend that dies under a run leaves its name and its file", () => {
   applyEvent(runStartedWith("run-3", "ui"));
   setStatus({ ...runningStatus("run-3", "ui"), path: "/data/alice/s.csv" });
   setConnected(false);
@@ -186,14 +152,11 @@ test("a backend that dies under a run leaves its name, its file and doubt about 
   setStatus({ ...runningStatus("run-3", null, "idle"), mode: null, run_id: null });
   assert.equal(getSessionSnapshot().runs.going, null);
   assert.equal(getSessionSnapshot().runs.cutOff?.path, "/data/alice/s.csv");
-  assert.equal(getSessionSnapshot().outputUnverified, true);
 
-  // Read and dismissed, neither comes back with the next status.
+  // Read and dismissed, it does not come back with the next status.
   dismissCutOff();
-  dismissOutputNotice();
   setStatus({ ...runningStatus("run-3", null, "idle"), mode: null, run_id: null });
   assert.equal(getSessionSnapshot().runs.cutOff, null);
-  assert.equal(getSessionSnapshot().outputUnverified, false);
 });
 
 test("a run shows its own measurement settings in that mode's panel, whoever started it", () => {

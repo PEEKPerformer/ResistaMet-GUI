@@ -21,7 +21,7 @@ export function LostContact({ at, kept, trying, onSeenOff }: LostContactProps) {
     <Notice
       tone="alarm"
       title={`Lost contact${at === null ? "" : ` at ${at}`}. Output may still be on: check the front panel.`}
-      action={onSeenOff ? <Key onClick={onSeenOff}>Output is off, I checked</Key> : undefined}
+      action={onSeenOff ? <Key onClick={onSeenOff}>I checked, it is off</Key> : undefined}
     >
       {kept} {trying}
     </Notice>
