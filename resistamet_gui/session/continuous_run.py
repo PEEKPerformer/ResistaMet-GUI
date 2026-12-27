@@ -67,6 +67,93 @@ def _aux_connection_message(exc: BaseException, address: str) -> str:
     return f"could not open {where}: {text}"
 
 
+class FourPointWatch:
+    """Checks every four-point sample: the sign of V/I, then the power.
+
+    Each warning is given once a run. The same line on every row buried the
+    rest of the log.
+    """
+
+    def __init__(self, keithley, control, events, state):
+        self._keithley = keithley
+        self._control = control
+        self._events = events
+        self._state = state
+        self._negative_warned = False
+        self._power_warned = False
+
+    def check(self, values, compliance) -> None:
+        self._warn_if_ratio_negative(values, compliance)
+        self._check_power(values)
+
+    def _warn_if_ratio_negative(self, values, compliance):
+        """Say so, once, when a four-point sample's V/I is negative.
+
+        A passive sample cannot have a negative resistance. With the sense
+        leads open the voltmeter floats (the bench saw about -0.95 V) and the
+        run recorded -43 kΩ/sq, in compliance with nothing, with no word from
+        the log. Swapped sense leads give the same sign.
+
+        A warning only: the sample, the row and the run are left exactly as
+        they were. Delta mode is excluded because its reading is the
+        half-difference of two polarities, where an offset of either sign
+        cancels by design and the sign test means something else.
+        """
+        if self._negative_warned or self._state.delta_mode:
+            return
+        if compliance != 'OK':
+            return
+        voltage = values.get('voltage', float('nan'))
+        current = values.get('current', float('nan'))
+        if not (np.isfinite(voltage) and np.isfinite(current)):
+            return
+        if voltage * current < 0:
+            self._negative_warned = True
+            self._events.warn('fpp_negative_ratio',
+                f"Warning: four-point V/I is negative (V = {voltage:.4g} V at "
+                f"I = {current:.4g} A). The sense leads are probably open or swapped."
+            )
+
+    def _check_power(self, values) -> None:
+        """Measured V*I against the configured warn and hard-stop thresholds."""
+        v_meas = values.get('voltage', float('nan'))
+        i_meas = values.get('current', float('nan'))
+        # An overflow reading (9.9e37) is not a voltage, and as one it is
+        # 1e34 W.
+        if not (np.isfinite(v_meas) and np.isfinite(i_meas)
+                and abs(v_meas) < KEITHLEY_COMPLIANCE_MAGIC_NUMBER):
+            return
+        measured_power = abs(v_meas * i_meas)
+        warn_w = self._state.power_warn_w
+        if measured_power > self._state.power_stop_w and self._state.stop_on_overpower:
+            self._trip(measured_power, self._state.power_stop_w)
+        elif measured_power > warn_w and not self._power_warned:
+            self._power_warned = True
+            self._events.warn('power_envelope',
+                f"Warning: 4PP power {format_power(measured_power)} above "
+                f"warn threshold {format_power(warn_w)}"
+            )
+
+    def _trip(self, measured_power, stop_w) -> None:
+        """Output off at once, then end the run. The shutdown sends the
+        output-off again; this one does not wait for it."""
+        try:
+            self._events.emit('overpower_trip', {
+                'measured_w': measured_power, 'stop_w': stop_w})
+        except Exception:
+            pass
+        self._events.error('overpower', 'run',
+            f"4PP overpower: {format_power(measured_power)} "
+            f"exceeds hard stop {format_power(stop_w)}. "
+            f"Stopping to protect probe and sample."
+        )
+        try:
+            self._keithley.write(":OUTP OFF")
+        except Exception:
+            pass
+        self._control.finish('overpower')
+
+
 class ContinuousRun:
     """One continuous-mode or sweep run, start to finalize.
 
@@ -103,8 +190,6 @@ class ContinuousRun:
         self._reading_time_s = 1.0
         # Set by each delta read: the per-polarity values the row builder logs.
         self._last_delta = None
-        #: The negative-V/I warning is given once per run, not per sample.
-        self._fpp_negative_ratio_warned = False
         #: True once the pre-run current finder has chosen this run's current.
         self._autoselected = False
         # Set before anything is opened: this run's spot resolved against the
@@ -769,7 +854,6 @@ class ContinuousRun:
                     if configured is None:
                         self._control.finish('power_envelope')
                         return  # pre-flight refused the power envelope
-                    self._fpp_power_warned = False
                 elif self.mode == 'sweep':
                     configured = configure_sweep(self.keithley, self._events, measurement_settings, nplc)
                 else:
@@ -887,6 +971,10 @@ class ContinuousRun:
                     target_samples = int(measurement_settings.get('fpp_samples', 0))
                 except Exception:
                     target_samples = 0
+            four_point_watch = None
+            if self.mode == 'four_point':
+                four_point_watch = FourPointWatch(self.keithley, self._control, self._events,
+                                                  self._mode_state)
             end_time = None
             if self.mode in ('source_v', 'source_i'):
                 dur = measurement_settings.get('vsource_duration_hours') if self.mode == 'source_v' else measurement_settings.get('isource_duration_hours')
@@ -1078,48 +1166,8 @@ class ContinuousRun:
                             self._events.log('compliance_stop', "Stopping due to compliance (per settings).")
                             self._control.finish('compliance_stop')
 
-                    if self.mode == 'four_point':
-                        self._warn_once_if_ratio_negative(data_dict, compliance_status)
-
-                    # 4PP probe-safety runtime check: measured V*I against the
-                    # configured warn / hard-stop thresholds. Hard stop also
-                    # turns the output off on the worker side as a defense in
-                    # depth — _cleanup will run :OUTP OFF too on exit.
-                    if self.mode == 'four_point':
-                        v_meas = data_dict.get('voltage', float('nan'))
-                        i_meas = data_dict.get('current', float('nan'))
-                        # An overflow reading (9.9e37) is not a voltage, and
-                        # as one it is 1e34 W.
-                        if (np.isfinite(v_meas) and np.isfinite(i_meas)
-                                and abs(v_meas) < KEITHLEY_COMPLIANCE_MAGIC_NUMBER):
-                            measured_power = abs(v_meas * i_meas)
-                            stop_w = self._mode_state.power_stop_w
-                            warn_w = self._mode_state.power_warn_w
-                            if (measured_power > stop_w
-                                    and self._mode_state.stop_on_overpower):
-                                try:
-                                    self._events.emit('overpower_trip', {
-                                        'measured_w': measured_power, 'stop_w': stop_w})
-                                except Exception:
-                                    pass
-                                self._events.error('overpower', 'run', 
-                                    f"4PP overpower: {format_power(measured_power)} "
-                                    f"exceeds hard stop {format_power(stop_w)}. "
-                                    f"Stopping to protect probe and sample."
-                                )
-                                try:
-                                    self.keithley.write(":OUTP OFF")
-                                except Exception:
-                                    pass
-                                self._control.finish('overpower')
-                            elif measured_power > warn_w and not self._fpp_power_warned:
-                                # Once a run: the same line on every row
-                                # buried the rest of the log.
-                                self._fpp_power_warned = True
-                                self._events.warn('power_envelope', 
-                                    f"Warning: 4PP power {format_power(measured_power)} above "
-                                    f"warn threshold {format_power(warn_w)}"
-                                )
+                    if four_point_watch is not None:
+                        four_point_watch.check(data_dict, compliance_status)
 
                     # Read the pending marks without taking them: they come
                     # off the queue only once the row that carries them is
@@ -1327,34 +1375,6 @@ class ContinuousRun:
         paths = self.exporter.output_paths if self.exporter else []
         if paths:
             self.filename = str(paths[0])
-
-    def _warn_once_if_ratio_negative(self, data_dict, compliance_status):
-        """Say so, once, when a four-point sample's V/I is negative.
-
-        A passive sample cannot have a negative resistance. With the sense
-        leads open the voltmeter floats (the bench saw about -0.95 V) and the
-        run recorded -43 kΩ/sq, in compliance with nothing, with no word from
-        the log. Swapped sense leads give the same sign.
-
-        A warning only: the sample, the row and the run are left exactly as
-        they were. Delta mode is excluded because its reading is the
-        half-difference of two polarities, where an offset of either sign
-        cancels by design and the sign test means something else.
-        """
-        if self._fpp_negative_ratio_warned or self._mode_state.delta_mode:
-            return
-        if compliance_status != 'OK':
-            return
-        voltage = data_dict.get('voltage', float('nan'))
-        current = data_dict.get('current', float('nan'))
-        if not (np.isfinite(voltage) and np.isfinite(current)):
-            return
-        if voltage * current < 0:
-            self._fpp_negative_ratio_warned = True
-            self._events.warn('fpp_negative_ratio',
-                f"Warning: four-point V/I is negative (V = {voltage:.4g} V at "
-                f"I = {current:.4g} A). The sense leads are probably open or swapped."
-            )
 
     def _keep_for_statistics(self, data_dict, derived, compliance_status):
         """Keep a written four-point row's values for the end-of-run statistics.
