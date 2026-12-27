@@ -4,7 +4,7 @@ import type { ComponentType } from "react";
 import type { Movement } from "../instrument/plane/Plane";
 import { MODE_LABEL } from "../lib/fields";
 import type { View } from "../state/ui";
-import { ContinuousView, type ContinuousMode } from "./continuous/ContinuousView";
+import { OldFourPoint, type ContinuousMode } from "./continuous/OldFourPoint";
 import { ResultsView } from "./results/ResultsView";
 import { SettingsView } from "./settings/SettingsView";
 import { SweepView } from "./sweep/SweepView";
@@ -26,7 +26,7 @@ export interface ViewEntry {
  *  with the right traces. */
 function continuous(mode: ContinuousMode): ComponentType {
   return function ContinuousModeView() {
-    return <ContinuousView mode={mode} />;
+    return <OldFourPoint mode={mode} />;
   };
 }
 

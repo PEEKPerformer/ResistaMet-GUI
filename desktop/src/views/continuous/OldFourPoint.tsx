@@ -38,7 +38,7 @@ import { useRun } from "../shared/useRun";
 import { RunOutcome } from "../shared/RunOutcome";
 import { RunStateBadge } from "../shared/RunStateBadge";
 import styles from "../shared/runView.module.css";
-import own from "./ContinuousView.module.css";
+import own from "./OldFourPoint.module.css";
 
 export type ContinuousMode = Exclude<Mode, "sweep" | "vdp">;
 
@@ -77,7 +77,7 @@ const WINDOWS: { label: string; seconds: number }[] = [
   { label: "All", seconds: 0 },
 ];
 
-export function ContinuousView({ mode }: { mode: ContinuousMode }) {
+export function OldFourPoint({ mode }: { mode: ContinuousMode }) {
   const api = useApi();
   const session = useSession();
   const ui = useUi();
