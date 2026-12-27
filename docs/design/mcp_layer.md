@@ -125,9 +125,10 @@ off the instrument.
 Everything else is open to an agent: reads, resolve, identify, start within the
 limits, stop, abort, pause, resume, mark, profile edits of any other key, new
 users, map photographs and shutdown. **Stopping is never restricted.** Either
-side may end any run, whoever started it. A profile edit by an agent is a
-change the operator will see in the window; the run records what it ran with
-either way.
+side may end any run, whoever started it. A profile edit by an agent is
+announced as a `profile_changed` event, with each old and new value, for the
+window to show; the run records what it ran with either way. An agent that
+adds a user does not make it the window's current one.
 
 **M4. Agent limits: one envelope per machine that only the UI can set. A start from
 the `agent` role is refused, before anything opens, when its resolved settings

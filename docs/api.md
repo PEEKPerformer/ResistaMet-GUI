@@ -171,7 +171,7 @@ Non-finite floats (an unmeasured temperature, an uncertainty that could not be c
 | Method and path | Request | Reply | Errors |
 |---|---|---|---|
 | `GET /users` | | `{"users": [...], "last_user": ...}` | |
-| `POST /users` | `{"username"}` (1–64 chars) | **201** same shape. Idempotent; selects the user. | 422 empty name |
+| `POST /users` | `{"username"}` (1–64 chars) | **201** same shape. Idempotent; selects the user (`last_user`) when the role is `ui`. | 422 empty name |
 | `GET /profiles/{username}` | | `{"measurement": {...}, "display": {...}, "file": {...}, "output": {...}}` with this PC's [machine-local](settings.md#machine-local-settings) values filled in | |
 | `PATCH /profiles/{username}` | any of the sections (`measurement`, `display`, `file`, `output`, `agent_limits`), each with only the keys to change | The updated profile. Keys not sent keep their stored values. | 404 unknown user; 422 no section given, or the result would not be valid (`detail.issues` lists `section`, `key`, `message`; an old out-of-range value you are not touching does not block the edit); 409 the patch has `gpib_address`, `visa_library` or `gpib_interface` and a run is active; 403 a role other than `ui` changes a touch-safety key, an agent limit, a VISA library path or `allow_agents` (sending one back unchanged is not a change) |
 | `GET /agents` | | `{"enabled": bool}`: whether [agent access](#agent-access) is in force | 403 a role other than `ui` |
@@ -268,6 +268,7 @@ log:cleanup, run_ended
 | `instrument_connected` | `address`, `idn`, `model`, `max_source_v`, `max_source_i`, `max_power_w` | `*IDN?` answered. |
 | `line_frequency` | `hz`, `assumed` | Continuous modes and sweep; not van der Pauw. |
 | `aux_connected` | `driver`, `address`, `channels` | An auxiliary sensor opened. |
+| `profile_changed` | `username`, `changed_by` (the role), `created`, `changes` (each `section`, `key`, `old`, `new`) | A role other than `ui` changed a profile, or added a user (`created`, with no changes). It carries the current run's `run_id` while one is going, else null. An edit by the window is not announced. |
 | `file_opened` | `path`, `columns`, `units` | The data file exists and its columns are fixed. |
 | `sample` | `t_unix`, `elapsed_s`, `compliance` (`OK`, `V_COMP`, `I_COMP`), `event_marker`, `values`, `derived`, `delta` | One row. `values` has `voltage`, `current` and per mode `resistance`, `resistance_unc`, `voltage_unc`, `current_unc`, plus auxiliary channels. `derived` (four-point): `ratio`, `rs`, `rho`, `sigma`, `v_unc`, `i_unc`, `method` (`f84` or `legacy`). `delta` (four-point delta mode): `v_plus`, `v_minus`, `r_f`, `r_r`. |
 | `compliance` | `kind` (`Voltage`, `Current`), `stop_on_compliance` | The source is in compliance (transitions only on the wire). |

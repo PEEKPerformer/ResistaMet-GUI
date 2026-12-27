@@ -24,7 +24,7 @@ from ..schema.settings_common import (AgentLimitSettings, AuxSensorSettings, Dis
 from ..schema.settings_modes import MODE_MODELS, PROMPT_TIMEOUT_MAX_S, RunRequest
 from ..session.manager import MeasurementSession, SessionBusy
 from ..session.vdp_run import wiring_protocol
-from .app import (UI_ROLE, agent_limit_verdict, busy_as_conflict, get_session,
+from .app import (UI_ROLE, agent_limit_verdict, busy_as_conflict, get_session, json_safe,
                   refuse_unknown_user, require_token)
 
 router = APIRouter(tags=["settings"])
@@ -128,16 +128,27 @@ class NewUser(BaseModel):
 
 
 @router.post("/users", status_code=status.HTTP_201_CREATED)
-def add_user(body: NewUser, request: Request, role: str = Depends(require_token)):
-    """Create a profile. Idempotent: an existing name is simply selected."""
+def add_user(body: NewUser, request: Request,
+             session: MeasurementSession = Depends(get_session),
+             role: str = Depends(require_token)):
+    """Create a profile. Idempotent: an existing name is simply selected.
+
+    Selected by the window only: ``last_user`` is who the next launch starts
+    as, and that is the person at the bench, not whoever an agent added.
+    """
     config = _config(request)
     username = body.username.strip()
     if not username:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                              detail="username is empty")
+    created = username not in config.get_users()
     config.add_user(username)
-    config.set_last_user(username)
-    return {"users": config.config.get('users', []), "last_user": username}
+    if role == UI_ROLE:
+        config.set_last_user(username)
+    elif created:
+        session.announce('profile_changed', {
+            'username': username, 'changed_by': role, 'created': True})
+    return {"users": config.get_users(), "last_user": config.get_last_user()}
 
 
 @router.get("/profiles/{username}")
@@ -239,11 +250,27 @@ def _refuse_a_worse_profile(sections: Dict[str, Any], role: str):
     return check
 
 
+def _profile_changes(before: Dict[str, Any], after: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The settings that differ, as ``profile_changed`` lists them.
+
+    As a client sees them: "not measured" is NaN in a stored profile and null
+    in a reply, and one sent back is not a change.
+    """
+    old, new = json_safe(before), json_safe(after)
+    return [{'section': section, 'key': key, 'old': old.get(section, {}).get(key), 'new': value}
+            for section in SECTION_MODELS for key, value in new.get(section, {}).items()
+            if old.get(section, {}).get(key) != value]
+
+
 @router.patch("/profiles/{username}")
 def patch_profile(username: str, body: ProfilePatch, request: Request,
                    session: MeasurementSession = Depends(get_session),
                    role: str = Depends(require_token)):
-    """Change the keys sent; every other key of the profile stays as stored."""
+    """Change the keys sent; every other key of the profile stays as stored.
+
+    A change by a role other than ``ui`` is announced as ``profile_changed``,
+    with each old and new value, so that the person at the window sees it.
+    """
     sections = body.sections()
     if not sections:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -259,8 +286,21 @@ def patch_profile(username: str, body: ProfilePatch, request: Request,
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
                              detail="cannot change the instrument address during a run")
     agents_were_allowed = config.get_allow_agents()
-    merged = config.merge_user_settings(username, sections,
-                                        check=_refuse_a_worse_profile(sections, role))
+    refuse = _refuse_a_worse_profile(sections, role)
+    changes: List[Dict[str, Any]] = []
+
+    def check(current: Dict[str, Any], after: Dict[str, Any]) -> None:
+        refuse(current, after)
+        changes.extend(_profile_changes(current, after))
+
+    try:
+        merged = config.merge_user_settings(username, sections, check=check)
+    finally:
+        # Said even when the save failed: the change is in memory, and the
+        # next run uses it.
+        if changes and role != UI_ROLE:
+            session.announce('profile_changed', {
+                'username': username, 'changed_by': role, 'changes': changes})
     if config.get_allow_agents() != agents_were_allowed:
         # Takes effect now, in this backend: an agent turned out gets 401 on
         # its next request, not after a restart. Only a change does

@@ -47,7 +47,7 @@ AGENT_ROLE = 'agent'
 _bearer = HTTPBearer(auto_error=True)
 
 
-def _json_safe(value):
+def json_safe(value):
     """Replace non-finite floats with null, recursively.
 
     Settings and results legitimately carry NaN — an unmeasured temperature, a
@@ -58,9 +58,9 @@ def _json_safe(value):
     if isinstance(value, float):
         return value if math.isfinite(value) else None
     if isinstance(value, dict):
-        return {key: _json_safe(item) for key, item in value.items()}
+        return {key: json_safe(item) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
-        return [_json_safe(item) for item in value]
+        return [json_safe(item) for item in value]
     return value
 
 
@@ -68,7 +68,7 @@ class NullNanJSONResponse(JSONResponse):
     """JSONResponse that renders non-finite floats as null."""
 
     def render(self, content) -> bytes:
-        return json.dumps(_json_safe(content), allow_nan=False,
+        return json.dumps(json_safe(content), allow_nan=False,
                            separators=(",", ":")).encode("utf-8")
 
 

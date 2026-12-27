@@ -57,6 +57,8 @@ class MeasurementSession:
         self._run = None
         self._control: Optional[RunControl] = None
         self._thread: Optional[threading.Thread] = None
+        #: The current (or last) run's emitter; see announce().
+        self._emitter: Optional[EventEmitter] = None
         self._last_event_seq = 0
         #: The instrument as last seen by a run or by identify(); see status().
         self._instrument: Optional[InstrumentInfo] = None
@@ -213,6 +215,7 @@ class MeasurementSession:
             self._started_by = started_by
             self._run_address = address
             self._control, self._run, self._thread = control, run, thread
+            self._emitter = emitter
             self._run_ended_seen = False
 
         try:
@@ -299,6 +302,20 @@ class MeasurementSession:
         if prompt is None or prompt.prompt_id != prompt_id:
             return None
         return getattr(run, 'username', None)
+
+    def announce(self, event_type: str, payload: Dict[str, Any]) -> None:
+        """Send an event about something other than a run.
+
+        While a run is going it is sent as one of the run's: clients follow a
+        run by its id and an unbroken ``seq``, and an event with no run in
+        the middle of one looks to them like a run they missed the start of.
+        """
+        emitter = self._emitter
+        if emitter is not None and emitter.last_seq > 0 \
+                and emitter.emit(event_type, payload) is not None:
+            return
+        # No run, or one that has not begun or has already sent run_ended.
+        EventEmitter(self._sink, run_id=None, clock=self._clock).emit(event_type, payload)
 
     def identify(self, address: str, visa_library: str = '',
                  gpib_interface: str = '') -> Dict[str, Any]:

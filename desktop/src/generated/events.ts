@@ -192,6 +192,33 @@ export interface RunStatePayload {
 }
 
 /**
+ * Somebody other than the window changed a profile, or added a user.
+ *
+ * An agent may edit most of a profile (``docs/design/mcp_layer.md`` M3).
+ * The person whose profile it is hears of it here, before the next run
+ * uses it. ``changed_by`` is the API role; an edit the window made is not
+ * announced, it knows. ``created`` is a new user, with no changes.
+ *
+ * Sent during a run it carries that run's id and joins its numbering;
+ * otherwise ``run_id`` is null.
+ */
+export interface ProfileChangedPayload {
+  changed_by: string;
+  changes?: ProfileChange[];
+  created?: boolean;
+  username: string;
+}
+/**
+ * One stored setting: what it was and what it is now.
+ */
+export interface ProfileChange {
+  key: string;
+  new?: unknown;
+  old?: unknown;
+  section: string;
+}
+
+/**
  * The run is blocked until someone answers.
  */
 export interface PromptPayload {
@@ -417,6 +444,7 @@ export interface EventPayloadMap {
   log: LogPayload;
   overpower_trip: OverpowerPayload;
   paused: RunStatePayload;
+  profile_changed: ProfileChangedPayload;
   prompt: PromptPayload;
   prompt_resolved: PromptResolvedPayload;
   resumed: RunStatePayload;
