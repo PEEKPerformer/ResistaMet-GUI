@@ -12,7 +12,6 @@ import time
 
 import pytest
 
-from resistamet_gui._simulator import FakeKeithley
 from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.session import ListSink, MeasurementSession
 from resistamet_gui.session.configure import rejected_settings
@@ -62,16 +61,12 @@ def _rows(path):
 
 class TestARefusedSettingStopsTheRun:
     @pytest.fixture
-    def refuses_the_voltage(self, monkeypatch):
+    def refuses_the_voltage(self, fake_rm):
         """As a 2420 asked for 100 V: both commands refused, the level left at 0 V."""
-        real = FakeKeithley._dispatch_write
-
-        def dispatch(self, cmd):
-            if cmd.upper().startswith(':SOUR:VOLT') and cmd.rstrip().endswith(' 10.0'):
-                self._queue_error(-222, "Parameter data out of range")
-                return None
-            return real(self, cmd)
-        monkeypatch.setattr(FakeKeithley, '_dispatch_write', dispatch)
+        def ask_for_100_v(dev):
+            dev.coerce(':SOUR:VOLT:RANG', 100)
+            dev.coerce(':SOUR:VOLT', 100)
+        fake_rm.on_open = ask_for_100_v
 
     def test_the_run_does_not_start(self, fake_rm, profile, refuses_the_voltage):
         profile['measurement'].update({

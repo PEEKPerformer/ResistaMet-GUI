@@ -32,6 +32,7 @@ def enable_simulation(
     aux_address: str = "ASRL6::INSTR",
     sim_temp_c: float = 25.0,
     stream_address: str = "ASRL7::INSTR",
+    lead_resistance_ohms: float = 0.0,
 ) -> None:
     """Replace ``pyvisa.ResourceManager`` with the in-package fake.
 
@@ -60,6 +61,7 @@ def enable_simulation(
             aux_address=aux_address,
             sim_temp_c=sim_temp_c,
             stream_address=stream_address,
+            lead_resistance_ohms=lead_resistance_ohms,
         )
 
     pyvisa.ResourceManager = _factory  # type: ignore[assignment]

@@ -104,25 +104,6 @@ def _no_sleep_inhibitor(monkeypatch):
     monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
 
 
-@pytest.fixture
-def reset_range_limit(monkeypatch):
-    """The simulator answers :SENS:VOLT:PROT? as the bench 2420 did: 2.1 V.
-
-    It does not model auto-ohms moving the limit with the range, so the
-    limit it enforces stays the 21 V asked for -- which is what the real
-    instrument has on the range this DUT lands on.
-    """
-    from resistamet_gui._simulator import FakeKeithley
-    query = FakeKeithley.query
-
-    def answer(self, cmd):
-        if cmd.strip().upper() == ':SENS:VOLT:PROT?':
-            self.command_log.append(('query', cmd))
-            return '+2.100000E+00'
-        return query(self, cmd)
-    monkeypatch.setattr(FakeKeithley, 'query', answer)
-
-
 def _run_for_samples(settings, count):
     control, sink = RunControl(), ListSink()
     run = ContinuousRun('resistance', 'megohm', 'alice', settings, control, EventEmitter(sink))
@@ -138,8 +119,7 @@ def _run_for_samples(settings, count):
 
 
 class TestAMegohmDutThroughTheRun:
-    def test_every_row_is_ok_and_stop_on_compliance_does_not_fire(self, fake_rm, tmp_path,
-                                                                   reset_range_limit):
+    def test_every_row_is_ok_and_stop_on_compliance_does_not_fire(self, fake_rm, tmp_path):
         fake_rm._dut_r = 1.03e6
         sink = _run_for_samples(_settings(tmp_path), count=5)
 
@@ -150,7 +130,7 @@ class TestAMegohmDutThroughTheRun:
         assert sink.of_type('compliance') == []
         assert sink.of_type('run_ended')[0].payload['reason'] == 'user_stop'
 
-    def test_the_header_says_when_the_limit_was_read(self, fake_rm, tmp_path, reset_range_limit):
+    def test_the_header_says_when_the_limit_was_read(self, fake_rm, tmp_path):
         fake_rm._dut_r = 1.03e6
         sink = _run_for_samples(_settings(tmp_path), count=1)
         with open(sink.of_type('run_ended')[0].payload['path']) as handle:

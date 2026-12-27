@@ -1,12 +1,13 @@
 # Simulator fidelity
 
-The ResistaMet test suite uses a stateful in-memory Keithley 2400-series
-simulator (`tests/fakes/fake_keithley.py`) so the full SCPI logic surface can
-be exercised in CI without a real instrument. This document records:
+ResistaMet has a stateful in-memory Keithley 2400-series simulator
+(`resistamet_gui/_simulator.py`). `--simulate` and the test suite both use
+it, so the full SCPI logic surface can be exercised without an instrument.
+This document records:
 
-1. Which simulator behaviors are validated against captured hardware traces.
-2. Which behaviors are intentionally simplified (and what tests cover the
-   gaps via real hardware).
+1. What the simulator does, and whether that is confirmed on hardware or
+   taken from the manual.
+2. What it leaves out.
 3. How to recapture the golden traces when firmware drifts or new scenarios
    are needed.
 
@@ -45,103 +46,137 @@ Three decades of resistance are exercised:
 - **10 kΩ at 100 µA / ~1 V** — middle range, plus 2-wire and negative-source-V variants
 - **1 MΩ at 1 µA / ~1 V** — lowest source-current range, exercises the µA sense regime
 
-The simulator passes every trace without per-DUT or per-range code
-changes — the trace-replay test only pins the STAT compliance bit, so
-the per-mode STAT baselines that differ across ranges don't trigger
-mismatches.
+The simulator targets the 2400/2401/2410/2420/2425/2430/2440. Asked for a
+2450 it answers as one to `*IDN?`, but with the 2400's commands, ranges and
+status word, which a real 2450 does not share.
 
-The simulator targets the broader 2400/2410/2420/2425/2430/2440/2450 family.
-Bits encoded in the FORM:ELEM `STAT` element (notably the compliance bit at
-position 3) are 2400-series specific; the 2450 may differ.
+## What the simulator does
 
-## What the simulator models
+Its settings are one table: what `*RST` makes each, how it is written and read
+back, its limits. A reading and its status word are computed from those
+settings and a resistive DUT. "Traces" below means a captured dialogue under
+`tests/fixtures/`, "2026-11-16" a check of the lab's 2420 with its output off,
+and page numbers the 2400 Series User's Manual, 2400S-900-01 Rev. K. What cites
+only a page has **not been confirmed on an instrument**.
 
-Validated against captured traces (`tests/fixtures/scpi_traces/`) and against
-live hardware quirk triggers:
+### Readings
 
-- **Default state after `*RST`**: 33 settable properties match the real
-  instrument's documented and observed defaults (line frequency, sense
-  function, compliance limits, source ranges, output mode, etc.). Verified
-  by `baseline_reset_state.json`.
-- **Five measurement modes** (resistance, source‑V, source‑I, four‑point
-  probe, voltage sweep): full configuration round‑trips and `:READ?` element
-  layouts match. Verified by per‑mode trace fixtures.
-- **Source value echoing under compliance**: in source-V mode, the VOLT
-  element of `:READ?` echoes the programmed setpoint even when the
-  instrument is internally clamping current at the compliance limit. The
-  CURR element reflects the actual clamped current. Symmetric for source-I
-  mode. Verified by `compliance_v_in_compliance.json`.
-- **STAT compliance bit**: bit 3 of the `STAT` element of `:READ?` is set
-  iff the source is in real compliance. (Note: this is *not* the same bit
-  as the `+114` Measurement Event Register entry at bit 14 documented in
-  the manual's Table B-1 — the FORM:ELEM STAT element uses a different bit
-  layout. The simulator has `_STAT_BIT_COMPLIANCE = 1 << 3` and per-mode
-  baselines empirically observed on the 2420.) Verified by
-  `tests/hardware/test_quirk_triggers.py::test_compliance_bit_is_bit_3`.
-- **FORM:ELEM canonical re-ordering quirk**: argument *order* in
-  `:FORM:ELEM` is silently re-ordered by the instrument; argument *set* is
-  honored. Verified by `quirk_form_elem_canonical_order.json`.
-- **Auto-ohms rejection (error 825)**: after `:SENS:FUNC 'RES'`, attempts
-  to write `:SOUR:CURR`, `:SOUR:CURR:RANG`, or `:SENS:VOLT:PROT` queue
-  error 825 "Invalid with auto-ohms on" until `:SENS:RES:MODE MAN` is sent.
-  Verified by `quirk_auto_ohms_rejects_source.json`.
-- **`:INIT:CONT` undefined header (error -113)**: the `:INIT:CONT`
-  subsystem does not exist on the 2400 series; `:READ?` performs init +
-  trigger + fetch atomically. Verified by `quirk_init_cont_unsupported.json`.
-- **Concurrent measurements default ON**: after `*RST`,
-  `:SENS:FUNC:CONC` is `1`, costing 3× measurement time unless explicitly
-  disabled. Verified by `quirk_concurrent_default_on.json`.
-- **Hardware averaging filter**: `:SENS:AVER`, `:SENS:AVER:TCON`,
-  `:SENS:AVER:COUN` round-trip values correctly. Verified by
-  `filter_repeat_x10.json`.
-- **Offset-compensated ohms**: `:SENS:RES:OCOM ON/OFF` round-trip and
-  configuration sequence. Verified by `offset_compensated_ohms.json`.
-- **Output-off HIMP mode**: `:OUTP:SMOD HIMP/NORM` round-trip. Verified by
-  `output_off_himp.json`.
-- **Sweep engine**: `:SOUR:VOLT:MODE SWE` plus `:SOUR:VOLT:START/STOP/STEP`
-  plus `:TRIG:COUN N` causes one `:READ?` to return N consecutive
-  (V, I, STAT) triples. Verified by
-  `sweep_v_0_to_0p5v_5pts_into_100ohm.json`.
-- **Error queue FIFO**: `:SYST:ERR?` returns the oldest queued error in
-  `<code>,"<message>"` format with no leading `+` on positive codes;
-  `0,"No error"` when empty.
+| Behavior | Source |
+|---|---|
+| The status word, all 24 bits: filter (1), front terminals (2), compliance (3), auto-ohms (10), V, I and Ω measured (11–13), V or I sourced (14, 15), offset compensation (17), 4-wire (22) | Every reading of every trace, compared bit for bit. The traces never left the front terminals: that bit clear is from p. 18-50 |
+| The compliance bit stays clear in the ohms function, even with the source at its limit | 2400 and 2420, 2026-09-18. Range compliance is assumed to go the same way |
+| Range compliance (16): a *fixed* measurement range lower than the compliance setting holds the source at that range's full scale instead. Never on auto range | p. 6-2 to 6-5, Table 6-2 |
+| Overvoltage protection reached (4): `:SOUR:VOLT:PROT` holds the voltage at the output connectors, sourcing V or I, leads included | p. 18-80, 18-81. Which bits a real instrument shows when more than one limit applies is not known |
+| A quantity that is only sourced reads as programmed, also in compliance; the measured one reads as clamped | Traces |
+| A quantity that is measured as well as sourced reads as measured; one that is neither reads 9.91E37 | p. 18-49, 18-50 |
+| `:FORM:ELEM` keeps the instrument's order of elements, whatever order was asked for | Traces |
+| Auto-ohms picks the ohms range, and with it the test current and the voltage limit: 10 mA for 100 Ω; 10 µA and 21 V for 1 MΩ on a 2420 | Lab runs of 2026-09-21 and 09-23; the other ranges from Table 4-1 |
+| Over-range (0): past the top ohms range the reading is 9.9E37 and the bit is set | p. 18-49, 18-50 |
+| Offset compensation takes the thermal voltage out of the resistance | p. 4-8 |
+| One `:READ?` returns as many readings as the trigger count; a sweep starts over when there are more triggers than points | Traces for a sweep; p. 17-4 and 10-14 for the rest |
 
-## What the simulator does NOT model
+### Leads
 
-These gaps are documented here so reviewers know where the hardware tier
-provides the only safety net.
+The DUT resistance is what the sense leads see. `lead_resistance_ohms`
+(`--sim-lead-resistance`) is everything else in the current's path: a 2-wire
+reading includes it, a 4-wire one does not. For a four-point probe it stands
+for the outer contacts and the sample between the outer pins, so a run with
+sense off reads the force path. The lab's copper plate gave 3200 mV with sense
+off and −3 µV with it on (2026-05-12).
 
-- **Real measurement noise**: the simulator computes V/I from
-  `dut_resistance_ohms` via Ohm's law. Real readings exhibit noise on the
-  order of 0.05% at NPLC=1 on the 2420. Tests that compare simulator
-  output to captured hardware traces use a 5% tolerance for V/I and only
-  require exact agreement on the STAT compliance bit.
-- **NPLC and source-delay timing**: the simulator returns `:READ?`
-  responses immediately. It does not delay by `(NPLC × line_period)` or
-  honor `:SOUR:DEL`. Tests that need timing fidelity must run on real
-  hardware.
-- **Filter time integration**: `:SENS:AVER ON` is recorded as a state flag
-  but does not actually average multiple internal samples; the simulator
-  returns the same single computed value either way.
-- **Range-dependent precision and clamping**: real instruments quantize
-  to range-dependent step sizes and reject inputs outside the active
-  range. The simulator accepts arbitrary floats.
-- **Thermoelectric EMF**: configurable via `dut_voltage_offset`, but
-  the simulator does not introduce drift or temperature dependence.
-- **`:STAT:MEAS:COND?` and other status-register subsystems**: the
-  simulator returns `0` (a placeholder); tests that need the Measurement
-  Event Register layout must run on real hardware.
-- **Front-panel state, calibration data, save/recall slots**: ignored by
-  the simulator.
-- **Delta mode hardware capture**: the production worker's current-
-  reversal path (`+I → :READ? → -I → :READ? → +I`) is exercised in CI by
-  `test_workers.py::test_four_point_delta_mode_alternates_polarity`, which
-  asserts the right SCPI command sequence is sent. We do not currently
-  ship a hardware trace for delta mode; an attempt at 10kΩ exposed a
-  polarity asymmetry in the lab Kelvin wiring that was wiring-specific
-  (current direction reversal hit voltage-protection compliance) rather
-  than instrument-specific, so the trace was not committed. A future
-  capture on a known-symmetric setup would close this gap.
+**It is 0 Ω by default**, so a simulated 100 Ω part reads 100 Ω in every mode
+and the figures in these documents hold. A lost `:SYST:RSEN ON` then shows
+only in bit 22; set a lead resistance to see it in the numbers. The leads of
+the 100 Ω traces add about 0.15 Ω.
+
+### Output
+
+| Behavior | Source |
+|---|---|
+| Changing the sense mode turns the output off | p. 2-12 |
+| Changing the terminals turns it off | p. 2-2, for the front-panel key; taken to hold for `:ROUT:TERM` too |
+| `:READ?` with the output off queues 803 "Not permitted with OUTPUT off" and is not answered | p. 17-5 and 18-55 say no reading is made. The number is Table B-1's, whose number column is one row out as printed; that the query times out is an assumption |
+
+### Settings
+
+| Behavior | Source |
+|---|---|
+| `*RST` defaults | Traces. The 21 kΩ ohms range is what the 2420 answered on 2026-11-16 after a reset and a switch to auto-ohms; p. 18-63 gives 210 kΩ |
+| A range is the lowest that takes the value, and reads back as its full scale: 5 V gives `21.00` | 2026-11-16 |
+| A source level is held to the resolution of its range: 695.12829 µA becomes 695.15 µA | 2026-11-16; the other ranges from the specification sheets |
+| A value beyond the model's limits is refused with −222 and the old one stays | 2026-11-16; other models' limits from their sheets |
+| A level above a range picked by hand is refused | p. 18-78; that the number is −222 is an assumption |
+| A sweep keeps its number of points and derives the step: 0.3 V over 0 to 1 V becomes 4 points, 0.3333 V apart. A step away from the stop value is refused with −222 | 2026-11-16 |
+| A step larger than the sweep is refused with −221 | p. 18-88 |
+| `:SOUR:DEL` turns auto delay off, and auto delay replaces the delay with 1 ms | 2026-11-16 |
+| In auto-ohms, `:SOUR:CURR`, `:SOUR:CURR:RANG` and `:SENS:VOLT:PROT` are refused with 825 | Traces |
+| Turning concurrent measurement off leaves only volts selected | p. 18-58 |
+| `:INIT:CONT` and other unknown headers queue −113; an unknown query is not answered | Traces for `:INIT:CONT`; p. B-8 |
+
+### Status
+
+| Behavior | Source |
+|---|---|
+| `:SYST:ERR?` gives the oldest error first, `0,"No error"` when empty | Traces |
+| Ten errors at most, the last replaced by −350 | p. 15-19 |
+| `*ESR?` reads and clears: operation complete (`*OPC`), command and execution errors, the LOCAL key, power-on | p. 15-11, 15-12, Table B-1 |
+| `*CLS` clears both; `*RST` clears neither | p. 15-4 |
+
+## What the simulator does not do
+
+- **Noise**: readings are exact unless `--sim-noise-rsd` is given. The trace
+  comparison allows 5 % on V and I, because the resistors on the bench were
+  not exactly 100 Ω, 10 kΩ and 1 MΩ.
+- **Time**: `:READ?` answers at once, whatever the NPLC, filter count or
+  source delay. A test can give a reading a duration; it is then compared with
+  the VISA timeout. After a timeout a real instrument is still measuring, and
+  the simulator is not.
+- **Over-range in volts and amps**: the source is held before a fixed range
+  overflows, so only a test sets bit 0 there, with `over_range`.
+- **Limits that depend on the measurement range**: a compliance below 0.1 % of
+  the range (p. 18-68) and a measurement range above the compliance range
+  (p. 18-62) are accepted.
+- **Coupled V and I limits**: a 2420 cannot source 3 A at 60 V. The simulator
+  checks each limit alone.
+- **Lead resistance in 4-wire mode**: a real source has to drive the leads too
+  and runs out of voltage. The simulated one does not.
+- **Which terminals the DUT is on**: it is connected to both.
+- **Logarithmic, downward (`:SOUR:SWE:DIR DOWN`) and list sweeps**: accepted
+  and not carried out. The run layer uses none of them.
+- **`TIME` element, `:STAT:MEAS:COND?`**: always 0.
+- **Reopening the instrument**: every `open_resource` returns one just switched
+  on. A real one keeps its settings, and its output, between sessions.
+- **Drift, front-panel state, calibration data, saved setups.**
+- **Delta mode has no hardware trace.** The current-reversal path
+  (`+I → :READ? → −I → :READ? → +I`) is exercised by
+  `test_workers.py::test_four_point_delta_mode_alternates_polarity`. An
+  attempt at 10 kΩ hit the voltage limit on one polarity because of the lab's
+  Kelvin wiring, so that trace was not kept.
+
+## Faults on demand
+
+For tests, on a `FakeKeithley`; `FakeResourceManager.on_open` reaches it before
+the run does.
+
+| | |
+|---|---|
+| `press_local()`, `set_terminals('REAR')`, `power_cycle()` | What a person at the front panel can do. LOCAL is taken to leave the output on; the manual does not say |
+| `drop_link()`, `restore_link()` | The cable; the output stays as it was |
+| `ignore(':SYST:RSEN')`, `ignore(':OUTP OFF')` | A setting, or one command, that is accepted and does nothing |
+| `coerce(':SOUR:CURR', 2e-3)` | A setting that takes another value than the one sent |
+| `over_range = True` | Readings of 9.9E37 with bit 0, until it is cleared |
+| `fail_next_query(n)` | Queries that raise |
+| `reading_duration_s`, `wait` | A reading that takes time. Only the VISA timeout is judged, unless `wait` is set to something that waits |
+
+The four ways a reading can say it ran into something, in a run at 10 V and a
+40 mA limit into 200 Ω:
+
+| Bit | How |
+|---|---|
+| 3, compliance | As it stands: 40 mA is less than the 50 mA wanted |
+| 16, range compliance | `coerce(':SENS:CURR:RANG:AUTO', 'OFF')`: held at the reset range, 105 µA |
+| 4, overvoltage protection | `write(':SOUR:VOLT:PROT 6')` and `ignore('*RST')`: held at 6 V |
+| 0, over-range | `over_range = True` |
 
 ## Test tier overview
 
@@ -149,13 +184,14 @@ provides the only safety net.
 |---|---|---|---|
 | Pure unit | No | `test_buffers.py`, `test_calculations.py`, `test_config.py`, `test_data_export.py`, `test_system_utils.py`, `test_widgets.py` | (existing) |
 | GUI smoke | No (offscreen Qt) | `test_gui_smoke.py` | (existing) |
-| Trace replay | No | `test_fake_matches_hardware.py` | 30/30 (29 traces + 1 sanity) |
+| Trace replay | No | `test_fake_matches_hardware.py`, `test_community_traces.py` | every trace |
+| Simulator | No | `test_simulator.py` | what the traces do not reach |
 | SCPI wrapper | No | `test_instrument.py` | 21/21 |
 | Worker integration | No | `test_workers.py` | 17/17 |
 | Hardware quirks | Yes | `tests/hardware/test_quirk_triggers.py` | 6/6 on 2420 + 6/6 on 2400 (validated 2026-04-30) |
 | Hardware recapture | Yes | `tests/hardware/test_recapture_traces.py` | 29/29 on 2420 + 29/29 cross-model on 2400 (validated 2026-04-30); set `RESISTAMET_DUT_OHMS` to filter |
 
-The CI pipeline (`.github/workflows/`) runs the four no-hardware tiers on
+The CI pipeline (`.github/workflows/`) runs the no-hardware tiers on
 every push. The two hardware tiers run locally before each release with
 the bench instrument connected:
 
@@ -203,7 +239,7 @@ When firmware changes or new measurement scenarios need coverage:
    pytest tests/test_fake_matches_hardware.py -v
    ```
 
-4. If the simulator now diverges, update `tests/fakes/fake_keithley.py`
+4. If the simulator now diverges, update `resistamet_gui/_simulator.py`
    to match the new captures, then iterate until both
    `test_fake_matches_hardware.py` (CI) and `tests/hardware/` (bench)
    pass.

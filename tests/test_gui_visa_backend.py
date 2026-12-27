@@ -74,7 +74,7 @@ def test_detect_devices_scans_the_configured_backend(py_machine, opened, quiet_d
 def test_the_library_string_reaches_pyvisa(py_machine, quiet_dialogs, monkeypatch):
     """Through the real ``resource_manager``, down to pyvisa itself."""
     import pyvisa
-    from tests.fakes.fake_keithley import FakeResourceManager
+    from resistamet_gui._simulator import FakeResourceManager
 
     libraries = []
 

@@ -21,6 +21,7 @@ The frozen build is the same program under the name `resistamet-api` (it ships i
 | `--token` | generated (`secrets.token_urlsafe(32)`) | Bearer token. |
 | `--simulate` | off | Run against the in-package simulator (a 2420 at `GPIB0::24::INSTR`). |
 | `--sim-resistance OHMS` | `100` | Simulated DUT. |
+| `--sim-lead-resistance OHMS` | `0` | What a 2-wire reading of it adds. |
 | `--no-watchdog` | off | Do not exit when stdin closes. Needed when you start the sidecar from an interactive shell or in the background. |
 | `--allow-agents` | the machine's `allow_agents` | Let AI agents connect to this process ([Agent access](#agent-access)) without changing the stored setting. |
 | `--check-visa [quiet\|bus]` | | Print one JSON line describing this machine's VISA situation and exit without serving. See [GPIB → Diagnosing](gpib.md#diagnosing-with-check-visa). |

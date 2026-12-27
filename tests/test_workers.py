@@ -237,7 +237,7 @@ class TestModelDetection:
     def test_unknown_model_warns_but_proceeds(self, qapp, fake_rm, tmp_path):
         # Reach into the FakeResourceManager and re-init opening with an
         # IDN that won't match any model in the spec table.
-        from tests.fakes.fake_keithley import FakeKeithley
+        from resistamet_gui._simulator import FakeKeithley
         original = fake_rm.open_resource
 
         def open_with_unknown(name, **kw):
@@ -519,14 +519,9 @@ class TestCompliance:
 class TestRetryAndErrors:
     def test_transient_visa_error_recovers(self, qapp, fake_rm, tmp_path):
         """Failing 2 queries then recovering should NOT escalate to error_occurred."""
-        import pyvisa
-
         # skip_first=2 lets *IDN? and :SYST:LFR? succeed during connect, then
         # fails the first 2 :READ? queries, then recovers.
-        fake_rm.fail_next_open(
-            n=2, skip_first=2,
-            exception=pyvisa.errors.VisaIOError(-1073807339),
-        )
+        fake_rm.on_open = lambda dev: dev.fail_next_query(n=2, skip_first=2)
         settings = _source_v_settings(tmp_path)
         worker = MeasurementWorker("source_v", "retry1", "alice", settings)
         spies = _drive_worker(qapp, worker, stop_after_n_points=2, timeout_s=10.0)
@@ -541,12 +536,7 @@ class TestRetryAndErrors:
 
     def test_persistent_visa_error_escalates(self, qapp, fake_rm, tmp_path):
         """Failing >=5 queries in a row should emit error_occurred and stop."""
-        import pyvisa
-
-        fake_rm.fail_next_open(
-            n=20, skip_first=2,
-            exception=pyvisa.errors.VisaIOError(-1073807339),
-        )
+        fake_rm.on_open = lambda dev: dev.fail_next_query(n=20, skip_first=2)
         settings = _source_v_settings(tmp_path)
         worker = MeasurementWorker("source_v", "retry2", "alice", settings)
         spies = _drive_worker(qapp, worker, timeout_s=10.0)

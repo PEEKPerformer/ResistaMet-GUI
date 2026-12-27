@@ -44,6 +44,12 @@ def _parse_args(argv):
              "Only meaningful with --simulate.",
     )
     parser.add_argument(
+        "--sim-lead-resistance", type=float, default=0.0, metavar="OHMS",
+        help="Lead and contact resistance in ohms, which a 2-wire reading "
+             "includes and a 4-wire one does not (default: 0). Only "
+             "meaningful with --simulate.",
+    )
+    parser.add_argument(
         "--sim-model", default="2420",
         help="Keithley model number the simulator advertises in its IDN "
              "response (default: 2420). Only meaningful with --simulate.",
@@ -125,6 +131,7 @@ def main():
         from resistamet_gui.simulator import enable_simulation
         enable_simulation(
             dut_resistance_ohms=args.sim_resistance,
+            lead_resistance_ohms=args.sim_lead_resistance,
             model=args.sim_model,
             noise_rsd=args.sim_noise_rsd,
             aux_address=args.sim_aux_address,

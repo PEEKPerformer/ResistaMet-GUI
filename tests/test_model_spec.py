@@ -115,7 +115,7 @@ class TestDetectModelOnFake:
 
     def test_detect_with_explicit_model(self, fake_rm):
         # Open a fresh resource manager configured with model="2410"
-        from tests.fakes.fake_keithley import FakeKeithley
+        from resistamet_gui._simulator import FakeKeithley
         fake = FakeKeithley(model="2410")
         wrapper = Keithley2400("GPIB0::24::INSTR")
         wrapper.dev = fake
@@ -125,7 +125,7 @@ class TestDetectModelOnFake:
         assert spec.max_source_v == 1100.0
 
     def test_detect_unknown_returns_none(self, fake_rm):
-        from tests.fakes.fake_keithley import FakeKeithley
+        from resistamet_gui._simulator import FakeKeithley
         fake = FakeKeithley(idn="KEITHLEY INSTRUMENTS INC.,MODEL 9999,1,1")
         wrapper = Keithley2400("GPIB0::24::INSTR")
         wrapper.dev = fake
