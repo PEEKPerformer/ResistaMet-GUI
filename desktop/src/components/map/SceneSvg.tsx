@@ -70,6 +70,8 @@ function renderPrim(p: Prim, key: number, onSpot: Props["onSpot"]): ReactNode {
       return <line key={key} x1={p.x1} y1={p.y1} x2={p.x2} y2={p.y2} style={paintStyle(p)} pointerEvents="none" />;
     case "polygon":
       return <polygon key={key} points={p.points.map(([x, y]) => `${x},${y}`).join(" ")} style={paintStyle(p)} clipPath={clipUrl(p.clip)} pointerEvents="none" />;
+    case "path":
+      return <path key={key} d={p.d} style={{ ...paintStyle(p), strokeLinejoin: "round", strokeLinecap: "round" }} clipPath={clipUrl(p.clip)} pointerEvents="none" />;
     case "text":
       return (
         <text
