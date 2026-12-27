@@ -133,7 +133,12 @@ Two metadata blocks: one at the top (everything known when the file is opened) a
 
 Value encoding in both blocks: booleans are `true` / `false`, a missing value is an empty string (`spot.sample.width_mm` above: a circle has no width), non-finite floats are `NaN`, `Infinity`, `-Infinity`. Floats in data rows are written with ten significant figures (`%.10g`), in CSV as in HDF5. Up to 1.12.3 the CSV had six, which dropped the last digit of the seven the instrument returns and wrote an elapsed time past 100 000 s to the whole second.
 
-**Crash safety.** Rows are written as they arrive and the file is flushed and `fsync`'d every `auto_save_interval` seconds (Settings → File, default 60 s) and at finalize. After a crash or a power cut the partial CSV is the recovery artifact, without its trailing block and possibly without the rows since the last flush. The legacy backend additionally writes a `.json.tmp` checkpoint at each flush. A file with no trailing block is a run that did not reach finalize.
+**Crash safety.** Each row is written and `fsync`'d as it arrives, before the next reading is taken. After a crash or a power cut the partial CSV is the recovery artifact: every row up to the crash, without the trailing block. The legacy backend also writes a `.json.tmp` checkpoint, which has the metadata its CSV lacks, every `auto_save_interval` seconds (Settings → File, default 60 s).
+
+A row the disk does not take is reported, and whatever part of it got in is removed. Three in a row end the run as `write_error`; a van der Pauw run ends at the first.
+
+- **No trailing block**: the run did not reach finalize, or its trailing block could not be written.
+- **No line break after the last row**: the file was cut in the middle of that row, and its last number may be short. Drop the row.
 
 `parse_metadata(path)` in [`resistamet_gui/data_export.py`](https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/resistamet_gui/data_export.py) reads both blocks of a `.csv` or `.csv.gz` and returns one flat dict keyed by the dotted names. It coerces values back to Python types, so an identifier that looks like a literal changes (`client.version: 1.0` comes back as the float `1.0`, a map id of `12_3` as the integer `123`). Pass `text_keys=("spot.map_id", "spot.label", ...)` for keys you compare as text.
 
@@ -225,6 +230,7 @@ The closed forms are in `resistamet_gui/calculations_geometry.py`. At the center
 | `ended_at` | | Local time, ISO 8601 |
 | `total_samples` | | Data rows written |
 | `duration_s` | s | From file open to finalize |
+| `rows_unwritten` | | Rows the disk refused, which are missing from the file. Present only when there were any |
 | `end_reason` | | Why the run ended, as in the `run_ended` event: `completed`, `target_samples`, `user_stop`, `duration`, `compliance_stop`, `overpower`, `read_error`, `write_error`, `worker_error`, … |
 
 A van der Pauw file that measured all four geometries also has `vdp_result.*`; see [Van der Pauw](#van-der-pauw).
