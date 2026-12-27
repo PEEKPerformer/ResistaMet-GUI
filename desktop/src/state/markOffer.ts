@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from "react";
 import type { Event } from "../generated/events";
 
-export interface MarkOffer {
+interface MarkOffer {
   /** Elapsed time of the row that carries the mark; null until it is written. */
   rowS: number | null;
 }

@@ -17,7 +17,7 @@ import {
 } from "../../lib/map/geometry.ts";
 import { clampTo, terminalBlock, type TerminalBlock } from "./wiringLayout.ts";
 
-export interface Lens {
+interface Lens {
   centre: Point;
   radius: number;
 }
@@ -39,7 +39,7 @@ export interface ProbeLayout {
 
 /** Half the width of what the magnifier shows, in tip spacings. The array
  *  itself is 1.5 either side of its middle. */
-export const LENS_REACH = 2.3;
+const LENS_REACH = 2.3;
 
 /** `half` is what the pane has to show, mm either side of the middle. With
  *  `upright` there is room at the right for a height written up the side.
@@ -120,7 +120,7 @@ export function tipsOffSample(outline: Outline | null, probe: Point, angleDeg: n
 
 /** Arrow keys and the pointer move the probe on this grid. A pixel is about
  *  that wide, and 7.0 reads better in a file than 6.97. */
-export const GRID_MM = 0.1;
+const GRID_MM = 0.1;
 
 /** The position under the pointer, on the grid, within the pane. */
 export function dropPosition(view: Viewport, pane: Box, at: Point): Point {

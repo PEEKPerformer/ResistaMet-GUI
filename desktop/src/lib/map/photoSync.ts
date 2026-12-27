@@ -7,7 +7,7 @@ import { initialRegistration, type Point, type Registration } from "./geometry.t
 /** How long a placement has to rest before it is sent. */
 export const REGISTRATION_DEBOUNCE_MS = 600;
 
-export interface Placement {
+interface Placement {
   registration: Registration;
   calibrated: boolean;
 }
@@ -54,7 +54,7 @@ export function placementFor(
     : { registration: { mmPerPx: 1, centreXmm: 0, centreYmm: 0, rotationDeg: 0 }, calibrated: false };
 }
 
-export interface UploadRefusal {
+interface UploadRefusal {
   /** The map holds a different image: Replace would go through. */
   conflict: boolean;
   notice: string;

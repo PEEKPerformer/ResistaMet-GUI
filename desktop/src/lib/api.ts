@@ -86,7 +86,7 @@ export interface Resolved {
   agent_limits: AgentLimitCheck | null;
 }
 
-export interface ModeSchema {
+interface ModeSchema {
   model: string;
   fields: string[];
   override_keys: string[];
@@ -102,7 +102,7 @@ export interface EventPage {
 
 /** What PUT /maps/{id}/image answers. `replaced` names the file the old
  *  image was moved to, when there was one. */
-export interface StoredImage {
+interface StoredImage {
   file: string;
   sha256: string;
   bytes: number;
@@ -118,7 +118,7 @@ export interface SavedExport {
 export type Profile = Record<string, Record<string, unknown>>;
 
 /** Which runs of the record to list. */
-export interface RunQuery {
+interface RunQuery {
   /** One operator's; without it everyone's. */
   user?: string | null;
   /** Words to find in the sample, operator, mode, test, date or file name. */
@@ -135,7 +135,7 @@ export interface RunQuery {
 
 /** Where the client reports what the session routes tell it, so the run
  *  state on screen follows a command's reply rather than the next poll. */
-export interface ApiHooks {
+interface ApiHooks {
   /** The status GET /session and every session command answer with. */
   onStatus?: (status: SessionStatus) => void;
   /** The backend has started this run. */

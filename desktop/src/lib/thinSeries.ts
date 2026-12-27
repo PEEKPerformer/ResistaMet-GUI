@@ -42,7 +42,7 @@ export interface ThinLimits {
 
 /** About 230 000 rows per column at most: some 16 minutes of tail at 100 Hz,
  *  more than a day at 1 Hz. */
-export const LIVE_LIMITS: ThinLimits = { historyMax: 100_000, tailMin: 3 * 32_768, chunk: 32_768 };
+const LIVE_LIMITS: ThinLimits = { historyMax: 100_000, tailMin: 3 * 32_768, chunk: 32_768 };
 
 export function newThinning(): Thinning {
   return { historyRows: 0, level: 0 };

@@ -4,7 +4,7 @@ import type { TodaysSample } from "../frame/TodaysSamples/TodaysSamples";
 import type { RunEntry } from "../generated/results";
 import type { Mode } from "../generated/settings";
 
-export interface TodaysList {
+interface TodaysList {
   samples: readonly TodaysSample[];
   unit: string;
   quantity: "r" | "v" | "i";

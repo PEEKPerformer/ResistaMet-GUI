@@ -2,7 +2,7 @@
 // words stand in CITATION.cff and LICENSE.md, and about.test.ts compares them.
 
 export const TITLE = "ResistaMet GUI: An Open-Source Electrical Measurement Suite for Keithley 2400-family Sourcemeters";
-export const AUTHOR = "Ferland, B.";
+const AUTHOR = "Ferland, B.";
 export const DOI = "10.5281/zenodo.19919751";
 export const REPOSITORY = "https://github.com/PEEKPerformer/ResistaMet-GUI";
 export const LICENCE = "MIT License";

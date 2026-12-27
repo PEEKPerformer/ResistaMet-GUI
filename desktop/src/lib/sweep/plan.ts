@@ -6,7 +6,7 @@ import { setting } from "../../instrument/plane/planeWords.ts";
 import type { Resolved } from "../api.ts";
 
 export type SweepSource = "voltage" | "current";
-export type Direction = "up" | "down" | "up_down";
+type Direction = "up" | "down" | "up_down";
 
 /** The settings the strip edits, as the tab holds them. */
 export interface SweepValues {

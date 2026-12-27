@@ -85,7 +85,7 @@ const STEP = 0.05;
 
 /** Follow the field from the source to within `near` of the sink. The line
  *  leaves the source at `angle` (radians, anticlockwise). */
-export function streamline(field: Field, source: Point, sink: Point, angle: number, near: number): Point[] {
+function streamline(field: Field, source: Point, sink: Point, angle: number, near: number): Point[] {
   const along = (p: Point, length: number): Point => {
     const e = field(p);
     const size = Math.hypot(e.x, e.y) || 1;

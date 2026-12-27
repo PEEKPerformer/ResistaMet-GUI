@@ -28,7 +28,7 @@ const NEW_MAP_ON_APP_START = true;
 const CURRENT_KEY = "resistamet.map.current";
 const SESSION_KEY = "resistamet.map.session";
 
-export interface CurrentMap extends MapOwner {
+interface CurrentMap extends MapOwner {
   mapId: string;
 }
 
@@ -131,7 +131,7 @@ export function activeMap(s: SpotsState, owner: MapOwner | null): SpotMap | null
 }
 
 /** The map the next run by `owner` joins, minted now if there is none. */
-export function ensureMapId(owner: MapOwner): string {
+function ensureMapId(owner: MapOwner): string {
   const existing = activeMapId(state, owner);
   if (existing !== null) return existing;
   const current = { user: owner.user, sample: owner.sample.trim(), mapId: newMapId(owner.sample, new Date(), randomToken()) };

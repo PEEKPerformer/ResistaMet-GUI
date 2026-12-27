@@ -53,7 +53,7 @@ export function hasPosition(spot: Pick<MapSpot, "x_mm" | "y_mm">): spot is { x_m
   return typeof spot.x_mm === "number" && typeof spot.y_mm === "number" && Number.isFinite(spot.x_mm) && Number.isFinite(spot.y_mm);
 }
 
-export interface Palette {
+interface Palette {
   background: string;
   mapBackground: string;
   sampleFill: string;
@@ -108,7 +108,7 @@ export interface FigureModel {
   palette: Palette;
 }
 
-export interface FigureLayout {
+interface FigureLayout {
   scene: Scene;
   view: Viewport;
   mapBox: Box;
@@ -140,7 +140,7 @@ export function figureHalfExtents(outline: Outline, photo: FigurePhoto | null, s
   return { x: half, y: half };
 }
 
-export function figureViewport(outline: Outline, photo: FigurePhoto | null, spots: MapSpot[]): Viewport {
+function figureViewport(outline: Outline, photo: FigurePhoto | null, spots: MapSpot[]): Viewport {
   const half = figureHalfExtents(outline, photo, spots);
   // A bounded sample gets air around it; a photograph fills the box.
   const margin = outline.shape === "unbounded" ? 0 : 0.06 * Math.max(half.x, half.y);

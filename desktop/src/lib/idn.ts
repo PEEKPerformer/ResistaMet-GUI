@@ -2,7 +2,7 @@
 // INC.,MODEL 2420,1230523,C30   Mar 17 2006 09:29:29/A02  /H/L". The manual
 // (2400 series, 10-2) gives it as manufacturer, model, serial, firmware.
 
-export interface Identity {
+interface Identity {
   serial: string | null;
   firmware: string | null;
 }

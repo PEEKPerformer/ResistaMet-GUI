@@ -18,7 +18,7 @@ export interface EndedRun {
   outputOff: boolean;
 }
 
-export interface RunFailure {
+interface RunFailure {
   what: string;
   check: string;
   kept: string;

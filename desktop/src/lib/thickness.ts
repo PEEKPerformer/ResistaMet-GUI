@@ -1,7 +1,7 @@
 // A thickness in the unit people think in: a film in nm, a wafer in µm, a
 // slab in mm. The settings hold it in cm, and 0 means it was not given. Pure.
 
-export type LengthUnit = "nm" | "µm" | "mm";
+type LengthUnit = "nm" | "µm" | "mm";
 
 const PER_CM: Record<LengthUnit, number> = { nm: 1e7, µm: 1e4, mm: 10 };
 

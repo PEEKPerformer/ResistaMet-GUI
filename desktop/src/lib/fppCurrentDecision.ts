@@ -11,7 +11,7 @@ import { formatEngineering } from "./format.ts";
  *  as untyped JSON, so every field may be missing. */
 export type FppCurrentDetail = Partial<FppCurrentSelectedPayload> & { message?: string };
 
-export interface FppCurrentDecision {
+interface FppCurrentDecision {
   title: string;
   /** The finder's own sentence; empty when it sent none. */
   reason: string;

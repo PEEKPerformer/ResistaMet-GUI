@@ -8,7 +8,7 @@ import { outlineWords, type ProbeSpot } from "./probeSpots";
 import { SampleGround, SampleSize, ScaleLegend, SpotCells, Spots, spotScale } from "./SampleMap";
 import styles from "./circuit.module.css";
 
-export interface FilmMapProps {
+interface FilmMapProps {
   width: number;
   height: number;
   /** null: the sample's dimensions are not known. */

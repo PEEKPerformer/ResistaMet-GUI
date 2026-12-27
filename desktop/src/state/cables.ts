@@ -8,7 +8,7 @@ import { useSyncExternalStore } from "react";
 import type { Cable } from "../instrument/circuit/VdpWiring";
 import { LEADS, type Lead } from "../instrument/circuit/vdpMoves.ts";
 
-export type Cables = Partial<Record<Lead, Cable>>;
+type Cables = Partial<Record<Lead, Cable>>;
 
 /** Colours leads are sold in. */
 export const CABLE_COLOURS: readonly Cable[] = [

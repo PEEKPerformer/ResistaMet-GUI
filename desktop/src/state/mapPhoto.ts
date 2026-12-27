@@ -18,7 +18,7 @@ import { initialRegistration, type Point, type Registration } from "../lib/map/g
 import { placementFor, registrationBody, REGISTRATION_DEBOUNCE_MS, uploadRefusal } from "../lib/map/photoSync";
 
 /** What is kept about a photograph: everything but the pixels. */
-export interface PhotoRecord {
+interface PhotoRecord {
   name: string;
   /** Hex SHA-256 of the file, or null where WebCrypto is unavailable. */
   sha256: string | null;
@@ -67,7 +67,7 @@ function publish(next: PhotoState): void {
   for (const listener of listeners) listener();
 }
 
-export function getMapPhoto(): PhotoState {
+function getMapPhoto(): PhotoState {
   return state;
 }
 

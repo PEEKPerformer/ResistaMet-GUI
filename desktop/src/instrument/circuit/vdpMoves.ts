@@ -50,7 +50,7 @@ export function wiringOf(step: WiringStep): Wiring | null {
 /** Corners a lead moves, counter-clockwise: 0 to 3. */
 export const cornersMoved = (from: Contact, to: Contact): number => (to - from + 4) % 4;
 
-export type Turn = "none" | "counter-clockwise" | "opposite" | "clockwise" | "mixed";
+type Turn = "none" | "counter-clockwise" | "opposite" | "clockwise" | "mixed";
 
 /** The one move that takes every lead from `from` to `to`, if there is one. */
 export function turnBetween(from: Wiring, to: Wiring): Turn {

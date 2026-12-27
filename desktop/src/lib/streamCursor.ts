@@ -23,7 +23,7 @@ export interface Cursor {
 /** The position the open socket resumed from; null for the HTTP history. */
 export type ResumePoint = Cursor | null;
 
-export type Verdict =
+type Verdict =
   /** Next in order: deliver it. */
   | "deliver"
   /** Seen already (a resume overlaps what was delivered): drop it. */

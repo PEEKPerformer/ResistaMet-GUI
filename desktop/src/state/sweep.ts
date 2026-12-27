@@ -10,7 +10,7 @@ import { useSyncExternalStore } from "react";
 import type { AnyEvent, SweepResultPayload } from "../generated/events";
 import type { Leg } from "../instrument/plane/ivGeometry";
 
-export interface Sweep {
+interface Sweep {
   runId: string | null;
   legs: readonly Leg[];
   /** The backend's figures; null until the run has ended, and for one that

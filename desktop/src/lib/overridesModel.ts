@@ -4,7 +4,7 @@
 
 export type Overrides = Record<string, unknown>;
 
-export interface Tab {
+interface Tab {
   /** Every value on the tab, as a run started from it would send them. */
   values: Overrides;
   /** The keys the operator changed here. Null when not known: a tab stored

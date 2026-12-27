@@ -12,7 +12,7 @@ export interface Readings {
   i: readonly number[];
 }
 
-export interface Cloud {
+interface Cloud {
   /** Dots from old to new in three ages, so that a drift shows as a trail. */
   ages: [string, string, string];
   /** Half the width of the square of +/- one uncertainty; null without one. */

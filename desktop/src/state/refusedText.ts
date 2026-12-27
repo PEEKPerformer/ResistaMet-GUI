@@ -7,7 +7,7 @@ import { useSyncExternalStore } from "react";
 /** What the field belongs to: the next run, or the profile being edited. */
 export type RefusalScope = "run" | "profile";
 
-export interface RefusedText {
+interface RefusedText {
   scope: RefusalScope;
   /** What the screen calls the field. */
   label: string;

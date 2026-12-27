@@ -9,7 +9,7 @@ export interface DetailLine {
   value: string;
 }
 
-export interface PlainDetail {
+interface PlainDetail {
   title: string | null;
   message: string | null;
   lines: DetailLine[];

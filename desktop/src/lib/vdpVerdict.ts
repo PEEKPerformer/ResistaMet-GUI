@@ -14,7 +14,7 @@ import type { VdpResultPayload } from "../generated/events";
 /** ASTM F76 §11.1, for a result from before the limit was recorded with it. */
 const F76_LIMIT_PCT = 10;
 
-export interface VdpVerdict {
+interface VdpVerdict {
   tone: "ok" | "danger";
   label: string;
   detail: string;

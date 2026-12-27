@@ -7,7 +7,7 @@ import type { Pattern } from "../lib/map/pattern";
 /** How the spots are shown beside the map. */
 export type SpotsAs = "table" | "chart" | "readings" | "maps";
 
-export interface MapViewState {
+interface MapViewState {
   /** Where the next spot is suggested. */
   pattern: Pattern;
   spotsAs: SpotsAs;

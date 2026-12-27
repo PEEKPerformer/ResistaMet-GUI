@@ -28,7 +28,7 @@ export interface XYAxes {
 
 export const IV_AXES: XYAxes = { x: { label: "V", unit: "V" }, y: { label: "I", unit: "A" } };
 
-export interface XYOptions {
+interface XYOptions {
   logX: boolean;
   logY: boolean;
   zero: boolean;

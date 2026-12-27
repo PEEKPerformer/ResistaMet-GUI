@@ -19,7 +19,7 @@ export interface SquareLayout {
   tag: { width: number; height: number };
 }
 
-export interface VdpLayout {
+interface VdpLayout {
   /** Size of the line that says what to do. */
   heading: number;
   /** Height of the row of the four wirings. */

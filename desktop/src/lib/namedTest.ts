@@ -66,7 +66,7 @@ export function departureWords(mode: Mode, departures: TestRecord["departures"])
 /** How many saved tests stand in the rail; the rest are on a page. */
 export const IN_RAIL = 4;
 
-export interface RailTests {
+interface RailTests {
   entries: Listed[];
   /** Saved ones that do not stand in the rail. */
   more: number;

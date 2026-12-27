@@ -9,9 +9,9 @@ import type { SamplePayload } from "../generated/events.ts";
 
 /** At or above this a number is the instrument's overflow, not a reading:
  *  a tenth of the 9.9E37 the manual gives, and far above anything real. */
-export const OVERFLOW = 9.9e36;
+const OVERFLOW = 9.9e36;
 
-export function isOverflow(value: number): boolean {
+function isOverflow(value: number): boolean {
   return Math.abs(value) >= OVERFLOW;
 }
 
@@ -22,7 +22,7 @@ export function plottable(raw: unknown): number {
 
 /** What a row of the series carries beside its values: the backend's flag,
  *  or why there is no reading. */
-export type SampleFlag = NonNullable<SamplePayload["compliance"]> | "OVERFLOW" | "MISSING";
+type SampleFlag = NonNullable<SamplePayload["compliance"]> | "OVERFLOW" | "MISSING";
 
 /** Only the operator's own limit is called compliance. */
 const FLAG_TEXT: Record<Exclude<SampleFlag, "OK">, string> = {

@@ -19,7 +19,7 @@ export function measuredWith({ test, mode }: Pick<RunEntry, "test" | "mode">): s
 
 export const counted = (count: number, one: string, many = `${one}s`): string => `${grouped(count)} ${count === 1 ? one : many}`;
 
-export interface Ending {
+interface Ending {
   text: string;
   /** The run did not end the way it was meant to. */
   flagged: boolean;
@@ -63,7 +63,7 @@ export function flagsIn(summary: unknown): string[] {
   return Object.entries(kinds).map(([flag, count]) => `${counted(count, "reading")}: ${flagText(flag)}`);
 }
 
-export interface FigureWords {
+interface FigureWords {
   /** "102.539", or a dash. */
   number: string;
   /** "± 0.062 Ω"; the unit alone without an uncertainty. */

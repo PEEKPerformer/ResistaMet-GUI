@@ -8,7 +8,7 @@ import type { Mode } from "../generated/settings";
 import { MODE_LABEL } from "./fields.ts";
 import { runGoing } from "./runState.ts";
 
-export interface RunRecord {
+interface RunRecord {
   runId: string;
   mode: Mode;
   /** These three come with the run's start, and are null when this window

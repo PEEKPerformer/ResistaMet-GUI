@@ -24,7 +24,7 @@ export interface RunOrigin {
   startedAt: Date | null;
 }
 
-export interface SampleSeries {
+interface SampleSeries {
   /** Which mode produced these samples; a view for another mode shows none. */
   mode: string | null;
   runId: string | null;

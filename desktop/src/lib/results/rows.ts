@@ -51,7 +51,7 @@ export function dayWords(seconds: number, now: Date): string {
 
 /** "14:27" today, "25 Dec" before, "25 Dec 2025" in another year: as much as
  *  a narrow column has room for. */
-export function dayOrTime(seconds: number, now: Date): string {
+function dayOrTime(seconds: number, now: Date): string {
   const at = new Date(seconds * 1000);
   if (midnight(at) === midnight(now)) return clock(seconds);
   // The year may go on a line of its own, the month not.

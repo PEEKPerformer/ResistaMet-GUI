@@ -14,7 +14,7 @@ const PREFIXES: [number, string][] = [
   [1e-15, "f"],
 ];
 
-export interface Engineering {
+interface Engineering {
   /** Scaled mantissa as text, e.g. "1.234". */
   mantissa: string;
   /** SI prefix plus unit, e.g. "mΩ". */

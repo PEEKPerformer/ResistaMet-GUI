@@ -68,7 +68,7 @@ export function timePlot(data: TimeData, traces: TimeTrace[], view: Range, optio
   });
 }
 
-export interface TimeReading {
+interface TimeReading {
   /** The sample in words, time first. */
   text: string;
   /** Where to draw the cursor, and a dot per strip that has a value. */

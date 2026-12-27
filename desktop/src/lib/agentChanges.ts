@@ -5,7 +5,7 @@
 
 import type { ProfileChangedPayload } from "../generated/events";
 
-export interface AgentChange {
+interface AgentChange {
   section: string;
   key: string;
   /** Before the first change not seen, and now. */
