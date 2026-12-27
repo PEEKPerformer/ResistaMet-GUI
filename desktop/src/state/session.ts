@@ -11,7 +11,7 @@ import { useSyncExternalStore } from "react";
 import type { AnyEvent, LogPayload } from "../generated/events";
 import type { Mode } from "../generated/settings";
 import type { InstrumentInfo, SessionStatus } from "../lib/api";
-import { NO_RUNS, contactLost, readRuns, restarted, runEnded, runStarted, statusSeen, type Runs } from "../lib/runRecord.ts";
+import { NO_RUNS, contactLost, fileOpened, readRuns, restarted, runEnded, runStarted, statusSeen, type Runs } from "../lib/runRecord.ts";
 import { runGoing } from "../lib/runState.ts";
 
 export interface LogLine {
@@ -45,7 +45,11 @@ export interface SessionSnapshot {
     path: string | null;
     durationS: number | null;
     samples: number | null;
+    /** What went wrong, in the backend's words; null when nothing did. */
+    error: string | null;
   } | null;
+  /** The error that is ending the run that is going. */
+  runError: string | null;
   log: LogLine[];
   gap: boolean;
   /** The last run could not confirm the instrument output is off, so the
@@ -90,6 +94,7 @@ let snapshot: SessionSnapshot = {
   backendReachable: null,
   instrument: null,
   lastRunEnded: null,
+  runError: null,
   log: [],
   gap: false,
   outputUnverified: kept.cutOff !== null,
@@ -260,7 +265,13 @@ export function applyEvent(event: AnyEvent): void {
           code: event.payload.code,
           message: event.payload.message,
         }),
+        runError: event.payload.fatal === false ? snapshot.runError : event.payload.message,
       });
+      return;
+    case "file_opened":
+      // The status names the file too, up to a poll later; a backend that
+      // dies in between would take the name with it.
+      publish({ ...snapshot, runs: fileOpened(snapshot.runs, event.run_id ?? null, event.payload.path) });
       return;
     case "instrument_connected":
       publish({
@@ -282,6 +293,7 @@ export function applyEvent(event: AnyEvent): void {
       publish({
         ...snapshot,
         lastRunEnded: null,
+        runError: null,
         gap: false,
         runStartedBy: event.payload.started_by ?? null,
         runSettings: { runId: event.run_id ?? null, settings: event.payload.settings ?? {} },
@@ -307,6 +319,7 @@ export function applyEvent(event: AnyEvent): void {
           path: event.payload.path ?? null,
           durationS: event.payload.duration_s ?? null,
           samples: event.payload.samples ?? null,
+          error: event.payload.ok === false ? snapshot.runError : null,
         },
         runs: runEnded(snapshot.runs, event.run_id ?? null),
         outputUnverified: event.payload.output_verified === false ? true : snapshot.outputUnverified,

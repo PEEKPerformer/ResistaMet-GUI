@@ -20,7 +20,8 @@ import { AgentRunNotice } from "../../components/AgentRunNotice";
 import { Icons } from "../../components/icons";
 import { HazardNotice } from "../shared/HazardNotice";
 import { Warnings } from "../shared/Warnings";
-import { STATE_LABEL } from "../shared/RunStateBadge";
+import { RunOutcome } from "../shared/RunOutcome";
+import { RunStateBadge } from "../shared/RunStateBadge";
 import { SettingsPanel } from "../shared/SettingsPanel";
 import { StartBlockers } from "../shared/StartBlockers";
 import { useRun } from "../shared/useRun";
@@ -71,13 +72,7 @@ export function VdpView() {
         <header className={styles.controls}>
           <div className={styles.title}>
             <h1>{MODE_LABEL.vdp}</h1>
-            {thisRunning && status ? (
-              <Badge tone={status.state === "awaiting_prompt" ? "accent" : "ok"}>{STATE_LABEL[status.state] ?? status.state}</Badge>
-            ) : result ? (
-              <Badge>Done</Badge>
-            ) : (
-              <Badge>Idle</Badge>
-            )}
+            <RunStateBadge mode={MODE} />
           </div>
           <div className={styles.buttons}>
             {thisRunning ? null : (
@@ -90,6 +85,7 @@ export function VdpView() {
 
         <AgentRunNotice mode={MODE} />
         {error ? <Notice tone="danger">{error}</Notice> : null}
+        <RunOutcome mode={MODE} />
         {thisRunning ? null : <StartBlockers blockers={blockers} />}
         {/* Said before Start, as in the other modes: the compliance voltage
             reaches contacts the operator rewires by hand. */}
@@ -133,7 +129,7 @@ export function VdpView() {
               </div>
             ) : thisRunning && status ? (
               <div className={own.centered}>
-                <div className={own.muted}>{status.state === "running" ? "Measuring…" : STATE_LABEL[status.state] ?? status.state}</div>
+                <div className={own.muted}>{status.state === "running" ? "Measuring…" : "Waiting…"}</div>
               </div>
             ) : result ? (
               <ResultPanel result={result} />

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { SessionStatus } from "../generated/session.ts";
-import { NO_RUNS, contactLost, readRuns, restarted, runEnded, runStarted, statusSeen, type Runs } from "./runRecord.ts";
+import { NO_RUNS, contactLost, fileOpened, readRuns, restarted, runEnded, runStarted, statusSeen, type Runs } from "./runRecord.ts";
 
 const FILE = "/data/ada/1799_film-3.csv";
 
@@ -27,6 +27,12 @@ test("a new backend process means the run was cut off, and its file is known", (
   assert.equal(runs.going, null);
   assert.equal(runs.cutOff?.sample, "film 3");
   assert.equal(runs.cutOff?.path, FILE);
+});
+
+test("the file is known from the moment it is opened, not from the next status", () => {
+  const opened = fileOpened(runStarted(NO_RUNS, started), "run-3", FILE);
+  assert.equal(statusSeen(contactLost(opened), FRESH).cutOff?.path, FILE);
+  assert.equal(fileOpened(opened, "run-2", "/other.csv").going?.path, FILE);
 });
 
 test("the same is told by the event stream before any status", () => {

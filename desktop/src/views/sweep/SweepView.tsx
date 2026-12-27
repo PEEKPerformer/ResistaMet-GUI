@@ -20,6 +20,8 @@ import { IV_AXES, type XYCurve } from "../../lib/plot/curvePlot";
 import { originOf } from "../../state/samples";
 import { HazardNotice } from "../shared/HazardNotice";
 import { Warnings } from "../shared/Warnings";
+import { RunOutcome } from "../shared/RunOutcome";
+import { RunStateBadge } from "../shared/RunStateBadge";
 import { SettingsPanel } from "../shared/SettingsPanel";
 import { StartBlockers } from "../shared/StartBlockers";
 import { useRun } from "../shared/useRun";
@@ -105,7 +107,7 @@ export function SweepView() {
         <header className={styles.controls}>
           <div className={styles.title}>
             <h1>{MODE_LABEL.sweep}</h1>
-            {thisRunning ? <Badge tone="ok">Sweeping</Badge> : sweep.segments.length > 0 ? <Badge>Done</Badge> : <Badge>Idle</Badge>}
+            <RunStateBadge mode={MODE} />
           </div>
           <div className={styles.buttons}>
             {thisRunning ? null : (
@@ -118,6 +120,7 @@ export function SweepView() {
 
         <AgentRunNotice mode={MODE} />
         {error ? <Notice tone="danger">{error}</Notice> : null}
+        <RunOutcome mode={MODE} />
         {reset ? <Notice tone="info">{reset}</Notice> : null}
         {thisRunning ? null : <StartBlockers blockers={blockers} />}
         {running ? null : <HazardNotice hazard={resolved?.hazard} />}

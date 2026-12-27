@@ -48,6 +48,11 @@ export function runEnded(runs: Runs, runId: string | null): Runs {
   return runs.going?.runId === runId ? { ...runs, going: null, doubted: false } : runs;
 }
 
+export function fileOpened(runs: Runs, runId: string | null, path: string): Runs {
+  if (runs.going === null || runs.going.runId !== runId || runs.going.path === path) return runs;
+  return { ...runs, going: { ...runs.going, path } };
+}
+
 export function contactLost(runs: Runs): Runs {
   return runs.going === null || runs.doubted ? runs : { ...runs, doubted: true };
 }

@@ -33,6 +33,7 @@ import { Warnings } from "../shared/Warnings";
 import { SettingsPanel } from "../shared/SettingsPanel";
 import { StartBlockers } from "../shared/StartBlockers";
 import { useRun } from "../shared/useRun";
+import { RunOutcome } from "../shared/RunOutcome";
 import { RunStateBadge } from "../shared/RunStateBadge";
 import styles from "../shared/runView.module.css";
 import own from "./ContinuousView.module.css";
@@ -161,6 +162,7 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
 
         <AgentRunNotice mode={mode} />
         {error ? <Notice tone="danger">{error}</Notice> : null}
+        <RunOutcome mode={mode} />
         {mode === "four_point" && spotWarning?.refused ? <Notice tone="danger">{spotWarning.message} Nothing was measured.</Notice> : null}
         {thisModeRunning ? null : <StartBlockers blockers={blockers} />}
         {locked ? null : <HazardNotice hazard={resolved?.hazard} />}

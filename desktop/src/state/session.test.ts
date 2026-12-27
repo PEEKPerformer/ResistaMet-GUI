@@ -161,6 +161,20 @@ function runningStatus(runId: string, startedBy: string | null, state: SessionSt
   };
 }
 
+test("a run that failed ends with the error that ended it, and the next one without", () => {
+  const error = (message: string, fatal: boolean): AnyEvent =>
+    ({ type: "error", seq: 40, t: 0, run_id: "run-1", v: 1, payload: { code: "x", source: "smu", message, fatal } }) as unknown as AnyEvent;
+  applyEvent(runStartedWith("run-1", "ui"));
+  applyEvent(error("A sweep of 10001 points is more than the instrument's 2500.", true));
+  applyEvent(error("Aux sensor lost.", false));
+  applyEvent(runEnded({ ok: false, reason: "configure_failed", path: "/d/a.csv" }));
+  assert.equal(getSessionSnapshot().lastRunEnded?.error, "A sweep of 10001 points is more than the instrument's 2500.");
+
+  applyEvent(runStartedWith("run-1", "ui"));
+  applyEvent(runEnded({ ok: true, reason: "user_stop" }));
+  assert.equal(getSessionSnapshot().lastRunEnded?.error, null);
+});
+
 test("a backend that dies under a run leaves its name, its file and doubt about the output", () => {
   dismissOutputNotice();
   applyEvent(runStartedWith("run-3", "ui"));

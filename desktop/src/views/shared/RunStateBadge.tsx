@@ -4,12 +4,13 @@ import { Badge } from "../../components/ui";
 import type { Mode } from "../../generated/settings";
 import { contactOf } from "../../lib/contact";
 import { formatElapsed } from "../../lib/format";
-import { runGoing } from "../../lib/runState";
+import { endLabel } from "../../lib/runEnd";
+import { isContinuous, runGoing } from "../../lib/runState";
 import { useLatestSample } from "../../state/samples";
 import { useSession } from "../../state/session";
 import styles from "./runView.module.css";
 
-export const STATE_LABEL: Record<string, string> = {
+const STATE_LABEL: Record<string, string> = {
   running: "Measuring",
   paused: "Paused",
   awaiting_prompt: "Waiting for you",
@@ -45,8 +46,8 @@ export function RunStateBadge({ mode }: { mode: Mode }) {
     const samples = lastRunEnded.samples ?? latest?.count ?? null;
     return (
       <span className={styles.runState}>
-        <Badge tone={lastRunEnded.ok ? undefined : "danger"}>ended: {lastRunEnded.reason.replace(/_/g, " ")}</Badge>
-        {durationS !== null && samples !== null ? (
+        <Badge tone={lastRunEnded.ok ? undefined : "danger"}>{endLabel(lastRunEnded)}</Badge>
+        {durationS !== null && samples !== null && isContinuous(mode) ? (
           <span className={`${styles.runMeta} num`}>
             {formatElapsed(durationS)} · {samples} samples
           </span>
