@@ -34,7 +34,7 @@ class _FakeWorker:
         self.order = []
         for name in ('data_point', 'sample_derived', 'compliance_hit', 'overpower_hit',
                       'sweep_complete', 'measurement_complete', 'instrument_identified',
-                      'status_update', 'error_occurred'):
+                      'status_update', 'error_occurred', 'voltage_question'):
             setattr(self, name, _FakeSignal(name, self.order))
         for name in ('geometry_ready', 'geometry_complete', 'vdp_complete'):
             setattr(self, name, _FakeSignal(name, self.order))
@@ -180,9 +180,11 @@ def test_vdp_geometry_prompt_becomes_geometry_ready():
     assert geometry['name'] == 'Configuration A'
 
 
-def test_other_prompt_kinds_do_not_reach_the_vdp_signal():
+def test_the_voltage_question_has_a_signal_of_its_own():
     worker = _send('prompt', {
         'prompt_id': 'safety_voltage_ack-1', 'kind': 'safety_voltage_ack',
-        'options': ['acknowledge', 'cancel'], 'requires_human': True, 'detail': {},
+        'options': ['acknowledge', 'cancel'], 'requires_human': True,
+        'detail': {'voltage_v': 210.0},
     })
+    assert worker.voltage_question.emitted == [({'voltage_v': 210.0},)]
     assert worker.geometry_ready.emitted == []

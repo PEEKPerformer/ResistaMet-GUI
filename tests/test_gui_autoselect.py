@@ -67,19 +67,19 @@ class TestDecisionDialog:
 
     def test_proceed_reaches_the_worker(self, main_window, monkeypatch):
         main_window.measurement_worker = worker = _FakeWorker()
-        monkeypatch.setattr(main_window, "_ask_autoselect_proceed", lambda *a: True)
+        monkeypatch.setattr(main_window, "_ask_proceed", lambda *a: True)
         main_window.on_autoselect_decision(dict(self.INFO))
         assert worker.responses == [True]
 
     def test_abort_reaches_the_worker(self, main_window, monkeypatch):
         main_window.measurement_worker = worker = _FakeWorker()
-        monkeypatch.setattr(main_window, "_ask_autoselect_proceed", lambda *a: False)
+        monkeypatch.setattr(main_window, "_ask_proceed", lambda *a: False)
         main_window.on_autoselect_decision(dict(self.INFO))
         assert worker.responses == [False]
 
     def test_no_worker_asks_nothing(self, main_window, monkeypatch):
         main_window.measurement_worker = None
-        monkeypatch.setattr(main_window, "_ask_autoselect_proceed",
+        monkeypatch.setattr(main_window, "_ask_proceed",
                             lambda *a: pytest.fail("asked with no run"))
         main_window.on_autoselect_decision(dict(self.INFO))
 
@@ -90,7 +90,7 @@ class TestDecisionDialog:
             self, main_window, monkeypatch, verdict, word):
         seen = []
         main_window.measurement_worker = _FakeWorker()
-        monkeypatch.setattr(main_window, "_ask_autoselect_proceed",
+        monkeypatch.setattr(main_window, "_ask_proceed",
                             lambda *a: seen.append(a) or False)
         main_window.on_autoselect_decision({**self.INFO, 'verdict': verdict})
         title, text, informative = seen[0]

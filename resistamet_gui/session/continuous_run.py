@@ -114,6 +114,8 @@ class ContinuousRun(RunBase):
 
             plan = RunPlan.from_settings(self.settings)
             instrument, line_hz = self._connect(plan)
+            self._ask_again_for(instrument.spec)
+            self._abandon_if_stopped()
             setup = self._configure(plan, instrument, line_hz)
             self._abandon_if_stopped()      # connect and configure take seconds on a real bus
             self._open_aux_sensor()

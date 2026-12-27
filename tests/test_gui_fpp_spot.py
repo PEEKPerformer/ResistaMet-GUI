@@ -32,7 +32,7 @@ class _RecordingWorker:
     started = []
     filename = ''
 
-    def __init__(self, mode, sample_name, username, settings):
+    def __init__(self, mode, sample_name, username, settings, known_instrument=None):
         self.mode = mode
         self.settings = settings
         type(self).started.append(self)

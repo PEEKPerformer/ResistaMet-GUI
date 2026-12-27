@@ -5,6 +5,7 @@ manual, 2-7), so a 0 to 1 V sweep can put the model's whole range on the
 leads. One function says how much (``safety.voltage_on_leads``); the question
 before the run, the preview and an agent's limits all have to go by it.
 """
+import copy
 import time
 
 import pytest
@@ -17,6 +18,7 @@ from fastapi.testclient import TestClient
 from resistamet_gui.api import create_app
 from resistamet_gui.api.app import AGENT_ROLE
 from resistamet_gui.config import ConfigManager
+from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.instrument import _MODELS, limits_of
 from resistamet_gui.safety import (
     FAMILY_MAX_SOURCE_V, is_potentially_hazardous, warning_message, warning_silenced)
@@ -79,7 +81,7 @@ class TestTheSilence:
     this question without giving up the one about 60 V."""
 
     NOW = 1000.0
-    LATER = {'safety_sense_lead_silenced_until': 2000.0}
+    LATER = {'safety_sense_lead_silenced_until': 2000.0, 'safety_sense_lead_silenced_v': 210.0}
 
     def test_it_covers_a_sweep_that_is_harmless_in_itself(self):
         settings = _run(**self.LATER)
@@ -92,6 +94,17 @@ class TestTheSilence:
         assert not warning_silenced(settings, self.NOW, _check(sweep_stop=40.0))
         assert not warning_silenced(settings, self.NOW, is_potentially_hazardous(
             {'measurement': {'vsource_voltage': 60.0}}, 'source_v'))
+
+    @pytest.mark.parametrize('given_for, covers', [(63.0, False), (210.0, True), (None, False)])
+    def test_it_covers_the_voltage_it_was_given_for(self, given_for, covers):
+        """Given for a 2420, it is no consent to what a 2400 can do."""
+        settings = _run(**{**self.LATER, 'safety_sense_lead_silenced_v': given_for})
+        assert warning_silenced(settings, self.NOW, _check()) is covers
+
+    def test_an_unknown_model_does_not_ask_what_the_run_will_find_out(self):
+        """1100 V only stands in there; the run compares once *IDN? is in."""
+        settings = _run(**{**self.LATER, 'safety_sense_lead_silenced_v': 63.0})
+        assert warning_silenced(settings, self.NOW, _check(None))
 
     def test_the_general_silence_covers_it_too(self):
         assert warning_silenced(_run(safety_voltage_warn_silenced=True), self.NOW, _check())
@@ -134,10 +147,12 @@ def config(tmp_path):
 @pytest.fixture
 def client(config, fake_rm):
     fake_rm._idn = 'KEITHLEY INSTRUMENTS,MODEL 2450,04420000,1.7.12b'
-    session = MeasurementSession(ListSink())
+    sink = ListSink()
+    session = MeasurementSession(sink)
     app = create_app(session, token='ui', config=config)
     app.state.api.add_token('agent', AGENT_ROLE)
     with TestClient(app) as made:
+        made.sink = sink
         yield made
     session.close(timeout=5.0)
 
@@ -197,13 +212,154 @@ class TestThroughTheApi:
         hazard = _resolve(client)['hazard']
         assert hazard['hazardous'] and hazard['silenced'] and not hazard['will_prompt']
         assert hazard['silenced_until'] == kept['safety_sense_lead_silenced_until']
+        assert kept['safety_sense_lead_silenced_v'] == 1100.0       # as the question said
         assert _start(client).status_code == 202
         assert _wait_for(lambda: client.get('/session', headers=UI).json()['state'] == 'idle')
         # The question about a voltage that was asked for is still there.
-        config.update_user_settings('alice', {'measurement': {'sweep_stop': 40.0}})
+        config.merge_user_settings('alice', {'measurement': {'sweep_stop': 40.0}})
         assert _resolve(client)['hazard']['will_prompt']
 
     def test_an_agent_may_not_silence_it(self, client):
         reply = client.patch('/profiles/alice', headers=AGENT, json={
             'measurement': {'safety_sense_lead_silenced_until': 4e9}})
         assert reply.status_code == 403
+
+
+M2420 = 'KEITHLEY INSTRUMENTS INC.,MODEL 2420,1,C30   Mar 17 2006 09:29:29/A02  /H/L'
+M2450 = 'KEITHLEY INSTRUMENTS,MODEL 2450,04420000,1.7.12b'
+
+
+def _identify(client):
+    address = DEFAULT_SETTINGS['measurement']['gpib_address']
+    assert client.post('/instruments/identify', headers=UI,
+                       json={'address': address}).status_code == 200
+
+
+def _go_through(client, choice='acknowledge'):
+    """Answer whatever is asked until the run is over: the details, in order."""
+    asked = []
+
+    def over():
+        prompt = _pending(client)
+        if prompt is not None:
+            asked.append(prompt['detail'])
+            client.post('/session/prompt', headers=UI, json={
+                'prompt_id': prompt['prompt_id'], 'choice': choice, 'fields': {}})
+        return client.get('/session', headers=UI).json()['state'] == 'idle'
+    assert _wait_for(over)
+    return asked
+
+
+def _was_on(fake_rm):
+    return [cmd for _op, cmd in fake_rm.opened[-1].command_log].count(':OUTP ON') > 0
+
+
+class TestAnotherInstrumentAtTheAddress:
+    """The go-ahead was for what a 2420 can do; a model that can do more is there."""
+
+    @pytest.fixture
+    def swapped(self, client, fake_rm):
+        """A 2420 answered last. From here on a 2450 does."""
+        fake_rm._idn = M2420
+        _identify(client)
+        assert _resolve(client)['hazard']['voltage_v'] < 210.0
+        fake_rm._idn = M2450
+        return client
+
+    def test_a_person_is_asked_again(self, swapped, fake_rm):
+        assert _start(swapped).status_code == 202
+        *before, again = _go_through(swapped)
+        assert all(detail['voltage_v'] < 210.0 for detail in before)
+        assert again['voltage_v'] == 210.0
+        assert '2450' in again['explanation'] and 'go-ahead was for up to' in again['explanation']
+        assert again['explanation'] in again['message']
+        assert _was_on(fake_rm)
+        # It is known now: one question the next time, with the right number.
+        assert _start(swapped).status_code == 202
+        assert [detail['voltage_v'] for detail in _go_through(swapped)] == [210.0]
+
+    def test_it_is_asked_before_the_output_comes_on(self, swapped, fake_rm):
+        _start(swapped)
+        assert _wait_for(lambda: (_pending(swapped) or {'detail': {'voltage_v': 0}})
+                         ['detail']['voltage_v'] == 210.0 or _go_on(swapped))
+        assert not _was_on(fake_rm)
+        _go_through(swapped, 'cancel')
+        assert not _was_on(fake_rm)
+
+    @pytest.mark.parametrize('silence', [
+        {'safety_voltage_warn_silenced': True},
+        {'safety_sense_lead_silenced_until': 4e9, 'safety_sense_lead_silenced_v': 63.0}])
+    def test_a_silence_does_not_cover_it(self, swapped, config, fake_rm, silence):
+        config.merge_user_settings('alice', {'measurement': silence})
+        _start(swapped)
+        assert [detail['voltage_v'] for detail in _go_through(swapped)] == [210.0]
+
+    def test_a_silence_given_for_as_much_does(self, swapped, config, fake_rm):
+        config.merge_user_settings('alice', {'measurement': {
+            'safety_sense_lead_silenced_until': 4e9, 'safety_sense_lead_silenced_v': 210.0}})
+        _start(swapped)
+        assert _go_through(swapped) == []
+        assert _was_on(fake_rm)
+
+    def test_nor_does_identifying_it_first(self, swapped, config, fake_rm):
+        """Who swaps the instrument identifies it: the silence was for the other."""
+        config.merge_user_settings('alice', {'measurement': {
+            'safety_sense_lead_silenced_until': 4e9, 'safety_sense_lead_silenced_v': 63.0}})
+        _identify(swapped)
+        assert _resolve(swapped)['hazard']['will_prompt']
+
+    def test_one_that_can_do_less_is_not_asked_about(self, client, fake_rm):
+        _identify(client)
+        fake_rm._idn = M2420
+        _start(client)
+        assert [detail['voltage_v'] for detail in _go_through(client)] == [210.0]
+
+    def test_an_agents_run_is_refused(self, swapped, config, fake_rm):
+        config.set_agent_limits({'max_voltage_v': 100.0})
+        assert _start(swapped, AGENT).status_code == 202
+        assert all(detail['voltage_v'] < 210.0 for detail in _go_through(swapped))
+        assert not _was_on(fake_rm)
+        ended = swapped.sink.of_type('run_ended')[-1].payload
+        assert (ended['reason'], ended['ok'], ended['path']) == ('model_changed', False, None)
+        said = swapped.sink.of_type('error')[-1].payload['message']
+        assert '2450' in said and '210 V' in said
+        # Started again, it is judged for this one.
+        assert _start(swapped, AGENT).status_code == 422
+
+
+def _go_on(client):
+    """Acknowledge the question that is open, if one is. Never true."""
+    prompt = _pending(client)
+    if prompt is not None and prompt['detail']['voltage_v'] < 210.0:
+        client.post('/session/prompt', headers=UI, json={
+            'prompt_id': prompt['prompt_id'], 'choice': 'acknowledge', 'fields': {}})
+    return False
+
+
+class TestThePySide6Worker:
+    """Its window asks before the start, by what it knows of the instrument."""
+
+    @pytest.mark.parametrize('go_on', [True, False])
+    def test_it_asks_again(self, qapp, fake_rm, tmp_path, go_on):
+        from resistamet_gui.workers import MeasurementWorker
+        fake_rm._idn = M2450
+        settings = copy.deepcopy(DEFAULT_SETTINGS)
+        settings['measurement'].update({**SWEEP, 'settling_time': 0.0, 'nplc': 0.1})
+        settings['file']['data_directory'] = str(tmp_path)
+        worker = MeasurementWorker('sweep', 'film', 'alice', settings,
+                                   known_instrument=limits_of(_MODELS['2420']))
+        asked = []
+
+        def answer(detail):
+            asked.append((detail['voltage_v'], _was_on(fake_rm)))
+            worker.voltage_respond(go_on)
+        worker.voltage_question.connect(answer)
+        worker.start()
+        deadline = time.time() + 10
+        while worker.isRunning() and time.time() < deadline:
+            qapp.processEvents()
+            time.sleep(0.01)
+        worker.stop_measurement()
+        assert worker.wait(5000)
+        assert asked == [(210.0, False)]
+        assert _was_on(fake_rm) is go_on

@@ -59,7 +59,7 @@ class Mutation(NamedTuple):
 CALC, GEOMETRY, VDP = 'calculations.py', 'calculations_geometry.py', 'calculations_vdp.py'
 ACCURACY, SAMPLES = 'accuracy.py', 'session/samples.py'
 CONFIGURE, AGENT = 'session/configure.py', 'schema/agent_limits.py'
-SAFETY = 'safety.py'
+SAFETY, TOUCH = 'safety.py', 'session/touch_safety.py'
 
 T_SPOT = 'test_combined_uncertainty.py::TestFourPointCombinedUncertainty'
 T_WAFER = 'test_calculations.py::TestResistivityF84'
@@ -229,6 +229,12 @@ MUTATIONS: Tuple[Mutation, ...] = (
     M('a silence about sense leads covers every voltage', SAFETY,
       'return self.hazardous and self.asked_v < self.threshold_v', 'return self.hazardous',
       'test_sense_lead.py'),
+    M('a stronger model than asked about: nobody asked again', TOUCH,
+      'if not check.voltage_v > agreed:', 'if True:', 'test_sense_lead.py'),
+    M("a stronger model: an agent's run is let through by a person", TOUCH,
+      "by_a_person = safety_ack != 'always'", 'by_a_person = True', 'test_sense_lead.py'),
+    M('a silence covers any voltage', SAFETY,
+      'check.voltage_v if check.model_known else 0.0', '0.0', 'test_sense_lead.py'),
     M('auto-ohms judged by the voltage asked for', AGENT,
       'return WorstCase(AUTO_OHMS_MAX_V, None', 'return WorstCase(voltage, None',
       'test_agent_limits.py'),
