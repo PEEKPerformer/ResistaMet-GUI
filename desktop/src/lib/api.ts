@@ -130,7 +130,6 @@ export interface RunQuery {
   since?: number | null;
   /** Runs of one sample side by side, instead of by time alone. */
   bySample?: boolean;
-  offset?: number;
   limit?: number;
 }
 
@@ -319,8 +318,8 @@ export class ApiClient {
   // --- results -----------------------------------------------------------
 
   /** One page of the record of runs, newest first, each with its result. */
-  runs({ user, search, mode, test, since, bySample, offset, limit }: RunQuery): Promise<RunList> {
-    const given = { user, q: search, mode, test, since, by_sample: bySample, offset, limit };
+  runs({ user, search, mode, test, since, bySample, limit }: RunQuery): Promise<RunList> {
+    const given = { user, q: search, mode, test, since, by_sample: bySample, limit };
     const params = new URLSearchParams();
     for (const [name, value] of Object.entries(given)) if (value) params.set(name, String(value));
     return this.request("GET", `/results/runs?${params}`);

@@ -39,7 +39,6 @@ import { applyGeometryWarning, applySpotComplete, applySpotRunEnded, applySpotRu
 interface AppServices {
   api: ApiClient;
   stream: EventStream;
-  backend: BackendInfo;
   /** Ask the backend for its status and reconnect the stream, now. */
   retryConnection: () => Promise<void>;
 }
@@ -141,7 +140,7 @@ export function AppProvider({ children, fallback }: ProviderProps) {
       }
       stream.retry();
     };
-    return { api, stream, backend, retryConnection };
+    return { api, stream, retryConnection };
   }, [backend]);
 
   useEffect(() => {

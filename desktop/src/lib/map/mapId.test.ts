@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MAP_ID_PATTERN, mapStamp, newMapId, nextFreeIndex, sameOwner, spotLabel } from "./mapId.ts";
+import { mapStamp, newMapId, nextFreeIndex, sameOwner, spotLabel } from "./mapId.ts";
 
 const WHEN = new Date(2026, 8, 19, 15, 30, 0);
+/** SpotRequest.map_id in resistamet_gui/schema/spots.py. */
+const MAP_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
 // The expected strings are what resistamet_gui/schema/map_session.py returns
 // for the same inputs.

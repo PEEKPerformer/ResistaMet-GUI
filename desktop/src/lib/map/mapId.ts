@@ -16,8 +16,6 @@ export const MAX_INDEX = 9999;
 /** The first spot of a map, as in the PySide6 window's counter. */
 export const FIRST_INDEX = 1;
 
-export const MAP_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
-
 export function autoLabel(index: number): string {
   return `Spot ${index}`;
 }

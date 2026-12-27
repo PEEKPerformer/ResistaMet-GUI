@@ -12,7 +12,7 @@ export function StripFields({ sample: first = "wafer A3", after }: { sample?: st
   const [rate, setRate] = useState<number | null>(10);
   return (
     <>
-      <SampleField value={sample} onChange={setSample} after={after} invalid={sample === ""} />
+      <SampleField value={sample} onChange={setSample} after={after} />
       <NumberField label="Current" unit="A" value={amps} onChange={setAmps} min={1e-9} max={1} />
       <NumberField label="Voltage limit" unit="V" digits={2} figures={4} value={volts} onChange={setVolts} min={0.001} max={60} />
       <Segmented

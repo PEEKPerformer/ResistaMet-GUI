@@ -53,13 +53,7 @@ function set<K extends keyof UiState>(key: K, value: UiState[K]): void {
   if (state[key] !== value) publish({ ...state, [key]: value });
 }
 
-/** The view Settings were opened from. */
-let before: View = "resistance";
-export function setView(view: View): void {
-  if (view === "settings" && state.view !== "settings") before = state.view;
-  set("view", view);
-}
-export const leaveSettings = (): void => set("view", before);
+export const setView = (view: View): void => set("view", view);
 export const setSampleName = (sampleName: string): void => set("sampleName", sampleName);
 export const setLogOpen = (logOpen: boolean): void => set("logOpen", logOpen);
 export const setTheme = (theme: UiState["theme"]): void => set("theme", theme);
