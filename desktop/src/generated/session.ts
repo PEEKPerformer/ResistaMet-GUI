@@ -54,8 +54,9 @@ export interface InstrumentInfo {
  * sample. ``reported`` is read from the status word that came with a
  * reading; nothing else is evidence of 4-wire sense. It is null when the
  * word could not be read, or when its layout is not confirmed for the model
- * (``unverified_because``). A disagreement that stops the run is an
- * ``error`` with code ``state_mismatch``, after this event.
+ * (``unverified_because``). A disagreement that ends the run is an
+ * ``error`` with code ``state_mismatch``, after this event or, where the
+ * run goes on in spite of it, after the last reading.
  */
 export interface InstrumentStatePayload {
   asked: AskedState;

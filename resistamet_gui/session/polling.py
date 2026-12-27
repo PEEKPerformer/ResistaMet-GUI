@@ -188,7 +188,7 @@ class PollingLoop:
         if self._aux is not None:
             values.update(self._aux.latest())
         self._report_compliance(compliance, compliance_type)
-        if self._watch is not None and compliance != 'STATE_MISMATCH':
+        if self._watch is not None and not self._run.state_check.ended_run:
             self._watch.check(values, compliance)
 
         # The marks are read here and taken off the queue only once the row

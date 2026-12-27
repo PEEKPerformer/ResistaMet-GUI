@@ -236,7 +236,7 @@ The closed forms are in `resistamet_gui/calculations_geometry.py`. At the center
 | `duration_s` | s | From file open to finalize |
 | `end_reason` | | Why the run ended, as in the `run_ended` event: `completed`, `target_samples`, `user_stop`, `duration`, `compliance_stop`, `overpower`, `read_error`, `write_error`, `state_mismatch`, `worker_error`, … |
 
-`state_mismatch` is the end of a run in which the instrument [was not doing what the run asked for](concepts.md#what-is-verified). Its last row is flagged `STATE_MISMATCH`.
+`state_mismatch` is the end of a run in which the instrument [was not doing what the run asked for](concepts.md#what-is-verified). Its rows are flagged `STATE_MISMATCH` from there on.
 
 A van der Pauw file that measured all four geometries also has `vdp_result.*`; see [Van der Pauw](#van-der-pauw).
 
@@ -257,7 +257,7 @@ Read from the status word that came with each reading, not from the settings. Th
 | `filter` | `on`, `off` |
 | `terminals` | `front`, `rear`. The app never selects them |
 | `changes` | What changed during the run and at which row or point, `;`-separated. The first 20; `changes_not_listed` counts the rest |
-| `mismatch`, `mismatch_at` | Why the run was stopped, in words, and the row or point (or van der Pauw reading) it was stopped at |
+| `mismatch`, `mismatch_at` | Why the run ended as `state_mismatch`, in words, and the row or point (or van der Pauw reading) at which it was met |
 
 A row or point is counted from 1 in the continuous modes and is the `point` column in a sweep.
 
@@ -358,7 +358,7 @@ One flag per row, in every mode. Only `OK` rows enter a mean, a fit or a van der
 | `OVP` | The source was held by the instrument's own **overvoltage protection** | A bound, as above |
 | `OVERRANGE` | The reading was past the measurement range | None |
 | `NO_STATUS` | The status word that came with the reading could not be read, so neither compliance nor the wiring is known | As read, not verified |
-| `STATE_MISMATCH` | The instrument was not doing [what the run asked for](concepts.md#what-is-verified). The last row of its run, or the last points of a sweep | Not what the column says |
+| `STATE_MISMATCH` | The instrument was not doing [what the run asked for](concepts.md#what-is-verified). The last row of its run, or every one from there on where the run [goes on](concepts.md#what-is-verified) | Not what the column says |
 
 The flags of `RANGE_COMP`, `OVP` and `OVERRANGE` come from bits 16, 4 and 0 of the status word. Files written before these flags existed have `OK`, `V_COMP`, `I_COMP` and `COMP` only: a reading held by the range or by the protection was `OK`, and one past the range was in compliance.
 
@@ -472,7 +472,7 @@ The final sheet resistance, resistivity, f-factors, Q ratios, and the §11.1 hom
 
 The uncertainties are combined standard uncertainties (k = 1). The instrument part is the voltage accuracy of the eight readings (on the fixed range when `voltage_auto_range` is `false`), averaged over the four geometries. The statistical part comes from the disagreement of the two reciprocal pairs of geometries (1 with 3, 2 with 4), each of which measures one resistance twice: `(1/4)·√((R₁ − R₃)² + (R₂ − R₄)²)`. It is not the standard deviation of the four resistances, which differ by Q on any sample that is not square.
 
-A run in which a raw reading overflowed or came from an instrument in the wrong state, or whose file refused a row, ends without a `vdp_result`. A geometry stopped by the state check has `NaN` for the polarity that was not read.
+A run in which a raw reading overflowed or came from an instrument in the wrong state, or whose file refused a row, ends without a `vdp_result`. A geometry cut short by the state check has `NaN` for the polarity that was not read.
 
 Metadata `params`: `source_current_A`, `voltage_compliance_V`, `voltage_auto_range`, `thickness_cm`, `settling_s`, `readings_per_polarity`, `auto_zero`, `standard: ASTM F76-08 Method A`.
 

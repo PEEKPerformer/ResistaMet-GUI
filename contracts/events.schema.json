@@ -719,7 +719,7 @@
         }
       },
       "additionalProperties": false,
-      "description": "What the instrument reports it is doing, beside what the run asked for.\n\nSent at the run's first reading and whenever ``reported`` changes, not per\nsample. ``reported`` is read from the status word that came with a\nreading; nothing else is evidence of 4-wire sense. It is null when the\nword could not be read, or when its layout is not confirmed for the model\n(``unverified_because``). A disagreement that stops the run is an\n``error`` with code ``state_mismatch``, after this event.",
+      "description": "What the instrument reports it is doing, beside what the run asked for.\n\nSent at the run's first reading and whenever ``reported`` changes, not per\nsample. ``reported`` is read from the status word that came with a\nreading; nothing else is evidence of 4-wire sense. It is null when the\nword could not be read, or when its layout is not confirmed for the model\n(``unverified_because``). A disagreement that ends the run is an\n``error`` with code ``state_mismatch``, after this event or, where the\nrun goes on in spite of it, after the last reading.",
       "properties": {
         "asked": {
           "$ref": "#/$defs/AskedState"
@@ -1151,7 +1151,7 @@
         }
       },
       "additionalProperties": false,
-      "description": "One acquired point.\n\n``values`` is the mode's data dict exactly as the parse produced it, with\nno coercion \u2014 the aux-fault column is a string, and a client that wants\nnumbers must say which key it means.\n\n``compliance`` is the row's flag. V_COMP and I_COMP: the operator's own\nlimit. OVP, RANGE_COMP, OVERRANGE: another limit held the reading.\nNO_STATUS: its status word could not be read. STATE_MISMATCH: the\ninstrument was not doing what the run asked for, and the run has ended.",
+      "description": "One acquired point.\n\n``values`` is the mode's data dict exactly as the parse produced it, with\nno coercion \u2014 the aux-fault column is a string, and a client that wants\nnumbers must say which key it means.\n\n``compliance`` is the row's flag. V_COMP and I_COMP: the operator's own\nlimit. OVP, RANGE_COMP, OVERRANGE: another limit held the reading.\nNO_STATUS: its status word could not be read. STATE_MISMATCH: the\ninstrument was not doing what the run asked for, and the run ends, or\nwill end, as ``state_mismatch``.",
       "properties": {
         "compliance": {
           "default": "OK",

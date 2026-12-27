@@ -69,7 +69,7 @@ class SweepRun:
                 self._events.emit('sweep_segment', {
                     'direction': leg.direction, 'voltages': leg.voltages,
                     'currents': leg.currents, 'compliance': leg.compliance})
-            ended = "stopped" if self._state_check.mismatch else "complete"
+            ended = "stopped" if self._state_check.ended_run else "complete"
             self._events.log('sweep_finished', f"Sweep {ended}: {self._summary(legs)}")
         except RunStopped:
             # Not a sweep error: the run shuts down as for any stop.
@@ -87,7 +87,7 @@ class SweepRun:
         self._keithley.write(":OUTP ON")
         self._allow_for_whole_leg()
         forward = self._read_leg('forward', first_row=0)
-        if not self._state.up_down or self._state_check.mismatch:
+        if not self._state.up_down or self._state_check.ended_run:
             return [forward]
 
         self._events.log('sweep_reverse', "Running reverse sweep...")

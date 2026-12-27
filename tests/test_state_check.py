@@ -248,7 +248,7 @@ def test_remote_sense_that_never_came_on(run, mode):
     assert 'lead and contact resistance' in outcome.errors[0]
     assert set(outcome.flags) == {'STATE_MISMATCH'}
     assert len(outcome.rows) == (5 if mode == 'sweep' else 1)
-    assert outcome.footer['mismatch'] == outcome.errors[0]
+    assert outcome.errors[0] == 'Stopped: ' + outcome.footer['mismatch']
     assert (outcome.footer['verified'], outcome.footer['sense']) == (False, '2-wire')
 
 
@@ -414,11 +414,15 @@ def test_what_happens_at_a_rewiring_prompt_is_met_by_the_first_reading(
 
 
 def test_the_terminals_are_changed_at_a_rewiring_prompt(run):
+    """No bench recording has the rear terminals, so what their bit looks like
+    rests on the manual: the run goes on, flagged, and is not a good one."""
     outcome = run('vdp', react=_at_geometry(1, lambda dev: dev.set_terminals('REAR')))
-    assert outcome.ended['reason'] == 'state_mismatch' and outcome.ended['ok'] is False
-    assert outcome.errors[0].startswith(
-        'Stopped: the instrument changed from its front to its rear terminals')
-    assert outcome.flags == ['OK', 'STATE_MISMATCH']
+    assert outcome.flags == ['OK', 'STATE_MISMATCH', 'STATE_MISMATCH', 'STATE_MISMATCH']
+    _assert_ended_as_a_mismatch(
+        outcome, 'the instrument changed from its front to its rear terminals')
+    result = outcome.sink.of_type('vdp_result')[0].payload
+    assert result['valid'] is False and result['homogeneous'] is False
+    assert 'not doing what the run asked for' in result['invalid_reason']
 
 
 def test_a_run_on_the_rear_terminals_is_a_run_like_any_other(run):
@@ -431,6 +435,67 @@ def test_a_run_on_the_rear_terminals_is_a_run_like_any_other(run):
 def test_local_by_itself_changes_nothing_that_was_asked_for(run):
     """Concurrent measurement comes on (manual 14-3); sense and source stay."""
     _assert_verified(run('vdp', react=_at_geometry(1, lambda dev: dev.press_local())), 2)
+
+
+# ------------------------------------------------- where no bench recording backs the bit
+
+OTHER = 'KEITHLEY INSTRUMENTS INC.,MODEL 2410,1,C30   Mar 17 2006 09:29:29/A02  /H/L'
+OLD_FIRMWARE = 'KEITHLEY INSTRUMENTS INC.,MODEL 2420,1,C11   Nov  4 1997 13:21:05/A02  /D/H'
+
+
+def _assert_ended_as_a_mismatch(outcome, said):
+    """The run went to its own end, was warned about once, and is not ok."""
+    assert (outcome.ended['reason'], outcome.ended['ok']) == ('state_mismatch', False)
+    assert outcome.ended['state_verified'] is False
+    assert outcome.footer['verified'] is False and said in outcome.footer['mismatch']
+    warned = outcome.logged('state_mismatch')
+    assert len(warned) == 1 and said in warned[0] and 'the run goes on' in warned[0]
+    assert len(outcome.errors) == 1 and said in outcome.errors[0]
+
+
+@pytest.mark.parametrize('idn', [OTHER, OLD_FIRMWARE], ids=['a 2410', 'firmware C11'])
+@pytest.mark.parametrize('mode, settings, rows', [
+    ('resistance', {'res_measurement_type': '4-wire'}, 6),
+    ('four_point', {'fpp_samples': 5}, 5),
+    ('four_point', {'fpp_samples': 5, 'fpp_autoselect_current': True}, 5),
+    ('sweep', {**SWEEP, 'sweep_measurement_type': '4-wire', 'sweep_direction': 'up_down'}, 10),
+    ('vdp', {}, 4)])
+def test_elsewhere_the_run_goes_on_flagged_and_is_never_ok(run, fake_rm, idn, mode, settings,
+                                                         rows):
+    """The manual says what bit 22 means on every model. Whether this one's
+    firmware sets it was not seen, and a sound run is not thrown away on it."""
+    fake_rm._idn = idn
+    outcome = run(mode, before=lambda dev: dev.ignore(':SYST:RSEN'), **settings)
+    assert outcome.flags == ['STATE_MISMATCH'] * rows
+    _assert_ended_as_a_mismatch(outcome, 'the instrument reports 2-wire')
+    assert parse_metadata(outcome.ended['path'])['end_reason'] == 'state_mismatch'
+
+
+def test_the_labs_2400_has_shown_4_wire_and_not_2_wire(run, fake_rm):
+    fake_rm._idn = 'KEITHLEY INSTRUMENTS INC.,MODEL 2400,1175680,C30   Mar 17 2006 09:29:29/A02'
+    four_point = run('four_point', before=lambda dev: dev.ignore(':SYST:RSEN'))
+    _assert_stopped(four_point, '2-wire', '4-wire')
+    source_v = run('source_v', before=lambda dev: dev.coerce(':SYST:RSEN', 'ON'))
+    assert source_v.flags == ['STATE_MISMATCH'] * 6
+    _assert_ended_as_a_mismatch(source_v, 'the instrument reports 4-wire')
+
+
+def test_a_run_that_goes_on_still_stops_at_its_limit(run, fake_rm):
+    """The flag of the limit is not hidden by the mismatch, nor is the power
+    of a probe left unwatched."""
+    fake_rm._idn = OTHER
+    before = lambda dev: dev.ignore(':SYST:RSEN')       # noqa: E731
+    at_limit = run('four_point', before=before, stop_on_compliance=True,
+                   fpp_voltage_compliance=0.05, fpp_voltage_range_auto=True)
+    assert at_limit.flags == ['V_COMP']
+    assert (at_limit.ended['reason'], at_limit.ended['ok']) == ('compliance_stop', False)
+    # 10 mA into 100 Ohm is 10 mW against a stop at 5 mW, which the 0.4 V limit
+    # would keep it under if the instrument obeyed it.
+    hot = run('four_point', before=lambda dev: (before(dev), dev.coerce(':SENS:VOLT:PROT', 20)),
+              fpp_current=0.01, fpp_voltage_compliance=0.4, fpp_power_warn_w=1e-3,
+              fpp_power_stop_w=5e-3)
+    assert (hot.ended['reason'], hot.ended['ok']) == ('overpower', False)
+    assert len(hot.rows) == 1
 
 
 # ------------------------------------------------------------ recorded, not stopped

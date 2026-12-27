@@ -432,7 +432,8 @@ class VdpRun:
                                + "; ".join(refused_settings) + ". The run was not started.")
 
         self._state_check = StateCheck(self.keithley, self._control, self._events,
-                                       asked_state(self.MODE, measurement), spec)
+                                       asked_state(self.MODE, measurement), spec,
+                                       self._instrument_idn)
         self._i_mag = i_mag
         self._v_comp = v_comp
         #: The voltage range sent when auto range is off (the compliance
@@ -530,7 +531,7 @@ class VdpRun:
             self._control.sleep(settling)
             pos, neg = self._read_averaged(n_avg, geom.label_pos), _NOT_TAKEN
 
-            if pos.flag != 'STATE_MISMATCH':
+            if not self._state_check.ended_run:
                 self.keithley.write(f":SOUR:CURR {-self._i_mag}")
                 self._control.sleep(settling)
                 neg = self._read_averaged(n_avg, geom.label_neg)
@@ -572,7 +573,7 @@ class VdpRun:
                 self._control.finish('write_error')
                 raise _VdpAborted()
 
-            if row_flag == 'STATE_MISMATCH':
+            if self._state_check.ended_run:
                 raise _VdpAborted()     # the run has ended, and has said why
 
             self._events.emit('vdp_geometry_complete', {
@@ -606,7 +607,7 @@ class VdpRun:
         """
         held: List[str] = []
         for label, reading in ((geom.label_pos, pos), (geom.label_neg, neg)):
-            if reading.flag not in ('OK', 'STATE_MISMATCH'):
+            if reading.flag != 'OK':
                 self._flagged.setdefault(reading.flag, []).append(label)
             if reading.flag not in LIMIT_FLAGS:
                 continue
@@ -632,6 +633,8 @@ class VdpRun:
                                f"{self._v_comp:g} V limit, not the sample")
             elif flag in OTHER_LIMITS:
                 reasons.append(f"at {at} {OTHER_LIMITS[flag].words}")
+            elif flag == 'STATE_MISMATCH':
+                reasons.append(f"at {at} the instrument was not doing what the run asked for")
             else:
                 reasons.append(f"the status of {at} could not be read, so 4-wire sense was not "
                                f"verified there")
@@ -668,7 +671,7 @@ class VdpRun:
         """
         values: List[float] = []
         flags: List[str] = []
-        while len(values) < n and 'STATE_MISMATCH' not in flags:
+        while len(values) < n and not self._state_check.ended_run:
             volts, word = volts_and_status(self.keithley)
             at_limit = (word is not None and word & COMPLIANCE) or (
                 math.isfinite(volts) and self._v_comp > 0
@@ -776,6 +779,8 @@ class VdpRun:
                 self._events.warn('output_off_failed', f"Warning: Could not turn off output - {str(e)}")
         if not self.exporter:
             return
+        if self._state_check is not None:
+            self._state_check.conclude()       # may be why the run ended
         try:
             end_metadata = {
                 'ended_at': datetime.now().isoformat(),
@@ -784,7 +789,6 @@ class VdpRun:
                 'end_reason': self._control.finish_reason or 'completed',
             }
             if self._state_check is not None:
-                self._state_check.report_unverified()
                 end_metadata['instrument_state'] = self._state_check.footer()
             if result_dict is not None:
                 end_metadata['vdp_result'] = result_dict

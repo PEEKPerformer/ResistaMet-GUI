@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from resistamet_gui.session.state_check import disagreements
+from resistamet_gui.session.state_check import BENCH_SEEN, disagreements, firmware
 from resistamet_gui.status_word import (
     AskedState, ReportedState, is_possible, most_serious, parse_status_word,
 )
@@ -44,11 +44,16 @@ def _asked_by(commands) -> AskedState:
                       offset_compensation=compensated if in_ohms else None)
 
 
+INSTRUMENT = {}
+
+
 def _bench_readings():
-    """(trace, what it had asked for, the status words of one reply), for every :READ?."""
+    """(trace, what it had asked for, the status words of one reply), for every
+    :READ?. ``INSTRUMENT`` has the *IDN? of each trace."""
     for path in sorted(FIXTURES.glob('scpi_traces*/**/*.json')):
-        writes, elements = [], 0
-        for event in json.loads(path.read_text()).get('events', []):
+        writes, elements, trace = [], 0, json.loads(path.read_text())
+        INSTRUMENT[path.stem] = trace.get('instrument_idn', '')
+        for event in trace.get('events', []):
             command = event['cmd']
             if event['op'] == 'write':
                 writes.append(command)
@@ -104,6 +109,21 @@ def test_the_same_word_with_that_bit_flipped_disagrees(field):
             contrary = ReportedState.from_word(parse_status_word(text) ^ flip)
             assert disagreements(asked, contrary) == [field]
     assert tried >= (1 if field == 'offset_compensation' else 6)
+
+
+def test_what_stops_a_run_is_what_the_bench_has_seen():
+    """A run is cut short on a bit only where a trace shows that model and
+    firmware reporting the value asked for. The table in the app and the
+    evidence are held to each other: a new trace has to widen the table."""
+    seen = {}
+    for trace, asked, words in BENCH:
+        idn = INSTRUMENT[trace]
+        instrument = seen.setdefault((idn.split('MODEL ')[1][:4], firmware(idn)), {})
+        for field in CONTRARY:
+            if getattr(asked, field) is not None:
+                instrument.setdefault(field, set()).add(getattr(asked, field))
+    assert seen == {instrument: {field: set(values) for field, values in fields.items()}
+                    for instrument, fields in BENCH_SEEN.items()}
 
 
 def test_outside_the_ohms_function_its_two_bits_mean_nothing():

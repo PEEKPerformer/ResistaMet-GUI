@@ -85,9 +85,10 @@ def _read_checked(keithley, state_check):
     at_limit = word is not None and word & COMPLIANCE
     flag = state_check.check((word,), 'V_COMP' if at_limit else 'OK', is_overflow(volts),
                              where='current finder')
-    if flag == 'STATE_MISMATCH':
+    if state_check.ended_run:
         raise RunStopped()
-    return volts, flag
+    # A mismatch that does not end the run here makes it end as one later.
+    return volts, 'OK' if flag == 'STATE_MISMATCH' else flag
 
 
 def _in_compliance(flag: str) -> bool:

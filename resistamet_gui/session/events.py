@@ -86,8 +86,9 @@ class InstrumentStatePayload(EventModel):
     sample. ``reported`` is read from the status word that came with a
     reading; nothing else is evidence of 4-wire sense. It is null when the
     word could not be read, or when its layout is not confirmed for the model
-    (``unverified_because``). A disagreement that stops the run is an
-    ``error`` with code ``state_mismatch``, after this event.
+    (``unverified_because``). A disagreement that ends the run is an
+    ``error`` with code ``state_mismatch``, after this event or, where the
+    run goes on in spite of it, after the last reading.
     """
 
     reported: Optional[ReportedState] = None
@@ -131,7 +132,8 @@ class SamplePayload(EventModel):
     ``compliance`` is the row's flag. V_COMP and I_COMP: the operator's own
     limit. OVP, RANGE_COMP, OVERRANGE: another limit held the reading.
     NO_STATUS: its status word could not be read. STATE_MISMATCH: the
-    instrument was not doing what the run asked for, and the run has ended.
+    instrument was not doing what the run asked for, and the run ends, or
+    will end, as ``state_mismatch``.
     """
 
     t_unix: float

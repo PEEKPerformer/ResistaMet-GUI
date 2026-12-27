@@ -186,7 +186,8 @@ class ContinuousRun(RunBase):
                 self.keithley.write(":SOUR:DEL:AUTO ON")
             self._abandon_if_a_setting_was_refused()
             self._state_check = StateCheck(self.keithley, self._control, self._events,
-                                           asked_state(self.mode, measurement), instrument.spec)
+                                           asked_state(self.mode, measurement),
+                                           instrument.spec, instrument.idn)
             reading_time_s = estimate_reading_time_s(measurement, line_hz, self.mode)
             allow_for_reading_time(self.keithley, reading_time_s)
             return Setup(state, source_label, reading_time_s)
@@ -410,6 +411,7 @@ class ContinuousRun(RunBase):
         """Write the footer and close the file. Returns the spot's statistics,
         or None when there are none or the file could not be finalized."""
         try:
+            self._state_check.conclude()       # may be why the run ended
             end_metadata = {
                 'ended_at': datetime.now().isoformat(),
                 'total_samples': self.exporter.row_count,
@@ -424,7 +426,6 @@ class ContinuousRun(RunBase):
             leftover_marks = self._control.pending_marks()
             if leftover_marks:
                 end_metadata['marks_unwritten'] = "; ".join(leftover_marks)
-            self._state_check.report_unverified()
             end_metadata['instrument_state'] = self._state_check.footer()
             spot_stats = self._spot_result.statistics() if self._spot_result else None
             if spot_stats is not None:
