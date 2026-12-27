@@ -103,13 +103,13 @@ test("a test keeps its operator's own values, as a version files can cite", asyn
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.openSettings("Tests");
   await app.main.getByRole("combobox", { name: "Test" }).selectOption({ label: "Film sheet resistance (four-point)" });
-  await expect(app.box("Samples per spot")).toHaveValue("20");
-  await app.enter("Samples per spot", "50");
+  await expect(app.box("Readings per spot")).toHaveValue("20");
+  await app.enter("Readings per spot", "50");
   await app.box("Keep as").fill("Ada's films");
   await app.main.getByRole("button", { name: "Keep", exact: true }).click();
   await expect(app.main.getByRole("combobox", { name: "Test" })).toContainText("Ada's films (Ada, version 1)");
 
-  await app.enter("Samples per spot", "60");
+  await app.enter("Readings per spot", "60");
   await app.main.getByRole("button", { name: "Keep as version 2" }).click();
   await expect(app.main.getByRole("button", { name: "Keep as version 3" })).toBeVisible();
   const { tests } = await backend.call("GET", "/tests?user=Ada");
