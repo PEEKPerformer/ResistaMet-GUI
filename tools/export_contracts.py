@@ -82,10 +82,11 @@ def maps_schema():
     the body that changes one, and those of ``POST /spots/preflight``."""
     from resistamet_gui.schema.spots import (MapEditRequest, SpotPreflight,
                                              SpotPreflightRequest)
-    from resistamet_gui.session.spot_map import SpotMap
+    from resistamet_gui.session.spot_map import MapEntry, SpotMap
 
     return {'definitions': {
         'SpotMap': SpotMap.model_json_schema(),
+        'MapEntry': MapEntry.model_json_schema(),
         'MapEditRequest': MapEditRequest.model_json_schema(),
         'SpotPreflightRequest': SpotPreflightRequest.model_json_schema(),
         'SpotPreflight': SpotPreflight.model_json_schema(),

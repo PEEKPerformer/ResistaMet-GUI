@@ -20,9 +20,9 @@ looked for exactly where its runs were put. The map id is validated as a
 plain token before it gets near a path, and the username goes through the
 same sanitizer the run files' directory did.
 """
-from pathlib import Path as FilePath
-
 import logging
+from pathlib import Path as FilePath
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
@@ -42,7 +42,7 @@ from ..session.map_image import (
     store_map_registration,
 )
 from ..session.run_files import sanitize_path_component
-from ..session.spot_map import (NotTheSpotsRun, assemble_map, edit_map, list_map_ids,
+from ..session.spot_map import (NotTheSpotsRun, assemble_map, edit_map, list_maps,
                                 write_map_summary)
 from .app import UI_ROLE, require_token
 
@@ -62,10 +62,15 @@ def _operator_directory(request: Request, user: str) -> FilePath:
 
 
 @router.get("")
-def list_maps(request: Request, user: str = Query(min_length=1),
+def read_maps(request: Request, user: str = Query(min_length=1),
+               sample: Optional[str] = Query(default=None, min_length=1),
                role: str = Depends(require_token)) -> dict:
-    """The map ids the operator's four-point runs name."""
-    return {"user": user, "maps": list_map_ids(_operator_directory(request, user))}
+    """The operator's maps, newest first; with ``sample``, those of that
+    sample, by its name as entered. ``maps`` holds the ids and ``entries`` a
+    ``MapEntry`` for each."""
+    entries = list_maps(_operator_directory(request, user), sample)
+    return {"user": user, "maps": [entry.map_id for entry in entries],
+            "entries": [entry.model_dump() for entry in entries]}
 
 
 @router.get("/{map_id}")

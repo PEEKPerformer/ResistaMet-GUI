@@ -82,6 +82,112 @@
       "title": "MapEditRequest",
       "type": "object"
     },
+    "MapEntry": {
+      "$defs": {
+        "InterSpotStats": {
+          "additionalProperties": false,
+          "description": "The spread of one quantity between the spots of a map.\n\nOver the spots' means, each spot counting once. ``sd`` is the sample\nstandard deviation and needs two spots; ``rsd_pct`` is ``sd / |mean|``.",
+          "properties": {
+            "mean": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Mean"
+            },
+            "n": {
+              "title": "N",
+              "type": "integer"
+            },
+            "rsd_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Rsd Pct"
+            },
+            "sd": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Sd"
+            }
+          },
+          "required": [
+            "n"
+          ],
+          "title": "InterSpotStats",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "A map in a list, to find an earlier one by. ``last_at`` is when its\nnewest spot was measured, ``spots`` counts them and ``excluded`` those of\nthem left out of ``rs``.",
+      "properties": {
+        "excluded": {
+          "default": 0,
+          "title": "Excluded",
+          "type": "integer"
+        },
+        "last_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last At"
+        },
+        "map_id": {
+          "title": "Map Id",
+          "type": "string"
+        },
+        "rs": {
+          "$ref": "#/$defs/InterSpotStats"
+        },
+        "sample": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sample"
+        },
+        "spots": {
+          "default": 0,
+          "title": "Spots",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "map_id",
+        "rs"
+      ],
+      "title": "MapEntry",
+      "type": "object"
+    },
     "SpotMap": {
       "$defs": {
         "InterSpotStats": {

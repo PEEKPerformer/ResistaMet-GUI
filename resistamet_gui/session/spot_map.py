@@ -37,7 +37,7 @@ from .events import EventModel, SpotStats
 from .map_edits import MapEdit, read_map_edits, record_map_edit
 from .map_files import brief, check_map_id, write_atomically
 from .map_image import MapImage, read_map_image
-from .run_files import MODE_FILE_TAGS
+from .run_files import MODE_FILE_TAGS, sanitize_path_component
 from .spot_record import SpotRecord, position_message, spot_record_from_settings
 
 logger = logging.getLogger(__name__)
@@ -179,6 +179,19 @@ class SpotMap(EventModel):
     edits_unread: Optional[str] = None
 
 
+class MapEntry(EventModel):
+    """A map in a list, to find an earlier one by. ``last_at`` is when its
+    newest spot was measured, ``spots`` counts them and ``excluded`` those of
+    them left out of ``rs``."""
+
+    map_id: str
+    sample: Optional[str] = None
+    last_at: Optional[str] = None
+    spots: int = 0
+    excluded: int = 0
+    rs: InterSpotStats
+
+
 def inter_spot_statistics(means: List[Optional[float]]) -> InterSpotStats:
     """n, mean, sample SD and RSD over the finite values of ``means``.
 
@@ -231,9 +244,14 @@ def _four_point_files(directory: Path) -> List[Path]:
                   and _FOUR_POINT_TAG in path.name)
 
 
-def _map_runs(directory: Path) -> Tuple[List[Tuple[Path, Dict[str, Any]]], List[SkippedRun]]:
+#: A run that names a map: its file and its header and footer.
+_Run = Tuple[Path, Dict[str, Any]]
+
+
+def _map_runs(directory: Path, sample: Optional[str] = None) -> Tuple[
+        List[_Run], List[SkippedRun]]:
     """The four-point runs in ``directory`` that name a map, and the files
-    that could not be read at all.
+    that could not be read at all. With ``sample``, only that sample's.
 
     An unreadable file cannot say which map it belongs to, so it is reported
     with every map of the directory rather than dropped from all of them: an
@@ -241,7 +259,11 @@ def _map_runs(directory: Path) -> Tuple[List[Tuple[Path, Dict[str, Any]]], List[
     map, and the map should say why.
     """
     runs, unreadable = [], []
+    # The name is in the file's name too, so that the others need no opening.
+    tag = '' if sample is None else f'_{sanitize_path_component(sample)}{_FOUR_POINT_TAG}'
     for path in _four_point_files(directory):
+        if tag not in path.name:
+            continue
         try:
             meta = read_run_metadata(path)
         except ImportError:
@@ -250,16 +272,38 @@ def _map_runs(directory: Path) -> Tuple[List[Tuple[Path, Dict[str, Any]]], List[
         except Exception as exc:
             unreadable.append(SkippedRun(file=path.name, reason=f"unreadable: {brief(exc)}"))
             continue
-        if meta.get('mode') == 'four_point' and meta.get('spot.map_id') not in (None, ''):
+        if meta.get('mode') != 'four_point' or meta.get('spot.map_id') in (None, ''):
+            continue
+        if sample is None or str(meta.get('sample') or '').strip() == sample.strip():
             runs.append((path, meta))
     return runs, unreadable
 
 
-def list_map_ids(directory: Union[str, Path]) -> List[str]:
-    """The map ids named by the four-point runs in ``directory``, sorted."""
-    runs, _ = _map_runs(Path(directory))
-    ids = {str(meta['spot.map_id']) for _, meta in runs}
-    return sorted(map_id for map_id in ids if re.fullmatch(MAP_ID_PATTERN, map_id))
+def _runs_by_map(runs: List[_Run]) -> Dict[str, List[_Run]]:
+    by_map: Dict[str, List[_Run]] = {}
+    for path, meta in runs:
+        map_id = str(meta['spot.map_id'])
+        if re.fullmatch(MAP_ID_PATTERN, map_id):
+            by_map.setdefault(map_id, []).append((path, meta))
+    return by_map
+
+
+def list_maps(directory: Union[str, Path], sample: Optional[str] = None) -> List[MapEntry]:
+    """Every map in ``directory``, or every map of one sample, newest first."""
+    directory = Path(directory)
+    runs, _ = _map_runs(directory, sample)
+    entries = []
+    for map_id, own in _runs_by_map(runs).items():
+        found = assemble_runs(directory, map_id, own)
+        newest = max(own, key=lambda run: _newest_first_key(*run))
+        entries.append((_newest_first_key(*newest), MapEntry(
+            map_id=map_id,
+            sample=None if newest[1].get('sample') is None else str(newest[1]['sample']),
+            last_at=None if newest[1].get('started_at') is None else str(newest[1]['started_at']),
+            spots=len(found.spots),
+            excluded=sum(spot.excluded is not None for spot in found.spots),
+            rs=found.rs)))
+    return [entry for _, entry in sorted(entries, key=lambda pair: pair[0], reverse=True)]
 
 
 #: ``<unix stamp>_...`` at the front of a run's file name, and the ``-2``,
@@ -399,7 +443,7 @@ def _with_edits(spot: MapSpot, meta: Dict[str, Any], edits: List[MapEdit]) -> Ma
     return spot
 
 
-def spots_of(runs: List[Tuple[Path, Dict[str, Any]]], edits: Sequence[MapEdit] = ()) -> Tuple[
+def spots_of(runs: List[_Run], edits: Sequence[MapEdit] = ()) -> Tuple[
         List[MapSpot], List[SkippedRun]]:
     """The runs of one map, each with its flat metadata, as spots in index
     order, and the runs that cannot stand for one. The spots are with what
@@ -435,10 +479,9 @@ def spots_of(runs: List[Tuple[Path, Dict[str, Any]]], edits: Sequence[MapEdit] =
     return spots, skipped
 
 
-def _runs_of(directory: Path, map_id: str) -> Tuple[List[Tuple[Path, Dict[str, Any]]],
-                                                    List[SkippedRun]]:
+def _runs_of(directory: Path, map_id: str) -> Tuple[List[_Run], List[SkippedRun]]:
     runs, unreadable = _map_runs(directory)
-    return [run for run in runs if str(run[1]['spot.map_id']) == map_id], unreadable
+    return _runs_by_map(runs).get(map_id, []), unreadable
 
 
 def assemble_map(directory: Union[str, Path], map_id: str) -> SpotMap:
@@ -452,6 +495,18 @@ def assemble_map(directory: Union[str, Path], map_id: str) -> SpotMap:
     check_map_id(map_id)
     directory = Path(directory)
     runs, unreadable = _runs_of(directory, map_id)
+    found = assemble_runs(directory, map_id, runs, unreadable)
+    # Reading the photograph means hashing all of it: here, and not in a list.
+    return found.model_copy(update={'image': read_map_image(directory, map_id)})
+
+
+def assemble_runs(directory: Path, map_id: str, runs: List[_Run],
+                  unreadable: Sequence[SkippedRun] = ()) -> SpotMap:
+    """The map of these runs, each with its flat metadata, without its image.
+
+    What people decided about its spots is read from ``directory`` every time:
+    a run file never changes, and so its metadata may be kept, but they may.
+    """
     edits_unread = None
     try:
         edits = read_map_edits(directory, map_id)
@@ -463,13 +518,13 @@ def assemble_map(directory: Union[str, Path], map_id: str) -> SpotMap:
     counted = [spot for spot in spots if spot.excluded is None]
     return SpotMap(
         map_id=map_id,
-        image=read_map_image(directory, map_id),
+        image=None,
         spots=spots,
         rs=inter_spot_statistics([spot.stats.rs.mean for spot in counted]),
         rho=inter_spot_statistics([spot.stats.rho.mean for spot in counted]),
         sigma=inter_spot_statistics([spot.stats.sigma.mean for spot in counted]),
         differs=_differing([spot.settings for spot in counted]),
-        skipped=sorted(unreadable + skipped, key=lambda run: run.file),
+        skipped=sorted([*unreadable, *skipped], key=lambda run: run.file),
         edits=edits,
         edits_unread=edits_unread,
     )

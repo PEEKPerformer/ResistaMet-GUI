@@ -21,6 +21,32 @@ export interface MapEditRequest {
 }
 
 /**
+ * A map in a list, to find an earlier one by. ``last_at`` is when its
+ * newest spot was measured, ``spots`` counts them and ``excluded`` those of
+ * them left out of ``rs``.
+ */
+export interface MapEntry {
+  excluded?: number;
+  last_at?: string | null;
+  map_id: string;
+  rs: InterSpotStats;
+  sample?: string | null;
+  spots?: number;
+}
+/**
+ * The spread of one quantity between the spots of a map.
+ *
+ * Over the spots' means, each spot counting once. ``sd`` is the sample
+ * standard deviation and needs two spots; ``rsd_pct`` is ``sd / |mean|``.
+ */
+export interface InterSpotStats {
+  mean?: number | null;
+  n: number;
+  rsd_pct?: number | null;
+  sd?: number | null;
+}
+
+/**
  * A map: its spots in index order and the spread between them.
  *
  * The spread is over the spots that are not ``excluded``. ``edits`` is every
@@ -101,18 +127,6 @@ export interface TwoPointCalibration {
   x2_px: number;
   y1_px: number;
   y2_px: number;
-}
-/**
- * The spread of one quantity between the spots of a map.
- *
- * Over the spots' means, each spot counting once. ``sd`` is the sample
- * standard deviation and needs two spots; ``rsd_pct`` is ``sd / |mean|``.
- */
-export interface InterSpotStats {
-  mean?: number | null;
-  n: number;
-  rsd_pct?: number | null;
-  sd?: number | null;
 }
 /**
  * A run that names this map but cannot stand for a spot.

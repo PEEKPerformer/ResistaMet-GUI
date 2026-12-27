@@ -8,7 +8,7 @@ import pytest
 from resistamet_gui.data_export import CsvExporter, Hdf5Exporter
 from resistamet_gui.schema.spots import MapEditRequest
 from resistamet_gui.session.spot_map import (
-    assemble_map, edit_map, inter_spot_statistics, list_map_ids, map_summary_path,
+    assemble_map, edit_map, inter_spot_statistics, list_maps, map_summary_path,
     write_map_summary,
 )
 
@@ -20,10 +20,11 @@ def _quantity(mean, n=5):
 
 def _write_run(directory, stamp, map_id, index, rs_mean, label=None, *, mode='four_point',
                footer=True, n=5, exporter=CsvExporter, tag='4PP', compression='never',
-               position=None, started_at=None, base_name=None, params=None):
+               position=None, started_at=None, base_name=None, params=None,
+               sample='wafer7'):
     """One finished run file, as ContinuousRun would have left it."""
     meta = {
-        'user': 'alice', 'sample': 'wafer7', 'mode': mode,
+        'user': 'alice', 'sample': sample, 'mode': mode,
         'started_at': started_at or f'2026-09-19T12:{stamp:02d}:00',
     }
     if params is not None:
@@ -261,7 +262,7 @@ class TestOneBadFileDoesNotBreakTheMap:
         assert [spot.index for spot in found.spots] == [0]
         assert [(run.file, run.reason) for run in found.skipped] == [
             ('1002_wafer7_4PP_1mA.h5', 'h5py not installed')]
-        assert list_map_ids(tmp_path) == ['wafer7']
+        assert [entry.map_id for entry in list_maps(tmp_path)] == ['wafer7']
 
     def test_a_file_that_cannot_be_read_at_all(self, tmp_path):
         _write_run(tmp_path, 1, 'wafer7', 0, 100.0)
@@ -322,16 +323,16 @@ class TestWhichRunIsNewest:
         assert self._files(assemble_map(tmp_path, 'wafer7'))[0] == 'redo_of_wafer7_4PP_1mA.csv'
 
 
-class TestListMapIds:
-    def test_sorted_and_distinct(self, tmp_path):
+class TestListMaps:
+    def test_each_once_and_newest_first(self, tmp_path):
         _write_run(tmp_path, 1, 'wafer8', 0, 100.0)
         _write_run(tmp_path, 2, 'wafer7', 0, 100.0)
         _write_run(tmp_path, 3, 'wafer7', 1, 100.0)
         _write_run(tmp_path, 4, None, 0, 100.0)
-        assert list_map_ids(tmp_path) == ['wafer7', 'wafer8']
+        assert [entry.map_id for entry in list_maps(tmp_path)] == ['wafer7', 'wafer8']
 
     def test_missing_directory(self, tmp_path):
-        assert list_map_ids(tmp_path / 'nowhere') == []
+        assert list_maps(tmp_path / 'nowhere') == []
 
 
 class TestWriteMapSummary:

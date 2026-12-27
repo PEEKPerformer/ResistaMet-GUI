@@ -62,9 +62,30 @@ class TestAuth:
 
 
 class TestListing:
-    def test_lists_the_operators_map_ids(self, client):
-        assert client.get('/maps?user=alice').json() == {
-            'user': 'alice', 'maps': ['wafer7', 'wafer8']}
+    def test_lists_the_operators_maps_newest_first(self, client):
+        listed = client.get('/maps?user=alice').json()
+        assert (listed['user'], listed['maps']) == ('alice', ['wafer8', 'wafer7'])
+        assert listed['entries'][1] == {
+            'map_id': 'wafer7', 'sample': 'wafer7', 'last_at': '2026-09-19T12:03:00',
+            'spots': 2, 'excluded': 0,
+            # 100 and 120: s = sqrt(200), over a mean of 110.
+            'rs': {'n': 2, 'mean': 110.0, 'sd': pytest.approx(200 ** 0.5),
+                   'rsd_pct': pytest.approx(100 * 200 ** 0.5 / 110)}}
+
+    def test_one_samples_maps(self, client, data_root):
+        """The sample is told by its name as entered. In a file's name
+        "film 1" and "film_1" look the same."""
+        for stamp, map_id, sample in ((20, 'monday', 'film 1'), (21, 'tuesday', 'film_1'),
+                                      (22, 'wednesday', 'film 10')):
+            _write_run(data_root / 'alice', stamp, map_id, 1, 50.0, sample=sample,
+                       base_name=f"{1000 + stamp}_{sample.replace(' ', '_')}_4PP_1mA")
+        listed = client.get('/maps', params={'user': 'alice', 'sample': 'film 1'}).json()
+        assert listed['maps'] == ['monday']
+
+    def test_a_spot_left_out_is_out_of_the_list_too(self, client):
+        client.patch('/maps/wafer7?user=alice', json=TestChanging.SLIPPED)
+        entry = client.get('/maps?user=alice').json()['entries'][1]
+        assert (entry['spots'], entry['excluded'], entry['rs']['mean']) == (2, 1, 100.0)
 
     def test_another_operators_maps_are_their_own(self, client):
         assert client.get('/maps?user=bob').json()['maps'] == ['bobs-map']
@@ -77,7 +98,7 @@ class TestListing:
 
     def test_a_username_cannot_leave_the_data_directory(self, client):
         """Sanitized exactly as the run's own directory name was."""
-        assert client.get('/maps?user=../alice').json()['maps'] == ['wafer7', 'wafer8']
+        assert client.get('/maps?user=../alice').json()['maps'] == ['wafer8', 'wafer7']
         assert client.get('/maps?user=..').json()['maps'] == []
 
 
