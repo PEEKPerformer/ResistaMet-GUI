@@ -158,3 +158,62 @@ button.words:focus-visible {
   justify-content: space-between;
   gap: var(--space-2);
 }
+
+.today[data-compare="true"] .rows li {
+  grid-template-columns: auto minmax(0, 1fr) var(--track);
+}
+
+.compare {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  width: 36px;
+  margin-right: calc(-1 * var(--space-2));
+  border-radius: var(--round-key);
+}
+
+button.compare {
+  cursor: pointer;
+}
+
+button.compare:hover {
+  background: var(--inside);
+}
+
+button.compare:focus-visible {
+  outline-offset: -3px;
+}
+
+.compare svg {
+  width: 20px;
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+}
+
+.compare[aria-pressed] svg {
+  stroke: var(--ink-2);
+}
+
+.compare[aria-pressed="false"] svg {
+  stroke: var(--ink-3);
+  stroke-width: 1.4;
+  stroke-dasharray: 1.5 3.5;
+}
+
+/* A narrow pane has no room for the curve, the words and a wide scale. */
+@media (max-width: 1199px), (max-height: 720px) {
+  .today[data-compare="true"] {
+    --track: 24%;
+  }
+
+  .compare {
+    width: 28px;
+  }
+
+  .today[data-compare="true"] .ends {
+    grid-template-columns: minmax(0, 1fr) auto;
+    white-space: nowrap;
+  }
+}

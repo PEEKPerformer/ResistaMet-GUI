@@ -15,4 +15,4 @@ export type { FailedProps, LostContactProps } from "./RunNotices/RunNotices";
 export { AskedStrip, type AskedStripProps } from "./SettingsStrip/AskedStrip";
 export { SampleField, type SampleFieldProps } from "./SettingsStrip/SampleField";
 export { SettingsStrip, type SettingsStripProps, type StartReason } from "./SettingsStrip/SettingsStrip";
-export { TodaysSamples, type TodaysSample, type TodaysSamplesProps } from "./TodaysSamples/TodaysSamples";
+export { TodaysSamples, type Compare, type TodaysSample, type TodaysSamplesProps } from "./TodaysSamples/TodaysSamples";
