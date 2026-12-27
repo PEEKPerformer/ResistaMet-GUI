@@ -8,6 +8,7 @@ import {
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
   type ReactNode,
+  type Ref,
   type SelectHTMLAttributes,
 } from "react";
 import { CONTAINER, trappedTabStop } from "../../lib/focusTrap";
@@ -70,6 +71,7 @@ export function Field({ label, hint, error, warning, stacked = false, children }
 }
 
 type InputProps = InputHTMLAttributes<HTMLInputElement> & {
+  ref?: Ref<HTMLInputElement> | undefined;
   invalid?: boolean | undefined;
   unit?: string | undefined;
 };

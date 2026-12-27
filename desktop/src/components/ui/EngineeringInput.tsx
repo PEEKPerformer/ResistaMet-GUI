@@ -5,7 +5,7 @@
 // uses, so nothing upstream has to know how it was displayed. What typed text
 // means, and when it is refused, is lib/numberEdit.ts.
 
-import { createContext, useContext, useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { cancelled, describeValue, entered, followed, idle, left, typed, type Edit, type NumberField } from "../../lib/numberEdit";
 import { setRefused, type RefusalScope } from "../../state/refusedText";
 import { Input } from "./index";
@@ -52,6 +52,15 @@ export function EngineeringInput({ label, value, onChange, disabled = false, inv
     return () => setRefused(errorId, null);
   }, [errorId, scope, label, refused]);
 
+  // Entering a field by Tab selects its text, so that typing replaces it; the
+  // text changes on the way in, which drops the selection. A click still puts
+  // the cursor where it lands: that happens after this.
+  const input = useRef<HTMLInputElement>(null);
+  const { open } = edit;
+  useLayoutEffect(() => {
+    if (open) input.current?.select();
+  }, [open]);
+
   const onKey = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter") {
       e.currentTarget.blur();
@@ -68,6 +77,7 @@ export function EngineeringInput({ label, value, onChange, disabled = false, inv
   return (
     <>
       <Input
+        ref={input}
         value={edit.text}
         unit={field.unit === undefined ? undefined : edit.unit}
         disabled={disabled}
