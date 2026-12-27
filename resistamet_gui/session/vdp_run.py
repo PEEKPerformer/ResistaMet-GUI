@@ -24,7 +24,7 @@ from .configure import current_label, rejected_settings
 from .control import OK_REASONS, RunStopped
 from .events import PAYLOAD_MODELS
 from .instrument_lock import HeldInstrument, InstrumentBusy
-from .run_files import create_base_path, finalize_failure
+from .run_files import create_base_path, finalize_failure, missing_rows
 from .samples import measured
 
 logger = logging.getLogger(__name__)
@@ -719,6 +719,8 @@ class VdpRun:
                 self._events.warn('output_off_failed', f"Warning: Could not turn off output - {str(e)}")
         if not self.exporter:
             return
+        if self.exporter.refused_rows:
+            self._control.fail('write_error')   # before the footer, which says why it ended
         try:
             end_metadata = {
                 'ended_at': datetime.now().isoformat(),
@@ -738,6 +740,9 @@ class VdpRun:
         except Exception as e:
             self._control.fail('write_error')
             self._events.error('finalize_failed', 'file', finalize_failure(self.exporter, e))
+            return
+        if self.exporter.refused_rows:
+            self._events.error('rows_unwritten', 'file', missing_rows(self.exporter))
 
     def _take_final_path(self) -> None:
         """After finalize: the file as it is now on disk.

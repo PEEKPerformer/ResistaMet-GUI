@@ -64,8 +64,17 @@ def finalize_failure(exporter, error) -> str:
         return (f"The data file is no longer at {path}: the file, its folder or its drive "
                 f"was moved, deleted or disconnected during the run. If it still exists, "
                 f"it has the {exporter.row_count} rows.")
+    lost = f" {exporter.refused_rows} more could not be written." if exporter.refused_rows else ''
     return (f"The data file could not be completed: {error}. {path} has the "
-            f"{exporter.row_count} rows written before that, and no end block.")
+            f"{exporter.row_count} rows written before that, and no end block.{lost}")
+
+
+def missing_rows(exporter) -> str:
+    """What to tell the operator when a finished file lacks rows, with the count."""
+    lost, path = exporter.refused_rows, exporter.output_paths[0]
+    return (f"{lost} {'row' if lost == 1 else 'rows'} could not be written and "
+            f"{'is' if lost == 1 else 'are'} missing from the data file. {path} has the "
+            f"other {exporter.row_count}.")
 
 
 def open_exporter(base_path, mode, settings, measurement_settings, username, sample_name,

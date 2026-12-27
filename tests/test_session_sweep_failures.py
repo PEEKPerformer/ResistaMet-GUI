@@ -47,15 +47,15 @@ def _ended(sink):
 @pytest.fixture
 def failing_rows(monkeypatch):
     """Make the chosen row indexes fail to write; returns the set to fill."""
-    from resistamet_gui.data_export import CsvExporter
-    write_row = CsvExporter.write_row
+    from resistamet_gui.data_export import _DurableFile
+    append = _DurableFile.append
     failing = set()
 
-    def maybe_fail(self, row):
-        if row[0] in failing:
+    def maybe_fail(self, text):
+        if text.split(',')[0] in map(str, failing):
             raise OSError("No space left on device")
-        return write_row(self, row)
-    monkeypatch.setattr(CsvExporter, 'write_row', maybe_fail)
+        return append(self, text)
+    monkeypatch.setattr(_DurableFile, 'append', maybe_fail)
     return failing
 
 
@@ -81,14 +81,14 @@ class TestASweepWhoseReadFails:
 
 
 class TestASweepRowThatCannotBeWritten:
-    def test_one_lost_row_is_named_and_the_run_goes_on(self, fake_rm, tmp_path, failing_rows):
+    def test_one_lost_row_is_named_and_the_sweep_goes_on(self, fake_rm, tmp_path, failing_rows):
         failing_rows.add(2)
         sink = _sweep(tmp_path)
 
         warnings = [e.payload['message'] for e in sink.of_type('log')
                     if e.payload['code'] == 'write_failed']
         assert len(warnings) == 1 and 'row 2' in warnings[0]
-        assert _ended(sink) == ('completed', True)
+        assert _ended(sink) == ('write_error', False)
         assert sink.of_type('run_ended')[0].payload['samples'] == 5
         assert len(sink.of_type('sweep_segment')[0].payload['voltages']) == 6
 
@@ -99,7 +99,7 @@ class TestASweepRowThatCannotBeWritten:
 
         assert _ended(sink) == ('write_error', False)
         errors = [e.payload for e in sink.of_type('error')]
-        assert [e['code'] for e in errors] == ['write_failed']
+        assert [e['code'] for e in errors] == ['write_failed', 'rows_unwritten']
         assert 'row 3' in errors[0]['message']
         # The points were measured: a client still gets them.
         assert len(sink.of_type('sweep_segment')[0].payload['voltages']) == 6

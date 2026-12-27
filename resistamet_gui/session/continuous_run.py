@@ -37,12 +37,12 @@ from .configure import (
     configure_four_point, configure_resistance, configure_source_i,
     configure_source_v, configure_sweep, four_point_at_current, rejected_settings,
 )
-from .control import RunStopped
+from .control import OK_REASONS, RunStopped
 from .fpp_spot import SpotReport, check_spot
 from .polling import PollingLoop
 from .reading import estimate_reading_time_s
 from .run_base import RunAbandoned, RunBase
-from .run_files import create_base_path, finalize_failure, open_exporter
+from .run_files import create_base_path, finalize_failure, missing_rows, open_exporter
 from .run_results import RunResults
 from .run_state import Acquisition, Instrument, RunPlan, Setup
 from .sweep_run import SweepRun
@@ -400,9 +400,11 @@ class ContinuousRun(RunBase):
     def _finalize_file(self) -> None:
         """Write the footer, close the file, and say where the data is.
 
-        A file that could not be completed ends the run as 'write_error',
-        whatever had stopped the measuring.
+        A file that lacks a row, or could not be completed, ends the run as
+        'write_error', whatever had stopped the measuring.
         """
+        if self.exporter.refused_rows:
+            self._control.fail('write_error')   # before the footer, which says why it ended
         try:
             end_metadata = {
                 'ended_at': datetime.now().isoformat(),
@@ -426,13 +428,17 @@ class ContinuousRun(RunBase):
         except Exception as e:
             self._control.fail('write_error')
             self._events.error('finalize_failed', 'file', finalize_failure(self.exporter, e))
-            self._events.log('completed', f"Measurement ({self._mode_name}) stopped.")
+            self._events.log('completed', f"Measurement ({self._mode_name}) ended.")
             return
+        if self.exporter.refused_rows:
+            self._events.error('rows_unwritten', 'file', missing_rows(self.exporter))
         if 'spot_stats' in end_metadata:
             self._spot_report = SpotReport(self._events, self._spot_record)
             self._spot_report.announce(self.filename, end_metadata['spot_stats'])
-        self._events.log('completed',
-            f"Measurement ({self._mode_name}) completed! Data saved to: {self.filename}")
+        reason = self._control.finish_reason or 'completed'
+        self._events.log('completed', f"Measurement ({self._mode_name}) " + (
+            f"completed! Data saved to: {self.filename}" if reason in OK_REASONS
+            else f"ended early ({reason}). Data file: {self.filename}"))
 
     def _report_fault(self, fault: Exception) -> None:
         """An exception no step expected. A file that was opened still gets its
