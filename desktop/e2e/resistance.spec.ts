@@ -113,6 +113,40 @@ test("a name counts up on the screen it was measured on, after a result, and sta
   await expect(app.sample).toHaveValue("film 4");
 });
 
+test("a sample that is measured on two screens has its next name on both", async ({ app, backend }) => {
+  await backend.connectSample(100);
+  await backend.addOperator("Ada");
+  await backend.call("PATCH", "/profiles/Ada", { measurement: FIXED });
+  await app.open({ operator: "Ada", sample: "film 1" });
+  await app.startRun();
+  await app.measureMore(2);
+  await app.stop();
+  await expect(app.sample).toHaveValue("film 2");
+  await app.goTo("I-V sweep");
+  await expect(app.sample).toHaveValue("film 1");
+  await app.startRun();
+  await expect(app.sample).toHaveValue("film 2");
+  await app.goTo("Resistance");
+  await expect(app.sample).toHaveValue("film 2");
+});
+
+test("the next name does not wait for the list of runs", async ({ app, backend, page }) => {
+  await backend.connectSample(100);
+  await backend.addOperator("Ada");
+  await backend.call("PATCH", "/profiles/Ada", { measurement: FIXED });
+  await app.open({ operator: "Ada", sample: "film 1" });
+  // A data folder that does not answer.
+  await page.route(/\/runs\?/, () => undefined);
+  await app.startRun();
+  await app.measureMore(2);
+  await app.stop();
+  await expect(app.startButton).toBeEnabled();
+  await page.keyboard.press("Enter");
+  await app.measureMore(2);
+  await app.stop();
+  expect((await backend.dataFiles("Ada")).map((name) => name.replace(/^\d+_/, ""))).toEqual(["film_1_R_1.00mA.csv", "film_2_R_1.00mA.csv"]);
+});
+
 test("in auto range the display says the current that is set is not the one that goes", async ({ app, backend }) => {
   await backend.addOperator("Ada");
   await backend.call("PATCH", "/profiles/Ada", { measurement: { ...FIXED, res_auto_range: true } });

@@ -35,7 +35,7 @@ export class App {
         if (localStorage.getItem("resistamet.ui") === null) localStorage.setItem("resistamet.ui", lasting);
         if (sessionStorage.getItem("resistamet.launch") === null) sessionStorage.setItem("resistamet.launch", launch);
       },
-      { lasting: JSON.stringify({ view, theme }), launch: JSON.stringify({ username: operator, sampleName: sample }) },
+      { lasting: JSON.stringify({ view, theme }), launch: JSON.stringify({ username: operator, sample }) },
     );
     await this.launch();
   }
