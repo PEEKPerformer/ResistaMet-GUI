@@ -10,13 +10,6 @@ from resistamet_gui.session import ListSink
 from resistamet_gui.session.reading import allow_for_reading_time, estimate_reading_time_s
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 class TestSweepLimits:
     def test_more_points_than_the_instrument_has_is_refused_before_any_command(self, fake_rm):
         from resistamet_gui.instrument import Keithley2400
@@ -38,9 +31,12 @@ class TestReadsAreGivenTheTimeTheyTake:
 
     def test_slow_settings_take_longer_than_the_old_five_seconds(self):
         slow = self._run(nplc=10.0, filter_enabled=True, filter_type='repeat',
-                         filter_count=10, auto_zero='on')
-        assert slow > 5.0
-        assert self._run(nplc=0.01, filter_enabled=False, auto_zero='off') < 0.05
+                         filter_count=10, auto_zero='on', res_offset_comp=False)
+        # Ten conversions of 3 x 10 / 60 s and 6 ms each, and 6 ms on the bus.
+        assert slow == pytest.approx(5.066)
+        # One conversion of 0.01 / 60 s and 3 ms, and 6 ms on the bus.
+        fast = self._run(nplc=0.01, filter_enabled=False, auto_zero='off', res_offset_comp=False)
+        assert fast == pytest.approx(0.009167, abs=1e-6)
 
     def test_the_timeout_is_raised_to_three_readings(self):
         class Dev:
@@ -49,10 +45,10 @@ class TestReadsAreGivenTheTimeTheyTake:
         class Keithley:
             dev = Dev()
 
-        allow_for_reading_time(Keithley(), 5.07)
-        assert Keithley.dev.timeout == int(5.07 * 3000) + 2000
+        allow_for_reading_time(Keithley(), 5.0)
+        assert Keithley.dev.timeout == 17_000       # 3 x 5 s, and 2 s to spare
         allow_for_reading_time(Keithley(), 0.01)
-        assert Keithley.dev.timeout == int(5.07 * 3000) + 2000    # never lowered
+        assert Keithley.dev.timeout == 17_000       # never lowered
 
 
 class SteppedClock:

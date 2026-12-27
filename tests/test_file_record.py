@@ -10,20 +10,12 @@ import time
 
 import pytest
 
-from resistamet_gui.calculations import four_point_method
 from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.data_export import (
     build_metadata, effective_filter_type, parse_metadata,
 )
 from resistamet_gui.session import ListSink, MeasurementSession
 from resistamet_gui.session.samples import build_row
-
-
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
 
 
 def _fpp(**overrides):
@@ -70,12 +62,20 @@ class TestTheHeaderSaysHowTheRowsWereMade:
         assert (f84['method'], f84['diameter_cm'], f84['geometry'],
                 f84['temperature_c'], f84['dopant_type']) == ('f84', 5.08, 'square', 25.0, 'n')
 
-    def test_the_method_is_the_one_the_rows_use(self):
-        for settings in (_fpp(), _fpp(fpp_diameter_cm=1.0), _fpp(fpp_geometry='square'),
-                         _fpp(fpp_temperature_c=25.0, fpp_dopant_type='p'),
-                         _fpp(fpp_temperature_c=25.0)):
-            _, derived = _row(settings, 0.1, 1e-3)
-            assert derived['method'] == four_point_method(settings)
+    @pytest.mark.parametrize('inputs, method, rs', [
+        # 0.1 V at 1 mA is 100 Ohm. K = 4 is the legacy path's alone.
+        ({}, 'legacy', 400.0),
+        ({'fpp_temperature_c': 25.0}, 'legacy', 400.0),   # no dopant, no correction
+        ({'fpp_temperature_c': 25.0, 'fpp_dopant_type': 'p'}, 'f84', 453.2),
+        # S/D = 0.05: 4.436 in F84 Table 3. A square, D/s = 10: 4.2209 in Smits.
+        ({'fpp_diameter_cm': 2.032}, 'f84', 443.6),
+        ({'fpp_diameter_cm': 1.016, 'fpp_geometry': 'square'}, 'f84', 422.09),
+    ])
+    def test_the_method_named_is_the_one_that_gave_rs(self, inputs, method, rs):
+        header = self._meta('four_point', fpp_k_factor=4.0, **inputs)
+        _, derived = _row(_fpp(fpp_k_factor=4.0, **inputs), 0.1, 1e-3)
+        assert (header['params']['method'], derived['method']) == (method, method)
+        assert derived['rs'] == pytest.approx(rs, rel=6e-4)
 
     def test_delta_mode_and_its_settling(self):
         params = self._meta('four_point', fpp_delta_mode=True, fpp_delta_settling=0.3)['params']
@@ -123,7 +123,7 @@ class TestCsvKeepsTheInstrumentsDigits:
 
 
 class TestTheFooterSaysWhyTheRunEnded:
-    def test_end_reason_in_every_mode(self, fake_rm, tmp_path):
+    def test_a_run_the_operator_stopped(self, fake_rm, tmp_path):
         profile = copy.deepcopy({k: DEFAULT_SETTINGS[k] for k in ('measurement', 'display')})
         profile['file'] = {'auto_save_interval': 60, 'data_directory': str(tmp_path / 'data')}
         profile['measurement'].update({
@@ -144,5 +144,4 @@ class TestTheFooterSaysWhyTheRunEnded:
         finally:
             session.close(timeout=5.0)
         footer = parse_metadata(ended['path'])
-        assert footer['end_reason'] == ended['reason']
-        assert footer['end_reason'] != 'completed'
+        assert (footer['end_reason'], ended['reason']) == ('user_stop', 'user_stop')

@@ -64,10 +64,11 @@ class TestVoltageUncertainty:
         assert math.isclose(sigma, 1.875e-3, rel_tol=1e-6)
 
     def test_range_inference_stays_on_2v_within_overrange(self):
-        # 1.95 V is still inside 2 V × 1.05 = 2.1 V overrange capacity, so
-        # the active range is 2 V. 2 V spec: 0.012% × 1.95 + 300 µV = 534 µV.
-        sigma = voltage_uncertainty(1.95, model="2400", nplc=1.0)
-        assert math.isclose(sigma, 5.34e-4, rel_tol=1e-6)
+        # Datasheet p. 9, "Overrange: 105% of range, source and measure": a
+        # 2 V range reads to 2.1 V. 2.05 V there is 0.012 % x 2.05 V +
+        # 300 uV = 546 uV; the 20 V range would give 1.81 mV.
+        sigma = voltage_uncertainty(2.05, model="2400", nplc=1.0)
+        assert math.isclose(sigma, 5.46e-4, rel_tol=1e-6)
 
     def test_nplc_modifier_fast(self):
         # 200 mV range is the "special" group → 0.01 PLC adds 0.5% of range
@@ -344,45 +345,6 @@ class TestSourceUncertainty:
         assert a == b
 
 
-class TestDerivedRForSourceModes:
-    """σ_R for R = V_set / I_meas (source_v) or V_meas / I_set (source_i).
-
-    This pins the algebra to a hand-calculated reference. The parsers in
-    session/samples.py compute it inline; test_samples_uncertainty.py
-    checks the value they write against the same hand values.
-    """
-
-    def test_source_v_typical_case(self):
-        # source_v: source 1 V on 2 V range → σ_V_src = 0.02% × 1 + 600 µV = 800 µV.
-        # Measure 1 mA on 1 mA range → σ_I_meas = 0.027% × 1 mA + 60 nA = 330 nA.
-        # R = 1000 Ω.  σ_R/R = √((800e-6)² + (330e-9 / 1e-3)²)
-        #             = √(6.4e-7 + 1.089e-7) = √(7.489e-7) = 8.654e-4
-        # → σ_R ≈ 0.865 Ω.
-        v_set = 1.0
-        i_meas = 1e-3
-        sigma_v_src = voltage_source_uncertainty(v_set, model="2400")
-        sigma_i_meas = current_uncertainty(i_meas, model="2400", nplc=1.0)
-        r = v_set / i_meas
-        rel = (sigma_v_src / v_set) ** 2 + (sigma_i_meas / i_meas) ** 2
-        sigma_r = abs(r) * math.sqrt(rel)
-        assert math.isclose(sigma_r, 0.865, rel_tol=0.005), f"σ_R = {sigma_r}"
-
-    def test_source_i_typical_case(self):
-        # source_i: source 1 mA → σ_I_src = 0.034% × 1 mA + 200 nA = 540 nA.
-        # Measure 1 V on 2 V range → σ_V_meas = 0.012% × 1 + 300 µV = 420 µV.
-        # R = 1000 Ω.  σ_R/R = √((420e-6)² + (540e-9 / 1e-3)²)
-        #             = √(1.764e-7 + 2.916e-7) = √(4.68e-7) = 6.84e-4
-        # → σ_R ≈ 0.684 Ω.
-        v_meas = 1.0
-        i_set = 1e-3
-        sigma_v_meas = voltage_uncertainty(v_meas, model="2400", nplc=1.0)
-        sigma_i_src = current_source_uncertainty(i_set, model="2400")
-        r = v_meas / i_set
-        rel = (sigma_v_meas / v_meas) ** 2 + (sigma_i_src / i_set) ** 2
-        sigma_r = abs(r) * math.sqrt(rel)
-        assert math.isclose(sigma_r, 0.684, rel_tol=0.005), f"σ_R = {sigma_r}"
-
-
 # ---------------------------------------------------------------------------
 # Row-by-row transcription of the datasheet's Current Accuracy table
 # ---------------------------------------------------------------------------
@@ -521,6 +483,32 @@ def test_ten_volts_on_a_2420_uses_the_2420s_20_v_row():
     assert voltage_uncertainty(10.0, model="2420") == pytest.approx(0.00015 * 10.0 + 1e-3)
     assert voltage_uncertainty(10.0, model="2410") == pytest.approx(0.00015 * 10.0 + 1e-3)
     assert voltage_uncertainty(10.0, model="2400") == pytest.approx(0.00015 * 10.0 + 1.5e-3)
+
+
+# Datasheet 1KW-2798-3 (April 2021), p. 7, "Resistance Measurement Accuracy",
+# Enhanced Accuracy column, 2400 and 2401: (range in Ohm, % rdg, offset in
+# Ohm). The ranges left out read "Source I_ACC + Meas. V_ACC". The older
+# 2400 specification sheet prints the same eight rows.
+_DATASHEET_ENHANCED = (
+    (20.0,    0.07, 0.001),
+    (200.0,   0.05, 0.01),
+    (2.0e3,   0.05, 0.1),
+    (20.0e3,  0.04, 1.0),
+    (200.0e3, 0.05, 10.0),
+    (2.0e6,   0.05, 100.0),
+    (20.0e6,  0.05, 500.0),
+    (200.0e6, 0.35, 5.0e3),
+)
+
+
+@pytest.mark.parametrize("model", ["2400", "2401", "2410", "2420", "2440"])
+def test_enhanced_resistance_rows_are_the_datasheets(model):
+    """Note 4 of the table: "Also available on 2410, 2420, and 2440 with
+    similar accuracy enhancement", without numbers, so those three are given
+    the 2400's."""
+    from resistamet_gui import accuracy as acc
+
+    assert _rows(acc._R_ENHANCED[model]) == _approx_rows(_DATASHEET_ENHANCED)
 
 
 # ---------------------------------------------------------------------------

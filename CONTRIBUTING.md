@@ -35,6 +35,8 @@ For usage questions or clarification, open a GitHub issue tagged as `question`. 
 - Thread-safe state with `threading.Lock` in `workers.py`; no direct UI access from worker threads — use Qt signals.
 - Add new constants to `resistamet_gui/constants.py`, not inline.
 - New tests for new behavior. The bar is "the test would have caught the bug if you'd had it before."
+- An expected number needs a source outside the code: a printed table and page, a limit, or arithmetic shown in the test. Copy a table whole.
+- After changing a formula, an accuracy table or a configure step, run `python tools/mutation_gate.py`. It plants known mistakes in a copy and fails if the tests miss one; add a row for a new formula.
 
 ## Hardware notes
 

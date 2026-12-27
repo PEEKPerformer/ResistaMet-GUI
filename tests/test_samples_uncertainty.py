@@ -1,8 +1,9 @@
-"""The sigma_R the source-mode parsers put in each row.
+"""The uncertainties a row carries.
 
 ``session/samples.py`` computes ``resistance_unc`` inline for source-V
-(R = V_set / I_meas) and source-I (R = V_meas / I_set), and that is the
-number written to file. Expected values are worked by hand from the
+(R = V_set / I_meas) and source-I (R = V_meas / I_set), and puts the
+uncertainties of V and I themselves in a four-point row. Those are the
+numbers written to file. Expected values are worked by hand from the
 Series 2400 datasheet (1KW-2798-3) rows already cited in test_accuracy.py,
 combined as the root sum of squares of the relative uncertainties.
 """
@@ -11,7 +12,8 @@ import math
 
 import pytest
 
-from resistamet_gui.session.samples import parse_source_i, parse_source_v
+from resistamet_gui.data_export import get_column_config
+from resistamet_gui.session.samples import build_row, parse_source_i, parse_source_v
 
 
 SETTINGS = {"vsource_current_compliance": 0.1, "isource_voltage_compliance": 21.0}
@@ -69,3 +71,19 @@ class TestSourceI:
 
     def test_no_voltage_gives_nan(self):
         assert math.isnan(_source_i(0.0, 1e-3)["resistance_unc"])
+
+
+class TestFourPoint:
+    @pytest.mark.parametrize("method, settings", [
+        ("legacy", {}), ("f84", {"fpp_diameter_cm": 5.0, "fpp_thickness_um": 100.0})])
+    def test_each_uncertainty_is_in_its_own_column(self, method, settings):
+        """1 V measured on the 2 V range is 420 uV and 1 mA sourced on the
+        1 mA range is 540 nA, as in TestSourceI: three decades apart, and
+        two neighbouring columns."""
+        row, derived = build_row("four_point", 0.0, {"voltage": 1.0, "current": 1e-3}, "OK", "",
+                                 settings, 1.0, False, "2400", None)
+        columns, _ = get_column_config("four_point", settings)
+        written = dict(zip(columns, row))
+        assert derived["method"] == method
+        assert written["V_unc_V"] == derived["v_unc"] == pytest.approx(420e-6)
+        assert written["I_unc_A"] == derived["i_unc"] == pytest.approx(540e-9)

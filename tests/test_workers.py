@@ -23,18 +23,10 @@ pytest.importorskip("PySide6")
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QCoreApplication
-
 from resistamet_gui.workers import MeasurementWorker
 
 
 # -------------------------------------------------------------- shared helpers
-
-@pytest.fixture(scope="module")
-def qapp():
-    app = QCoreApplication.instance() or QCoreApplication([])
-    yield app
-
 
 @pytest.fixture(autouse=True)
 def _no_sleep_inhibitor(monkeypatch):

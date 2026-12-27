@@ -2,6 +2,7 @@
 
 import math
 
+import numpy as np
 import pytest
 
 from resistamet_gui import calculations as calc
@@ -107,6 +108,53 @@ class TestAnyAspectRatio:
         assert math.isfinite(geo._log_abs_sin(complex(0.3, 5000.0)))
 
 
+def image_sum_factor(width, length, centre, angle, reach=100):
+    """The factor with the images added up one at a time, spacing 1.
+
+    The potential of a line source in a sheet goes as ln r, and an insulating
+    wall mirrors the source without changing its sign (Smits 1958). Four
+    walls give a lattice of images: x -> (-1)^m x + m L for the two ends and
+    y -> (-1)^n y + n W for the two sides. This sums |m|, |n| <= reach as it
+    stands, with none of the closed forms the module uses.
+    """
+    direction = complex(math.cos(angle), math.sin(angle))
+    source, v_high, v_low, sink = (
+        complex(*centre) + offset * direction for offset in (-1.5, -0.5, 0.5, 1.5))
+    m, n = np.meshgrid(np.arange(-reach, reach + 1), np.arange(-reach, reach + 1))
+
+    def images(tip):
+        return ((-1.0) ** m * tip.real + m * length
+                + 1j * ((-1.0) ** n * tip.imag + n * width))
+
+    sources, sinks = images(source), images(sink)
+    drop = np.log(abs(v_high - sinks) * abs(v_low - sources)
+                  / (abs(v_high - sources) * abs(v_low - sinks))).sum()
+    return 2.0 * math.pi / drop
+
+
+class TestPositionAgainstAnImageSum:
+    """Away from the centre no published table applies. Cut off at 100 images
+    a side, the sum is within 2e-4 of its limit in these cases."""
+
+    #: (width, length, centre, probe angle), in spacings.
+    CASES = [
+        pytest.param(20.0, 20.0, (0.0, -7.0), 0.0, id='parallel, 3 s from a side'),
+        pytest.param(20.0, 20.0, (0.0, -5.5), math.pi / 2, id='pointing at a side, 3 s away'),
+        pytest.param(20.0, 30.0, (9.0, -6.0), 0.6, id='slanted near a corner'),
+        pytest.param(6.0, 12.0, (2.5, 1.0), 2.5, id='slanted on a small sample'),
+    ]
+
+    @pytest.mark.parametrize("width, length, centre, angle", CASES)
+    def test_factor_and_position_effect(self, width, length, centre, angle):
+        here = image_sum_factor(width, length, centre, angle)
+        middle = image_sum_factor(width, length, (0.0, 0.0), angle)
+        effect = geo.rectangle_position_effect(width, length, 1.0, centre, angle)
+        assert effect.factor_here == pytest.approx(here, rel=3e-4)
+        assert effect.factor_centre == pytest.approx(middle, rel=3e-4)
+        # The two cut-off errors nearly cancel; the effect is 0.014 or more.
+        assert effect.relative_error == pytest.approx(middle / here - 1.0, abs=5e-5)
+
+
 class TestPosition:
     def test_mirror_positions_give_equal_factors(self):
         a = geo.rectangle_factor(20.0, 30.0, 1.0, centre=(4.0, 3.0), angle=0.3)
@@ -118,16 +166,6 @@ class TestPosition:
     def test_reversing_the_probe_changes_nothing(self):
         a = geo.circle_factor(20.0, 1.0, centre=(5.0, 2.0), angle=0.4)
         assert geo.circle_factor(20.0, 1.0, centre=(5.0, 2.0), angle=0.4 + math.pi) == pytest.approx(a, rel=1e-12)
-
-    def test_an_edge_lowers_the_factor_and_more_so_when_parallel(self):
-        # 20 s x 20 s square, probe 3 s from the lower edge.
-        parallel = geo.rectangle_position_effect(20.0, 20.0, 1.0, centre=(0.0, -7.0), angle=0.0)
-        assert parallel.factor_here < parallel.factor_centre
-        assert parallel.relative_error == pytest.approx(0.0532, abs=5e-4)
-        # Pointing at the edge, nearest tip 3 s from it.
-        pointing = geo.rectangle_position_effect(20.0, 20.0, 1.0, centre=(0.0, -5.5), angle=math.pi / 2)
-        assert 0 < pointing.relative_error < parallel.relative_error
-        assert pointing.relative_error == pytest.approx(0.0141, abs=5e-4)
 
     def test_the_centre_has_no_position_effect(self):
         assert geo.circle_position_effect(20.0, 1.0, (0.0, 0.0)).relative_error == pytest.approx(0.0, abs=1e-12)

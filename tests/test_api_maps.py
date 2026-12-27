@@ -127,11 +127,8 @@ class TestReading:
 
 
 class TestARunShowsUpInItsMap:
-    def test_a_spot_started_over_the_api_is_served_back(self, app, client, fake_rm, monkeypatch):
+    def test_a_spot_started_over_the_api_is_served_back(self, app, client, fake_rm):
         import time
-        from resistamet_gui import system_utils
-        monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-        monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
 
         response = client.post('/session/start', json={
             'mode': 'four_point', 'sample_name': 'wafer7', 'username': 'alice',
