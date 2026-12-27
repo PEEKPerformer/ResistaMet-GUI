@@ -9,6 +9,7 @@ Tests cover:
 import pytest
 from unittest.mock import patch, MagicMock
 
+from resistamet_gui import system_utils
 from resistamet_gui.system_utils import (
     SleepInhibitor,
     get_platform_info,
@@ -153,3 +154,47 @@ class TestWindowsInhibitor:
 
             assert result is True
             mock_set.assert_called_once()
+
+
+class TestShowInFileManager:
+    """Nothing is opened here: what would be started is looked at instead."""
+
+    @pytest.fixture
+    def started(self, monkeypatch):
+        import subprocess
+
+        started = []
+
+        class Process:
+            answer = 0
+
+            def __init__(self, command, **options):
+                started.append((command, options))
+
+            def wait(self, timeout):
+                return self.answer
+
+        monkeypatch.setattr(subprocess, 'Popen', Process)
+        started.append(Process)
+        return started
+
+    @pytest.mark.parametrize('system, command', [
+        ('IS_MACOS', ['open', '-R', '/data/Ana; rm -rf x/1_a_R_1.csv']),
+        ('IS_WINDOWS', ['explorer', '/select,', '/data/Ana; rm -rf x/1_a_R_1.csv']),
+        ('IS_LINUX', ['xdg-open', '/data/Ana; rm -rf x']),
+    ])
+    def test_the_path_is_one_argument_and_no_shell_sees_it(self, started, monkeypatch, system, command):
+        from pathlib import PurePosixPath
+        for name in ('IS_MACOS', 'IS_WINDOWS', 'IS_LINUX'):
+            monkeypatch.setattr(system_utils, name, name == system)
+        system_utils.show_in_file_manager(PurePosixPath('/data/Ana; rm -rf x/1_a_R_1.csv'))
+        (found, options), = started[1:]
+        assert found == command
+        assert not options.get('shell')
+
+    def test_a_file_manager_that_refuses_is_an_error(self, started, monkeypatch):
+        from pathlib import PurePosixPath
+        monkeypatch.setattr(system_utils, 'IS_WINDOWS', False)
+        started[0].answer = 1
+        with pytest.raises(OSError, match='answered 1'):
+            system_utils.show_in_file_manager(PurePosixPath('/data/1_a_R_1.csv'))

@@ -8,6 +8,7 @@ A file from anywhere else is one the person hands over: the window reads the
 file they picked and sends its bytes, so no route opens a path outside the
 data folders for anybody, and an agent's token is refused.
 """
+import ipaddress
 from datetime import datetime
 from pathlib import Path
 from typing import List, Optional
@@ -166,11 +167,26 @@ def export_table(request: Request, body: RunsAsked, user: Optional[str] = Query(
 @router.post("/show")
 def show_in_folder(request: Request, id: str = Query(min_length=1),
                     role: str = Depends(_by_a_person)) -> dict:
-    """Open the run's folder on this PC, with its file selected."""
+    """Open the run's folder on this PC, with its file selected.
+
+    Only for a window on this PC. With ``--allow-remote`` one can be
+    elsewhere, and would open folders in front of whoever sits here.
+    """
+    if not _on_this_pc(request):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                             detail="the folder is on another PC")
     run = _found(request, id)
     path = Path(run.spots[-1].id if run.spots else run.id)
     try:
         show_in_file_manager(path)
     except OSError as exc:
-        raise HTTPException(status_code=500, detail=f"the folder could not be opened: {exc}")
+        raise HTTPException(status_code=500, detail=f"The folder did not open ({exc}): {path.parent}")
     return {'shown': str(path)}
+
+
+def _on_this_pc(request: Request) -> bool:
+    try:
+        address = ipaddress.ip_address(request.client.host)
+    except (AttributeError, ValueError):
+        return False
+    return (getattr(address, 'ipv4_mapped', None) or address).is_loopback

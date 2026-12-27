@@ -36,7 +36,7 @@ def client(data, tmp_path):
     session = MeasurementSession(ListSink())
     app = create_app(session, token=TOKEN, config=config)
     app.state.api.add_token('agent-token', AGENT_ROLE)
-    with TestClient(app) as client:
+    with TestClient(app, client=('127.0.0.1', 50000)) as client:
         client.headers.update({'Authorization': f'Bearer {TOKEN}'})
         yield client
     session.close(timeout=2.0)
@@ -206,6 +206,50 @@ class TestWhatAnAgentMayDo:
         for method, route in (('GET', 'runs'), ('GET', 'run?id=x'), ('POST', 'given?name=a.csv'),
                               ('POST', 'compare'), ('POST', 'table'), ('POST', 'show?id=x')):
             assert client.request(method, f'/results/{route}').status_code in (401, 403), route
+
+
+class TestOpeningAFolder:
+    @pytest.fixture
+    def shown(self, monkeypatch):
+        shown = []
+        monkeypatch.setattr(routes_record, 'show_in_file_manager', shown.append)
+        return shown
+
+    @pytest.mark.parametrize('address, status', [
+        ('127.0.0.1', 200), ('::1', 200), ('::ffff:127.0.0.1', 200),
+        ('192.168.1.20', 403), ('::ffff:192.168.1.20', 403), ('0.0.0.0', 403), ('somewhere', 403),
+    ])
+    def test_only_a_window_on_this_pc_can(self, client, data, shown, address, status):
+        path = write(data / 'Ben')
+        elsewhere = TestClient(client.app, client=(address, 50000), headers=dict(client.headers))
+        assert elsewhere.post('/results/show', params={'id': str(path)}).status_code == status
+        assert shown == ([path] if status == 200 else [])
+
+    def test_a_link_that_leads_out_of_the_data_folder_is_refused(self, client, data, tmp_path, shown):
+        outside = write(tmp_path / 'elsewhere')
+        (data / 'Ben').mkdir()
+        link = data / 'Ben' / outside.name
+        try:
+            link.symlink_to(outside)
+        except OSError:
+            pytest.skip('no links on this system')
+        assert client.post('/results/show', params={'id': str(link)}).status_code == 400
+        assert shown == []
+
+    def test_only_a_file_that_is_there(self, client, data, shown):
+        (data / 'Ben').mkdir()
+        for name in ('Ben', f'Ben/{STARTED}_gone_R_1.csv'):
+            assert client.post('/results/show', params={'id': str(data / name)}).status_code == 404
+        assert shown == []
+
+    def test_one_that_does_not_open_gives_the_folder_to_go_to(self, client, data, monkeypatch):
+        def refuse(path):
+            raise OSError('xdg-open answered 3')
+        monkeypatch.setattr(routes_record, 'show_in_file_manager', refuse)
+        path = write(data / 'Ben')
+        reply = client.post('/results/show', params={'id': str(path)})
+        assert reply.status_code == 500
+        assert 'xdg-open answered 3' in reply.json()['detail'] and str(path.parent) in reply.json()['detail']
 
 
 def test_the_run_that_is_going_is_listed_as_going(data, tmp_path, fake_rm):
