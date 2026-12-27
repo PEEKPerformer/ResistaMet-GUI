@@ -1,0 +1,72 @@
+"""The question a run asks before a hazardous voltage reaches the leads.
+
+One procedure for every mode. The PySide6 window asks in its own dialog
+before it starts a run and constructs it with ``safety_ack='skip'``; a
+headless client has no dialog, so the run raises the question itself rather
+than silently energise leads at 60 V.
+
+No Qt here.
+"""
+import time
+from typing import Any, Dict, Optional
+
+from ..safety import (agent_threshold_v, is_potentially_hazardous, silence_note,
+                      warning_message, warning_silenced)
+
+
+def declined(control, events, settings: Dict[str, Any], mode: str, sample_name: str,
+             safety_ack: str, prompt_timeout_s: Optional[float]) -> bool:
+    """Ask, if this run has to. True = do not start it.
+
+    ``safety_ack`` is ``'skip'`` (never ask), ``'prompt'`` (ask unless the
+    profile silenced the warning) or ``'always'``: ask even when the profile
+    has silenced it, turned it off or raised its threshold. Those were a
+    person's choice for the runs they start themselves; a run an agent
+    started is not one of them (``docs/design/mcp_layer.md`` M5).
+    """
+    if safety_ack not in ('prompt', 'always'):
+        return False
+    if safety_ack == 'prompt' and warning_silenced(settings, time.time()):
+        return False
+    check = is_potentially_hazardous(
+        settings, mode, agent_threshold_v(settings) if safety_ack == 'always' else None)
+    if not check.hazardous:
+        return False
+    if control.stopped():
+        # Stop is already in: there is nobody to ask and nothing to start.
+        return True
+
+    prompt = control.raise_prompt('safety_voltage_ack', ['acknowledge', 'cancel'], detail={
+        'voltage_v': check.voltage_v,
+        'threshold_v': check.threshold_v,
+        'reason': check.reason,
+        'message': warning_message(check),
+    })
+    events.emit('prompt', {
+        'prompt_id': prompt.prompt_id, 'kind': prompt.kind,
+        'options': prompt.options, 'requires_human': prompt.requires_human,
+        'detail': prompt.detail,
+    })
+    choice, fields = control.wait_for_prompt(prompt_timeout_s)
+    events.emit('prompt_resolved', {'prompt_id': prompt.prompt_id, 'choice': choice})
+    if choice is None and not control.stopped():
+        control.finish('prompt_timeout')
+        events.warn('prompt_timeout',
+                    "No answer to the touch-safety warning; abandoning the run.")
+        return True
+    if choice == 'acknowledge':
+        note = silence_note(fields)
+        if note:
+            # Recorded on the event stream; persisting it belongs to whoever
+            # owns the profile file (the API saves it with the answer), not
+            # to a run.
+            events.log('safety_silenced', note)
+        return False
+    # Cancelled, or stopped while the question was open. Without this line
+    # the log's last entry was still the previous run's: nothing recorded
+    # that a run was asked for and refused.
+    events.log('safety_declined',
+               f"Run of '{sample_name}' not started: the touch-safety warning "
+               f"was not acknowledged ({check.reason} = {check.voltage_v:g} V, "
+               f"threshold {check.threshold_v:g} V).")
+    return True

@@ -18,6 +18,7 @@ from ..data_export import (build_metadata, effective_filter_type, get_column_con
                            make_exporter)
 from ..instrument import Keithley2400, humanize_connection_error
 from ..system_utils import SleepInhibitor
+from . import touch_safety
 from .configure import rejected_settings
 from .control import RunStopped
 from .events import PAYLOAD_MODELS
@@ -168,73 +169,6 @@ class VdpRun:
             f"Compression is off — enable in Settings -> Output to gzip future runs."
         )
 
-
-    def _safety_prompt_declined(self) -> bool:
-        """Ask before a hazardous voltage reaches the leads. True = cancel.
-
-        The GUI asks in its own modal before starting, so it constructs runs
-        with safety_ack='skip'; a headless client has no dialog, so the run
-        itself must raise the question rather than silently energise leads at
-        60 V.
-
-        safety_ack='always' asks even when the profile has silenced the
-        warning, turned it off or raised its threshold. The silence was a person's choice for runs they start
-        themselves; a run an agent started is not one of them
-        (``docs/design/mcp_layer.md`` M5).
-        """
-        if self._safety_ack not in ('prompt', 'always'):
-            return False
-        from ..safety import (agent_threshold_v, is_potentially_hazardous, silence_note,
-                              warning_message, warning_silenced)
-
-        if self._safety_ack == 'prompt' and warning_silenced(self.settings, time.time()):
-            return False
-        check = is_potentially_hazardous(
-            self.settings, self.MODE,
-            agent_threshold_v(self.settings) if self._safety_ack == 'always' else None)
-        if not check.hazardous:
-            return False
-        if self._control.stopped():
-            # Stop is already in: there is nobody to ask and nothing to start.
-            return True
-
-        prompt = self._control.raise_prompt(
-            'safety_voltage_ack', ['acknowledge', 'cancel'], detail={
-                'voltage_v': check.voltage_v,
-                'threshold_v': check.threshold_v,
-                'reason': check.reason,
-                'message': warning_message(check),
-            })
-        self._events.emit('prompt', {
-            'prompt_id': prompt.prompt_id, 'kind': prompt.kind,
-            'options': prompt.options, 'requires_human': prompt.requires_human,
-            'detail': prompt.detail,
-        })
-        choice, fields = self._control.wait_for_prompt(self._prompt_timeout_s)
-        self._events.emit('prompt_resolved', {
-            'prompt_id': prompt.prompt_id, 'choice': choice})
-        if choice is None and not self._control.stopped():
-            self._control.finish('prompt_timeout')
-            self._events.warn('prompt_timeout',
-                               "No answer to the touch-safety warning; abandoning the run.")
-            return True
-        note = silence_note(fields) if choice == 'acknowledge' else None
-        if note:
-            # Recorded on the event stream; persisting it belongs to whoever
-            # owns the profile file (the API saves it with the answer), not
-            # to a run.
-            self._events.log('safety_silenced', note)
-        if choice != 'acknowledge':
-            # Cancelled, or stopped while the question was open. Without this
-            # line the log's last entry was still the previous run's: nothing
-            # recorded that a run was asked for and refused.
-            self._events.log('safety_declined',
-                              f"Run of '{self.sample_name}' not started: the touch-safety warning "
-                              f"was not acknowledged ({check.reason} = {check.voltage_v:g} V, "
-                              f"threshold {check.threshold_v:g} V).")
-            return True
-        return False
-
     def execute(self) -> None:
         began = self._control.begin()
         # True when the run is turned away, or stopped, before it reaches the
@@ -274,7 +208,9 @@ class VdpRun:
                 refused = True
                 return
 
-            if self._safety_prompt_declined():
+            if touch_safety.declined(self._control, self._events, self.settings, self.MODE,
+                                     self.sample_name, self._safety_ack,
+                                     self._prompt_timeout_s):
                 refused = True
                 # finish() keeps the first reason, so a timeout reports as one.
                 self._control.finish('cancelled')
