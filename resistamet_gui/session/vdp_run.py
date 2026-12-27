@@ -431,6 +431,7 @@ class VdpRun:
             output_settings=self.settings.get('output'),
             on_compress=self._emit_compress_status,
             on_large_file=self._emit_large_file_status,
+            on_warning=self._events.warn,
         )
         primary_paths = self.exporter.output_paths
         self.filename = str(primary_paths[0]) if primary_paths else str(base_path)

@@ -10,12 +10,14 @@ import errno
 import io
 import json
 import os
+import shutil
 import stat
 
 import pytest
 
 from resistamet_gui import data_export
 from resistamet_gui.data_export import CsvExporter, Hdf5Exporter, LegacyDualExporter, parse_metadata
+from resistamet_gui.session.run_files import finalize_failure
 
 COLUMNS = ['elapsed_s', 'V', 'event']
 
@@ -59,12 +61,15 @@ def disk(monkeypatch):
 
 @pytest.fixture
 def fsync_error(monkeypatch):
-    """``fsync_error['errno'] = EIO`` makes every later fsync fail with it."""
-    state = {'errno': None}
+    """``fsync_error['errno'] = EIO`` makes every later fsync fail with it,
+    or only the next ``fsync_error['times']``."""
+    state = {'errno': None, 'times': None}
     real = os.fsync
 
     def fsync(fd):
-        if state['errno'] is not None:
+        if state['errno'] is not None and state['times'] != 0:
+            if state['times'] is not None:
+                state['times'] -= 1
             raise OSError(state['errno'], os.strerror(state['errno']))
         return real(fd)
     monkeypatch.setattr(os, 'fsync', fsync)
@@ -77,10 +82,16 @@ def _rows(path):
 
 
 @pytest.fixture(params=[CsvExporter, LegacyDualExporter, Hdf5Exporter])
-def exporter(request, tmp_path, disk):
+def make(request, tmp_path, disk):
+    """Start an exporter of each kind, when called."""
     if request.param is Hdf5Exporter:
         pytest.importorskip('h5py')
-    return request.param(tmp_path / 'run', {'sample': 's'}, COLUMNS)
+    return lambda: request.param(tmp_path / 'run', {'sample': 's'}, COLUMNS)
+
+
+@pytest.fixture
+def exporter(make):
+    return make()
 
 
 class TestARowTheDiskDoesNotTake:
@@ -137,14 +148,66 @@ class TestAnFsyncThatFails:
         assert _rows(exporter.csv_path) == [['0.5', '1', ''], ['2.5', '3', '']]
         assert exporter.row_count == 2
 
-    @pytest.mark.parametrize('code', [errno.EINVAL, errno.ENOTSUP])
-    def test_a_file_system_without_fsync_is_not_a_failure(self, exporter, fsync_error, code):
-        """Some network and FUSE mounts answer every fsync this way."""
-        fsync_error['errno'] = code
+    def test_one_that_passes_costs_nothing(self, exporter, fsync_error):
+        """A van der Pauw row is a rewiring by hand, and all of it was there."""
         exporter.write_row([0.5, 1.0, ''])
-        assert _rows(exporter.csv_path) == [['0.5', '1', '']]
+        fsync_error.update(errno=errno.EIO, times=1)
+        exporter.write_row([1.5, 2.0, ''])
+        exporter.write_row([2.5, 3.0, ''])
+        assert _rows(exporter.csv_path) == [['0.5', '1', ''], ['1.5', '2', ''], ['2.5', '3', '']]
+        assert exporter.row_count == 3
+
+
+class TestADriveThatHasNoFsync:
+    """Some network and FUSE mounts, and Windows drives whose driver does not
+    flush. Windows has one answer for every flush that fails, EBADF."""
+
+    @pytest.mark.parametrize('code', [errno.EINVAL, errno.ENOTSUP, errno.EBADF])
+    def test_a_run_goes_ahead_and_says_so_once(self, make, fsync_error, caplog, code):
+        fsync_error['errno'] = code
+        exporter = make()
+        for row in range(3):
+            exporter.write_row([row * 0.5, 1.0, ''])
+        exporter.flush()
+        assert _rows(exporter.csv_path) == [['0', '1', ''], ['0.5', '1', ''], ['1', '1', '']]
         exporter.finalize({'end_reason': 'completed'})
         assert all(path.exists() for path in exporter.output_paths)
+        assert [record.levelname for record in caplog.records] == ['WARNING']
+        assert 'power cut' in caplog.text
+
+    def test_it_still_gets_the_file_it_asked_for(self, tmp_path, fsync_error):
+        fsync_error['errno'] = errno.EBADF
+        exporter = CsvExporter(tmp_path / 'run', {}, COLUMNS, compression='always')
+        exporter.write_row([0.5, 1.0, ''])
+        exporter.finalize({'end_reason': 'completed'})
+        assert [p.name for p in tmp_path.iterdir()] == ['run.csv.gz']
+
+    @pytest.mark.parametrize('kind', [CsvExporter, LegacyDualExporter])
+    def test_the_operator_is_told(self, tmp_path, fsync_error, kind):
+        told = []
+        fsync_error['errno'] = errno.EBADF
+        exporter = kind(tmp_path / 'run', {}, COLUMNS, on_warning=lambda *said: told.append(said))
+        exporter.write_row([0.5, 1.0, ''])
+        exporter.finalize({'end_reason': 'completed'})
+        assert [code for code, _message in told] == ['fsync_unsupported']
+
+    @pytest.mark.parametrize('code', [errno.EIO, errno.ENOSPC])
+    def test_a_disk_that_is_failing_is_not_one(self, make, tmp_path, fsync_error, code):
+        """A share that is full may say so only at the fsync."""
+        fsync_error['errno'] = code
+        with pytest.raises(OSError) as refused:
+            make()
+        assert refused.value.errno == code
+        assert list(tmp_path.iterdir()) == []
+
+    @pytest.mark.parametrize('code', [errno.EINVAL, errno.EBADF])
+    def test_the_header_decides(self, exporter, fsync_error, code):
+        """Where the first fsync worked, a later one that fails is a fault."""
+        exporter.write_row([0.5, 1.0, ''])
+        fsync_error['errno'] = code
+        with pytest.raises(OSError):
+            exporter.write_row([1.5, 2.0, ''])
+        assert exporter.row_count == 1
 
 
 class TestTheFooter:
@@ -164,28 +227,56 @@ class TestTheFooter:
         with pytest.raises(OSError):
             exporter.finalize({'end_reason': 'completed'})
 
-    def test_it_counts_the_rows_that_never_got_in(self, tmp_path, disk):
-        exporter = CsvExporter(tmp_path / 'run', {'sample': 's'}, COLUMNS)
-        exporter.write_row([0.5, 1.0, ''])
-        disk.free = 0
-        for _ in range(2):
-            with pytest.raises(OSError):
-                exporter.write_row([1.5, 2.0, ''])
-        disk.free = 10 ** 9
-        exporter.finalize({'total_samples': 1})
-        assert parse_metadata(exporter.csv_path)['rows_unwritten'] == 2
-
-    def test_a_file_that_took_every_row_has_no_such_key(self, tmp_path, disk):
-        exporter = CsvExporter(tmp_path / 'run', {'sample': 's'}, COLUMNS)
-        exporter.write_row([0.5, 1.0, ''])
-        exporter.finalize({'total_samples': 1})
-        assert 'rows_unwritten' not in parse_metadata(exporter.csv_path)
-
     def test_a_with_block_does_not_hide_the_error(self, tmp_path, fsync_error):
         with pytest.raises(OSError):
             with LegacyDualExporter(tmp_path / 'run', {'sample': 's'}, COLUMNS) as exporter:
                 exporter.write_row([0.5, 1.0, ''])
                 fsync_error['errno'] = errno.EIO
+
+
+class TestTheRowsThatNeverGotIn:
+    """Counted by every format, for the run to act on and the file to say."""
+
+    def _footer(self, exporter):
+        path = exporter.output_paths[-1]
+        if path.suffix == '.json':
+            return json.loads(path.read_text(encoding='utf-8'))['meta']
+        if path.suffix == '.h5':
+            import h5py
+            with h5py.File(path, 'r') as h5:
+                return dict(h5.attrs)
+        return parse_metadata(path)
+
+    def test_they_are_in_the_footer(self, exporter, disk):
+        exporter.write_row([0.5, 1.0, ''])
+        disk.free = 0
+        for refused in (1, 2):
+            with pytest.raises(OSError):
+                exporter.write_row([1.5, 2.0, ''])
+            assert exporter.refused_rows == refused
+        disk.free = 10 ** 9
+        exporter.write_row([2.5, 3.0, ''])
+        exporter.finalize({'end_reason': 'user_stop'})
+        footer = self._footer(exporter)
+        assert (footer['rows_unwritten'], footer['end_reason']) == (2, 'user_stop')
+        assert exporter.row_count == 2
+
+    def test_a_file_that_took_every_row_does_not_mention_it(self, exporter):
+        exporter.write_row([0.5, 1.0, ''])
+        exporter.finalize({'end_reason': 'completed'})
+        assert exporter.refused_rows == 0
+        assert 'rows_unwritten' not in self._footer(exporter)
+
+    def test_a_legacy_checkpoint_has_them_too(self, tmp_path, disk):
+        """After a crash it is the only file that can."""
+        exporter = LegacyDualExporter(tmp_path / 'run', {'sample': 's'}, COLUMNS)
+        disk.free = 0
+        with pytest.raises(OSError):
+            exporter.write_row([0.5, 1.0, ''])
+        disk.free = 10 ** 9
+        exporter.write_row([1.5, 2.0, ''])
+        exporter.flush()
+        assert json.loads((tmp_path / 'run.json.tmp').read_text())['meta']['rows_unwritten'] == 1
 
 
 class TestTheHeader:
@@ -268,8 +359,79 @@ class TestTheCompressedCopy:
         finished.finalize({'end_reason': 'completed'})
         self._assert_only_the_csv(finished, tmp_path)
 
+    def test_the_operator_is_told(self, tmp_path, disk):
+        told = []
+        exporter = CsvExporter(tmp_path / 'run', {}, COLUMNS, compression='always',
+                               on_warning=lambda code, message: told.append((code, message)))
+        disk.free = len("# --- run completed ---\n# end_reason: completed\n") + 20
+        exporter.finalize({'end_reason': 'completed'})
+        ((code, message),) = told
+        assert code == 'conversion_failed'
+        assert os.strerror(errno.ENOSPC) in message and str(exporter.csv_path) in message
+
     def test_one_that_works(self, finished, tmp_path):
         finished.finalize({'end_reason': 'completed'})
         assert [p.name for p in tmp_path.iterdir()] == ['run.csv.gz']
         assert finished.output_paths == [tmp_path / 'run.csv.gz']
         assert parse_metadata(tmp_path / 'run.csv.gz')['end_reason'] == 'completed'
+
+
+@pytest.mark.skipif(os.name == 'nt', reason="Windows does not let go of a folder with an open file")
+class TestAFolderThatGoesAway:
+    """Moved or deleted while the run writes on: every write still succeeds,
+    into a file that is somewhere else or nowhere."""
+
+    @pytest.fixture(params=['csv', 'csv.gz', 'hdf5', 'legacy'])
+    def running(self, request, tmp_path):
+        if request.param == 'hdf5':
+            pytest.importorskip('h5py')
+        kind = {'hdf5': Hdf5Exporter, 'legacy': LegacyDualExporter}.get(request.param, CsvExporter)
+        options = {'compression': 'always'} if request.param == 'csv.gz' else {}
+        exporter = kind(tmp_path / 'alice' / 'run', {'sample': 's'}, COLUMNS, **options)
+        exporter.write_row([0.5, 1.0, ''])
+        return exporter
+
+    def test_deleted(self, running, tmp_path):
+        shutil.rmtree(tmp_path / 'alice')
+        running.write_row([1.5, 2.0, ''])
+        with pytest.raises(FileNotFoundError):
+            running.finalize({'end_reason': 'completed'})
+        assert list(tmp_path.iterdir()) == []
+        message = finalize_failure(running, FileNotFoundError(2, 'gone'))
+        assert 'no longer at' in message and 'could not be completed' not in message
+
+    def test_renamed(self, running, tmp_path):
+        (tmp_path / 'alice').rename(tmp_path / 'moved')
+        running.write_row([1.5, 2.0, ''])
+        with pytest.raises(FileNotFoundError):
+            running.finalize({'end_reason': 'completed'})
+        # Where it is now, it is whole.
+        assert _rows(tmp_path / 'moved' / 'run.csv') == [['0.5', '1', ''], ['1.5', '2', '']]
+        if not isinstance(running, LegacyDualExporter):  # whose CSV has no footer
+            assert parse_metadata(tmp_path / 'moved' / 'run.csv')['end_reason'] == 'completed'
+        assert [p.name for p in tmp_path.iterdir()] == ['moved']
+
+    def test_renamed_and_another_made_in_its_place(self, running, tmp_path):
+        """As a sync program does. The folder is there and the file is not."""
+        (tmp_path / 'alice').rename(tmp_path / 'moved')
+        (tmp_path / 'alice').mkdir()
+        with pytest.raises(FileNotFoundError):
+            running.finalize({'end_reason': 'completed'})
+        assert list((tmp_path / 'alice').iterdir()) == []
+
+    def test_the_auto_save_notices(self, running, tmp_path):
+        """Up to a minute later, and not at the end of the night."""
+        running.flush()
+        (tmp_path / 'alice').rename(tmp_path / 'moved')
+        with pytest.raises(FileNotFoundError):
+            running.flush()
+
+
+def test_a_file_without_its_footer_is_said_to_have_its_rows(exporter, fsync_error):
+    exporter.write_row([0.5, 1.0, ''])
+    fsync_error['errno'] = errno.EIO
+    with pytest.raises(OSError) as failed:
+        exporter.finalize({'end_reason': 'completed'})
+    message = finalize_failure(exporter, failed.value)
+    assert 'could not be completed' in message
+    assert f"{exporter.csv_path} has the 1 rows" in message

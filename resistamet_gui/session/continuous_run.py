@@ -315,6 +315,7 @@ class ContinuousRun(RunBase):
                 aux_units=self._aux.units if self._aux else [],
                 on_compress=self._emit_compress_status,
                 on_large_file=self._emit_large_file_status,
+                on_warning=self._events.warn,
                 effective=effective_settings(setup.state),
                 spot=self._spot_record.header() if self._spot_record else None,
             )
