@@ -8,8 +8,6 @@ compliance was shown as NON-HOMOGENEOUS with an asymmetry of 0 %.
 """
 import math
 
-import pytest
-
 from resistamet_gui.constants import KEITHLEY_STAT_BIT_COMPLIANCE
 from resistamet_gui.mcp import summary as mcp_summary
 from resistamet_gui.mcp.summary import summarise

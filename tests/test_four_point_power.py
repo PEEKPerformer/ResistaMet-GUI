@@ -1,7 +1,6 @@
 """The four-point runtime power monitor.
 """
 import copy
-import csv
 import time
 
 import pytest
@@ -34,16 +33,6 @@ def _run(profile, mode, until_samples=None):
     finally:
         session.close(timeout=5.0)
     return sink
-
-
-def _writes(fake_rm):
-    return [cmd for op, cmd in fake_rm.opened[-1].command_log if op == 'write']
-
-
-def _rows(path):
-    with open(path) as handle:
-        rows = [r for r in csv.reader(handle) if r and not r[0].startswith('#')]
-    return rows[0], rows[1:]
 
 
 class TestFourPointPowerMonitor:

@@ -4,7 +4,6 @@ These drive the procedures directly with a list sink — no Qt, no QThread — s
 the event stream is what is under test rather than the adapter.
 """
 import os
-from pathlib import Path
 
 import pytest
 

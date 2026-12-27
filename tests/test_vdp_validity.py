@@ -147,15 +147,6 @@ def _script_reads(monkeypatch, reads):
     monkeypatch.setattr(FakeKeithley, 'query', scripted)
 
 
-def _wait_for(predicate, timeout=5.0):
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        if predicate():
-            return True
-        time.sleep(0.01)
-    return False
-
-
 def _run(tmp_path, **measurement):
     """Drive a run, pressing Measure at every prompt, until it ends."""
     control, sink = RunControl(), ListSink()
