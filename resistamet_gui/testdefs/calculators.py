@@ -298,14 +298,18 @@ class Calculator(NamedTuple):
     #: The modes whose rows it can read.
     modes: Tuple[str, ...]
     compute: Callable[[Measured], Result]
+    #: It reads the rows, so there is a result so far while the run goes.
+    from_rows: bool = False
 
 
 #: The names a definition may use.
 CALCULATORS: Dict[str, Calculator] = {
-    'standard_resistor': Calculator(('resistance',), standard_resistor),
+    'standard_resistor': Calculator(('resistance',), standard_resistor, from_rows=True),
     'spot_mean': Calculator(('four_point',), spot_mean),
     'vdp_f76': Calculator(('vdp',), vdp_f76),
     'iv_line': Calculator(('sweep',), iv_line),
-    'resistance_change': Calculator(('resistance', 'source_v', 'source_i'), resistance_change),
-    'gauge_factor': Calculator(('resistance', 'source_v', 'source_i'), gauge_factor),
+    'resistance_change': Calculator(
+        ('resistance', 'source_v', 'source_i'), resistance_change, from_rows=True),
+    'gauge_factor': Calculator(
+        ('resistance', 'source_v', 'source_i'), gauge_factor, from_rows=True),
 }

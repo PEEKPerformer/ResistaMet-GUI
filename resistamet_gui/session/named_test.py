@@ -15,6 +15,7 @@ import logging
 import math
 import os
 import re
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -28,6 +29,11 @@ from .run_files import data_root, sanitize_path_component
 logger = logging.getLogger(__name__)
 
 PROMPT_KIND = 'test_question'
+
+#: The result so far is worked out this often, in seconds, and never takes more
+#: than this share of the run's time: a long run has many rows to go over.
+SO_FAR_EVERY_S = 1.0
+SO_FAR_SHARE = 0.02
 
 #: The folder of the instruments' logs, in the data directory.
 INSTRUMENT_LOG_FOLDER = 'instrument_checks'
@@ -65,6 +71,7 @@ class NamedTest:
         self._actual: Dict[str, float] = {}
         self._broken = ''
         self._result: Optional[Dict[str, Any]] = None
+        self._so_far_due = 0.0
 
     # --- before the run ---------------------------------------------------
 
@@ -142,13 +149,23 @@ class NamedTest:
             self._note_actual([volts], [amps])
         else:
             run.excluded += 1
-        if steps and len(run.steps) > 1:
-            # The step before is complete: show the result so far.
-            self._send(self._calculate({}), final=False)
+        if steps or time.monotonic() >= self._so_far_due:
+            self._send_so_far()
         self._readings += 1
         if self._readings == self._record['inputs'].get(self.definition.ends_after):
             self._events.log('target_reached', f"Took the {self._readings} readings asked for.")
             self._control.finish('target_samples')
+
+    def _send_so_far(self) -> None:
+        """What the rows up to now come to, for a test that is worked out from
+        rows. The others hand on what the run itself finds at its end."""
+        calculator = CALCULATORS.get(self.definition.calculator)
+        if calculator is None or not calculator.from_rows:
+            return
+        began = time.monotonic()
+        self._send(self._calculate({}), final=False)
+        now = time.monotonic()
+        self._so_far_due = now + max(SO_FAR_EVERY_S, (now - began) / SO_FAR_SHARE)
 
     def _saw_sweep_segment(self, payload: Dict[str, Any]) -> None:
         for v, i, compliance in zip(payload['voltages'], payload['currents'],

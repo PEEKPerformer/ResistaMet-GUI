@@ -13,6 +13,7 @@ import pytest
 
 from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.data_export import parse_metadata
+from resistamet_gui.session import named_test
 from resistamet_gui.session.emitter import ListSink
 from resistamet_gui.session.manager import MeasurementSession
 from resistamet_gui.session.run_index import Place, RunIndex
@@ -122,7 +123,8 @@ class TestStrainSteps:
         assert recorded == pytest.approx([first / baseline - 1, second / baseline - 1], rel=1e-9)
 
     def test_a_result_so_far_is_sent_when_the_next_step_is_entered(self, bench, path):
-        so_far = [event.payload for event in bench.sink.of_type('test_result')][0]
+        so_far = [event.payload for event in bench.sink.of_type('test_result')
+                  if event.payload['value'] is not None][0]
         assert so_far['final'] is False
         assert so_far['value'] == pytest.approx(2.0, rel=1e-4)      # 0.02 at 1 %
 
@@ -252,6 +254,18 @@ class TestStandardResistorCheck:
         assert len(_rows(path)) == 5
         assert bench.sink.of_type('run_ended')[-1].payload['reason'] == 'target_samples'
         assert (bench.result['valid'], bench.result['verdict']) == (True, 'pass')
+
+    def test_the_deviation_can_be_followed_while_it_runs(self, bench, profile, monkeypatch):
+        monkeypatch.setattr(named_test, 'SO_FAR_EVERY_S', 0.0)
+        monkeypatch.setattr(named_test, 'SO_FAR_SHARE', 1.0)
+        bench.run(profile, STANDARD_RESISTOR, self.INPUTS)
+        *so_far, last = [event.payload for event in bench.sink.of_type('test_result')]
+        assert [one['final'] for one in so_far] == [False] * 5
+        assert last['final'] is True
+        # One reading has no scatter, so the first says why there is no value.
+        assert so_far[0]['value'] is None and 'at least two' in so_far[0]['reason']
+        assert [one['values']['n'] for one in so_far[1:]] == [2, 3, 4, 5]
+        assert so_far[-1]['value'] == last['value']
 
     def test_it_does_not_let_the_instrument_choose_the_current(self, bench, profile):
         """Auto range, in the profile, would put up to 100 mA through this resistor."""
