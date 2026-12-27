@@ -7,7 +7,7 @@
 // silently dead for the few seconds before the socket notices, and the run
 // state is what the operator is looking at.
 
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { discoverBackend, type BackendInfo } from "../lib/backend";
 import { ApiClient } from "../lib/api";
 import { EventStream } from "../lib/events";
@@ -24,8 +24,10 @@ import {
   setStatus,
 } from "../state/session";
 import { applySample, getSeries, resetSamples, type RunOrigin } from "../state/samples";
+import { clearShownRun, operatorChanged } from "../state/shownRun";
 import { applySweepSegment, resetSweep } from "../state/sweep";
 import { applyVdpGeometry, applyVdpResult, resetVdp } from "../state/vdp";
+import { useUi } from "../state/ui";
 import { applyGeometryWarning, applySpotComplete, applySpotRunEnded, applySpotRunStarted } from "../state/spots";
 
 interface AppServices {
@@ -145,9 +147,7 @@ export function AppProvider({ children, fallback }: ProviderProps) {
           return;
         case "restarted":
           // Same run ids, another process: nothing on screen is this one's.
-          resetSamples();
-          resetSweep(null);
-          resetVdp(null);
+          clearShownRun();
           backendRestarted();
           return;
         case "event":
@@ -204,6 +204,13 @@ export function AppProvider({ children, fallback }: ProviderProps) {
       stream.close();
     };
   }, [services]);
+
+  const { username } = useUi();
+  const shownTo = useRef(username);
+  useEffect(() => {
+    operatorChanged(shownTo.current, username, getSessionSnapshot().status?.state);
+    shownTo.current = username;
+  }, [username]);
 
   if (!services) return <>{fallback({ error })}</>;
   return <ServicesContext.Provider value={services}>{children}</ServicesContext.Provider>;

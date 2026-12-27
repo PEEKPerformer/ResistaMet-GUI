@@ -3,7 +3,7 @@
 
 import { useSyncExternalStore } from "react";
 import type { Event } from "../generated/events";
-import { fitSweep, type Sourced, type SweepFit } from "../lib/sweepFit";
+import { fitSweep, type Sourced, type SweepFit } from "../lib/sweepFit.ts";
 
 export interface SweepSegment {
   direction: "forward" | "reverse";
@@ -25,14 +25,18 @@ function publish(next: SweepResult): void {
   for (const listener of listeners) listener();
 }
 
+export function getSweep(): SweepResult {
+  return result;
+}
+
 export function useSweep(): SweepResult {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    () => result,
-    () => result,
+    getSweep,
+    getSweep,
   );
 }
 
