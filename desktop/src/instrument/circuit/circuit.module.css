@@ -1,0 +1,279 @@
+/* The circuit's drawings. Force is ink with the current's colour in its core,
+   sense is the voltage's colour; hollow is off, dashed is asked or unknown,
+   yellow and black bands are more than the touch threshold. */
+
+.drawing {
+  display: block;
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+  overflow: visible;
+}
+
+.drawing path,
+.drawing line {
+  fill: none;
+}
+
+.drawing text {
+  fill: var(--ink);
+}
+
+/* --- conductors ----------------------------------------------------------- */
+
+.conductor {
+  stroke-linecap: butt;
+  stroke-linejoin: round;
+}
+
+.casing {
+  stroke: var(--ink);
+}
+
+.hollow {
+  stroke: var(--glass);
+}
+
+.current {
+  stroke: var(--quantity-i);
+}
+
+.voltage {
+  stroke: var(--quantity-v);
+}
+
+.senseCasing {
+  stroke: var(--ink-2);
+}
+
+.hazardEdge {
+  stroke: var(--hazard-mark);
+}
+
+.hazard {
+  stroke: var(--hazard);
+}
+
+.hazardBand {
+  stroke: var(--on-hazard);
+}
+
+.asked {
+  stroke: var(--ink-2);
+}
+
+.unknown {
+  stroke: var(--alarm);
+}
+
+.included {
+  stroke: var(--quantity-r);
+  opacity: 0.32;
+}
+
+.includedV {
+  stroke: var(--quantity-v);
+  opacity: 0.28;
+}
+
+/* Current on its way, for those who like to see it move. The arrows say the
+   same without it. */
+.flow {
+  stroke: var(--glass);
+  stroke-linecap: round;
+  animation: flow 1.6s linear infinite;
+}
+
+.reverse {
+  animation-direction: reverse;
+}
+
+@keyframes flow {
+  to {
+    stroke-dashoffset: -26;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flow {
+    display: none;
+  }
+}
+
+.drawing .arrow {
+  fill: var(--quantity-i);
+  stroke: var(--glass);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.drawing .arrowHazard {
+  fill: var(--hazard);
+  stroke: var(--on-hazard);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+/* --- terminals ------------------------------------------------------------- */
+
+.block {
+  fill: var(--key);
+  stroke: var(--edge);
+}
+
+.blockUnread {
+  fill: none;
+  stroke: var(--ink-3);
+  stroke-dasharray: 5 4;
+}
+
+.jack {
+  fill: var(--glass);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.jackLive {
+  fill: var(--ink);
+}
+
+.jackHazard {
+  fill: var(--hazard);
+}
+
+.jackUnknown {
+  stroke: var(--alarm);
+  stroke-dasharray: 3 3;
+}
+
+.jackUnused {
+  stroke: var(--ink-3);
+  stroke-width: 1.5;
+}
+
+.jackName {
+  font-weight: 600;
+}
+
+.drawing .unusedName {
+  fill: var(--ink-2);
+  font-weight: 400;
+}
+
+.contact {
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.contactUnknown {
+  stroke: var(--alarm);
+  stroke-dasharray: 3 5;
+}
+
+.contactPost {
+  fill: var(--ink);
+}
+
+.contactPostUnknown {
+  fill: var(--alarm);
+}
+
+/* --- the sample -------------------------------------------------------------- */
+
+.film {
+  fill: var(--inside);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+.filmUnknown {
+  stroke: var(--ink-3);
+  stroke-dasharray: 6 5;
+}
+
+.measured {
+  fill: var(--quantity-r);
+  opacity: 0.24;
+}
+
+.measuredV {
+  fill: var(--quantity-v);
+  opacity: 0.2;
+}
+
+.energised {
+  fill: var(--hazard);
+  opacity: 0.4;
+}
+
+.clamp {
+  fill: var(--edge);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+.tap {
+  fill: var(--edge);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+.tapLive {
+  fill: var(--quantity-v);
+}
+
+.tapAsked {
+  fill: var(--glass);
+  stroke: var(--ink-2);
+  stroke-dasharray: 3 2.5;
+}
+
+.line {
+  stroke: var(--quantity-i);
+}
+
+.drawing .name {
+  font-weight: 650;
+  paint-order: stroke;
+  stroke: var(--inside);
+  stroke-linejoin: round;
+}
+
+/* --- writing on the drawing ---------------------------------------------------- */
+
+.dimensionR {
+  stroke: var(--quantity-r);
+}
+
+.dimensionV {
+  stroke: var(--quantity-v);
+}
+
+.dimensionInk {
+  stroke: var(--ink-2);
+}
+
+.drawing .strong {
+  font-weight: 700;
+}
+
+.drawing .alarmText {
+  fill: var(--alarm);
+  font-weight: 650;
+}
+
+.drawing .halo {
+  paint-order: stroke;
+  stroke: var(--glass);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+
+.limitChip {
+  fill: var(--hazard);
+}
+
+.drawing .limitText {
+  fill: var(--on-hazard);
+  font-weight: 700;
+}
