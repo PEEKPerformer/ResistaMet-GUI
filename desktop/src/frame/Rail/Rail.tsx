@@ -21,8 +21,10 @@ export interface RailGroup<Id extends string = string> {
 
 export interface RailProps<Id extends string> {
   groups: readonly RailGroup<Id>[];
-  /** At the foot, over the operator: Results. */
+  /** At the foot, over the operator: Results, Settings. */
   foot?: readonly RailEntry<Id>[] | undefined;
+  /** Under them: the log's drawer. */
+  log?: { open: boolean; onToggle: () => void } | undefined;
   current: Id | null;
   /** The entry whose run is on. */
   live?: Id | null | undefined;
@@ -34,7 +36,7 @@ export interface RailProps<Id extends string> {
   };
 }
 
-export function Rail<Id extends string>({ groups, foot = [], current, live = null, onGo, operator }: RailProps<Id>) {
+export function Rail<Id extends string>({ groups, foot = [], log, current, live = null, onGo, operator }: RailProps<Id>) {
   const entry = ({ id, label, icon }: RailEntry<Id>, test = false) => (
     <li key={id}>
       <button type="button" className={styles.entry} aria-current={id === current ? "page" : undefined} onClick={() => onGo(id)}>
@@ -55,7 +57,17 @@ export function Rail<Id extends string>({ groups, foot = [], current, live = nul
           </section>
         ))}
       </div>
-      {foot.length > 0 ? <ul className={styles.foot}>{foot.map((e) => entry(e))}</ul> : null}
+      <ul className={styles.foot}>
+        {foot.map((e) => entry(e))}
+        {log ? (
+          <li>
+            <button type="button" className={styles.entry} aria-expanded={log.open} onClick={log.onToggle}>
+              <ModeIcon name="log" />
+              <span>Log</span>
+            </button>
+          </li>
+        ) : null}
+      </ul>
       <div className={styles.operator}>
         <div>
           <small>{operator.onChange ? "Operator" : "Operator of this run"}</small>

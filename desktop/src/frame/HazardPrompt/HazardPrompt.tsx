@@ -50,10 +50,10 @@ export function HazardPrompt(props: HazardPromptProps) {
       onKeyDown={onKeyDown}
     >
       <h1 id={title} className={styles.plate}>
-        <b>{volts}</b>
+        {/* The spaces are for whoever has it read out. */}
+        <b>{volts}</b>{" "}
         <span>
-          on the leads
-          <br />
+          on the leads <br />
           and on {sample}
         </span>
       </h1>

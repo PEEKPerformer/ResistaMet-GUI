@@ -6,7 +6,11 @@ import type { ReactNode } from "react";
 import type { Mode } from "../../generated/settings.ts";
 import styles from "./plane.module.css";
 
-export type Movement = Mode | "iv" | "over_time" | "piezoresistive" | "standard" | "results";
+export type Movement = Mode | "iv" | "over_time" | "piezoresistive" | "standard" | Page;
+
+/** Entries that measure nothing: no plane, no quantity. */
+type Page = "results" | "settings" | "log";
+const PAGES: ReadonlySet<string> = new Set<Page>(["results", "settings", "log"]);
 
 const line = (d: string, quantity: string | undefined, dash?: string): ReactNode => (
   <path className={quantity} d={d} strokeDasharray={dash} />
@@ -81,13 +85,22 @@ const MOVEMENTS: Record<Movement, ReactNode> = {
       {live(11, 16, styles.fillR)}
     </>
   ),
+  /* The limit box, held by its corner. */
+  settings: (
+    <>
+      {line("M3 17V4H19", styles.rows, "2.4 3")}
+      {line("M3 17H21V6", styles.rows)}
+      <rect className={styles.handle} x="18" y="1" width="6" height="6" stroke="none" />
+    </>
+  ),
+  log: line("M3 4H20M3 10H13M3 16H23", styles.rows),
 };
 
 /** Decorative: the control it sits in carries the name. */
 export function ModeIcon({ name, test = false, size = 26 }: { name: Movement; test?: boolean; size?: number }) {
   return (
     <svg className={styles.icon} viewBox="0 0 26 20" width={size} height={(size * 20) / 26} aria-hidden="true">
-      {name !== "results" && <path className={styles.iconAxis} d="M2 10H24M13 1V19" />}
+      {!PAGES.has(name) && <path className={styles.iconAxis} d="M2 10H24M13 1V19" />}
       {test && <rect className={styles.iconTest} x="1" y="1" width="24" height="18" rx="1.5" />}
       {MOVEMENTS[name]}
     </svg>

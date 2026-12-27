@@ -5,22 +5,23 @@
 import { Key, Notice } from "../../ui";
 
 export interface LostContactProps {
-  /** The run's own time, "4:11". */
-  at: string;
+  /** The run's own time, "4:11"; null when it had no reading yet. */
+  at: string | null;
   /** "1 260 readings are in the file." */
   kept: string;
   /** "Trying again every 2 s." */
   trying?: string | undefined;
-  /** The operator has seen on the front panel that the output is off. */
-  onSeenOff: () => void;
+  /** The operator has seen on the front panel that the output is off. Absent
+   *  where there is nobody to tell it to. */
+  onSeenOff?: (() => void) | undefined;
 }
 
 export function LostContact({ at, kept, trying, onSeenOff }: LostContactProps) {
   return (
     <Notice
       tone="alarm"
-      title={`Lost contact at ${at}. Output may still be on: check the front panel.`}
-      action={<Key onClick={onSeenOff}>Output is off, I checked</Key>}
+      title={`Lost contact${at === null ? "" : ` at ${at}`}. Output may still be on: check the front panel.`}
+      action={onSeenOff ? <Key onClick={onSeenOff}>Output is off, I checked</Key> : undefined}
     >
       {kept} {trying}
     </Notice>
