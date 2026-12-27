@@ -12,11 +12,21 @@ The maximum the *measured* quantity is allowed to reach before the instrument cl
 
 ResistaMet flags a row in the file's `compliance` column on either of two signs: bit 3 of the status word the instrument returns with each reading, or the limited quantity sitting at 99 % or more of its limit. Resistance mode is the special case: the 2400 and 2420 were found on the bench (2026-09-18) not to set the status bit in the ohms function. In manual range the 99 % test, against the voltage limit the instrument reports after configuration, is therefore what flags a row. In Auto range the instrument moves its own limit with the ohms range, so there is nothing fixed to compare with, and a row is flagged only on the status bit or on the overflow value described [below](#compliance-magic-number-991-1037). See [Data outputs → Resistance](outputs.md#resistance).
 
+Two other limits can hold the source without your limit being reached: the top of a fixed measurement range (**range compliance**) and the instrument's overvoltage protection. They have [flags of their own](outputs.md#the-compliance-column).
+
 ## 2-wire vs 4-wire
 
 In **2-wire** measurement, the same two leads source current and measure voltage, so lead resistance is added to your reading. In **4-wire** (Kelvin), an outer pair sources current and a separate inner pair measures voltage at the DUT — lead resistance falls out of the math because the voltmeter draws ~no current. Use 4-wire whenever sample R is comparable to or smaller than your lead resistance (anything below ~10 Ω).
 
 The Four-Point Probe mode is *always* 4-wire by definition. Resistance mode lets you pick.
+
+## What is verified
+
+Every reading a 2400-series instrument sends carries a status word that says what the instrument was doing at that moment, whatever it had been told. ResistaMet compares it with the run's request for every reading, before the row is written, and sends no extra command to do so. It is a mismatch when the instrument reports the other kind of sense (2-wire or 4-wire), another source, that the wanted quantity was not measured, or, in Resistance mode, auto-ohms or offset compensation other than asked; also when the front or rear terminals change during the run, which makes it another connection. The row is kept and flagged `STATE_MISMATCH`, and the run ends as `state_mismatch`, never as ok. It is cut short there, output off, where there is evidence that this instrument reports the state asked for when it is in it: a bench recording of its model and firmware (2420 and 2400, firmware C30), or an earlier reading of the same run. Without that only the manual says what the bit means; the run is warned about and goes on to its own end. A sweep whose source did not step as planned, which is what pressing LOCAL does to it, is a mismatch too, though no status word shows it.
+
+A filter that is not as asked changes the scatter of the readings and not their mean, so it is recorded and the run goes on. What the status word does not carry is not verified: the source level, the compliance limit, the ranges and the integration time. The LOCAL key by itself leaves no trace in it. A run in which no status word at all could be read ends as `state_unverified`, which is not ok either. The 2450's status word is not confirmed, so on that model a run may end as ok but says, in its file and its result, that its state was not verified. The result of all this is in the [file's footer](outputs.md#instrument_state-what-the-instrument-reported).
+
+**Every run measures at the front terminals.** Its reset selects them, so pressing FRONT/REAR before a run has no effect. A sample wired to the rear ones reads as an open circuit; when a run's first readings look like one, the log says which terminals it is on.
 
 ## NPLC (Number of Power Line Cycles)
 
@@ -104,7 +114,7 @@ The per-geometry bar chart on the vdP result panel color-codes the four R values
 
 ## Compliance "magic number" (9.91 × 10³⁷)
 
-When a reading exceeds range or hits compliance, the Keithley 2400 family returns `+9.91E+37` for that channel as a sentinel — IEEE 754 "not-a-number"-ish. ResistaMet flags compliance from the status word's bit 3 and from the 99 %-of-limit test described under [Compliance](#compliance); a sentinel flags the row in every mode, and is what does so for a Resistance-mode row in Auto range, where neither of the other two signs is available. It is never recorded as a reading: the file has `NaN` in its place, and the plots a gap.
+When a reading exceeds range or hits compliance, the Keithley 2400 family returns `+9.91E+37` for that channel as a sentinel — IEEE 754 "not-a-number"-ish. ResistaMet flags compliance from the status word's bit 3 and from the 99 %-of-limit test described under [Compliance](#compliance); the sentinel itself flags a row `OVERRANGE`, in every mode. It is never recorded as a reading: the file has `NaN` in its place, and the plots a gap.
 
 ## Touch-safety warning
 

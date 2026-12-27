@@ -5,6 +5,8 @@
 // "9.9e+25 TΩ". It is not a value; neither is the null the backend sends for
 // a reading it could not parse. Both are a gap, and the gap says which.
 
+import type { SamplePayload } from "../generated/events.ts";
+
 /** At or above this a number is the instrument's overflow, not a reading:
  *  a tenth of the 9.9E37 the manual gives, and far above anything real. */
 export const OVERFLOW = 9.9e36;
@@ -18,30 +20,42 @@ export function plottable(raw: unknown): number {
   return typeof raw === "number" && Math.abs(raw) < OVERFLOW ? raw : NaN;
 }
 
-/** What a row of the series carries beside its values: the backend's
- *  compliance word, or why there is no reading. */
-export type SampleFlag = "OK" | "V_COMP" | "I_COMP" | "OVERFLOW" | "MISSING";
+/** What a row of the series carries beside its values: the backend's flag,
+ *  or why there is no reading. */
+export type SampleFlag = NonNullable<SamplePayload["compliance"]> | "OVERFLOW" | "MISSING";
 
-const FLAG_TEXT: Record<string, string> = {
+/** Only the operator's own limit is called compliance. */
+const FLAG_TEXT: Record<Exclude<SampleFlag, "OK">, string> = {
+  STATE_MISMATCH: "reported state not as asked",
   V_COMP: "voltage compliance",
   I_COMP: "current compliance",
   COMP: "compliance",
+  OVP: "held by overvoltage protection",
+  RANGE_COMP: "held by the measurement range",
+  OVERRANGE: "over range",
+  NO_STATUS: "status not read",
   OVERFLOW: "overflow",
   MISSING: "no reading",
 };
 
+/** The source was at the limit the operator set. */
+export function isOwnLimit(flag: string): boolean {
+  return flag === "V_COMP" || flag === "I_COMP" || flag === "COMP";
+}
+
 /** In words; "" for a sample there is nothing to say about. */
 export function flagText(flag: string): string {
-  return flag === "OK" || flag === "" ? "" : (FLAG_TEXT[flag] ?? flag);
+  return flag === "OK" || flag === "" ? "" : ((FLAG_TEXT as Record<string, string>)[flag] ?? flag);
 }
 
 /** The trace must break here: a value is not there to be drawn. */
 export function isGapFlag(flag: string): boolean {
-  return flag === "OVERFLOW" || flag === "MISSING";
+  return flag === "OVERFLOW" || flag === "OVERRANGE" || flag === "MISSING";
 }
 
-/** The flag of a sample from its measured values and compliance word. */
+/** The flag of a sample from its measured values and the backend's flag. */
 export function sampleFlag(measured: unknown[], compliance: string): string {
+  if (compliance === "OVERRANGE") return compliance;
   if (measured.some((v) => typeof v === "number" && isOverflow(v))) return "OVERFLOW";
   if (measured.some((v) => Number.isNaN(plottable(v)))) return "MISSING";
   return compliance;

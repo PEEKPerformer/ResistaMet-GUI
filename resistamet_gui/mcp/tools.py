@@ -607,11 +607,11 @@ def _register_results(server: MCPServer, backend: Backend) -> None:
     server.add_tool(get_run_summary, annotations=READ, title="Run summary", description=(
         "Statistics of a run from its data file, which holds every row: per numeric "
         "column its unit, count, mean, sample SD, min, max and last value (over all rows, "
-        "compliance rows included); rows in compliance, by kind; marks; the header "
+        "flagged rows included); flagged rows, by kind; marks; the header "
         "(settings, instrument, started_by) and, once the run is over, the end block "
         "(total_samples, duration, the recorded statistics or result). "
         "finalized false: the run is still writing. Works during a run, too. "
-        "result: the run's headline, a unit on every number, rows in compliance left "
+        "result: the run's headline, a unit on every number, flagged rows left "
         "out: resistance/source modes the main quantity's mean and SD; four_point Rs "
         "(and rho, sigma) with u_stat, u_inst, u_total; vdp R_s and rho with their "
         "uncertainty and the F76 homogeneity verdict, criterion and threshold, or valid "

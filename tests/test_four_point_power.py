@@ -60,4 +60,4 @@ class TestFourPointPowerMonitor:
         sink = self._four_point(profile, fpp_power_warn_w=0.5)
         assert sink.of_type('overpower_trip') == []
         assert sink.of_type('run_ended')[-1].payload['reason'] != 'overpower'
-        assert {e.payload['compliance'] for e in sink.of_type('sample')} == {'V_COMP'}
+        assert {e.payload['compliance'] for e in sink.of_type('sample')} == {'OVERRANGE'}

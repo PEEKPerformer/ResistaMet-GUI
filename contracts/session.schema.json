@@ -831,6 +831,73 @@
     },
     "SessionStatus": {
       "$defs": {
+        "AskedState": {
+          "additionalProperties": false,
+          "description": "What a run asks of the instrument, in the terms of the status word.\n\n``None`` where the run does not ask: auto-ohms and offset compensation\noutside the ohms function. The terminals are not here: a run does not ask\nfor them, its *RST selects the front ones.",
+          "properties": {
+            "auto_ohms": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Auto Ohms"
+            },
+            "filter": {
+              "default": false,
+              "title": "Filter",
+              "type": "boolean"
+            },
+            "measure": {
+              "enum": [
+                "voltage",
+                "current",
+                "resistance"
+              ],
+              "title": "Measure",
+              "type": "string"
+            },
+            "offset_compensation": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Offset Compensation"
+            },
+            "sense": {
+              "enum": [
+                "2-wire",
+                "4-wire"
+              ],
+              "title": "Sense",
+              "type": "string"
+            },
+            "source": {
+              "enum": [
+                "voltage",
+                "current"
+              ],
+              "title": "Source",
+              "type": "string"
+            }
+          },
+          "required": [
+            "sense",
+            "source",
+            "measure"
+          ],
+          "title": "AskedState",
+          "type": "object"
+        },
         "InstrumentInfo": {
           "additionalProperties": false,
           "description": "The SourceMeter as last seen: what ``identify`` returns, and the data\nof a run's ``instrument_connected`` event. ``model`` is None when the\n*IDN? reply names a model the limits table does not know.",
@@ -924,6 +991,59 @@
           "title": "InstrumentInfo",
           "type": "object"
         },
+        "InstrumentStatePayload": {
+          "additionalProperties": false,
+          "description": "What the instrument reports it is doing, beside what the run asked for.\n\nSent at the run's first reading and whenever ``reported`` changes, not per\nsample. ``reported`` is read from the status word that came with a\nreading; nothing else is evidence of 4-wire sense. It is null when the\nword could not be read, or when its layout is not confirmed for the model\n(``unverified_because``). A disagreement that ends the run is an\n``error`` with code ``state_mismatch``, after this event or, where the\nrun goes on in spite of it, after the last reading.",
+          "properties": {
+            "asked": {
+              "$ref": "#/$defs/AskedState"
+            },
+            "reported": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/ReportedState"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "status_word": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Status Word"
+            },
+            "unverified_because": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "model",
+                    "unreadable"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Unverified Because"
+            }
+          },
+          "required": [
+            "asked"
+          ],
+          "title": "InstrumentStatePayload",
+          "type": "object"
+        },
         "OutputInDoubt": {
           "additionalProperties": false,
           "description": "An instrument whose output was turned on and never confirmed off.\n\n``since`` is when it was turned on, a Unix time; None when unknown.",
@@ -997,6 +1117,85 @@
           "title": "PendingPrompt",
           "type": "object"
         },
+        "ReportedState": {
+          "additionalProperties": false,
+          "description": "What the instrument said it was doing, from one status word.\n\n``measure`` lists every function that was on. ``auto_ohms`` and\n``offset_compensation`` are ``None`` unless resistance was measured:\ntheir bits are set or clear in the other functions too, and mean nothing\nthere.",
+          "properties": {
+            "auto_ohms": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Auto Ohms"
+            },
+            "filter": {
+              "title": "Filter",
+              "type": "boolean"
+            },
+            "measure": {
+              "items": {
+                "enum": [
+                  "voltage",
+                  "current",
+                  "resistance"
+                ],
+                "type": "string"
+              },
+              "title": "Measure",
+              "type": "array"
+            },
+            "offset_compensation": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Offset Compensation"
+            },
+            "sense": {
+              "enum": [
+                "2-wire",
+                "4-wire"
+              ],
+              "title": "Sense",
+              "type": "string"
+            },
+            "source": {
+              "enum": [
+                "voltage",
+                "current"
+              ],
+              "title": "Source",
+              "type": "string"
+            },
+            "terminals": {
+              "enum": [
+                "front",
+                "rear"
+              ],
+              "title": "Terminals",
+              "type": "string"
+            }
+          },
+          "required": [
+            "sense",
+            "source",
+            "measure",
+            "filter",
+            "terminals"
+          ],
+          "title": "ReportedState",
+          "type": "object"
+        },
         "TestRef": {
           "additionalProperties": false,
           "description": "Which test a run carries out.",
@@ -1030,6 +1229,16 @@
           "anyOf": [
             {
               "$ref": "#/$defs/InstrumentInfo"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "instrument_state": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InstrumentStatePayload"
             },
             {
               "type": "null"
@@ -1141,7 +1350,8 @@
         "path",
         "last_seq",
         "pending_prompt",
-        "instrument"
+        "instrument",
+        "instrument_state"
       ],
       "title": "SessionStatus",
       "type": "object"

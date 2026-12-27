@@ -33,6 +33,7 @@ from ..testdefs.resolve import resolve_test_run
 from .continuous_run import ContinuousRun
 from .control import InvalidPromptChoice, RunControl
 from .emitter import EventEmitter
+from .events import InstrumentStatePayload
 from .instrument_lock import HeldInstrument, hold_instrument
 from .named_test import NamedTest
 from .status import InstrumentInfo, OutputInDoubt, PendingPrompt, SessionStatus, TestRef
@@ -78,6 +79,8 @@ class MeasurementSession:
         self._last_event_seq = 0
         #: The instrument as last seen by a run or by identify(); see status().
         self._instrument: Optional[InstrumentInfo] = None
+        #: What it last reported in the current (or last) run; see status().
+        self._instrument_state: Optional[InstrumentStatePayload] = None
         self._mode: Optional[str] = None
         #: The test the current (or last) run carries out; None for Manual.
         self._test: Optional[NamedTest] = None
@@ -144,6 +147,7 @@ class MeasurementSession:
                 detail=dict(prompt.detail),
             ),
             instrument=self._instrument,
+            instrument_state=self._instrument_state,
             output_may_be_on=[OutputInDoubt(**marker._asdict())
                               for marker in self.outputs_in_doubt()],
         ).model_dump()
@@ -534,6 +538,10 @@ class MeasurementSession:
             # Kept for status(): the event itself is gone for a client that
             # connects, or reloads, after it was sent.
             self._instrument = InstrumentInfo(**event.payload)
+        if event.type == 'run_started':
+            self._instrument_state = None
+        if event.type == 'instrument_state':
+            self._instrument_state = InstrumentStatePayload(**event.payload)
         try:
             self._sink(event)
         finally:

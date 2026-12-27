@@ -132,8 +132,14 @@ def _settings(tmp_path, **measurement):
     return settings
 
 
+#: What a 2420 sends when it sources current and measures volts 4-wire
+#: (scpi_traces/source_i_1ma_into_100ohm.json), as a van der Pauw run has it do.
+AS_ASKED = 4230148
+
+
 def _script_reads(monkeypatch, reads):
-    """Every ``:READ?`` answers from ``reads``: voltages, or (voltage, stat)."""
+    """Every ``:READ?`` answers from ``reads``: voltages, or (voltage, status
+    bits set besides those of a healthy reading)."""
     from resistamet_gui._simulator import FakeKeithley
     query = FakeKeithley.query
     pending = list(reads)
@@ -141,8 +147,8 @@ def _script_reads(monkeypatch, reads):
     def scripted(self, cmd):
         if cmd.strip().upper() == ':READ?':
             item = pending.pop(0)
-            voltage, stat = item if isinstance(item, tuple) else (item, 0)
-            return f"{voltage:+.6E},{CURRENT:+.6E},{stat:+.6E}"
+            voltage, bits = item if isinstance(item, tuple) else (item, 0)
+            return f"{voltage:+.6E},{CURRENT:+.6E},{AS_ASKED | bits:+.6E}"
         return query(self, cmd)
     monkeypatch.setattr(FakeKeithley, 'query', scripted)
 
@@ -275,7 +281,7 @@ class TestEveryRawReadingIsChecked:
         assert len(rows) == 1
         assert math.isnan(float(rows[0]['V_pos']))
         assert float(rows[0]['V_neg']) == pytest.approx(-0.1)
-        assert rows[0]['compliance'] == 'V_COMP'
+        assert rows[0]['compliance'] == 'OVERRANGE'
         footer = _footer(sink)
         assert footer['end_reason'] == 'read_error'
         assert not any(key.startswith('vdp_result') for key in footer)

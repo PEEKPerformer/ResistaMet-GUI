@@ -17,8 +17,8 @@ from ..data_export import _CSV_END_MARKER, _csv_line, _metadata_line
 #: alike; these tell the end block from the header.
 _END_KEYS = ('ended_at', 'total_samples', 'duration_s', 'end_reason', 'marks_unwritten',
              'rows_unwritten')
-_END_BLOCKS = ('spot_stats.', 'statistics.', 'sweep_result.', 'vdp_result.', 'test_state.',
-               'test_result.')
+_END_BLOCKS = ('instrument_state.', 'spot_stats.', 'statistics.', 'sweep_result.', 'vdp_result.',
+               'test_state.', 'test_result.')
 
 _CHUNK = 1 << 20
 _ROWS = 4096

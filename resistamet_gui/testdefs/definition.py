@@ -227,7 +227,7 @@ def _page(d: Definition) -> List[str]:
         + (f". {part.note}" if part.note else ".") for name, part in d.inputs.items()])
     section("Checked before the start", [PRECHECKS[name].question for name in d.prechecks])
     section("Confirmed from the first reading's status word", [
-        f"{state.when_set} or {state.when_clear}, as set"
+        ' or '.join(state.values()) + ', as set'
         for state in (STATES[name] for name in d.confirms)])
     if d.headline is not None:
         section("Result", [f"Headline: {d.headline}. Calculator: `{d.calculator}`.",

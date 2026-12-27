@@ -106,7 +106,7 @@
     },
     "compliance": {
       "additionalProperties": false,
-      "description": "The source is in compliance on this sample.",
+      "description": "Something held the source on this sample.\n\n``limit`` says what: ``compliance`` is the limit the operator set. The\nothers are not: the top of a fixed measurement ``range``, the instrument's\n``overvoltage`` protection, or a reading ``over_range``, for which there is\nno number. ``kind`` is the quantity that was held.",
       "properties": {
         "kind": {
           "enum": [
@@ -114,6 +114,17 @@
             "Current"
           ],
           "title": "Kind",
+          "type": "string"
+        },
+        "limit": {
+          "default": "compliance",
+          "enum": [
+            "compliance",
+            "range",
+            "overvoltage",
+            "over_range"
+          ],
+          "title": "Limit",
           "type": "string"
         },
         "stop_on_compliance": {
@@ -673,6 +684,207 @@
       "title": "InstrumentConnectedPayload",
       "type": "object"
     },
+    "instrument_state": {
+      "$defs": {
+        "AskedState": {
+          "additionalProperties": false,
+          "description": "What a run asks of the instrument, in the terms of the status word.\n\n``None`` where the run does not ask: auto-ohms and offset compensation\noutside the ohms function. The terminals are not here: a run does not ask\nfor them, its *RST selects the front ones.",
+          "properties": {
+            "auto_ohms": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Auto Ohms"
+            },
+            "filter": {
+              "default": false,
+              "title": "Filter",
+              "type": "boolean"
+            },
+            "measure": {
+              "enum": [
+                "voltage",
+                "current",
+                "resistance"
+              ],
+              "title": "Measure",
+              "type": "string"
+            },
+            "offset_compensation": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Offset Compensation"
+            },
+            "sense": {
+              "enum": [
+                "2-wire",
+                "4-wire"
+              ],
+              "title": "Sense",
+              "type": "string"
+            },
+            "source": {
+              "enum": [
+                "voltage",
+                "current"
+              ],
+              "title": "Source",
+              "type": "string"
+            }
+          },
+          "required": [
+            "sense",
+            "source",
+            "measure"
+          ],
+          "title": "AskedState",
+          "type": "object"
+        },
+        "ReportedState": {
+          "additionalProperties": false,
+          "description": "What the instrument said it was doing, from one status word.\n\n``measure`` lists every function that was on. ``auto_ohms`` and\n``offset_compensation`` are ``None`` unless resistance was measured:\ntheir bits are set or clear in the other functions too, and mean nothing\nthere.",
+          "properties": {
+            "auto_ohms": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Auto Ohms"
+            },
+            "filter": {
+              "title": "Filter",
+              "type": "boolean"
+            },
+            "measure": {
+              "items": {
+                "enum": [
+                  "voltage",
+                  "current",
+                  "resistance"
+                ],
+                "type": "string"
+              },
+              "title": "Measure",
+              "type": "array"
+            },
+            "offset_compensation": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Offset Compensation"
+            },
+            "sense": {
+              "enum": [
+                "2-wire",
+                "4-wire"
+              ],
+              "title": "Sense",
+              "type": "string"
+            },
+            "source": {
+              "enum": [
+                "voltage",
+                "current"
+              ],
+              "title": "Source",
+              "type": "string"
+            },
+            "terminals": {
+              "enum": [
+                "front",
+                "rear"
+              ],
+              "title": "Terminals",
+              "type": "string"
+            }
+          },
+          "required": [
+            "sense",
+            "source",
+            "measure",
+            "filter",
+            "terminals"
+          ],
+          "title": "ReportedState",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "What the instrument reports it is doing, beside what the run asked for.\n\nSent at the run's first reading and whenever ``reported`` changes, not per\nsample. ``reported`` is read from the status word that came with a\nreading; nothing else is evidence of 4-wire sense. It is null when the\nword could not be read, or when its layout is not confirmed for the model\n(``unverified_because``). A disagreement that ends the run is an\n``error`` with code ``state_mismatch``, after this event or, where the\nrun goes on in spite of it, after the last reading.",
+      "properties": {
+        "asked": {
+          "$ref": "#/$defs/AskedState"
+        },
+        "reported": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ReportedState"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "status_word": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Status Word"
+        },
+        "unverified_because": {
+          "anyOf": [
+            {
+              "enum": [
+                "model",
+                "unreadable"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unverified Because"
+        }
+      },
+      "required": [
+        "asked"
+      ],
+      "title": "InstrumentStatePayload",
+      "type": "object"
+    },
     "line_frequency": {
       "additionalProperties": false,
       "description": "Mains frequency, queried or assumed. Continuous modes only.",
@@ -930,7 +1142,7 @@
     },
     "run_ended": {
       "additionalProperties": false,
-      "description": "Always the last event of a run, whatever ended it.\n\n``output_verified`` is False when the cleanup could not confirm the\ninstrument output is off: its ``:OUTP OFF`` raised, or ``:OUTP?`` did not\nread back 0. The source may still be driving the sample; a ``log`` with\ncode ``output_unverified`` says so before this event.",
+      "description": "Always the last event of a run, whatever ended it.\n\n``output_verified`` is False when the cleanup could not confirm the\ninstrument output is off: its ``:OUTP OFF`` raised, or ``:OUTP?`` did not\nread back 0. The source may still be driving the sample; a ``log`` with\ncode ``output_unverified`` says so before this event.\n\n``state_verified``: every reading's status word was read and said what the\nrun had asked for. False when any was not, null when there was no reading.",
       "properties": {
         "duration_s": {
           "default": 0.0,
@@ -967,6 +1179,18 @@
           "default": 0,
           "title": "Samples",
           "type": "integer"
+        },
+        "state_verified": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "State Verified"
         }
       },
       "required": [
@@ -1105,14 +1329,20 @@
         }
       },
       "additionalProperties": false,
-      "description": "One acquired point.\n\n``values`` is the mode's data dict exactly as the parse produced it, with\nno coercion \u2014 the aux-fault column is a string, and a client that wants\nnumbers must say which key it means.",
+      "description": "One acquired point.\n\n``values`` is the mode's data dict exactly as the parse produced it, with\nno coercion \u2014 the aux-fault column is a string, and a client that wants\nnumbers must say which key it means.\n\n``compliance`` is the row's flag. V_COMP and I_COMP: the operator's own\nlimit. OVP, RANGE_COMP, OVERRANGE: another limit held the reading.\nNO_STATUS: its status word could not be read. STATE_MISMATCH: the\ninstrument was not doing what the run asked for, and the run ends, or\nwill end, as ``state_mismatch``.",
       "properties": {
         "compliance": {
           "default": "OK",
           "enum": [
-            "OK",
+            "STATE_MISMATCH",
             "V_COMP",
-            "I_COMP"
+            "I_COMP",
+            "COMP",
+            "OVP",
+            "RANGE_COMP",
+            "OVERRANGE",
+            "NO_STATUS",
+            "OK"
           ],
           "title": "Compliance",
           "type": "string"
@@ -1147,18 +1377,6 @@
           "default": "",
           "title": "Event Marker",
           "type": "string"
-        },
-        "status_word": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Status Word"
         },
         "t_unix": {
           "title": "T Unix",
@@ -1385,7 +1603,7 @@
         },
         "SpotStats": {
           "additionalProperties": false,
-          "description": "The statistics block of a four-point run, as its file footer has it.\n\n``n`` samples entered the statistics; ``n_excluded`` were in compliance\nand left out, because they record a bound rather than a measurement.",
+          "description": "The statistics block of a four-point run, as its file footer has it.\n\n``n`` samples entered the statistics; ``n_excluded`` were flagged and left\nout: held by a limit, so that they record a bound rather than a\nmeasurement, or not known to be what the run asked for.",
           "properties": {
             "end_reason": {
               "anyOf": [
@@ -1453,6 +1671,18 @@
             }
           ],
           "default": null
+        },
+        "state_verified": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "State Verified"
         },
         "stats": {
           "$ref": "#/$defs/SpotStats"
@@ -1913,7 +2143,7 @@
     },
     "sweep_segment": {
       "additionalProperties": false,
-      "description": "One completed sweep direction, returned by the instrument in bulk.",
+      "description": "One completed sweep direction, returned by the instrument in bulk.\n\n``compliance`` has a flag per point: OK, COMP for the operator's own\nlimit, or one of the others of ``sample.compliance``.",
       "properties": {
         "compliance": {
           "items": {
@@ -1937,18 +2167,6 @@
           ],
           "title": "Direction",
           "type": "string"
-        },
-        "status_word": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Status Word"
         },
         "voltages": {
           "items": {
@@ -2070,7 +2288,7 @@
     },
     "vdp_geometry_complete": {
       "additionalProperties": false,
-      "description": "One F76 geometry measured: the +I and -I voltages at this wiring.\n\n``compliance`` names the readings of this geometry taken in voltage\ncompliance (their F76 labels, ``label_pos`` and/or ``label_neg``); empty\nwhen neither was. Such a reading is the limit, not the sample.",
+      "description": "One F76 geometry measured: the +I and -I voltages at this wiring.\n\n``compliance`` names the readings of this geometry held by a limit (their\nF76 labels, ``label_pos`` and/or ``label_neg``); empty when neither was.\nSuch a reading is the limit, not the sample. ``flag`` is the row's, as in\n``sample.compliance``, and says which limit.",
       "properties": {
         "compliance": {
           "items": {
@@ -2082,6 +2300,22 @@
         "current_a": {
           "title": "Current A",
           "type": "number"
+        },
+        "flag": {
+          "default": "OK",
+          "enum": [
+            "STATE_MISMATCH",
+            "V_COMP",
+            "I_COMP",
+            "COMP",
+            "OVP",
+            "RANGE_COMP",
+            "OVERRANGE",
+            "NO_STATUS",
+            "OK"
+          ],
+          "title": "Flag",
+          "type": "string"
         },
         "group": {
           "title": "Group",
@@ -2102,18 +2336,6 @@
         "name": {
           "title": "Name",
           "type": "string"
-        },
-        "status_word": {
-          "anyOf": [
-            {
-              "type": "integer"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "title": "Status Word"
         },
         "v_neg": {
           "title": "V Neg",
@@ -2244,6 +2466,18 @@
           ],
           "default": null,
           "title": "Sheet Resistance Uncertainty"
+        },
+        "state_verified": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "State Verified"
         },
         "thickness_cm": {
           "title": "Thickness Cm",

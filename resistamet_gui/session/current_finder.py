@@ -33,10 +33,14 @@ from ..calculations import (
 from ..constants import (
     FPP_AUTOSELECT_MIN_CURRENT, FPP_AUTOSELECT_MIN_SETTLE_S, FPP_AUTOSELECT_PROBE_CYCLES,
     FPP_AUTOSELECT_PROBE_DISCARD_CYCLES, FPP_AUTOSELECT_RESOLUTION_FLOOR,
-    KEITHLEY_STAT_BIT_COMPLIANCE,
 )
 from ..data_export import effective_filter_type
 from ..formatting import format_power, four_point_power_warning
+from ..status_word import COMPLIANCE, most_serious
+from .control import RunStopped
+from .reading import volts_and_status
+from .samples import is_overflow
+from .state_check import OTHER_LIMITS
 
 PROMPT_KIND = 'fpp_current_decision'
 
@@ -74,13 +78,29 @@ def enabled(mode: str, measurement_settings) -> bool:
     return mode == 'four_point' and bool(measurement_settings.get('fpp_autoselect_current', False))
 
 
-def _read_v_stat(keithley):
-    """One reading: the sensed voltage and the status word. Never the CURR element."""
-    parts = [p.strip() for p in keithley.query(":READ?").strip().split(',')]
-    return float(parts[0]), int(float(parts[-1]))
+def _read_checked(keithley, state_check):
+    """One reading: the sensed voltage and its flag. Raises RunStopped when the
+    instrument was not doing what the run asked for, which has ended the run."""
+    volts, word = volts_and_status(keithley)
+    at_limit = word is not None and word & COMPLIANCE
+    flag = state_check.check((word,), 'V_COMP' if at_limit else 'OK', is_overflow(volts),
+                             where="the current finder's probe")
+    if state_check.ended_run:
+        raise RunStopped()
+    # A mismatch that does not end the run here makes it end as one later.
+    return volts, 'OK' if flag == 'STATE_MISMATCH' else flag
 
 
-def probe_delta(keithley, control, current: float, settle_s: float) -> Probe:
+def _in_compliance(flag: str) -> bool:
+    """ValueError for a reading that no current can be chosen from."""
+    if flag in OTHER_LIMITS:
+        raise ValueError(OTHER_LIMITS[flag].words)
+    if flag == 'NO_STATUS':
+        raise ValueError("the status of a probe reading could not be read")
+    return flag == 'V_COMP'
+
+
+def probe_delta(keithley, control, state_check, current: float, settle_s: float) -> Probe:
     """Delta-probe at ``current``, on that current's source range.
 
     The output must be on. Leaves the source at +current. A stop during a
@@ -94,14 +114,14 @@ def probe_delta(keithley, control, current: float, settle_s: float) -> Probe:
     for cycle in range(FPP_AUTOSELECT_PROBE_DISCARD_CYCLES + FPP_AUTOSELECT_PROBE_CYCLES):
         keithley.write(f":SOUR:CURR {i_mag}")
         control.sleep(settle_s)
-        v_plus, stat_plus = _read_v_stat(keithley)
+        v_plus, flag_plus = _read_checked(keithley, state_check)
         keithley.write(f":SOUR:CURR {-i_mag}")
         control.sleep(settle_s)
-        v_minus, stat_minus = _read_v_stat(keithley)
+        v_minus, flag_minus = _read_checked(keithley, state_check)
         if cycle < FPP_AUTOSELECT_PROBE_DISCARD_CYCLES:
             continue
         v_deltas.append((v_plus - v_minus) / 2.0)
-        if (stat_plus | stat_minus) & KEITHLEY_STAT_BIT_COMPLIANCE:
+        if _in_compliance(most_serious((flag_plus, flag_minus))):
             in_compliance = True
     keithley.write(f":SOUR:CURR {i_mag}")
     resistance, sigma_v = delta_probe_statistics(v_deltas, i_mag)
@@ -140,8 +160,8 @@ def _bound_finding(measurement_settings, compliance_v: float) -> Finding:
                    resistance=bound.ratio, expected_voltage=compliance_v, bound=True)
 
 
-def assess(keithley, control, measurement_settings, state, model_max_current: float,
-           settling_time: float) -> Finding:
+def assess(keithley, control, measurement_settings, state, state_check,
+           model_max_current: float, settling_time: float) -> Finding:
     """Probe the sample and conclude. The output is off again on return or raise."""
     seed = abs(state.source_current) or FPP_AUTOSELECT_MIN_CURRENT
     compliance_v = abs(float(measurement_settings.get('fpp_voltage_compliance') or 0.0))
@@ -150,11 +170,11 @@ def assess(keithley, control, measurement_settings, state, model_max_current: fl
     try:
         keithley.write(":OUTP ON")
         control.sleep(settling_time)
-        probe = probe_delta(keithley, control, seed, state.delta_settling)
+        probe = probe_delta(keithley, control, state_check, seed, state.delta_settling)
         if probe.in_compliance and seed > FPP_AUTOSELECT_MIN_CURRENT:
             # More resistive than V_compliance / seed. The smallest current
             # either measures it or shows it cannot be sourced at all.
-            probe = probe_delta(keithley, control, FPP_AUTOSELECT_MIN_CURRENT,
+            probe = probe_delta(keithley, control, state_check, FPP_AUTOSELECT_MIN_CURRENT,
                                 state.delta_settling)
     finally:
         keithley.write(":OUTP OFF")
@@ -222,7 +242,7 @@ def _proceed(control, events, detail: Dict[str, Any], prompt_timeout_s: Optional
     return True
 
 
-def find_current(keithley, control, events, measurement_settings, state,
+def find_current(keithley, control, events, measurement_settings, state, state_check,
                  model_max_current: float, settling_time: float,
                  prompt_timeout_s: Optional[float] = None) -> Optional[float]:
     """Choose the run's source current and program it. None = do not run.
@@ -240,9 +260,10 @@ def find_current(keithley, control, events, measurement_settings, state,
     if moving_filter:
         # A moving average over +I and -I readings is neither.
         keithley.write(":SENS:AVER OFF")
+        state_check.ask(filter=False)
     events.log('autoselect_probing',
                f"Auto-select: probing at {abs(requested)*1e3:.4g} mA...")
-    finding = assess(keithley, control, measurement_settings, state,
+    finding = assess(keithley, control, measurement_settings, state, state_check,
                      model_max_current, settling_time)
     detail = describe(finding, requested, target_sig_figs)
     events.log('autoselect', f"Auto-select: {finding.reason}")
@@ -269,6 +290,7 @@ def find_current(keithley, control, events, measurement_settings, state,
     keithley.write(f":SOUR:CURR {chosen}")
     if moving_filter:
         keithley.write(":SENS:AVER ON")
+        state_check.ask(filter=True)
     if four_point_power_level(worst_case, state.power_warn_w, state.power_stop_w) == 'warn':
         events.warn('power_envelope', "Warning: 4PP power envelope: " +
                     four_point_power_warning(worst_case, state.power_warn_w, chosen))

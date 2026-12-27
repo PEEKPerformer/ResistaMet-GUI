@@ -163,6 +163,7 @@ export interface VisaBackend {
  */
 export interface SessionStatus {
   instrument: InstrumentInfo | null;
+  instrument_state: InstrumentStatePayload | null;
   last_seq: number;
   mode: ("resistance" | "source_v" | "source_i" | "four_point" | "sweep" | "vdp") | null;
   output_may_be_on?: OutputInDoubt[];
@@ -186,6 +187,55 @@ export interface InstrumentInfo {
   max_source_v: number | null;
   model: string | null;
   source_limits?: [number, number][] | null;
+}
+/**
+ * What the instrument reports it is doing, beside what the run asked for.
+ *
+ * Sent at the run's first reading and whenever ``reported`` changes, not per
+ * sample. ``reported`` is read from the status word that came with a
+ * reading; nothing else is evidence of 4-wire sense. It is null when the
+ * word could not be read, or when its layout is not confirmed for the model
+ * (``unverified_because``). A disagreement that ends the run is an
+ * ``error`` with code ``state_mismatch``, after this event or, where the
+ * run goes on in spite of it, after the last reading.
+ */
+export interface InstrumentStatePayload {
+  asked: AskedState;
+  reported?: ReportedState | null;
+  status_word?: number | null;
+  unverified_because?: ("model" | "unreadable") | null;
+}
+/**
+ * What a run asks of the instrument, in the terms of the status word.
+ *
+ * ``None`` where the run does not ask: auto-ohms and offset compensation
+ * outside the ohms function. The terminals are not here: a run does not ask
+ * for them, its *RST selects the front ones.
+ */
+export interface AskedState {
+  auto_ohms?: boolean | null;
+  filter?: boolean;
+  measure: "voltage" | "current" | "resistance";
+  offset_compensation?: boolean | null;
+  sense: "2-wire" | "4-wire";
+  source: "voltage" | "current";
+}
+/**
+ * What the instrument said it was doing, from one status word.
+ *
+ * ``measure`` lists every function that was on. ``auto_ohms`` and
+ * ``offset_compensation`` are ``None`` unless resistance was measured:
+ * their bits are set or clear in the other functions too, and mean nothing
+ * there.
+ */
+export interface ReportedState {
+  auto_ohms?: boolean | null;
+  filter: boolean;
+  measure: ("voltage" | "current" | "resistance")[];
+  offset_compensation?: boolean | null;
+  sense: "2-wire" | "4-wire";
+  source: "voltage" | "current";
+  terminals: "front" | "rear";
 }
 /**
  * An instrument whose output was turned on and never confirmed off.

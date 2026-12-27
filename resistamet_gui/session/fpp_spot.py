@@ -6,6 +6,7 @@ The arithmetic is elsewhere (``spot_record.py``, ``run_statistics.py``,
 """
 import logging
 from pathlib import Path
+from typing import Optional
 
 from .spot_map import write_map_summary
 from .spot_record import position_message, spot_record_from_settings
@@ -70,7 +71,7 @@ class SpotReport:
         self._record = record       # None when the run carries no spot
         self._map_id = None         # set once the file is whole
 
-    def announce(self, path: str, stats) -> None:
+    def announce(self, path: str, stats, state_verified: Optional[bool]) -> None:
         """Emit spot_complete for a file that has just been finalized.
 
         Outside the guard around the finalize, with a code of its own: by now
@@ -82,6 +83,7 @@ class SpotReport:
                 'spot': self._record.spot.model_dump() if self._record else None,
                 'path': path,
                 'stats': stats,
+                'state_verified': state_verified,
             })
         except Exception as e:
             self._events.warn('spot_complete_failed',

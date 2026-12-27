@@ -302,8 +302,10 @@ class TestTheInstrumentsState:
         assert bench.result['valid'] is False
         assert bench.result['verdict'] is None
         assert said in bench.result['reason']
-        # The number is kept, marked, for whoever looks into it.
-        assert bench.result['value'] == pytest.approx(0.0, abs=0.01)
+        # The run ended there. Its row is kept, marked, for whoever looks into it.
+        assert bench.result['value'] is None
+        end = parse_metadata(path)
+        assert (end['end_reason'], end['total_samples']) == ('state_mismatch', 1)
         assert parse_metadata(path)['test_state.sense'] == said
         assert any(event.payload['code'] == 'test_state' for event in bench.sink.of_type('log'))
 

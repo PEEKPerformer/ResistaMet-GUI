@@ -1,6 +1,7 @@
 // The backend's settings and samples as the plane takes them.
 
 import type { Mode } from "../../generated/settings.ts";
+import { isOwnLimit } from "../../lib/reading.ts";
 import type { Ask, Reading } from "./operating.ts";
 
 /** What a mode's `measurement` settings ask for. Every mode sources one
@@ -83,6 +84,6 @@ export function readingFrom(sample: {
     ohms: number(derived?.["ratio"] ?? values["resistance"]),
     uV: number(derived?.["v_unc"] ?? values["voltage_unc"]),
     uI: number(derived?.["i_unc"] ?? values["current_unc"]),
-    atLimit: sample.compliance !== "OK",
+    atLimit: isOwnLimit(sample.compliance),
   };
 }

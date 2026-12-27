@@ -101,6 +101,16 @@ elapsed_s,V,I,V_over_I,Rs_ohm_sq,rho_ohm_cm,sigma_S_cm,V_unc_V,I_unc_A,complianc
 # total_samples: 10
 # duration_s: 1.1644561290740967
 # end_reason: target_samples
+# instrument_state.verified: true
+# instrument_state.readings_checked: 10
+# instrument_state.readings_not_checked: 0
+# instrument_state.not_covered: source level, compliance limit, ranges, integration time
+# instrument_state.status_word: 4230150
+# instrument_state.sense: 4-wire
+# instrument_state.source: current
+# instrument_state.measure: voltage
+# instrument_state.filter: on
+# instrument_state.terminals: front
 # spot_stats.n: 10
 # spot_stats.n_excluded: 0
 # spot_stats.rs.n: 10
@@ -246,13 +256,39 @@ The closed forms are in `resistamet_gui/calculations_geometry.py`. At the center
 | `duration_s` | s | From file open to finalize |
 | `marks_unwritten` | | Labels of the marks made after the last row, joined with `; `. A sweep's marks are all here: its rows have no `event` column. Present only when there were any |
 | `rows_unwritten` | | Rows the disk refused, which are missing from the file. Present only when there were any |
-| `end_reason` | | Why the run ended, as in the `run_ended` event: `completed`, `target_samples`, `user_stop`, `duration`, `compliance_stop`, `overpower`, `read_error`, `write_error`, `worker_error`, … |
+| `end_reason` | | Why the run ended, as in the `run_ended` event: `completed`, `target_samples`, `user_stop`, `duration`, `compliance_stop`, `overpower`, `read_error`, `write_error`, `state_mismatch`, `state_unverified`, `worker_error`, … |
+
+`state_unverified` is the end of a run in which not one status word could be read. `state_mismatch` is the end of a run in which the instrument [was not doing what the run asked for](concepts.md#what-is-verified). Its rows are flagged `STATE_MISMATCH` from there on.
 
 A van der Pauw file that measured all four geometries also has `vdp_result.*`; see [Van der Pauw](#van-der-pauw). A sweep has [`sweep_result.*`](#sweep_result-every-i-v-sweep), and a resistance or source run [`statistics.*`](#statistics-resistance-and-source-runs).
 
 ### `test_state.*`, `test_result.*` — runs of a test
 
 Whether the instrument reported the state the run asked for, and the result. See [Tests → In the file](tests.md#in-the-file).
+
+### `instrument_state.*` — what the instrument reported
+
+Read from the status word that came with each reading, not from the settings. The state is that of the first row's reading; anything that differed later is in `changes`.
+
+| Key | Meaning |
+|---|---|
+| `verified` | `true` when every reading's status word was read, and none said that the instrument was doing something else than the run asked for |
+| `not_covered` | What the status word does not say, and is therefore not verified: the source level, the compliance limit, the ranges, the integration time |
+| `readings_checked` | Readings whose status word was compared with the request. Two a row in four-point delta mode, `2 × readings_per_polarity` a row in van der Pauw |
+| `readings_not_checked` | Readings whose status word could not be read, or not be interpreted |
+| `not_verified_because` | Only on a model whose status word is not confirmed (a 2450, or one the app does not know). The file then has none of the keys below |
+| `status_word` | The first word itself, a decimal number (2400 Series User's Manual, 18-50) |
+| `sense` | `2-wire` or `4-wire` |
+| `source`, `measure` | `voltage`, `current`; `measure` also `resistance`, and several joined by `+` when more than one function was on |
+| `auto_ohms`, `offset_compensation` | `on`, `off`. Resistance runs only |
+| `filter` | `on`, `off` |
+| `terminals` | `front`, `rear`. A run's own reset selects the front ones |
+| `changes` | What changed during the run and at which row or point, `;`-separated. The first 20; `changes_not_listed` counts the rest |
+| `mismatch`, `mismatch_at` | Why the run ended as `state_mismatch`, in words, and the row or point (or van der Pauw reading) at which it was first met |
+| `mismatch_confirmed` | `false` when it rests on the manual alone, for this model and firmware; `mismatch` then says so. `true` when the run was cut short on it |
+| `mismatched_readings` | How many readings had it |
+
+A row or point is counted from 1 in the continuous modes and is the `point` column in a sweep.
 
 ### `spot_stats.*` — every four-point run
 
@@ -261,8 +297,8 @@ Written for every four-point run whose file is finalized, with or without a `spo
 | Key | Meaning |
 |---|---|
 | `spot_stats.n` | Rows that entered the statistics |
-| `spot_stats.n_excluded` | Rows left out because `compliance` was not `OK`. A row in compliance records a bound, not a measurement. |
-| `spot_stats.end_reason` | Why the run ended, as in the `run_ended` event: `target_samples` for a spot that ran its course, `user_stop`, `duration`, `compliance_stop`, `overpower`, `read_error`, `write_error`, `worker_error`, … Lets a reader tell a short spot from a whole one. Absent in files written before it was recorded. |
+| `spot_stats.n_excluded` | Rows left out because [`compliance`](#the-compliance-column) was not `OK`. A row held by a limit records a bound, not a measurement. |
+| `spot_stats.end_reason` | Why the run ended, as in the `run_ended` event: `target_samples` for a spot that ran its course, `user_stop`, `duration`, `compliance_stop`, `overpower`, `read_error`, `write_error`, `state_mismatch`, `state_unverified`, `worker_error`, … Lets a reader tell a short spot from a whole one. Absent in files written before it was recorded. |
 
 Then one group per derived quantity, `spot_stats.rs.*` (Ω/□), `spot_stats.rho.*` (Ω·cm) and `spot_stats.sigma.*` (S/cm), computed by `resistamet_gui/session/run_statistics.py` from the rows as they are written:
 
@@ -384,6 +420,22 @@ The two backends receive the same metadata dict, the same columns and the same r
 
 ## Per-mode columns
 
+### The `compliance` column
+
+One flag per row, in every mode. Only `OK` rows enter a mean, a fit or a van der Pauw result.
+
+| Flag | What it says | The number in the row |
+|---|---|---|
+| `OK` | A measurement, taken as asked | |
+| `V_COMP`, `I_COMP` (`COMP` in a sweep) | The source was at **the limit you set** | A bound |
+| `RANGE_COMP` | The source was held by the top of a fixed **measurement range** that is lower than the limit you set (range compliance). Auto range, or a higher range, avoids it | A bound, given by the range. `V_over_I` is what was read, not the value at the compliance setting |
+| `OVP` | The source was held by the instrument's own **overvoltage protection** | A bound, as above |
+| `OVERRANGE` | The reading was past the measurement range | None: `V_over_I` and what follows from it are `NaN` |
+| `NO_STATUS` | The status word that came with the reading could not be read, so neither compliance nor the wiring is known | As read, not verified |
+| `STATE_MISMATCH` | The instrument reported another state than [the run asked for](concepts.md#what-is-verified). The last row of its run, or each such row where the report is not confirmed and the run goes on (`instrument_state.mismatch_confirmed`) | V and I as read, but not of the measurement the file describes |
+
+`RANGE_COMP` and `OVP` come from bits 16 and 4 of the status word, `OVERRANGE` from the overflow value (`9.9e37`). When the word says the source was at your limit, that is the flag, whatever the value. Files written before these flags existed have `OK`, `V_COMP`, `I_COMP` and `COMP` only: a reading held by the range or by the protection was `OK`, and one past the range was in compliance.
+
 ### Resistance
 
 | Column | Unit | What it is |
@@ -401,7 +453,7 @@ Metadata `params`: `test_current_A`, `voltage_compliance_V`, `measurement_type`,
 **How compliance is flagged in resistance mode.** It depends on the range mode, because the voltage limit does.
 
 - **Manual range.** A row is `V_COMP` when `|V_meas| ≥ 0.99 ×` the effective voltage limit (`effective.voltage_compliance_V`), or when the status word's compliance bit is set. The 99 % rule is what does the work: on the 2400 and the 2420 the ohms function was seen on the bench (2026-09-18) never to set the compliance bit, and in manual range it reports the programmed current, so `R_ohm` under compliance is a plausible-looking wrong number. The bench showed 0.4998 V under a 0.5 V limit.
-- **Auto range** (the default). There is no fixed limit to compare with: auto-ohms sets its own per ohms range (2.1 V was read back at configure time on a 2420 asked for 0.5 V, while the top ranges measure up to 20 V), so a healthy 1 MΩ DUT at 10 V is not in compliance. A row is `V_COMP` only when the status bit is set or when the instrument answered with its overflow value (`9.9e37`), which it returns past its top range.
+- **Auto range** (the default). There is no fixed limit to compare with: auto-ohms sets its own per ohms range (2.1 V was read back at configure time on a 2420 asked for 0.5 V, while the top ranges measure up to 20 V), so a healthy 1 MΩ DUT at 10 V is not in compliance. A row is `V_COMP` only when the status bit is set. Past its top range the instrument returns its overflow value (`9.9e37`), and the row is `OVERRANGE`.
 
 The other continuous modes apply the 99 % test against their requested limit (`vsource_current_compliance`, `isource_voltage_compliance`, `fpp_voltage_compliance`) alongside the status bit.
 
@@ -476,7 +528,7 @@ One row per geometry (4 rows total per spot), both polarities captured in the sa
 | `label_neg` | | Operator-facing label for the negative-polarity measurement |
 | `V_neg` | V | Voltage at `−I` |
 | `current_A` | A | Sourced current magnitude (same `|I|` at both polarities) |
-| `compliance` | | `OK`, or `V_COMP` when either polarity of the row was read in voltage compliance (`vdp_result.compliance_readings` says which) |
+| `compliance` | | `OK`, or the [flag](#the-compliance-column) of the worse of the row's two polarities (`vdp_result.compliance_readings` says which readings a limit held) |
 | `event` | | Empty, or the labels of the marks made since the previous row, joined with `; `. Files up to 2.0.0rc4 do not have this column |
 
 The final sheet resistance, resistivity, f-factors, Q ratios, and the §11.1 homogeneity result land in the **metadata** at finalize, not as data rows. They appear in the trailing `# --- run completed ---` block with dotted keys:
@@ -489,13 +541,14 @@ The final sheet resistance, resistivity, f-factors, Q ratios, and the §11.1 hom
 - `vdp_result.homogeneous` (boolean — `true` when |ρ_A − ρ_B|/ρ_avg ≤ F76 §11.1 threshold)
 - `vdp_result.asymmetry_pct` (the |ρ_A − ρ_B|/ρ_avg × 100 number)
 - `vdp_result.current_a`, `vdp_result.thickness_cm`
+- `vdp_result.state_verified` — whether the instrument itself [reported](#instrument_state-what-the-instrument-reported) the state asked for at every reading
 - `vdp_result.voltages.<label>` — every raw V measurement, keyed by F76 geometry label
-- `vdp_result.valid` (boolean) and `vdp_result.invalid_reason` — `false`, with the reason, when the numbers are not a measurement: a reading was taken in voltage compliance (it is the limit, not the sample), or the V(+I) − V(−I) differences do not all have the sign the F76 wiring gives (swapped sense leads, for one). The numbers are kept for diagnosis; with inconsistent signs the sheet resistance and resistivities are `NaN` and `asymmetry_pct` is `Infinity`. `vdp_result.homogeneous` is `false` for every invalid result.
-- `vdp_result.compliance` (boolean) and `vdp_result.compliance_readings` — whether any reading was in compliance, and the F76 labels of those that were, space-separated (the labels contain commas)
+- `vdp_result.valid` (boolean) and `vdp_result.invalid_reason` — `false`, with the reason, when the numbers are not a measurement: a reading was held by a limit (it is the limit, not the sample), the status word of one could not be read, or the V(+I) − V(−I) differences do not all have the sign the F76 wiring gives (swapped sense leads, for one). The numbers are kept for diagnosis; with inconsistent signs the sheet resistance and resistivities are `NaN` and `asymmetry_pct` is `Infinity`. `vdp_result.homogeneous` is `false` for every invalid result.
+- `vdp_result.compliance` (boolean) and `vdp_result.compliance_readings` — whether a limit held any reading, and the F76 labels of those that were, space-separated (the labels contain commas)
 
 The uncertainties are combined standard uncertainties (k = 1). The instrument part is the voltage accuracy of the eight readings (on the fixed range when `voltage_auto_range` is `false`), averaged over the four geometries. The statistical part comes from the disagreement of the two reciprocal pairs of geometries (1 with 3, 2 with 4), each of which measures one resistance twice: `(1/4)·√((R₁ − R₃)² + (R₂ − R₄)²)`. It is not the standard deviation of the four resistances, which differ by Q on any sample that is not square.
 
-A run in which a raw reading overflowed, or whose file refused a row, ends without a `vdp_result`.
+A run in which a raw reading overflowed or came from an instrument in the wrong state, or whose file refused a row, ends without a `vdp_result`. A geometry cut short by the state check has `NaN` for the polarity that was not read.
 
 Metadata `params`: `source_current_A`, `voltage_compliance_V`, `voltage_auto_range`, `thickness_cm`, `settling_s`, `readings_per_polarity`, `auto_zero`, `standard: ASTM F76-08 Method A`.
 
@@ -506,7 +559,7 @@ Metadata `params`: `source_current_A`, `voltage_compliance_V`, `voltage_auto_ran
 | `point` | | Sweep index (0…N) |
 | `V_source` / `V_meas` | V | The voltage: `V_source`, sourced at this step, in a voltage sweep; `V_meas`, measured, in a current sweep |
 | `I_meas` / `I_source` | A | The current: `I_meas`, measured, in a voltage sweep; `I_source`, sourced at this step, in a current sweep |
-| `compliance` | | `OK` on a normal point, `COMP` when that point hit compliance |
+| `compliance` | | `OK` on a normal point, `COMP` when that point hit compliance, or another [flag](#the-compliance-column) |
 
 The header row is `point,V_source,I_meas,compliance` for a voltage sweep and `point,V_meas,I_source,compliance` for a current sweep; the voltage is always the second column and the current the third. Files written before this change have `V_source,I_meas` whatever was sourced; for those, `params.source_function` says which column was sourced.
 

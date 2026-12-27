@@ -148,7 +148,7 @@ def test_compliance_rows_are_left_out_as_the_run_leaves_them_out(window, monkeyp
 
     assert summary["Sheet Resistance (Ω/□)"][0] == "41"
     assert summary["Samples"] == ["2"]
-    assert summary["Excluded (compliance)"] == ["1"]
+    assert summary["Excluded (flagged)"] == ["1"]
 
 
 def test_a_quantity_with_no_value_exports_as_missing_not_zero(window, monkeypatch, tmp_path):

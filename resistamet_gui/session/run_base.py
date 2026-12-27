@@ -72,6 +72,9 @@ class RunBase:
         # What the run holds, from the step that opens it to _cleanup.
         self.keithley = None
         self.exporter = None
+        #: Holds every reading against what the run asked for; from the
+        #: configure step on.
+        self._state_check = None
         self._sleep_inhibitor = SleepInhibitor()
         #: When the file was opened, on steady_clock(): what the times within
         #: the run count from. None until there is a file.
@@ -166,6 +169,7 @@ class RunBase:
             'duration_s': 0.0 if self._started is None else steady_clock() - self._started,
             'path': self.filename or None,
             'output_verified': self._output_verified,
+            'state_verified': self._state_check.verified if self._state_check else None,
         })
         self._control.running = False
 

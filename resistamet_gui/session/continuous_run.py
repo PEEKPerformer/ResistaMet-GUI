@@ -10,6 +10,7 @@ here; the longer ones have a module of their own:
 * ``aux_log.py``: the auxiliary sensor
 * ``current_finder.py``: four-point, the source current chosen by a probe
 * ``polling.py`` and ``reading.py``: the sampling loop, and one reading
+* ``state_check.py``: every reading's status word against what was asked for
 * ``sweep_run.py``: the I-V sweep
 * ``fpp_spot.py`` and ``fpp_watch.py``: the four-point spot, and the checks on
   every sample
@@ -35,7 +36,7 @@ from . import current_finder
 from .aux_log import AuxLog, aux_connection_message
 from .bring_up import identify, line_frequency, reset, turn_filter_on
 from .configure import (
-    configure_four_point, configure_resistance, configure_source_i,
+    asked_state, configure_four_point, configure_resistance, configure_source_i,
     configure_source_v, configure_sweep, four_point_at_current, rejected_settings,
 )
 from .control import OK_REASONS, RunStopped
@@ -46,6 +47,7 @@ from .run_base import RunAbandoned, RunBase
 from .run_files import create_base_path, finalize_failure, missing_rows, open_exporter
 from .run_results import RunResults
 from .run_state import Acquisition, Instrument, RunPlan, Setup
+from .state_check import StateCheck
 from .sweep_run import SweepRun
 
 logger = logging.getLogger(__name__)
@@ -190,6 +192,9 @@ class ContinuousRun(RunBase):
                 # delay the points never had.
                 self.keithley.write(":SOUR:DEL:AUTO ON")
             self._abandon_if_a_setting_was_refused(plan, instrument)
+            self._state_check = StateCheck(self.keithley, self._control, self._events,
+                                           asked_state(self.mode, measurement),
+                                           instrument.spec, instrument.idn)
             reading_time_s = estimate_reading_time_s(measurement, line_hz, self.mode)
             self.keithley.allow_reading_time(reading_time_s)
             return Setup(state, source_label, reading_time_s)
@@ -277,6 +282,7 @@ class ContinuousRun(RunBase):
         try:
             chosen = current_finder.find_current(
                 self.keithley, self._control, self._events, measurement, setup.state,
+                self._state_check,
                 model_max_current=instrument.spec.max_source_i if instrument.spec else 1.05,
                 settling_time=plan.settling_time_s, prompt_timeout_s=self._prompt_timeout_s)
         except RunStopped:
@@ -347,7 +353,8 @@ class ContinuousRun(RunBase):
             keithley=self.keithley, control=self._control, events=self._events,
             exporter=self.exporter, results=self._results, mode=self.mode,
             measurement=self.settings['measurement'], state=setup.state,
-            model=instrument.model, started_at=self._started)
+            state_check=self._state_check, model=instrument.model, started_at=self._started)
+        self._state_check.begin_rows()
         # Prevent system sleep during measurement
         self._sleep_inhibitor.inhibit(f"ResistaMet: {self.mode} measurement on {self.sample_name}")
         try:
@@ -412,6 +419,7 @@ class ContinuousRun(RunBase):
         if self.exporter.refused_rows:
             self._control.fail('write_error')   # before the footer, which says why it ended
         try:
+            self._state_check.conclude()       # may be why the run ended
             end_metadata = {
                 'ended_at': datetime.now().isoformat(),
                 'total_samples': self.exporter.row_count,
@@ -426,6 +434,7 @@ class ContinuousRun(RunBase):
             leftover_marks = self._control.pending_marks()
             if leftover_marks:
                 end_metadata['marks_unwritten'] = "; ".join(leftover_marks)
+            end_metadata['instrument_state'] = self._state_check.footer()
             end_metadata.update(self._results.footer(end_metadata['end_reason']))
             if self._test:
                 end_metadata.update(self._test.footer(end_metadata))
@@ -442,7 +451,8 @@ class ContinuousRun(RunBase):
             self._events.error('rows_unwritten', 'file', missing_rows(self.exporter))
         if 'spot_stats' in end_metadata:
             self._spot_report = SpotReport(self._events, self._spot_record)
-            self._spot_report.announce(self.filename, end_metadata['spot_stats'])
+            self._spot_report.announce(self.filename, end_metadata['spot_stats'],
+                                       self._state_check.verified)
         if self._test:
             self._test.announce(self.filename)
         reason = self._control.finish_reason or 'completed'

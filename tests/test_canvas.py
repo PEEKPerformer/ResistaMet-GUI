@@ -1,4 +1,5 @@
-"""The 4PP spot bar chart with spots that have no Rs, or no SD."""
+"""The 4PP spot bar chart with spots that have no Rs or no SD, and the live
+plot's banner."""
 import warnings
 
 import pytest
@@ -64,3 +65,15 @@ class TestBarChartWithMissingValues:
     def test_no_spot_with_an_rs_still_draws(self, canvas):
         _draw_strictly(canvas, ['a', 'b'], [NAN, NAN], [NAN, NAN])
         assert _annotation(canvas) == []
+
+
+@pytest.mark.parametrize('flag, says', [
+    ('V_COMP', 'VOLTAGE COMPLIANCE HIT'), ('RANGE_COMP', 'HELD BY THE MEASUREMENT RANGE'),
+    ('OVP', 'HELD BY OVERVOLTAGE PROTECTION'), ('STATE_MISMATCH', 'REPORTED STATE IS NOT THE ONE ASKED FOR')])
+def test_the_banner_names_what_flagged_the_last_row(app, flag, says):
+    from resistamet_gui.ui.canvas import PgLiveCanvas
+    plot = PgLiveCanvas()
+    plot.update_plot([0.0, 1.0], [1.0, 2.0], ['OK', flag], {}, 'alice', 'wafer')
+    assert (plot.compliance_label.text(), plot.compliance_label.isHidden()) == (says, False)
+    plot.update_plot([0.0, 1.0, 2.0], [1.0, 2.0, 3.0], ['OK', flag, 'OK'], {}, 'alice', 'wafer')
+    assert plot.compliance_label.isHidden()

@@ -80,9 +80,13 @@ def test_a_sample_without_derived_values_fires_only_data_point():
     assert worker.sample_derived.emitted == []
 
 
-def test_compliance_becomes_compliance_hit():
-    worker = _send('compliance', {'kind': 'Voltage', 'stop_on_compliance': True})
-    assert worker.compliance_hit.emitted == [('Voltage',)]
+@pytest.mark.parametrize('limit, said', [
+    ('compliance', 'Voltage'), ('range', 'Measurement range'),
+    ('overvoltage', 'Overvoltage protection'), ('over_range', 'Over range')])
+def test_compliance_becomes_compliance_hit(limit, said):
+    """Only the operator's own limit comes as 'Voltage' or 'Current'."""
+    worker = _send('compliance', {'kind': 'Voltage', 'limit': limit, 'stop_on_compliance': True})
+    assert worker.compliance_hit.emitted == [(said,)]
 
 
 def test_overpower_becomes_overpower_hit():

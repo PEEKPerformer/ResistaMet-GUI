@@ -305,7 +305,8 @@ def _g(value: Any) -> str:
 def _left_out(count: Optional[int], what: str) -> str:
     if not count:
         return ''
-    return f"; {count} {what}{'s' if count != 1 else ''} in compliance left out"
+    # Flagged for whatever reason: the compliance counts say which.
+    return f"; {count} flagged {what}{'s' if count != 1 else ''} left out"
 
 
 def _continuous_result(block: Dict[str, Any]) -> Dict[str, Any]:

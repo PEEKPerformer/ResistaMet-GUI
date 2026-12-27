@@ -264,8 +264,8 @@ class TestResult:
             ('Ω', 102.0, pytest.approx(2.0), 3, 100.0, 104.0)
         assert result['R']['u_inst_per_reading'] == pytest.approx(0.06)
         assert result['excluded_in_compliance'] == 1
-        assert result['headline'] == ("R = 102 ± 2 Ω (mean ± SD of 3 readings; 1 row in "
-                                      "compliance left out)")
+        assert result['headline'] == ("R = 102 ± 2 Ω (mean ± SD of 3 readings; 1 flagged "
+                                      "row left out)")
         assert 'k = 1' in result['uncertainty']
 
     def test_source_v_gives_the_current_and_the_resistance(self):
@@ -309,7 +309,7 @@ class TestResult:
         assert 'rho' not in result and 'sigma' not in result
         assert result['excluded_in_compliance'] == 2
         assert result['headline'] == ("Rs = 56.31 ± 1.3585 Ω/□ (mean ± u_total, n = 10; "
-                                      "2 samples in compliance left out)")
+                                      "2 flagged samples left out)")
         assert 'u_inst' in result['uncertainty'] and 'k = 1' in result['uncertainty']
 
     def test_a_four_point_run_still_going_is_summarised_from_its_rows(self):

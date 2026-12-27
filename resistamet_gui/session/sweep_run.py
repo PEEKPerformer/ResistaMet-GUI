@@ -1,29 +1,54 @@
 """The I-V sweep, run by the instrument's own sweep engine."""
+import math
 from dataclasses import dataclass, field
 from typing import List
 
 from ..constants import MAX_WRITE_FAILURES
+from ..status_word import COMPLIANCE, parse_status_word
 from .control import RunStopped
+from .open_circuit import OpenCircuitHint
 from .run_state import Acquisition
-from .samples import sweep_point
+from .samples import is_overflow, measured
+from .state_check import OTHER_LIMITS
 
 
 def parse_sweep(response: str):
     """The points of a sweep's bulk answer, ``V,I,STAT`` after ``V,I,STAT``.
 
-    Yields ``(voltage, current, 'OK' or 'COMP', status word)``; the first three
-    as ``samples.sweep_point`` has them. A point that is not three numbers is
-    NaN: the ones after it keep their place.
+    Yields ``(voltage, current, overflowed, status word)``. The overflow value is
+    NaN, as in every row. A point that is not three numbers is NaN with no
+    status word: the ones after it keep their place.
     """
     parts = [p.strip() for p in response.split(',') if p.strip()]
     for i in range(0, len(parts), 3):
+        v, c, word = (parts[i:i + 3] + ['nan', 'nan'])[:3]
         try:
-            v = float(parts[i])
-            c = float(parts[i + 1]) if i + 1 < len(parts) else float('nan')
-            stat = int(float(parts[i + 2])) if i + 2 < len(parts) else 0
-        except (ValueError, IndexError):
-            v, c, stat = float('nan'), float('nan'), 0
-        yield (*sweep_point(v, c, stat), stat)
+            volts, amps = float(v), float(c)
+        except ValueError:
+            yield float('nan'), float('nan'), False, None
+            continue
+        yield (measured(volts), measured(amps), is_overflow(volts) or is_overflow(amps),
+               parse_status_word(word))
+
+
+def stepped_as_planned(source: str, values: List[float], start: float, stop: float,
+                       points: int) -> bool:
+    """Whether the sourced values of a leg are the ones it was to step through.
+
+    No status word shows a source that stands still. A sourced voltage is
+    answered as programmed (the sweep traces), so each is compared. A sourced
+    current is not to be relied on: after a change of level the 2420's CURR
+    element crept up to it over tens of readings. It has to have moved, no more.
+    """
+    known = [(k, value) for k, value in enumerate(values) if math.isfinite(value)]
+    if len(known) < 2 or start == stop:
+        return True
+    if source != 'VOLT':
+        moved = max(value for _k, value in known) - min(value for _k, value in known)
+        return moved > 0.05 * abs(stop - start)
+    step = (stop - start) / (points - 1)
+    allowed = max(2e-3 * max(abs(start), abs(stop)), 1e-5)
+    return all(abs(value - (start + k * step)) <= allowed for k, value in known)
 
 
 @dataclass
@@ -36,8 +61,6 @@ class SweepLeg:
     compliance: List[str] = field(default_factory=list)
     #: Whether each point's row reached the file.
     written: List[bool] = field(default_factory=list)
-    #: Of the last point.
-    status_word: int = 0
 
     def add(self, voltage: float, current: float, compliance: str, written: bool) -> None:
         self.voltages.append(voltage)
@@ -61,7 +84,9 @@ class SweepRun:
     """An I-V sweep on the instrument's own sweep engine.
 
     One ``:READ?`` a leg returns every point of it. An up-then-down sweep is
-    two legs, the second with start and stop exchanged.
+    two legs, the second with start and stop exchanged. The instrument sends a
+    whole leg at once, so a leg taken in the wrong state is written whole, its
+    points flagged, and the one after it is not run.
     """
 
     def __init__(self, run: Acquisition, reading_time_s: float):
@@ -71,9 +96,14 @@ class SweepRun:
         self._exporter = run.exporter
         self._results = run.results
         self._state = run.state
+        self._state_check = run.state_check
         self._delay_s = run.measurement.get('sweep_delay', 0.0)
         self._reading_time_s = reading_time_s
         self._write_failures = 0    # in a row
+        #: Whether this instrument is known to answer the sourced values of a
+        #: sweep as they were stepped: from the bench for a voltage (the sweep
+        #: traces), or from the leg before.
+        self._shows_steps = run.state.source == 'VOLT' and run.state_check.on_the_bench
 
     def run(self) -> None:
         """Every leg, every point in the file, then one event a leg."""
@@ -85,9 +115,9 @@ class SweepRun:
             for leg in legs:
                 self._events.emit('sweep_segment', {
                     'direction': leg.direction, 'voltages': leg.voltages,
-                    'currents': leg.currents, 'compliance': leg.compliance,
-                    'status_word': leg.status_word or None})
-            self._events.log('sweep_finished', f"Sweep complete: {self._summary(legs)}")
+                    'currents': leg.currents, 'compliance': leg.compliance})
+            ended = "stopped" if self._state_check.ended_run else "complete"
+            self._events.log('sweep_finished', f"Sweep {ended}: {self._summary(legs)}")
         except RunStopped:
             # Not a sweep error: the run shuts down as for any stop.
             raise
@@ -103,8 +133,9 @@ class SweepRun:
             raise RunStopped()
         self._keithley.write(":OUTP ON")
         self._allow_for_whole_leg()
-        forward = self._read_leg('forward', first_row=0)
-        if not self._state.up_down:
+        start, stop = self._state.start, self._state.stop
+        forward = self._read_leg('forward', start, stop, first_row=0)
+        if not self._state.up_down or self._state_check.ended_run:
             return [forward]
 
         self._events.log('sweep_reverse', "Running reverse sweep...")
@@ -113,7 +144,7 @@ class SweepRun:
             # The forward leg is in the file; the reverse is not run.
             raise RunStopped()
         self._keithley.write(":OUTP ON")
-        return [forward, self._read_leg('reverse', first_row=len(forward))]
+        return [forward, self._read_leg('reverse', stop, start, first_row=len(forward))]
 
     def _allow_for_whole_leg(self) -> None:
         """Give the one :READ? the time the whole leg takes.
@@ -128,17 +159,52 @@ class SweepRun:
             self._keithley.dev.timeout = max(
                 10000, int(self._state.points * per_point_s * 1500) + 5000)
 
-    def _read_leg(self, direction: str, first_row: int) -> SweepLeg:
+    def _read_leg(self, direction: str, start: float, stop: float, first_row: int) -> SweepLeg:
         """Run the leg the instrument is set up for, and write its points."""
         response = self._keithley.query(":READ?").strip()
         self._keithley.write(":OUTP OFF")
         leg = SweepLeg(direction)
-        for v, c, compliance, status_word in parse_sweep(response):
-            written = self._write_row([first_row + len(leg), v, c, compliance])
-            leg.add(v, c, compliance, written)
-            leg.status_word = status_word
+        points = []
+        for v, c, overflowed, word in parse_sweep(response):
+            at_limit = word is not None and word & COMPLIANCE
+            flag = self._state_check.check((word,), 'COMP' if at_limit else 'OK', overflowed,
+                                           where=f"point {first_row + len(points)}")
+            points.append((v, c, flag))
+        volts = self._state.source == 'VOLT'
+        on_plan = stepped_as_planned(self._state.source, [point[0 if volts else 1] for point in points],
+                                     start, stop, self._state.points)
+        if not on_plan and self._shows_steps and not self._state_check.ended_run:
+            self._state_check.end_run(
+                f"the instrument did not step its source as planned in the {direction} leg, "
+                f"{start:g} to {stop:g} {'V' if volts else 'A'} in "
+                f"{self._state.points} points. Pressing LOCAL ends a sweep's setup.",
+                where=f"point {first_row}")
+            points = [(v, c, 'STATE_MISMATCH') for v, c, _flag in points]
+        self._shows_steps = self._shows_steps or on_plan
+        for v, c, flag in points:
+            written = self._write_row([first_row + len(leg), v, c, flag])
+            leg.add(v, c, flag, written)
         self._results.add_leg(direction, *leg.as_filed())
+        self._report_other_limits(leg)
+        self._look_for_open_circuit(leg)
         return leg
+
+    def _look_for_open_circuit(self, leg: SweepLeg) -> None:
+        source = 'voltage' if self._state.source == 'VOLT' else 'current'
+        points = [point for point in zip(leg.voltages, leg.currents, leg.compliance)
+                  if point[0 if source == 'voltage' else 1]]
+        hint = OpenCircuitHint(self._events, self._state_check, source, readings=len(points))
+        if leg.direction == 'forward':
+            for point in points:
+                hint.look(*point)
+
+    def _report_other_limits(self, leg: SweepLeg) -> None:
+        """Say which points were held by a limit that is not the operator's."""
+        for flag, limit in OTHER_LIMITS.items():
+            points = leg.compliance.count(flag)
+            if points:
+                self._events.warn('compliance',
+                    f"Warning: at {points} of {len(leg)} points {limit.words}.")
 
     def _exchange_start_and_stop(self) -> None:
         source = self._state.source

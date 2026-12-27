@@ -132,16 +132,18 @@ class RunControl:
         self.proceed_event.set()
 
     def fail(self, reason: str) -> None:
-        """End the run on a fault: over a good reason, not over another failure.
+        """End the run, over a good reason but not over another failure.
 
-        A stop can land while a step is failing, and a run can reach its
-        target before its file turns out incomplete. ``finish`` would keep
-        that reason, and with it a run reported as ok beside its own error.
+        For a fault that a Stop, or a target reached, must not hide: the run
+        would otherwise be reported as ok.
         """
         with self._lock:
-            if self._finish_reason in OK_REASONS:
+            # In one step: a stop between the two would be the reason again.
+            if self._finish_reason is None or self._finish_reason in OK_REASONS:
                 self._finish_reason = reason
-        self.finish(reason)
+            self._running = False
+        self.stop_event.set()
+        self.proceed_event.set()
 
     def stopped(self) -> bool:
         return self.stop_event.is_set()

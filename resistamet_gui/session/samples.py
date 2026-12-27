@@ -12,7 +12,7 @@ from ..accuracy import (
     current_source_uncertainty, current_uncertainty,
     resistance_uncertainty, voltage_source_uncertainty, voltage_uncertainty,
 )
-from ..constants import KEITHLEY_COMPLIANCE_MAGIC_NUMBER, KEITHLEY_STAT_BIT_COMPLIANCE
+from ..constants import KEITHLEY_COMPLIANCE_MAGIC_NUMBER
 from ..data_export import splice_before_tail
 
 
@@ -44,12 +44,6 @@ def _elements(parts, count):
         values = []
     values += [float('nan')] * (count - len(values))
     return [measured(value) for value in values], any(map(is_overflow, values))
-
-
-def sweep_point(voltage, current, stat):
-    """One sweep point as its row has it: V, I and the compliance flag."""
-    flagged = stat & KEITHLEY_STAT_BIT_COMPLIANCE or is_overflow(voltage) or is_overflow(current)
-    return measured(voltage), measured(current), 'COMP' if flagged else 'OK'
 
 
 def _number(settings, key, default):
@@ -320,6 +314,9 @@ def build_row(mode, elapsed_time, data_dict, compliance_status, event_marker,
         dopant = str(measurement_settings.get('fpp_dopant_type') or 'none').lower()
         use_f84 = four_point_method(measurement_settings) == 'f84'
 
+        # At the operator's limit V/I is written as the bound that limit gives.
+        # Held by the measurement range or the overvoltage protection it is a
+        # bound too, but not that one: V/I stays as read.
         # Common kwargs for the legacy path.
         fpp_kwargs = dict(
             spacing_cm=_number(measurement_settings, 'fpp_spacing_cm', 0.1016),
@@ -352,7 +349,7 @@ def build_row(mode, elapsed_time, data_dict, compliance_status, event_marker,
             v_for_calc = v
             i_for_calc = i
             ratio_for_calc = calculate_ratio(v, i)
-            if compliance_status != 'OK':
+            if compliance_status == 'V_COMP':
                 i_floor = estimate_current_floor(src_i_setting)
                 i_eff = max(abs(i), i_floor) if np.isfinite(i) else i_floor
                 ratio_for_calc = abs(v_comp_setting) / i_eff if i_eff > 0 else float('nan')
@@ -398,7 +395,7 @@ def build_row(mode, elapsed_time, data_dict, compliance_status, event_marker,
             }
         else:
             # Legacy path: K * alpha * t * (V/I).
-            if compliance_status != 'OK':
+            if compliance_status == 'V_COMP':
                 from ..calculations import calculate_four_point_probe_bound
                 result = calculate_four_point_probe_bound(
                     v_compliance=v_comp_setting,

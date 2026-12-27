@@ -10,10 +10,6 @@ from .session.vdp_run import VdpRun
 
 logger = logging.getLogger(__name__)
 
-# Keithley 2400 series STATUS word bit masks (24-bit)
-# Bit 3: Compliance — source is in real compliance
-_STAT_BIT_COMPLIANCE = 1 << 3
-
 
 class _QtSink:
     """Event -> Qt Signal. The transition's whole Qt surface for run events.
@@ -46,7 +42,13 @@ class _QtSink:
                 payload['compliance'], payload['event_marker'],
             )
         elif kind == 'compliance':
-            self._worker.compliance_hit.emit(payload['kind'])
+            # 'Voltage' or 'Current' for the operator's own limit.
+            self._worker.compliance_hit.emit({
+                'compliance': payload['kind'],
+                'range': 'Measurement range',
+                'overvoltage': 'Overvoltage protection',
+                'over_range': 'Over range',
+            }[payload['limit']])
         elif kind == 'overpower_trip':
             self._worker.overpower_hit.emit(payload['measured_w'], payload['stop_w'])
         elif kind == 'sweep_segment':
@@ -80,7 +82,7 @@ class MeasurementWorker(QThread):
     status_update = Signal(str)
     measurement_complete = Signal(str)
     error_occurred = Signal(str)
-    compliance_hit = Signal(str)  # 'Voltage' or 'Current'
+    compliance_hit = Signal(str)  # 'Voltage', 'Current' or another limit; see _QtSink
     overpower_hit = Signal(float, float)  # measured_power_w, hard_stop_w (4PP only)
     sweep_complete = Signal(list, list, list)  # voltages, currents, compliance_list
     # 4PP only: the derived Rs / rho / sigma written to this sample's CSV row.

@@ -452,7 +452,7 @@
         },
         "SpotStats": {
           "additionalProperties": false,
-          "description": "The statistics block of a four-point run, as its file footer has it.\n\n``n`` samples entered the statistics; ``n_excluded`` were in compliance\nand left out, because they record a bound rather than a measurement.",
+          "description": "The statistics block of a four-point run, as its file footer has it.\n\n``n`` samples entered the statistics; ``n_excluded`` were flagged and left\nout: held by a limit, so that they record a bound rather than a\nmeasurement, or not known to be what the run asked for.",
           "properties": {
             "end_reason": {
               "anyOf": [

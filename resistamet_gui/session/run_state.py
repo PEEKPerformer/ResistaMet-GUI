@@ -87,6 +87,8 @@ class Acquisition:
     measurement: Dict[str, Any]
     #: What this mode's configure step decided (``configure.py``).
     state: Any
+    #: Gives every row its flag (``state_check.py``).
+    state_check: Any
     #: "2400", "2420", ...: which accuracy table applies.
     model: str
     #: When the file starts to count its elapsed seconds, on steady_clock().

@@ -74,6 +74,10 @@ class TestFilters:
                              event_marker='', values={}))
         assert hub._forward(_event('compliance', kind='Voltage')) is True
 
+    def test_another_limit_on_the_same_quantity_is_a_transition(self, hub):
+        hub._forward(_event('compliance', kind='Voltage', limit='compliance'))
+        assert hub._forward(_event('compliance', kind='Voltage', limit='range')) is True
+
     def test_switching_compliance_kind_is_a_transition(self, hub):
         hub._forward(_event('compliance', kind='Voltage'))
         assert hub._forward(_event('compliance', kind='Current')) is True
