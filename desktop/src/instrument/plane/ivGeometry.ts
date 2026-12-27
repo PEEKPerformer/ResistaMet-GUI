@@ -1,5 +1,6 @@
-// The I-V face: the same plane with plain axes, for a curve.
+// A sweep's curve on the plane: its points, its paper and its paths.
 
+import { project, type Scale } from "../../lib/plot/axis.ts";
 import { isReading, sourceSpan, type Ask } from "./operating.ts";
 import { at, px, type Rect, type XY } from "./planeGeometry.ts";
 
@@ -15,7 +16,8 @@ export interface Leg {
 export interface CurvePoint {
   v: number;
   i: number;
-  atLimit: boolean;
+  /** What the backend says about it: "OK", or why it is in no result. */
+  flag: string;
 }
 
 /** A leg's points in measured order. Null where there is no reading, so that a
@@ -23,7 +25,7 @@ export interface CurvePoint {
 export function pointsOf(leg: Leg): (CurvePoint | null)[] {
   return leg.voltages.map((v, k) => {
     const i = leg.currents[k];
-    return isReading(v) && isReading(i) ? { v, i, atLimit: (leg.compliance[k] ?? "OK") !== "OK" } : null;
+    return isReading(v) && isReading(i) ? { v, i, flag: leg.compliance[k] ?? "OK" } : null;
   });
 }
 
@@ -91,26 +93,25 @@ function paper([lo, hi]: [number, number]): [number, number] {
   return [lo, hi];
 }
 
-export interface Linear extends Rect {
+export interface CurveFrame extends Rect {
+  scales: { v: Scale; i: Scale };
+  /** NaN for a value the axis has no place for: zero, on a logarithmic one. */
   x: (volts: number) => number;
   y: (amps: number) => number;
 }
 
-/** Fits the window into the area, with `inset` pixels between the outermost
- *  points and the edge where no wall stands. */
-export function linearFrame(area: Rect, window: Window): Linear {
-  const across = (area.right - area.left) / (window.v[1] - window.v[0]);
-  const up = (area.bottom - area.top) / (window.i[1] - window.i[0]);
+export function curveFrame(area: Rect, v: Scale, i: Scale): CurveFrame {
   return {
     ...area,
-    x: (volts) => area.left + (volts - window.v[0]) * across,
-    y: (amps) => area.bottom - (amps - window.i[0]) * up,
+    scales: { v, i },
+    x: (volts) => project(volts, v, area.left, area.right),
+    y: (amps) => project(amps, i, area.bottom, area.top),
   };
 }
 
 /** A leg as drawing instructions, in measured order. */
 export function legPaths(
-  frame: Linear,
+  frame: CurveFrame,
   points: (CurvePoint | null)[],
 ): { line: string; dots: string; stopped: string } {
   let line = "";
@@ -118,14 +119,14 @@ export function legPaths(
   let stopped = "";
   let pen = "M";
   for (const p of points) {
-    if (p === null) {
+    const [x, y] = p === null ? [NaN, NaN] : [frame.x(p.v), frame.y(p.i)];
+    if (p === null || Number.isNaN(x + y)) {
       pen = "M";
       continue;
     }
-    const [x, y] = [frame.x(p.v), frame.y(p.i)];
     line += pen + at(x, y);
     pen = "L";
-    if (p.atLimit) stopped += ring(x, y, 4);
+    if (p.flag !== "OK") stopped += ring(x, y, 4);
     else dots += `M${at(x, y)}h0`;
   }
   return { line, dots, stopped };
@@ -135,19 +136,22 @@ export const ring = (x: number, y: number, r: number): string =>
   `M${at(x - r, y)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
 
 /** Where along a drawn leg an arrowhead goes, and which way it points: `share`
- *  of the way along the line, by its length on the screen. Null for a leg too
- *  short to have a direction. */
+ *  of the way along what is on the paper, by its length on the screen. Null
+ *  for a leg too short to have a direction. */
 export function headingAt(
-  frame: Linear,
+  frame: CurveFrame,
   points: (CurvePoint | null)[],
   share: number,
 ): (XY & { degrees: number }) | null {
-  const strokes = points.slice(1).flatMap((to, k) => {
-    const from = points[k];
+  const spots = points.map((p) => {
+    const [x, y] = p === null ? [NaN, NaN] : [frame.x(p.v), frame.y(p.i)];
+    return x >= frame.left && x <= frame.right && y >= frame.top && y <= frame.bottom ? { x, y } : null;
+  });
+  const strokes = spots.slice(1).flatMap((to, k) => {
+    const from = spots[k];
     if (!from || !to) return [];
-    const [x, y] = [frame.x(from.v), frame.y(from.i)];
-    const [dx, dy] = [frame.x(to.v) - x, frame.y(to.i) - y];
-    return [{ x, y, dx, dy, length: Math.hypot(dx, dy) }];
+    const [dx, dy] = [to.x - from.x, to.y - from.y];
+    return [{ ...from, dx, dy, length: Math.hypot(dx, dy) }];
   });
   const total = strokes.reduce((sum, stroke) => sum + stroke.length, 0);
   if (total < 40) return null;
@@ -162,13 +166,49 @@ export function headingAt(
   return null;
 }
 
+/** The line v = offset + ohms x i across the paper. Straight on plain axes; on
+ *  a logarithmic one it is not, and may leave the paper and come back. `signs`
+ *  are the directions the sweep went in: on a logarithmic voltage axis both
+ *  lie on the same side. */
+export function fitPath(frame: CurveFrame, ohms: number, offsetV: number, signs: readonly (1 | -1)[]): string {
+  if (!Number.isFinite(ohms) || ohms === 0 || !Number.isFinite(offsetV)) return "";
+  const { v, i } = frame.scales;
+  if (!v.log && !i.log) {
+    const ends = fitEnds({ v: [v.min, v.max], i: [i.min, i.max] }, ohms, offsetV);
+    return ends === null ? "" : `M${ends.map((p) => at(frame.x(p.v), frame.y(p.i))).join("L")}`;
+  }
+  // Even steps along the voltage axis.
+  const STEPS = 160;
+  let d = "";
+  for (const sign of v.log ? signs : [1]) {
+    let pen = "M";
+    for (let k = 0; k <= STEPS; k++) {
+      const volts = sign * (v.log ? v.min * (v.max / v.min) ** (k / STEPS) : v.min + ((v.max - v.min) * k) / STEPS);
+      const [x, y] = [frame.x(volts), frame.y((volts - offsetV) / ohms)];
+      if (Number.isNaN(x + y)) pen = "M";
+      else {
+        d += pen + at(x, y);
+        pen = "L";
+      }
+    }
+  }
+  return d;
+}
+
+/** What a leg is called: by the way it went, and "Back" for the second. */
+export function legName({ direction, voltages, currents }: Leg): string {
+  if (direction === "reverse") return "Back";
+  const rise = (values: readonly number[]): number => values[values.length - 1]! - values[0]!;
+  // Either quantity tells; an open circuit has no current to go by.
+  return (rise(voltages) || rise(currents)) < 0 ? "Down" : "Up";
+}
+
 /** The line v = offset + ohms x i, cut to the window; null when it misses it. */
 export function fitEnds(
-  window: Window,
+  window: Pick<Window, "v" | "i">,
   ohms: number,
   offsetV: number,
 ): [{ v: number; i: number }, { v: number; i: number }] | null {
-  if (!Number.isFinite(ohms) || ohms === 0 || !Number.isFinite(offsetV)) return null;
   // Both ends as currents, so that the cut is one comparison.
   const [a, b] = window.v.map((v) => (v - offsetV) / ohms).sort((m, n) => m - n) as [number, number];
   const [from, to] = [Math.max(a, window.i[0]), Math.min(b, window.i[1])];

@@ -153,6 +153,11 @@ function contact(limit: number, points = 41): Leg[] {
   return [leg("forward", -4e-5), leg("reverse", 4e-5)];
 }
 
+/** The same curve on a sample that lets `share` of the current through. */
+function scaled(legs: Leg[], share: number): Leg[] {
+  return legs.map((leg) => ({ ...leg, currents: leg.currents.map((i) => i * share) }));
+}
+
 /** Current driven into something that switches: the voltage folds back. */
 function foldBack(): Leg {
   const up = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7].map((v) => [v, v / 900]);
@@ -183,9 +188,15 @@ const iv = (more: Partial<Iv>): Iv => ({
   reported: { limit: true },
   legs: contact(6e-3),
   live: false,
-  fit: { ohms: 213.2, offsetV: 0, label: "straight line, 213.2 \u03a9" },
+  fits: [{ ohms: 213.2, offsetV: 0, label: "line, 213.2 \u03a9" }],
   ...more,
 });
+
+/** Contacts measured before this one. */
+const EARLIER = [
+  { name: "contact B1", legs: scaled(contact(6e-3), 0.8) },
+  { name: "contact A4", legs: scaled(contact(6e-3).slice(0, 1), 0.45) },
+];
 
 export const CASES: Record<string, PlaneProps> = {
   ready: large({}),
@@ -270,8 +281,8 @@ export const CASES: Record<string, PlaneProps> = {
   "lamp-small": lamp({ width: 77, height: 42 }),
   iv: iv({}),
   "ready-sweep-millivolts": large({ ask: sweep("voltage", -0.1, 0.1, 1e-3), last: null }),
-  "iv-asked": iv({ legs: [], fit: null, reported: { limit: false } }),
-  "iv-one-leg": iv({ legs: contact(6e-3).slice(0, 1), live: true, fit: null }),
+  "iv-asked": iv({ legs: [], fits: [], reported: { limit: false } }),
+  "iv-one-leg": iv({ legs: contact(6e-3).slice(0, 1), live: true, fits: [] }),
   "iv-far-from-limit": iv({
     ask: sweep("voltage", 0, 1, 0.1),
     legs: [contact(1)[0]!].map((leg) => ({
@@ -280,11 +291,15 @@ export const CASES: Record<string, PlaneProps> = {
       currents: leg.currents.map(Math.abs),
     })),
   }),
-  "iv-fold-back": iv({ ask: sweep("current", 0, 5e-3, 1), legs: [foldBack()], fit: null }),
+  "iv-fold-back": iv({ ask: sweep("current", 0, 5e-3, 1), legs: [foldBack()], fits: [] }),
   "iv-gap": iv({
     legs: contact(6e-3).map((leg, k) =>
       k === 0 ? { ...leg, currents: leg.currents.map((i, n) => (n >= 12 && n < 15 ? 9.9e37 : i)) } : leg,
     ),
   }),
   "iv-1024": iv({ width: 640, height: 360 }),
+  "iv-behind": iv({ ghosts: EARLIER }),
+  "iv-log": iv({ log: { v: false, i: true }, ghosts: EARLIER }),
+  "iv-log-both": iv({ log: { v: true, i: true } }),
+  "iv-zoomed": iv({ view: { x: { min: 0.55, max: 0.95 }, y: { min: 3e-3, max: 6.4e-3 } } }),
 };
