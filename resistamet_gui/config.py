@@ -145,12 +145,54 @@ def _stricter_cap(one, other):
     return min((cap for cap in (one, other) if cap is not None), default=None)
 
 
-def _read_json_object(path: str) -> Dict:
-    with open(path, 'r') as f:
-        loaded = json.load(f)
+#: What a key of the machine file has to be, where a wrong type would quietly
+#: read as something else: another instrument, or limits nobody set.
+#: ``allow_agents`` is not here: anything but true already means no.
+_MACHINE_TYPES = {'gpib_address': str, 'visa_library': str, 'gpib_interface': str,
+                  _AGENT_LIMITS: dict}
+
+_CONFIG_TYPES = {**{key: dict for key, default in DEFAULT_SETTINGS.items()
+                    if isinstance(default, dict)},
+                 'users': list, 'user_settings': dict, 'machines': dict, 'migrations': list}
+
+
+def _check_types(loaded, types: Dict[str, type], where: str = '') -> None:
+    """Raise ValueError for something that parsed and is not what it has to be."""
     if not isinstance(loaded, dict):
-        raise ValueError(f"expected a JSON object, found {type(loaded).__name__}")
+        raise ValueError(f"{where or 'the file'} is not a JSON object")
+    for key, expected in types.items():
+        if key in loaded and not isinstance(loaded[key], expected):
+            kind = {dict: 'an object', list: 'a list', str: 'text'}[expected]
+            raise ValueError(f"{where + '.' if where else ''}{key} is not {kind}")
+
+
+def _read_json(path: str):
+    with open(path, 'r') as f:
+        return json.load(f)
+
+
+def _read_machine_file(path: str) -> Dict:
+    loaded = _read_json(path)
+    _check_types(loaded, _MACHINE_TYPES)
     return loaded
+
+
+def _read_config_file(path: str) -> Dict:
+    """A config with every default filled in; raises for one that is damaged.
+
+    A section of the wrong type is as unreadable as half a file. It is not
+    skipped: the defaults in its place would be settings nobody chose.
+    """
+    loaded = _read_json(path)
+    _check_types(loaded, _CONFIG_TYPES)
+    for name, profile in loaded.get('user_settings', {}).items():
+        _check_types(profile, {section: dict for section in (*_USER_SECTIONS, _AGENT_LIMITS)},
+                     f'user_settings.{name}')
+    if not all(isinstance(name, str) for name in loaded.get('users', [])):
+        raise ValueError("users is not a list of names")
+    if not isinstance(loaded.get('last_user'), (str, type(None))):
+        raise ValueError("last_user is not a name")
+    return _with_defaults(loaded)
 
 
 def write_json_atomically(path: str, data: Dict) -> None:
@@ -290,18 +332,24 @@ class ConfigManager:
         return self.config_file in self.unreadable
 
     def _open(self) -> None:
-        self.unreadable = {}
+        unreadable: Dict[str, Dict[str, Optional[str]]] = {}
         # The config as this manager last read or wrote it: what a save
         # compares with to tell its own changes from everybody else's.
         self._baseline: Dict = {}
-        self._machine = self._load_machine_file()
-        self.config = self.load_config()
+        self._machine = self._read_at_open(self.machine_file, _read_machine_file,
+                                           unreadable) or {}
+        self.config = self._load_config(unreadable)
         if not self._baseline:
             self._baseline = copy.deepcopy(self.config)
-        if self.load_failed or self.read_only:
-            # A migration would "fix" the defaults and save them over the
-            # file, which may only be half-synced and whole again in a moment.
-            return
+        if self.config_file not in unreadable and not self.read_only:
+            # Not on the defaults standing in for a file: a migration would
+            # "fix" them and save them over it, and it may only be
+            # half-synced and whole again in a moment.
+            self._migrate()
+        # Last: what was unreadable stays so until all of this has worked.
+        self.unreadable = unreadable
+
+    def _migrate(self) -> None:
         try:
             if self.persist_on_open:
                 self._migrate_machine_file()
@@ -314,11 +362,16 @@ class ConfigManager:
 
     # --- settings files that cannot be read --------------------------------
 
-    def _read_at_open(self, path: str) -> Optional[Dict]:
+    @staticmethod
+    def _read_at_open(path: str, read: Callable[[str], Dict],
+                      unreadable: Dict[str, Dict[str, Optional[str]]]) -> Optional[Dict]:
+        """The file's content; None when there is none, or it goes in ``unreadable``."""
+        if not os.path.exists(path):
+            return None
         try:
-            return _read_json_object(path)
+            return read(path)
         except Exception as e:
-            self.unreadable[path] = {'path': path, 'error': str(e), 'kept_as': None}
+            unreadable[path] = {'path': path, 'error': str(e), 'kept_as': None}
             logger.error(
                 f"Settings file '{path}' could not be read: {str(e)}. Running on the "
                 "defaults, in memory. The file is left as it is, and is copied aside "
@@ -348,11 +401,6 @@ class ConfigManager:
                     self._set_unreadable_file_aside(path)
 
     # --- machine-local layer ---------------------------------------------
-
-    def _load_machine_file(self) -> Dict:
-        if not os.path.exists(self.machine_file):
-            return {}
-        return self._read_at_open(self.machine_file) or {}
 
     def _write(self, path: str, data: Dict) -> None:
         if self.read_only:
@@ -386,7 +434,7 @@ class ConfigManager:
             writable = True
             if os.path.exists(self.machine_file):
                 try:
-                    self._machine = _read_json_object(self.machine_file)
+                    self._machine = _read_machine_file(self.machine_file)
                 except Exception:
                     writable = self._set_unreadable_file_aside(self.machine_file)
             self._machine.update(change())
@@ -565,9 +613,10 @@ class ConfigManager:
 
     # --- file IO ----------------------------------------------------------
 
-    def load_config(self) -> Dict:
+    def _load_config(self, unreadable: Dict[str, Dict[str, Optional[str]]]) -> Dict:
         if os.path.exists(self.config_file):
-            return _with_defaults(self._read_at_open(self.config_file) or {})
+            return (self._read_at_open(self.config_file, _read_config_file, unreadable)
+                    or copy.deepcopy(DEFAULT_SETTINGS))
         elif self.read_only or not self.persist_on_open:
             logger.info(f"Configuration file '{self.config_file}' not found. Using defaults.")
             return copy.deepcopy(DEFAULT_SETTINGS)
@@ -631,7 +680,7 @@ class ConfigManager:
         if not os.path.exists(self.config_file):
             return self.config
         try:
-            theirs = _with_defaults(_read_json_object(self.config_file))
+            theirs = _read_config_file(self.config_file)
         except Exception as e:
             logger.error(f"Configuration file '{self.config_file}' cannot be read "
                          f"back for saving: {str(e)}")

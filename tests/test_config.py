@@ -1033,6 +1033,54 @@ class TestTwoManagers:
         assert len(users) == 45
 
 
+#: Valid JSON whose sections are not what they have to be: a hand edit, or a
+#: file another program wrote.
+MISSHAPEN = [
+    {'measurement': None}, {'file': []}, {'users': None}, {'users': 'alice'}, {'users': [1]},
+    {'user_settings': None}, {'user_settings': {'alice': None}},
+    {'user_settings': {'alice': {'measurement': None}}}, {'machines': None},
+    {'migrations': None}, {'last_user': 5},
+]
+
+
+class TestAConfigOfTheWrongShape:
+    """It parses, and is no more a config than half a file is."""
+
+    @pytest.mark.parametrize('content', MISSHAPEN, ids=json.dumps)
+    def test_is_unreadable_and_left_alone(self, temp_config_file, machine_file, content):
+        text = json.dumps({'users': ['alice'], **content})
+        Path(temp_config_file).write_text(text)
+        manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+
+        assert list(manager.unreadable) == [temp_config_file]
+        assert next(iter(content)) in manager.unreadable[temp_config_file]['error']
+        assert manager.get_users() == []
+        assert manager.get_user_settings('alice')['measurement']['nplc'] == 1
+        assert Path(temp_config_file).read_text() == text
+
+    @pytest.mark.parametrize('content', MISSHAPEN, ids=json.dumps)
+    def test_is_kept_aside_when_it_turns_up_under_a_save(self, temp_config_file, machine_file,
+                                                         content):
+        manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        manager.add_user('alice')
+        Path(temp_config_file).write_text(json.dumps(content))
+
+        manager.add_user('bob')
+
+        assert json.loads(Path(temp_config_file).read_text())['users'] == ['alice', 'bob']
+        (kept,) = Path(temp_config_file).parent.glob('*.corrupt-*')
+        assert json.loads(kept.read_text()) == content
+
+    @pytest.mark.parametrize('content', [{'gpib_address': None}, {'visa_library': 5},
+                                         {'agent_limits': None}, {'agent_limits': [30]}],
+                             ids=json.dumps)
+    def test_the_machine_file_too(self, temp_config_file, machine_file, content):
+        Path(machine_file).write_text(json.dumps(content))
+        manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        assert list(manager.unreadable) == [machine_file]
+        assert manager.get_gpib_address() == DEFAULT_SETTINGS['measurement']['gpib_address']
+
+
 class TestTwoProgramsOnOneMachineFile:
     """The PySide6 window and a backend each read the machine file once, at start."""
 
