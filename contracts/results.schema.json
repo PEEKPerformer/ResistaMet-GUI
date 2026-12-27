@@ -1,0 +1,391 @@
+{
+  "definitions": {
+    "RunList": {
+      "$defs": {
+        "RunEntry": {
+          "additionalProperties": false,
+          "description": "A run, or the four-point runs of one film (``spots``).\n\n``id`` names it to every ``/results`` route: a run's is the full path of\nits file. ``state``: ``finished`` runs closed their file, ``going`` is the\nrun this backend is on, ``cut_off`` has no end block, and ``unreadable``\nsays why in ``error``.",
+          "properties": {
+            "doubts": {
+              "default": [],
+              "items": {
+                "type": "string"
+              },
+              "title": "Doubts",
+              "type": "array"
+            },
+            "duration_s": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Duration S"
+            },
+            "end_reason": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "End Reason"
+            },
+            "error": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Error"
+            },
+            "figure": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/RunFigure"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "folder": {
+              "title": "Folder",
+              "type": "string"
+            },
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "mode": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Mode"
+            },
+            "modified": {
+              "title": "Modified",
+              "type": "number"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "operator": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Operator"
+            },
+            "sample": {
+              "title": "Sample",
+              "type": "string"
+            },
+            "size": {
+              "title": "Size",
+              "type": "integer"
+            },
+            "spot": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/RunSpot"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "spots": {
+              "default": [],
+              "items": {
+                "$ref": "#/$defs/RunEntry"
+              },
+              "title": "Spots",
+              "type": "array"
+            },
+            "started_at": {
+              "title": "Started At",
+              "type": "number"
+            },
+            "state": {
+              "default": "finished",
+              "enum": [
+                "finished",
+                "going",
+                "cut_off",
+                "unreadable"
+              ],
+              "title": "State",
+              "type": "string"
+            },
+            "test": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/RunTestName"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "folder",
+            "size",
+            "modified",
+            "sample",
+            "operator",
+            "mode",
+            "test",
+            "started_at",
+            "duration_s",
+            "state",
+            "end_reason",
+            "error",
+            "figure",
+            "doubts",
+            "spot",
+            "spots"
+          ],
+          "title": "RunEntry",
+          "type": "object"
+        },
+        "RunFigure": {
+          "additionalProperties": false,
+          "description": "The one number a run is listed by.\n\n``u`` is one standard uncertainty and ``u_is`` what of: the instrument's\naccuracy, the scatter about a line, both. ``sd`` is the spread of the\n``n`` readings, or of a film's spots. ``worked_out``: the file records no\nresult, and this one is from its rows.",
+          "properties": {
+            "n": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "N"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "quantity": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "r",
+                    "v",
+                    "i"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Quantity"
+            },
+            "sd": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Sd"
+            },
+            "u": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "U"
+            },
+            "u_is": {
+              "default": "",
+              "title": "U Is",
+              "type": "string"
+            },
+            "unit": {
+              "default": "",
+              "title": "Unit",
+              "type": "string"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Value"
+            },
+            "worked_out": {
+              "default": false,
+              "title": "Worked Out",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "name",
+            "value",
+            "u",
+            "u_is",
+            "unit",
+            "quantity",
+            "sd",
+            "n",
+            "worked_out"
+          ],
+          "title": "RunFigure",
+          "type": "object"
+        },
+        "RunSpot": {
+          "additionalProperties": false,
+          "description": "Which placement of a film a four-point run was. ``counted``: it is one\nof those the film's figure is made of.",
+          "properties": {
+            "counted": {
+              "default": true,
+              "title": "Counted",
+              "type": "boolean"
+            },
+            "index": {
+              "title": "Index",
+              "type": "integer"
+            },
+            "label": {
+              "default": "",
+              "title": "Label",
+              "type": "string"
+            },
+            "map_id": {
+              "title": "Map Id",
+              "type": "string"
+            }
+          },
+          "required": [
+            "map_id",
+            "index",
+            "label",
+            "counted"
+          ],
+          "title": "RunSpot",
+          "type": "object"
+        },
+        "RunTestName": {
+          "additionalProperties": false,
+          "description": "The named test a run carried out.",
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "version": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Version"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "version"
+          ],
+          "title": "RunTestName",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "One page of the record. ``total`` counts what matches in the files read\nso far, and ``unread`` the files that have not been read yet: ask again\nuntil it is 0. ``missing`` names data folders that are not there.",
+      "properties": {
+        "files": {
+          "title": "Files",
+          "type": "integer"
+        },
+        "missing": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Missing",
+          "type": "array"
+        },
+        "runs": {
+          "items": {
+            "$ref": "#/$defs/RunEntry"
+          },
+          "title": "Runs",
+          "type": "array"
+        },
+        "total": {
+          "title": "Total",
+          "type": "integer"
+        },
+        "unread": {
+          "title": "Unread",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "runs",
+        "total",
+        "files",
+        "unread",
+        "missing"
+      ],
+      "title": "RunList",
+      "type": "object"
+    }
+  }
+}

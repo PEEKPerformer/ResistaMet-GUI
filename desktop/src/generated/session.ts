@@ -33,6 +33,7 @@ export interface ConnectionDiagnosis {
   identity?: string | null;
   next_step: string;
   on_bus?: string[] | null;
+  title: string;
 }
 
 /**
@@ -210,5 +211,6 @@ export interface PendingPrompt {
  */
 export interface TestRef {
   id: string;
+  title: string;
   version: number;
 }

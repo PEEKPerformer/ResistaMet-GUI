@@ -19,6 +19,7 @@ export interface SaveTest {
     [k: string]: boolean | number | string | undefined;
   };
   shared?: boolean;
+  title: string;
   username: string;
   why?: string;
 }
@@ -88,6 +89,7 @@ export interface Definition {
     [k: string]: string | undefined;
   };
   step?: HandStep | null;
+  title: string;
   version: number;
 }
 /**
@@ -160,6 +162,7 @@ export interface TestRecord {
   prechecks: {
     [k: string]: CheckFound | undefined;
   };
+  title: string;
   version: number;
 }
 /**

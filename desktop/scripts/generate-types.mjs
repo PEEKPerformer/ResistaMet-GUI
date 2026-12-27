@@ -53,7 +53,8 @@ function prepare(schema, { exact }) {
       return;
     }
     if (node && typeof node === "object") {
-      delete node.title;
+      // Text is pydantic's title; a schema is a field that is called "title".
+      if (typeof node.title === "string") delete node.title;
       if (exact && node.additionalProperties === true) delete node.additionalProperties;
       // A field that can hold any value (pydantic's Any) has no type in the
       // schema, and the generator reads that as "some object".
@@ -185,10 +186,11 @@ async function eventTypes() {
   return BANNER + dedupeInterfaces(parts.join("\n"));
 }
 
-async function definitionTypes(file) {
-  // A contract that is only a set of models: the maps, the session's replies,
-  // the tests. Nested models come out of each definition's $defs.
-  const contract = JSON.parse(readFileSync(join(contractsDir, file), "utf8"));
+/** The types of a contract that is only a list of models: what the maps,
+ *  session, tests and results routes answer with. Nested models come out of each
+ *  definition's $defs. */
+async function definitionTypes(contractName) {
+  const contract = JSON.parse(readFileSync(join(contractsDir, `${contractName}.schema.json`), "utf8"));
   const parts = [];
   for (const [name, schema] of Object.entries(contract.definitions)) {
     parts.push(await compileDefinition(schema, name));
@@ -204,9 +206,10 @@ async function main() {
   const outputs = {
     "settings.ts": await settingsTypes(),
     "events.ts": await eventTypes(),
-    "maps.ts": await definitionTypes("maps.schema.json"),
-    "session.ts": await definitionTypes("session.schema.json"),
-    "tests.ts": await definitionTypes("tests.schema.json"),
+    "maps.ts": await definitionTypes("maps"),
+    "session.ts": await definitionTypes("session"),
+    "tests.ts": await definitionTypes("tests"),
+    "results.ts": await definitionTypes("results"),
   };
   mkdirSync(outDir, { recursive: true });
   let stale = false;

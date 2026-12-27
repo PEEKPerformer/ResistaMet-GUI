@@ -31,6 +31,10 @@
   color: var(--ink-2);
 }
 
+.problem {
+  color: var(--alarm);
+}
+
 .rows {
   min-height: 0;
   overflow-y: auto;
