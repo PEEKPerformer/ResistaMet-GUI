@@ -11,6 +11,7 @@ import time
 import pytest
 
 from resistamet_gui.data_export import parse_metadata
+from resistamet_gui.session.continuous_run import ContinuousRun
 from resistamet_gui.session.control import RunControl
 from resistamet_gui.session.emitter import EventEmitter, ListSink
 from resistamet_gui.session.vdp_run import VdpRun
@@ -39,6 +40,8 @@ def _settings(tmp_path, **measurement):
             "sampling_rate": 100.0, "nplc": 0.1, "settling_time": 0.0,
             "gpib_address": "GPIB0::24::INSTR", "stop_on_compliance": False,
             "auto_zero": "on", "filter_enabled": False,
+            "vsource_voltage": 0.1, "vsource_current_compliance": 0.1,
+            "vsource_current_range_auto": True, "vsource_duration_hours": 0.5,
             "vdp_current": 1e-3, "vdp_voltage_compliance": 5.0, "vdp_voltage_range_auto": True,
             "vdp_settling_s": 0.0, "vdp_readings_per_polarity": 1, "vdp_thickness_cm": 0.05,
         },
@@ -73,6 +76,28 @@ def _check_times(sink, rows):
     assert elapsed[-1] <= ended['duration_s'] < 60.0
     assert elapsed[-1] <= parse_metadata(ended['path'])['duration_s'] < 60.0
     return ended
+
+
+@pytest.mark.parametrize('step', [-HOUR, HOUR])
+def test_a_continuous_run(fake_rm, tmp_path, clock, step):
+    """Back an hour, the loop used to wait an hour for its next sample.
+    Forward an hour, it had reached its half-hour limit."""
+    control, sink = RunControl(), ListSink()
+
+    def deliver(event):
+        sink(event)
+        taken = len(sink.of_type('sample'))
+        if event.type == 'sample' and taken == 3:
+            clock['off'] = step
+        if event.type == 'sample' and taken == 6:
+            control.finish('user_stop')
+    _execute(ContinuousRun('source_v', 'wafer', 'alice', _settings(tmp_path), control,
+                           EventEmitter(deliver)), control)
+
+    assert _check_times(sink, rows=6)['reason'] == 'user_stop'
+    # The time of day is still the computer's.
+    stamps = [event.payload['t_unix'] for event in sink.of_type('sample')]
+    assert stamps[3] - stamps[2] == pytest.approx(step, abs=60.0)
 
 
 @pytest.mark.parametrize('step', [-HOUR, HOUR])

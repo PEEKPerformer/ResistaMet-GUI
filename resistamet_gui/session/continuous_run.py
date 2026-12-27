@@ -26,7 +26,7 @@ from ..formatting import format_power
 from ..instrument import Keithley2400, humanize_connection_error
 from ..sensors import aux_column_names, make_sensor, reading_to_columns
 from ..system_utils import SleepInhibitor
-from ..timing import TimingSettings
+from ..timing import TimingSettings, steady_clock
 from . import current_finder
 from .control import OK_REASONS, RunStopped
 from .instrument_lock import HeldInstrument, InstrumentBusy
@@ -132,7 +132,8 @@ class ContinuousRun:
 
         self.keithley = None
         self.exporter = None
-        self.start_time = 0
+        self.start_time = 0     # time of day, for the header and the file name
+        self._started = 0.0     # the same moment on steady_clock()
         self.filename = ""
         self._instrument_idn = ""
 
@@ -149,7 +150,7 @@ class ContinuousRun:
         self._sleep_inhibitor = SleepInhibitor()
 
         # Instrument health monitoring
-        self._last_error_check = 0
+        self._last_error_check = -math.inf
         self._error_check_interval = 30.0  # Check instrument errors every 30 seconds
 
     @property
@@ -238,7 +239,7 @@ class ContinuousRun:
     def _open_output_file(self, measurement_settings, source_value_str):
         """Create the exporter for this run. False on failure."""
         # File setup via the configured exporter (csv / hdf5 / csv+legacy_json).
-        self.start_time = time.time()
+        self.start_time, self._started = time.time(), steady_clock()
         try:
             base_path = create_base_path(
                 self.settings['file']['data_directory'], self.username,
@@ -908,8 +909,8 @@ class ContinuousRun:
                     self._shut_down(instrument_ready, file_ready, nplc)
                     return
 
-            last_save = self.start_time
-            last_measurement_time = 0
+            last_save = self._started
+            last_measurement_time = -math.inf
             # For 4PP: respect a finite number of samples if provided
             target_samples = 0
             sample_count = 0
@@ -924,7 +925,7 @@ class ContinuousRun:
                 try:
                     dur_s = float(dur) * 3600.0
                     if dur_s > 0:
-                        end_time = self.start_time + dur_s
+                        end_time = self._started + dur_s
                 except Exception:
                     end_time = None
 
@@ -942,15 +943,15 @@ class ContinuousRun:
                 if self.paused:
                     if not was_paused:
                         was_paused = True
-                        pause_began = time.time()
+                        pause_began = steady_clock()
                         self._events.emit('paused', {'reason': 'user'})
                     time.sleep(0.1)
                     continue
                 if was_paused:
                     was_paused = False
-                    paused_total += time.time() - pause_began
+                    paused_total += steady_clock() - pause_began
                     self._events.emit('resumed', {'reason': 'user'})
-                now = time.time()
+                now, t_unix = steady_clock(), time.time()
                 if now - last_measurement_time >= sample_interval:
                     reading_str = None
                     read_success = False
@@ -963,9 +964,9 @@ class ContinuousRun:
                     if use_delta:
                         for retry in range(max_retries):
                             try:
-                                read_began = time.time()
+                                read_began = steady_clock()
                                 reading_str = self._read_delta()
-                                read_ended = time.time()
+                                read_ended = steady_clock()
                                 read_success = True
                                 if retry > 0:
                                     self._events.log('recovered', f"Delta read recovered after {retry} retries")
@@ -993,9 +994,9 @@ class ContinuousRun:
                     else:
                         for retry in range(max_retries):
                             try:
-                                read_began = time.time()
+                                read_began = steady_clock()
                                 reading_str = self.keithley.query(":READ?").strip()
-                                read_ended = time.time()
+                                read_ended = steady_clock()
                                 read_success = True
                                 if retry > 0:
                                     self._events.log('recovered', f"Communication recovered after {retry} retries")
@@ -1038,7 +1039,7 @@ class ContinuousRun:
                     # second with ten averaged conversions), and the time of
                     # the request put every row that much early, further
                     # still after a retry.
-                    elapsed_time = (read_began + read_ended) / 2.0 - self.start_time
+                    elapsed_time = (read_began + read_ended) / 2.0 - self._started
                     compliance_status = 'OK'
                     compliance_type = None
                     data_dict: Dict[str, float] = {}
@@ -1200,7 +1201,7 @@ class ContinuousRun:
                     self._keep_for_statistics(data_dict, derived, compliance_status)
 
                     sample_payload = {
-                        't_unix': now,
+                        't_unix': t_unix,
                         'elapsed_s': elapsed_time,
                         'compliance': compliance_status,
                         'event_marker': event_marker,
@@ -1251,7 +1252,7 @@ class ContinuousRun:
 
                 time.sleep(0.01 if sample_interval <= 0.001 else max(0.001, sample_interval / 10.0))
 
-                if end_time is not None and time.time() - paused_total >= end_time:
+                if end_time is not None and steady_clock() - paused_total >= end_time:
                     self._events.log('duration_reached', "Reached configured duration. Stopping.")
                     self._control.finish('duration')
 
@@ -1292,7 +1293,7 @@ class ContinuousRun:
                 'reason': reason,
                 'ok': not refused and reason in OK_REASONS,
                 'samples': samples,
-                'duration_s': time.time() - self.start_time if self.start_time else 0.0,
+                'duration_s': steady_clock() - self._started if self.start_time else 0.0,
                 'path': self.filename or None,
                 'output_verified': self._output_verified,
             })
@@ -1327,7 +1328,7 @@ class ContinuousRun:
                 end_metadata = {
                     'ended_at': end_time.isoformat(),
                     'total_samples': self.exporter.row_count,
-                    'duration_s': time.time() - self.start_time,
+                    'duration_s': steady_clock() - self._started,
                     # Why the run ended. The marker above this block reads
                     # "run completed" for every run that got a footer, a
                     # read error or a compliance stop included.
@@ -1609,7 +1610,7 @@ class ContinuousRun:
         """Perform periodic instrument health check.
 
         Args:
-            now: Current timestamp
+            now: Current time on steady_clock()
         """
         if now - self._last_error_check >= self._error_check_interval:
             self._last_error_check = now
