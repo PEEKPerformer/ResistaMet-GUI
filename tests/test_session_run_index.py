@@ -163,18 +163,18 @@ class TestASlowDrive:
     def test_one_file_at_a_time_is_made_sense_of(self, index, tmp_path, ana, monkeypatch):
         """The threads wait for the drive together; the processor is a run's too."""
         inside, together = threading.Lock(), []
-        read_run = run_index.read_run
+        record_of = run_index.record_of
 
-        def alone(*args):
+        def alone(*args, **how):
             together.append(not inside.acquire(blocking=False))
             time.sleep(0)       # let another thread in, if one can come
             try:
-                return read_run(*args)
+                return record_of(*args, **how)
             finally:
                 if inside.locked():
                     inside.release()
 
-        monkeypatch.setattr(run_index, 'read_run', alone)
+        monkeypatch.setattr(run_index, 'record_of', alone)
         for i in range(40):
             write(ana, at=STARTED + i)
         assert len(listed(index, tmp_path)) == 40

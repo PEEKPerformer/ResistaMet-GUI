@@ -5,13 +5,13 @@ import pytest
 
 from . import run_files
 from resistamet_gui.session.run_entry import NotARun, read_run
-from resistamet_gui.session.run_text import GivenFile, read_ends
+from resistamet_gui.session.run_text import GivenFile
 
 
 def entry(mode='resistance', name=None, going=False, **parts):
     name = name or f"{run_files.STARTED}_wafer_A3_{run_files.TAGS[mode]}_1.00mA.csv"
     file = GivenFile(name, run_files.text(mode, **parts).encode('utf-8'))
-    return read_run(file, read_ends(file), 'Ana', file.size, 0.0, going)[0]
+    return read_run(file, 'Ana', file.size, 0.0, going)[0]
 
 
 class TestTheNumber:
@@ -128,10 +128,10 @@ class TestWhatItWas:
     def test_a_file_no_run_wrote_is_refused(self):
         file = GivenFile('gases.csv', b'date,bottle\n2026-12-01,N2\n')
         with pytest.raises(NotARun, match='gases.csv'):
-            read_run(file, read_ends(file), '', file.size, 0.0)
+            read_run(file, '', file.size, 0.0)
 
     def test_a_compressed_run_reads_the_same(self):
         plain = GivenFile('1798350000_a_R_1.csv', run_files.text().encode())
         packed = GivenFile('1798350000_a_R_1.csv.gz', gzip.compress(run_files.text().encode()))
-        read = [read_run(f, read_ends(f), '', 0, 0.0)[0].model_dump(exclude={'id', 'name'}) for f in (plain, packed)]
+        read = [read_run(f, '', 0, 0.0)[0].model_dump(exclude={'id', 'name'}) for f in (plain, packed)]
         assert read[0] == read[1]

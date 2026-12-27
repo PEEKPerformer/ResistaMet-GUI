@@ -21,7 +21,7 @@ from ..session.run_compare import NotOneKind, as_table, compare
 from ..session.run_entry import NotARun, read_run
 from ..session.run_files import sanitize_path_component
 from ..session.run_index import Place, RunIndex
-from ..session.run_text import GivenFile, TooLarge, Unreadable, read_ends, read_lines, read_text
+from ..session.run_text import GivenFile, TooLarge, Unreadable, read_lines, read_text
 from ..session.spot_map import MAP_SUMMARY_SUFFIX
 from ..system_utils import show_in_file_manager
 from .app import UI_ROLE, require_token
@@ -125,8 +125,7 @@ async def read_given(request: Request, name: str = Query(min_length=1, max_lengt
 def _given(file: GivenFile) -> RunDetail:
     try:
         text = read_text(file, MAX_PREVIEW_BYTES)
-        run, _ = read_run(file, read_ends(file), folder='', size=file.size,
-                          modified=datetime.now().timestamp())
+        run, _ = read_run(file, folder='', size=file.size, modified=datetime.now().timestamp())
         summary = run_summary.summarise(read_lines(file), mode=run.mode)
     except TooLarge:
         raise HTTPException(status_code=413, detail=f"{file.name} is too large to show")

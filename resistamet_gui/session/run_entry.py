@@ -13,7 +13,7 @@ from ..constants import F76_HOMOGENEITY_TOLERANCE_PCT
 from ..schema.results import RunEntry, RunFigure, RunSetting, RunSpot, RunTestName
 from . import run_summary
 from .old_files import from_the_name
-from .run_text import Source, read_lines
+from .run_text import Source, read_ends, read_lines
 
 INSTRUMENT = 'instrument accuracy'
 COMBINED = 'scatter and instrument accuracy'
@@ -60,19 +60,29 @@ class NotARun(Exception):
     """A file in the data folder that no run wrote."""
 
 
-def read_run(source: Source, ends: List[str], folder: str, size: int, modified: float,
-             going: bool = False) -> Tuple[RunEntry, Dict[str, Any]]:
-    """The entry of the file whose ``read_ends`` are ``ends``, and what a map
-    needs of its metadata. Raises ``Unreadable``, ``NotARun`` or ``OSError``
-    when there is none to give.
+#: An entry, and what a map needs of its file's metadata.
+Record = Tuple[RunEntry, Dict[str, Any]]
+
+
+def read_run(source: Source, folder: str, size: int, modified: float, going: bool = False) -> Record:
+    """The record of one file. Raises ``Unreadable``, ``NotARun`` or
+    ``OSError`` when there is none to give."""
+    return (record_of(source, read_ends(source), folder, size, modified, going)
+            or record_of(source, read_lines(source), folder, size, modified, going, whole=True))
+
+
+def record_of(source: Source, lines: Iterable[str], folder: str, size: int, modified: float,
+              going: bool = False, whole: bool = False) -> Optional[Record]:
+    """The record of the file whose lines these are: its ``read_ends``, or the
+    ``whole`` of it. None when the two ends do not say enough.
 
     ``going``: its run is still writing it, so it has no number yet."""
     stamp, named, mode = from_the_name(source.name)
-    summary = run_summary.summarise(ends, mode=mode, only_result=True)
+    summary = run_summary.summarise(lines, mode=mode, only_result=True)
     if going:
         summary.pop('result', None)
-    elif _needs_the_rows(summary.get('result', {})):
-        summary = run_summary.summarise(read_lines(source), mode=mode, only_result=True)
+    elif not whole and _needs_the_rows(summary.get('result', {})):
+        return None
     meta, end = summary['metadata'], summary['end'] or {}
     mode = meta.get('mode')
     if not isinstance(mode, str):

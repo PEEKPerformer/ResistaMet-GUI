@@ -27,8 +27,8 @@ from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Tu
 from ..schema.results import RunEntry, RunFigure
 from .named_test import INSTRUMENT_LOG_FOLDER
 from .old_files import from_the_name
-from .run_entry import NotARun, read_run
-from .run_text import Unreadable, read_ends
+from .run_entry import NotARun, Record, record_of
+from .run_text import Unreadable, read_ends, read_lines
 from .spot_map import RUN_SUFFIXES, inter_spot_statistics, map_summary_path, spots_of
 
 logger = logging.getLogger(__name__)
@@ -72,8 +72,8 @@ class _File(NamedTuple):
         return -(started or self.modified_ns / 1e9), str(self.path)
 
 
-#: An entry, and what a map needs of its file's metadata.
-_Record = Tuple[RunEntry, Dict[str, Any]]
+#: A longer file is not held in memory to be read from the drive faster.
+_HELD_BYTES = 1 << 25
 
 
 class Listing(NamedTuple):
@@ -89,7 +89,7 @@ class RunIndex:
     def __init__(self, going: Callable[[], Optional[str]] = lambda: None):
         #: The path of the file a run is writing now, or None.
         self._going = going
-        self._known: Dict[Path, Tuple[Tuple[int, int, int], _Record]] = {}
+        self._known: Dict[Path, Tuple[Tuple[int, int, int], Record]] = {}
         self._reading: Dict[Tuple[Path, Tuple[int, int, int]], Future] = {}
         self._lock = threading.Lock()
         self._making_sense = threading.Lock()
@@ -130,22 +130,24 @@ class RunIndex:
             self._reading[key] = self._pool.submit(self._read_and_keep, file)
         return self._reading[key]
 
-    def _read_and_keep(self, file: _File) -> Optional[_Record]:
+    def _read_and_keep(self, file: _File) -> Optional[Record]:
         try:
             return self._read(file)
         finally:
             with self._lock:
                 self._reading.pop((file.path, file.stamp), None)
 
-    def _read(self, file: _File) -> Optional[_Record]:
+    def _read(self, file: _File) -> Optional[Record]:
         """The file's record; None when it is no longer there."""
         going = self._going()
         lasting = True      # what was found out holds until the file changes
         try:
-            ends = read_ends(file.path)
-            with self._making_sense:
-                record = read_run(file.path, ends, file.folder, file.size, file.modified_ns / 1e9,
-                                  going is not None and os.path.realpath(going) == str(file.path))
+            record = self._make_sense(file, read_ends(file.path), going=(
+                going is not None and os.path.realpath(going) == str(file.path)))
+            if record is None:
+                lines = read_lines(file.path)
+                record = self._make_sense(file, list(lines) if file.size < _HELD_BYTES else lines,
+                                          whole=True)
         except FileNotFoundError:
             return None
         except (Unreadable, NotARun) as exc:
@@ -159,6 +161,10 @@ class RunIndex:
             with self._lock:
                 self._known[file.path] = file.stamp, record
         return record
+
+    def _make_sense(self, file: _File, lines: Iterable[str], **how: bool) -> Optional[Record]:
+        with self._making_sense:
+            return record_of(file.path, lines, file.folder, file.size, file.modified_ns / 1e9, **how)
 
     @staticmethod
     def _settled(file: _File) -> bool:
@@ -209,7 +215,7 @@ def _scan(places: Iterable[Place]) -> Tuple[List[_File], List[str]]:
     return sorted(found.values(), key=lambda file: file.newest_first), missing
 
 
-def _unreadable(file: _File, reason: str) -> _Record:
+def _unreadable(file: _File, reason: str) -> Record:
     started, sample, mode = from_the_name(file.path.name)
     modified = file.modified_ns / 1e9
     return RunEntry(
@@ -220,11 +226,11 @@ def _unreadable(file: _File, reason: str) -> _Record:
 
 # ------------------------------------------------------------------ films
 
-def _with_films(records: List[_Record], unread: List[Path]) -> List[RunEntry]:
+def _with_films(records: List[Record], unread: List[Path]) -> List[RunEntry]:
     """The entries, with the runs of one map under one. ``records`` are newest
     first, and a film stands where its newest spot does."""
     entries: List[RunEntry] = []
-    films: Dict[Path, List[_Record]] = {}
+    films: Dict[Path, List[Record]] = {}
     for entry, about in records:
         summary = _film_id(entry)
         if summary is None:
@@ -251,7 +257,7 @@ def _film_id(entry: RunEntry) -> Optional[Path]:
         return None     # a map id somebody typed into the header
 
 
-def _film(summary: Path, records: List[_Record], incomplete: bool) -> RunEntry:
+def _film(summary: Path, records: List[Record], incomplete: bool) -> RunEntry:
     newest = records[0][0]
     counted, _ = spots_of([(Path(entry.id), about) for entry, about in records])
     files = {spot.file for spot in counted}
