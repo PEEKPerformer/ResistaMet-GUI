@@ -9,7 +9,7 @@ import { limitText } from "../../instrument/plane/planeWords.ts";
 import { heldQuantity, type TimedMode } from "./reading.ts";
 import { wiresOf } from "./words.ts";
 
-const MEASURES: Record<TimedMode, string> = { resistance: "resistance", source_v: "current", source_i: "voltage" };
+const MEASURES: Record<TimedMode, ReportedState["measure"][number]> = { resistance: "resistance", source_v: "current", source_i: "voltage" };
 
 const onOff = (what: string, on: boolean): string => `${what} ${on ? "on" : "off"}`;
 const capital = (word: string): string => word[0]!.toUpperCase() + word.slice(1);
