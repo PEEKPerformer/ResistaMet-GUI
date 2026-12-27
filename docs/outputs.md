@@ -18,7 +18,7 @@ Examples: `1789858503_api-demo_R_1.00mA.csv`, `1794850152_wafer-07_4PP_1.00mA.cs
 Two properties a parser can rely on:
 
 - **The source value stays in the name.** The extension is appended to the base name, so the dot in `1.00mA` or `0.500V` is kept. Releases up to 1.12.3 replaced everything after the last dot, and the same run came out as `..._4PP_1.csv`.
-- **A run never writes over an existing file.** The timestamp has one-second resolution, so two runs of one sample inside the same second ask for the same name. The second gets `-2` appended to the base name (`..._4PP_1.00mA-2.csv`), the third `-3`, and so on. The files are created in exclusive mode; if another process takes the name between the check and the open, the second run fails to open its file instead of replacing the first run's data.
+- **A run never writes over an existing file.** The timestamp has one-second resolution, so two runs of one sample inside the same second ask for the same name. The second gets `-2` appended to the base name (`..._4PP_1.00mA-2.csv`), the third `-3`, and so on. The files are created in exclusive mode; if another process takes the name between the check and the open, the run moves on to the next number.
 
 A four-point run that belongs to a map also refreshes `<map_id>_map.json` in the same directory; see [Map summary](#map-summary).
 
