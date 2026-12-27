@@ -105,47 +105,12 @@ class MeasurementWorker(QThread):
     # --- the run's identity and state, as the GUI has always read them
 
     @property
-    def mode(self):
-        return self._run.mode
-
-    @property
     def settings(self):
         return self._run.settings
 
     @property
     def filename(self) -> str:
         return self._run.filename
-
-    @property
-    def keithley(self):
-        return self._run.keithley
-
-    @property
-    def exporter(self):
-        return self._run.exporter
-
-    @property
-    def running(self) -> bool:
-        return self._control.running
-
-    @running.setter
-    def running(self, value: bool) -> None:
-        self._control.running = value
-
-    @property
-    def paused(self) -> bool:
-        return self._control.paused
-
-    @paused.setter
-    def paused(self, value: bool) -> None:
-        self._control.paused = value
-
-    @property
-    def event_marker(self) -> str:
-        return self._control.event_marker
-
-    def get_and_clear_event_marker(self) -> str:
-        return self._control.get_and_clear_event_marker()
 
     def run(self):
         """QThread entry point."""
@@ -209,32 +174,8 @@ class VdpMeasurementWorker(QThread):
     # --- the run's identity and state, as the GUI has always read them
 
     @property
-    def sample_name(self):
-        return self._run.sample_name
-
-    @property
-    def settings(self):
-        return self._run.settings
-
-    @property
     def filename(self) -> str:
         return self._run.filename
-
-    @property
-    def keithley(self):
-        return self._run.keithley
-
-    @property
-    def exporter(self):
-        return self._run.exporter
-
-    @property
-    def running(self) -> bool:
-        return self._control.running
-
-    @running.setter
-    def running(self, value: bool) -> None:
-        self._control.running = value
 
     def run(self) -> None:
         """QThread entry point."""

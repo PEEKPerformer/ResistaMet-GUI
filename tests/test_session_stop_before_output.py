@@ -10,7 +10,7 @@ import os
 
 import pytest
 
-from resistamet_gui.session import continuous_run, vdp_run
+from resistamet_gui.session import continuous_run, run_base, vdp_run
 from resistamet_gui.session.continuous_run import ContinuousRun
 from resistamet_gui.session.control import RunControl
 from resistamet_gui.session.emitter import EventEmitter, ListSink
@@ -101,7 +101,7 @@ class TestAStopBeforeTheRunBegins:
 class TestAStopWhileTheInstrumentIsBeingOpened:
     def test_during_the_wait_for_the_lock(self, fake_rm, tmp_path, kind, monkeypatch):
         run, control, sink = _build(kind, tmp_path)
-        module = vdp_run if kind == 'vdp' else continuous_run
+        module = vdp_run if kind == 'vdp' else run_base
         held = module.HeldInstrument
 
         def stop_while_waiting(address):

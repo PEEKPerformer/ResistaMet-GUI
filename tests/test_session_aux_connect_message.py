@@ -2,7 +2,7 @@
 import pytest
 import pyvisa
 
-from resistamet_gui.session import continuous_run
+from resistamet_gui.session import aux_log
 from resistamet_gui.session.continuous_run import ContinuousRun
 from resistamet_gui.session.control import RunControl
 from resistamet_gui.session.emitter import EventEmitter, ListSink
@@ -61,7 +61,7 @@ class TestAuxConnectFailures:
     def test_a_visa_error(self, fake_rm, tmp_path, monkeypatch, code):
         def refuse(driver, address):
             raise pyvisa.errors.VisaIOError(code)
-        monkeypatch.setattr(continuous_run, 'make_sensor', refuse)
+        monkeypatch.setattr(aux_log, 'make_sensor', refuse)
         message = _aux_error(tmp_path, 'ASRL6::INSTR')
         assert message.startswith('Auxiliary sensor: ')
         assert 'ASRL6::INSTR' in message
@@ -70,28 +70,18 @@ class TestAuxConnectFailures:
     def test_the_sensor_s_own_complaint_is_passed_on(self, fake_rm, tmp_path, monkeypatch):
         def refuse(driver, address):
             raise RuntimeError("no channel description received")
-        monkeypatch.setattr(continuous_run, 'make_sensor', refuse)
+        monkeypatch.setattr(aux_log, 'make_sensor', refuse)
         assert 'no channel description received' in _aux_error(tmp_path, 'ASRL6::INSTR')
 
 
-class TestTheOpenStepsAnswerTrueOrFalse:
-    """Their docstrings say "False on failure"; they returned None."""
+def test_a_file_that_cannot_be_created_ends_the_run_before_the_output(fake_rm, tmp_path):
+    blocker = tmp_path / 'data'
+    blocker.write_text('a file where the data directory should be')
+    sink = ListSink()
+    ContinuousRun('resistance', 'r100', 'alice', _settings(tmp_path, 'ASRL6::INSTR'), RunControl(),
+                   EventEmitter(sink)).execute()
 
-    def _run(self, tmp_path, aux_address):
-        return ContinuousRun('resistance', 'r100', 'alice', _settings(tmp_path, aux_address),
-                              RunControl(), EventEmitter(ListSink()))
-
-    def test_the_aux_sensor(self, fake_rm, tmp_path):
-        run = self._run(tmp_path, 'ASRL99::INSTR')
-        assert run._open_aux_sensor(run.settings['measurement']) is False
-        run = self._run(tmp_path, 'ASRL6::INSTR')
-        try:
-            assert run._open_aux_sensor(run.settings['measurement']) is True
-        finally:
-            run._cleanup()
-
-    def test_the_output_file(self, fake_rm, tmp_path):
-        run = self._run(tmp_path, 'ASRL6::INSTR')
-        blocker = tmp_path / 'data'
-        blocker.write_text('a file where the data directory should be')
-        assert run._open_output_file(run.settings['measurement'], '1.00mA') is False
+    assert [e.payload['code'] for e in sink.of_type('error')] == ['file_create_failed']
+    ended = sink.of_type('run_ended')[0].payload
+    assert (ended['reason'], ended['ok'], ended['samples']) == ('file_create_failed', False, 0)
+    assert ('write', ':OUTP ON') not in fake_rm.opened[-1].command_log

@@ -165,12 +165,14 @@ logging off has the plain schema (`tests/test_e2e_aux_4pp.py`).
   `DEFAULT_SETTINGS['measurement']`, typed in `schema/settings_common.py`, edited in the Settings
   dialog (the driver list comes from `available_sensors()`). The resolver reports `aux_log_enabled` as
   an issue for a mode outside `AUX_LOG_MODES`.
-- **The run holds the sensor** — `ContinuousRun._open_aux_sensor` (`session/continuous_run.py`) runs
-  after the instrument is configured and before the output is switched on. It opens the sensor, waits
+- **The run holds the sensor** — in an `AuxLog` (`session/aux_log.py`), which
+  `ContinuousRun._open_aux_sensor` opens after the instrument is configured and before the output is
+  switched on. Opening it waits
   up to `AUX_READY_TIMEOUT_S` (5 s) for channels and a first reading, and emits `aux_connected` with
   the declared channels. If that fails the run ends with an `aux_connect_failed` error and the output
   is never enabled. `_cleanup` closes the sensor.
-- **Per point** — `reading_to_columns(sensor.read_latest())` is merged into the sample. Any exception
+- **Per point** — `AuxLog.latest()` (`reading_to_columns(sensor.read_latest())`) is merged into the
+  sample. Any exception
   there writes NaN values with `aux_fault = read_error` and the run carries on. A warning is emitted
   when the fault value changes to something other than `0`, not per row.
 - **Columns** — `get_column_config(..., aux_columns=, aux_units=)` splices the aux block in before

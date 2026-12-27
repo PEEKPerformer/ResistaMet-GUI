@@ -7,6 +7,7 @@ import pytest
 
 from resistamet_gui.constants import DEFAULT_SETTINGS, MAX_SWEEP_POINTS
 from resistamet_gui.session import ListSink
+from resistamet_gui.session.reading import allow_for_reading_time, estimate_reading_time_s
 
 
 @pytest.fixture(autouse=True)
@@ -31,10 +32,9 @@ class TestSweepLimits:
 
 class TestReadsAreGivenTheTimeTheyTake:
     def _run(self, **measurement):
-        from resistamet_gui.session.continuous_run import ContinuousRun
         settings = copy.deepcopy(DEFAULT_SETTINGS['measurement'])
         settings.update(measurement)
-        return ContinuousRun._estimate_reading_time_s(settings, 60.0)
+        return estimate_reading_time_s(settings, 60.0)
 
     def test_slow_settings_take_longer_than_the_old_five_seconds(self):
         slow = self._run(nplc=10.0, filter_enabled=True, filter_type='repeat',
@@ -43,21 +43,15 @@ class TestReadsAreGivenTheTimeTheyTake:
         assert self._run(nplc=0.01, filter_enabled=False, auto_zero='off') < 0.05
 
     def test_the_timeout_is_raised_to_three_readings(self):
-        from resistamet_gui.session.continuous_run import ContinuousRun
-
         class Dev:
             timeout = 5000
 
         class Keithley:
             dev = Dev()
 
-        run = ContinuousRun.__new__(ContinuousRun)
-        run.keithley = Keithley()
-        run._reading_time_s = 5.07
-        run._allow_for_reading_time()
+        allow_for_reading_time(Keithley(), 5.07)
         assert Keithley.dev.timeout == int(5.07 * 3000) + 2000
-        run._reading_time_s = 0.01
-        run._allow_for_reading_time()
+        allow_for_reading_time(Keithley(), 0.01)
         assert Keithley.dev.timeout == int(5.07 * 3000) + 2000    # never lowered
 
 

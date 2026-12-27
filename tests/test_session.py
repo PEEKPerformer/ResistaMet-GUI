@@ -1329,11 +1329,11 @@ class TestASpotCheckThatRaises:
                                          TypeError("not a number"), RuntimeError("anything")])
     def test_any_exception_is_a_refusal(self, session, sink, fake_rm, profile, monkeypatch,
                                          failure):
-        from resistamet_gui.session import continuous_run
+        from resistamet_gui.session import fpp_spot
 
         def explode(settings):
             raise failure
-        monkeypatch.setattr(continuous_run, 'spot_record_from_settings', explode)
+        monkeypatch.setattr(fpp_spot, 'spot_record_from_settings', explode)
         session.start(_on_a_wafer(profile), 'four_point', 'wafer1', 'alice', spot=self.SPOT)
         self._assert_refused_and_free(session, sink, fake_rm, profile)
         error = sink.of_type('error')[0].payload
@@ -1361,7 +1361,7 @@ class TestASpotCheckThatRaises:
 
     def test_a_payload_the_event_model_rejects(self, session, sink, fake_rm, profile, monkeypatch):
         """The check's own emit is inside the guard too."""
-        from resistamet_gui.session import continuous_run, spot_record
+        from resistamet_gui.session import fpp_spot, spot_record
 
         def off_sample_with_a_bad_number(settings):
             record = spot_record.spot_record_from_settings(settings)
@@ -1369,7 +1369,7 @@ class TestASpotCheckThatRaises:
             return spot_record.SpotRecord(
                 spot=record.spot, geometry=record.geometry, angle_deg=0.0,
                 position_correction='warn', edge_warn_pct=1.0, position=position)
-        monkeypatch.setattr(continuous_run, 'spot_record_from_settings',
+        monkeypatch.setattr(fpp_spot, 'spot_record_from_settings',
                             off_sample_with_a_bad_number)
         session.start(_on_a_wafer(profile), 'four_point', 'wafer1', 'alice', spot=self.SPOT)
         self._assert_refused_and_free(session, sink, fake_rm, profile)
@@ -1512,17 +1512,17 @@ class TestEveryExitAfterTheFileIsOpenFinalizesIt:
                     for op, cmd in fake_rm.opened[-1].command_log if op == 'write')
 
     def test_an_unexpected_error_in_the_loop(self, session, sink, fake_rm, profile, monkeypatch):
-        from resistamet_gui.session import continuous_run
+        from resistamet_gui.session import polling
 
         calls = {'n': 0}
-        real_build_row = continuous_run.build_row
+        real_build_row = polling.build_row
 
         def fail_on_the_third(*args, **kwargs):
             calls['n'] += 1
             if calls['n'] == 3:
                 raise RuntimeError("something nobody planned for")
             return real_build_row(*args, **kwargs)
-        monkeypatch.setattr(continuous_run, 'build_row', fail_on_the_third)
+        monkeypatch.setattr(polling, 'build_row', fail_on_the_third)
 
         session.start(_four_point(profile, samples=10), 'four_point', 'wafer1', 'alice')
         assert _wait_for(lambda: session.state == 'idle')
@@ -1564,11 +1564,11 @@ class TestTheMapIsAssembledAfterTheRunHasLetGo:
 
     def test_the_lock_is_free_and_the_instrument_closed_by_then(
             self, session, sink, fake_rm, profile, monkeypatch):
-        from resistamet_gui.session import continuous_run
+        from resistamet_gui.session import fpp_spot
         from resistamet_gui.session.instrument_lock import HeldInstrument
 
         seen = {}
-        real_write = continuous_run.write_map_summary
+        real_write = fpp_spot.write_map_summary
 
         def slow_share(directory, map_id):
             # Another process could take the instrument now ...
@@ -1578,7 +1578,7 @@ class TestTheMapIsAssembledAfterTheRunHasLetGo:
                 e.payload['code'] for e in sink.of_type('log')]
             seen['events_so_far'] = sink.types()
             return real_write(directory, map_id)
-        monkeypatch.setattr(continuous_run, 'write_map_summary', slow_share)
+        monkeypatch.setattr(fpp_spot, 'write_map_summary', slow_share)
 
         session.start(_four_point(profile), 'four_point', 'wafer1', 'alice', spot=self.SPOT)
         assert _wait_for(lambda: session.state == 'idle')
@@ -1595,11 +1595,11 @@ class TestTheMapIsAssembledAfterTheRunHasLetGo:
 
     def test_a_failed_summary_is_a_warning_with_its_own_code(
             self, session, sink, fake_rm, profile, monkeypatch):
-        from resistamet_gui.session import continuous_run
+        from resistamet_gui.session import fpp_spot
 
         def share_is_down(directory, map_id):
             raise OSError("share is down")
-        monkeypatch.setattr(continuous_run, 'write_map_summary', share_is_down)
+        monkeypatch.setattr(fpp_spot, 'write_map_summary', share_is_down)
 
         session.start(_four_point(profile), 'four_point', 'wafer1', 'alice', spot=self.SPOT)
         assert _wait_for(lambda: session.state == 'idle')
