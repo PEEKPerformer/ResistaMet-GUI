@@ -89,7 +89,8 @@ async def wait_for(session, until: Until, timeout_s: float, *, then_stop: bool =
     ``then_stop`` stops the run as soon as the condition holds and goes on
     waiting, within the same timeout, until it has ended. Only the condition
     asked for stops the run; a prompt or a timeout does not. ``given_up``
-    answers whether the client has gone, which ends the wait and stops nothing.
+    answers whether the client has gone, or may ask no more, which ends the
+    wait and stops nothing.
     """
     started = clock()
     timeout_s = max(0.0, min(float(timeout_s), MAX_WAIT_S))
@@ -125,7 +126,7 @@ async def wait_for(session, until: Until, timeout_s: float, *, then_stop: bool =
         if fired is None:
             if holds():
                 fired = until.text
-                if then_stop and not ended:
+                if then_stop and not ended and not await given_up():
                     await run_sync(session.stop)
                     stopped = True
             elif pending not in (None, through):

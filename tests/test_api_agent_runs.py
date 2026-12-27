@@ -9,6 +9,7 @@ person will look: the ``run_started`` event, the session status and the
 data file's header.
 """
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -136,6 +137,21 @@ class TestOnlyAPersonAnswersForAPersonsRun:
         if not agent_may:
             assert ui.post('/session/prompt', json=answer).status_code == 200
         assert _wait_for(lambda: ui.get('/session').json()['state'] == 'idle')
+
+
+def test_a_stop_an_agent_is_waiting_to_give_ends_with_its_token(app, ui, agent, fake_rm, sink):
+    """Agents turned off while one waits to stop a person's run: the run goes on."""
+    _start(ui, {'vsource_voltage': 1.0})
+    with ThreadPoolExecutor(1) as pool:
+        waiting = pool.submit(agent.post, '/session/wait', json={
+            'until': 'samples:40', 'then_stop': True, 'timeout_s': 20})
+        assert _wait_for(lambda: sink.of_type('sample'))
+        app.state.api.remove_token(AGENT_TOKEN)
+        waited = waiting.result(timeout=20).json()
+    assert waited['fired'] == 'timeout' and 'stopped' not in waited
+    assert _wait_for(lambda: len(sink.of_type('sample')) > 45 or sink.of_type('run_ended'))
+    assert sink.of_type('run_ended') == []
+    _end(ui)
 
 
 class TestAnAgentsHazardousRunAlwaysAsks:

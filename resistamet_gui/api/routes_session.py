@@ -9,6 +9,7 @@ import time
 from typing import Annotated, Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.concurrency import run_in_threadpool
 from pydantic import (BaseModel, ConfigDict, Field, StrictBool, StringConstraints,
                       ValidationError, model_validator)
 
@@ -119,17 +120,20 @@ async def wait(body: WaitRequest, request: Request,
                 role: str = Depends(require_token)):
     """Wait on the current run and answer once (``waiting.wait_for``).
 
-    422 for a condition that is none. A client that hangs up ends its wait,
-    and a ``then_stop`` it asked for with it.
+    422 for a condition that is none. A client that hangs up, or whose token
+    is withdrawn, ends its wait, and a ``then_stop`` it asked for with it.
     """
     try:
         until = parse_until(body.until)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
-    server = getattr(request.app.state.api, 'server', None)
+    state = request.app.state.api
+    token = request.headers['authorization'].partition(' ')[2].strip()
 
     async def given_up() -> bool:
-        return getattr(server, 'should_exit', False) or await request.is_disconnected()
+        return (getattr(getattr(state, 'server', None), 'should_exit', False)
+                or await run_in_threadpool(state.role_for, token) is None
+                or await request.is_disconnected())
 
     return await wait_for(session, until, body.timeout_s, then_stop=body.then_stop,
                           known_prompt=body.known_prompt_id,
