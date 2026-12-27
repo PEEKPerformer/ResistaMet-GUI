@@ -13,7 +13,7 @@ convention).
 No Qt, no pyvisa: importable from anywhere.
 """
 import math
-from typing import Annotated, Any, Dict, Literal, Optional
+from typing import Annotated, Any, Dict, List, Literal, Optional
 
 from pydantic import (AliasChoices, BaseModel, ConfigDict, Field, StringConstraints,
                       model_validator)
@@ -158,6 +158,41 @@ class SpotPreflightRequest(BaseModel):
     spot: Optional[SpotRequest] = None
 
 
+class AppliedCorrection(BaseModel):
+    """How a run's rows get Rs and rho from V and I, in terms a person can check.
+
+    ``Rs = factor x V/I``, with everything the rows apply in ``factor``; it is
+    absent when they have no finite Rs. ``method`` is the file header's
+    ``params.method``: ``f84`` as soon as one of ``f84_inputs`` is set,
+    otherwise ``legacy``, where ``factor`` is ``k_factor`` x ``alpha`` (alpha
+    absent when ``fpp_model`` has none in Rs).
+
+    ``thickness_ratio`` is t/s, absent without a thickness.
+    ``thickness_term`` is the F(t/s) the rows apply, absent when they apply
+    none. ``thickness_error`` is what that costs, a fraction of Rs and rho:
+    present when t/s is 0.4 or more, where F84 X1.3 stops calling the term 1,
+    and the rows leave it out.
+
+    ``rho_from``: ``thickness`` is rho = Rs x t, ``bulk`` is 2 pi s x V/I, and
+    ``none`` is no rho for want of a thickness. With ``temperature_c`` and
+    ``dopant_type`` rho is the value at 23 C; Rs never is.
+    """
+
+    model_config = ConfigDict(extra='forbid', ser_json_inf_nan='null')
+
+    method: Literal['legacy', 'f84']
+    f84_inputs: List[Literal['size', 'shape', 'temperature']] = Field(default_factory=list)
+    factor: Optional[float] = None
+    k_factor: Optional[float] = None
+    alpha: Optional[float] = None
+    thickness_ratio: Optional[float] = None
+    thickness_term: Optional[float] = None
+    thickness_error: Optional[float] = None
+    rho_from: Literal['thickness', 'bulk', 'none']
+    temperature_c: Optional[float] = None
+    dopant_type: Optional[Literal['n', 'p']] = None
+
+
 class SpotPreflight(BaseModel):
     """What a four-point run with these settings would record about a spot.
 
@@ -166,7 +201,7 @@ class SpotPreflight(BaseModel):
     unbounded sheet, absent when the probe does not fit on the sample.
     ``factor_rows`` is the lateral factor the run's rows would apply (the
     table look-up or K*alpha, thickness term divided out), absent when the
-    rows have no finite Rs.
+    rows have no finite Rs. ``correction`` says how the rows get there.
 
     The rest describes the spot's position and is absent -- ``checked`` false
     -- when no spot was given, the spot has no position or the sample no
@@ -182,6 +217,7 @@ class SpotPreflight(BaseModel):
     edge_warn_pct: float
     geometry_factor: Optional[float] = None
     factor_rows: Optional[float] = None
+    correction: AppliedCorrection
     checked: bool = False
     off_sample: bool = False
     near_edge: bool = False
