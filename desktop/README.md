@@ -86,6 +86,16 @@ test("…", async ({ app, backend }) => {
 passes. When the defect is fixed the test reports "Expected to fail, but
 passed"; drop the `.fail`.
 
+To see what a change does to the look, take pictures before it and compare
+after it. They show recorded runs in both themes and at two window sizes, and
+stay on this machine (`e2e/visual/.baselines`, ignored by git):
+
+```bash
+npm run e2e:visual -- -u              # before: take them
+npm run e2e:visual                    # after: compare, diffs in test-results-visual/
+RECORD=1 npm run e2e:visual -- -u     # when the API changed: record the runs again
+```
+
 ## Types from the contract
 
 `npm run gen:types` regenerates `src/generated/*.ts` from

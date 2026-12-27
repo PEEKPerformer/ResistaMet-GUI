@@ -11,3 +11,5 @@ sidecar/resistamet-api/*
 # Playwright output: traces, reports, local visual baselines
 test-results/
 playwright-report/
+test-results-visual/
+e2e/visual/.baselines/

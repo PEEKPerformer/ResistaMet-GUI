@@ -1,0 +1,1936 @@
+{
+ "GET /profiles/Ada": {
+  "measurement": {
+   "res_test_current": 0.001,
+   "res_voltage_compliance": 5,
+   "res_measurement_type": "2-wire",
+   "res_auto_range": true,
+   "vsource_voltage": 1,
+   "vsource_current_compliance": 0.1,
+   "vsource_current_range_auto": true,
+   "vsource_duration_hours": 0,
+   "isource_current": 0.001,
+   "isource_voltage_compliance": 5,
+   "isource_voltage_range_auto": true,
+   "isource_duration_hours": 0,
+   "sampling_rate": 10,
+   "nplc": 1,
+   "settling_time": 0.2,
+   "gpib_address": "GPIB0::24::INSTR",
+   "visa_library": "",
+   "gpib_interface": "",
+   "allow_agents": false,
+   "stop_on_compliance": false,
+   "auto_zero": "once",
+   "filter_enabled": true,
+   "filter_type": "repeat",
+   "filter_count": 5,
+   "res_offset_comp": true,
+   "res_cable_null": 0,
+   "fpp_current": 0.0001,
+   "fpp_voltage_compliance": 5,
+   "fpp_voltage_range_auto": true,
+   "fpp_spacing_cm": 0.1016,
+   "fpp_thickness_um": 0,
+   "fpp_alpha": 1,
+   "fpp_k_factor": 4.532,
+   "fpp_samples": 20,
+   "fpp_model": "thin_film",
+   "fpp_diameter_cm": 0,
+   "fpp_geometry": "circle",
+   "fpp_temperature_c": null,
+   "fpp_dopant_type": "none",
+   "fpp_sample_shape": "unbounded",
+   "fpp_sample_diameter_mm": 0,
+   "fpp_sample_width_mm": 0,
+   "fpp_sample_length_mm": 0,
+   "fpp_position_correction": "warn",
+   "fpp_edge_warn_pct": 1,
+   "fpp_array_angle_deg": 0,
+   "fpp_delta_mode": false,
+   "fpp_delta_settling": 0.1,
+   "fpp_power_warn_w": 0.01,
+   "fpp_power_stop_w": 0.1,
+   "fpp_stop_on_overpower": true,
+   "fpp_autoselect_current": false,
+   "fpp_autoselect_sigfigs": 4,
+   "aux_log_enabled": false,
+   "aux_driver": "arduino_thermocouple",
+   "aux_address": "ASRL6::INSTR",
+   "vdp_current": 0.001,
+   "vdp_voltage_compliance": 5,
+   "vdp_voltage_range_auto": true,
+   "vdp_thickness_cm": 0,
+   "vdp_settling_s": 0.2,
+   "vdp_readings_per_polarity": 5,
+   "sweep_source": "voltage",
+   "sweep_start": 0,
+   "sweep_stop": 1,
+   "sweep_step": 0.05,
+   "sweep_compliance": 0.1,
+   "sweep_delay": 0.01,
+   "sweep_direction": "up",
+   "sweep_measurement_type": "2-wire",
+   "safety_voltage_warn_v": 30,
+   "safety_voltage_warn_silenced": false,
+   "safety_voltage_warn_silenced_until": null
+  },
+  "display": {
+   "enable_plot": true,
+   "plot_update_interval": 16,
+   "plot_color_r": "#D55E00",
+   "plot_color_v": "#0072B2",
+   "plot_color_i": "#009E73",
+   "plot_figsize": [
+    8,
+    5
+   ],
+   "buffer_size": 0
+  },
+  "file": {
+   "auto_save_interval": 60,
+   "data_directory": "measurement_data"
+  },
+  "output": {
+   "format": "csv",
+   "compression": "never",
+   "compression_threshold_mb": 5
+  },
+  "agent_limits": {
+   "max_voltage_v": 30,
+   "max_current_a": null,
+   "max_power_w": null
+  }
+ },
+ "GET /session": {
+  "state": "running",
+  "run_id": "run-1",
+  "mode": "resistance",
+  "started_by": "ui",
+  "path": "measurement_data/Ada/1798352608_film_3_R_1.00mA.csv",
+  "last_seq": 127,
+  "pending_prompt": null,
+  "instrument": {
+   "address": "GPIB0::24::INSTR",
+   "idn": "KEITHLEY INSTRUMENTS INC.,MODEL 2420,9999999,C30   Mar 17 2006 09:29:29/A02  /SIM",
+   "model": "2420",
+   "max_source_v": 63,
+   "max_source_i": 3.15,
+   "max_power_w": 66
+  }
+ },
+ "GET /session/events": {
+  "events": [
+   {
+    "v": 1,
+    "type": "run_started",
+    "run_id": "run-1",
+    "seq": 1,
+    "t": 1798352608.12377,
+    "payload": {
+     "mode": "resistance",
+     "sample_name": "film 3",
+     "username": "Ada",
+     "settings": {
+      "measurement": {
+       "res_test_current": 0.001,
+       "res_voltage_compliance": 5,
+       "res_measurement_type": "2-wire",
+       "res_auto_range": true,
+       "vsource_voltage": 1,
+       "vsource_current_compliance": 0.1,
+       "vsource_current_range_auto": true,
+       "vsource_duration_hours": 0,
+       "isource_current": 0.001,
+       "isource_voltage_compliance": 5,
+       "isource_voltage_range_auto": true,
+       "isource_duration_hours": 0,
+       "sampling_rate": 10,
+       "nplc": 1,
+       "settling_time": 0.2,
+       "gpib_address": "GPIB0::24::INSTR",
+       "visa_library": "",
+       "gpib_interface": "",
+       "stop_on_compliance": false,
+       "auto_zero": "once",
+       "filter_enabled": true,
+       "filter_type": "repeat",
+       "filter_count": 5,
+       "res_offset_comp": true,
+       "res_cable_null": 0,
+       "fpp_current": 0.0001,
+       "fpp_voltage_compliance": 5,
+       "fpp_voltage_range_auto": true,
+       "fpp_spacing_cm": 0.1016,
+       "fpp_thickness_um": 0,
+       "fpp_alpha": 1,
+       "fpp_k_factor": 4.532,
+       "fpp_samples": 20,
+       "fpp_model": "thin_film",
+       "fpp_diameter_cm": 0,
+       "fpp_geometry": "circle",
+       "fpp_temperature_c": null,
+       "fpp_dopant_type": "none",
+       "fpp_sample_shape": "unbounded",
+       "fpp_sample_diameter_mm": 0,
+       "fpp_sample_width_mm": 0,
+       "fpp_sample_length_mm": 0,
+       "fpp_position_correction": "warn",
+       "fpp_edge_warn_pct": 1,
+       "fpp_array_angle_deg": 0,
+       "fpp_delta_mode": false,
+       "fpp_delta_settling": 0.1,
+       "fpp_power_warn_w": 0.01,
+       "fpp_power_stop_w": 0.1,
+       "fpp_stop_on_overpower": true,
+       "fpp_autoselect_current": false,
+       "fpp_autoselect_sigfigs": 4,
+       "aux_log_enabled": false,
+       "aux_driver": "arduino_thermocouple",
+       "aux_address": "ASRL6::INSTR",
+       "vdp_current": 0.001,
+       "vdp_voltage_compliance": 5,
+       "vdp_voltage_range_auto": true,
+       "vdp_thickness_cm": 0,
+       "vdp_settling_s": 0.2,
+       "vdp_readings_per_polarity": 5,
+       "sweep_source": "voltage",
+       "sweep_start": 0,
+       "sweep_stop": 1,
+       "sweep_step": 0.05,
+       "sweep_compliance": 0.1,
+       "sweep_delay": 0.01,
+       "sweep_direction": "up",
+       "sweep_measurement_type": "2-wire",
+       "safety_voltage_warn_v": 30,
+       "safety_voltage_warn_silenced": false,
+       "safety_voltage_warn_silenced_until": null
+      },
+      "display": {
+       "enable_plot": true,
+       "plot_update_interval": 16,
+       "plot_color_r": "#D55E00",
+       "plot_color_v": "#0072B2",
+       "plot_color_i": "#009E73",
+       "plot_figsize": [
+        8,
+        5
+       ],
+       "buffer_size": 0
+      },
+      "file": {
+       "auto_save_interval": 60,
+       "data_directory": "measurement_data"
+      },
+      "output": {
+       "format": "csv",
+       "compression": "never",
+       "compression_threshold_mb": 5
+      },
+      "client": {
+       "name": "resistamet-desktop",
+       "version": "2.0.0-4"
+      },
+      "started_by": "ui"
+     },
+     "started_at": 1798352608.1237319,
+     "started_by": "ui"
+    },
+    "cursor": 1
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 2,
+    "t": 1798352608.12397,
+    "payload": {
+     "level": "info",
+     "code": "connecting",
+     "message": "Connecting to instrument at GPIB0::24::INSTR..."
+    },
+    "cursor": 2
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 3,
+    "t": 1798352608.1242151,
+    "payload": {
+     "level": "info",
+     "code": "connected",
+     "message": "Connected to: KEITHLEY INSTRUMENTS INC.,MODEL 2420,9999999,C30   Mar 17 2006 09:29:29/A02  /SIM"
+    },
+    "cursor": 3
+   },
+   {
+    "v": 1,
+    "type": "instrument_connected",
+    "run_id": "run-1",
+    "seq": 4,
+    "t": 1798352608.124259,
+    "payload": {
+     "address": "GPIB0::24::INSTR",
+     "idn": "KEITHLEY INSTRUMENTS INC.,MODEL 2420,9999999,C30   Mar 17 2006 09:29:29/A02  /SIM",
+     "model": "2420",
+     "max_source_v": 63,
+     "max_source_i": 3.15,
+     "max_power_w": 66
+    },
+    "cursor": 4
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 5,
+    "t": 1798352608.124288,
+    "payload": {
+     "level": "info",
+     "code": "model_detected",
+     "message": "Detected: Keithley 2420 — max 63V / 3.15A / 66W"
+    },
+    "cursor": 5
+   },
+   {
+    "v": 1,
+    "type": "line_frequency",
+    "run_id": "run-1",
+    "seq": 6,
+    "t": 1798352608.124314,
+    "payload": {
+     "hz": 60,
+     "assumed": false
+    },
+    "cursor": 6
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 7,
+    "t": 1798352608.625896,
+    "payload": {
+     "level": "info",
+     "code": "configuring",
+     "message": "Configuring instrument for Resistance mode..."
+    },
+    "cursor": 7
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 8,
+    "t": 1798352608.626077,
+    "payload": {
+     "level": "info",
+     "code": "filter",
+     "message": "Hardware filter: REP x5"
+    },
+    "cursor": 8
+   },
+   {
+    "v": 1,
+    "type": "file_opened",
+    "run_id": "run-1",
+    "seq": 9,
+    "t": 1798352608.6274161,
+    "payload": {
+     "path": "measurement_data/Ada/1798352608_film_3_R_1.00mA.csv",
+     "columns": [
+      "elapsed_s",
+      "V_meas",
+      "I_meas",
+      "R_ohm",
+      "R_unc_ohm",
+      "compliance",
+      "event"
+     ],
+     "units": [
+      "s",
+      "V",
+      "A",
+      "Ω",
+      "Ω",
+      "",
+      ""
+     ]
+    },
+    "cursor": 9
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 10,
+    "t": 1798352608.627446,
+    "payload": {
+     "level": "info",
+     "code": "file_opened",
+     "message": "Data file: 1798352608_film_3_R_1.00mA.csv"
+    },
+    "cursor": 10
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 11,
+    "t": 1798352608.633645,
+    "payload": {
+     "level": "info",
+     "code": "starting",
+     "message": "Starting measurement..."
+    },
+    "cursor": 11
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 12,
+    "t": 1798352608.633826,
+    "payload": {
+     "level": "info",
+     "code": "settling",
+     "message": "Waiting for settling time (0.2s)..."
+    },
+    "cursor": 12
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 13,
+    "t": 1798352608.8392231,
+    "payload": {
+     "t_unix": 1798352608.838911,
+     "elapsed_s": 0.21280765533447266,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 13
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 14,
+    "t": 1798352608.839301,
+    "payload": {
+     "level": "info",
+     "code": "progress",
+     "message": "Running Resistance: 00:00:00 | R: 100.0000 Ω"
+    },
+    "cursor": 14
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 15,
+    "t": 1798352608.947624,
+    "payload": {
+     "t_unix": 1798352608.947178,
+     "elapsed_s": 0.321077823638916,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 15
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 17,
+    "t": 1798352609.047477,
+    "payload": {
+     "t_unix": 1798352609.047241,
+     "elapsed_s": 0.4211244583129883,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 16
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 19,
+    "t": 1798352609.1564958,
+    "payload": {
+     "t_unix": 1798352609.156193,
+     "elapsed_s": 0.5300838947296143,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 17
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 21,
+    "t": 1798352609.2628748,
+    "payload": {
+     "t_unix": 1798352609.262601,
+     "elapsed_s": 0.6365113258361816,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 18
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 23,
+    "t": 1798352609.3655648,
+    "payload": {
+     "t_unix": 1798352609.365265,
+     "elapsed_s": 0.7391483783721924,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 19
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 24,
+    "t": 1798352609.365632,
+    "payload": {
+     "level": "info",
+     "code": "progress",
+     "message": "Running Resistance: 00:00:00 | R: 100.0000 Ω"
+    },
+    "cursor": 20
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 25,
+    "t": 1798352609.473794,
+    "payload": {
+     "t_unix": 1798352609.473511,
+     "elapsed_s": 0.8473968505859375,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 21
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 27,
+    "t": 1798352609.584102,
+    "payload": {
+     "t_unix": 1798352609.5838468,
+     "elapsed_s": 0.9577302932739258,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 22
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 29,
+    "t": 1798352609.6960242,
+    "payload": {
+     "t_unix": 1798352609.6958091,
+     "elapsed_s": 1.069688320159912,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 23
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 31,
+    "t": 1798352609.796478,
+    "payload": {
+     "t_unix": 1798352609.796152,
+     "elapsed_s": 1.1700377464294434,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 24
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 33,
+    "t": 1798352609.90007,
+    "payload": {
+     "t_unix": 1798352609.8998542,
+     "elapsed_s": 1.2737374305725098,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 25
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 34,
+    "t": 1798352609.900127,
+    "payload": {
+     "level": "info",
+     "code": "progress",
+     "message": "Running Resistance: 00:00:01 | R: 100.0000 Ω"
+    },
+    "cursor": 26
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 35,
+    "t": 1798352610.0121222,
+    "payload": {
+     "t_unix": 1798352610.0114639,
+     "elapsed_s": 1.3853473663330078,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 27
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 37,
+    "t": 1798352610.11329,
+    "payload": {
+     "t_unix": 1798352610.11311,
+     "elapsed_s": 1.486987829208374,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 28
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 39,
+    "t": 1798352610.224836,
+    "payload": {
+     "t_unix": 1798352610.224533,
+     "elapsed_s": 1.5984277725219727,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 29
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 41,
+    "t": 1798352610.325639,
+    "payload": {
+     "t_unix": 1798352610.325396,
+     "elapsed_s": 1.6992793083190918,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 30
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 43,
+    "t": 1798352610.433366,
+    "payload": {
+     "t_unix": 1798352610.433092,
+     "elapsed_s": 1.8069758415222168,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 31
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 44,
+    "t": 1798352610.433439,
+    "payload": {
+     "level": "info",
+     "code": "progress",
+     "message": "Running Resistance: 00:00:01 | R: 100.0000 Ω"
+    },
+    "cursor": 32
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 45,
+    "t": 1798352610.54112,
+    "payload": {
+     "t_unix": 1798352610.5408409,
+     "elapsed_s": 1.9147284030914307,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 33
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 47,
+    "t": 1798352610.6483278,
+    "payload": {
+     "t_unix": 1798352610.6481438,
+     "elapsed_s": 2.0220208168029785,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 34
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 49,
+    "t": 1798352610.756269,
+    "payload": {
+     "t_unix": 1798352610.755887,
+     "elapsed_s": 2.1297757625579834,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 35
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 51,
+    "t": 1798352610.863441,
+    "payload": {
+     "t_unix": 1798352610.863107,
+     "elapsed_s": 2.2370152473449707,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 36
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 53,
+    "t": 1798352610.9702241,
+    "payload": {
+     "t_unix": 1798352610.970025,
+     "elapsed_s": 2.343902587890625,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 37
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 54,
+    "t": 1798352610.970283,
+    "payload": {
+     "level": "info",
+     "code": "progress",
+     "message": "Running Resistance: 00:00:02 | R: 100.0000 Ω"
+    },
+    "cursor": 38
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 55,
+    "t": 1798352611.082486,
+    "payload": {
+     "t_unix": 1798352611.080527,
+     "elapsed_s": 2.4544153213500977,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 39
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 57,
+    "t": 1798352611.1902149,
+    "payload": {
+     "t_unix": 1798352611.18995,
+     "elapsed_s": 2.5638351440429688,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 40
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 59,
+    "t": 1798352611.30044,
+    "payload": {
+     "t_unix": 1798352611.30001,
+     "elapsed_s": 2.6738977432250977,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 41
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 61,
+    "t": 1798352611.40546,
+    "payload": {
+     "t_unix": 1798352611.405118,
+     "elapsed_s": 2.779026746749878,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 42
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 63,
+    "t": 1798352611.515146,
+    "payload": {
+     "t_unix": 1798352611.51493,
+     "elapsed_s": 2.888815402984619,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 43
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 64,
+    "t": 1798352611.515203,
+    "payload": {
+     "level": "info",
+     "code": "progress",
+     "message": "Running Resistance: 00:00:02 | R: 100.0000 Ω"
+    },
+    "cursor": 44
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 65,
+    "t": 1798352611.623391,
+    "payload": {
+     "t_unix": 1798352611.623132,
+     "elapsed_s": 2.997011661529541,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 45
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 67,
+    "t": 1798352611.73184,
+    "payload": {
+     "t_unix": 1798352611.731649,
+     "elapsed_s": 3.1055257320404053,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 46
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 69,
+    "t": 1798352611.840495,
+    "payload": {
+     "t_unix": 1798352611.840191,
+     "elapsed_s": 3.2140798568725586,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 47
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 71,
+    "t": 1798352611.944674,
+    "payload": {
+     "t_unix": 1798352611.9443,
+     "elapsed_s": 3.3181886672973633,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 48
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 73,
+    "t": 1798352612.046558,
+    "payload": {
+     "t_unix": 1798352612.046346,
+     "elapsed_s": 3.420225143432617,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 49
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 74,
+    "t": 1798352612.046622,
+    "payload": {
+     "level": "info",
+     "code": "progress",
+     "message": "Running Resistance: 00:00:03 | R: 100.0000 Ω"
+    },
+    "cursor": 50
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 75,
+    "t": 1798352612.151621,
+    "payload": {
+     "t_unix": 1798352612.151305,
+     "elapsed_s": 3.525191307067871,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 51
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 77,
+    "t": 1798352612.255754,
+    "payload": {
+     "t_unix": 1798352612.255528,
+     "elapsed_s": 3.629404306411743,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 52
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 79,
+    "t": 1798352612.375238,
+    "payload": {
+     "t_unix": 1798352612.369298,
+     "elapsed_s": 3.7431859970092773,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 53
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 81,
+    "t": 1798352612.478261,
+    "payload": {
+     "t_unix": 1798352612.477938,
+     "elapsed_s": 3.8518261909484863,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 54
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 83,
+    "t": 1798352612.5864892,
+    "payload": {
+     "t_unix": 1798352612.586279,
+     "elapsed_s": 3.9601588249206543,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 55
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 84,
+    "t": 1798352612.586549,
+    "payload": {
+     "level": "info",
+     "code": "progress",
+     "message": "Running Resistance: 00:00:03 | R: 100.0000 Ω"
+    },
+    "cursor": 56
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 85,
+    "t": 1798352612.697104,
+    "payload": {
+     "t_unix": 1798352612.696834,
+     "elapsed_s": 4.070723056793213,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 57
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 87,
+    "t": 1798352612.80058,
+    "payload": {
+     "t_unix": 1798352612.800164,
+     "elapsed_s": 4.174087047576904,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 58
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 89,
+    "t": 1798352612.911696,
+    "payload": {
+     "level": "info",
+     "code": "event_marked",
+     "message": "Event marked at 4.285s: MARK"
+    },
+    "cursor": 59
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 90,
+    "t": 1798352612.912048,
+    "payload": {
+     "t_unix": 1798352612.911535,
+     "elapsed_s": 4.285426616668701,
+     "compliance": "OK",
+     "event_marker": "MARK",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 60
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 92,
+    "t": 1798352613.022527,
+    "payload": {
+     "t_unix": 1798352613.0223339,
+     "elapsed_s": 4.396210670471191,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 61
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 94,
+    "t": 1798352613.132266,
+    "payload": {
+     "t_unix": 1798352613.132085,
+     "elapsed_s": 4.505977630615234,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 62
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 95,
+    "t": 1798352613.132311,
+    "payload": {
+     "level": "info",
+     "code": "progress",
+     "message": "Running Resistance: 00:00:04 | R: 100.0000 Ω"
+    },
+    "cursor": 63
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 96,
+    "t": 1798352613.240443,
+    "payload": {
+     "t_unix": 1798352613.240083,
+     "elapsed_s": 4.613970756530762,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 64
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 98,
+    "t": 1798352613.353944,
+    "payload": {
+     "t_unix": 1798352613.3532548,
+     "elapsed_s": 4.727143287658691,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 65
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 100,
+    "t": 1798352613.463577,
+    "payload": {
+     "t_unix": 1798352613.463192,
+     "elapsed_s": 4.83708381652832,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 66
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 102,
+    "t": 1798352613.572886,
+    "payload": {
+     "t_unix": 1798352613.572669,
+     "elapsed_s": 4.946548700332642,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 67
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 104,
+    "t": 1798352613.6803432,
+    "payload": {
+     "t_unix": 1798352613.680017,
+     "elapsed_s": 5.053906440734863,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 68
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 105,
+    "t": 1798352613.6804202,
+    "payload": {
+     "level": "info",
+     "code": "progress",
+     "message": "Running Resistance: 00:00:05 | R: 100.0000 Ω"
+    },
+    "cursor": 69
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 106,
+    "t": 1798352613.7905312,
+    "payload": {
+     "t_unix": 1798352613.790206,
+     "elapsed_s": 5.1641011238098145,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 70
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 108,
+    "t": 1798352613.904512,
+    "payload": {
+     "t_unix": 1798352613.891884,
+     "elapsed_s": 5.265768527984619,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 71
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 110,
+    "t": 1798352613.994367,
+    "payload": {
+     "t_unix": 1798352613.994142,
+     "elapsed_s": 5.368020534515381,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 72
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 112,
+    "t": 1798352614.100095,
+    "payload": {
+     "t_unix": 1798352614.0998242,
+     "elapsed_s": 5.473708391189575,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 73
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 114,
+    "t": 1798352614.206687,
+    "payload": {
+     "t_unix": 1798352614.206499,
+     "elapsed_s": 5.580375671386719,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 74
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 115,
+    "t": 1798352614.206748,
+    "payload": {
+     "level": "info",
+     "code": "progress",
+     "message": "Running Resistance: 00:00:05 | R: 100.0000 Ω"
+    },
+    "cursor": 75
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 116,
+    "t": 1798352614.313028,
+    "payload": {
+     "t_unix": 1798352614.312866,
+     "elapsed_s": 5.686741352081299,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 76
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 118,
+    "t": 1798352614.422382,
+    "payload": {
+     "t_unix": 1798352614.4221702,
+     "elapsed_s": 5.7960522174835205,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 77
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 120,
+    "t": 1798352614.5286772,
+    "payload": {
+     "t_unix": 1798352614.528393,
+     "elapsed_s": 5.902279376983643,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 78
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 122,
+    "t": 1798352614.6384509,
+    "payload": {
+     "t_unix": 1798352614.6382341,
+     "elapsed_s": 6.012129306793213,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 79
+   },
+   {
+    "v": 1,
+    "type": "sample",
+    "run_id": "run-1",
+    "seq": 124,
+    "t": 1798352614.749068,
+    "payload": {
+     "t_unix": 1798352614.748718,
+     "elapsed_s": 6.12260890007019,
+     "compliance": "OK",
+     "event_marker": "",
+     "values": {
+      "voltage": 0.1,
+      "current": 0.001,
+      "resistance": 100,
+      "resistance_unc": 0.060000000000000005
+     },
+     "derived": null,
+     "delta": null
+    },
+    "cursor": 80
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 125,
+    "t": 1798352614.749152,
+    "payload": {
+     "level": "info",
+     "code": "progress",
+     "message": "Running Resistance: 00:00:06 | R: 100.0000 Ω"
+    },
+    "cursor": 81
+   }
+  ],
+  "gap": false,
+  "last_seq": 125,
+  "cursor": 81
+ },
+ "POST /settings/resolve": {
+  "agent_limits": {
+   "ok": true,
+   "violations": []
+  },
+  "settings": {
+   "measurement": {
+    "res_test_current": 0.001,
+    "res_voltage_compliance": 5,
+    "res_measurement_type": "2-wire",
+    "res_auto_range": true,
+    "vsource_voltage": 1,
+    "vsource_current_compliance": 0.1,
+    "vsource_current_range_auto": true,
+    "vsource_duration_hours": 0,
+    "isource_current": 0.001,
+    "isource_voltage_compliance": 5,
+    "isource_voltage_range_auto": true,
+    "isource_duration_hours": 0,
+    "sampling_rate": 10,
+    "nplc": 1,
+    "settling_time": 0.2,
+    "gpib_address": "GPIB0::24::INSTR",
+    "visa_library": "",
+    "gpib_interface": "",
+    "stop_on_compliance": false,
+    "auto_zero": "once",
+    "filter_enabled": true,
+    "filter_type": "repeat",
+    "filter_count": 5,
+    "res_offset_comp": true,
+    "res_cable_null": 0,
+    "fpp_current": 0.0001,
+    "fpp_voltage_compliance": 5,
+    "fpp_voltage_range_auto": true,
+    "fpp_spacing_cm": 0.1016,
+    "fpp_thickness_um": 0,
+    "fpp_alpha": 1,
+    "fpp_k_factor": 4.532,
+    "fpp_samples": 20,
+    "fpp_model": "thin_film",
+    "fpp_diameter_cm": 0,
+    "fpp_geometry": "circle",
+    "fpp_temperature_c": null,
+    "fpp_dopant_type": "none",
+    "fpp_sample_shape": "unbounded",
+    "fpp_sample_diameter_mm": 0,
+    "fpp_sample_width_mm": 0,
+    "fpp_sample_length_mm": 0,
+    "fpp_position_correction": "warn",
+    "fpp_edge_warn_pct": 1,
+    "fpp_array_angle_deg": 0,
+    "fpp_delta_mode": false,
+    "fpp_delta_settling": 0.1,
+    "fpp_power_warn_w": 0.01,
+    "fpp_power_stop_w": 0.1,
+    "fpp_stop_on_overpower": true,
+    "fpp_autoselect_current": false,
+    "fpp_autoselect_sigfigs": 4,
+    "aux_log_enabled": false,
+    "aux_driver": "arduino_thermocouple",
+    "aux_address": "ASRL6::INSTR",
+    "vdp_current": 0.001,
+    "vdp_voltage_compliance": 5,
+    "vdp_voltage_range_auto": true,
+    "vdp_thickness_cm": 0,
+    "vdp_settling_s": 0.2,
+    "vdp_readings_per_polarity": 5,
+    "sweep_source": "voltage",
+    "sweep_start": 0,
+    "sweep_stop": 1,
+    "sweep_step": 0.05,
+    "sweep_compliance": 0.1,
+    "sweep_delay": 0.01,
+    "sweep_direction": "up",
+    "sweep_measurement_type": "2-wire",
+    "safety_voltage_warn_v": 30,
+    "safety_voltage_warn_silenced": false,
+    "safety_voltage_warn_silenced_until": null
+   },
+   "display": {
+    "enable_plot": true,
+    "plot_update_interval": 16,
+    "plot_color_r": "#D55E00",
+    "plot_color_v": "#0072B2",
+    "plot_color_i": "#009E73",
+    "plot_figsize": [
+     8,
+     5
+    ],
+    "buffer_size": 0
+   },
+   "file": {
+    "auto_save_interval": 60,
+    "data_directory": "measurement_data"
+   },
+   "output": {
+    "format": "csv",
+    "compression": "never",
+    "compression_threshold_mb": 5
+   }
+  },
+  "derived": {
+   "max_rate_hz": 4.792332268370607
+  },
+  "ok": true,
+  "issues": [],
+  "warnings": [
+   {
+    "keys": [
+     "sampling_rate",
+     "nplc",
+     "auto_zero",
+     "filter_enabled",
+     "filter_type",
+     "filter_count",
+     "res_offset_comp"
+    ],
+    "message": "10 Hz is more than these timing settings can deliver (about 4.8 Hz); the run will sample as fast as it can."
+   }
+  ],
+  "hazard": {
+   "hazardous": false,
+   "voltage_v": 5,
+   "threshold_v": 30,
+   "reason": "V compliance"
+  }
+ }
+}
