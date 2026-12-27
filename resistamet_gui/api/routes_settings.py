@@ -35,9 +35,6 @@ from .routes_tests import named_definition
 
 router = APIRouter(tags=["settings"])
 
-#: Keys that describe this machine rather than this profile.
-MACHINE_LOCAL_KEYS = ('gpib_address', 'visa_library', 'gpib_interface', 'allow_agents')
-
 #: The machine-local keys that say which instrument a run is talking to, and
 #: so cannot change under a run. ``allow_agents`` can: a person must be able
 #: to turn agents out while one is running something.

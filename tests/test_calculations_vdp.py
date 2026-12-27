@@ -19,13 +19,10 @@ import pytest
 from resistamet_gui.calculations_vdp import (
     F76_CONSTANT,
     F76_HOMOGENEITY_TOLERANCE_PCT,
-    VdpConfiguration,
     VdpResult,
     calculate_van_der_pauw,
-    f76_configurations,
     f76_geometries,
     vdp_geometric_factor,
-    vdp_resistivity_pair,
     vdp_sheet_resistance_pair,
 )
 
@@ -89,49 +86,6 @@ class TestGeometricFactor:
         assert 0.0 < f < 0.1
 
 
-class TestProtocolConfigurations:
-    """F76 sec. 10.4 lists 8 voltages; sec. 11 splits them into rho_A / rho_B."""
-
-    def test_eight_entries(self):
-        assert len(f76_configurations()) == 8
-
-    def test_labels_match_f76_section_104(self):
-        # The 8 voltage labels enumerated in F76 sec. 10.4.
-        labels = [c.label for c in f76_configurations()]
-        assert labels == [
-            "V_21,34", "V_12,34", "V_32,41", "V_23,41",
-            "V_43,12", "V_34,12", "V_14,23", "V_41,23",
-        ]
-
-    def test_group_a_and_b_split_four_four(self):
-        configs = f76_configurations()
-        assert sum(1 for c in configs if c.group == "A") == 4
-        assert sum(1 for c in configs if c.group == "B") == 4
-
-    def test_every_contact_used_as_both_source_and_sense(self):
-        # Sanity: each of the 4 contacts must appear in at least one
-        # source pair AND at least one sense pair across the base 8,
-        # otherwise we'd never probe the full sample.
-        configs = f76_configurations()
-        source_contacts = set()
-        sense_contacts = set()
-        for c in configs:
-            source_contacts.update([c.source_high, c.source_low])
-            sense_contacts.update([c.sense_high, c.sense_low])
-        assert source_contacts == {1, 2, 3, 4}
-        assert sense_contacts == {1, 2, 3, 4}
-
-    def test_polarity_alternates_within_each_geometry_pair(self):
-        # F76 lists each geometry once with +I and once with -I:
-        # V_21,34 then V_12,34 (source pair swapped is polarity reversal).
-        configs = f76_configurations()
-        for i in range(0, 8, 2):
-            assert configs[i].source_high == configs[i + 1].source_low
-            assert configs[i].source_low == configs[i + 1].source_high
-            assert configs[i].sense_high == configs[i + 1].sense_high
-            assert configs[i].sense_low == configs[i + 1].sense_low
-
-
 class TestProtocolGeometries:
     """f76_geometries() is what the run and the wiring prompt use.
 
@@ -156,17 +110,6 @@ class TestProtocolGeometries:
 
     def test_groups_follow_f76_equations_1_and_2(self):
         assert [g.group for g in f76_geometries()] == ["A", "A", "B", "B"]
-
-    def test_geometries_are_the_configurations_two_polarities_each(self):
-        configs = f76_configurations()
-        for i, g in enumerate(f76_geometries()):
-            pos, neg = configs[2 * i], configs[2 * i + 1]
-            assert pos == VdpConfiguration(
-                g.label_pos, g.source_high, g.source_low,
-                g.sense_high, g.sense_low, g.group)
-            assert neg == VdpConfiguration(
-                g.label_neg, g.source_low, g.source_high,
-                g.sense_high, g.sense_low, g.group)
 
 
 def _uniform_sample_voltages(sheet_resistance_ohm_sq: float, current_a: float) -> dict:
@@ -229,31 +172,23 @@ class TestAsymmetricSample:
         # If the first delta is smaller than the second, Q < 1 raw, and
         # the pair function should silently use 1/Q.
         current = 1.0e-3
-        thickness = 1.0e-5
         # Construct deltas with ratio 0.5 -> Q normalized to 2.
         v_pos, v_neg = +1.0e-3, -1.0e-3
         v_perp_pos, v_perp_neg = +2.0e-3, -2.0e-3
-        rho, q, f = vdp_resistivity_pair(
-            v_pos, v_neg, v_perp_pos, v_perp_neg, current, thickness
-        )
+        rs, q, f = vdp_sheet_resistance_pair(v_pos, v_neg, v_perp_pos, v_perp_neg, current)
         # delta_first = 2e-3, delta_second = 4e-3, ratio = 0.5 -> Q = 2.
         assert q == pytest.approx(2.0)
         # Should match the same call with deltas swapped.
-        rho2, q2, f2 = vdp_resistivity_pair(
-            v_perp_pos, v_perp_neg, v_pos, v_neg, current, thickness
-        )
+        rs2, q2, f2 = vdp_sheet_resistance_pair(v_perp_pos, v_perp_neg, v_pos, v_neg, current)
         assert q2 == pytest.approx(2.0)
         assert f2 == pytest.approx(f)
-        # rho is the same up to which delta is "first" (formula is symmetric:
+        # R_s is the same up to which delta is "first" (formula is symmetric:
         # bracket is delta_first + delta_second).
-        assert rho == pytest.approx(rho2)
+        assert rs == pytest.approx(rs2)
 
     def test_f_factor_below_one_for_asymmetric(self):
         # Q = 2 should give f < 1.
-        rho, q, f = vdp_resistivity_pair(
-            +1.0e-3, -1.0e-3, +2.0e-3, -2.0e-3,
-            current=1.0e-3, thickness_cm=1.0e-5,
-        )
+        _, q, f = vdp_sheet_resistance_pair(+1.0e-3, -1.0e-3, +2.0e-3, -2.0e-3, current=1.0e-3)
         assert q > 1.0
         assert 0.0 < f < 1.0
 
@@ -402,19 +337,13 @@ class TestWithoutThickness:
         # If one geometry yields zero net delta after current reversal,
         # Q is undefined.
         with pytest.raises(ValueError, match="second geometry .* read the same"):
-            vdp_resistivity_pair(
-                +1.0e-3, -1.0e-3, +1.0e-3, +1.0e-3,
-                current=1.0e-3, thickness_cm=1.0e-5,
-            )
+            vdp_sheet_resistance_pair(+1.0e-3, -1.0e-3, +1.0e-3, +1.0e-3, current=1.0e-3)
 
     def test_degenerate_zero_first_delta_raises(self):
         # The first geometry reading the same at both polarities used to
         # reach `1.0 / 0.0` and raise ZeroDivisionError.
         with pytest.raises(ValueError, match="first geometry .* read the same"):
-            vdp_resistivity_pair(
-                +1.0e-3, +1.0e-3, +1.0e-3, -1.0e-3,
-                current=1.0e-3, thickness_cm=1.0e-5,
-            )
+            vdp_sheet_resistance_pair(+1.0e-3, +1.0e-3, +1.0e-3, -1.0e-3, current=1.0e-3)
 
     @pytest.mark.parametrize("pair", [("V_21,34", "V_12,34"), ("V_32,41", "V_23,41"),
                                       ("V_43,12", "V_34,12"), ("V_14,23", "V_41,23")])

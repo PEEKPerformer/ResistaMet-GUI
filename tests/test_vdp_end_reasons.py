@@ -113,9 +113,9 @@ def test_a_link_lost_at_a_reading(fake_rm, tmp_path, fail_on):
 
 
 def test_a_fault_of_our_own_is_still_a_worker_error(fake_rm, tmp_path, monkeypatch):
-    from resistamet_gui import calculations_vdp
+    from resistamet_gui.session import vdp_run
 
     def broken(*args):
         raise ZeroDivisionError("a bug")
-    monkeypatch.setattr(calculations_vdp, 'calculate_van_der_pauw', broken)
+    monkeypatch.setattr(vdp_run, 'calculate_van_der_pauw', broken)
     assert _ended(_run(tmp_path), 'worker_error', 'worker_error', 'run')['samples'] == 4

@@ -136,11 +136,11 @@ class HistogramCanvas(FigureCanvas):
         drawn = [(m, s) for m, s in zip(means, stds) if np.isfinite(m)]
 
         x = np.arange(len(spot_names))
-        bars = self.axes.bar(x, means, yerr=stds, capsize=4,
-                             color=_HIST_BAR, edgecolor='white', linewidth=0.6,
-                             alpha=0.92,
-                             error_kw=dict(elinewidth=1.4, capthick=1.4,
-                                           ecolor='#3a3a3a'))
+        self.axes.bar(x, means, yerr=stds, capsize=4,
+                      color=_HIST_BAR, edgecolor='white', linewidth=0.6,
+                      alpha=0.92,
+                      error_kw=dict(elinewidth=1.4, capthick=1.4,
+                                    ecolor='#3a3a3a'))
 
         self.axes.set_xticks(x)
         self.axes.set_xticklabels(spot_names, rotation=30, ha='right', fontsize=9)
@@ -389,7 +389,6 @@ class PgLiveCanvas(QWidget):
             name='Measurement',
         )
         self._title = 'Measurement'
-        self._y_label = 'Value'
         self._y_unit = ''
         self._y_symbol = ''  # e.g. 'R', 'V', 'I' — derived from the title
         # Bold sans-serif title at presentation size — readable from across
@@ -428,7 +427,6 @@ class PgLiveCanvas(QWidget):
         self.plot_widget.setLabel('bottom', xlabel)
         self.plot_widget.setLabel('left', ylabel)
         self._title = title
-        self._y_label = ylabel
         # Extract unit from "Foo (Ω)" → "Ω" so stats labels can carry it.
         if '(' in ylabel and ')' in ylabel:
             self._y_unit = ylabel.split('(', 1)[1].split(')', 1)[0]

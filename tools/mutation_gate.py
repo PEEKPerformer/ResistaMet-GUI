@@ -268,8 +268,9 @@ MUTATIONS: Tuple[Mutation, ...] = (
       'if self._finish_reason is None:', T_STATE),
     M('a run is cut short on the manual alone', CHECK, 'if sure:', 'if True:', T_STATE),
     M('a mismatch in doubt ends as ok', CHECK,
-      "if self._mismatch is not None and not self.ended_run: self._control.fail('state_mismatch')",
-      'if self._mismatch is not None and not self.ended_run:\n            pass', T_STATE),
+      "if self._mismatch is not None and stands and not self.ended_run: "
+      "self._control.fail('state_mismatch')",
+      'if self._mismatch is not None and stands and not self.ended_run:\n            pass', T_STATE),
     M('an unreadable status word reads as OK', CHECK,
       "if judged == 'OK' and None in words:", 'if False:', T_STATE),
     M('a 2450 judged by the 2400\'s status word', CHECK,

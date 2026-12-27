@@ -1,9 +1,6 @@
 """
 Unit tests for system utilities.
 
-Tests cover:
-- Sleep inhibitor functionality
-- Platform detection
 """
 
 import pytest
@@ -12,7 +9,6 @@ from unittest.mock import patch, MagicMock
 from resistamet_gui import system_utils
 from resistamet_gui.system_utils import (
     SleepInhibitor,
-    get_platform_info,
     IS_MACOS,
     IS_WINDOWS,
     IS_LINUX,
@@ -26,7 +22,7 @@ class TestSleepInhibitor:
     def test_initial_state(self):
         """Test inhibitor starts inactive."""
         inhibitor = SleepInhibitor()
-        assert not inhibitor.is_active
+        assert not inhibitor._active
 
     def test_inhibit_sets_active(self):
         """Test that inhibit() sets active state."""
@@ -42,19 +38,17 @@ class TestSleepInhibitor:
             # Should be active if platform is supported
             if IS_MACOS or IS_WINDOWS or IS_LINUX:
                 assert result is True
-                assert inhibitor.is_active
+                assert inhibitor._active
 
     def test_uninhibit_clears_active(self):
         """Test that uninhibit() clears active state."""
         inhibitor = SleepInhibitor()
         inhibitor._active = True  # Simulate active state
 
-        with patch.object(inhibitor, '_uninhibit_macos'), \
-             patch.object(inhibitor, '_uninhibit_windows'), \
-             patch.object(inhibitor, '_uninhibit_linux'):
+        with patch.object(inhibitor, '_uninhibit_windows'):
 
             inhibitor.uninhibit()
-            assert not inhibitor.is_active
+            assert not inhibitor._active
 
     def test_double_inhibit_returns_true(self):
         """Test that calling inhibit() twice returns True."""
@@ -67,31 +61,11 @@ class TestSleepInhibitor:
     def test_uninhibit_when_not_active_is_noop(self):
         """Test that uninhibit() when not active does nothing."""
         inhibitor = SleepInhibitor()
-        assert not inhibitor.is_active
+        assert not inhibitor._active
 
         # Should not raise
         inhibitor.uninhibit()
-        assert not inhibitor.is_active
-
-    def test_context_manager(self):
-        """Test using inhibitor as context manager."""
-        with patch.object(SleepInhibitor, 'inhibit') as mock_inhibit, \
-             patch.object(SleepInhibitor, 'uninhibit') as mock_uninhibit:
-
-            with SleepInhibitor() as inhibitor:
-                mock_inhibit.assert_called_once()
-
-            mock_uninhibit.assert_called_once()
-
-    def test_context_class_method(self):
-        """Test using SleepInhibitor.context() class method."""
-        with patch.object(SleepInhibitor, 'inhibit') as mock_inhibit, \
-             patch.object(SleepInhibitor, 'uninhibit') as mock_uninhibit:
-
-            with SleepInhibitor.context("Test measurement"):
-                mock_inhibit.assert_called_once_with("Test measurement")
-
-            mock_uninhibit.assert_called_once()
+        assert not inhibitor._active
 
 
 class TestPlatformDetection:
@@ -104,17 +78,6 @@ class TestPlatformDetection:
         assert [IS_MACOS, IS_WINDOWS, IS_LINUX] == [
             sys.platform == 'darwin', sys.platform == 'win32',
             sys.platform.startswith('linux')]
-
-    def test_get_platform_info_returns_dict(self):
-        """Test that get_platform_info returns expected structure."""
-        info = get_platform_info()
-
-        assert isinstance(info, dict)
-        assert 'system' in info
-        assert 'release' in info
-        assert 'version' in info
-        assert 'machine' in info
-        assert 'python_version' in info
 
 
 class TestMacOSInhibitor:

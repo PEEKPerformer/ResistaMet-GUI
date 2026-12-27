@@ -197,7 +197,7 @@ class TestARunWithItsLinkIntact:
     def test_a_run_refused_before_the_instrument_is_verified(self, tmp_path, profile,
                                                               monkeypatch):
         """No instrument was opened, so no output was ever on."""
-        from resistamet_gui.session import continuous_run as module
+        from resistamet_gui.session import run_base as module
 
         def refuse(address, **kwargs):
             raise OSError(f"no instrument at {address}")
@@ -340,7 +340,7 @@ class TestTheNextRunTurnsTheOutputOff:
         assert fake.state['outp'] is False
         (said,) = [e for e in sink.of_type('log') if e.payload['code'] == 'output_off_recovered']
         assert said.payload['message'] == RECOVERED
-        assert said.run_id == 'run-2'
+        assert said.run_id.endswith('-2'), "said by the second run"
         # Before the configuration: the file opens once configure is done.
         assert said.seq < sink.of_type('file_opened')[0].seq
         assert _ended(sink)['output_verified'] is True
@@ -353,7 +353,7 @@ class TestTheNextRunTurnsTheOutputOff:
     def test_a_connect_that_fails_keeps_the_doubt(self, session, sink, fake_rm, profile,
                                                    monkeypatch):
         _lose_the_link_for_one_run(session, sink, profile, monkeypatch)
-        from resistamet_gui.session import continuous_run as module
+        from resistamet_gui.session import run_base as module
 
         def refuse(address, **kwargs):
             raise OSError(f"no instrument at {address}")

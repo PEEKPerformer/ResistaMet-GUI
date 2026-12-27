@@ -168,7 +168,6 @@ def suggest_change_for_rate(
                 cand = replace(current, filter_count=fc)
                 if reaches(cand):
                     if fc == 1:
-                        cand2 = replace(current, filter_enabled=False)
                         return "disable the hardware filter (each reading becomes a single conversion)"
                     return f"lower filter_count to {fc} (more jitter per live point, run-level stats unchanged)"
 

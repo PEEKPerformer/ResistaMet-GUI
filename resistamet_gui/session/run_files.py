@@ -97,9 +97,8 @@ def missing_rows(exporter) -> str:
             f"other {exporter.row_count}.")
 
 
-def open_exporter(base_path, mode, settings, measurement_settings, username, sample_name,
-                   instrument_idn, start_time, aux_columns, aux_units,
-                   on_compress=None, on_large_file=None, effective=None, spot=None,
+def open_exporter(base_path, mode, settings, username, sample_name, instrument_idn, start_time,
+                   aux_columns=None, aux_units=None, on_compress=None, on_large_file=None, effective=None, spot=None,
                    on_warning=None, said=None):
     """Build the run's exporter. Returns (exporter, primary filename).
 
@@ -114,11 +113,8 @@ def open_exporter(base_path, mode, settings, measurement_settings, username, sam
     ``on_warning``: the run's ``events.warn``, for what the exporter has to
     tell the operator (see ``make_exporter``).
     """
-    columns, units = get_column_config(
-        mode, measurement_settings,
-        aux_columns=aux_columns or None,
-        aux_units=aux_units or None,
-    )
+    columns, units = get_column_config(mode, settings['measurement'],
+                                       aux_columns=aux_columns, aux_units=aux_units)
     export_metadata = build_metadata(
         user=username,
         sample_name=sample_name,
@@ -126,7 +122,7 @@ def open_exporter(base_path, mode, settings, measurement_settings, username, sam
         settings=settings,
         instrument_idn=instrument_idn,
         start_time=datetime.fromtimestamp(start_time),
-        aux_columns=aux_columns or None,
+        aux_columns=aux_columns,
         effective=effective,
         spot=spot,
         said=said,

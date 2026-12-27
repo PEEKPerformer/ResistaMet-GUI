@@ -1,15 +1,24 @@
 """What every run does, whatever it measures. No Qt here."""
 import logging
 import time
+from contextlib import contextmanager
 from pathlib import Path
+from typing import Any, Dict, Iterator, Optional
 
-from ..connection import diagnose
+from ..connection import diagnose, wrong_command_set
 from ..constants import MODE_DISPLAY_NAMES
+from ..instrument import Keithley2400
 from ..system_utils import SleepInhibitor
 from ..timing import steady_clock
 from . import touch_safety
-from .control import OK_REASONS
+from .bring_up import identify
+from .configure import asked_state, rejected_settings
+from .control import OK_REASONS, RunStopped
 from .instrument_lock import HeldInstrument, InstrumentBusy
+from .run_files import create_base_path, finalize_failure, missing_rows, open_exporter
+from .run_log import local_time
+from .run_state import Instrument
+from .state_check import StateCheck
 
 logger = logging.getLogger(__name__)
 
@@ -29,15 +38,20 @@ class RunAbandoned(Exception):
 class RunBase:
     """What every run has, whatever it measures.
 
-    Its identity, the instrument's address lock, the question about a
-    hazardous voltage, and the way out: output off and read back, link closed,
-    file closed, lock released, ``run_ended`` last.
+    ``execute`` is the run: the instrument's address lock, the question about a
+    hazardous voltage, then ``_run``, which is the measurement and differs from
+    one kind of run to the next, and the way out: output off and read back,
+    link closed, file closed, lock released, ``run_ended`` last.
 
     A run is a plain object that is executed on whatever thread its owner
     has. It reports through an event emitter and reads stop and pause from a
     RunControl, so the same procedure serves the QThread adapters and the
     headless session. No Qt here.
     """
+
+    #: How this kind of run words an unexpected fault.
+    _FAULT = "Unexpected Worker Error ({mode}): {fault}"
+    _CLEANUP_FAULT = "Warning: Error during instrument cleanup: {fault}"
 
     def __init__(self, mode, sample_name, username, settings, control, events,
                   safety_ack='skip', prompt_timeout_s=None, instrument_lock=None,
@@ -82,6 +96,54 @@ class RunBase:
         #: the run count from. None until there is a file.
         self._started = None
         self.filename = ""
+        self._shut_down_started = False
+
+    def execute(self) -> None:
+        """One run, top to bottom.
+
+        A step that cannot go on says why, records the reason for the run's
+        end and raises RunAbandoned. Whatever happens, ``_end`` turns the
+        output off, lets go of the instrument and sends ``run_ended``.
+        """
+        began = self._control.begin()
+        refused = False
+        try:
+            self._announce_start()
+            if not began:
+                # Stopped before it began: nothing is opened, nothing re-armed.
+                raise RunAbandoned(refused=True)
+            self._take_instrument_lock()
+            self._abandon_if_stopped()      # the wait for the lock can take seconds
+            self._check_sample()
+            self._ask_a_person()
+            self._abandon_if_stopped()      # acknowledged and stopped at once: the stop wins
+            self._run()
+        except RunAbandoned as abandoned:
+            refused = abandoned.refused
+        except Exception as e:
+            self._control.fail('worker_error')
+            logger.exception("%s run failed", self._mode_name)
+            self._events.error('worker_error', 'run',
+                               self._FAULT.format(mode=self._mode_name, fault=e))
+        finally:
+            self._end(refused)
+
+    def _run(self) -> None:
+        """The measurement: from the connect to the file's footer."""
+        raise NotImplementedError
+
+    @contextmanager
+    def _step(self, reason: str, source: str, doing: str) -> Iterator[None]:
+        """Anything unexpected in the block ends the run as ``reason``."""
+        try:
+            yield
+        except (RunStopped, RunAbandoned):
+            raise
+        except Exception as e:
+            logger.warning("%s", doing, exc_info=True)
+            self._events.error(reason, source, f"{doing}: {e}")
+            self._control.fail(reason)
+            raise RunAbandoned() from e
 
     # --- before the instrument
 
@@ -117,6 +179,9 @@ class RunBase:
         if self._control.stopped():
             raise RunAbandoned(refused=True)
 
+    def _check_sample(self) -> None:
+        """Overridden by a run that can turn a sample away before anything is asked."""
+
     def _ask_a_person(self) -> None:
         """The voltage at the leads first, then what the test asks, if it does."""
         if (touch_safety.declined(self._control, self._events, self.settings, self.mode,
@@ -136,18 +201,77 @@ class RunBase:
             self._control.finish('cancelled')
             raise RunAbandoned(refused=True)
 
+    # --- the instrument, up to the point where it can measure
+
+    @contextmanager
+    def _connecting(self) -> Iterator[None]:
+        """A fault in the block ends the run, with what is wrong with the connection."""
+        try:
+            yield
+        except Exception as e:
+            address = self.settings['measurement']['gpib_address']
+            logger.warning("connecting to %s failed", address, exc_info=True)
+            self._events.connection_error('connect_failed', diagnose(e, address, self.keithley))
+            self._control.fail('connect_failed')
+            raise RunAbandoned() from e
+
+    def _open_link(self) -> Instrument:
+        """Connect, and ask what is there.
+
+        ``self.keithley`` is set as soon as the link is open, so that a fault
+        in anything after it still ends with the output off and the link closed.
+        """
+        measurement = self.settings['measurement']
+        address = measurement['gpib_address']
+        self._events.log('connecting', f"Connecting to instrument at {address}...")
+        self.keithley = Keithley2400(
+            address, visa_library=measurement.get('visa_library', ''),
+            gpib_interface=measurement.get('gpib_interface', '')).connect()
+        return identify(self.keithley, self._events, address)
+
+    def _hold_to_the_settings(self, instrument: Instrument) -> None:
+        """End here if the instrument refused one of them. From now on every
+        reading is held against what was asked for."""
+        measurement = self.settings['measurement']
+        refused_settings = rejected_settings(self.keithley)
+        if refused_settings:
+            language = wrong_command_set(measurement['gpib_address'], instrument.spec,
+                                         refused_settings)
+            if language:
+                self._events.connection_error('configure_rejected', language)
+            else:
+                self._events.error('configure_rejected', 'smu',
+                    "The instrument refused a setting: "
+                    + "; ".join(refused_settings)
+                    + ". The run was not started.")
+            self._control.fail('configure_failed')
+            raise RunAbandoned()
+        self._state_check = StateCheck(self.keithley, self._control, self._events,
+                                       asked_state(self.mode, measurement),
+                                       instrument.spec, instrument.idn)
+
     # --- the file
 
-    def _take_final_path(self) -> None:
-        """After finalize: the file as it is now on disk.
+    def _open_file(self, instrument: Instrument, source_label: str, **recorded) -> None:
+        """Create this run's file (csv / hdf5 / csv+legacy_json) and say where it is.
 
-        Compression replaces ``run.csv`` with ``run.csv.gz``. Every event
-        after this point, and the session's status, names the file a reader
-        can open, not the one that no longer exists.
+        ``recorded``: what else its header has; see ``open_exporter``.
         """
-        paths = self.exporter.output_paths if self.exporter else []
-        if paths:
-            self.filename = str(paths[0])
+        start_time, self._started = time.time(), steady_clock()
+        base_path = create_base_path(self.settings['file']['data_directory'], self.username,
+                                     self.sample_name, self.mode, source_label)
+        self.exporter, self.filename = open_exporter(
+            base_path=base_path, mode=self.mode, settings=self.settings,
+            username=self.username, sample_name=self.sample_name,
+            instrument_idn=instrument.idn, start_time=start_time,
+            on_compress=self._emit_compress_status,
+            on_large_file=self._emit_large_file_status,
+            on_warning=self._events.warn, said=self._events.said, **recorded)
+        self._events.emit('file_opened', {
+            'path': self.filename, 'columns': list(self.exporter.columns),
+            'units': list(self.exporter.units)})
+        names = ", ".join(p.name for p in self.exporter.output_paths)
+        self._events.log('file_opened', f"Data file: {names}")
 
     def _emit_compress_status(self, orig_path: Path, gz_path: Path,
                               orig_mb: float, gz_mb: float) -> None:
@@ -166,8 +290,86 @@ class RunBase:
 
     # --- the way out
 
+    def _shut_down(self) -> None:
+        """The end of a run that got as far as its instrument: output off, then
+        the file's footer.
+
+        ``_cleanup`` runs after this on every exit and would also turn the
+        output off and close the file, but silently and with no footer; it
+        is the backstop, this is the record.
+
+        Runs once: a fault inside the shutdown itself must not send the run
+        round it a second time.
+        """
+        if self._shut_down_started:
+            return
+        self._shut_down_started = True
+        if self.keithley:
+            try:
+                self.keithley.write(":OUTP OFF")
+                self._events.log('output_off', "Output turned OFF.")
+            except Exception as e:
+                self._events.warn('output_off_failed', f"Warning: Could not turn off output - {str(e)}")
+        if self.exporter:
+            self._after_file(self._close_file())
+
+    def _close_file(self) -> Optional[Dict[str, Any]]:
+        """Write the footer and close the file. Returns the footer; None when
+        the file could not be completed.
+
+        A file that lacks a row, or could not be completed, ends the run as
+        'write_error', whatever had stopped the measuring.
+        """
+        if self.exporter.refused_rows:
+            self._control.fail('write_error')   # before the footer, which says why it ended
+        try:
+            self._conclude()                    # may be why the run ended
+            footer = {
+                'ended_at': local_time(),
+                'total_samples': self.exporter.row_count,
+                'duration_s': steady_clock() - self._started,
+                # Why the run ended. The marker above this block reads
+                # "run completed" for every run that got a footer, a
+                # read error or a compliance stop included.
+                'end_reason': self._control.finish_reason or 'completed',
+            }
+            # Marks made after the last row, or whose rows never reached
+            # the file: the footer is the only place left for them.
+            leftover_marks = self._control.pending_marks()
+            if leftover_marks:
+                footer['marks_unwritten'] = "; ".join(leftover_marks)
+            self._add_to_footer(footer)
+            self.exporter.finalize(footer)
+            # Compression replaces run.csv with run.csv.gz. From here on every
+            # event, and the session's status, names the file a reader can open.
+            self.filename = str(self.exporter.output_paths[0])
+            self._events.emit('file_finalized', {'path': self.filename, 'end_metadata': footer})
+        except Exception as e:
+            self._control.fail('write_error')
+            self._events.error('finalize_failed', 'file', finalize_failure(self.exporter, e))
+            return None
+        if self.exporter.refused_rows:
+            self._events.error('rows_unwritten', 'file', missing_rows(self.exporter))
+        return footer
+
+    def _conclude(self) -> None:
+        """What the readings' states come to, over the whole run."""
+        self._state_check.conclude()
+
+    def _add_to_footer(self, footer: Dict[str, Any]) -> None:
+        """What this kind of run measured, and what was said on the way."""
+        raise NotImplementedError
+
+    def _after_file(self, footer: Optional[Dict[str, Any]]) -> None:
+        """Announce the result. ``footer``: what ``_close_file`` returned."""
+        raise NotImplementedError
+
     def _end(self, refused: bool) -> None:
         """Every run ends here: let go of everything, then ``run_ended``, last."""
+        try:
+            self._shut_down()       # nothing left to do after a run that did it itself
+        except Exception as e:
+            logger.warning(f"shutdown failed: {e}")
         # Read the counter before cleanup releases the exporter.
         samples = self.exporter.row_count if self.exporter else 0
         self._cleanup()
@@ -211,7 +413,7 @@ class RunBase:
             verified = self.keithley.turn_output_off()
         except Exception as e:
             verified = False
-            self._events.warn('cleanup', f"Warning: Error during instrument cleanup: {str(e)}")
+            self._events.warn('cleanup', self._CLEANUP_FAULT.format(fault=e))
         if not verified:
             self._output_verified = False
             self._events.warn('output_unverified',
@@ -220,7 +422,7 @@ class RunBase:
             self.keithley.close()
             self._events.log('cleanup', "Instrument disconnected.")
         except Exception as e:
-            self._events.warn('cleanup', f"Warning: Error during instrument cleanup: {str(e)}")
+            self._events.warn('cleanup', self._CLEANUP_FAULT.format(fault=e))
         finally:
             self.keithley = None
 
@@ -237,9 +439,8 @@ class RunBase:
             self.exporter = None
 
     def _release_instrument_lock(self) -> None:
-        held = getattr(self, '_instrument_lock', None)
+        held, self._instrument_lock = self._instrument_lock, None
         if held is not None:
-            self._instrument_lock = None
             try:
                 held.release()
             except Exception:

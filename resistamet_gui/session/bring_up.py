@@ -21,7 +21,7 @@ def output_on(keithley, control) -> None:
 
 
 def identify(keithley, events, address: str) -> Instrument:
-    """Ask what is there, and report its model and limits."""
+    """Ask what is there, and send its model and limits."""
     idn = keithley.query("*IDN?").strip()
     events.log('connected', f"Connected to: {idn}")
     spec = keithley.detect_model()
@@ -35,6 +35,12 @@ def identify(keithley, events, address: str) -> Instrument:
         })
     except Exception:
         pass
+    return instrument
+
+
+def say_the_model(events, instrument: Instrument, address: str) -> None:
+    """The same for a person to read."""
+    spec = instrument.spec
     if spec is not None:
         events.log('model_detected',
             f"Detected: Keithley {spec.model} — "
@@ -42,12 +48,11 @@ def identify(keithley, events, address: str) -> Instrument:
             f"{spec.max_power_w:g}W"
         )
     else:
-        unknown = unsupported_model(address, idn)
+        unknown = unsupported_model(address, instrument.idn)
         events.warn('model_unknown',
             f"{unknown.message if unknown else 'The model could not be read.'} "
             "Going on with the 2400's accuracy figures."
         )
-    return instrument
 
 
 def line_frequency(keithley, events) -> float:
@@ -88,17 +93,29 @@ def reset(keithley, events, auto_zero, output_in_doubt: bool) -> None:
     keithley.write(":OUTP:SMOD HIMP")
 
 
-def turn_filter_on(keithley, events, mode, measurement) -> None:
+#: What a run that reverses its current says when the profile asks for a moving
+#: filter: that one would average the two polarities together.
+_USES_A_REPEAT_FILTER = {
+    'four_point': "Warning: Delta mode reads two polarities per sample; "
+                  "using a repeat filter instead of the moving filter.",
+    'vdp': "The profile asks for a moving filter; a van der Pauw run uses a repeat filter "
+           "(a moving one would average the two current polarities together).",
+}
+
+
+def turn_filter_on(keithley, events, mode, measurement) -> str:
     """The hardware averaging filter (:SENS:AVER on the 2400 series, not a
-    per-function path)."""
+    per-function path). Returns what it is now.
+
+    The type is from the helper the file's header takes it from, so the file
+    says what was sent.
+    """
     ftype = effective_filter_type(mode, measurement).upper()[:3]
     requested = str(measurement.get('filter_type', 'repeat')).upper()[:3]
     if ftype != requested:
-        events.warn('filter_type_overridden',
-            "Warning: Delta mode reads two polarities per sample; "
-            "using a repeat filter instead of the moving filter.")
+        events.warn('filter_type_overridden', _USES_A_REPEAT_FILTER[mode])
     fcount = int(measurement.get('filter_count', 10))
     keithley.write(f":SENS:AVER:TCON {ftype}")
     keithley.write(f":SENS:AVER:COUN {fcount}")
     keithley.write(":SENS:AVER ON")
-    events.log('filter', f"Hardware filter: {ftype} x{fcount}")
+    return f"{ftype} x{fcount}"

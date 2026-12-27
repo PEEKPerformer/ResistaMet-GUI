@@ -25,8 +25,7 @@ def _open(tmp_path, output=None, **options):
     settings = {'measurement': {}, 'file': {}, 'output': output or {}}
     return run_files.open_exporter(
         base_path=tmp_path / 'run', mode='resistance', settings=settings,
-        measurement_settings=settings['measurement'], username='alice', sample_name='s',
-        instrument_idn='', start_time=time.time(), aux_columns=[], aux_units=[], **options)
+        username='alice', sample_name='s', instrument_idn='', start_time=time.time(), **options)
 
 
 def test_a_failure_after_the_exporter_exists_finalizes_it(tmp_path, monkeypatch):

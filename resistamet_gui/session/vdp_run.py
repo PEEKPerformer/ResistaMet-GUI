@@ -1,38 +1,27 @@
 """One van der Pauw run, ASTM F76-08 Method A.
 
-Began as part of ``workers.py``. Four physical cabling configurations,
-rewired by hand between geometries, so the procedure waits on the control's
-proceed gate; current reversal at each geometry is automated, giving the eight
-voltage readings F76 averages. Reports through an outputs facade, no Qt.
+Four physical cabling configurations, rewired by hand between geometries, so
+the procedure waits on the control's proceed gate; current reversal at each
+geometry is automated, giving the eight voltage readings F76 averages. No Qt.
 """
 import logging
 import math
-import time
-from contextlib import contextmanager
-from pathlib import Path
-from typing import Any, Dict, Iterator, List, Optional, Tuple
+from typing import Any, Dict, List, Tuple
 
-from ..connection import diagnose, wrong_command_set
+from ..calculations_vdp import calculate_van_der_pauw, vdp_combined_uncertainty
 from ..constants import F76_HOMOGENEITY_TOLERANCE_PCT
-from ..data_export import effective_filter_type
-from ..instrument import Keithley2400, limits_of
-from ..schema.connection import ConnectionDiagnosis
 from ..status_word import COMPLIANCE, LIMIT_FLAGS, most_serious
-from ..system_utils import SleepInhibitor
 from ..timing import TimingSettings, steady_clock
-from . import touch_safety
-from .bring_up import output_on
-from .configure import asked_state, current_label, rejected_settings
-from .control import OK_REASONS, RunStopped
+from .bring_up import output_on, reset, turn_filter_on
+from .configure import current_label
+from .control import RunStopped
 from .events import PAYLOAD_MODELS
-from .instrument_lock import HeldInstrument, InstrumentBusy
 from .open_circuit import OpenCircuitHint
 from .question import ask
 from .reading import volts_and_status
-from .run_files import create_base_path, finalize_failure, missing_rows, open_exporter
-from .run_log import local_time
+from .run_base import RunAbandoned, RunBase
 from .samples import is_overflow, measured
-from .state_check import OTHER_LIMITS, StateCheck
+from .state_check import OTHER_LIMITS
 from .vdp_wirings import GEOMETRIES, RETAKE, Polarity, Wirings
 
 logger = logging.getLogger(__name__)
@@ -44,34 +33,12 @@ logger = logging.getLogger(__name__)
 _COMPLIANCE_FRACTION = 0.99
 
 
-class _VdpAborted(Exception):
-    """Internal: worker was stopped via stop_measurement()."""
-
-
-class _VdpFailed(Exception):
-    """A step of the run failed. ``reason`` is the end reason, and with
-    ``source`` what the error event says; ContinuousRun uses the same ones.
-    ``diagnosis``: what is wrong with the connection, when that is what failed."""
-
-    def __init__(self, reason: str, source: str, message: str, code: str = '',
-                 diagnosis: Optional[ConnectionDiagnosis] = None):
-        super().__init__(message)
-        self.reason = reason
-        self.source = source
-        self.code = code or reason
-        self.diagnosis = diagnosis
-
-
-@contextmanager
-def _step(reason: str, source: str, doing: str) -> Iterator[None]:
-    """Anything unexpected in the block ends the run as ``reason``."""
-    try:
-        yield
-    except (RunStopped, _VdpAborted, _VdpFailed):
-        raise
-    except Exception as e:
-        raise _VdpFailed(reason, source, f"{doing}: {e}") from e
-
+#: How a run that ended before its result says so; a Stop is any other reason.
+_ENDED_EARLY = {
+    'write_error': "vdP measurement ended: a row could not be written to the data file",
+    'state_mismatch': "vdP measurement ended: the instrument was not doing what the run asked for",
+    'prompt_timeout': "vdP measurement abandoned: no answer at the prompt",
+}
 
 #: A polarity that was not measured, because the run ended before it.
 _NOT_TAKEN = Polarity(float('nan'))
@@ -107,63 +74,29 @@ def wiring_protocol() -> List[Dict[str, Any]]:
             for index, geometry in enumerate(GEOMETRIES)]
 
 
-class VdpRun:
+class VdpRun(RunBase):
     """One van der Pauw run: ASTM F76 Method A, four manual geometries.
 
     Inherently human-in-loop — the operator rewires the leads between
     geometries — so the procedure waits on the control's proceed gate rather
-    than owning any UI. Like ContinuousRun, it reports through an outputs
-    facade and contains no Qt.
+    than owning any UI.
     """
 
-    MODE = 'vdp'
+    _FAULT = "vdP error: {fault}"
+    _CLEANUP_FAULT = "Warning: cleanup error: {fault}"
 
     def __init__(self, sample_name, username, settings, control, events,
-                  safety_ack='skip', prompt_timeout_s=None, instrument_lock=None,
-                  recover_output=False, wait_for_rewiring=False, test=None):
-        #: The NamedTest this run carries out; None for a Manual run.
-        self._test = test
-        #: See ContinuousRun: the *RST at connect settles an output the last
-        #: run left in doubt, and this makes the run say so.
-        self._recover_output = recover_output
-        self.sample_name = sample_name
-        self.username = username
-        self.settings = settings
-        self._events = events
-        self._safety_ack = safety_ack
-        #: None = wait forever (the GUI has an operator at the bench).
-        self._prompt_timeout_s = prompt_timeout_s
+                  wait_for_rewiring=False, **options):
+        """``options``: see RunBase."""
+        super().__init__('vdp', sample_name, username, settings, control, events, **options)
         #: For the wiring prompts, which come with the output off: a person
         #: who is there rewires for as long as it takes.
-        self._rewire_timeout_s = None if wait_for_rewiring else prompt_timeout_s
-        #: A HeldInstrument the caller already took, or None to take it here.
-        self._instrument_lock = instrument_lock
-        self._control = control
+        self._rewire_timeout_s = None if wait_for_rewiring else self._prompt_timeout_s
         self._wirings: Wirings  # once the voltage limit is known
-        #: Holds every reading against what the run asked for; from the
-        #: configure step on.
-        self._state_check = None
         self._v_comp = 0.0
         self._v_fixed_range = None
-        self.keithley = None
-        self.exporter = None
-        self._instrument_idn = ""
-        self._sleep_inhibitor = SleepInhibitor()
-        self._started = None  # steady_clock() once the file is open
         self._i_mag = 0.0
-        self.filename = ""
-        self._shut_down_started = False   # _shut_down runs once per run
-        #: False once the cleanup could not confirm the output is off; see
-        #: ContinuousRun. Reported on run_ended.
-        self._output_verified = True
-
-    @property
-    def running(self) -> bool:
-        return self._control.running
-
-    @running.setter
-    def running(self, value: bool) -> None:
-        self._control.running = value
+        self._result = None     # for the footer, once there is one
 
     def proceed(self) -> None:
         """UI slot: user has reconnected leads; take this geometry's reading."""
@@ -177,158 +110,30 @@ class VdpRun:
         # finish() also wakes a geometry wait.
         self._control.finish('user_stop')
 
-    def _emit_compress_status(self, orig_path: Path, gz_path: Path,
-                              orig_mb: float, gz_mb: float) -> None:
-        """Status callback fired by CsvExporter after gzip finalize."""
-        self._events.log('compress', 
-            f"Compressed {orig_path.name} -> {gz_path.name} "
-            f"({orig_mb:.1f} MB -> {gz_mb:.1f} MB)"
-        )
-
-    def _emit_large_file_status(self, path: Path, size_mb: float) -> None:
-        """Status callback fired by CsvExporter when an uncompressed run is large."""
-        self._events.warn('large_file', 
-            f"Run wrote {size_mb:.1f} MB to {path.name}. "
-            f"Compression is off — enable in Settings -> Output to gzip future runs."
-        )
-
-    def execute(self) -> None:
-        began = self._control.begin()
-        # True when the run is turned away, or stopped, before it reaches the
-        # instrument: reported as not ok whatever the reason.
-        refused = False
-        # Everything from run_started on is inside this try, so a fault in
-        # any step still ends in the finally below: the lock released and a
-        # run_ended sent.
+    def _run(self) -> None:
         try:
-            # First event of the run, before the lock and the safety prompt,
-            # as in ContinuousRun: a client learns the mode and the settings
-            # from it, and a run refused at either step is still a run that
-            # began.
-            self._events.emit('run_started', {
-                'mode': self.MODE,
-                'sample_name': self.sample_name,
-                'username': self.username,
-                'settings': self.settings,
-                'started_at': time.time(),
-                'started_by': self.settings.get('started_by'),
-            })
-            if not began:
-                # Stopped before it began: nothing is opened, nothing re-armed.
-                refused = True
-                return
-            address = self.settings.get('measurement', {}).get('gpib_address', '')
-            try:
-                if self._instrument_lock is None:
-                    self._instrument_lock = HeldInstrument(address)
-            except InstrumentBusy as exc:
-                refused = True
-                self._control.fail('instrument_busy')
-                self._events.connection_error('instrument_busy', diagnose(exc, address))
-                return
-            if self._control.stopped():
-                # The wait for the lock can take seconds.
-                refused = True
-                return
-
-            if (touch_safety.declined(self._control, self._events, self.settings, self.MODE,
-                                      self.sample_name, self.username, self._safety_ack,
-                                      self._prompt_timeout_s)
-                    or (self._test and self._test.declined(self._prompt_timeout_s))):
-                refused = True
-                # finish() keeps the first reason, so a timeout reports as one.
-                self._control.finish('cancelled')
-                return
-            if self._control.stopped():
-                refused = True
-                return
-
-            self._connect()
-            with _step('configure_failed', 'smu', "Error configuring instrument"):
-                self._configure()
-            # A stop during the connect and configure: no file for a run that
-            # measured nothing. The output has not been on.
-            if self._control.stopped():
-                refused = True
-                raise _VdpAborted()
-            with _step('file_create_failed', 'file', "Error creating output files"):
-                self._open_output_file()
+            with self._connecting():
+                instrument = self._open_link()
+            with self._step('configure_failed', 'smu', "Error configuring instrument"):
+                self._configure(instrument)
+            self._stop_if_stopped()
+            with self._step('file_create_failed', 'file', "Error creating output files"):
+                self._open_file(instrument, current_label(self._i_mag))
+                self._sleep_inhibitor.inhibit(f"ResistaMet: vdP on {self.sample_name}")
             self._run_geometries()
-            self._compute_and_emit_result()
-        except (RunStopped, _VdpAborted):
+            self._compute_and_emit_result(instrument)
+        except RunStopped:
             self._control.finish('user_stop')
-            if self._control.finish_reason == 'write_error':
-                # Nobody aborted it: the file could not take a row.
-                self._events.log('aborted', "vdP measurement ended: a row could not be "
-                                            "written to the data file")
-            elif self._control.finish_reason == 'state_mismatch':
-                self._events.log('aborted', "vdP measurement ended: the instrument was not "
-                                            "doing what the run asked for")
-            elif self._control.finish_reason == 'prompt_timeout':
-                # Nobody aborted it: nobody answered.
-                self._events.log('aborted', "vdP measurement abandoned: no answer at the prompt")
-            else:
-                self._events.log('aborted', "vdP measurement aborted by user")
-        except _VdpFailed as e:
-            self._control.fail(e.reason)
-            logger.warning("vdP measurement failed", exc_info=True)
-            if e.diagnosis is not None:
-                self._events.connection_error(e.code, e.diagnosis)
-            else:
-                self._events.error(e.code, e.source, str(e))
-        except Exception as e:
-            self._control.fail('worker_error')
-            logger.exception("vdP measurement failed")
-            self._events.error('worker_error', 'run', f"vdP error: {e}")
-        finally:
-            self.running = False
-            # A no-op after a run that completed: it shut down with its
-            # result. Every other way out comes through here.
-            try:
-                self._shut_down()
-            except Exception as e:
-                logger.warning(f"vdP shutdown failed: {e}")
-            samples = self.exporter.row_count if self.exporter else 0
-            self._cleanup()
-            reason = self._control.finish_reason or 'completed'
-            self._events.emit('run_ended', {
-                'reason': reason,
-                'ok': not refused and reason in OK_REASONS,
-                'samples': samples,
-                'duration_s': 0.0 if self._started is None else steady_clock() - self._started,
-                'path': self.filename or None,
-                'output_verified': self._output_verified,
-                'state_verified': self._state_check.verified if self._state_check else None,
-            })
+            self._events.log('aborted', _ENDED_EARLY.get(self._control.finish_reason,
+                                                         "vdP measurement aborted by user"))
+            # Without a file the output has not been on: turned away, not ended.
+            raise RunAbandoned(refused=self.exporter is None)
 
-    def _connect(self) -> None:
-        measurement = self.settings['measurement']
-        gpib = measurement['gpib_address']
-        visa_library = measurement.get('visa_library', '')
-        gpib_interface = measurement.get('gpib_interface', '')
-        self._events.log('connecting', f"Connecting to instrument at {gpib}...")
-        try:
-            self.keithley = Keithley2400(gpib, visa_library=visa_library,
-                                         gpib_interface=gpib_interface).connect()
-            self._instrument_idn = self.keithley.query("*IDN?").strip()
-            self._events.log('connected', f"Connected to: {self._instrument_idn}")
-            spec = self.keithley.detect_model()
-        except Exception as e:
-            found = diagnose(e, gpib, self.keithley)
-            raise _VdpFailed('connect_failed', 'smu', found.message, diagnosis=found) from e
-        self._model_spec = spec
-        self._model_name = spec.model if spec else "2400"
-        try:
-            self._events.emit('instrument_connected', {
-                'address': gpib,
-                'idn': self._instrument_idn,
-                'model': self._model_name,
-                **limits_of(spec),
-            })
-        except Exception:
-            pass
+    def _stop_if_stopped(self) -> None:
+        if self._control.stopped():
+            raise RunStopped()
 
-    def _configure(self) -> None:
+    def _configure(self, instrument) -> None:
         measurement = self.settings['measurement']
         i_mag = abs(float(measurement['vdp_current']))
         v_comp = float(measurement['vdp_voltage_compliance'])
@@ -339,21 +144,8 @@ class VdpRun:
         if v_comp <= 0:
             raise ValueError("vdp_voltage_compliance must be > 0 V")
 
-        self.keithley.write("*RST"); time.sleep(0.5)
-        if self._recover_output:
-            # The first write of the run; *RST leaves the output off, so
-            # the source the last run could not turn off is off here.
-            self._events.log('output_off_recovered',
-                "Output turned OFF after the previous run lost its link.")
-        self.keithley.write("*CLS")
-        azer = str(measurement.get('auto_zero', 'on')).upper()
-        if azer == 'ONCE':
-            self.keithley.write(":SYST:AZER:STAT ON")
-            self.keithley.write(":SYST:AZER:STAT ONCE")
-        else:
-            self.keithley.write(f":SYST:AZER:STAT {azer}")
-        self.keithley.write(":SENS:FUNC:CONC OFF")
-        self.keithley.write(":OUTP:SMOD HIMP")
+        reset(self.keithley, self._events, measurement.get('auto_zero', 'on'),
+              output_in_doubt=self._recover_output)
 
         # F76 sec. 7.3.2 requires the voltmeter to draw <0.1 % of the
         # source current. Routing V through the Force terminals (RSEN OFF)
@@ -376,33 +168,8 @@ class VdpRun:
         self.keithley.write(":SOUR:DEL:AUTO ON")
 
         if measurement.get('filter_enabled', False):
-            # The type comes from the helper build_metadata writes the
-            # header's filter block with, so the file says what was sent.
-            # For vdP that is always a repeat filter: a moving one would
-            # average the +I and -I readings together.
-            ftype = effective_filter_type(self.MODE, measurement).upper()[:3]
-            if str(measurement.get('filter_type', 'repeat')).lower().startswith('mov'):
-                self._events.warn('filter_type_overridden',
-                    "The profile asks for a moving filter; a van der Pauw run uses a "
-                    "repeat filter (a moving one would average the two current "
-                    "polarities together).")
-            fcount = int(measurement.get('filter_count', 10))
-            self.keithley.write(f":SENS:AVER:TCON {ftype}")
-            self.keithley.write(f":SENS:AVER:COUN {fcount}")
-            self.keithley.write(":SENS:AVER ON")
-
-        refused_settings = rejected_settings(self.keithley)
-        if refused_settings:
-            language = wrong_command_set(measurement['gpib_address'], self._model_spec,
-                                         refused_settings)
-            raise _VdpFailed('configure_failed', 'smu',
-                             "The instrument refused a setting: "
-                             + "; ".join(refused_settings) + ". The run was not started.",
-                             code='configure_rejected', diagnosis=language)
-
-        self._state_check = StateCheck(self.keithley, self._control, self._events,
-                                       asked_state(self.MODE, measurement), self._model_spec,
-                                       self._instrument_idn)
+            turn_filter_on(self.keithley, self._events, self.mode, measurement)
+        self._hold_to_the_settings(instrument)
         self._i_mag = i_mag
         self._v_comp = v_comp
         self._stops_at_limit = bool(measurement.get('stop_on_compliance', False))
@@ -415,33 +182,8 @@ class VdpRun:
         # The line frequency is not asked for here; 50 Hz is the slower one.
         # The filter is always a repeat filter (above), each reading a new
         # set of conversions.
-        timing = TimingSettings.from_dict({**measurement, 'filter_type': 'repeat'}, self.MODE)
+        timing = TimingSettings.from_dict({**measurement, 'filter_type': 'repeat'}, self.mode)
         self.keithley.allow_reading_time(1.0 / timing.max_rate_hz(50.0))
-
-    def _open_output_file(self) -> None:
-        self._started = steady_clock()
-        measurement = self.settings['measurement']
-        base_path = create_base_path(
-            self.settings['file']['data_directory'], self.username,
-            self.sample_name, self.MODE, current_label(self._i_mag),
-        )
-
-        self.exporter, self.filename = open_exporter(
-            base_path=base_path, mode=self.MODE, settings=self.settings,
-            measurement_settings=measurement, username=self.username,
-            sample_name=self.sample_name, instrument_idn=self._instrument_idn,
-            start_time=time.time(), aux_columns=[], aux_units=[],
-            on_compress=self._emit_compress_status, on_large_file=self._emit_large_file_status,
-            on_warning=self._events.warn, said=self._events.said)
-        columns, units = self.exporter.columns, self.exporter.units
-        # The typed event every other mode sends: without it a headless
-        # client learned a vdP file's path only from run_ended.
-        self._events.emit('file_opened', {
-            'path': self.filename, 'columns': list(columns), 'units': list(units)})
-        names = ", ".join(p.name for p in self.exporter.output_paths)
-        self._events.log('file_opened', f"Data file: {names}")
-
-        self._sleep_inhibitor.inhibit(f"ResistaMet: vdP on {self.sample_name}")
 
     def _run_geometries(self) -> None:
         """Ask for a wiring and measure it, until all four are measured."""
@@ -458,14 +200,13 @@ class VdpRun:
             else:
                 # Only an explicit 'proceed' says the leads are where this
                 # wiring needs them. Anything else leaves the output off.
-                raise _VdpAborted()
+                raise RunStopped()
             index = self._wirings.next()
 
     def _ask_for(self, idx: int) -> str:
         """Ask for a wiring and wait. The answer: 'proceed' when the leads
         are on it, 'keep' to go on with the reading it has, or 'retake_N'."""
-        if not self.running:
-            raise _VdpAborted()
+        self._stop_if_stopped()
 
         geom, problem = GEOMETRIES[idx], self._wirings.problem(idx)
         why = problem.text if problem else ''
@@ -486,8 +227,8 @@ class VdpRun:
             'problem': why,
             'message': message,
         }, self._rewire_timeout_s, "No answer at this geometry; abandoning the run.")
-        if not self.running or choice is None:
-            raise _VdpAborted()
+        if self._control.stopped() or choice is None:
+            raise RunStopped()
         return choice
 
     def _measure(self, idx: int) -> None:
@@ -497,9 +238,9 @@ class VdpRun:
         settling = float(measurement.get('vdp_settling_s', 0.2))
         n_avg = max(1, int(measurement.get('vdp_readings_per_polarity', 1)))
 
-        with _step('output_on_failed', 'smu', "Error turning on output"):
+        with self._step('output_on_failed', 'smu', "Error turning on output"):
             output_on(self.keithley, self._control)
-        with _step('read_error', 'smu', f"Read error at {geom.name}"):
+        with self._step('read_error', 'smu', f"Read error at {geom.name}"):
             pos, neg = self._read_both_polarities(geom, settling, n_avg)
 
         reading = self._wirings.read(idx, self.exporter.row_count + 1, pos, neg, self._i_mag)
@@ -543,11 +284,11 @@ class VdpRun:
                 f"Possible disk full or write permission issue. "
                 f"The data file is incomplete; the run is ended.")
             self._control.fail('write_error')
-            raise _VdpAborted()
+            raise RunStopped()
 
         problem = self._wirings.record(idx, reading)
         if self._state_check.ended_run:
-            raise _VdpAborted()     # the run has ended, and has said why
+            raise RunStopped()     # the run has ended, and has said why
 
         self._events.emit('vdp_geometry_complete', {
             'index': idx,
@@ -564,26 +305,6 @@ class VdpRun:
         })
         if problem:
             self._events.warn(problem.code, f"{geom.name}: {problem.text}")
-
-    def _compute_vdp_combined_uncertainty(self, result):
-        """Thin wrapper around calculations_vdp.vdp_combined_uncertainty.
-
-        Kept on the worker so finalize() metadata can carry the same
-        u_rs / u_rho the GUI shows in the result panel — both paths call
-        the same pure helper, so they cannot drift out of sync.
-        """
-        from ..calculations_vdp import vdp_combined_uncertainty
-        nplc = float(self.settings['measurement'].get('nplc', 1.0))
-        u = vdp_combined_uncertainty(
-            voltages=self._wirings.voltages(),
-            current=float(self._i_mag),
-            sheet_resistance=float(result.sheet_resistance),
-            rho_avg=float(result.rho_avg),
-            model=self._model_name,
-            nplc=nplc,
-            v_fixed_range=self._v_fixed_range,
-        )
-        return u.u_rs, u.u_rho
 
     def _read_both_polarities(self, geom, settling: float, n_avg: int
                               ) -> Tuple[Polarity, Polarity]:
@@ -618,8 +339,7 @@ class VdpRun:
         values: List[float] = []
         flags: List[str] = []
         while len(values) < n and not self._state_check.ended_run:
-            if self._control.stopped():
-                raise RunStopped()
+            self._stop_if_stopped()
             volts, word = volts_and_status(self.keithley)
             at_limit = (word is not None and word & COMPLIANCE) or (
                 math.isfinite(volts) and self._v_comp > 0
@@ -633,17 +353,17 @@ class VdpRun:
         voltage = float('nan') if unusable else sum(values) / len(values)
         return Polarity(voltage, most_serious(flags), unusable, len(values))
 
-    def _compute_and_emit_result(self) -> None:
-        from ..calculations_vdp import calculate_van_der_pauw
-
+    def _compute_and_emit_result(self, instrument) -> None:
         # 0 is "not given": the result carries R_s and no resistivity.
         thickness = float(self.settings['measurement'].get('vdp_thickness_cm') or 0.0)
         result = calculate_van_der_pauw(self._wirings.voltages(), self._i_mag, thickness)
 
-        # Combined uncertainty on Rs and ρ. Mirrors the GUI computation in
-        # _vdp_on_complete (kept in sync intentionally so the CSV finalize
-        # metadata carries the same numbers the result panel shows).
-        u_rs, u_rho = self._compute_vdp_combined_uncertainty(result)
+        # The window's result panel calls the same helper, so the file and the
+        # panel show the same numbers.
+        combined = vdp_combined_uncertainty(
+            self._wirings.voltages(), self._i_mag, result.sheet_resistance, result.rho_avg,
+            model=instrument.model, nplc=float(self.settings['measurement'].get('nplc', 1.0)),
+            v_fixed_range=self._v_fixed_range)
 
         # Two things make a result invalid: readings whose signs cannot be
         # one sample's (from the calculation), and readings that a limit held
@@ -659,7 +379,7 @@ class VdpRun:
         valid = not reasons
         invalid_reason = "; ".join(reasons)
 
-        result_dict = {
+        self._result = {
             'rho_a': result.rho_a,
             'rho_b': result.rho_b,
             'rho_avg': result.rho_avg,
@@ -678,8 +398,8 @@ class VdpRun:
             'resistances': self._wirings.resistances(),
             'current_a': self._i_mag,
             'thickness_cm': thickness,
-            'sheet_resistance_uncertainty': u_rs,
-            'rho_avg_uncertainty': u_rho,
+            'sheet_resistance_uncertainty': combined.u_rs,
+            'rho_avg_uncertainty': combined.u_rho,
             'valid': valid,
             'invalid_reason': invalid_reason,
             'compliance': bool(held),
@@ -692,12 +412,12 @@ class VdpRun:
                 and not self._wirings.flagged()),
         }
         # The file first: a result that cannot be announced is still recorded.
-        self._shut_down(result_dict)
+        self._shut_down()
         # The event carries the keys its payload model has; the file's
         # footer (above) has them all.
         known = PAYLOAD_MODELS['vdp_result'].model_fields
         self._events.emit('vdp_result',
-                          {key: value for key, value in result_dict.items() if key in known})
+                          {key: value for key, value in self._result.items() if key in known})
         rho_text = (f"rho={result.rho_avg:.4g} Ω·cm" if thickness > 0
                     else "no thickness, no rho")
         if valid:
@@ -716,114 +436,19 @@ class VdpRun:
                 f"asym={result.asymmetry_pct:.2f}%"
             )
 
-    def _shut_down(self, result_dict=None) -> None:
-        """The end of a run that got as far as its instrument: output off,
-        then the file's footer.
+    def _conclude(self) -> None:
+        self._state_check.conclude(stands='STATE_MISMATCH' in self._wirings.flagged())
 
-        ``_cleanup`` runs after this on every exit and would also turn the
-        output off and close the file, but silently and with no footer, so a
-        stopped or failed run read afterwards like one that completed. The
-        footer says why the run ended, and carries the result when there is
-        one. Runs once, as in ContinuousRun.
-        """
-        if self._shut_down_started:
-            return
-        self._shut_down_started = True
-        if self.keithley:
-            try:
-                self.keithley.write(":OUTP OFF")
-                self._events.log('output_off', "Output turned OFF.")
-            except Exception as e:
-                self._events.warn('output_off_failed', f"Warning: Could not turn off output - {str(e)}")
-        if not self.exporter:
-            return
-        if self.exporter.refused_rows:
-            self._control.fail('write_error')   # before the footer, which says why it ended
-        if self._state_check is not None:
-            self._state_check.conclude(         # as may this
-                stands='STATE_MISMATCH' in self._wirings.flagged())
-        try:
-            end_metadata = {
-                'ended_at': local_time(),
-                'total_samples': self.exporter.row_count,
-                'duration_s': steady_clock() - self._started,
-                'end_reason': self._control.finish_reason or 'completed',
-            }
-            leftover_marks = self._control.pending_marks()
-            if leftover_marks:
-                end_metadata['marks_unwritten'] = "; ".join(leftover_marks)
-            if self._wirings.replaced_rows:
-                end_metadata['replaced_rows'] = " ".join(map(str, self._wirings.replaced_rows))
-            if self._state_check is not None:
-                end_metadata['instrument_state'] = self._state_check.footer()
-            if result_dict is not None:
-                end_metadata['vdp_result'] = result_dict
-            if self._test:
-                end_metadata.update(self._test.footer(end_metadata))
-            end_metadata.update(self._events.said.take())
-            self.exporter.finalize(end_metadata)
-            self._take_final_path()
-            self._events.emit('file_finalized', {
-                'path': self.filename, 'end_metadata': end_metadata})
-        except Exception as e:
-            self._control.fail('write_error')
-            self._events.error('finalize_failed', 'file', finalize_failure(self.exporter, e))
-            return
-        if self.exporter.refused_rows:
-            self._events.error('rows_unwritten', 'file', missing_rows(self.exporter))
+    def _add_to_footer(self, footer) -> None:
+        if self._wirings.replaced_rows:
+            footer['replaced_rows'] = " ".join(map(str, self._wirings.replaced_rows))
+        footer['instrument_state'] = self._state_check.footer()
+        if self._result is not None:
+            footer['vdp_result'] = self._result
         if self._test:
+            footer.update(self._test.footer(footer))
+        footer.update(self._events.said.take())
+
+    def _after_file(self, footer) -> None:
+        if footer and self._test:
             self._test.announce(self.filename)
-
-    def _take_final_path(self) -> None:
-        """After finalize: the file as it is now on disk.
-
-        Compression replaces ``run.csv`` with ``run.csv.gz``. Every event
-        after this point, and the session's status, names the file a reader
-        can open, not the one that no longer exists.
-        """
-        paths = self.exporter.output_paths if self.exporter else []
-        if paths:
-            self.filename = str(paths[0])
-
-    def _release_instrument_lock(self) -> None:
-        held = getattr(self, '_instrument_lock', None)
-        if held is not None:
-            self._instrument_lock = None
-            try:
-                held.release()
-            except Exception:
-                logger.warning("failed to release the instrument lock", exc_info=True)
-
-    def _cleanup(self) -> None:
-        try:
-            self._sleep_inhibitor.uninhibit()
-            if self.keithley:
-                # The output first, and confirmed, as in ContinuousRun: a
-                # lost link must be said out loud, not left as a cleanup
-                # warning while the source goes on driving the sample.
-                try:
-                    verified = self.keithley.turn_output_off()
-                except Exception as e:
-                    verified = False
-                    self._events.warn('cleanup', f"Warning: cleanup error: {e}")
-                if not verified:
-                    self._output_verified = False
-                    self._events.warn('output_unverified',
-                        "Instrument output may still be ON — check the front panel.")
-                try:
-                    self.keithley.close()
-                    self._events.log('cleanup', "Instrument disconnected.")
-                except Exception as e:
-                    self._events.warn('cleanup', f"Warning: cleanup error: {e}")
-                finally:
-                    self.keithley = None
-            if self.exporter:
-                try:
-                    # finalize() is idempotent on already-finalized exporters.
-                    self.exporter.finalize()
-                except Exception:
-                    pass
-                self.exporter = None
-        finally:
-            # Released last, after the instrument is closed; see ContinuousRun.
-            self._release_instrument_lock()

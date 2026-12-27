@@ -383,10 +383,6 @@ _DEFAULT_MODEL = "2400"
 # modifiers added to the offset term, expressed as a fraction of range.
 # The ranges the footnote names get the bigger modifier: 200 mV, and the
 # current ranges in _SPECIAL_CURRENT_RANGES below.
-_NPLC_OFFSET_PCT_RANGE_NORMAL = {     # NPLC == 1 (Speed = Normal)
-    "default": 0.0,
-    "special": 0.0,
-}
 _NPLC_OFFSET_PCT_RANGE_MEDIUM = {     # 0.1 PLC (Speed = Medium)
     "default": 0.00005,   # 0.005%
     "special": 0.0005,    # 0.05%

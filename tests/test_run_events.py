@@ -53,7 +53,7 @@ class TestRunEnded:
         test module may have installed the simulator process-wide, and a
         resistance run that connects has no duration to stop it.
         """
-        from resistamet_gui.session import continuous_run as module
+        from resistamet_gui.session import run_base as module
 
         def refuse(address):
             raise OSError(f"no instrument at {address}")
@@ -190,7 +190,7 @@ class TestEarlyExitReasons:
         ('connect_failed', 'Keithley2400'),
     ])
     def test_setup_failures_are_named(self, tmp_path, monkeypatch, reason, patch):
-        from resistamet_gui.session import continuous_run as module
+        from resistamet_gui.session import run_base as module
 
         def refuse(*args, **kwargs):
             raise OSError("nope")
@@ -329,15 +329,15 @@ class TestVdpRunStarted:
         sink = ListSink()
         return VdpRun("wafer1", "alice", settings, RunControl(), EventEmitter(sink)), sink
 
-    def _refuse_connection(self, monkeypatch, module):
+    def _refuse_connection(self, monkeypatch):
+        from resistamet_gui.session import run_base
         """No instrument: the run gets as far as connecting and ends."""
         def refuse(address, visa_library='', gpib_interface=''):
             raise OSError(f"no instrument at {address}")
-        monkeypatch.setattr(module, 'Keithley2400', refuse)
+        monkeypatch.setattr(run_base, 'Keithley2400', refuse)
 
     def test_run_started_is_the_first_event(self, tmp_path, monkeypatch):
-        from resistamet_gui.session import vdp_run
-        self._refuse_connection(monkeypatch, vdp_run)
+        self._refuse_connection(monkeypatch)
         run, sink = self._vdp_run(tmp_path)
         run.execute()
 
@@ -346,9 +346,7 @@ class TestVdpRunStarted:
         assert sink.types()[-1] == 'run_ended'
 
     def test_the_payload_has_the_shape_other_runs_send(self, tmp_path, monkeypatch):
-        from resistamet_gui.session import continuous_run, vdp_run
-        self._refuse_connection(monkeypatch, vdp_run)
-        self._refuse_connection(monkeypatch, continuous_run)
+        self._refuse_connection(monkeypatch)
         run, sink = self._vdp_run(tmp_path)
         run.execute()
         vdp = sink.of_type('run_started')[0].payload

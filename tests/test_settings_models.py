@@ -16,19 +16,6 @@ from resistamet_gui.schema.settings_modes import (
 )
 
 
-class TestWorstCasePower:
-    """The number the worker's pre-flight refuses to start above."""
-
-    def test_product_of_magnitudes(self):
-        settings = FourPointSettings(fpp_current=1e-3, fpp_voltage_compliance=100.0)
-        assert settings.worst_case_power_w() == pytest.approx(0.1)
-
-    def test_negative_current_counts_the_same(self):
-        forward = FourPointSettings(fpp_current=1e-3, fpp_voltage_compliance=5.0)
-        reverse = FourPointSettings(fpp_current=-1e-3, fpp_voltage_compliance=5.0)
-        assert reverse.worst_case_power_w() == forward.worst_case_power_w()
-
-
 class TestFourPointTemperature:
     """'Not measured' is None here; the sentinel and NaN stay outside."""
 

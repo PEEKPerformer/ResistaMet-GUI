@@ -13,7 +13,7 @@ from .. import connection, visa_backend
 from ..config import ConfigManager
 from ..safety import warning_silenced
 from .visa_helpers import gpib_interface_problem
-from .widgets import EngineeringSpinBox, NoScrollSpinBox
+from .widgets import EngineeringSpinBox
 
 
 class SettingsDialog(QDialog):
@@ -318,7 +318,6 @@ class SettingsDialog(QDialog):
             self._h5py_available = True
         except ImportError:
             self._h5py_available = False
-            from PySide6.QtCore import QModelIndex  # noqa: F401
             model = self.output_format.model()
             item = model.item(1)
             item.setEnabled(False)

@@ -1,5 +1,3 @@
-import os
-
 # Script version and metadata
 __version__ = "2.0.0rc4"
 __original_version__ = "0.9.2"
@@ -256,7 +254,6 @@ MAX_SWEEP_POINTS = 2500
 
 # Keithley compliance heuristics
 KEITHLEY_COMPLIANCE_MAGIC_NUMBER = 9.9e37
-COMPLIANCE_THRESHOLD_FACTOR = 1.0
 
 # 4PP pre-run current finder.
 FPP_AUTOSELECT_MIN_SNR = 10.0        # below this (under ~1 significant figure): 'too_conductive'
