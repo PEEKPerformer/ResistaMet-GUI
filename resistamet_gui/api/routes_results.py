@@ -22,11 +22,9 @@ from pydantic import BaseModel
 from ..data_export import without_cut_row
 from ..session import run_summary
 from ..session.manager import MeasurementSession
-from ..session.map_edits import MAP_EDITS_SUFFIX
-from ..session.map_image import MAP_IMAGE_SIDECAR_SUFFIX
+from ..session.map_files import is_map_file
 from ..session.run_files import sanitize_path_component
 from ..session.run_text import TooLarge, Unreadable, read_lines, read_text
-from ..session.spot_map import MAP_SUMMARY_SUFFIX
 from .app import get_session, require_token
 
 router = APIRouter(prefix="/results", tags=["results"])
@@ -121,8 +119,7 @@ def list_results(request: Request, user: Optional[str] = Query(default=None),
         for path in root.rglob('*'):
             if not path.is_file() or not path.name.endswith(RESULT_SUFFIXES):
                 continue
-            if path.name.endswith((MAP_SUMMARY_SUFFIX, MAP_IMAGE_SIDECAR_SUFFIX,
-                                   MAP_EDITS_SUFFIX)):
+            if is_map_file(path.name):
                 # What is kept about a four-point map, not a run: /maps
                 # serves it. '.json' is listed for the legacy
                 # CSV+JSON pair, which is how these got in.

@@ -14,6 +14,9 @@ The photograph of the sample and where it sits on it (``PUT .../image``,
 whichever browser was open. A different image never takes an image's place
 unasked, and a replaced image is renamed, not deleted.
 
+``POST .../table`` and ``.../figure`` put an export beside the runs, under a name
+that is free, and answer with it.
+
 The directory is the one a run by that operator writes into --
 ``<data_directory>/<username>`` from the operator's own profile -- so a map is
 looked for exactly where its runs were put. The map id is validated as a
@@ -22,7 +25,7 @@ same sanitizer the run files' directory did.
 """
 import logging
 from pathlib import Path as FilePath
-from typing import Optional
+from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
@@ -30,6 +33,8 @@ from fastapi.responses import FileResponse
 
 from ..schema.spots import MAP_ID_PATTERN, MapEditRequest, MapImageRegistration
 from ..session.map_edits import EditsUnreadable
+from ..session.map_export import (FIGURE_EXTENSIONS, MAX_FIGURE_BYTES, save_figure,
+                                  save_spots_table)
 from ..session.map_image import (
     IMAGE_EXTENSIONS,
     MAX_IMAGE_BYTES,
@@ -108,8 +113,7 @@ def change_map(body: MapEditRequest, request: Request, map_id: str = Path(patter
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
     except OSError as exc:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                             detail=f"the change was not saved: {exc}")
+        raise _not_saved(exc)
     _refresh_summary(directory, map_id)
     return changed.model_dump()
 
@@ -127,10 +131,56 @@ def _refresh_summary(directory: FilePath, map_id: str) -> None:
         logger.warning("map summary of %s not refreshed: %s", map_id, exc)
 
 
-async def _body_up_to(request: Request, limit: int) -> bytes:
+def _saved(path: FilePath) -> dict:
+    return {"file": path.name, "folder": str(path.parent)}
+
+
+@router.post("/{map_id}/table", status_code=status.HTTP_201_CREATED)
+def export_table(request: Request, map_id: str = Path(pattern=MAP_ID_PATTERN),
+                  user: str = Query(min_length=1),
+                  role: str = Depends(require_token)) -> dict:
+    """Write the spots as a CSV beside the runs; answers which file, and where."""
+    try:
+        return _saved(save_spots_table(_operator_directory(request, user), map_id, user))
+    except LookupError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc))
+    except OSError as exc:
+        raise _not_saved(exc)
+
+
+@router.post("/{map_id}/figure", status_code=status.HTTP_201_CREATED)
+async def export_figure(request: Request, map_id: str = Path(pattern=MAP_ID_PATTERN),
+                        user: str = Query(min_length=1),
+                        quantity: Literal['rs', 'rho', 'sigma'] = Query(),
+                        role: str = Depends(require_token)) -> dict:
+    """Keep a figure the client drew of the map beside the runs.
+
+    The body is the file, ``Content-Type`` says SVG or PNG. Its own route and
+    not a download: only the process that writes the file can say that it is
+    there, and where.
+    """
+    content_type = request.headers.get('content-type', '').split(';')[0].strip().lower()
+    if content_type not in FIGURE_EXTENSIONS:
+        raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                            detail=f"Content-Type must be one of {', '.join(FIGURE_EXTENSIONS)}")
+    data = await _body_up_to(request, MAX_FIGURE_BYTES, "a figure")
+    directory = _operator_directory(request, user)
+    try:
+        return _saved(await run_in_threadpool(save_figure, directory, map_id, quantity,
+                                              content_type, data))
+    except OSError as exc:
+        raise _not_saved(exc)
+
+
+def _not_saved(exc: OSError) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                         detail=f"nothing was saved: {exc}")
+
+
+async def _body_up_to(request: Request, limit: int, what: str = "an image") -> bytes:
     """The request body, refused as soon as it is known to exceed ``limit``."""
     too_large = HTTPException(status_code=_TOO_LARGE,
-                              detail=f"an image may be at most {limit} bytes")
+                              detail=f"{what} may be at most {limit} bytes")
     declared = request.headers.get('content-length', '')
     if declared.isdigit() and int(declared) > limit:
         raise too_large
