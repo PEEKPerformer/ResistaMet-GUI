@@ -206,12 +206,15 @@ export function setStatus(incoming: SessionStatus): void {
   const status = withoutAnsweredPrompt(incoming);
   // After a reload the events that named the instrument are gone; the backend
   // remembers the last one it saw. Only fills a gap: a live event or an
-  // Identify is newer than any status that was in flight.
-  const instrument = snapshot.instrument ?? status.instrument;
+  // Identify is newer than any status that was in flight. Unless a simulated
+  // one has taken its place or gone: then what was seen is not what is there.
+  const swapped = snapshot.status !== null && snapshot.status.simulated !== status.simulated;
+  const instrument = swapped ? status.instrument : (snapshot.instrument ?? status.instrument);
   publish({
     ...snapshot,
     status,
     instrument,
+    outputOffAt: swapped ? null : snapshot.outputOffAt,
     backendReachable: true,
     runStartedBy: status.started_by,
     runs: statusSeen(snapshot.runs, status),

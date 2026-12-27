@@ -15,6 +15,8 @@ Every run writes one file (a pair in legacy mode) into `<data_directory>/<saniti
 
 Examples: `1789858503_api-demo_R_1.00mA.csv`, `1794850152_wafer-07_4PP_1.00mA.csv`, `1789860000_diode_DATA_sweep_0.0to1.0.csv`.
 
+A run on the desktop app's [practice instrument](desktop.md#a-simulated-instrument) is under `_simulated/<operator>/` and has `SIMULATED` before the mode: `1789858503_api-demo_SIMULATED_R_1.00mA.csv`.
+
 Two properties a parser can rely on:
 
 - **The source value stays in the name.** The extension is appended to the base name, so the dot in `1.00mA` or `0.500V` is kept. Releases up to 1.12.3 replaced everything after the last dot, and the same run came out as `..._4PP_1.csv`.
@@ -173,6 +175,7 @@ A file that was cut short shows it:
 | `mode` | `resistance`, `source_v`, `source_i`, `four_point`, `sweep`, `vdp` |
 | `started_at` | Local time, ISO 8601, no UTC offset |
 | `software_version` | Version of the ResistaMet backend that wrote the file |
+| `simulated` | `true` when the readings came from the simulator; absent from a measurement |
 | `instrument` | The `*IDN?` reply |
 | `gpib_address` | VISA resource the run opened |
 | `nplc` | Integration time, in power-line cycles |

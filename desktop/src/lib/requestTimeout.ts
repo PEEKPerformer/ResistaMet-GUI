@@ -13,7 +13,7 @@ export const DEFAULT_TIMEOUT_MS = 20_000;
  *  with the output going off, a VISA scan, an identify on a slow adapter. */
 export const INSTRUMENT_TIMEOUT_MS = 60_000;
 
-const INSTRUMENT_PATHS = ["/session/start", "/session/stop", "/session/abort", "/instruments/"];
+const INSTRUMENT_PATHS = ["/session/start", "/session/stop", "/session/abort", "/instruments/", "/sensors/"];
 
 export function timeoutFor(method: string, path: string): number {
   if (method === "GET" && path === "/session") return STATUS_TIMEOUT_MS;

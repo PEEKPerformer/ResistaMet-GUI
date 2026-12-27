@@ -1,0 +1,303 @@
+.view {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-6);
+  height: 100%;
+  min-height: 0;
+}
+
+.nav {
+  overflow-y: auto;
+  min-width: calc(var(--frame-rail) - 40px);
+  padding-right: var(--space-4);
+  border-right: 1px solid var(--glass-line);
+  scrollbar-width: thin;
+}
+
+.nav h2 {
+  padding: 0 var(--space-3);
+  color: var(--ink-2);
+  font-size: var(--type-label);
+}
+
+.nav div + div {
+  margin-top: 10px;
+}
+
+.nav button {
+  width: 100%;
+  min-height: clamp(29px, 3.35vh, 40px);
+  padding: 1px var(--space-3);
+  border-radius: var(--round-key);
+  line-height: 1.12;
+  cursor: pointer;
+}
+
+.nav button:hover {
+  background: var(--inside);
+}
+
+.nav button[aria-current="page"] {
+  background: var(--inside);
+  box-shadow: inset 4px 0 0 var(--ink);
+  font-weight: 700;
+}
+
+.nav button:focus-visible {
+  outline-offset: -3px;
+}
+
+.body {
+  min-width: 0;
+  overflow-y: auto;
+  /* Room for the focus ring of what stands at the edge. */
+  padding: 4px var(--space-3) var(--space-5) 4px;
+}
+
+.section,
+.group,
+.stack {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-4);
+}
+
+.section {
+  max-width: 1080px;
+}
+
+.group {
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--glass-line);
+}
+
+.group h2 {
+  font-weight: 700;
+}
+
+/* Wide enough, a group's name stands beside its fields. */
+@media (min-width: 1200px) and (min-height: 721px) {
+  .group:has(> .fields) {
+    flex-direction: row;
+    gap: var(--space-5);
+  }
+
+  .group:has(> .fields) > h2 {
+    flex: none;
+    width: 118px;
+    padding-top: calc(var(--type-label) * 1.2 + 14px);
+    line-height: 1.2;
+  }
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  min-height: var(--key-height);
+}
+
+.head h1 {
+  font-size: var(--type-title);
+  font-weight: 700;
+}
+
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.note {
+  max-width: 74ch;
+  color: var(--ink-2);
+}
+
+.quiet {
+  color: var(--ink-2);
+  font-size: var(--type-label);
+}
+
+/* Fields stand as they do in the settings strip, as many as fit in a row. */
+.fields {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 208px), 1fr));
+  gap: var(--space-3) var(--space-5);
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+/* A switch has no label above it: it lines up with the wells beside it. */
+.field > label:has([role="switch"]) {
+  min-height: var(--key-height);
+  margin-top: calc(var(--type-label) * 1.2 + 3px);
+}
+
+.notes {
+  min-height: calc(var(--type-label) * 1.3);
+  color: var(--ink-2);
+  font-size: var(--type-label);
+  line-height: 1.3;
+}
+
+/* The field's own refusal is drawn there. */
+.field:has([aria-invalid="true"]) .notes:not(:has(.refused)) {
+  visibility: hidden;
+}
+
+.refused {
+  color: var(--hazard-ink);
+  font-weight: 600;
+}
+
+.link {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.line > p {
+  flex: 1 1 300px;
+  align-self: center;
+  max-width: 74ch;
+}
+
+/* Dashed is asked or unknown, solid is reported. */
+.instrument {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-4) var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  border: 1.5px dashed var(--edge);
+  border-radius: var(--round-glass);
+}
+
+.reach {
+  display: flex;
+  flex-direction: column;
+  grid-area: 1 / 2 / 4 / 3;
+  width: 300px;
+  height: 190px;
+}
+
+.instrument[data-known="true"] {
+  border: 1.5px solid var(--ink);
+}
+
+.model {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  font-size: var(--type-head);
+  font-weight: 700;
+  line-height: 1.05;
+}
+
+/* As in the rail. Yellow is for a voltage. */
+.plate {
+  padding: 3px var(--space-3);
+  border-radius: 3px;
+  background: var(--ink);
+  color: var(--panel);
+  font-size: var(--type-title);
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+}
+
+.facts dt {
+  color: var(--ink-2);
+  font-size: var(--type-label);
+}
+
+.facts dd {
+  font-size: var(--type-title);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.found li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  max-width: 520px;
+  padding: var(--space-1) 0;
+}
+
+.path,
+.cite {
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.path {
+  font-weight: 600;
+}
+
+.why {
+  white-space: normal;
+}
+
+.operator {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.stored {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: calc(var(--key-height) + 2 * var(--space-3));
+  padding: 0 var(--frame-gutter) 0 0;
+}
+
+@media (min-width: 1700px) {
+  .fields {
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  }
+
+  .section {
+    max-width: 1320px;
+  }
+}
+
+@media (max-width: 1199px), (max-height: 720px) {
+  .view {
+    gap: var(--space-5);
+  }
+
+  .reach {
+    width: 220px;
+    height: 150px;
+  }
+}

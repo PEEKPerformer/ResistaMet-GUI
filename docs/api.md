@@ -138,11 +138,13 @@ One sidecar drives one instrument and one run at a time.
                                  "measure": "resistance", "auto_ohms": true,
                                  "offset_compensation": false, "filter": false},
                        "status_word": 4236292, "unverified_because": null},
-  "output_may_be_on": []
+  "output_may_be_on": [],
+  "simulated": false,
+  "practice": false
 }
 ```
 
-`run_id`, `mode`, `started_by` and `path` describe the current run, or the last one after it ends; all are `null` before the first. `started_by` is the role that [started the run](#who-started-a-run). `instrument` is the instrument the last run connected to or the last identify found (`model` and the limits are `null` when `*IDN?` names a model the limits table does not know). `instrument_state` is the run's newest [`instrument_state`](#event-types) event, `null` before the first reading. `pending_prompt` has the fields of the `prompt` event. `output_may_be_on` lists outputs that may be on with nobody in charge of them ([below](#an-output-left-on)); it is empty when all is well. Every key is always present.
+`run_id`, `mode`, `started_by` and `path` describe the current run, or the last one after it ends; all are `null` before the first. `started_by` is the role that [started the run](#who-started-a-run). `instrument` is the instrument the last run connected to or the last identify found (`model` and the limits are `null` when `*IDN?` names a model the limits table does not know). `instrument_state` is the run's newest [`instrument_state`](#event-types) event, `null` before the first reading. `pending_prompt` has the fields of the `prompt` event. `output_may_be_on` lists outputs that may be on with nobody in charge of them ([below](#an-output-left-on)); it is empty when all is well. `simulated` is true while the readings are made up: the backend was started with `--simulate`, or a person switched to a [practice instrument](#a-practice-instrument), which `practice` tells apart. Every key is always present.
 
 ### An output left on
 
@@ -168,6 +170,7 @@ Non-finite floats (an unmeasured temperature, an uncertainty that could not be c
 | `POST /session/wait` | `{"until", "timeout_s": 60, "then_stop": false, "ignore_prompt_id"?, "known_prompt_id"?}`; `until` is `run_ended`, `prompt`, `prompt_answered`, `samples:N` or `state:<state>`; at most 120 s | `{"fired", "until", "waited_s", "status"}`, and where they apply `samples`, `prompt_at_start`, `stopped`, `run_ended` | Waits on the current run and answers once: when the condition holds, at a prompt the call does not name, when the run is over, or at the timeout; `fired` says which. `then_stop` stops the run when the condition holds and answers once it has ended. Hanging up ends the wait and stops nothing. 422 for a condition it does not know |
 | `POST /session/prompt` | `{"prompt_id", "choice", "fields": {}}` | `SessionStatus` | 409 no prompt pending; 409 `prompt_id` stale or already answered; 422 `choice` not among the prompt's `options`, or `fields` the prompt does not take ([Prompts](#prompts)); 403 prompt needs a human and the role is not `ui`. Each leaves the prompt pending |
 | `POST /session/output-checked` | `{"address"}` | `SessionStatus`. A person has looked: [that output](#an-output-left-on) is off. | 403 a role other than `ui`; 409 the instrument is in use |
+| `POST /session/practice` | `{"on": true or false}` | `SessionStatus` | 403 role is not `ui`; 409 session not idle, an output may still be on, or the backend was started with `--simulate` |
 | `GET /session/events` | query `since_seq` (0), `run_id` (all runs), `limit` (500) | `{"events": [Event…], "gap": bool, "last_seq": int}` | |
 | `POST /session/shutdown` | | `{"status": "stopping"}` | |
 
@@ -234,6 +237,13 @@ A [test](tests.md) is a named, versioned definition over one of the modes. The m
 | `DELETE /tests/{id}` | query `user`, `shared` (false) | **204**. The test leaves the list; its versions stay in the config file and can still be run by number | 403; 404 |
 
 `POST /settings/resolve` with `test` answers for the run that test would make. `settings.test` is then what the file will say of it: `id`, `title`, `version`, `definition` (the hash), `inputs`, `departures` (`{setting: {"test", "used"}}`) and `prechecks` (`{name: {"status", "message"}}`). An input that is missing or wrong, and a pre-check that refuses, is an issue keyed `test.<name>`. Such a resolve is always strict.
+
+### Auxiliary sensors
+
+| Method and path | Request | Reply | Errors |
+|---|---|---|---|
+| `GET /sensors` | | `[{"driver", "label"}]`: the drivers `aux_driver` may name | |
+| `POST /sensors/read` | `{"driver", "address"}` | `{"driver", "address", "read_at", "fault", "channels": [{"key", "label", "unit", "value"}]}`: one reading, stored nowhere. `fault` is what the `aux_fault` column would say, empty for none | 409 session not idle; 422 no such driver; 503 no reading, with the reason |
 
 ### Instruments
 
@@ -398,6 +408,12 @@ Every failure to reach it carries the same object: `diagnosis` in the body of a 
 ```
 
 `code` is one of `no_visa_library`, `no_adapter`, `adapter_fault`, `no_answer`, `unsupported_model`, `wrong_command_set`, `busy_resistamet`, `busy_other_program`, `permission_denied`, `timeout`, `link_lost`, `bad_address`, `unknown`; [Troubleshooting](troubleshooting.md#what-a-failed-connection-says) says what each means. `on_bus` is what VISA lists, serial ports included, or null when it was not asked. `detail` is the raw error, for a log.
+
+## A practice instrument
+
+`POST /session/practice` puts a simulated 2420 at the configured address of a running backend, for a person to try the program on, and takes it away again. The end of the process ends it too. While it is on, runs are written under `_simulated/` in the data directory, with `SIMULATED` in the file name, `simulated: true` in the header and `SIMULATED` as the serial number in `instrument`; `GET /results` and `GET /maps` then read that folder, and never otherwise. A silence sent with a touch-safety answer is not stored, and the bus settings cannot be changed (409).
+
+A backend started with `--simulate` writes the same header line and is otherwise unchanged.
 
 ## The instrument lock
 

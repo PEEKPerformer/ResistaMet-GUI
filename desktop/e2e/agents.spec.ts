@@ -37,7 +37,7 @@ test("a setting an agent changed is announced with what it was, once, and reache
   await agent("PATCH", "/profiles/Ada", { measurement: { sampling_rate: 4 } });
 
   const notice = app.main.getByRole("status").filter({ hasText: "An AI agent changed your settings" });
-  await expect(notice).toContainText(/Sampling rate\s*10 Hz, now 4 Hz/);
+  await expect(notice).toContainText(/Rate\s*10 Hz, now 4 Hz/);
   await expect(app.field("Rate")).toHaveValue("4.00");
   await page.reload();
   await expect(notice).toBeVisible();
@@ -57,8 +57,8 @@ test("a change to somebody else's settings waits for them", async ({ app, backen
   await agent("PATCH", "/profiles/Ada", { measurement: { nplc: 2 } });
   const notice = app.main.getByRole("status").filter({ hasText: "An AI agent changed your settings" });
   await expect(notice).toContainText("NPLC");
-  await expect(notice).not.toContainText("Sampling rate");
+  await expect(notice).not.toContainText("Rate");
   await app.selectOperator("Grace");
-  await expect(notice).toContainText("Sampling rate");
+  await expect(notice).toContainText("Rate");
   await expect(notice).not.toContainText("NPLC");
 });

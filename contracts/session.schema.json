@@ -829,6 +829,102 @@
       "title": "ScanReply",
       "type": "object"
     },
+    "SensorDriver": {
+      "additionalProperties": false,
+      "description": "A kind of auxiliary sensor this program can read (``sensors.py``).",
+      "properties": {
+        "driver": {
+          "title": "Driver",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        }
+      },
+      "required": [
+        "driver",
+        "label"
+      ],
+      "title": "SensorDriver",
+      "type": "object"
+    },
+    "SensorReadout": {
+      "$defs": {
+        "ChannelReading": {
+          "additionalProperties": false,
+          "properties": {
+            "key": {
+              "title": "Key",
+              "type": "string"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "unit": {
+              "title": "Unit",
+              "type": "string"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Value"
+            }
+          },
+          "required": [
+            "key",
+            "label",
+            "unit",
+            "value"
+          ],
+          "title": "ChannelReading",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "One reading of an auxiliary sensor, taken to see that it works.",
+      "properties": {
+        "address": {
+          "title": "Address",
+          "type": "string"
+        },
+        "channels": {
+          "items": {
+            "$ref": "#/$defs/ChannelReading"
+          },
+          "title": "Channels",
+          "type": "array"
+        },
+        "driver": {
+          "title": "Driver",
+          "type": "string"
+        },
+        "fault": {
+          "title": "Fault",
+          "type": "string"
+        },
+        "read_at": {
+          "title": "Read At",
+          "type": "number"
+        }
+      },
+      "required": [
+        "driver",
+        "address",
+        "read_at",
+        "fault",
+        "channels"
+      ],
+      "title": "SensorReadout",
+      "type": "object"
+    },
     "SessionStatus": {
       "$defs": {
         "AskedState": {
@@ -1296,6 +1392,10 @@
             }
           ]
         },
+        "practice": {
+          "title": "Practice",
+          "type": "boolean"
+        },
         "run_id": {
           "anyOf": [
             {
@@ -1306,6 +1406,10 @@
             }
           ],
           "title": "Run Id"
+        },
+        "simulated": {
+          "title": "Simulated",
+          "type": "boolean"
         },
         "started_by": {
           "anyOf": [
@@ -1351,7 +1455,9 @@
         "last_seq",
         "pending_prompt",
         "instrument",
-        "instrument_state"
+        "instrument_state",
+        "simulated",
+        "practice"
       ],
       "title": "SessionStatus",
       "type": "object"

@@ -169,12 +169,17 @@ export const FOUR_POINT_FIELDS: FieldGroup<Keys<FourPointSettings>>[] = [
     title: "Film",
     fields: [
       { key: "fpp_thickness_um", label: "Thickness", unit: "µm" },
-      { key: "fpp_sample_shape", label: "Size" },
+      { key: "fpp_sample_shape", label: "Shape", options: { unbounded: "No size", circle: "Circle", rectangle: "Rectangle" } },
       { key: "fpp_sample_diameter_mm", label: "Size", unit: "mm" },
       { key: "fpp_sample_length_mm", label: "Size", unit: "mm" },
       { key: "fpp_sample_width_mm", label: "Size", unit: "mm" },
-      { key: "fpp_geometry", label: "Size" },
+      {
+        key: "fpp_geometry",
+        label: "Shape",
+        options: { circle: "Circle", square: "Square", rectangle_2: "Rectangle 2:1", rectangle_3: "Rectangle 3:1", rectangle_4: "Rectangle 4:1" },
+      },
       { key: "fpp_diameter_cm", label: "Size", unit: "cm" },
+      { key: "fpp_position_correction", label: "Position effect", options: { warn: "Reported, not applied" } },
     ],
   },
 ];
@@ -193,13 +198,13 @@ export const SWEEP_FIELDS: FieldGroup<Keys<SweepSettings>>[] = [
   {
     title: "Limits",
     fields: [
-      { key: "sweep_compliance", label: "Compliance" },
+      { key: "sweep_compliance", label: "Limit" },
       { key: "sweep_delay", label: "Source delay", unit: "s" },
     ],
   },
   {
     title: "Measure",
-    fields: [{ key: "sweep_measurement_type", label: "Wiring" }],
+    fields: [{ key: "sweep_measurement_type", label: "Leads" }],
   },
 ];
 

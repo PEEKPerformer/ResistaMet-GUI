@@ -30,6 +30,7 @@ from .map_files import is_map_file
 from .named_test import INSTRUMENT_LOG_FOLDER
 from .old_files import from_the_name
 from .run_entry import NotARun, Record, record_of
+from .run_files import PRACTICE_FOLDER
 from .run_text import Unreadable, read_ends, read_lines
 from .spot_map import RUN_SUFFIXES, assemble_runs, map_summary_path
 
@@ -201,8 +202,8 @@ def _scan(places: Iterable[Place]) -> Tuple[List[_File], Set[Path], List[str]]:
             with os.scandir(folder) as entries:
                 for entry in entries:
                     if entry.is_dir(follow_symlinks=False):
-                        if entry.name == INSTRUMENT_LOG_FOLDER and folder == root:
-                            continue    # CSVs, and not of a run
+                        if folder == root and entry.name in (INSTRUMENT_LOG_FOLDER, PRACTICE_FOLDER):
+                            continue    # not runs, and runs of a simulated instrument
                         look_in(folder / entry.name, root)
                     elif is_map_file(entry.name):
                         about_maps.add(folder / entry.name)

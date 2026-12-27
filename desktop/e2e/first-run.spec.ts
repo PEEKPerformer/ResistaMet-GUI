@@ -1,18 +1,36 @@
+import { join } from "node:path";
 import { App } from "./harness/app.ts";
 import { expect, test } from "./harness/test.ts";
 
-test("a first launch asks who is measuring, then for a sample name", async ({ app, backend }) => {
+test("a first launch asks for a name, goes on to the sample, and is ready to start", async ({ app, backend, page }) => {
   await app.open();
-  await expect(app.dialog.getByRole("textbox", { name: "First operator" })).toBeFocused();
+  await expect(app.dialog).toContainText("Who is measuring?");
   // Every file is filed under an operator, so there is no way past this.
-  await app.page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
   await expect(app.dialog).toBeVisible();
 
-  await app.selectOperator("Ada");
+  // From here on the keyboard alone, with nothing to look for.
+  await page.keyboard.type("Ada");
+  await page.keyboard.press("Enter");
+  await expect(app.dialog).toBeHidden();
+  await expect(app.sample).toBeFocused();
   await expect(app.startButton).toBeDisabled();
-  await app.sample.fill("film 3");
+  await page.keyboard.type("film 3");
   await expect(app.startButton).toBeEnabled();
   expect((await backend.config()).users).toEqual(["Ada"]);
+});
+
+test("a first launch offers the operators of version 1, and then asks which of them it is", async ({ app, backend }) => {
+  await app.open();
+  await app.dialog.getByRole("button", { name: "Bring in version 1 settings" }).click();
+  const v1 = join(import.meta.dirname, "..", "..", "tests", "fixtures", "v1_config", "v1.13.1.json");
+  await app.dialog.getByRole("textbox", { name: "config.json of version 1" }).fill(v1);
+  await app.dialog.getByRole("button", { name: "Show what is in it" }).click();
+  await app.dialog.getByRole("button", { name: "Bring in Ana, Bo, Cy" }).click();
+  await app.dialog.getByRole("button", { name: "Ana", exact: true }).click();
+  await expect(app.dialog).toBeHidden();
+  await expect(app.rail).toContainText("Ana");
+  expect((await backend.config()).users).toEqual(["Ana", "Bo", "Cy"]);
 });
 
 test("a reload keeps the operator and the sample", async ({ app }) => {

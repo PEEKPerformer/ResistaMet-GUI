@@ -112,12 +112,15 @@ function fieldMeta(contract) {
       if (resolved.type) entry.type = resolved.type;
       if (prop.anyOf?.some((p) => p.type === "null")) entry.nullable = true;
       if (resolved.enum) entry.enum = resolved.enum;
+      // One legal value is a choice too, of one.
+      if (resolved.const !== undefined) entry.enum = [resolved.const];
       if (resolved.minimum !== undefined) entry.min = resolved.minimum;
       if (resolved.exclusiveMinimum !== undefined) entry.exclusiveMin = resolved.exclusiveMinimum;
       if (resolved.maximum !== undefined) entry.max = resolved.maximum;
       if (resolved.exclusiveMaximum !== undefined) entry.exclusiveMax = resolved.exclusiveMaximum;
       if ("default" in prop) entry.default = prop.default;
       if (schema.required?.includes(key)) entry.required = true;
+      if (prop.description) entry.description = prop.description;
       fields[key] = entry;
     }
     meta[model] = fields;
@@ -150,8 +153,9 @@ async function settingsTypes() {
     "export interface FieldMeta {\n" +
       "  type?: string;\n  nullable?: boolean;\n  enum?: readonly (string | number)[];\n" +
       "  min?: number;\n  exclusiveMin?: number;\n  max?: number;\n  exclusiveMax?: number;\n" +
-      "  default?: unknown;\n  required?: boolean;\n}\n\n" +
-      "/** Bounds, defaults and enums per model field, from the schema. */\n" +
+      "  default?: unknown;\n  required?: boolean;\n" +
+      "  /** Written for a client of the API: it names settings by their keys. */\n  description?: string;\n}\n\n" +
+      "/** Bounds, defaults, enums and descriptions per model field, from the schema. */\n" +
       "export const FIELD_META: Record<string, Record<string, FieldMeta>> = " +
       JSON.stringify(fieldMeta(contract), null, 2) +
       ";\n",

@@ -23,7 +23,7 @@ from ..constants import KEITHLEY_COMPLIANCE_MAGIC_NUMBER as _OVERFLOW
 from ..testdefs.calculators import CALCULATORS, Measured, NoResult, Step
 from ..testdefs.definition import Definition
 from ..testdefs.state import STATES
-from .run_files import sanitize_path_component
+from .run_files import data_root, sanitize_path_component
 
 logger = logging.getLogger(__name__)
 
@@ -264,7 +264,7 @@ class NamedTest:
         """
         parts = [part.strip() for part in self._idn.split(',')]
         model, serial = (parts + ['', '', ''])[1:3]
-        folder = Path(self._settings['file']['data_directory']) / INSTRUMENT_LOG_FOLDER
+        folder = data_root(self._settings['file']['data_directory']) / INSTRUMENT_LOG_FOLDER
         folder.mkdir(parents=True, exist_ok=True)
         log = folder / f"{sanitize_path_component(model)}_{sanitize_path_component(serial)}.csv"
         result = self._result

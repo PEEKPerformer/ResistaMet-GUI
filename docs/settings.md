@@ -17,7 +17,7 @@ The tab layout below is the PySide6 window's. The [desktop app](desktop.md) edit
 | **NPLC** | `1` | `0.01 – 10` | [Integration time](concepts.md#nplc-number-of-power-line-cycles) per reading. Lower = faster + noisier; higher = slower + cleaner. |
 | **Settling Time** | `0.2 s` | `0 – 10 s` | Delay after output enable before the first reading. Lets DUT + instrument stabilize. |
 
-The PySide6 Settings dialog has the three as **GPIB Address**, **VISA Backend** and **GPIB Interface**; the desktop app has them under Settings ▸ Instrument. In both, the scan (**Detect Devices**, **Scan**) goes through the backend and interface shown, as a run does.
+The PySide6 Settings dialog has the three as **GPIB Address**, **VISA Backend** and **GPIB Interface**; the desktop app has them under Settings ▸ Instrument. In both, the scan (**Detect Devices**, **Find instruments**) goes through the backend and interface shown, as a run does.
 
 ### Machine-local settings
 
@@ -83,7 +83,7 @@ Applied to the Resistance tab on launch; the tab itself has live widgets that ov
 | **Enhanced accuracy in Resistance mode** | `True` | Offset-compensated ohms. See [Concepts → Enhanced R mode](concepts.md#enhanced-r-mode). |
 | **Touch-safety warn threshold** (`safety_voltage_warn_v`) | `30 V` | `0 – 1100 V`. Voltage at or above this triggers the warning before run start. `0` disables. It and the two silence keys below belong to the profile: an API run request cannot override any of them. See [Concepts → Touch-safety warning](concepts.md#touch-safety-warning). |
 | **Suppress touch-safety warning for this profile** (`safety_voltage_warn_silenced`) | `False` | Equivalent to clicking "Don't show again" on the modal. Checked too while a timed silence is in force, with its end shown; uncheck to re-enable, which also ends a timed silence. |
-| `safety_voltage_warn_silenced_until` | `null` | Unix time; the warning is silenced until then. Set by answering the desktop prompt "Don't ask again for 7 days" (or `silence_for_days`, [API → Prompts](api.md#prompts)); a time in the past is ignored. Desktop Settings ▸ Safety shows it while in force, with **Clear**. Neither silence applies to a run an AI agent started. |
+| `safety_voltage_warn_silenced_until` | `null` | Unix time; the warning is silenced until then. Set by answering the desktop prompt "Don't ask again for 7 days" (or `silence_for_days`, [API → Prompts](api.md#prompts)); a time in the past is ignored. The desktop app shows it under Settings ▸ Voltage warning while in force, with **Ask again**. Neither silence applies to a run an AI agent started. |
 
 ### Four-point sample outline and spot position
 

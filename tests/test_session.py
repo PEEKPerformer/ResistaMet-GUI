@@ -325,6 +325,7 @@ class TestStatus:
             'state': 'idle', 'run_id': None, 'mode': None, 'test': None, 'started_by': None, 'path': None,
             'last_seq': 0, 'pending_prompt': None, 'instrument': None,
             'instrument_state': None, 'output_may_be_on': [],
+            'simulated': False, 'practice': False,
         }
 
     def test_a_pending_prompt_is_reported_in_full(self, session, sink, fake_rm, profile):
