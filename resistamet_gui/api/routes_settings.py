@@ -7,19 +7,17 @@ Resolution is exposed deliberately. A client should be able to ask "what would
 this run actually use, and does it have problems?" without starting anything,
 which is also how a UI shows validation before the Start button.
 """
-import math
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, ValidationError
 
 from .. import connection, visa_backend
 from ..schema.describe import fixed_values, key_descriptions
+from ..schema.profile import SECTION_MODELS, section_issues
 from ..schema.resolve import allowed_override_keys, resolve_run_settings
-from ..schema.settings_common import (AgentLimitSettings, AuxSensorSettings, DisplaySettings,
-                                       FileSettings, InstrumentSettings, OutputSettings,
-                                       SafetySettings)
+from ..schema.settings_common import InstrumentSettings, SafetySettings
 from ..schema.settings_modes import MODE_MODELS, PROMPT_TIMEOUT_MAX_S, RunRequest
 from ..session.manager import MeasurementSession, SessionBusy
 from ..session.status import IdentifyReply, ScanReply
@@ -43,16 +41,6 @@ SAFETY_KEYS = tuple(SafetySettings.model_fields)
 #: VISA backends a client may name. Anything else is a path that pyvisa hands
 #: to ctypes, so it is only ever taken from this machine's stored settings.
 NAMED_VISA_LIBRARIES = (visa_backend.AUTO, visa_backend.IVI, visa_backend.PY)
-
-#: The models that describe each section of a stored profile.
-SECTION_MODELS = {
-    'measurement': (*MODE_MODELS.values(), InstrumentSettings, AuxSensorSettings,
-                    SafetySettings),
-    'display': (DisplaySettings,),
-    'file': (FileSettings,),
-    'output': (OutputSettings,),
-    'agent_limits': (AgentLimitSettings,),
-}
 
 
 class ResolveRequest(BaseModel):
@@ -155,26 +143,6 @@ def _profile_sections(settings: Dict[str, Any]) -> Dict[str, Any]:
     return {section: settings[section] for section in SECTION_MODELS if section in settings}
 
 
-def _section_issues(section: str, values: Dict[str, Any]) -> List[Dict[str, str]]:
-    """What the schema models say about one section of a profile."""
-    issues = []
-    for model in SECTION_MODELS[section]:
-        subset = {name: values[name] for name in model.model_fields if name in values}
-        # "Not measured" is NaN in a stored profile and None to the model.
-        if isinstance(subset.get('fpp_temperature_c'), float) and \
-                math.isnan(subset['fpp_temperature_c']):
-            subset['fpp_temperature_c'] = None
-        try:
-            model(**subset)
-        except ValidationError as exc:
-            for error in exc.errors():
-                key = str(error['loc'][0]) if error['loc'] else model.__name__
-                issue = {'section': section, 'key': key, 'message': error['msg']}
-                if issue not in issues:
-                    issues.append(issue)
-    return issues
-
-
 def _refuse_a_worse_profile(sections: Dict[str, Any], role: str):
     """The check a profile edit has to pass before it is stored.
 
@@ -228,8 +196,8 @@ def _refuse_a_worse_profile(sections: Dict[str, Any], role: str):
             before = current.get(section, {})
             changed = {key for key, value in sent.items()
                        if key not in before or before[key] != value}
-            already = _section_issues(section, before)
-            for issue in _section_issues(section, merged.get(section, {})):
+            already = section_issues(section, before)
+            for issue in section_issues(section, merged.get(section, {})):
                 if issue['key'] in changed or issue not in already:
                     blocking.append(issue)
         if blocking:
