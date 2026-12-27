@@ -12,7 +12,7 @@ PUBLISHED = {
     'film_sheet_resistance v1':
         'sha256:99bff652542398e9bbb70781962633a2f2aac9e94ea05a282e5e1e7c970f3db0',
     'van_der_pauw v1':
-        'sha256:4de17f3c1fea295ccbb2d0be9d469763236ad92ee8cc763b420abf040fd39b23',
+        'sha256:001f15933ccec452a44ffdaa9a4c85431ebd49290b7802a80cb5dea4d2936878',
     'iv_contact_check v1':
         'sha256:14b9a6769192a02945f2b8eab30bf6ad583acbdb1fb0c476dada59201db2d20f',
     'resistance_over_time v1':

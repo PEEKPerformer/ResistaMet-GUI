@@ -119,7 +119,7 @@ FILM_SHEET_RESISTANCE = Definition(
                      "temperature factors."])
 
 VAN_DER_PAUW = Definition(
-    id='van_der_pauw', title="Van der Pauw", version=1, mode='vdp',
+    id='van_der_pauw', title="Van der Pauw (F76)", version=1, mode='vdp',
     purpose=(
         "Measures the sheet resistance of a flat sample of any outline from four contacts on its "
         "edge, by ASTM F76 Method A: four wirings, each with the current both ways."),
