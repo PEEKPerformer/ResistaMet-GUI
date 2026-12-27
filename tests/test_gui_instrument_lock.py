@@ -88,7 +88,7 @@ class TestFree:
             pass
 
     def test_a_failed_cable_null_lets_go(self, main_window, bus, shown, fake_rm):
-        fake_rm.fail_next_open(1)
+        fake_rm.on_open = lambda dev: dev.fail_next_query()
         main_window._null_cables()
         assert shown[-1][0] == "Null Failed"
         with hold_instrument(ADDRESS, wait_s=0):

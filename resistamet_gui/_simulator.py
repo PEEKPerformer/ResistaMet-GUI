@@ -326,15 +326,23 @@ class FakeKeithley:
         self.read_termination = "\n"
         self.write_termination = "\n"
 
+        # How long one reading takes, for ``timeout`` to be judged against.
+        # ``wait`` is given that time and by default does nothing with it, so
+        # a ten-minute sweep is instant; set it to time.sleep, or to an
+        # event's wait, for a :READ? that blocks.
+        self.reading_duration_s = 0.0
+        self.wait: Callable[[float], object] = lambda seconds: None
+
+        self._link_error: Optional[BaseException] = None
         self._faults: deque = deque()               # one per coming query, None for no fault
+        self._ignored: set[str] = set()
+        self._coerced: dict[str, str] = {}
 
         # Last-issued command (handy in tests)
         self.last_command: Optional[str] = None
         self.command_log: list[tuple[str, str]] = []  # (op, cmd) — not the response
 
-        self._reset()
-        self._error_queue: deque[int] = deque()
-        self._esr = 1 << 7                          # power on
+        self.power_cycle()
 
     @property
     def dut_resistance(self) -> float:
@@ -351,6 +359,7 @@ class FakeKeithley:
 
     def write(self, cmd: str):
         cmd = cmd.strip()
+        self._check_link()
         self.last_command = cmd
         self.command_log.append(("write", cmd))
         self._dispatch_write(cmd)
@@ -358,6 +367,7 @@ class FakeKeithley:
 
     def query(self, cmd: str) -> str:
         cmd = cmd.strip()
+        self._check_link()
         fault = self._faults.popleft() if self._faults else None
         if fault is not None:
             raise fault
@@ -369,6 +379,10 @@ class FakeKeithley:
         # Mirror real-device cleanup; no real resources to free.
         pass
 
+    def _check_link(self) -> None:
+        if self._link_error is not None:
+            raise self._link_error
+
     # ------------------------------------------------- what a test does to it
 
     def fail_next_query(self, n: int = 1, exception: Optional[BaseException] = None,
@@ -376,6 +390,43 @@ class FakeKeithley:
         """Let ``skip_first`` queries through, then make ``n`` raise."""
         fault = exception or pyvisa.errors.VisaIOError(StatusCode.error_timeout)
         self._faults = deque([None] * skip_first + [fault] * n)
+
+    def drop_link(self, exception: Optional[BaseException] = None) -> None:
+        """Pull the GPIB cable. The instrument carries on as it was, output included."""
+        self._link_error = exception or pyvisa.errors.VisaIOError(
+            StatusCode.error_connection_lost)
+
+    def restore_link(self) -> None:
+        self._link_error = None
+
+    def press_local(self) -> None:
+        """Press LOCAL (manual 15-11, 18-73, 18-76). The output stays as it is."""
+        self._esr |= 1 << 6
+        for unit in ("volt", "curr"):
+            self.state[f"sour_{unit}_mode"] = "FIX"
+            self.state[f"sour_{unit}_rang_auto"] = False
+
+    def set_terminals(self, which: str) -> None:
+        """Press FRONT/REAR until ``which`` is selected (manual 2-2)."""
+        self._set(":ROUT:TERM", which)
+
+    def power_cycle(self) -> None:
+        """Switch off and on: reset settings, output off, and the bit that says so."""
+        self._reset()
+        self._error_queue: deque[int] = deque()
+        self._esr = 1 << 7
+
+    def ignore(self, command: str) -> None:
+        """Take a write without an error and without effect.
+
+        ``':SYST:RSEN'`` for that setting whatever its argument,
+        ``':OUTP OFF'`` for that one command.
+        """
+        self._ignored.add(command.upper())
+
+    def coerce(self, header: str, argument) -> None:
+        """Take every write of ``header`` as if it had said ``argument``."""
+        self._coerced[header.upper()] = str(argument)
 
     # --------------------------------------------------------------- commands
 
@@ -385,6 +436,9 @@ class FakeKeithley:
     def _dispatch_write(self, cmd: str) -> None:
         header, _, argument = cmd.partition(" ")
         header, argument = header.upper(), argument.strip()
+        if header in self._ignored or cmd.upper() in self._ignored:
+            return
+        argument = self._coerced.get(header, argument)
         try:
             if header == "*RST":
                 self._reset()
@@ -515,8 +569,13 @@ class FakeKeithley:
         if not self.state["outp"]:
             self._queue_error(803)
             raise self._no_reply()
+        levels = self._levels()
+        duration, patience = len(levels) * self.reading_duration_s, self.timeout / 1000
+        self.wait(min(duration, patience))
+        if duration > patience:
+            raise self._no_reply()
         readings = []
-        for level in self._levels():
+        for level in levels:
             v, i, r, in_compliance = self._compute_one_point(level)
             stat = self._status_word(in_compliance, overflow=math.isinf(r))
             readings.append(self._format_elements(v, i, r, stat))
@@ -779,7 +838,9 @@ class FakeResourceManager:
 
     Reports a single GPIB resource (configurable via ``gpib_address``) and
     returns a fresh :class:`FakeKeithley` for every ``open_resource`` call.
-    Tests reach the instruments that were opened in ``opened``.
+    A test sets one up through ``on_open``, which is called with each new
+    instrument before the code under test sees it, or reaches it afterwards
+    in ``opened``.
     """
 
     def __init__(
@@ -812,7 +873,7 @@ class FakeResourceManager:
         self._sim_temp_c = float(sim_temp_c)
         self._stream_addr = stream_address
         self.opened: list[FakeKeithley] = []
-        self._faults_for_next: Optional[dict] = None
+        self.on_open: Callable[[FakeKeithley], object] = lambda instrument: None
 
     def list_resources(self) -> tuple[str, ...]:
         return (self._addr, self._aux_addr, self._stream_addr)
@@ -833,21 +894,9 @@ class FakeResourceManager:
             noise_rsd=self._noise_rsd,
             lead_resistance_ohms=self._lead_r,
         )
-        if self._faults_for_next is not None:
-            dev.fail_next_query(**self._faults_for_next)
-            self._faults_for_next = None
+        self.on_open(dev)
         self.opened.append(dev)
         return dev
 
     def close(self) -> None:
         pass
-
-    def fail_next_open(self, n: int, *, skip_first: int = 0,
-                        exception: Optional[BaseException] = None) -> None:
-        """Schedule the next opened FakeKeithley to fail its first ``n``
-        queries (after ``skip_first`` successful ones).
-
-        Used to avoid a cross-thread race when injecting failures into a
-        worker that hasn't connected yet.
-        """
-        self._faults_for_next = dict(n=n, exception=exception, skip_first=skip_first)

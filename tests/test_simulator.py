@@ -10,7 +10,7 @@ import math
 import pytest
 import pyvisa
 
-from resistamet_gui._simulator import FakeKeithley
+from resistamet_gui._simulator import FakeKeithley, FakeResourceManager
 
 
 def _send(dev, *commands):
@@ -250,11 +250,40 @@ class TestTheOutput:
         fake_instrument.write(command)
         assert fake_instrument.query(':OUTP?') == '0'
 
+    def test_the_terminals_key(self, fake_instrument):
+        _source_v(fake_instrument, 1.0)
+        assert 2 in _read(fake_instrument)['STAT']
+        fake_instrument.set_terminals('REAR')
+        assert fake_instrument.query(':ROUT:TERM?') == 'REAR'
+        assert fake_instrument.query(':OUTP?') == '0'
+        fake_instrument.write(':OUTP ON')
+        assert 2 not in _read(fake_instrument)['STAT']
+
 
 class TestTheEventRegister:
     """*ESR? (manual 15-11): read and cleared."""
 
-    POWER_ON, COMMAND_ERROR, EXECUTION_ERROR, COMPLETE = 128, 32, 16, 1
+    POWER_ON, USER_REQUEST, COMMAND_ERROR, EXECUTION_ERROR, COMPLETE = 128, 64, 32, 16, 1
+
+    def test_a_power_cycle_is_told_and_forgets_the_settings(self, fake_instrument):
+        dev = fake_instrument
+        assert dev.query('*ESR?') == str(self.POWER_ON)
+        assert dev.query('*ESR?') == '0'
+        _source_v(dev, 1.0, sense='ON')
+        dev.power_cycle()
+        assert dev.query('*ESR?') == str(self.POWER_ON)
+        assert [dev.query(q) for q in (':OUTP?', ':SYST:RSEN?', ':SOUR:VOLT?')] == [
+            '0', '0', '0.000000E+00']
+
+    def test_the_local_key_is_told_and_ends_a_sweep_setup(self, fake_instrument):
+        """Manual 18-73: the sourcing mode goes back to FIXed in local."""
+        dev = fake_instrument
+        _send(dev, '*CLS', ':SOUR:VOLT:MODE SWE')
+        _source_v(dev, 1.0)
+        dev.press_local()
+        assert dev.query('*ESR?') == str(self.USER_REQUEST)
+        assert dev.query(':SOUR:VOLT:MODE?') == 'FIX'
+        assert dev.query(':OUTP?') == '1'
 
     @pytest.mark.parametrize('commands, bit', [
         (['*OPC'], COMPLETE), ([':NOT:A:COMMAND 1'], COMMAND_ERROR),
@@ -274,6 +303,51 @@ class TestTheEventRegister:
         """Manual 15-19: ten messages."""
         _send(fake_instrument, *[':TRIG:COUN 9999'] * 12)
         assert _errors(fake_instrument) == [-222] * 9 + [-350]
+
+
+class TestWhatATestCanDoToIt:
+    def test_a_dropped_link_leaves_the_output_on(self, fake_instrument):
+        _source_v(fake_instrument, 1.0)
+        fake_instrument.drop_link()
+        for call in (fake_instrument.write, fake_instrument.query):
+            with pytest.raises(pyvisa.errors.VisaIOError):
+                call(':OUTP OFF')
+        fake_instrument.restore_link()
+        assert fake_instrument.query(':OUTP?') == '1'
+
+    def test_an_ignored_command_has_no_effect_and_no_error(self, fake_instrument):
+        dev = fake_instrument
+        dev.ignore(':SYST:RSEN')
+        dev.ignore(':OUTP OFF')
+        _source_i(dev, 1e-3, sense='ON')
+        assert 22 not in _read(dev)['STAT']
+        dev.write(':OUTP OFF')
+        assert dev.query(':OUTP?') == '1'
+        assert _errors(dev) == []
+
+    def test_a_coerced_command_takes_another_value(self, fake_instrument):
+        fake_instrument.coerce(':SENS:VOLT:PROT', 2)
+        _source_i(fake_instrument, 1e-3, limit=20)
+        assert fake_instrument.query(':SENS:VOLT:PROT?') == '2.000000E+00'
+
+    def test_an_instrument_can_be_set_up_before_the_run_opens_it(self):
+        rm = FakeResourceManager(lead_resistance_ohms=2.0)
+        rm.on_open = lambda dev: dev.set_terminals('REAR')
+        dev = rm.open_resource('GPIB0::24::INSTR')
+        assert dev.query(':ROUT:TERM?') == 'REAR'
+        assert dev.lead_resistance_ohms == 2.0
+
+    def test_a_sweep_longer_than_the_timeout_is_not_answered(self, fake_instrument):
+        """Judged on the simulated time: neither read takes any."""
+        dev, waited = fake_instrument, []
+        dev.reading_duration_s, dev.timeout, dev.wait = 0.5, 30_000, waited.append
+        _source_v(dev, 1.0)
+        dev.write(':TRIG:COUN 60')
+        assert len(dev.query(':READ?').split(',')) == 60 * 5
+        dev.write(':TRIG:COUN 61')
+        assert _times_out(dev, ':READ?')
+        assert waited == [30.0, 30.0]
+        assert dev.query(':OUTP?') == '1'
 
 
 def test_a_query_it_does_not_know_is_not_answered(fake_instrument):
