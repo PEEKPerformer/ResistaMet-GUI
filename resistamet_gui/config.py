@@ -802,6 +802,45 @@ class ConfigManager:
                 self.save_config()
             return self.get_user_settings(username)
 
+    @property
+    def hostname(self) -> str:
+        """This computer, as config files name it."""
+        return self._hostname
+
+    def known_operators(self) -> set:
+        """Every operator with a name or a profile, here or added since by
+        another process that shares the file."""
+        found = set()
+        configs = [self.config]
+        if os.path.exists(self.config_file):
+            try:
+                configs.append(_read_json_object(self.config_file))
+            except (OSError, ValueError):
+                pass  # the save sets an unreadable file aside
+        for config in configs:
+            found.update(config.get('users') or [], config.get('user_settings') or {})
+        return found
+
+    def store_profiles(self, profiles: Dict[str, Dict]) -> None:
+        """Add or change several operators in one save.
+
+        The keys given are changed and the others kept. A save that fails
+        leaves the config in memory as it was, too: all of them or none.
+        """
+        with self._lock:
+            before = copy.deepcopy(self.config)
+            for username, sections in profiles.items():
+                stored = self.config.setdefault('user_settings', {}).setdefault(username, {})
+                for section, values in sections.items():
+                    stored.setdefault(section, {}).update(copy.deepcopy(values))
+            self.config['users'] = sorted({*self.get_users(), *profiles})
+            try:
+                self.save_config()
+            except ConfigSaveError:
+                self.config.clear()
+                self.config.update(before)
+                raise
+
     def update_global_settings(self, settings: Dict) -> None:
         with self._lock:
             if isinstance(settings, dict):

@@ -26,17 +26,21 @@ from typing import Callable, Dict, Iterable, Optional
 import json
 import math
 
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from ..build_info import build_info
 from ..config import ConfigSaveError
+from ..connection import ConnectFailed, InstrumentBusy, diagnose
 from ..schema.agent_limits import AgentLimitCheck, check_agent_limits
 from ..schema.config_status import ConfigStatus, UnreadableFile
+from ..schema.settings_modes import CLIENT_TEXT_PATTERN
 from ..session.manager import MeasurementSession, SessionBusy
+from ..session.status import ConnectionRefusal, Health
 from .agent_access import AgentAccess
 
 logger = logging.getLogger(__name__)
@@ -269,6 +273,7 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
     """
     from .event_hub import EventHub
     from .events_ws import router as events_router
+    from .routes_import import router as import_router
     from .routes_maps import router as maps_router
     from .routes_results import router as results_router
     from .routes_session import router as session_router
@@ -291,6 +296,7 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
                               profile_provider, config, hub or EventHub(), connection_file)
     app.include_router(session_router)
     app.include_router(settings_router)
+    app.include_router(import_router)
     app.include_router(results_router)
     app.include_router(maps_router)
     app.include_router(spots_router)
@@ -304,6 +310,18 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
         # stock handler raised while reporting it and the client got a 500.
         return NullNanJSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                                    content={"detail": jsonable_encoder(exc.errors())})
+
+    @app.exception_handler(ConnectFailed)
+    @app.exception_handler(InstrumentBusy)
+    async def _not_reached(request: Request, exc: Exception):
+        # ``detail`` is text, as in every other refusal; the diagnosis beside
+        # it is the same thing for a client that lays it out. An address held
+        # by another process is a conflict, refused now and not failed later.
+        found = diagnose(exc, getattr(exc, 'address', ''))
+        return JSONResponse(
+            status_code=(status.HTTP_409_CONFLICT if found.code == 'busy_resistamet'
+                         else status.HTTP_503_SERVICE_UNAVAILABLE),
+            content=ConnectionRefusal(detail=found.message, diagnosis=found).model_dump())
 
     @app.exception_handler(ConfigSaveError)
     async def _settings_not_saved(request: Request, exc: ConfigSaveError):
@@ -320,9 +338,18 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
 
         app.state.api.hub.bind(asyncio.get_running_loop())
 
+    # Now, not at the first request: what git says later may not be what runs.
+    build = build_info()
+
     @app.get("/health")
-    def health():
-        """Unauthenticated: liveness only, nothing about the instrument."""
-        return {"status": "ok"}
+    def health(client: Optional[str] = Query(default=None, pattern=CLIENT_TEXT_PATTERN),
+               client_version: Optional[str] = Query(default=None, pattern=CLIENT_TEXT_PATTERN)):
+        """Unauthenticated: alive, and which build. Nothing about the instrument.
+
+        A client that names itself and its version gets them back, so that
+        the two halves of an install can be read off one reply.
+        """
+        return Health(status='ok', version=build.version, commit=build.commit, dirty=build.dirty,
+                      client=client, client_version=client_version).model_dump()
 
     return app

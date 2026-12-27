@@ -22,6 +22,7 @@ from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..schema.connection import ConnectionDiagnosis
 from ..schema.spots import SpotRequest
 
 #: Bumped when the envelope or an existing payload changes shape.
@@ -51,13 +52,15 @@ class ErrorPayload(EventModel):
 
     ``source`` replaces the substring matching the UI does today to decide
     whether an error came from the instrument, the aux sensor or the file.
-    ``fatal`` marks the errors that end the run.
+    ``fatal`` marks the errors that end the run. ``diagnosis`` comes with the
+    errors that say the instrument could not be reached or understood.
     """
 
     code: str
     source: Literal['smu', 'aux', 'file', 'run']
     message: str
     fatal: bool = True
+    diagnosis: Optional[ConnectionDiagnosis] = None
 
 
 class InstrumentConnectedPayload(EventModel):

@@ -147,7 +147,7 @@ Non-finite floats (an unmeasured temperature, an uncertainty that could not be c
 
 | Method and path | Request | Reply | Errors |
 |---|---|---|---|
-| `GET /health` | | `{"status": "ok"}`. No token. Liveness only. | |
+| `GET /health` | query `client`, `client_version` (optional) | `{"status": "ok", "version", "commit", "dirty", "client", "client_version"}`. No token. `commit` is the commit the backend was built or run from, `dirty` whether the code had been changed since; `"unknown"` and null for an install that does not say. `client` and `client_version` are the caller's own, handed back. | 422 a name or version that is not a short plain token |
 | `GET /session` | | `SessionStatus` | |
 | `POST /session/start` | `RunRequest` (below) | **202** `{"run_id": "run-3"}` | 409 session not idle; 409 [instrument held by another process](#the-instrument-lock); 422 request malformed (FastAPI's error list: an unknown field, an unknown mode, a spot on a mode other than four-point) or settings rejected (`detail` is a string of `key: message` pairs); 422 a role other than `ui` asks for a run beyond the [agent limits](#agent-limits) (`detail` is an object with `message` and `violations`), or names a user who has no profile |
 | `POST /session/stop` | | `SessionStatus` | Never fails; a no-op when idle |
@@ -202,12 +202,21 @@ When `config.json` or this PC's `machine.json` exists and cannot be read (a sync
 - The file can be read again. Every one of those requests, and `GET /config`, looks again, so no restart is needed.
 - The `ui` role sends `POST /config/acknowledge`: go on with the defaults. Each file is copied aside first, byte for byte; `kept_as` is the copy. Later saves write in the original's place.
 
+### Bringing in version 1 settings
+
+| Method and path | Request | Reply | Errors |
+|---|---|---|---|
+| `POST /settings/import/preview` | `{"path"}`: the full path of a version 1 `config.json` | `ImportOffer`: `operators` with each setting beside its present value, `addresses`, `current_address`, `left_out` with reasons, and the file's `sha256`. Nothing is changed. | 403 role is not `ui`; 422 not a file that can be used, with the reason |
+| `POST /settings/import` | `ImportChoice`: `path`, `sha256` from the offer, `operators` (`name`, `action` `add` or `overwrite`, `data_directory`), `address` (one of the offered, or null) | `ImportResult`: `operators`, `address`, `backups` | 403 role is not `ui`; 409 a run is on, the file changed since the offer, or an operator to `add` is already here; 422 something that was not offered; 500 not saved |
+
+The backend opens only the file it is given and never writes to it. All the operators are stored in one save or none is, and the settings files as they were are kept beside themselves as `….before-import-<UTC time>`. What is left out, and why, is in [Settings](settings.md#coming-from-version-1).
+
 ### Instruments
 
 | Method and path | Request | Reply | Errors |
 |---|---|---|---|
-| `GET /instruments/resources` | query `visa_library`, `gpib_interface` (both optional: default to this PC's settings) | `{"resources": [...], "backend": {"requested","kind","library","version"}, "gpib_interface": name or null}` | 409 session not idle (a scan puts traffic on the bus); 422 override not allowed (below); 503 VISA unavailable or the GPIB interface did not open |
-| `POST /instruments/identify` | `{"address", "visa_library"?, "gpib_interface"?}` | `{"address","idn","model","max_source_v","max_source_i","max_power_w"}` | 409 session not idle; 422 override not allowed; 503 anything that went wrong talking to it, including the instrument lock being held |
+| `GET /instruments/resources` | query `visa_library`, `gpib_interface` (both optional: default to this PC's settings) | `{"resources": [...], "backend": {"requested","kind","library","version"}, "gpib_interface": name or null, "diagnosis": …}`. `diagnosis` says why the address this PC is set to is not among `resources`; null when it is ([below](#when-the-instrument-cannot-be-reached)) | 409 session not idle (a scan puts traffic on the bus); 422 override not allowed (below); 503 nothing to list with, or the GPIB interface did not open |
+| `POST /instruments/identify` | `{"address", "visa_library"?, "gpib_interface"?}` | `{"address","idn","model","max_source_v","max_source_i","max_power_w","diagnosis"}`. `diagnosis` is null for a supported model | 409 session not idle, or the instrument lock is held; 422 override not allowed; 503 anything that went wrong talking to it |
 
 Passing `visa_library` or `gpib_interface` tries a value before it is saved. The per-request `visa_library` may only be `""`, `@ivi`, `@py`, or the value this PC already has stored; the per-request `gpib_interface` must be a Prologix `…::INTFC` name or the stored value. Anything else is a 422 and nothing is opened. A path to a VISA library can only be stored through `PATCH /profiles/{username}`, by the `ui` role, and only if the file exists. `backend.kind` is `ivi` (vendor library), `py` (pyvisa-py) or `unknown` (the simulator).
 
@@ -284,7 +293,7 @@ log:cleanup, run_ended
 |---|---|---|
 | `run_started` | `mode`, `sample_name`, `username`, `settings` (the full resolved settings the run uses), `started_at`, `started_by` (the role that [started the run](#who-started-a-run); `null` for a run started without the API) | First event of a run. |
 | `log` | `level` (`info`, `warning`, `error`), `code`, `message` | Progress in words. `message` is the text a UI shows; act on `code`. |
-| `error` | `code`, `source` (`smu`, `aux`, `file`, `run`), `message`, `fatal` | Something failed. |
+| `error` | `code`, `source` (`smu`, `aux`, `file`, `run`), `message`, `fatal`, `diagnosis` | Something failed. `diagnosis` is null unless [the instrument could not be reached](#when-the-instrument-cannot-be-reached). |
 | `instrument_connected` | `address`, `idn`, `model`, `max_source_v`, `max_source_i`, `max_power_w` | `*IDN?` answered. |
 | `line_frequency` | `hz`, `assumed` | Continuous modes and sweep; not van der Pauw. |
 | `aux_connected` | `driver`, `address`, `channels` | An auxiliary sensor opened. |
@@ -335,11 +344,25 @@ An answer to `safety_voltage_ack` may carry `fields` that silence the warning on
 
 Send one or neither. Either is saved with `acknowledge`, before the reply, and logged as `safety_silenced`; with `cancel` nothing is saved. Any other field, a value of the wrong type or out of range, or both together is a 422, and the prompt stays pending. A save that fails is a 500 after the answer has been taken: the run goes ahead, unsilenced. The silence applies to later runs the `ui` role starts; a run started by another role [asks regardless](#an-agents-run-always-asks).
 
+## When the instrument cannot be reached
+
+Every failure to reach it carries the same object: `diagnosis` in the body of a 503 (and of the 409 for a held lock), beside a `detail` that is the same thing as one line of text; in the replies to a scan and an identify that worked but found something to say; in the run's `error` event; and in `--check-visa`.
+
+```json
+{"detail": "Nothing answers at GPIB0::24::INSTR. Check that … VISA lists GPIB0::10::INSTR.",
+ "diagnosis": {"code": "no_answer", "title": "Nothing answers at GPIB0::24::INSTR",
+               "next_step": "Check that the instrument is on, …", "address": "GPIB0::24::INSTR",
+               "identity": null, "on_bus": ["GPIB0::10::INSTR"], "detail": "NotListed: …"}}
+```
+
+`code` is one of `no_visa_library`, `no_adapter`, `adapter_fault`, `no_answer`, `unsupported_model`, `wrong_command_set`, `busy_resistamet`, `busy_other_program`, `permission_denied`, `timeout`, `link_lost`, `bad_address`, `unknown`; [Troubleshooting](troubleshooting.md#what-a-failed-connection-says) says what each means. `on_bus` is what VISA lists, serial ports included, or null when it was not asked. `detail` is the raw error, for a log.
+
 ## The instrument lock
 
 Two processes interleaving SCPI on one GPIB address produce readings that look plausible and are not. Every ResistaMet process therefore takes an operating-system file lock per instrument address for the length of a run or an identify: `~/.resistamet/locks/<address with non-alphanumerics as _>.lock`, for example `GPIB0__24__INSTR.lock`. The PySide6 window, the sidecar and a script using `MeasurementSession` all use the same directory, so they exclude each other.
 
-- `POST /session/start` takes the lock before it answers. If another process holds it, the call waits up to 3 s (a run releases its lock at the very end of cleanup, so a Start right after a Stop can legitimately find it held), then answers **409** with `"<address> is in use by another ResistaMet process"`.
+- `POST /session/start` takes the lock before it answers. If another process holds it, the call waits up to 3 s (a run releases its lock at the very end of cleanup, so a Start right after a Stop can legitimately find it held), then answers **409** with `"<address> is in use by another ResistaMet process"`, the program and its PID.
+- While the lock is held, a `.holder` file beside it names the program and its PID. It is only for the message; the lock alone decides.
 - The lock files are empty and are never deleted. The operating system releases a lock when its holder exits, however it exits, so there is no stale lock to clear. Deleting the files is harmless but pointless.
 - The lock is per user account and per address string. It does not see other software (KickStart, LabVIEW), another user account on the same PC, or the same instrument reached under a different resource name.
 

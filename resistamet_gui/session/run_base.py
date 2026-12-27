@@ -3,6 +3,7 @@ import logging
 import time
 from pathlib import Path
 
+from ..connection import diagnose
 from ..constants import MODE_DISPLAY_NAMES
 from ..system_utils import SleepInhibitor
 from ..timing import steady_clock
@@ -100,7 +101,7 @@ class RunBase:
                 self._instrument_lock = HeldInstrument(address)
         except InstrumentBusy as exc:
             self._control.finish('instrument_busy')
-            self._events.error('instrument_busy', 'smu', str(exc))
+            self._events.connection_error('instrument_busy', diagnose(exc, address))
             raise RunAbandoned(refused=True) from exc
 
     def _abandon_if_stopped(self) -> None:

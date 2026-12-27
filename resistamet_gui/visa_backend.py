@@ -24,6 +24,7 @@ the adapter's own resource (``PRLGX-ASRL<n>::<device>::INTFC`` or
 """
 import logging
 import os
+import re
 import threading
 from typing import Any, Callable, Dict, List, Optional
 
@@ -236,6 +237,40 @@ def _kind(rm: Any) -> str:
     return 'unknown'
 
 
+def gpib_boards(rm: Any) -> Optional[List[int]]:
+    """The GPIB boards this computer has through ``rm``; None when it cannot say.
+
+    What tells "no adapter" from "nobody at that address" once a listing has
+    come back without the instrument. Sends nothing to an instrument. A vendor
+    library is asked for its board resources; pyvisa-py is not, because it
+    walks the whole bus whatever pattern it is given, so there the USB devices
+    and linux-gpib are asked instead.
+    """
+    kind = _kind(rm)
+    try:
+        if kind == 'ivi':
+            names = rm.list_resources('GPIB?*INTFC')
+            return sorted(int(re.match(r'GPIB(\d*)', name).group(1) or 0) for name in names)
+        if kind == 'py':
+            held = _PRLGX_INTFC.match(held_gpib_interface(rm) or '')
+            prologix = [int(held.group(1) or 0)] if held else []
+            return sorted({*prologix, *_user_space_gpib_boards()})
+    except Exception as exc:
+        logger.debug("could not list the GPIB boards: %s", exc)
+    return None
+
+
+def _user_space_gpib_boards() -> List[int]:
+    """Boards pyvisa-py can reach: linux-gpib's, then NI adapters on USB."""
+    from .gpib_usb import boards
+    names = list(range(boards._linux_gpib_board_count()))
+    if os.environ.get(DISABLE_NI_USB_ENV, '') != '1':
+        from .gpib_usb.visa_session import registry
+        registry().refresh()
+        names += [int(name) for name in registry().board_names()]
+    return names
+
+
 def describe(rm: Any, requested: str = AUTO) -> Dict[str, Optional[str]]:
     """What ``rm`` actually is, for the UI and for bug reports.
 
@@ -281,7 +316,7 @@ def _ivi_version(rm: Any) -> Optional[str]:
 
 
 def report(visa_library: str = AUTO, probe_bus: bool = False,
-           gpib_interface: str = '') -> Dict[str, Any]:
+           gpib_interface: str = '', address: str = '') -> Dict[str, Any]:
     """What VISA this machine has, for a diagnostic that runs without a GUI.
 
     Answers the question a frozen install fails on: is there a VISA
@@ -293,13 +328,28 @@ def report(visa_library: str = AUTO, probe_bus: bool = False,
     adapter's serial port and makes it controller of the bus, so that too
     waits for ``probe_bus``; then ``opened`` says whether it worked, with
     the ``error`` when it did not.
+
+    ``diagnosis`` (``ConnectionDiagnosis``) is what stands between this
+    machine and ``address``, the one it is set to; None when nothing found
+    here does. Without ``probe_bus`` that is a missing library, or no adapter
+    where that can be seen without asking the bus.
     """
+    from .connection import Attempt, NotListed, diagnose  # imports this module
+
     interface = (gpib_interface or '').strip()
+    attempt = Attempt(address, visa_library, interface, step='library')
+
+    def found(exc: BaseException) -> None:
+        if info['diagnosis'] is None:
+            info['diagnosis'] = diagnose(exc, address, attempt).model_dump()
+
     info: Dict[str, Any] = {'requested': visa_library, 'ni_usb': _ni_usb_report(),
-                            'gpib_interface': {'configured': interface}}
+                            'gpib_interface': {'configured': interface},
+                            'diagnosis': None}
     try:
-        rm = resource_manager(visa_library)
+        rm = attempt.rm = resource_manager(visa_library)
     except Exception as exc:
+        found(exc)
         info['ok'] = False
         info['error'] = f"{type(exc).__name__}: {exc}"
         return info
@@ -312,10 +362,20 @@ def report(visa_library: str = AUTO, probe_bus: bool = False,
             except GpibInterfaceError as exc:
                 info['gpib_interface']['opened'] = False
                 info['gpib_interface']['error'] = str(exc)
+                found(exc)
+        attempt.step = 'listing'
         try:
             info['resources'] = list(rm.list_resources())
         except Exception as exc:
             info['resources_error'] = f"{type(exc).__name__}: {exc}"
+            found(exc)
+        else:
+            attempt.on_bus = tuple(info['resources'])
+            if address and address not in attempt.on_bus:
+                found(NotListed(f"{address} not found: VISA does not list it"))
+    elif (_kind(rm) == 'py' and not interface and address.upper().startswith('GPIB')
+          and gpib_boards(rm) == []):
+        found(NotListed("no GPIB adapter on USB"))
     return info
 
 

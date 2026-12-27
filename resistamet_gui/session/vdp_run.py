@@ -11,12 +11,14 @@ import time
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from ..constants import KEITHLEY_STAT_BIT_COMPLIANCE as _STAT_BIT_COMPLIANCE
 from ..data_export import (build_metadata, effective_filter_type, get_column_config,
                            make_exporter)
-from ..instrument import Keithley2400, humanize_connection_error
+from ..connection import diagnose, wrong_command_set
+from ..instrument import Keithley2400
+from ..schema.connection import ConnectionDiagnosis
 from ..system_utils import SleepInhibitor
 from ..timing import TimingSettings, steady_clock
 from . import touch_safety
@@ -42,13 +44,16 @@ class _VdpAborted(Exception):
 
 class _VdpFailed(Exception):
     """A step of the run failed. ``reason`` is the end reason, and with
-    ``source`` what the error event says; ContinuousRun uses the same ones."""
+    ``source`` what the error event says; ContinuousRun uses the same ones.
+    ``diagnosis``: what is wrong with the connection, when that is what failed."""
 
-    def __init__(self, reason: str, source: str, message: str, code: str = ''):
+    def __init__(self, reason: str, source: str, message: str, code: str = '',
+                 diagnosis: Optional[ConnectionDiagnosis] = None):
         super().__init__(message)
         self.reason = reason
         self.source = source
         self.code = code or reason
+        self.diagnosis = diagnosis
 
 
 @contextmanager
@@ -228,7 +233,7 @@ class VdpRun:
             except InstrumentBusy as exc:
                 refused = True
                 self._control.finish('instrument_busy')
-                self._events.error('instrument_busy', 'smu', str(exc))
+                self._events.connection_error('instrument_busy', diagnose(exc, address))
                 return
             if self._control.stopped():
                 # The wait for the lock can take seconds.
@@ -271,7 +276,10 @@ class VdpRun:
         except _VdpFailed as e:
             self._control.finish(e.reason)
             logger.warning("vdP measurement failed", exc_info=True)
-            self._events.error(e.code, e.source, str(e))
+            if e.diagnosis is not None:
+                self._events.connection_error(e.code, e.diagnosis)
+            else:
+                self._events.error(e.code, e.source, str(e))
         except Exception as e:
             self._control.finish('worker_error')
             logger.exception("vdP measurement failed")
@@ -309,7 +317,9 @@ class VdpRun:
             self._events.log('connected', f"Connected to: {self._instrument_idn}")
             spec = self.keithley.detect_model()
         except Exception as e:
-            raise _VdpFailed('connect_failed', 'smu', humanize_connection_error(e, gpib)) from e
+            found = diagnose(e, gpib, self.keithley)
+            raise _VdpFailed('connect_failed', 'smu', found.message, diagnosis=found) from e
+        self._model_spec = spec
         self._model_name = spec.model if spec else "2400"
         try:
             self._events.emit('instrument_connected', {
@@ -388,10 +398,12 @@ class VdpRun:
 
         refused_settings = rejected_settings(self.keithley)
         if refused_settings:
+            language = wrong_command_set(measurement['gpib_address'], self._model_spec,
+                                         refused_settings)
             raise _VdpFailed('configure_failed', 'smu',
                              "The instrument refused a setting: "
                              + "; ".join(refused_settings) + ". The run was not started.",
-                             code='configure_rejected')
+                             code='configure_rejected', diagnosis=language)
 
         self._i_mag = i_mag
         self._v_comp = v_comp

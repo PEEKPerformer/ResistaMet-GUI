@@ -24,11 +24,12 @@ import math
 import time
 from dataclasses import replace
 from datetime import datetime
-from typing import Any, Dict, Optional
+from typing import Dict, Optional
 
+from ..connection import diagnose, wrong_command_set
 from ..constants import FPP_AUTOSELECT_DISCARD_READINGS
 from ..data_export import AUX_LOG_MODES
-from ..instrument import Keithley2400, humanize_connection_error
+from ..instrument import Keithley2400
 from ..timing import steady_clock
 from . import current_finder
 from .aux_log import AuxLog, aux_connection_message
@@ -168,7 +169,8 @@ class ContinuousRun(RunBase):
                   output_in_doubt=self._recover_output)
             return instrument, line_hz
         except Exception as e:
-            self._events.error('connect_failed', 'smu', humanize_connection_error(e, plan.address))
+            self._events.connection_error('connect_failed',
+                                          diagnose(e, plan.address, self.keithley))
             self._control.finish('connect_failed')
             raise RunAbandoned() from e
 
@@ -187,7 +189,7 @@ class ContinuousRun(RunBase):
                 # 1 ms (bench, 2026-11-16), and the header recorded a
                 # delay the points never had.
                 self.keithley.write(":SOUR:DEL:AUTO ON")
-            self._abandon_if_a_setting_was_refused()
+            self._abandon_if_a_setting_was_refused(plan, instrument)
             reading_time_s = estimate_reading_time_s(measurement, line_hz, self.mode)
             self.keithley.allow_reading_time(reading_time_s)
             return Setup(state, source_label, reading_time_s)
@@ -219,13 +221,17 @@ class ContinuousRun(RunBase):
         state, _metadata, _csv_headers, source_label = configured
         return state, source_label
 
-    def _abandon_if_a_setting_was_refused(self) -> None:
+    def _abandon_if_a_setting_was_refused(self, plan: RunPlan, instrument: Instrument) -> None:
         refused_settings = rejected_settings(self.keithley)
         if refused_settings:
-            self._events.error('configure_rejected', 'smu',
-                "The instrument refused a setting: "
-                + "; ".join(refused_settings)
-                + ". The run was not started.")
+            language = wrong_command_set(plan.address, instrument.spec, refused_settings)
+            if language:
+                self._events.connection_error('configure_rejected', language)
+            else:
+                self._events.error('configure_rejected', 'smu',
+                    "The instrument refused a setting: "
+                    + "; ".join(refused_settings)
+                    + ". The run was not started.")
             self._control.finish('configure_failed')
             raise RunAbandoned()
 

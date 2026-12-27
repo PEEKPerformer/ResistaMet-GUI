@@ -48,13 +48,39 @@ export interface CompliancePayload {
  *
  * ``source`` replaces the substring matching the UI does today to decide
  * whether an error came from the instrument, the aux sensor or the file.
- * ``fatal`` marks the errors that end the run.
+ * ``fatal`` marks the errors that end the run. ``diagnosis`` comes with the
+ * errors that say the instrument could not be reached or understood.
  */
 export interface ErrorPayload {
   code: string;
+  diagnosis?: ConnectionDiagnosis | null;
   fatal?: boolean;
   message: string;
   source: "smu" | "aux" | "file" | "run";
+}
+/**
+ * What is wrong, what to check next, and what was found on the way.
+ */
+export interface ConnectionDiagnosis {
+  address?: string;
+  code:
+    | "no_visa_library"
+    | "no_adapter"
+    | "adapter_fault"
+    | "no_answer"
+    | "unsupported_model"
+    | "wrong_command_set"
+    | "busy_resistamet"
+    | "busy_other_program"
+    | "permission_denied"
+    | "timeout"
+    | "link_lost"
+    | "bad_address"
+    | "unknown";
+  detail?: string;
+  identity?: string | null;
+  next_step: string;
+  on_bus?: string[] | null;
 }
 
 /**
@@ -241,7 +267,12 @@ export interface PromptResolvedPayload {
 }
 
 /**
- * Paused, resumed or stopping, as observed by the acquisition thread.
+ * Always the last event of a run, whatever ended it.
+ *
+ * ``output_verified`` is False when the cleanup could not confirm the
+ * instrument output is off: its ``:OUTP OFF`` raised, or ``:OUTP?`` did not
+ * read back 0. The source may still be driving the sample; a ``log`` with
+ * code ``output_unverified`` says so before this event.
  */
 export interface RunEndedPayload {
   duration_s?: number;
@@ -327,12 +358,10 @@ export interface SpotCompletePayload {
   stats: SpotStats;
 }
 /**
- * One placement of the probe, as the client describes it.
+ * The statistics block of a four-point run, as its file footer has it.
  *
- * The position is optional -- a spot can be a label and nothing more -- but
- * ``x_mm`` and ``y_mm`` only mean something together. ``angle_deg`` is the
- * direction of the probe array, anticlockwise from +x; absent, the run uses
- * the ``fpp_array_angle_deg`` setting.
+ * ``n`` samples entered the statistics; ``n_excluded`` were in compliance
+ * and left out, because they record a bound rather than a measurement.
  */
 export interface SpotStats {
   end_reason?: string | null;
@@ -388,13 +417,14 @@ export interface StatisticsPayload {
   v?: QuantityStats | null;
 }
 /**
- * One quantity over a run's readings (``session.run_statistics``).
+ * What a sweep measured, as its file's ``sweep_result`` footer has it.
  *
- * ``n`` counts the finite values. Every other field is null on the wire when
- * it does not exist: all of them with no finite value, ``sd`` and
- * ``rsd_pct`` with fewer than two, ``drift`` with fewer than three.
- * ``drift`` is the change from the first reading to the last along the
- * least-squares line against time, ``u_drift`` its standard error.
+ * ``pooled`` is the result: one line through every leg. It is null when the
+ * legs do not agree within their combined standard error at k = 2, and each
+ * leg's own line is then all there is. ``reverse`` and ``legs_agree`` are null
+ * for a sweep of one leg. ``hysteresis_pct`` is the largest difference between
+ * the legs at one step, in percent of the readings' span; ``hysteresis_at`` is
+ * the sourced value there.
  */
 export interface SweepResultPayload {
   forward: SweepFit;

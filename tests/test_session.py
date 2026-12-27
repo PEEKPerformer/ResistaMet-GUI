@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from resistamet_gui.connection import ConnectFailed
 from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.session.emitter import ListSink
 from resistamet_gui.session.manager import MeasurementSession, SessionBusy
@@ -105,7 +106,7 @@ class TestStateMachine:
             raise OSError("no bus in this test")
 
         monkeypatch.setattr(visa_backend, 'resource_manager', refuse)
-        with pytest.raises(OSError):
+        with pytest.raises(ConnectFailed):
             session.identify('GPIB0::24::INSTR', '@py', 'PRLGX-ASRL::5::INTFC')
         assert calls == [('@py', 'PRLGX-ASRL::5::INTFC')]
         assert session.state == 'idle'
@@ -410,7 +411,7 @@ class TestStatus:
         def refuse(self):
             raise OSError("nothing there")
         monkeypatch.setattr(instrument.Keithley2400, 'connect', refuse)
-        with pytest.raises(OSError):
+        with pytest.raises(ConnectFailed):
             session.identify('GPIB0::7::INSTR')
         assert session.status()['instrument'] == found
 

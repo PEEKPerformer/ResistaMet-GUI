@@ -4,6 +4,7 @@ The drivers are in ``sensors.py``; this is one run's use of one of them.
 """
 import pyvisa
 
+from ..connection import ConnectFailed
 from ..constants import AUX_READY_TIMEOUT_S
 from ..sensors import aux_column_names, make_sensor, reading_to_columns
 
@@ -11,10 +12,12 @@ from ..sensors import aux_column_names, make_sensor, reading_to_columns
 def aux_connection_message(exc: BaseException, address: str) -> str:
     """Why the auxiliary sensor did not open, in the sensor's own terms.
 
-    ``humanize_connection_error`` is written for the SMU: it says to power on
-    the Keithley and to pick another GPIB address, neither of which helps
-    with a thermocouple board on a serial port.
+    ``connection.diagnose`` is written for the SMU: it says to look at the
+    Keithley's front panel, which does not help with a thermocouple board on
+    a serial port.
     """
+    if isinstance(exc, ConnectFailed):
+        exc = exc.__cause__ or exc
     where = address or 'the configured port'
     text = str(exc)
     lowered = text.lower()
