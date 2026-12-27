@@ -6,7 +6,7 @@ Common failures and how to resolve them. If you hit a message not listed here, p
 
 ### No instruments detected, or the scan list has no GPIB entry
 
-**Symptom:** **Detect Devices** (PySide6) or **Scan** (desktop app, Settings ▸ Instrument) says VISA sees no resources, or lists only serial ports.
+**Symptom:** **Detect Devices** (PySide6) or **Find instruments** (desktop app, Settings ▸ Instrument) says VISA sees no resources, or lists only serial ports.
 
 **Cause:** Either no VISA implementation loads, or one loads that has no driver for your GPIB adapter. The second is the normal state of a Mac with NI-VISA installed, and of a PC with NI-VISA but without NI-488.2.
 
