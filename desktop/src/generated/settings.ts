@@ -62,8 +62,8 @@ export interface AgentLimitSettings {
  * Auxiliary-sensor co-logging. Serialized inside ``measurement``.
  *
  * Co-logging is only wired into the continuous modes
- * (``data_export.AUX_LOG_MODES``); the resolver reports an issue when a
- * request asks for it on a sweep or vdP run.
+ * (``data_export.AUX_LOG_MODES``). A sweep or vdP run goes without when the
+ * profile has it on, and is refused when the request itself asks for it.
  */
 export interface AuxSensorSettings {
   /**

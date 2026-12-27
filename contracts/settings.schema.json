@@ -155,7 +155,7 @@
     },
     "AuxSensorSettings": {
       "additionalProperties": true,
-      "description": "Auxiliary-sensor co-logging. Serialized inside ``measurement``.\n\nCo-logging is only wired into the continuous modes\n(``data_export.AUX_LOG_MODES``); the resolver reports an issue when a\nrequest asks for it on a sweep or vdP run.",
+      "description": "Auxiliary-sensor co-logging. Serialized inside ``measurement``.\n\nCo-logging is only wired into the continuous modes\n(``data_export.AUX_LOG_MODES``). A sweep or vdP run goes without when the\nprofile has it on, and is refused when the request itself asks for it.",
       "properties": {
         "aux_address": {
           "default": "ASRL6::INSTR",

@@ -163,8 +163,9 @@ logging off has the plain schema (`tests/test_e2e_aux_4pp.py`).
 
 - **Settings** — `aux_log_enabled` (default off), `aux_driver`, `aux_address` in
   `DEFAULT_SETTINGS['measurement']`, typed in `schema/settings_common.py`, edited in the Settings
-  dialog (the driver list comes from `available_sensors()`). The resolver reports `aux_log_enabled` as
-  an issue for a mode outside `AUX_LOG_MODES`.
+  dialog (the driver list comes from `available_sensors()`). A run of a mode
+  outside `AUX_LOG_MODES` goes without it, and the resolver says so in a warning; a request that
+  itself asks for it there is refused.
 - **The run holds the sensor** — `ContinuousRun._open_aux_sensor` (`session/continuous_run.py`) runs
   after the instrument is configured and before the output is switched on. It opens the sensor, waits
   up to `AUX_READY_TIMEOUT_S` (5 s) for channels and a first reading, and emits `aux_connected` with
