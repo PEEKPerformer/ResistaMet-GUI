@@ -6,6 +6,7 @@ import type { LogLine } from "../logLines.ts";
 import { askFor } from "../../instrument/plane/fromBackend.ts";
 import type { Ask } from "../../instrument/plane/operating.ts";
 import { boundText, limitText, setting, sourceText } from "../../instrument/plane/planeWords.ts";
+import { flagText, isOwnLimit } from "../reading.ts";
 import { grouped } from "./figures.ts";
 import { heldQuantity, readsOpen, type Sampled, type TimedMode } from "./reading.ts";
 
@@ -102,16 +103,8 @@ export function readingNote(run: {
 }): string {
   const { mode, sample, paused, gap, staleS, settings } = run;
   const which = staleS !== null ? `last reading, ${formatElapsed(staleS)} ago` : paused ? "last reading before the pause" : `reading ${gap ? "≥\u00a0" : ""}${grouped(sample.count)}`;
-  const doubt =
-    heldQuantity(mode, sample.compliance) !== null
-      ? "at the limit"
-      : sample.compliance === "NO_STATUS"
-        ? "state not reported"
-        : sample.compliance === "STATE_MISMATCH"
-          ? "not what was asked for"
-        : readsOpen(mode, sample)
-          ? "within its uncertainty, lead open?"
-          : null;
+  const flagged = isOwnLimit(sample.compliance) ? "at the limit" : flagText(sample.compliance);
+  const doubt = flagged || (readsOpen(mode, sample) ? "within its uncertainty, lead open?" : null);
   return [which, doubt, lessNull(settings)].filter(Boolean).join(", ");
 }
 

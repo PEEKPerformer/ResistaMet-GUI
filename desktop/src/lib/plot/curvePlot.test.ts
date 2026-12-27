@@ -42,13 +42,14 @@ test("points clamped at one voltage are all drawn, the clamped ones hollow", () 
   const curve: XYCurve = {
     label: "Forward", color: "v",
     x: [0, 1, 2, 2, 2], y: [0, 1e-3, 2e-3, 2.4e-3, 2.2e-3],
-    compliance: ["OK", "OK", "COMP", "COMP", "COMP"],
+    compliance: ["OK", "OK", "I_COMP", "RANGE_COMP", "I_COMP"],
   };
   assertDrawnAsMeasured(curve);
   const figure = curvePlot([curve], IV, plain, null, frame);
   const hollow = paths(figure).find((p) => p.fill === SCREEN.plot);
   assert.equal(hollow?.d.match(/M/g)?.length, 3);
-  assert.ok(texts(figure).includes("in compliance"));
+  // Each by its name: the range that holds the source is not the limit that was set.
+  assert.ok(texts(figure).includes("current compliance, held by the measurement range"));
 });
 
 test("two legs over the same voltages stay two curves, told apart without colour", () => {
@@ -79,6 +80,6 @@ test("the cursor reads the measured point nearest it", () => {
   const { scale, top, bottom } = figure.panels[0]!;
   const x = project(1, figure.x.scale, figure.x.from, figure.x.to);
   const y = project(2e-3, scale, bottom, top);
-  assert.equal(readCurvePlot([curve], IV, figure, x - 9, y + 12)?.text, "point 3   V 1.00000 V   I 2.00000 mA   in compliance");
+  assert.equal(readCurvePlot([curve], IV, figure, x - 9, y + 12)?.text, "point 3   V 1.00000 V   I 2.00000 mA   compliance");
   assert.equal(readCurvePlot([curve], IV, figure, x - 200, y), null);
 });
