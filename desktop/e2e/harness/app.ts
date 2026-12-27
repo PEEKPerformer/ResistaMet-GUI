@@ -80,10 +80,35 @@ export class App {
     await expect(this.runBar).not.toContainText(/connecting|no contact/);
   }
 
+  /** By its whole name: "Resistance" is also the start of a test's. */
+  railEntry(name: string): Locator {
+    return this.rail.getByRole("button", { name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}( running)?$`) });
+  }
+
   async goTo(view: Mode | "Results"): Promise<void> {
-    const entry = this.rail.getByRole("button", { name: view });
+    const entry = this.railEntry(view);
     await entry.click();
     await expect(entry).toHaveAttribute("aria-current", "page");
+  }
+
+  /** Open a named test, whose screen has its title. */
+  async openTest(title: string): Promise<void> {
+    await this.railEntry(title).click();
+    await expect(this.main.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  }
+
+  /** What the run's test came to, or comes to so far. */
+  get testResult(): Locator {
+    return this.main.getByRole("region", { name: "Test result" });
+  }
+
+  /** Keep what is on the screen as a test, and go to it. */
+  async saveAsTest(name: string): Promise<void> {
+    await this.main.getByRole("button", { name: "More" }).click();
+    await this.main.getByRole("button", { name: "Save as a test" }).click();
+    await this.dialog.getByRole("textbox", { name: "Name" }).fill(name);
+    await this.dialog.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(this.main.getByRole("heading", { name, exact: true })).toBeVisible();
   }
 
   /** Pick a profile in the operator dialog, or make it if it is new. */
@@ -155,7 +180,7 @@ export class App {
 
   /** What a finished run came to, on the views that show it as a card. */
   get result(): Locator {
-    return this.main.getByRole("region", { name: "Result" });
+    return this.main.getByRole("region", { name: "Result", exact: true });
   }
 
   get startButton(): Locator {
