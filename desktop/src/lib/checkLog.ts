@@ -14,7 +14,7 @@ export function logOf(logs: readonly InstrumentLog[], idn: string): InstrumentLo
 export const howItWent = ({ verdict, valid, reason }: Check): string =>
   [verdict === "pass" ? "passed" : verdict === "fail" ? "failed" : "", valid ? reason : ""].filter(Boolean).join(", ") || "no result";
 
-export const dayOf = (date: string): string => new Date(date).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "2-digit" });
+export const dayOf = (date: string): string => new Date(date).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
 export function lastCheck(logs: readonly InstrumentLog[], idn: string): { on: string; how: string } | null {
   const last = logOf(logs, idn)?.checks.at(-1);
