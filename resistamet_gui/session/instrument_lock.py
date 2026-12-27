@@ -168,9 +168,17 @@ def hold_instrument(address: str, lock_dir: Optional[str] = None,
 
 
 def is_held(address: str) -> bool:
-    """Whether some process, this one included, holds ``address`` right now."""
+    """Whether some process, this one included, holds ``address`` right now.
+
+    A lock file that cannot be opened is held by nobody: no run can take it
+    either. The callers ask in order to report an output that may be on, and
+    not knowing must not hide one.
+    """
     try:
         with hold_instrument(address, wait_s=0):
             return False
     except InstrumentBusy:
         return True
+    except OSError as exc:
+        logger.debug("cannot tell whether %s is in use: %s", address, exc)  # asked every second
+        return False
