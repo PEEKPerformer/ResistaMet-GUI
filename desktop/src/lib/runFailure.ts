@@ -3,6 +3,7 @@
 // here are only the names of its end reasons (docs/api.md, run_ended).
 
 import type { ConnectionDiagnosis } from "../generated/events";
+import { grouped } from "./continuous/figures.ts";
 
 export interface EndedRun {
   reason: string;
@@ -29,6 +30,11 @@ export interface RunFailure {
 /** Ends that a person chose. They know. */
 const CHOSEN: ReadonlySet<string> = new Set(["aborted", "cancelled"]);
 
+/** The instrument did not report what was asked, or could not be read: the
+ *  backend's own sentences, the first of them the title
+ *  (resistamet_gui/session/state_check.py). */
+const OF_THE_STATE: ReadonlySet<string> = new Set(["state_mismatch", "state_unverified"]);
+
 const WHAT: Record<string, string> = {
   connect_failed: "The instrument could not be reached",
   instrument_busy: "Another program is using the instrument",
@@ -50,9 +56,14 @@ const WHAT: Record<string, string> = {
 
 export function runFailure(run: EndedRun): RunFailure | null {
   if (run.ok || CHOSEN.has(run.reason)) return null;
-  const mismatch = run.reason === "state_mismatch" && run.error !== null;
-  const [what, check] = mismatch ? firstSentence(run.error!) : [run.diagnosis?.title ?? WHAT[run.reason] ?? `The run ended: ${run.reason.replace(/_/g, " ")}`, advice(run)];
-  return { what, check, kept: kept(run), again: mismatch };
+  if (OF_THE_STATE.has(run.reason) && run.error !== null) {
+    const [what, check] = firstSentence(run.error);
+    // The backend cuts a run short where it is sure of what is reported, and
+    // says "Stopped". Otherwise the next run would end the same way.
+    return { what, check, kept: kept(run), again: what.startsWith("Stopped: ") };
+  }
+  const what = run.diagnosis?.title ?? WHAT[run.reason] ?? `The run ended: ${run.reason.replace(/_/g, " ")}`;
+  return { what, check: advice(run), kept: kept(run), again: false };
 }
 
 function advice({ error, diagnosis }: EndedRun): string {
@@ -61,9 +72,10 @@ function advice({ error, diagnosis }: EndedRun): string {
   return found && found.length > 0 ? `${step} On the bus: ${found.join(", ")}.` : step;
 }
 
-function firstSentence(text: string): [string, string] {
+/** Without its full stop: it is a title. */
+export function firstSentence(text: string): [string, string] {
   const end = text.indexOf(". ");
-  return end === -1 ? [text, ""] : [text.slice(0, end), text.slice(end + 2)];
+  return end === -1 ? [text.replace(/\.$/, ""), ""] : [text.slice(0, end), text.slice(end + 2)];
 }
 
 function kept({ path, samples, reason, outputOff }: EndedRun): string {
@@ -75,6 +87,3 @@ function kept({ path, samples, reason, outputOff }: EndedRun): string {
   if (samples === 0) return `${off}${file} has no rows.`;
   return `${off}${grouped(samples)} ${samples === 1 ? "row is" : "rows are"} in ${file}.`;
 }
-
-/** 1 260, as on the display. */
-const grouped = (n: number): string => String(n).replace(/\B(?=(\d{3})+$)/g, "\u2009");
