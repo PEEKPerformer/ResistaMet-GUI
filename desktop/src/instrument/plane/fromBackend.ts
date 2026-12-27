@@ -77,7 +77,8 @@ export function readingFrom(sample: {
   const { values, derived } = sample;
   const number = (value: unknown): number | null => (typeof value === "number" ? value : null);
   const [v, i] = [number(values["voltage"]), number(values["current"])];
-  if (v === null || i === null) return null;
+  // The instrument was not doing what was asked, so V / I is not of the sample.
+  if (v === null || i === null || sample.compliance === "STATE_MISMATCH") return null;
   return {
     v,
     i,
