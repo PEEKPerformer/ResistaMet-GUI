@@ -35,6 +35,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from ..config import ConfigSaveError
 from ..schema.agent_limits import AgentLimitCheck, check_agent_limits
+from ..schema.config_status import ConfigStatus, UnreadableFile
 from ..session.manager import MeasurementSession, SessionBusy
 from .agent_access import AgentAccess
 
@@ -201,6 +202,34 @@ def refuse_unknown_user(state: ApiState, username: str, role: str) -> None:
     known = ', '.join(config.get_users()) or 'none yet'
     raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                          detail=f"there is no user '{username}'; the users are: {known}")
+
+
+def config_status(state: ApiState) -> ConfigStatus:
+    """Which settings files could not be read, and whether that stops a run."""
+    config = state.stored_config
+    if config is None:
+        return ConfigStatus(unreadable=[], acknowledged=False, message='')
+    waiting = config.waiting_for_a_decision()
+    files = [UnreadableFile(**found) for found in config.unreadable.values()]
+    message = ''
+    if waiting:
+        message = (' '.join(f"The settings file {file.path} could not be read ({file.error})."
+                            for file in files)
+                   + " No run starts and no setting is saved until it can be, or until a "
+                     "person at the window goes on with the default settings.")
+    return ConfigStatus(unreadable=files, acknowledged=config.unreadable_acknowledged,
+                        message=message)
+
+
+def refuse_unread_settings(request: Request, role: str = Depends(require_token)) -> None:
+    """503 while a settings file cannot be read and nobody has said to go on.
+
+    A dependency of every route that would run on, or save over, the defaults
+    standing in for it.
+    """
+    message = config_status(request.app.state.api).message
+    if message:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=message)
 
 
 def busy_as_conflict(exc: SessionBusy) -> HTTPException:

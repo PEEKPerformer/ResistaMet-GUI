@@ -81,6 +81,28 @@ export interface AuxSensorSettings {
 }
 
 /**
+ * ``unreadable`` is empty when all is well. ``acknowledged``: a person has
+ * said to go on with the defaults. ``message`` is the reason a start is
+ * refused, in words for the window; empty when none is.
+ */
+export interface ConfigStatus {
+  acknowledged: boolean;
+  message: string;
+  unreadable: UnreadableFile[];
+}
+/**
+ * A settings file that is there and could not be read when it was opened.
+ *
+ * ``kept_as`` is the copy made of it, byte for byte, before anything may be
+ * saved in its place; None while the file is still as it was found.
+ */
+export interface UnreadableFile {
+  error: string;
+  kept_as: string | null;
+  path: string;
+}
+
+/**
  * Source I, measure V. ``isource_duration_hours`` of 0 runs until stopped.
  */
 export interface CurrentSourceSettings {
@@ -583,6 +605,20 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
     "aux_log_enabled": {
       "type": "boolean",
       "default": false
+    }
+  },
+  "ConfigStatus": {
+    "acknowledged": {
+      "type": "boolean",
+      "required": true
+    },
+    "message": {
+      "type": "string",
+      "required": true
+    },
+    "unreadable": {
+      "type": "array",
+      "required": true
     }
   },
   "CurrentSourceSettings": {

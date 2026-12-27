@@ -1,4 +1,5 @@
 import copy
+import filecmp
 import json
 import logging
 import math
@@ -272,10 +273,24 @@ class ConfigManager:
         # certainly not across instrument I/O.
         self._lock = threading.RLock()
         self._hostname = hostname or _current_hostname()
-        #: True when the file exists but could not be read as a config. The
-        #: app then runs on the defaults, in memory, and the file is left
-        #: exactly as found until something is deliberately saved.
-        self.load_failed = False
+        #: The settings files that exist and could not be read when they were
+        #: opened, by path: ``path``, ``error``, and ``kept_as``, the copy made
+        #: before anything is saved over one. The defaults stand in for them,
+        #: in memory, and each file is left exactly as found until something
+        #: is deliberately saved.
+        self.unreadable: Dict[str, Dict[str, Optional[str]]] = {}
+        #: True once a person has said to go on with the defaults
+        #: (:meth:`go_on_without_unreadable`).
+        self.unreadable_acknowledged = False
+        self._open()
+
+    @property
+    def load_failed(self) -> bool:
+        """True when config.json exists but could not be read as a config."""
+        return self.config_file in self.unreadable
+
+    def _open(self) -> None:
+        self.unreadable = {}
         # The config as this manager last read or wrote it: what a save
         # compares with to tell its own changes from everybody else's.
         self._baseline: Dict = {}
@@ -297,21 +312,47 @@ class ConfigManager:
             # memory; the migrations are tried again at the next start.
             pass
 
+    # --- settings files that cannot be read --------------------------------
+
+    def _read_at_open(self, path: str) -> Optional[Dict]:
+        try:
+            return _read_json_object(path)
+        except Exception as e:
+            self.unreadable[path] = {'path': path, 'error': str(e), 'kept_as': None}
+            logger.error(
+                f"Settings file '{path}' could not be read: {str(e)}. Running on the "
+                "defaults, in memory. The file is left as it is, and is copied aside "
+                "before anything is saved over it.")
+            return None
+
+    def waiting_for_a_decision(self) -> bool:
+        """Whether a settings file still cannot be read and nobody has said to go on.
+
+        Looks again each time. The usual cause is a sync that has not
+        finished, and a file that is whole now is taken up as if it had been
+        at the start: whoever asks this refuses every change while the answer
+        is yes, so there is nothing in memory but the defaults to lose.
+        """
+        with self._lock:
+            if self.unreadable and not self.unreadable_acknowledged:
+                self._open()
+                return bool(self.unreadable)
+            return False
+
+    def go_on_without_unreadable(self) -> None:
+        """Run on the defaults, as a person asked, keeping a copy of each file."""
+        with self._lock:
+            if self.waiting_for_a_decision():
+                self.unreadable_acknowledged = True
+                for path in self.unreadable:
+                    self._set_unreadable_file_aside(path)
+
     # --- machine-local layer ---------------------------------------------
 
     def _load_machine_file(self) -> Dict:
         if not os.path.exists(self.machine_file):
             return {}
-        try:
-            with open(self.machine_file, 'r') as f:
-                loaded = json.load(f)
-            if not isinstance(loaded, dict):
-                raise ValueError("not a JSON object")
-            return loaded
-        except Exception as e:
-            logger.error(f"Machine settings file '{self.machine_file}' could not be read: "
-                         f"{str(e)}. Using the instrument address and VISA defaults.")
-            return {}
+        return self._read_at_open(self.machine_file) or {}
 
     def _write(self, path: str, data: Dict) -> None:
         if self.read_only:
@@ -342,10 +383,17 @@ class ConfigManager:
         except OSError:
             pass  # the save below reports it
         with _file_lock(f"{self.machine_file}.lock"):
+            writable = True
             if os.path.exists(self.machine_file):
-                self._machine = self._load_machine_file() or self._machine
+                try:
+                    self._machine = _read_json_object(self.machine_file)
+                except Exception:
+                    writable = self._set_unreadable_file_aside(self.machine_file)
             self._machine.update(change())
-            self._save_machine_file()
+            if writable:
+                self._save_machine_file()
+            else:
+                self._not_overwriting(self.machine_file)
 
     def _legacy_machine_slot(self) -> Dict:
         """What config.json holds for this hostname, from before the machine file."""
@@ -519,16 +567,7 @@ class ConfigManager:
 
     def load_config(self) -> Dict:
         if os.path.exists(self.config_file):
-            try:
-                return _with_defaults(_read_json_object(self.config_file))
-            except Exception as e:
-                self.load_failed = True
-                logger.error(
-                    f"Configuration file '{self.config_file}' could not be read: {str(e)}. "
-                    "Running on the defaults, in memory; no user or profile is loaded. "
-                    "The file is left as it is, and is copied aside before anything "
-                    "is saved over it.")
-                return copy.deepcopy(DEFAULT_SETTINGS)
+            return _with_defaults(self._read_at_open(self.config_file) or {})
         elif self.read_only or not self.persist_on_open:
             logger.info(f"Configuration file '{self.config_file}' not found. Using defaults.")
             return copy.deepcopy(DEFAULT_SETTINGS)
@@ -542,33 +581,45 @@ class ConfigManager:
                 pass  # logged; run on the defaults in memory
             return new_config
 
-    def _set_unreadable_file_aside(self) -> bool:
-        """Copy a config that could not be read to ``<name>.corrupt-<UTC time>``.
+    def _set_unreadable_file_aside(self, path: str) -> bool:
+        """Copy a settings file that could not be read to ``<name>.corrupt-<UTC time>``.
 
         Whatever is in it -- a half-synced file, a hand edit gone wrong -- is
         the only record of the lab's profiles, so it is kept byte for byte
         before the defaults are written in its place. False means the copy
-        could not be made, and the caller must not write.
+        could not be made, and the caller must not write. A copy already made
+        of the same bytes is enough.
         """
+        # Empty for a file that was whole when it was opened and broke since.
+        known = self.unreadable.get(path, {})
         stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
         try:
+            kept = known.get('kept_as')
+            if kept and os.path.exists(kept) and filecmp.cmp(path, kept, shallow=False):
+                return True
             for attempt in range(1, 100):
                 suffix = '' if attempt == 1 else f'-{attempt}'
-                copy_path = f"{self.config_file}.corrupt-{stamp}{suffix}"
+                copy_path = f"{path}.corrupt-{stamp}{suffix}"
                 try:
-                    with open(self.config_file, 'rb') as source, open(copy_path, 'xb') as target:
+                    with open(path, 'rb') as source, open(copy_path, 'xb') as target:
                         shutil.copyfileobj(source, target)
                         target.flush()
                         os.fsync(target.fileno())
                 except FileExistsError:
                     continue
-                logger.error(f"The unreadable configuration was kept as '{copy_path}'.")
+                logger.error(f"The unreadable '{path}' was kept as '{copy_path}'.")
+                known['kept_as'] = copy_path
                 return True
             raise OSError("no free name for the copy")
         except OSError as e:
-            logger.error(f"Could not copy the unreadable configuration aside ({e}); "
-                         f"'{self.config_file}' is not being overwritten.")
+            logger.error(f"Could not copy the unreadable '{path}' aside ({e}); "
+                         "it is not being overwritten.")
             return False
+
+    def _not_overwriting(self, path: str) -> None:
+        if self.raise_on_save_error:
+            raise ConfigSaveError(f"'{path}' is unreadable and could not be copied "
+                                  "aside; it is not being overwritten")
 
     def _merged_with_disk(self) -> Optional[Dict]:
         """What to write: the file as it is now, with this manager's changes.
@@ -584,7 +635,7 @@ class ConfigManager:
         except Exception as e:
             logger.error(f"Configuration file '{self.config_file}' cannot be read "
                          f"back for saving: {str(e)}")
-            return self.config if self._set_unreadable_file_aside() else None
+            return self.config if self._set_unreadable_file_aside(self.config_file) else None
         merged = merge_changes(self._baseline, self.config, theirs)
         for key in _NAME_LISTS:
             if isinstance(self.config.get(key), list):
@@ -624,10 +675,7 @@ class ConfigManager:
         with self._lock, _file_lock(f"{self.config_file}.lock"):
             merged = self._merged_with_disk()
             if merged is None:
-                if self.raise_on_save_error:
-                    raise ConfigSaveError(
-                        f"'{self.config_file}' is unreadable and could not be copied "
-                        "aside; it is not being overwritten")
+                self._not_overwriting(self.config_file)
                 return
             if merged is not self.config:
                 # In place: callers may hold a reference to the top-level dict.

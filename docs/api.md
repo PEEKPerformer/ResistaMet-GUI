@@ -170,6 +170,8 @@ Non-finite floats (an unmeasured temperature, an uncertainty that could not be c
 
 | Method and path | Request | Reply | Errors |
 |---|---|---|---|
+| `GET /config` | | `ConfigStatus`: `{"unreadable": [{"path", "error", "kept_as"}], "acknowledged": bool, "message"}` ([Unreadable settings](#unreadable-settings)) | |
+| `POST /config/acknowledge` | | `ConfigStatus` | 403 a role other than `ui` |
 | `GET /users` | | `{"users": [...], "last_user": ...}` | |
 | `POST /users` | `{"username"}` (1–64 chars) | **201** same shape. Idempotent; selects the user (`last_user`) when the role is `ui`. | 422 empty name |
 | `GET /profiles/{username}` | | `{"measurement": {...}, "display": {...}, "file": {...}, "output": {...}}` with this PC's [machine-local](settings.md#machine-local-settings) values filled in | |
@@ -183,6 +185,13 @@ Non-finite floats (an unmeasured temperature, an uncertainty that could not be c
 `warnings` are what the run will warn about once it is going, said beforehand; they are not issues and never make `ok` false. Two exist: a `sampling_rate` above `derived.max_rate_hz` for a mode that reads on a timer (resistance, source V, source I, four-point), which the run does not refuse but samples as fast as it can; and a four-point worst-case power (`fpp_current` × `fpp_voltage_compliance`) above `fpp_power_warn_w`, which the run logs and goes on. Each names the `keys` its judgement reads, the one to change first, and the run judges with the same functions. The desktop app shows them as they come.
 
 `/schema/settings` gives, per mode, the keys a run accepts (`override_keys`), and in `keys` each one's JSON-schema fragment from the settings models: `type`, `enum` for a choice, `minimum` / `maximum` / `exclusiveMinimum` / `exclusiveMaximum`, `default`, `description` where the name does not explain the key, `nullable` where null is allowed, and `unit` where the key's name says it (`…_cm`, `…_hours`, `…_current` in A, `sampling_rate` in Hz). `fixed` holds the values the mode always runs with, whatever the profile or the request says: `auto_zero` `on` and `filter_count` 10 for four-point and van der Pauw. `vdp` has `wiring`, the four wirings its prompts will ask for, in order: `index`, `name`, `force_hi`, `force_lo`, `sense_hi`, `sense_lo` (contacts as `C1`…`C4`) and the `message` each prompt will carry. `prompt_timeout_s` is how long a run's prompts wait when `POST /session/start` does not say, and the most it may say, in s. JSON Schemas of the settings, events, session status and maps are in the repository under `contracts/`.
+
+#### Unreadable settings
+
+When `config.json` or this PC's `machine.json` exists and cannot be read (a sync that has not finished, a hand edit gone wrong), the backend has only the defaults: no users, no profiles, the default instrument address and agent limits. `GET /config` then lists each file with the reason, and `POST /session/start`, `POST /users` and `PATCH /profiles/{username}` answer 503 with its `message` as `detail`, for every role. Two things end that:
+
+- The file can be read again. Every one of those requests, and `GET /config`, looks again, so no restart is needed.
+- The `ui` role sends `POST /config/acknowledge`: go on with the defaults. Each file is copied aside first, byte for byte; `kept_as` is the copy. Later saves write in the original's place.
 
 ### Instruments
 

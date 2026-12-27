@@ -181,6 +181,68 @@
       "title": "AuxSensorSettings",
       "type": "object"
     },
+    "ConfigStatus": {
+      "$defs": {
+        "UnreadableFile": {
+          "additionalProperties": false,
+          "description": "A settings file that is there and could not be read when it was opened.\n\n``kept_as`` is the copy made of it, byte for byte, before anything may be\nsaved in its place; None while the file is still as it was found.",
+          "properties": {
+            "error": {
+              "title": "Error",
+              "type": "string"
+            },
+            "kept_as": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kept As"
+            },
+            "path": {
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "error",
+            "kept_as"
+          ],
+          "title": "UnreadableFile",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "``unreadable`` is empty when all is well. ``acknowledged``: a person has\nsaid to go on with the defaults. ``message`` is the reason a start is\nrefused, in words for the window; empty when none is.",
+      "properties": {
+        "acknowledged": {
+          "title": "Acknowledged",
+          "type": "boolean"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "unreadable": {
+          "items": {
+            "$ref": "#/$defs/UnreadableFile"
+          },
+          "title": "Unreadable",
+          "type": "array"
+        }
+      },
+      "required": [
+        "unreadable",
+        "acknowledged",
+        "message"
+      ],
+      "title": "ConfigStatus",
+      "type": "object"
+    },
     "CurrentSourceSettings": {
       "additionalProperties": true,
       "description": "Source I, measure V. ``isource_duration_hours`` of 0 runs until stopped.",

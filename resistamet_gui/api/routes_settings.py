@@ -24,8 +24,8 @@ from ..schema.settings_common import (AgentLimitSettings, AuxSensorSettings, Dis
 from ..schema.settings_modes import MODE_MODELS, PROMPT_TIMEOUT_MAX_S, RunRequest
 from ..session.manager import MeasurementSession, SessionBusy
 from ..session.vdp_run import wiring_protocol
-from .app import (UI_ROLE, agent_limit_verdict, busy_as_conflict, get_session, json_safe,
-                  refuse_unknown_user, require_token)
+from .app import (UI_ROLE, agent_limit_verdict, busy_as_conflict, config_status, get_session,
+                  json_safe, refuse_unknown_user, refuse_unread_settings, require_token)
 
 router = APIRouter(tags=["settings"])
 
@@ -117,6 +117,32 @@ def _bus_overrides(request: Request, visa_library: Optional[str],
     return visa_library, gpib_interface
 
 
+@router.get("/config")
+def read_config_status(request: Request, role: str = Depends(require_token)):
+    """Whether the settings files could be read (``ConfigStatus``).
+
+    Asking again is trying again: a file that is whole by now is taken up.
+    """
+    return config_status(request.app.state.api).model_dump()
+
+
+@router.post("/config/acknowledge")
+def go_on_without_settings(request: Request, role: str = Depends(require_token)):
+    """Go on with the defaults in place of a file that cannot be read.
+
+    The file is copied aside first, and the reply says where. The ``ui`` role
+    only: what is missing is the lab's settings and an agent's limits, and
+    running without them is a person's decision.
+    """
+    if role != UI_ROLE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                             detail="only the user interface can go on without the settings")
+    config = request.app.state.api.stored_config
+    if config is not None:
+        config.go_on_without_unreadable()
+    return config_status(request.app.state.api).model_dump()
+
+
 @router.get("/users")
 def list_users(request: Request, role: str = Depends(require_token)):
     return {"users": _config(request).config.get('users', []),
@@ -127,7 +153,8 @@ class NewUser(BaseModel):
     username: str = Field(min_length=1, max_length=64)
 
 
-@router.post("/users", status_code=status.HTTP_201_CREATED)
+@router.post("/users", status_code=status.HTTP_201_CREATED,
+             dependencies=[Depends(refuse_unread_settings)])
 def add_user(body: NewUser, request: Request,
              session: MeasurementSession = Depends(get_session),
              role: str = Depends(require_token)):
@@ -262,7 +289,7 @@ def _profile_changes(before: Dict[str, Any], after: Dict[str, Any]) -> List[Dict
             if old.get(section, {}).get(key) != value]
 
 
-@router.patch("/profiles/{username}")
+@router.patch("/profiles/{username}", dependencies=[Depends(refuse_unread_settings)])
 def patch_profile(username: str, body: ProfilePatch, request: Request,
                    session: MeasurementSession = Depends(get_session),
                    role: str = Depends(require_token)):

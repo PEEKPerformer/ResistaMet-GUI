@@ -26,6 +26,7 @@ CONTRACT_DIR = REPO_ROOT / "contracts"
 
 def settings_schema():
     from resistamet_gui.schema.agent_limits import AgentLimitCheck
+    from resistamet_gui.schema.config_status import ConfigStatus
     from resistamet_gui.schema.resolve import SettingsWarning
     from resistamet_gui.schema.settings_common import (
         AgentLimitSettings, AuxSensorSettings, DisplaySettings, FileSettings,
@@ -49,6 +50,8 @@ def settings_schema():
         'AgentLimitCheck': AgentLimitCheck,
         # What the run will warn about, in the same reply.
         'SettingsWarning': SettingsWarning,
+        # GET /config: settings files that could not be read.
+        'ConfigStatus': ConfigStatus,
     }
     models.update({model.__name__: model for model in MODE_MODELS.values()})
     return {

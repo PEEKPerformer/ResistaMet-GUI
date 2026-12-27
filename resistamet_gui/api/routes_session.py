@@ -17,7 +17,7 @@ from ..session.instrument_lock import InstrumentBusy
 from ..session.manager import MeasurementSession, SessionBusy
 from ..session.status import SafetyAckFields
 from .app import (UI_ROLE, agent_limit_verdict, busy_as_conflict, get_session,
-                  refuse_unknown_user, require_token)
+                  refuse_unknown_user, refuse_unread_settings, require_token)
 
 router = APIRouter(prefix="/session", tags=["session"])
 
@@ -86,7 +86,8 @@ def read_events(request: Request, since_seq: int = Query(default=0, ge=0),
     }
 
 
-@router.post("/start", status_code=status.HTTP_202_ACCEPTED)
+@router.post("/start", status_code=status.HTTP_202_ACCEPTED,
+             dependencies=[Depends(refuse_unread_settings)])
 def start(body: RunRequest, request: Request,
            session: MeasurementSession = Depends(get_session),
            role: str = Depends(require_token)):
