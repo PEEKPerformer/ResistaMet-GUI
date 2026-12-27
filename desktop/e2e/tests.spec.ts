@@ -102,13 +102,21 @@ test("strain steps are typed and entered with Enter, one row each, and give the 
   // 100 Ω at rest, 102 Ω at 1 %, 105 Ω at 2 %: with (0, 0), dR/R0 is 0, 0.02 and
   // 0.05. Sxx = 2e-4 and Sxy = 5e-4, so the slope is 2.5; the residuals are
   // 1/600, -1/300 and 1/600, so its standard error is sqrt(1/12) = 0.29.
-  for (const [percent, ohms] of [["1", 102], ["2", 105]] as const) {
+  // 20 is typed for 2 and withdrawn: with it the slope would be a tenth of that.
+  for (const [percent, ohms] of [["1", 102], ["20", 105], ["2", 105]] as const) {
     await page.keyboard.type(percent);
-    await expect(step.getByRole("button")).toHaveText(`Record strain = ${percent} %`);
+    await expect(step.getByRole("button", { name: /^Record/ })).toHaveText(`Record strain = ${percent} %`);
     // The second press finds an empty field.
     await page.keyboard.press("Enter");
     await page.keyboard.press("Enter");
     await expect(step.getByRole("list")).toContainText(`${percent} %`);
+    if (percent === "20") {
+      await step.getByRole("button", { name: "Step 2, 20 %" }).click();
+      await step.getByRole("button", { name: "Withdraw 20 %" }).click();
+      await expect(step.getByRole("button", { name: "Step 2, 20 %, withdrawn" })).toBeDisabled();
+      await expect(step.getByRole("textbox")).toBeFocused();
+      continue;
+    }
     // Within the settling time, whose rows are left out; then past it.
     await backend.connectSample(ohms);
     await app.measureMore(35);
@@ -122,9 +130,20 @@ test("strain steps are typed and entered with Enter, one row each, and give the 
   await expect(app.testResult).toContainText("standard error of the slope");
   await expect(app.main).toContainText("r² of the fitted line");
   const file = await backend.dataFile("Ada");
-  expect(file.rows.map((row) => row.event).filter(Boolean)).toEqual(["strain = 1 %", "strain = 2 %"]);
+  expect(file.rows.map((row) => row.event).filter(Boolean)).toEqual(["strain = 1 %", "strain = 20 %", "step 2 withdrawn: strain = 20 %", "strain = 2 %"]);
   expect(file.footer["test_result.step_strain_pct"]).toBe("[1.0, 2.0]");
   expect(Number(file.footer["test_result.value"])).toBeCloseTo(2.5, 3);
+  await expect(app.testResult).toContainText("Without a withdrawn step: 20 %");
+
+  // Afterwards, in Results. Without 2 % the slope is 0.02 / 0.01.
+  await app.goTo("Results");
+  await app.main.getByRole("button", { name: "Step 3, 2 %" }).click();
+  await app.main.getByRole("button", { name: "Withdraw 2 %" }).click();
+  await expect(app.result).toContainText("2 steps withdrawn");
+  await expect(app.result).toContainText("2.000");
+  await app.main.getByRole("button", { name: "Count 2 % again" }).click();
+  await expect(app.result).toContainText("2.50 ± 0.29");
+  expect(await backend.dataFile("Ada")).toEqual(file);
 });
 
 test("a plain resistance run is not the test's, nor the test's a plain one", async ({ app, backend }) => {
@@ -203,7 +222,7 @@ test("a test this window has never heard of is in the rail and runs", async ({ a
   expect(footer["test_result.valid"]).toBe("true");
 });
 
-test("the values of a screen are saved as one's own test, saved again as its next version, and taken off", async ({ app, backend }) => {
+test("the values of a screen are saved as one's own test, then as its next version, renamed and taken off", async ({ app, backend }) => {
   await backend.addOperator("Ada");
   await backend.call("PATCH", "/profiles/Ada", { measurement: { ...QUICK.measurement, res_auto_range: false } });
   await app.open({ operator: "Ada", sample: "film 3" });
@@ -220,15 +239,22 @@ test("the values of a screen are saved as one's own test, saved again as its nex
 
   await app.rail.getByRole("button", { name: "All tests" }).click();
   await expect(app.main.getByRole("row", { name: /Thick films/ })).toContainText(/saved by Ada on/);
-  const off = app.main.getByRole("button", { name: "Take Thick films off the list" });
+  await app.main.getByRole("button", { name: "Rename Thick films" }).click();
+  await app.main.getByRole("textbox", { name: "Name" }).fill("Anneal series");
+  await app.main.getByRole("button", { name: "Rename", exact: true }).click();
+  await expect(app.railEntry("Anneal series")).toBeVisible();
+  await expect(app.railEntry("Thick films")).toBeHidden();
+  // The same list, in Settings.
+  await app.openSettings("Tests");
+  const off = app.main.getByRole("button", { name: "Take Anneal series off the list" });
   // In sight, beside the longest of the shipped tests' purposes.
   await expect(off).toBeInViewport({ ratio: 1 });
   await off.click();
   await app.main.getByRole("button", { name: "Take off", exact: true }).click();
-  await expect(app.rail.getByRole("button", { name: "Thick films" })).toBeHidden();
+  await expect(app.railEntry("Anneal series")).toBeHidden();
 });
 
-test("with thirty saved tests the rail keeps the last few, and the rest are on a page", async ({ app, backend }) => {
+test("with thirty saved tests the rail keeps the last few, the rest are on a page, and the modes stay in reach", async ({ app, backend, page }) => {
   await backend.addOperator("Ada");
   for (let i = 1; i <= 30; i++) {
     await backend.call("POST", "/tests", { username: "Ada", title: `Recipe ${i}`, mode: "resistance", settings: { sampling_rate: 5 } });
@@ -238,5 +264,13 @@ test("with thirty saved tests the rail keeps the last few, and the rest are on a
   await app.rail.getByRole("button", { name: "All tests, 26 more" }).click();
   await app.main.getByRole("textbox", { name: "Search" }).fill("recipe 7");
   await app.main.getByRole("button", { name: "Recipe 7", exact: true }).click();
-  await expect(app.rail.getByRole("button", { name: "Recipe 7", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(app.railEntry("Recipe 7")).toHaveAttribute("aria-current", "page");
+  // In the smallest window the tests scroll by themselves, to the one that is
+  // open, and the modes are there.
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await page.reload();
+  for (const entry of ["Resistance", "Voltage source", "Current source", "Four-point probe", "I-V sweep", "van der Pauw", "Results"]) {
+    await expect(app.railEntry(entry)).toBeInViewport({ ratio: 1 });
+  }
+  await expect(app.railEntry("Recipe 7")).toBeInViewport({ ratio: 1 });
 });
