@@ -28,7 +28,7 @@
   align-items: center;
   gap: 10px;
   width: 100%;
-  min-height: clamp(33px, 4.35vh, 46px);
+  min-height: clamp(30px, 4.35vh, 46px);
   padding: 3px var(--space-2) 3px 10px;
   border-radius: var(--round-key) 0 0 var(--round-key);
   line-height: 1.12;
@@ -37,6 +37,10 @@
 
 .entry:hover {
   background: color-mix(in srgb, var(--key) 60%, transparent);
+}
+
+.entry[aria-expanded="true"] {
+  background: var(--key);
 }
 
 /* The chosen entry is a piece of the display. */
