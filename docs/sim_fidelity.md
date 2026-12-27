@@ -67,6 +67,7 @@ only a page has **not been confirmed on an instrument**.
 | The compliance bit stays clear in the ohms function, even with the source at its limit | 2400 and 2420, 2026-09-18. Range compliance is assumed to go the same way |
 | Range compliance (16): a *fixed* measurement range lower than the compliance setting holds the source at that range's full scale instead. Never on auto range | p. 6-2 to 6-5, Table 6-2 |
 | Overvoltage protection reached (4): `:SOUR:VOLT:PROT` holds the voltage at the output connectors, sourcing V or I, leads included. With no limit set it reads back the model's maximum, which the manual calls NONE | p. 18-80, 18-81. Which bits a real instrument shows when more than one limit applies is not known |
+| `sense_lead_off`: a 4-wire voltage source senses 0 V and raises its output, up to its current limit or the overvoltage protection | p. 2-7. What the voltage limit of a current source does then is not known, and not modelled |
 | In compliance the measured quantity reads as clamped, and the sourced one still as programmed | Traces |
 | A quantity that is measured as well as sourced reads as measured; one that is neither reads 9.91E37 | p. 18-49, 18-50 |
 | `:FORM:ELEM` keeps the instrument's order of elements, whatever order was asked for | Traces |

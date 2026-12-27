@@ -28,6 +28,10 @@ class ModelSpec:
     max_power_w: float
     family: str
     notes: str = ""
+    #: The limits ``:SOUR:VOLT:PROT`` offers below none at all (user's manual,
+    #: 18-79 to 18-81). It takes the next lower one for a value in between.
+    #: Empty where it is not known.
+    protection_steps: Tuple[float, ...] = ()
 
     @property
     def max_source_v(self) -> float:
@@ -52,17 +56,24 @@ class ModelSpec:
 # Series 2400 User's Manual (2400S-900-01 Rev. K), p. 6-13.
 # Add new entries when community submissions land hardware traces.
 _MODELS: dict[str, ModelSpec] = {
-    "2400": ModelSpec("2400", ((21.0, 1.05), (210.0, 0.105)), 22.0, family="2400"),
+    "2400": ModelSpec("2400", ((21.0, 1.05), (210.0, 0.105)), 22.0, family="2400",
+                      protection_steps=(20, 40, 60, 80, 100, 120, 160)),
     "2401": ModelSpec("2401", ((21.0, 1.05),), 22.0, family="2400",
+                      protection_steps=(20,),
                        notes="Low-voltage variant of the 2400 (21 V max)"),
     "2410": ModelSpec("2410", ((21.0, 1.05), (1100.0, 0.021)), 22.0, family="2400",
+                      protection_steps=(20, 40, 100, 200, 300, 400, 500),
                        notes="High-voltage model — special handling for >100V"),
-    "2420": ModelSpec("2420", ((21.0, 3.15), (63.0, 1.05)), 66.0, family="2400"),
-    "2425": ModelSpec("2425", ((21.0, 3.15), (105.0, 1.05)), 110.0, family="2400"),
+    "2420": ModelSpec("2420", ((21.0, 3.15), (63.0, 1.05)), 66.0, family="2400",
+                      protection_steps=(6, 12, 18, 24, 30, 36, 48)),
+    "2425": ModelSpec("2425", ((21.0, 3.15), (105.0, 1.05)), 110.0, family="2400",
+                      protection_steps=(10, 20, 30, 40, 50, 60, 80)),
     "2430": ModelSpec("2430", ((21.0, 3.15), (105.0, 1.05)), 110.0, family="2400",
+                      protection_steps=(10, 20, 30, 40, 50, 60, 80),
                        notes="Pulse mode reaches 10.5 A (10 A range, 8% duty "
                              "cycle max); the limits here are DC"),
-    "2440": ModelSpec("2440", ((10.5, 5.25), (42.0, 1.05)), 55.0, family="2400"),
+    "2440": ModelSpec("2440", ((10.5, 5.25), (42.0, 1.05)), 55.0, family="2400",
+                      protection_steps=(4, 8, 12, 16, 20, 24, 32)),
     "2450": ModelSpec("2450", ((21.0, 1.05), (210.0, 0.105)), 20.0, family="2450",
                        notes="Touchscreen successor — TSP+SCPI surface; "
                              "some FORM/STAT details may differ from 2400 family"),
@@ -74,7 +85,8 @@ _IDN_MODEL_RE = re.compile(r"MODEL\s+(\d{4})", re.IGNORECASE)
 def limits_of(spec: Optional[ModelSpec]) -> Dict[str, Any]:
     """What a client is told of a model's limits; None for one we do not know."""
     return {name: getattr(spec, name, None)
-            for name in ('max_source_v', 'max_source_i', 'max_power_w', 'source_limits')}
+            for name in ('max_source_v', 'max_source_i', 'max_power_w', 'source_limits',
+                         'protection_steps')}
 
 
 def parse_model_from_idn(idn: str) -> Optional[ModelSpec]:

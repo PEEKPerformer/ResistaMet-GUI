@@ -76,6 +76,7 @@ class InstrumentConnectedPayload(EventModel):
     #: The stepped envelope behind the first two: (V, A) corners, the voltage
     #: rising. Up to a corner's voltage, up to its current.
     source_limits: Optional[List[Tuple[float, float]]] = None
+    protection_steps: Optional[List[float]] = None
 
 
 class LineFrequencyPayload(EventModel):

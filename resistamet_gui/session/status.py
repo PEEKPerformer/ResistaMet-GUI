@@ -70,6 +70,8 @@ class InstrumentInfo(EventModel):
     #: The stepped envelope behind the first two: (V, A) corners, the voltage
     #: rising. Up to a corner's voltage, up to its current.
     source_limits: Optional[List[Tuple[float, float]]] = None
+    #: The overvoltage protection it can be set to, in V, the lowest first.
+    protection_steps: Optional[List[float]] = None
 
 
 class OutputInDoubt(EventModel):

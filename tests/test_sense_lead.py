@@ -15,16 +15,20 @@ pytest.importorskip("httpx")
 
 from fastapi.testclient import TestClient
 
+from resistamet_gui._simulator import _MODELS as SIMULATED
 from resistamet_gui.api import create_app
 from resistamet_gui.api.app import AGENT_ROLE
 from resistamet_gui.config import ConfigManager
 from resistamet_gui.constants import DEFAULT_SETTINGS
+from resistamet_gui.data_export import parse_metadata
 from resistamet_gui.instrument import _MODELS, limits_of
 from resistamet_gui.safety import (
-    FAMILY_MAX_SOURCE_V, covering_silence, is_potentially_hazardous, silence_for_answer,
-    silence_for_today, warning_message)
+    FAMILY_MAX_SOURCE_V, covering_silence, is_potentially_hazardous, protection_step,
+    silence_for_answer, silence_for_today, warning_message)
 from resistamet_gui.schema.agent_limits import check_agent_limits, worst_case
-from resistamet_gui.session.emitter import ListSink
+from resistamet_gui.session.continuous_run import ContinuousRun
+from resistamet_gui.session.control import RunControl
+from resistamet_gui.session.emitter import EventEmitter, ListSink
 from resistamet_gui.session.manager import MeasurementSession
 
 SWEEP = {'sweep_source': 'voltage', 'sweep_start': 0.0, 'sweep_stop': 1.0, 'sweep_step': 0.5,
@@ -416,3 +420,69 @@ class TestThePySide6Worker:
         assert worker.wait(5000)
         assert asked == [(210.0, False)]
         assert _was_on(fake_rm) is go_on
+
+
+class TestTheProtection:
+    """The run holds the output itself, where the model can."""
+
+    @pytest.mark.parametrize('model', sorted(set(_MODELS) - {'2450'}))
+    def test_the_steps_are_the_manuals(self, model):
+        """Transcribed twice, here and in the simulator (18-79 to 18-81)."""
+        *steps, _none = SIMULATED[model][2]
+        assert list(_MODELS[model].protection_steps) == steps
+
+    @pytest.mark.parametrize('model, volts, step', [
+        ('2420', 1.0, 6), ('2420', 3.5, 6),
+        # 5 V fits under 6 V, but not with 5 % off the 6 V and 2 V in the leads.
+        ('2420', 5.0, 12), ('2420', 60.0, None),
+        ('2400', 1.0, 20), ('2400', 18.0, 40), ('2440', 1.0, 4), ('2450', 1.0, None)])
+    def test_it_leaves_the_sweep_alone(self, model, volts, step):
+        assert protection_step(volts, limits_of(_MODELS[model])) == step
+
+    def test_a_run_is_judged_by_it(self):
+        k2420 = limits_of(_MODELS['2420'])
+        check = _check(k2420)
+        assert (check.voltage_v, check.asked_v, check.hazardous) == (6.0, 1.0, False)
+        assert check_agent_limits(_run(), 'sweep', {}, k2420).ok
+        assert _check(k2420, sweep_stop=60.0).voltage_v == 63.0
+
+    def _sweep(self, fake_rm, tmp_path, **changes):
+        settings = copy.deepcopy(DEFAULT_SETTINGS)
+        settings['measurement'].update({**SWEEP, 'settling_time': 0.0, 'nplc': 0.1, **changes})
+        settings['file']['data_directory'] = str(tmp_path)
+        sink = ListSink()
+        ContinuousRun('sweep', 'film', 'alice', settings, RunControl(),
+                      EventEmitter(sink)).execute()
+        writes = [cmd for op, cmd in fake_rm.opened[-1].command_log if op == 'write']
+        return sink, writes[:writes.index(':OUTP ON')] if ':OUTP ON' in writes else None
+
+    def test_it_is_set_before_the_output_and_recorded(self, fake_rm, tmp_path):
+        sink, before = self._sweep(fake_rm, tmp_path)
+        assert ':SOUR:VOLT:PROT 6' in before
+        ended = sink.of_type('run_ended')[0].payload
+        assert ended['ok']
+        assert float(parse_metadata(ended['path'])['effective.overvoltage_protection_V']) == 6.0
+
+    @pytest.mark.parametrize('changes', [
+        {'sweep_measurement_type': '2-wire'},
+        {'sweep_source': 'current', 'sweep_stop': 1e-3, 'sweep_step': 5e-4,
+         'sweep_compliance': 5.0}])
+    def test_no_other_sweep_sets_one(self, fake_rm, tmp_path, changes):
+        sink, before = self._sweep(fake_rm, tmp_path, **changes)
+        assert not any('VOLT:PROT' in cmd and cmd.startswith(':SOUR') for cmd in before)
+
+    def test_one_that_did_not_take_stops_the_run(self, fake_rm, tmp_path):
+        """The run was judged by it: without it, nobody has been asked."""
+        fake_rm.on_open = lambda instrument: instrument.ignore(':SOUR:VOLT:PROT')
+        sink, before = self._sweep(fake_rm, tmp_path)
+        assert before is None
+        assert 'overvoltage protection reads' in sink.of_type('error')[0].payload['message']
+
+    def test_without_a_sense_lead_it_holds(self, fake_rm, tmp_path):
+        def off(instrument):
+            instrument.sense_lead_off, instrument.dut_resistance = True, float('inf')
+        fake_rm.on_open = off
+        sink, _before = self._sweep(fake_rm, tmp_path, sweep_start=0.5)
+        with open(sink.of_type('run_ended')[0].payload['path']) as file:
+            rows = [line for line in file if line[:1].isdigit()]
+        assert rows and all(line.strip().endswith('OVP') for line in rows)

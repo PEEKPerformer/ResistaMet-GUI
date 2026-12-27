@@ -188,6 +188,7 @@ export interface InstrumentConnectedPayload {
   max_source_i?: number | null;
   max_source_v?: number | null;
   model: string;
+  protection_steps?: number[] | null;
   source_limits?: [number, number][] | null;
 }
 

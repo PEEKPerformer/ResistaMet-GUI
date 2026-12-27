@@ -231,6 +231,8 @@ MUTATIONS: Tuple[Mutation, ...] = (
       'largest = max(start, stop)', 'largest = stop', 'test_agent_limits.py'),
     M('4-wire voltage sweep judged by its own range', SAFETY,
       "== '4-wire' and reach > volts", "== '4-wire' and False", 'test_sense_lead.py'),
+    M('4-wire voltage sweep goes without its protection', CONFIGURE,
+      'keithley.write(f":SOUR:VOLT:PROT {protection_v:g}")', 'pass', 'test_sense_lead.py'),
     M('a silence about sense leads covers every voltage', SAFETY,
       'as_set = check.asked_v < check.threshold_v or general and general.volts >= check.asked_v',
       'as_set = True',

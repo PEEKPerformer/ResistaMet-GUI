@@ -79,6 +79,7 @@ export interface IdentifyReply {
   max_source_i: number | null;
   max_source_v: number | null;
   model: string | null;
+  protection_steps?: number[] | null;
   source_limits?: [number, number][] | null;
 }
 export interface ImportChoice {
@@ -232,6 +233,7 @@ export interface InstrumentInfo {
   max_source_i: number | null;
   max_source_v: number | null;
   model: string | null;
+  protection_steps?: number[] | null;
   source_limits?: [number, number][] | null;
 }
 /**

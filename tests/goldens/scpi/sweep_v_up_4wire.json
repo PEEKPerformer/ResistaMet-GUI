@@ -17,6 +17,7 @@
     ":SENS:FUNC:CONC OFF",
     ":OUTP:SMOD HIMP",
     ":SYST:RSEN ON",
+    ":SOUR:VOLT:PROT 6",
     ":SENS:FUNC:CONC OFF",
     ":SOUR:FUNC VOLT",
     ":SENS:FUNC 'CURR:DC'",

@@ -18,7 +18,8 @@ The *compliance* voltage matters, not the sourced — an open-circuit
 current source swings up to compliance, so even a 1 mA test current
 can put 200 V on the leads if compliance is set there. For a voltage
 sweep with 4-wire sense it is what the instrument can reach: with a sense
-lead off it senses 0 V and raises its output (2400 user's manual, 2-7).
+lead off it senses 0 V and raises its output (2400 user's manual, 2-7), up to
+the overvoltage protection the run sets (:func:`protection_step`).
 :func:`voltage_on_leads` is the one place that says how much.
 
 Pure module: no Qt, no pyvisa. Safe to import from anywhere.
@@ -153,6 +154,18 @@ def sweeps_voltage(m: Mapping) -> bool:
     return str(m.get('sweep_source', 'voltage')).lower().startswith('v')
 
 
+def protection_step(volts: float, instrument: Optional[Mapping]) -> Optional[float]:
+    """The lowest overvoltage protection that leaves a 4-wire sweep up to
+    ``volts`` alone; None when the model has none, or it is not known.
+
+    The protection is good to 5 %, and the output is above the sample by what
+    the load leads drop, for which remote sense allows 1 V each (specifications,
+    "OVERVOLTAGE PROTECTION" and "REMOTE SENSE").
+    """
+    steps = (instrument or {}).get('protection_steps') or ()
+    return next((step for step in steps if 0.95 * step >= volts + 2.0), None)
+
+
 def voltage_on_leads(m: Mapping, mode: str, instrument: Optional[Mapping] = None) -> LeadVoltage:
     """What a run of ``mode`` with the measurement settings ``m`` could put there.
 
@@ -162,7 +175,8 @@ def voltage_on_leads(m: Mapping, mode: str, instrument: Optional[Mapping] = None
     """
     if mode == 'sweep' and sweeps_voltage(m):
         volts, keys = sweep_range(m)
-        reach = max(volts, (instrument or {}).get('max_source_v') or FAMILY_MAX_SOURCE_V)
+        reach = max(volts, protection_step(volts, instrument)
+                    or (instrument or {}).get('max_source_v') or FAMILY_MAX_SOURCE_V)
         if m.get('sweep_measurement_type') == '4-wire' and reach > volts:
             return LeadVoltage(reach, volts, 'Sense lead off', ('sweep_measurement_type',))
         return LeadVoltage(volts, volts, 'Sweep V range', keys)

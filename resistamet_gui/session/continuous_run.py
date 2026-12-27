@@ -27,6 +27,7 @@ from typing import Dict, Optional, Tuple
 
 from ..constants import FPP_AUTOSELECT_DISCARD_READINGS
 from ..data_export import AUX_LOG_MODES
+from ..instrument import limits_of
 from . import current_finder
 from .aux_log import AuxLog, aux_connection_message
 from .bring_up import line_frequency, output_on, say_the_model, turn_filter_on
@@ -56,7 +57,13 @@ def effective_settings(state) -> Optional[Dict[str, float]]:
     instead, because that is all it is. Auto-ohms changes the limit with
     the ohms range, so the number says what the instrument had before the
     output came on, not what any row was measured under.
+
+    ``effective.overvoltage_protection_V`` is that of a 4-wire voltage sweep,
+    read back like every setting before its output comes on.
     """
+    protection = getattr(state, 'protection_v', None)
+    if protection is not None:
+        return {'overvoltage_protection_V': protection}
     limit = getattr(state, 'voltage_compliance_v', None)
     if limit is None or not math.isfinite(limit):
         return None
@@ -170,7 +177,7 @@ class ContinuousRun(RunBase):
         elif self.mode == 'four_point':
             configured = configure_four_point(*args)
         else:
-            configured = configure_sweep(*args)
+            configured = configure_sweep(*args, instrument=limits_of(instrument.spec))
         if configured is None:
             # The four-point pre-flight refused the power envelope.
             self._control.fail('power_envelope')

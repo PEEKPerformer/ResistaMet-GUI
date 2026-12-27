@@ -651,6 +651,21 @@
           "title": "Model",
           "type": "string"
         },
+        "protection_steps": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Protection Steps"
+        },
         "source_limits": {
           "anyOf": [
             {

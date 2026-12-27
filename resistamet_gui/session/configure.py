@@ -16,7 +16,7 @@ import pyvisa
 from ..calculations import four_point_power_level, four_point_worst_case_power_w
 from ..data_export import cable_null_in_force
 from ..formatting import CABLE_NULL_IN_4_WIRE, format_power, four_point_power_warning
-from ..safety import FAMILY_MAX_SOURCE_V
+from ..safety import FAMILY_MAX_SOURCE_V, protection_step
 from ..status_word import AskedState
 
 
@@ -152,6 +152,8 @@ class SweepState:
     up_down: bool
     start: float
     stop: float
+    #: The overvoltage protection that was set, if any.
+    protection_v: Optional[float] = None
 
 
 def _level_label(level: float, decimals: int, units) -> str:
@@ -382,8 +384,10 @@ def four_point_at_current(state: FourPointState, source_current: float):
     return state, _four_point_fragment(state)
 
 
-def configure_sweep(keithley, events, measurement_settings, nplc):
+def configure_sweep(keithley, events, measurement_settings, nplc, instrument=None):
     """Bulk linear sweep, set up on the instrument's own sweep engine.
+
+    ``instrument``: what is known of the model (``instrument.limits_of``).
 
     Returns (state, source_value_str).
     """
@@ -402,6 +406,13 @@ def configure_sweep(keithley, events, measurement_settings, nplc):
     # 2-wire is what every sweep had before this was a setting.
     keithley.write(":SYST:RSEN ON" if measurement_type == "4-wire" else ":SYST:RSEN OFF")
     src_func = 'VOLT' if sweep_source == 'voltage' else 'CURR'
+    protection_v = None
+    if measurement_type == '4-wire' and src_func == 'VOLT':
+        # A sense lead that comes off reads 0 V, and the output rises to make
+        # up for it, to all the model has unless this holds it.
+        protection_v = protection_step(max(abs(sweep_start), abs(sweep_stop)), instrument)
+        if protection_v is not None:
+            keithley.write(f":SOUR:VOLT:PROT {protection_v:g}")
     # For down direction, swap start/stop
     if sweep_direction == 'down':
         sweep_start, sweep_stop = sweep_stop, sweep_start
@@ -419,7 +430,7 @@ def configure_sweep(keithley, events, measurement_settings, nplc):
         up_down = False
     state = SweepState(points=points, source=src_func,
                         direction=sweep_direction, up_down=up_down,
-                        start=sweep_start, stop=sweep_stop)
+                        start=sweep_start, stop=sweep_stop, protection_v=protection_v)
 
     source_value_str = f"sweep_{sweep_start}to{sweep_stop}"
 

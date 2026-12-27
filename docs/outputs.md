@@ -232,6 +232,7 @@ It exists in resistance mode only, as one of two keys. Both hold the reply to `:
 |---|---|---|---|
 | `effective.voltage_compliance_V` | V | Manual range (`params.auto_range: false`) | The voltage limit in force for the whole run. Compliance is judged against it; see [Resistance](#resistance). |
 | `effective.voltage_compliance_V_at_configure` | V | **Auto range** (`params.auto_range: true`, the default) | What the limit was at configure time, and no more than that. In Auto range the instrument's auto-ohms function chooses its own test current and voltage limit per ohms range and moves them as it changes range, so no row was necessarily measured under this number. The current and the limit that were set are under `not_used`; the `I_meas` column and [`current_used.*`](#current_used-resistance-runs) are the record of the current that flowed. |
+| `effective.overvoltage_protection_V` | V | A 4-wire I-V sweep that sources voltage, on a model with a protection step above it | The overvoltage protection in force: what the output cannot pass if a sense lead comes off ([Concepts](concepts.md#touch-safety-warning)). |
 
 ### `correction.*` — four-point runs
 

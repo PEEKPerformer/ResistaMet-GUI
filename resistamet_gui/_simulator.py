@@ -320,6 +320,10 @@ class FakeKeithley:
         self._dut_r_callable = dut_resistance_callable
         self.dut_voltage_offset = dut_voltage_offset
         self.lead_resistance_ohms = lead_resistance_ohms
+        #: SENSE HI is off the resistor: with 4-wire sense the voltage source
+        #: reads 0 V and raises its output (manual 2-7). What a current
+        #: source's voltage limit then does is not known, and not modelled.
+        self.sense_lead_off = False
         self._idn = idn
         self._noise_rsd = float(noise_rsd)
         # Seeded so test runs that opt in are still deterministic per-process.
@@ -699,7 +703,7 @@ class FakeKeithley:
             output, reached = math.copysign(protection, output), {_OVP}
             path = sensed + unsensed
             amps = (output - emf) / path if path else amps
-            volts = output - amps * unsensed
+            volts = output if sensed == math.inf else amps * sensed + emf
         return volts, amps, reached
 
     def _compute_one_point(self, level: float) -> tuple[float, float, float, set[int]]:
@@ -713,6 +717,8 @@ class FakeKeithley:
         sensed, unsensed = self.dut_resistance, self.lead_resistance_ohms
         if not state["syst_rsen"]:
             sensed, unsensed = sensed + unsensed, 0.0
+        elif self.sense_lead_off and state["sour_func"] == "VOLT":
+            sensed, unsensed = 0.0, sensed + unsensed
         if self._auto_ohms():
             if state["sens_res_rang_auto"]:
                 state["sens_res_rang"] = next(

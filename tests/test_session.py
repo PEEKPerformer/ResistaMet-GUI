@@ -397,7 +397,7 @@ class TestStatus:
         found = session.identify('GPIB0::24::INSTR')
         assert session.status()['instrument'] == found
         assert sorted(found) == ['address', 'idn', 'max_power_w', 'max_source_i',
-                                 'max_source_v', 'model', 'source_limits']
+                                 'max_source_v', 'model', 'protection_steps', 'source_limits']
         assert found['source_limits'] == [(21.0, 3.15), (63.0, 1.05)]       # the fake is a 2420
 
     def test_a_failed_identify_leaves_the_last_instrument(self, session, fake_rm, monkeypatch):

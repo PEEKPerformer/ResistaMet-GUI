@@ -109,6 +109,7 @@ RULES: Dict[str, Rule] = {
     ':SOUR:CURR':           Rule('source current', _AMPS, vital=True),
     ':SOUR:VOLT:RANG':      Rule('source voltage range', holds),
     ':SOUR:CURR:RANG':      Rule('source current range', holds),
+    ':SOUR:VOLT:PROT':      Rule('overvoltage protection', _VOLTS, vital=True),
     ':SOUR:VOLT:MODE':      Rule('sweep mode', same, vital=True),
     ':SOUR:CURR:MODE':      Rule('sweep mode', same, vital=True),
     ':SOUR:VOLT:START':     Rule('sweep start', _VOLTS, vital=True),
