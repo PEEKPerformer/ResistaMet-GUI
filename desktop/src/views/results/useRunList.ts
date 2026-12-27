@@ -1,36 +1,25 @@
-// The runs that match, asked for again when a run opens its file or ends, when the window is
-// looked at again (another program may have written files), and for as long
-// as the backend is still reading files.
+// The runs of the record that match, asked for again also when a run opens its
+// file, and when the window is looked at again: another program may have
+// written files.
 
 import { useCallback, useEffect, useState } from "react";
-import { useApi } from "../../app/AppContext";
 import type { RunList } from "../../generated/results";
-import { reasonText } from "../../lib/apiError";
-import { useSession } from "../../state/session";
 import type { RecordState } from "../../state/record";
+import { useSession } from "../../state/session";
+import { useRuns } from "../shared/useRuns";
 
 const TYPING_MS = 150;
-/** The backend has waited a second itself before it answers with some unread. */
-const AGAIN_MS = 400;
 
-export interface RunListing {
-  /** The last answer; it stays while the next is on its way. */
+interface RunListing {
   list: RunList | null;
   problem: string | null;
   retry: () => void;
 }
 
 export function useRunList(user: string | null, { search, everyone, bySample, limit }: Pick<RecordState, "search" | "everyone" | "bySample" | "limit">): RunListing {
-  const api = useApi();
-  const { lastRunEnded, backendReachable, status } = useSession();
-  const written = status?.path;
-  const [answer, setAnswer] = useState<{ of: string; list: RunList | null; problem: string | null } | null>(null);
+  const written = useSession().status?.path;
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
-  const whose = everyone ? null : user;
-  // Another operator's runs are not shown while this one's are on their way.
-  const of = JSON.stringify([whose]);
-  const reachable = backendReachable !== false;
 
   useEffect(() => {
     const look = () => {
@@ -44,27 +33,7 @@ export function useRunList(user: string | null, { search, everyone, bySample, li
     };
   }, [retry]);
 
-  useEffect(() => {
-    if (!reachable) return;
-    let current = true;
-    const ask = () =>
-      api.runs({ user: whose, search, bySample, limit }).then(
-        (list) => {
-          if (!current) return;
-          setAnswer({ of, list, problem: null });
-          if (list.unread > 0) timer = setTimeout(ask, AGAIN_MS);
-        },
-        (reason: unknown) => {
-          if (current) setAnswer((was) => ({ of, list: was?.of === of ? was.list : null, problem: reasonText(reason) }));
-        },
-      );
-    let timer = setTimeout(ask, TYPING_MS);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [api, of, whose, search, bySample, limit, reachable, lastRunEnded, written, attempt]);
-
-  const own = answer?.of === of ? answer : null;
-  return { list: own?.list ?? null, problem: own?.problem ?? null, retry };
+  const whose = everyone ? null : user;
+  const { list, problem } = useRuns(JSON.stringify([whose]), () => ({ user: whose, search, bySample, limit }), [search, bySample, limit, written, attempt], TYPING_MS);
+  return { list, problem, retry };
 }

@@ -110,7 +110,7 @@ interface StoredImage {
 }
 
 /** An export the backend has written: its name, and the folder it is in. */
-export interface SavedExport {
+interface SavedExport {
   file: string;
   folder: string;
 }
@@ -118,7 +118,7 @@ export interface SavedExport {
 export type Profile = Record<string, Record<string, unknown>>;
 
 /** Which runs of the record to list. */
-interface RunQuery {
+export interface RunQuery {
   /** One operator's; without it everyone's. */
   user?: string | null;
   /** Words to find in the sample, operator, mode, test, date or file name. */
