@@ -14,7 +14,9 @@ export function Lamp({ output, draw }: { output: Output; draw?: Draw | undefined
         </div>
       ) : null}
       <div>
-        <div className={styles.small}>{small}</div>
+        <div className={styles.small} data-long={small.length > 34}>
+          {small}
+        </div>
         <div className={styles.big}>
           <b>{word}</b>
           {volts === null ? null : <span>{volts}</span>}

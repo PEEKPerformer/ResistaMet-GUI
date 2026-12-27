@@ -199,3 +199,17 @@ test("Enter in a number takes the number and does not start a run", async ({ app
   await app.setField("Rate", "5");
   expect((await backend.call("GET", "/session")).run_id).toBeNull();
 });
+
+test("a name too long for its place keeps its ending, which tells one wafer from the next", async ({ app, page }) => {
+  const film = "PEDOT:PSS on glass, spin coated 3000 rpm 60 s, annealed 140 C 15 min, left edge of wafer 12";
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await app.open({ operator: "Ada", sample: film });
+  await app.startRun();
+  await app.measureMore(1);
+  // Whole: nothing around it cuts it off.
+  await expect(app.runBar.getByText("wafer 12")).toBeInViewport({ ratio: 1 });
+  await expect(app.runBar.getByText(/^\d+:\d\d$/)).toBeInViewport({ ratio: 1 });
+  await app.stop();
+  const today = app.main.getByRole("region", { name: /today's samples/ });
+  await expect(today.getByText("wafer 12")).toBeInViewport({ ratio: 1 });
+});

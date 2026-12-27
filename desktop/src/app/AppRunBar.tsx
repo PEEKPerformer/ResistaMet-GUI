@@ -93,8 +93,7 @@ function runFacts({ status, runs, runStartedBy }: SessionSnapshot, time: string 
   return [
     ...(ends ? [{ label: `This ${readingName(status!.mode)} cannot be interrupted`, value: `Output off ${ends}`, plate: true }] : []),
     ...(runStartedBy === "agent" ? [{ label: "Started by", value: "AI agent", plate: true }] : []),
-    { label: waiting ? "Waiting for an answer" : runTitle(status!), value: runs.going?.sample ?? "unnamed" },
-    ...(runs.going?.user ? [{ label: "Operator", value: runs.going.user, minor: true }] : []),
+    { label: waiting ? "Waiting for an answer" : runTitle(status!), value: runs.going?.sample ?? "unnamed", name: true },
     ...(time === null || waiting ? [] : [{ label: "Elapsed", value: time }]),
   ];
 }
