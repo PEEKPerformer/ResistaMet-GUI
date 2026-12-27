@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from ..connection import diagnose, wrong_command_set
+from ..constants import F76_HOMOGENEITY_TOLERANCE_PCT
 from ..data_export import (build_metadata, effective_filter_type, get_column_config,
                            make_exporter)
 from ..instrument import Keithley2400, limits_of
@@ -693,6 +694,7 @@ class VdpRun:
             # summary) then shows it as failing, not as a clean result.
             'homogeneous': bool(result.homogeneous and valid),
             'asymmetry_pct': result.asymmetry_pct,
+            'asymmetry_limit_pct': F76_HOMOGENEITY_TOLERANCE_PCT,
             'voltages': self._wirings.voltages(),
             'resistances': self._wirings.resistances(),
             'current_a': self._i_mag,
@@ -722,8 +724,9 @@ class VdpRun:
         if valid:
             self._events.log('completed',
                 f"vdP done: Rs={result.sheet_resistance:.4g} Ω/sq, {rho_text}, "
-                f"asym={result.asymmetry_pct:.2f}% "
-                f"({'homogeneous' if result.homogeneous else 'NON-homogeneous'})"
+                f"wirings 1-2 and 3-4 {result.asymmetry_pct:.2f} % apart, "
+                f"{'within' if result.homogeneous else 'over'} the "
+                f"{F76_HOMOGENEITY_TOLERANCE_PCT:g} % of ASTM F76"
             )
         else:
             self._events.warn('vdp_result_invalid',

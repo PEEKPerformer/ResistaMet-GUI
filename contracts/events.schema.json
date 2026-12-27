@@ -2390,8 +2390,20 @@
     },
     "vdp_result": {
       "additionalProperties": false,
-      "description": "The finished van der Pauw result, ASTM F76.\n\nField for field what the GUI result panel has always received, including\nthe f(Q) homogeneity check and the combined uncertainties, so the panel\nreads the same numbers the CSV metadata carries. The resistivities are\nnull when no thickness was given (``thickness_cm`` 0).\n\n``valid`` false: the numbers are kept for diagnosis and are not a\nmeasurement; ``invalid_reason`` says why (readings in compliance, or\nreadings whose signs cannot be one sample's). ``homogeneous`` is then\nfalse whatever the asymmetry. ``compliance_readings`` holds the F76\nlabels of the readings taken in compliance, space-separated as in the\nfile's footer (the labels themselves contain commas).",
+      "description": "The finished van der Pauw result, ASTM F76.\n\nField for field what the GUI result panel has always received, including\nthe f(Q) homogeneity check and the combined uncertainties, so the panel\nreads the same numbers the CSV metadata carries. The resistivities are\nnull when no thickness was given (``thickness_cm`` 0).\n\n``homogeneous`` is F76's name for ``asymmetry_pct`` being within its\nlimit. The two groups are reciprocal wirings, which agree on any linear\nsample: it speaks for the contacts, the linearity and the drift, not for\nhow uniform the sample is.\n\n``valid`` false: the numbers are kept for diagnosis and are not a\nmeasurement; ``invalid_reason`` says why (readings in compliance, or\nreadings whose signs cannot be one sample's). ``homogeneous`` is then\nfalse whatever the asymmetry. ``compliance_readings`` holds the F76\nlabels of the readings taken in compliance, space-separated as in the\nfile's footer (the labels themselves contain commas).",
       "properties": {
+        "asymmetry_limit_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Asymmetry Limit Pct"
+        },
         "asymmetry_pct": {
           "title": "Asymmetry Pct",
           "type": "number"

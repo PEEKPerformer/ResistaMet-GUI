@@ -540,8 +540,8 @@ The final sheet resistance, resistivity, f-factors, Q ratios, and the §11.1 hom
 - `vdp_result.rho_a`, `vdp_result.rho_b` (the two F76 group resistivities)
 - The four resistivity keys are `NaN` when no thickness was given (`thickness_cm` 0); the sheet resistance and the homogeneity check do not need one.
 - `vdp_result.q_a`, `vdp_result.q_b`, `vdp_result.f_a`, `vdp_result.f_b`
-- `vdp_result.homogeneous` (boolean — `true` when |ρ_A − ρ_B|/ρ_avg ≤ F76 §11.1 threshold)
-- `vdp_result.asymmetry_pct` (the |ρ_A − ρ_B|/ρ_avg × 100 number)
+- `vdp_result.asymmetry_pct` (the |ρ_A − ρ_B|/ρ_avg × 100 number) and `vdp_result.asymmetry_limit_pct` (F76 §11.1's limit on it, 10)
+- `vdp_result.homogeneous` (boolean — `true` when `asymmetry_pct` is within the limit). The name is F76's. The two groups are reciprocal wirings, which read the same on any linear sample, uniform or not: it says that contacts, linearity, drift and wiring are in order, not that the sample is uniform
 - `vdp_result.current_a`, `vdp_result.thickness_cm`
 - `vdp_result.state_verified` — whether the instrument itself [reported](#instrument_state-what-the-instrument-reported) the state asked for at every reading behind the result; a replaced one counts only for the run as a whole (`instrument_state.verified`)
 - `vdp_result.voltages.<label>` — the eight voltages the result is worked out from, keyed by F76 geometry label

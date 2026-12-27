@@ -117,7 +117,7 @@ class TestTheSummarySaysInvalid:
         _script_reads(monkeypatch, CLEAN)
         result = summarise(_file_lines(_run(tmp_path)))['result']
         assert result['valid'] is True and 'invalid_reason' not in result
-        assert '; homogeneous by ASTM F76' in result['headline']
+        assert 'within the 10 % of ASTM F76' in result['headline']
         assert result['homogeneity']['homogeneous'] is True
 
     def test_a_file_from_before_validity_was_written_is_valid(self):
@@ -127,7 +127,7 @@ class TestTheSummarySaysInvalid:
                             "# vdp_result.asymmetry_pct: 12.0\n",
                             "# vdp_result.thickness_cm: 0.0\n"])['result']
         assert result['valid'] is True
-        assert 'NOT homogeneous' in result['headline']
+        assert 'over the 10 % of ASTM F76' in result['headline']
 
     def test_the_uncertainty_text_is_the_model_the_calculation_uses(self):
         text = run_summary.UNCERTAINTY_VDP

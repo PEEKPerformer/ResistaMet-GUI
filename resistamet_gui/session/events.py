@@ -391,6 +391,11 @@ class VdpResultPayload(EventModel):
     reads the same numbers the CSV metadata carries. The resistivities are
     null when no thickness was given (``thickness_cm`` 0).
 
+    ``homogeneous`` is F76's name for ``asymmetry_pct`` being within its
+    limit. The two groups are reciprocal wirings, which agree on any linear
+    sample: it speaks for the contacts, the linearity and the drift, not for
+    how uniform the sample is.
+
     ``valid`` false: the numbers are kept for diagnosis and are not a
     measurement; ``invalid_reason`` says why (readings in compliance, or
     readings whose signs cannot be one sample's). ``homogeneous`` is then
@@ -409,6 +414,8 @@ class VdpResultPayload(EventModel):
     f_b: float
     homogeneous: bool
     asymmetry_pct: float
+    #: F76's limit on ``asymmetry_pct``, which ``homogeneous`` is judged by.
+    asymmetry_limit_pct: Optional[float] = None
     voltages: Dict[str, float] = Field(default_factory=dict)
     #: Of each wiring, as ``R_21,34``: V_21,34 / I over both directions of I.
     resistances: Dict[str, float] = Field(default_factory=dict)

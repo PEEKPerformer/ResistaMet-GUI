@@ -110,6 +110,27 @@ class TestResistancePerWiring:
         assert run.rows[0]['R_geometry_ohm'] == 'nan'
 
 
+class TestWhatTheTwoGroupsShow:
+    """R_1 = R_3 and R_2 = R_4 on any linear sample, uniform or not, so their
+    agreement says nothing about how uniform it is."""
+
+    @pytest.mark.parametrize('ohms, answers, words', [
+        # A square sample: R_s goes as R, so the groups differ as 100 and 104 do.
+        ([100.0, 100.0, 104.0, 104.0], [], '3.92 % apart, within the 10 % of ASTM F76'),
+        ([100.0, 100.0, 120.0, 120.0], ['proceed'] * 3 + ['keep', 'proceed', 'keep'],
+         '18.18 % apart, over the 10 % of ASTM F76')])
+    def test_the_log_gives_the_number_and_the_limit(self, ran, ohms, answers, words):
+        run = ran(ohms, answers)
+        done = [log['message'] for log in run.payloads('log') if log['code'] == 'completed']
+        assert words in done[0]
+        assert 'homogeneous' not in done[0]
+
+    def test_the_limit_is_told_with_the_difference(self, ran):
+        run = ran([12.4, 17.3, 12.4, 17.3])
+        assert run.payloads('vdp_result')[0]['asymmetry_limit_pct'] == 10.0
+        assert run.footer['vdp_result.asymmetry_limit_pct'] == 10.0
+
+
 class TestRetakeOnRequest:
     def test_the_new_reading_counts_and_the_old_one_stays(self, ran):
         run = ran([12.4, 17.3, 12.4, 17.5, 17.6],
