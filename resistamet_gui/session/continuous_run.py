@@ -9,17 +9,18 @@ code. No Qt here.
 import logging
 import math
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
 import numpy as np
 import pyvisa
 
 from ..constants import (
     AUX_READY_TIMEOUT_S, FPP_AUTOSELECT_DISCARD_READINGS,
-    KEITHLEY_COMPLIANCE_MAGIC_NUMBER, MAX_READ_ATTEMPTS, MODE_DISPLAY_NAMES,
+    KEITHLEY_COMPLIANCE_MAGIC_NUMBER, MAX_READ_ATTEMPTS, MAX_WRITE_FAILURES,
+    MODE_DISPLAY_NAMES,
     KEITHLEY_STAT_BIT_COMPLIANCE as _STAT_BIT_COMPLIANCE,
 )
 from ..data_export import AUX_LOG_MODES, effective_filter_type, splice_before_tail
@@ -382,6 +383,174 @@ class FourPointWatch:
         self._control.finish('overpower')
 
 
+def parse_sweep(response: str):
+    """The points of a sweep's bulk answer, ``V,I,STAT`` after ``V,I,STAT``.
+
+    Yields ``(voltage, current, 'OK' or 'COMP')``. A point that is not three
+    numbers is NaN: the ones after it keep their place.
+    """
+    parts = [p.strip() for p in response.split(',') if p.strip()]
+    for i in range(0, len(parts), 3):
+        try:
+            v = float(parts[i])
+            c = float(parts[i + 1]) if i + 1 < len(parts) else float('nan')
+            stat = int(float(parts[i + 2])) if i + 2 < len(parts) else 0
+        except (ValueError, IndexError):
+            v, c, stat = float('nan'), float('nan'), 0
+        yield v, c, 'COMP' if (stat & _STAT_BIT_COMPLIANCE) else 'OK'
+
+
+@dataclass
+class SweepLeg:
+    """The points of one pass, as its ``sweep_segment`` event carries them."""
+
+    direction: str
+    voltages: List[float] = field(default_factory=list)
+    currents: List[float] = field(default_factory=list)
+    compliance: List[str] = field(default_factory=list)
+
+    def __len__(self) -> int:
+        return len(self.voltages)
+
+
+class SweepRun:
+    """An I-V sweep on the instrument's own sweep engine.
+
+    One ``:READ?`` a leg returns every point of it. An up-then-down sweep is
+    two legs, the second with start and stop exchanged.
+    """
+
+    def __init__(self, keithley, control, events, exporter, state, delay_s, reading_time_s):
+        self._keithley = keithley
+        self._control = control
+        self._events = events
+        self._exporter = exporter
+        self._state = state
+        self._delay_s = delay_s
+        self._reading_time_s = reading_time_s
+        self._write_failures = 0    # in a row
+
+    def run(self) -> None:
+        """Every leg, every point in the file, then one event a leg."""
+        points = self._state.points
+        planned = f"{points} points each way" if self._state.up_down else f"{points} points"
+        self._events.log('sweep_started', f"Running I-V sweep ({planned})...")
+        try:
+            legs = self._run_legs()
+            for leg in legs:
+                self._events.emit('sweep_segment', {
+                    'direction': leg.direction, 'voltages': leg.voltages,
+                    'currents': leg.currents, 'compliance': leg.compliance})
+            self._events.log('sweep_finished', f"Sweep complete: {self._summary(legs)}")
+        except RunStopped:
+            # Not a sweep error: the run shuts down as for any stop.
+            raise
+        except Exception as e:
+            # First writer wins, so the 'completed' below leaves this be.
+            self._control.finish('sweep_error')
+            self._events.error('sweep_error', 'smu', f"Sweep error: {str(e)}")
+            self._abort()
+        self._control.finish('completed')
+
+    def _run_legs(self) -> List[SweepLeg]:
+        if self._control.stopped():
+            raise RunStopped()
+        self._keithley.write(":OUTP ON")
+        self._allow_for_whole_leg()
+        forward = self._read_leg('forward', first_row=0)
+        if not self._state.up_down:
+            return [forward]
+
+        self._events.log('sweep_reverse', "Running reverse sweep...")
+        self._exchange_start_and_stop()
+        if self._control.stopped():
+            # The forward leg is in the file; the reverse is not run.
+            raise RunStopped()
+        self._keithley.write(":OUTP ON")
+        return [forward, self._read_leg('reverse', first_row=len(forward))]
+
+    def _allow_for_whole_leg(self) -> None:
+        """Give the one :READ? the time the whole leg takes.
+
+        That is every point's conversions (NPLC, averaging, auto-zero) and
+        its step delay. A flat second a point timed out any sweep slower than
+        that, with no rows.
+        """
+        if self._keithley.dev:
+            delay_s = max(0.0, float(self._delay_s or 0.0))
+            per_point_s = self._reading_time_s + delay_s
+            self._keithley.dev.timeout = max(
+                10000, int(self._state.points * per_point_s * 1500) + 5000)
+
+    def _read_leg(self, direction: str, first_row: int) -> SweepLeg:
+        """Run the leg the instrument is set up for, and write its points."""
+        response = self._keithley.query(":READ?").strip()
+        self._keithley.write(":OUTP OFF")
+        leg = SweepLeg(direction)
+        for v, c, compliance in parse_sweep(response):
+            row = first_row + len(leg)
+            leg.voltages.append(v)
+            leg.currents.append(c)
+            leg.compliance.append(compliance)
+            self._write_row([row, v, c, compliance])
+        return leg
+
+    def _exchange_start_and_stop(self) -> None:
+        source = self._state.source
+        start = self._keithley.query(f":SOUR:{source}:START?").strip()
+        stop = self._keithley.query(f":SOUR:{source}:STOP?").strip()
+        self._keithley.write(f":SOUR:{source}:START {stop}")
+        self._keithley.write(f":SOUR:{source}:STOP {start}")
+
+    def _write_row(self, row_data) -> None:
+        """Write one sweep point; a row that cannot be written is reported.
+
+        The same policy as the sampling loop: each failure is a warning that
+        names the row, and three in a row is an error that ends the run as
+        'write_error'. The points are already measured by then, so the rest
+        are still attempted and the sweep_segment events still carry them
+        all; only the file is short, and the run says so.
+        """
+        try:
+            self._exporter.write_row(row_data)
+            self._write_failures = 0
+        except Exception as e:
+            self._write_failures += 1
+            self._events.warn('write_failed',
+                f"Warning: Error writing sweep row {row_data[0]} "
+                f"({self._write_failures}/{MAX_WRITE_FAILURES}): {str(e)}")
+            if self._write_failures == MAX_WRITE_FAILURES:
+                self._events.error('write_failed', 'file',
+                    f"CRITICAL: {self._write_failures} consecutive write failures at sweep "
+                    f"row {row_data[0]}. Possible disk full or write permission issue. "
+                    f"The data file is incomplete.")
+                self._control.finish('write_error')
+
+    @staticmethod
+    def _summary(legs: List[SweepLeg]) -> str:
+        """Every point in the file, both legs of an up-then-down sweep."""
+        total = f"{sum(len(leg) for leg in legs)} points acquired"
+        if len(legs) == 1:
+            return total
+        return total + " (" + ", ".join(f"{len(leg)} {leg.direction}" for leg in legs) + ")"
+
+    def _abort(self) -> None:
+        """Stop a sweep the instrument may still be running.
+
+        After a failed bulk read the sweep engine can still be stepping the
+        source with the output on. A device clear is what interrupts it; the
+        output-off that the shutdown sends next would otherwise wait behind
+        the sweep. Best effort: the shutdown reads the output state back
+        whatever happens here.
+        """
+        for action in (lambda: self._keithley.dev.clear(),
+                       lambda: self._keithley.write(":ABOR")):
+            try:
+                action()
+            except Exception:
+                pass
+
+
 class ContinuousRun:
     """One continuous-mode or sweep run, start to finalize.
 
@@ -438,7 +607,6 @@ class ContinuousRun:
         # driving the run.
         self._control = control
         self._csv_error_count = 0  # Track consecutive CSV write failures
-        self._max_csv_errors = 3   # Max consecutive errors before escalation
 
         self.keithley = None
         self.exporter = None
@@ -537,130 +705,6 @@ class ContinuousRun:
             return False
         return True
 
-    def _run_sweep(self):
-        """Run the instrument's own sweep engine, write the points, report them."""
-        if self._mode_state.up_down:
-            planned = f"{self._mode_state.points} points each way"
-        else:
-            planned = f"{self._mode_state.points} points"
-        self._events.log('sweep_started', f"Running I-V sweep ({planned})...")
-        try:
-            if self._control.stopped():
-                raise RunStopped()
-            self.keithley.write(":OUTP ON")
-            # One :READ? returns the whole sweep, so it has to be given
-            # the whole sweep's time: every point's conversions (NPLC,
-            # averaging, auto-zero) and its step delay. A flat second a
-            # point timed out any sweep slower than that, with no rows.
-            if self.keithley.dev:
-                delay_s = max(0.0, float(
-                    self.settings['measurement'].get('sweep_delay', 0.0) or 0.0))
-                per_point_s = self._reading_time_s + delay_s
-                self.keithley.dev.timeout = max(
-                    10000, int(self._mode_state.points * per_point_s * 1500) + 5000)
-            response = self.keithley.query(":READ?").strip()
-            self.keithley.write(":OUTP OFF")
-
-            # Parse bulk response: every 3 values = (V, I, STAT)
-            parts = [p.strip() for p in response.split(',') if p.strip()]
-            voltages, currents, comp_list = [], [], []
-            for i in range(0, len(parts), 3):
-                try:
-                    v = float(parts[i])
-                    c = float(parts[i + 1]) if i + 1 < len(parts) else float('nan')
-                    stat = int(float(parts[i + 2])) if i + 2 < len(parts) else 0
-                except (ValueError, IndexError):
-                    v, c, stat = float('nan'), float('nan'), 0
-                voltages.append(v)
-                currents.append(c)
-                comp_status = 'COMP' if (stat & _STAT_BIT_COMPLIANCE) else 'OK'
-                comp_list.append(comp_status)
-
-                # Write each point to export
-                self._write_sweep_row([i // 3, v, c, comp_status])
-
-            # What the closing log line reports: every point in the file,
-            # both legs of an up-then-down sweep. It used to give the
-            # forward leg's count alone ("41 points" for 82 rows).
-            points_summary = f"{len(voltages)} points acquired"
-
-            # For up_down: run reverse sweep
-            if self._mode_state.up_down:
-                self._events.log('sweep_reverse', "Running reverse sweep...")
-                # Swap start/stop for reverse
-                if self._mode_state.source == 'VOLT':
-                    start_q = self.keithley.query(":SOUR:VOLT:START?").strip()
-                    stop_q = self.keithley.query(":SOUR:VOLT:STOP?").strip()
-                    self.keithley.write(f":SOUR:VOLT:START {stop_q}")
-                    self.keithley.write(f":SOUR:VOLT:STOP {start_q}")
-                else:
-                    start_q = self.keithley.query(":SOUR:CURR:START?").strip()
-                    stop_q = self.keithley.query(":SOUR:CURR:STOP?").strip()
-                    self.keithley.write(f":SOUR:CURR:START {stop_q}")
-                    self.keithley.write(f":SOUR:CURR:STOP {start_q}")
-                if self._control.stopped():
-                    # The forward leg is in the file; the reverse is not run.
-                    raise RunStopped()
-                self.keithley.write(":OUTP ON")
-                response2 = self.keithley.query(":READ?").strip()
-                self.keithley.write(":OUTP OFF")
-
-                parts2 = [p.strip() for p in response2.split(',') if p.strip()]
-                rev_v, rev_i, rev_comp = [], [], []
-                for i in range(0, len(parts2), 3):
-                    try:
-                        v = float(parts2[i])
-                        c = float(parts2[i + 1]) if i + 1 < len(parts2) else float('nan')
-                        stat = int(float(parts2[i + 2])) if i + 2 < len(parts2) else 0
-                    except (ValueError, IndexError):
-                        v, c, stat = float('nan'), float('nan'), 0
-                    rev_v.append(v)
-                    rev_i.append(c)
-                    comp_status = 'COMP' if (stat & _STAT_BIT_COMPLIANCE) else 'OK'
-                    rev_comp.append(comp_status)
-                    self._write_sweep_row([len(voltages) + i // 3, v, c, comp_status])
-                points_summary = (f"{len(voltages) + len(rev_v)} points acquired "
-                                  f"({len(voltages)} forward, {len(rev_v)} reverse)")
-                # Report both directions
-                self._events.emit('sweep_segment', {
-                    'direction': 'forward', 'voltages': voltages,
-                    'currents': currents, 'compliance': comp_list})
-                self._events.emit('sweep_segment', {
-                    'direction': 'reverse', 'voltages': rev_v,
-                    'currents': rev_i, 'compliance': rev_comp})
-            else:
-                self._events.emit('sweep_segment', {
-                    'direction': 'forward', 'voltages': voltages,
-                    'currents': currents, 'compliance': comp_list})
-
-            self._events.log('sweep_finished', f"Sweep complete: {points_summary}")
-        except RunStopped:
-            # Not a sweep error: execute() shuts the run down.
-            raise
-        except Exception as e:
-            # First writer wins, so the 'completed' below leaves this be.
-            self._control.finish('sweep_error')
-            self._events.error('sweep_error', 'smu', f"Sweep error: {str(e)}")
-            self._abort_sweep()
-        # Sweep is done — skip to finalization
-        self._control.finish('completed')
-
-    def _abort_sweep(self) -> None:
-        """Stop a sweep the instrument may still be running.
-
-        After a failed bulk read the sweep engine can still be stepping the
-        source with the output on. A device clear is what interrupts it; the
-        output-off that the shutdown sends next would otherwise wait behind
-        the sweep. Best effort: the shutdown reads the output state back
-        whatever happens here.
-        """
-        for action in (lambda: self.keithley.dev.clear(),
-                       lambda: self.keithley.write(":ABOR")):
-            try:
-                action()
-            except Exception:
-                pass
-
     def _autoselect_current(self, measurement_settings, settling_time):
         """Run the pre-run current finder and take its current for the run.
 
@@ -708,30 +752,6 @@ class ContinuousRun:
             if self._control.stopped():
                 raise RunStopped()
             self.keithley.query(":READ?")
-
-    def _write_sweep_row(self, row_data) -> None:
-        """Write one sweep point; a row that cannot be written is reported.
-
-        The same policy as the sampling loop: each failure is a warning that
-        names the row, and three in a row is an error that ends the run as
-        'write_error'. The points are already measured by then, so the rest
-        are still attempted and the sweep_segment events still carry them
-        all; only the file is short, and the run says so.
-        """
-        try:
-            self.exporter.write_row(row_data)
-            self._csv_error_count = 0
-        except Exception as e:
-            self._csv_error_count += 1
-            self._events.warn('write_failed',
-                f"Warning: Error writing sweep row {row_data[0]} "
-                f"({self._csv_error_count}/{self._max_csv_errors}): {str(e)}")
-            if self._csv_error_count == self._max_csv_errors:
-                self._events.error('write_failed', 'file',
-                    f"CRITICAL: {self._csv_error_count} consecutive write failures at sweep "
-                    f"row {row_data[0]}. Possible disk full or write permission issue. "
-                    f"The data file is incomplete.")
-                self._control.finish('write_error')
 
     def _enter_instrument_lock(self, address):
         """Hold the address for this run; released in _cleanup.
@@ -1110,7 +1130,9 @@ class ContinuousRun:
 
             # Sweep mode: one atomic operation, then straight to finalization
             if self.mode == 'sweep':
-                self._run_sweep()
+                SweepRun(self.keithley, self._control, self._events, self.exporter,
+                         self._mode_state, measurement_settings.get('sweep_delay', 0.0),
+                         self._reading_time_s).run()
 
             # For sweep mode, self.running is already False — skip the polling loop
             if self.mode != 'sweep':
@@ -1280,10 +1302,10 @@ class ContinuousRun:
                         self._control.consume_marks(len(pending_marks))
                     except Exception as e:
                         self._csv_error_count += 1
-                        error_msg = f"Error writing data ({self._csv_error_count}/{self._max_csv_errors}): {str(e)}"
+                        error_msg = f"Error writing data ({self._csv_error_count}/{MAX_WRITE_FAILURES}): {str(e)}"
                         self._events.warn('write_failed', f"Warning: {error_msg}")
 
-                        if self._csv_error_count >= self._max_csv_errors:
+                        if self._csv_error_count >= MAX_WRITE_FAILURES:
                             # Escalate: too many consecutive write failures (likely disk full)
                             self._events.error('write_failed', 'file', 
                                 f"CRITICAL: {self._csv_error_count} consecutive write failures. "

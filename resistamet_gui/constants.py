@@ -241,6 +241,10 @@ KEITHLEY_STAT_BIT_COMPLIANCE = 1 << 3
 # cable, a busy bus), with 0.1, 0.2, 0.4 and 0.8 s between the attempts.
 MAX_READ_ATTEMPTS = 5
 
+# Rows in a row that the data file may refuse before the run ends as
+# 'write_error'.
+MAX_WRITE_FAILURES = 3
+
 # The 2400 series' largest trigger count, and so its longest sweep
 # (user's manual, :TRIGger:COUNt).
 MAX_SWEEP_POINTS = 2500
