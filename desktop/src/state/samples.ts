@@ -51,6 +51,8 @@ export interface LatestSample {
   compliance: string;
   derived: Record<string, unknown> | null;
   count: number;
+  /** When it came (ms). */
+  receivedAt: number;
   /** The older part of the plot is a min/max envelope, not every sample. */
   thinned: boolean;
 }
@@ -151,6 +153,7 @@ export function applySample(event: Event<"sample">): void {
     compliance,
     derived: (payload.derived as Record<string, unknown> | null | undefined) ?? null,
     count: series.received,
+    receivedAt: Date.now(),
     thinned: series.thinning.level > 0,
   };
   // Panels showing the readout are throttled by their own timers; this

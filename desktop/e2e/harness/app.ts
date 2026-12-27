@@ -49,35 +49,42 @@ export class App {
     return this.page.getByRole("main");
   }
 
-  /** The first of them: a dialog has a banner of its own. */
-  get topBar(): Locator {
-    return this.page.getByRole("banner").first();
+  /** The output lamp, what is being measured, Pause, Mark and Stop. */
+  get runBar(): Locator {
+    return this.page.getByRole("banner", { name: "Run" });
   }
 
+  /** The views, the log, and who is measuring. */
+  get rail(): Locator {
+    return this.page.getByRole("navigation", { name: "Measurements" });
+  }
+
+  /** What is open: a dialog, or a question that has to be answered. */
   get dialog(): Locator {
-    return this.page.getByRole("dialog");
+    return this.page.getByRole("dialog").or(this.page.getByRole("alertdialog"));
   }
 
   get log(): Locator {
-    return this.page.getByRole("region", { name: "Status log" });
+    return this.page.getByRole("region", { name: "Log" });
   }
 
   get sample(): Locator {
-    return this.page.getByPlaceholder("name this sample");
+    return this.main.getByRole("textbox", { name: /^(Next sample|Sample)$/ });
   }
 
   async expectConnected(): Promise<void> {
-    await expect(this.topBar).toContainText("Connected");
+    await expect(this.runBar).toBeVisible();
+    await expect(this.runBar).not.toContainText(/connecting|no contact/);
   }
 
   async goTo(view: Mode | "Results"): Promise<void> {
-    await this.page.getByRole("navigation", { name: "Measurement modes" }).getByRole("button", { name: view }).click();
+    await this.rail.getByRole("button", { name: view }).click();
     await expect(this.page.getByRole("heading", { name: view }).or(this.main.getByText("Files", { exact: true }))).toBeVisible();
   }
 
   /** Pick a profile in the operator dialog, or make it if it is new. */
   async selectOperator(name: string): Promise<void> {
-    if (!(await this.dialog.isVisible())) await this.topBar.getByRole("button").first().click();
+    if (!(await this.dialog.isVisible())) await this.rail.getByRole("button", { name: "Change operator" }).click();
     await expect(this.dialog.getByText("Loading…")).toBeHidden();
     const known = this.dialog.getByRole("button", { name, exact: true });
     if (await known.isVisible()) {
@@ -87,7 +94,7 @@ export class App {
       await this.dialog.getByRole("button", { name: "Add" }).click();
     }
     await expect(this.dialog).toBeHidden();
-    await expect(this.topBar).toContainText(name);
+    await expect(this.rail).toContainText(name);
   }
 
   // --- settings, on a tab or in the dialog ----------------------------------
@@ -113,7 +120,7 @@ export class App {
   }
 
   async openSettings(section: string): Promise<Locator> {
-    await this.page.getByRole("button", { name: "Settings" }).click();
+    await this.rail.getByRole("button", { name: "Settings" }).click();
     await this.dialog.getByRole("button", { name: section, exact: true }).click();
     return this.dialog;
   }
@@ -129,21 +136,21 @@ export class App {
   }
 
   async pause(): Promise<void> {
-    await this.main.getByRole("button", { name: "Pause" }).click();
+    await this.runBar.getByRole("button", { name: "Pause" }).click();
     await expect(this.badge("Paused")).toBeVisible();
   }
 
   async resume(): Promise<void> {
-    await this.main.getByRole("button", { name: "Resume" }).click();
+    await this.runBar.getByRole("button", { name: "Resume" }).click();
     await this.expectMeasuring();
   }
 
   async mark(): Promise<void> {
-    await this.main.getByRole("button", { name: "Mark" }).click();
+    await this.runBar.getByRole("button", { name: "Mark" }).click();
   }
 
   async stop(): Promise<void> {
-    await this.main.getByRole("button", { name: "Stop" }).click();
+    await this.runBar.getByRole("button", { name: /^Stop/ }).click();
   }
 
   /** Answer the question the run is waiting on. */

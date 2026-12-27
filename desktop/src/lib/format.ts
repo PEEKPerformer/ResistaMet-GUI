@@ -88,6 +88,11 @@ export function formatElapsed(seconds: number): string {
   return h > 0 ? `${h}:${mm}:${String(s).padStart(2, "0")}` : `${mm}:${String(s).padStart(2, "0")}`;
 }
 
+/** The time of day, "14:31:52". */
+export function clockTime(ms: number): string {
+  return new Date(ms).toLocaleTimeString(undefined, { hour12: false });
+}
+
 /** A mean with its uncertainty under one prefix, the mean carried to the
  *  uncertainty's second significant figure: "5.6512 ± 0.0036 Ω/sq". Without
  *  a usable uncertainty it is the plain value. */

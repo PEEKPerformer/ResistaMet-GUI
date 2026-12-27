@@ -49,8 +49,8 @@ test("a question from a run goes on top of the settings and leaves the edits", a
   // Another client starts a run that asks about its voltage.
   const run = { mode: "source_v", sample_name: "other", username: "Ada", overrides: { vsource_voltage: 40 } };
   await backend.call("POST", "/session/start", run);
-  const question = app.dialog.filter({ hasText: "Touch-safety voltage" });
-  await question.getByRole("button", { name: "Cancel run" }).click();
+  const question = app.dialog.filter({ hasText: "on the leads" });
+  await question.getByRole("button", { name: "Do not start" }).click();
   await expect(question).toBeHidden();
   await expect(app.field("Sampling rate", settings)).toHaveValue("4.000");
   await expect(settings.getByRole("button", { name: /^Save/ })).toBeEnabled();

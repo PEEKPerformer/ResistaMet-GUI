@@ -6,7 +6,7 @@
 // dialog body, so a broken section closes with the dialog.
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { Button, Notice } from "./ui";
+import { Base, Key, Notice } from "../ui";
 
 interface Props {
   children: ReactNode;
@@ -14,6 +14,8 @@ interface Props {
   scope: string;
   /** Offered instead of a reload when the parent can recover (close the dialog). */
   onDismiss?: (() => void) | undefined;
+  /** What to draw the message in, where a bare one would be out of place. */
+  around?: ((message: ReactNode) => ReactNode) | undefined;
 }
 
 interface State {
@@ -34,21 +36,21 @@ export class ErrorBoundary extends Component<Props, State> {
   render(): ReactNode {
     const { error } = this.state;
     if (error === null) return this.props.children;
-    return (
-      <div role="alert" style={{ padding: "1rem", display: "grid", gap: "0.75rem" }}>
-        <Notice tone="danger">
-          Display error in {this.props.scope}: {error.message}. A running measurement is unaffected: it lives in the
-          backend, not in this window.
-        </Notice>
-        <div style={{ display: "flex", gap: "0.5rem" }}>
-          {this.props.onDismiss ? (
-            <Button variant="primary" onClick={this.props.onDismiss}>
-              Close
-            </Button>
-          ) : null}
-          <Button onClick={() => window.location.reload()}>Reload the window</Button>
-        </div>
-      </div>
+    const { scope, onDismiss, around = (message) => <Base>{message}</Base> } = this.props;
+    const reload = <Key onClick={() => window.location.reload()}>Reload the window</Key>;
+    return around(
+      <Notice
+        tone="alarm"
+        title={`Display error in ${scope}`}
+        action={
+          <>
+            {onDismiss ? <Key onClick={onDismiss}>Close</Key> : null}
+            {reload}
+          </>
+        }
+      >
+        {error.message}. A run is not affected: it is the backend's, not this window's.
+      </Notice>,
     );
   }
 }

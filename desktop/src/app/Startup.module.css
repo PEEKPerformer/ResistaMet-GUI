@@ -1,0 +1,17 @@
+.startup {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  padding: var(--space-6);
+  font-size: var(--type-title);
+}
+
+.reason {
+  max-width: 78ch;
+  margin: var(--space-2) 0 0;
+  font: inherit;
+  font-size: var(--type-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}

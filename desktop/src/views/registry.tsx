@@ -1,19 +1,24 @@
 // The views, in the order the rail shows them. A new view is one entry here.
 
 import type { ComponentType } from "react";
-import type { IconName } from "../components/icons";
+import type { Movement } from "../instrument/plane/Plane";
 import { MODE_LABEL } from "../lib/fields";
 import type { View } from "../state/ui";
 import { ContinuousView, type ContinuousMode } from "./continuous/ContinuousView";
 import { ResultsView } from "./results/ResultsView";
+import { SettingsView } from "./settings/SettingsView";
 import { SweepView } from "./sweep/SweepView";
 import { VdpView } from "./vdp/VdpView";
+
+/** Named tests, the modes set by hand, and what is not a measurement. */
+export type ViewGroup = "tests" | "manual" | "review";
 
 export interface ViewEntry {
   id: View;
   label: string;
-  icon: IconName;
-  section: "Measure" | "Review";
+  group: ViewGroup;
+  icon: Movement;
+  /** Draws itself on a Stage. */
   component: ComponentType;
 }
 
@@ -26,11 +31,12 @@ function continuous(mode: ContinuousMode): ComponentType {
 }
 
 export const VIEWS: readonly ViewEntry[] = [
-  { id: "resistance", label: MODE_LABEL.resistance, icon: "resistance", section: "Measure", component: continuous("resistance") },
-  { id: "source_v", label: MODE_LABEL.source_v, icon: "voltage", section: "Measure", component: continuous("source_v") },
-  { id: "source_i", label: MODE_LABEL.source_i, icon: "current", section: "Measure", component: continuous("source_i") },
-  { id: "four_point", label: MODE_LABEL.four_point, icon: "fourPoint", section: "Measure", component: continuous("four_point") },
-  { id: "sweep", label: MODE_LABEL.sweep, icon: "sweep", section: "Measure", component: SweepView },
-  { id: "vdp", label: MODE_LABEL.vdp, icon: "vdp", section: "Measure", component: VdpView },
-  { id: "results", label: "Results", icon: "results", section: "Review", component: ResultsView },
+  { id: "resistance", label: MODE_LABEL.resistance, group: "manual", icon: "resistance", component: continuous("resistance") },
+  { id: "source_v", label: MODE_LABEL.source_v, group: "manual", icon: "source_v", component: continuous("source_v") },
+  { id: "source_i", label: MODE_LABEL.source_i, group: "manual", icon: "source_i", component: continuous("source_i") },
+  { id: "four_point", label: MODE_LABEL.four_point, group: "manual", icon: "four_point", component: continuous("four_point") },
+  { id: "sweep", label: MODE_LABEL.sweep, group: "manual", icon: "sweep", component: SweepView },
+  { id: "vdp", label: MODE_LABEL.vdp, group: "manual", icon: "vdp", component: VdpView },
+  { id: "results", label: "Results", group: "review", icon: "results", component: ResultsView },
+  { id: "settings", label: "Settings", group: "review", icon: "settings", component: SettingsView },
 ];

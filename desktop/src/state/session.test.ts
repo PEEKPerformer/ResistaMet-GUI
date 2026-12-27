@@ -269,3 +269,15 @@ test("a current chosen for another run is not this run's", () => {
   setStatus(fourPointStatus("run-23"));
   assert.equal(selectedSourceCurrent(getSessionSnapshot(), "four_point"), null);
 });
+
+test("off is known from a run that reached the instrument, not from one that never did", () => {
+  backendRestarted();
+  const ended = (runId: string, payload: Record<string, unknown>): AnyEvent =>
+    ({ type: "run_ended", seq: 30, t: 1700, run_id: runId, v: 1, payload: { reason: "x", ...payload } }) as unknown as AnyEvent;
+  // Nothing answered at the address; the backend's output_verified is true all the same.
+  applyEvent(ended("run-1", { ok: false, reason: "connect_failed", output_verified: true }));
+  assert.equal(getSessionSnapshot().outputOffAt, null);
+  applyEvent(connected);
+  applyEvent(ended("run-2", { output_verified: true }));
+  assert.equal(getSessionSnapshot().outputOffAt, 1_700_000);
+});
