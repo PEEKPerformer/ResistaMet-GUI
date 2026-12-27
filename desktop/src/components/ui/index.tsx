@@ -2,7 +2,6 @@
 // dialog, a badge. Anything more specific lives with the view that needs it.
 
 import {
-  useEffect,
   useId,
   useRef,
   type ButtonHTMLAttributes,
@@ -11,7 +10,7 @@ import {
   type Ref,
   type SelectHTMLAttributes,
 } from "react";
-import { CONTAINER, trappedTabStop } from "../../lib/focusTrap";
+import { useModal } from "../../ui";
 import { Icons } from "../icons";
 import styles from "./ui.module.css";
 
@@ -161,57 +160,12 @@ interface DialogProps {
   children: ReactNode;
 }
 
-/** A group of radio buttons is one stop, at the chosen one. */
-const TAB_STOPS =
-  'a[href], button:not(:disabled), input:not(:disabled, [type="radio"]:not(:checked)), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
-
-/** Open dialogs, the one on top last. Only that one owns the keyboard. */
-const openDialogs: HTMLElement[] = [];
-
 export function Dialog({ title, onClose, footer, size = "md", dismissable = true, children }: DialogProps) {
   const titleId = useId();
   const ref = useRef<HTMLDivElement>(null);
 
-  // A parent hands over a new onClose on every render, and the workspace
-  // renders on every status poll. The latest one is kept here so that taking
-  // focus happens once, when the dialog opens, and never again under the
-  // operator's cursor.
-  const latest = useRef({ dismissable, onClose });
-  useEffect(() => {
-    latest.current = { dismissable, onClose };
-  });
-
+  const onKeyDown = useModal(ref, dismissable ? onClose : undefined);
   const pressedOutside = useRef(false);
-
-  // The dialog is modal to the keyboard as well as to the eye: Tab cycles
-  // inside it, and a key pressed with focus behind it goes no further, so a
-  // view's shortcut (M marks a run) cannot fire through a safety prompt.
-  useEffect(() => {
-    const dialog = ref.current;
-    if (!dialog) return;
-    const opener = document.activeElement;
-    openDialogs.push(dialog);
-    dialog.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (openDialogs[openDialogs.length - 1] !== dialog) return;
-      if (e.key === "Tab") {
-        const stops = Array.from(dialog.querySelectorAll<HTMLElement>(TAB_STOPS));
-        const active = stops.findIndex((stop) => stop === document.activeElement);
-        const to = trappedTabStop(stops.length, active, e.shiftKey);
-        e.preventDefault();
-        (to === CONTAINER ? dialog : stops[to]!).focus();
-      }
-      if (e.target instanceof Node && dialog.contains(e.target)) return; // onKeyDown below
-      e.stopPropagation();
-      if (e.key === "Escape" && latest.current.dismissable) latest.current.onClose?.();
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => {
-      window.removeEventListener("keydown", onKey, true);
-      openDialogs.splice(openDialogs.indexOf(dialog), 1);
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
-    };
-  }, []);
 
   return (
     <div
@@ -234,12 +188,7 @@ export function Dialog({ title, onClose, footer, size = "md", dismissable = true
         aria-labelledby={titleId}
         tabIndex={-1}
         ref={ref}
-        onKeyDown={(e) => {
-          // Keys pressed inside end here, for the same reason. A field that
-          // used Escape to drop its own edit has already stopped it.
-          e.stopPropagation();
-          if (e.key === "Escape" && dismissable) onClose?.();
-        }}
+        onKeyDown={onKeyDown}
       >
         <header className={styles.dialogHeader}>
           <h2 className={styles.dialogTitle} id={titleId}>
