@@ -126,7 +126,7 @@ export function Probe({
   const placing = onPosition !== undefined && photoTool === null;
   const summary = [
     `Four-point probe. ${outputWords(report, paused)}. ${outlineWords(outline)}, tips ${spacingMm.toFixed(3)} mm apart`,
-    `${report.output === "off" ? "Next spot" : "This spot"} at ${where}`,
+    `${report.output === "off" || report.output === "unread" ? "Next spot" : "This spot"} at ${where}`,
     ...(effect ? [effect] : []),
     ...(notes.length > 0 ? [notes.map(inOneLine).join(". ")] : []),
     ...(live ? ["Current enters at tip 1 and leaves at tip 4, voltage is read between tips 2 and 3"] : []),
@@ -226,7 +226,7 @@ function Placement({ layout, position, angleDeg, spacingMm, output, sensing, off
         {tips.map((tip, i) => (
           <circle key={i} cx={tip.x} cy={tip.y} r={dot} className={off.includes(i + 1) ? own.dotOff : i === 0 || i === 3 ? (live ? own.dotForce : own.dot) : sensing ? own.dotSense : own.dot} />
         ))}
-        {output !== "off" ? null : (
+        {output !== "off" && output !== "unread" ? null : (
           <text x={centre.x} y={above ? centre.y - r - text * 0.45 : centre.y + r + text * 1.05} textAnchor="middle" fontSize={text} className={classes(own.onSample, styles.strong)}>
             next
           </text>

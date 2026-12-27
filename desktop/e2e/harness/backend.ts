@@ -169,6 +169,11 @@ export class Backend {
 
   // --- what is on disk ------------------------------------------------------
 
+  /** Where something of this backend's is on disk. */
+  path(...parts: string[]): string {
+    return join(this.folder, ...parts);
+  }
+
   /** The names of the files an operator's runs have written, oldest first;
    *  `under` is a folder of practice runs. */
   async dataFiles(operator: string, under = ""): Promise<string[]> {

@@ -43,28 +43,36 @@ export const LENS_REACH = 2.3;
 
 /** `half` is what the pane has to show, mm either side of the middle. With
  *  `upright` there is room at the right for a height written up the side.
- *  Without `probe` the sample has the whole box. */
+ *  The magnifier goes beside the sample or above it, whichever leaves the
+ *  sample larger; without `probe` the sample has the whole box. */
 export function layoutProbe(width: number, height: number, half: Point, upright = false, probe = true): ProbeLayout {
   const text = width >= 900 ? 16 : width >= 420 ? 14.5 : width >= 320 ? 13.5 : 12.5;
   const lead = width >= 900 ? 9 : width >= 420 ? 8 : 6;
-  const beside = probe && width >= 1.15 * height && width >= 500 && height >= 250;
-  const above = probe && !beside && height >= 400 && width >= 230;
   const row = text * 3.4; // the dimension line, and the colour scale under it
   const measure = upright ? text * 1.9 : 0;
+  const whole: Box = { x: 4, y: 4, width: width - 8 - measure, height: height - 4 - row };
+  const place = (head: ProbeLayout["head"], room: Box): ProbeLayout => {
+    // No taller than the sample in it, so that its size and the colour scale
+    // stand right under it.
+    const { pxPerMm } = fitViewport(half, room, 0);
+    const pane = { ...room, height: Math.min(room.height, 2 * half.y * pxPerMm) };
+    return { width, height, text, lead, head, pane, view: fitViewport(half, pane, 0), legendY: pane.y + pane.height + row - 2 };
+  };
 
-  let head: ProbeLayout["head"] = null;
-  let pane: Box = { x: 4, y: 4, width: width - 8 - measure, height: height - 4 - row };
-  if (beside) {
-    const column = clampTo(width * 0.34, 190, 330);
+  const placed: ProbeLayout[] = [];
+  if (probe && width >= 500 && height >= 250) {
+    // Narrower, and the names of the terminals run into each other.
+    const column = clampTo(width * 0.34, 236, 330);
     const terminals = terminalBlock(column / 2 + 2, (column - text * 4) / 3.05, text);
     const radius = Math.min(column / 2 - 6, (height - terminals.contactEnd - text * 5.5) / 2, 150);
-    head = {
+    const head = {
       terminals,
       lens: { centre: { x: column / 2 + 2, y: terminals.contactEnd + 30 + radius }, radius },
       notes: { x: column / 2 + 2, y: terminals.contactEnd + 30 + 2 * radius + text * 1.6 },
     };
-    pane = { ...pane, x: column + 28, width: width - column - 32 - measure };
-  } else if (above) {
+    placed.push(place(head, { ...whole, x: column + 28, width: width - column - 32 - measure }));
+  }
+  if (probe && height >= 400 && width >= 230) {
     const pitch = clampTo(width * 0.15, 50, 80);
     const terminals = terminalBlock((3 * pitch + text * 4) / 2 + 2, pitch, text);
     const radius = clampTo((height - terminals.contactEnd) * 0.17, 48, 96);
@@ -73,10 +81,10 @@ export function layoutProbe(width: number, height: number, half: Point, upright 
     const foot = lens.centre.y + radius;
     const roomAside = width - aside >= text * 9;
     const top = foot + (roomAside ? 16 : text * 3.6);
-    head = { terminals, lens, notes: roomAside ? { x: aside, y: foot - text * 1.6 } : { x: lens.centre.x, y: foot + text * 1.4 } };
-    pane = { ...pane, y: top, height: height - top - row };
+    const head = { terminals, lens, notes: roomAside ? { x: aside, y: foot - text * 1.6 } : { x: lens.centre.x, y: foot + text * 1.4 } };
+    placed.push(place(head, { ...whole, y: top, height: height - top - row }));
   }
-  return { width, height, text, lead, head, pane, view: fitViewport(half, pane, 0), legendY: height - 6 };
+  return placed.sort((a, b) => b.view.pxPerMm - a.view.pxPerMm)[0] ?? place(null, whole);
 }
 
 /** The probe's footprint on the sample: what the magnifier shows, but never too

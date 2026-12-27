@@ -333,12 +333,14 @@ def spot_preflight(settings: Dict[str, Any]) -> SpotPreflight:
         geometry, angle_deg, edge_warn_pct = (record.geometry, record.angle_deg,
                                               record.edge_warn_pct)
     spacing_mm = float(measurement.get('fpp_spacing_cm') or _DEFAULT_SPACING_CM) * 10.0
+    centred, rows = centred_factor(geometry, spacing_mm, angle_deg), rows_lateral_factor(measurement)
     found = SpotPreflight(
         sample=geometry, spacing_mm=spacing_mm, angle_deg=angle_deg,
         edge_warn_pct=edge_warn_pct,
-        geometry_factor=centred_factor(geometry, spacing_mm, angle_deg),
-        factor_rows=rows_lateral_factor(measurement),
+        geometry_factor=centred,
+        factor_rows=rows,
         correction=applied_correction(measurement),
+        centre_error=None if centred is None or rows is None else rows / centred - 1.0,
     )
     if record is None or record.position is None:
         return found

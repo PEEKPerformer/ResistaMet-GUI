@@ -4,7 +4,7 @@
 // caller's (lib/plot); this knows pixels and pointers only.
 
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { SceneSvg } from "../map/SceneSvg";
+import { SceneSvg } from "./SceneSvg";
 import { download, sceneToPng } from "../../lib/map/exportFigure";
 import { sceneToSvg } from "../../lib/map/scene";
 import { plotFileStem, plotHeading, type PlotAbout } from "../../lib/plot/about";

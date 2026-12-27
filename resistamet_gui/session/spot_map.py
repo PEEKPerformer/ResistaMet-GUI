@@ -6,6 +6,10 @@ holds a map together, so it is rebuilt from the files whenever it is asked
 for: read the headers and footers, keep the newest run of each spot index,
 and take the spread between the spots' means.
 
+What people decided about a spot afterwards -- to leave it out, its right name
+or place -- is read from ``<map_id>_map_edits.json`` (``map_edits.py``) and laid
+over what the run files say.
+
 The summary is also written beside the runs as ``<map_id>_map.json`` so the
 archive holds the map and not only whichever UI happened to be open. The
 summary is derived data and is replaced whole; the run files are only ever
@@ -17,24 +21,24 @@ and HDF5 files carry the header this reads; the legacy CSV+JSON pair does not.
 
 No Qt, no instrument.
 """
-import hashlib
-import json
 import logging
 import math
-import os
 import re
-import threading
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 from pydantic import Field
 
 from ..data_export import parse_metadata
-from ..schema.spots import MAP_ID_PATTERN, MapImageRegistration
+from ..schema.spots import MAP_ID_PATTERN, MapEditRequest
 from .events import EventModel, SpotStats
-from .run_files import MODE_FILE_TAGS
+from .map_edits import MapEdit, read_map_edits, record_map_edit
+from .map_files import brief, check_map_id, write_atomically
+from .map_image import MapImage, read_map_image
+from .run_files import MODE_FILE_TAGS, sanitize_path_component
+from .spot_record import SpotRecord, position_message, spot_record_from_settings
 
 logger = logging.getLogger(__name__)
 
@@ -57,26 +61,57 @@ _TEXT_KEYS = ('spot.map_id', 'spot.label', 'sample', 'started_at', 'spot_stats.e
 
 QUANTITIES = ('rs', 'rho', 'sigma')
 
-#: The photograph of a map's sample is kept beside the runs as
-#: ``<map_id>_sample.<ext>``, and what is known about it -- its hash and where
-#: it sits on the sample -- as ``<map_id>_map_image.json``. Neither name can be
-#: a run's (a run ends in ``.csv``, ``.csv.gz`` or ``.h5``) or a map summary's.
-MAP_IMAGE_STEM = '_sample'
-MAP_IMAGE_SIDECAR_SUFFIX = '_map_image.json'
-
-#: Content type -> the extension the stored file gets.
-IMAGE_EXTENSIONS = {
-    'image/png': 'png',
-    'image/jpeg': 'jpg',
-    'image/webp': 'webp',
-    'image/tiff': 'tif',
+#: Header ``params`` -> the setting it recorded, for all that decides how the
+#: rows got Rs and rho.
+_CORRECTION_PARAMS = {
+    'probe_spacing_cm': 'fpp_spacing_cm',
+    'thickness_um': 'fpp_thickness_um',
+    'k_factor': 'fpp_k_factor',
+    'alpha': 'fpp_alpha',
+    'model': 'fpp_model',
+    'diameter_cm': 'fpp_diameter_cm',
+    'geometry': 'fpp_geometry',
+    'temperature_c': 'fpp_temperature_c',
+    'dopant_type': 'fpp_dopant_type',
 }
 
-MAX_IMAGE_BYTES = 25 * 1024 * 1024
+
+class SpotSettings(EventModel):
+    """What a spot was measured with, from its file's header: the drive, and
+    everything that decided how its rows got Rs and rho. Absent where it had no
+    part in them (K on ``method`` f84, a size on legacy) or the header does not
+    say."""
+
+    source_current_a: Optional[float] = None
+    voltage_compliance_v: Optional[float] = None
+    delta_mode: Optional[bool] = None
+    nplc: Optional[float] = None
+    method: Optional[str] = None
+    probe_spacing_cm: Optional[float] = None
+    thickness_um: Optional[float] = None
+    k_factor: Optional[float] = None
+    alpha: Optional[float] = None
+    model: Optional[str] = None
+    diameter_cm: Optional[float] = None
+    geometry: Optional[str] = None
+    temperature_c: Optional[float] = None
+    dopant_type: Optional[str] = None
+
+
+class SpotExclusion(EventModel):
+    """Why a spot does not count, who said so and when."""
+
+    reason: str
+    by: str
+    at: str
 
 
 class MapSpot(EventModel):
-    """One spot of a map: the newest run with that index."""
+    """One spot of a map: the newest run with that index.
+
+    ``label``, the position and what it costs are with any later correction;
+    the run's file keeps what was entered when it was measured.
+    """
 
     index: int
     label: str
@@ -94,6 +129,12 @@ class MapSpot(EventModel):
     file: str
     #: Older runs of the same index, newest first. Kept on disk, not used.
     superseded: List[str] = Field(default_factory=list)
+    #: How far the spot's Rs is from the map's mean, a fraction of the mean.
+    #: Absent for a spot that is left out, and while there is only one.
+    from_mean: Optional[float] = None
+    #: Set for a spot left out of the map's statistics; its readings stay.
+    excluded: Optional[SpotExclusion] = None
+    settings: SpotSettings = Field(default_factory=SpotSettings)
     stats: SpotStats
 
 
@@ -117,22 +158,16 @@ class SkippedRun(EventModel):
     reason: str
 
 
-class MapImage(EventModel):
-    """The photograph kept beside a map's runs.
-
-    ``sha256`` and ``bytes`` are those of the file as it is on disk now.
-    ``registration`` is absent until a client has stored one, and when the
-    stored one was fitted to a different image than the file holds.
-    """
-
-    file: str
-    sha256: str
-    bytes: int
-    registration: Optional[MapImageRegistration] = None
-
-
 class SpotMap(EventModel):
-    """A map: its spots in index order and the spread between them."""
+    """A map: its spots in index order and the spread between them.
+
+    The spread is over the spots that are not ``excluded``. ``edits`` is every
+    decision people made about them, oldest first. ``differs`` names the
+    settings that decide Rs or rho and were not the same for all of the spots
+    that count, so that their spread is not only the film's. ``edits_unread``
+    says why the decisions could not be read, and then nothing is left out: do
+    not take the mean for the one somebody settled on.
+    """
 
     map_id: str
     #: None when no photograph was stored for the map.
@@ -141,7 +176,23 @@ class SpotMap(EventModel):
     rs: InterSpotStats
     rho: InterSpotStats
     sigma: InterSpotStats
+    differs: List[str] = Field(default_factory=list)
     skipped: List[SkippedRun] = Field(default_factory=list)
+    edits: List[MapEdit] = Field(default_factory=list)
+    edits_unread: Optional[str] = None
+
+
+class MapEntry(EventModel):
+    """A map in a list, to find an earlier one by. ``last_at`` is when its
+    newest spot was measured, ``spots`` counts them and ``excluded`` those of
+    them left out of ``rs``."""
+
+    map_id: str
+    sample: Optional[str] = None
+    last_at: Optional[str] = None
+    spots: int = 0
+    excluded: int = 0
+    rs: InterSpotStats
 
 
 def inter_spot_statistics(means: List[Optional[float]]) -> InterSpotStats:
@@ -196,9 +247,14 @@ def _four_point_files(directory: Path) -> List[Path]:
                   and _FOUR_POINT_TAG in path.name)
 
 
-def _map_runs(directory: Path) -> Tuple[List[Tuple[Path, Dict[str, Any]]], List[SkippedRun]]:
+#: A run that names a map: its file and its header and footer.
+_Run = Tuple[Path, Dict[str, Any]]
+
+
+def _map_runs(directory: Path, sample: Optional[str] = None) -> Tuple[
+        List[_Run], List[SkippedRun]]:
     """The four-point runs in ``directory`` that name a map, and the files
-    that could not be read at all.
+    that could not be read at all. With ``sample``, only that sample's.
 
     An unreadable file cannot say which map it belongs to, so it is reported
     with every map of the directory rather than dropped from all of them: an
@@ -206,25 +262,51 @@ def _map_runs(directory: Path) -> Tuple[List[Tuple[Path, Dict[str, Any]]], List[
     map, and the map should say why.
     """
     runs, unreadable = [], []
+    # The name is in the file's name too, so that the others need no opening.
+    tag = '' if sample is None else f'_{sanitize_path_component(sample)}{_FOUR_POINT_TAG}'
     for path in _four_point_files(directory):
+        if tag not in path.name:
+            continue
         try:
             meta = read_run_metadata(path)
         except ImportError:
             unreadable.append(SkippedRun(file=path.name, reason='h5py not installed'))
             continue
         except Exception as exc:
-            unreadable.append(SkippedRun(file=path.name, reason=f"unreadable: {_brief(exc)}"))
+            unreadable.append(SkippedRun(file=path.name, reason=f"unreadable: {brief(exc)}"))
             continue
-        if meta.get('mode') == 'four_point' and meta.get('spot.map_id') not in (None, ''):
+        if meta.get('mode') != 'four_point' or meta.get('spot.map_id') in (None, ''):
+            continue
+        if sample is None or str(meta.get('sample') or '').strip() == sample.strip():
             runs.append((path, meta))
     return runs, unreadable
 
 
-def list_map_ids(directory: Union[str, Path]) -> List[str]:
-    """The map ids named by the four-point runs in ``directory``, sorted."""
-    runs, _ = _map_runs(Path(directory))
-    ids = {str(meta['spot.map_id']) for _, meta in runs}
-    return sorted(map_id for map_id in ids if re.fullmatch(MAP_ID_PATTERN, map_id))
+def _runs_by_map(runs: List[_Run]) -> Dict[str, List[_Run]]:
+    by_map: Dict[str, List[_Run]] = {}
+    for path, meta in runs:
+        map_id = str(meta['spot.map_id'])
+        if re.fullmatch(MAP_ID_PATTERN, map_id):
+            by_map.setdefault(map_id, []).append((path, meta))
+    return by_map
+
+
+def list_maps(directory: Union[str, Path], sample: Optional[str] = None) -> List[MapEntry]:
+    """Every map in ``directory``, or every map of one sample, newest first."""
+    directory = Path(directory)
+    runs, _ = _map_runs(directory, sample)
+    entries = []
+    for map_id, own in _runs_by_map(runs).items():
+        found = assemble_runs(directory, map_id, own)
+        newest = max(own, key=lambda run: _newest_first_key(*run))
+        entries.append((_newest_first_key(*newest), MapEntry(
+            map_id=map_id,
+            sample=None if newest[1].get('sample') is None else str(newest[1]['sample']),
+            last_at=None if newest[1].get('started_at') is None else str(newest[1]['started_at']),
+            spots=len(found.spots),
+            excluded=sum(spot.excluded is not None for spot in found.spots),
+            rs=found.rs)))
+    return [entry for _, entry in sorted(entries, key=lambda pair: pair[0], reverse=True)]
 
 
 #: ``<unix stamp>_...`` at the front of a run's file name, and the ``-2``,
@@ -268,17 +350,6 @@ def _newest_first_key(path: Path, meta: Dict[str, Any]) -> Tuple[float, float, i
             int(repeat.group(1)) if repeat else 1, path.name)
 
 
-def _brief(exc: Exception) -> str:
-    """One line of an exception, for a ``skipped`` reason."""
-    errors = exc.errors() if hasattr(exc, 'errors') else None
-    if errors:
-        first = errors[0]
-        where = '.'.join(str(part) for part in first.get('loc', ()))
-        return f"{where}: {first.get('msg')}" if where else str(first.get('msg'))
-    text = str(exc).strip().splitlines()
-    return text[0] if text else type(exc).__name__
-
-
 def _spot_stats(meta: Dict[str, Any]) -> Optional[SpotStats]:
     """The footer's statistics block, or None when the run never wrote one."""
     if 'spot_stats.n' not in meta:
@@ -312,36 +383,81 @@ def _map_spot(path: Path, meta: Dict[str, Any], stats: SpotStats) -> MapSpot:
         sample=None if meta.get('sample') is None else str(meta.get('sample')),
         started_at=None if meta.get('started_at') is None else str(meta.get('started_at')),
         file=path.name,
+        settings=_spot_settings(meta),
         stats=stats,
     )
 
 
-def assemble_map(directory: Union[str, Path], map_id: str) -> SpotMap:
-    """The map ``map_id`` as the run files in ``directory`` describe it.
-
-    The newest run of each spot index stands for the spot; older ones are
-    listed as superseded. A run that cannot stand for a spot -- it has no
-    footer because it never finished, or no sample outside compliance -- is
-    listed under ``skipped`` and does not displace a good earlier run.
-    """
-    if not re.fullmatch(MAP_ID_PATTERN, map_id):
-        raise ValueError(f"'{map_id}' is not a valid map id")
-    runs, unreadable = _map_runs(Path(directory))
-    spots, skipped = spots_of([run for run in runs if str(run[1]['spot.map_id']) == map_id])
-    return SpotMap(
-        map_id=map_id,
-        image=read_map_image(directory, map_id),
-        spots=spots,
-        rs=inter_spot_statistics([spot.stats.rs.mean for spot in spots]),
-        rho=inter_spot_statistics([spot.stats.rho.mean for spot in spots]),
-        sigma=inter_spot_statistics([spot.stats.sigma.mean for spot in spots]),
-        skipped=sorted(unreadable + skipped, key=lambda run: run.file),
-    )
+def _spot_settings(meta: Dict[str, Any]) -> SpotSettings:
+    found = {'source_current_a': meta.get('params.source_current_A'),
+             'voltage_compliance_v': meta.get('params.voltage_compliance_V'),
+             'delta_mode': meta.get('params.delta_mode'),
+             'nplc': meta.get('nplc'),
+             'method': meta.get('params.method')}
+    found.update({name: meta.get(f'params.{name}') for name in _CORRECTION_PARAMS})
+    # Before format 3.0 the header had them all, whether they had a part or not.
+    if found['method'] == 'f84':
+        no_part = ['k_factor', 'alpha', 'model']
+        temperature = found['temperature_c']
+        if found['dopant_type'] not in ('n', 'p') or temperature is None or math.isnan(temperature):
+            no_part += ['temperature_c', 'dopant_type']
+    else:
+        no_part = ['diameter_cm', 'geometry', 'temperature_c', 'dopant_type']
+        if found['model'] in ('semi_infinite', 'finite_thin'):
+            no_part += ['alpha']
+    return SpotSettings(**{**found, **dict.fromkeys(no_part)})
 
 
-def spots_of(runs: List[Tuple[Path, Dict[str, Any]]]) -> Tuple[List[MapSpot], List[SkippedRun]]:
+def _differing(settings: List[SpotSettings]) -> List[str]:
+    """The settings behind Rs and rho that the spots do not share."""
+    if len({s.method for s in settings}) > 1:
+        # The rest follow from it: K means nothing to F84, nor a size to K.
+        return ['method']
+    return [name for name in _CORRECTION_PARAMS
+            if len({getattr(s, name) for s in settings}) > 1]
+
+
+def _record_at(meta: Dict[str, Any], x_mm: float, y_mm: float) -> SpotRecord:
+    """The run's spot as it would have been recorded at another place."""
+    measurement = {setting: meta.get(f'params.{name}')
+                   for name, setting in _CORRECTION_PARAMS.items()}
+    measurement['fpp_sample_shape'] = meta.get('spot.sample.shape')
+    for name in ('diameter_mm', 'width_mm', 'length_mm'):
+        measurement[f'fpp_sample_{name}'] = meta.get(f'spot.sample.{name}')
+    warn_pct = meta.get('spot.edge_warn_pct')
+    measurement['fpp_edge_warn_pct'] = 1.0 if warn_pct is None else warn_pct
+    return spot_record_from_settings({'measurement': measurement, 'spot': {
+        'map_id': str(meta['spot.map_id']), 'index': int(meta['spot.index']),
+        'label': str(meta.get('spot.label') or f"Spot {meta['spot.index']}"),
+        'x_mm': x_mm, 'y_mm': y_mm, 'angle_deg': meta.get('spot.angle_deg')}})
+
+
+def _with_edits(spot: MapSpot, meta: Dict[str, Any], edits: List[MapEdit]) -> MapSpot:
+    """The spot after everything that was decided about its run, in order."""
+    for edit in edits:
+        if edit.action == 'exclude':
+            changes = {'excluded': SpotExclusion(reason=edit.reason or '', by=edit.by, at=edit.at)}
+        elif edit.action == 'restore':
+            changes = {'excluded': None}
+        elif edit.action == 'rename':
+            changes = {'label': edit.label}
+        else:
+            record = _record_at(meta, edit.x_mm, edit.y_mm)
+            position = record.position
+            changes = {
+                'x_mm': edit.x_mm, 'y_mm': edit.y_mm,
+                'relative_error': None if position is None else position.relative_error,
+                'relative_error_rows': record.relative_error_rows,
+                'edge_clearance_s': None if position is None else position.edge_clearance_s}
+        spot = spot.model_copy(update=changes)
+    return spot
+
+
+def spots_of(runs: List[_Run], edits: Sequence[MapEdit] = ()) -> Tuple[
+        List[MapSpot], List[SkippedRun]]:
     """The runs of one map, each with its flat metadata, as spots in index
-    order, and the runs that cannot stand for one."""
+    order, and the runs that cannot stand for one. The spots are with what
+    people decided about them; without ``edits``, as measured."""
     candidates: Dict[int, List[Tuple[Tuple, MapSpot]]] = {}
     skipped = []
     for path, meta in runs:
@@ -353,7 +469,7 @@ def spots_of(runs: List[Tuple[Path, Dict[str, Any]]]) -> Tuple[List[MapSpot], Li
             spot = None if stats is None else _map_spot(path, meta, stats)
         except Exception as exc:
             skipped.append(SkippedRun(file=path.name,
-                                      reason=f"unreadable spot block: {_brief(exc)}"))
+                                      reason=f"unreadable spot block: {brief(exc)}"))
             continue
         if stats is None:
             skipped.append(SkippedRun(file=path.name, reason='no footer: the run did not finish'))
@@ -362,18 +478,109 @@ def spots_of(runs: List[Tuple[Path, Dict[str, Any]]]) -> Tuple[List[MapSpot], Li
         else:
             candidates.setdefault(spot.index, []).append((_newest_first_key(path, meta), spot))
 
+    about = {path.name: meta for path, meta in runs}
     spots = []
     for index in sorted(candidates):
         ordered = [spot for _, spot in sorted(candidates[index], key=lambda run: run[0],
                                               reverse=True)]
-        spots.append(ordered[0].model_copy(
-            update={'superseded': [older.file for older in ordered[1:]]}))
+        newest = ordered[0].model_copy(update={'superseded': [old.file for old in ordered[1:]]})
+        spots.append(_with_edits(newest, about[newest.file],
+                                 [edit for edit in edits if edit.file == newest.file]))
     return spots, skipped
 
 
+def _runs_of(directory: Path, map_id: str) -> Tuple[List[_Run], List[SkippedRun]]:
+    runs, unreadable = _map_runs(directory)
+    return _runs_by_map(runs).get(map_id, []), unreadable
+
+
+def assemble_map(directory: Union[str, Path], map_id: str) -> SpotMap:
+    """The map ``map_id`` as the run files in ``directory`` describe it.
+
+    The newest run of each spot index stands for the spot; older ones are
+    listed as superseded. A run that cannot stand for a spot -- it has no
+    footer because it never finished, or no sample outside compliance -- is
+    listed under ``skipped`` and does not displace a good earlier run.
+    """
+    check_map_id(map_id)
+    directory = Path(directory)
+    runs, unreadable = _runs_of(directory, map_id)
+    found = assemble_runs(directory, map_id, runs, unreadable)
+    # Reading the photograph means hashing all of it: here, and not in a list.
+    return found.model_copy(update={'image': read_map_image(directory, map_id)})
+
+
+def assemble_runs(directory: Path, map_id: str, runs: List[_Run],
+                  unreadable: Sequence[SkippedRun] = (), decided: bool = True) -> SpotMap:
+    """The map of these runs, each with its flat metadata, without its image.
+
+    What people decided about its spots is read from ``directory`` every time:
+    a run file never changes, and so its metadata may be kept, but they may.
+    ``decided`` False: the caller has seen that there is no such file.
+    """
+    edits_unread = None
+    try:
+        edits = read_map_edits(directory, map_id) if decided else []
+        spots, skipped = spots_of(runs, edits)
+    except (ValueError, TypeError) as exc:
+        # Unreadable, or a place that makes no sense with the run's header.
+        edits, edits_unread = [], brief(exc)
+        spots, skipped = spots_of(runs)
+    counted = [spot for spot in spots if spot.excluded is None]
+    rs = inter_spot_statistics([spot.stats.rs.mean for spot in counted])
+    if rs.n > 1 and rs.mean:
+        spots = [spot if spot.excluded is not None else spot.model_copy(
+                     update={'from_mean': spot.stats.rs.mean / rs.mean - 1.0})
+                 for spot in spots]
+    return SpotMap(
+        map_id=map_id,
+        image=None,
+        spots=spots,
+        rs=rs,
+        rho=inter_spot_statistics([spot.stats.rho.mean for spot in counted]),
+        sigma=inter_spot_statistics([spot.stats.sigma.mean for spot in counted]),
+        differs=_differing([spot.settings for spot in counted]),
+        skipped=sorted([*unreadable, *skipped], key=lambda run: run.file),
+        edits=edits,
+        edits_unread=edits_unread,
+    )
+
+
+class NotTheSpotsRun(Exception):
+    """The run an edit names does not stand for a spot of the map."""
+
+
+def edit_map(directory: Union[str, Path], map_id: str, request: MapEditRequest,
+             by: str) -> SpotMap:
+    """Record a decision about a spot and return the map with it.
+
+    Raises ``NotTheSpotsRun`` when the run does not stand for a spot (now),
+    ``ValueError`` for a place that is off the sample, and ``EditsUnreadable``.
+    """
+    check_map_id(map_id)
+    directory = Path(directory)
+    runs, _ = _runs_of(directory, map_id)
+    if request.file not in {spot.file for spot in spots_of(runs)[0]}:
+        raise NotTheSpotsRun(f"'{request.file}' does not stand for a spot of map '{map_id}'")
+    if request.action == 'move':
+        meta = next(meta for path, meta in runs if path.name == request.file)
+        record = _record_at(meta, request.x_mm, request.y_mm)
+        if record.off_sample:
+            raise ValueError(position_message(record))
+    record_map_edit(directory, map_id, request, by)
+    return assemble_map(directory, map_id)
+
+
+def find_map_run(directory: Union[str, Path], map_id: str, file: str) -> Optional[Path]:
+    """The run called ``file`` in ``directory``, if it is one of the map's."""
+    path = next((path for path in _four_point_files(Path(directory)) if path.name == file), None)
+    if path is None or str(read_run_metadata(path).get('spot.map_id')) != map_id:
+        return None
+    return path
+
+
 def map_summary_path(directory: Union[str, Path], map_id: str) -> Path:
-    if not re.fullmatch(MAP_ID_PATTERN, map_id):
-        raise ValueError(f"'{map_id}' is not a valid map id")
+    check_map_id(map_id)
     return Path(directory) / f"{map_id}{MAP_SUMMARY_SUFFIX}"
 
 
@@ -385,240 +592,5 @@ def write_map_summary(directory: Union[str, Path], map_id: str) -> Path:
     """
     target = map_summary_path(directory, map_id)
     text = assemble_map(directory, map_id).model_dump_json(indent=2) + "\n"
-    # A plain open, not mkstemp: the summary should get the permissions every
-    # other file in the data directory has, not a private 0600.
-    temporary = target.with_name(f".{target.name}.{os.getpid()}.tmp")
-    try:
-        with open(temporary, 'w', encoding='utf-8') as handle:
-            handle.write(text)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temporary, target)
-    except BaseException:
-        # Only ever our own temporary file.
-        try:
-            os.unlink(temporary)
-        except OSError:
-            pass
-        raise
+    write_atomically(target, text.encode('utf-8'))
     return target
-
-
-# --- the photograph ----------------------------------------------------------
-
-class UnsupportedImage(ValueError):
-    """Not one of ``IMAGE_EXTENSIONS``, or the bytes are not what they claim."""
-
-
-class ImageTooLarge(ValueError):
-    """More than ``MAX_IMAGE_BYTES``."""
-
-
-class MapImageConflict(Exception):
-    """The map already has a different image, or the registration names one
-    the map does not hold."""
-
-
-#: One server process writes here; the lock makes "is there an image already"
-#: and "put this one in place" a single step between its request threads.
-_IMAGE_LOCK = threading.Lock()
-
-
-def image_content_type(data: bytes) -> Optional[str]:
-    """The image type the first bytes of ``data`` announce, or None.
-
-    The signature only: nothing is decoded, so a file that starts like a PNG
-    and is damaged further on is stored as the PNG the operator chose.
-    """
-    if data.startswith(b'\x89PNG\r\n\x1a\n'):
-        return 'image/png'
-    if data.startswith(b'\xff\xd8\xff'):
-        return 'image/jpeg'
-    if data[:4] == b'RIFF' and data[8:12] == b'WEBP':
-        return 'image/webp'
-    if data[:4] in (b'II*\x00', b'MM\x00*', b'II+\x00', b'MM\x00+'):
-        return 'image/tiff'
-    return None
-
-
-def _check_map_id(map_id: str) -> None:
-    if not re.fullmatch(MAP_ID_PATTERN, map_id):
-        raise ValueError(f"'{map_id}' is not a valid map id")
-
-
-def map_image_sidecar_path(directory: Union[str, Path], map_id: str) -> Path:
-    _check_map_id(map_id)
-    return Path(directory) / f"{map_id}{MAP_IMAGE_SIDECAR_SUFFIX}"
-
-
-def find_map_image(directory: Union[str, Path], map_id: str) -> Optional[Path]:
-    """The map's image file, or None.
-
-    Only a regular file that really is in ``directory``: a link planted under
-    the image's name is not followed to whatever it points at.
-    """
-    _check_map_id(map_id)
-    directory = Path(directory)
-    for extension in IMAGE_EXTENSIONS.values():
-        path = directory / f"{map_id}{MAP_IMAGE_STEM}.{extension}"
-        if path.is_symlink() or not path.is_file():
-            continue
-        if path.resolve().parent != directory.resolve():
-            continue
-        return path
-    return None
-
-
-def map_image_media_type(path: Path) -> str:
-    """The content type a stored image is served with."""
-    for content_type, extension in IMAGE_EXTENSIONS.items():
-        if path.name.endswith(f".{extension}"):
-            return content_type
-    return 'application/octet-stream'
-
-
-def _sha256_of_file(path: Path) -> Tuple[str, int]:
-    digest, size = hashlib.sha256(), 0
-    with open(path, 'rb') as handle:
-        for block in iter(lambda: handle.read(1 << 20), b''):
-            digest.update(block)
-            size += len(block)
-    return digest.hexdigest(), size
-
-
-def _read_sidecar(directory: Path, map_id: str) -> Dict[str, Any]:
-    try:
-        with open(map_image_sidecar_path(directory, map_id), 'r', encoding='utf-8') as handle:
-            found = json.load(handle)
-        return found if isinstance(found, dict) else {}
-    except (OSError, ValueError):
-        return {}
-
-
-def read_map_image(directory: Union[str, Path], map_id: str) -> Optional[MapImage]:
-    """What the files say about the map's image; None when it has none.
-
-    The hash is taken from the image file each time, not read back from the
-    sidecar, so the block describes the picture that is there. A registration
-    fitted to another picture (the file was exchanged by hand) is left out
-    rather than shown against the wrong pixels; so is one that does not parse.
-    """
-    directory = Path(directory)
-    path = find_map_image(directory, map_id)
-    if path is None:
-        return None
-    try:
-        sha256, size = _sha256_of_file(path)
-    except OSError as exc:
-        logger.warning("map image %s could not be read: %s", path.name, exc)
-        return None
-    registration = None
-    raw = _read_sidecar(directory, map_id).get('registration')
-    if isinstance(raw, dict) and raw.get('sha256') == sha256:
-        try:
-            registration = MapImageRegistration.model_validate(raw)
-        except ValueError as exc:
-            logger.warning("registration of map %s ignored: %s", map_id, _brief(exc))
-    return MapImage(file=path.name, sha256=sha256, bytes=size, registration=registration)
-
-
-def _write_atomically(target: Path, data: bytes) -> None:
-    """Temporary file in the same directory, flushed, then moved into place."""
-    temporary = target.with_name(f".{target.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-    try:
-        with open(temporary, 'wb') as handle:
-            handle.write(data)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temporary, target)
-    except BaseException:
-        # Only ever our own temporary file.
-        try:
-            os.unlink(temporary)
-        except OSError:
-            pass
-        raise
-
-
-def _write_sidecar(directory: Path, map_id: str, image: MapImage) -> None:
-    text = image.model_dump_json(indent=2) + "\n"
-    _write_atomically(map_image_sidecar_path(directory, map_id), text.encode('utf-8'))
-
-
-def _set_aside(path: Path) -> Path:
-    """Rename a replaced image to ``<name>.replaced-<UTC stamp>``; never delete."""
-    stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
-    target = path.with_name(f"{path.name}.replaced-{stamp}")
-    repeat = 1
-    while target.exists() or target.is_symlink():
-        repeat += 1
-        target = path.with_name(f"{path.name}.replaced-{stamp}-{repeat}")
-    os.rename(path, target)
-    return target
-
-
-def store_map_image(directory: Union[str, Path], map_id: str, data: bytes,
-                    content_type: str, *, replace: bool = False
-                    ) -> Tuple[MapImage, bool, Optional[str]]:
-    """Keep ``data`` beside the map's runs as ``<map_id>_sample.<ext>``.
-
-    Returns the image, whether anything was written, and the new name of the
-    image this one replaced. The same bytes again change nothing. Different
-    bytes raise ``MapImageConflict`` unless ``replace``, and then the old file
-    is renamed, not deleted: a figure somebody made from it can still be
-    traced to its picture.
-    """
-    _check_map_id(map_id)
-    if content_type not in IMAGE_EXTENSIONS:
-        raise UnsupportedImage(f"'{content_type}' is not one of {', '.join(IMAGE_EXTENSIONS)}")
-    if len(data) > MAX_IMAGE_BYTES:
-        raise ImageTooLarge(f"the image is {len(data)} bytes; the limit is {MAX_IMAGE_BYTES}")
-    announced = image_content_type(data)
-    if announced != content_type:
-        raise UnsupportedImage(
-            f"the data is not {content_type}"
-            + (f": it starts like {announced}" if announced else ""))
-    directory = Path(directory)
-    sha256 = hashlib.sha256(data).hexdigest()
-    with _IMAGE_LOCK:
-        current = read_map_image(directory, map_id)
-        if current is not None and current.sha256 == sha256:
-            return current, False, None
-        if current is not None and not replace:
-            raise MapImageConflict(
-                f"map '{map_id}' already has a different image ({current.file}, "
-                f"sha256 {current.sha256})")
-        directory.mkdir(parents=True, exist_ok=True)
-        set_aside = None if current is None else _set_aside(directory / current.file).name
-        target = directory / f"{map_id}{MAP_IMAGE_STEM}.{IMAGE_EXTENSIONS[content_type]}"
-        if target.exists() or target.is_symlink():
-            # Not an image this module would serve (a link, a directory), so
-            # it was not set aside above; it is not ours to write through.
-            raise MapImageConflict(f"'{target.name}' exists and is not a stored image")
-        _write_atomically(target, data)
-        # A registration belongs to the picture it was fitted to: a new
-        # picture starts without one.
-        image = MapImage(file=target.name, sha256=sha256, bytes=len(data))
-        _write_sidecar(directory, map_id, image)
-        return image, True, set_aside
-
-
-def store_map_registration(directory: Union[str, Path], map_id: str,
-                           registration: MapImageRegistration) -> MapImage:
-    """Record where the map's image sits on the sample, in the sidecar.
-
-    Raises ``LookupError`` when the map has no image and ``MapImageConflict``
-    when the registration was fitted to a different one.
-    """
-    directory = Path(directory)
-    with _IMAGE_LOCK:
-        current = read_map_image(directory, map_id)
-        if current is None:
-            raise LookupError(f"map '{map_id}' has no image")
-        if current.sha256 != registration.sha256:
-            raise MapImageConflict(
-                f"the registration is for image {registration.sha256}; map '{map_id}' "
-                f"holds {current.sha256}")
-        image = current.model_copy(update={'registration': registration})
-        _write_sidecar(directory, map_id, image)
-        return image

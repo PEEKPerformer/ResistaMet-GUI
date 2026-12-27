@@ -274,8 +274,12 @@ Passing `visa_library` or `gpib_interface` tries a value before it is saved. The
 | `POST /results/table` | `{"ids": […]}`, query `user`? | The runs as CSV, a row each, with settings, file and the file's SHA-256 | As `/results/run` |
 | `POST /results/given` | query `name`; the body is a data file from anywhere | `{"run", "summary", "text"}`. Nothing is kept, and no path is opened | 403 for an agent's token; 413 over 32 MB; 415; 422 not a run's file, or damaged |
 | `POST /results/show` | query `id` | Opens the run's folder on this PC with the file selected | 403 for an agent's token or a client on another PC; 400, 404 as `/results/run`; 500 with the folder's path when it did not open |
-| `GET /maps` | query `user` | `{"user", "maps": [map_id…]}` | |
+| `GET /maps` | query `user`, `sample`? | `{"user", "maps": [map_id…], "entries": [MapEntry…]}`, newest first; with `sample`, that sample's only, by its name as entered. An entry has `map_id`, `sample`, `last_at`, `spots`, `excluded` and `rs` | |
 | `GET /maps/{map_id}` | query `user` | A `SpotMap`, the structure of [`<map_id>_map.json`](outputs.md#map-summary), assembled from the run files at the time of the call | 404 no run of that user names the map; 422 malformed id |
+| `PATCH /maps/{map_id}` | query `user`; `{"action", "file", …}`: `exclude` with `reason`, `restore`, `rename` with `label`, `move` with `x_mm` and `y_mm`. `file` is the run that stands for the spot | The `SpotMap` with it. Recorded in [`<map_id>_map_edits.json`](outputs.md#decisions-about-spots); no run file changes | 403 not the `ui` role; 409 that run does not stand for a spot (any more), or the earlier decisions cannot be read; 422 a field missing or too many, or off the sample |
+| `GET /maps/{map_id}/readings` | query `user`, `file` | `{"file", "n", "readings"}`: Rs of every reading that was not flagged, at most 20 000 | 404 not a run of the map |
+| `POST /maps/{map_id}/table` | query `user` | 201 `{"file", "folder"}`: the spots as a CSV beside the runs | 404 no spot |
+| `POST /maps/{map_id}/figure` | query `user`, `quantity` (`rs`, `rho`, `sigma`); the body is an SVG or a PNG | 201 `{"file", "folder"}` | 415 another type; 413 above 64 MB |
 
 `/results*` and `/maps*` look in the `data_directory` of the named user's profile, which is where that user's runs are written; `/results*` without a user looks in every user's and in the default one. What a data file said is remembered under its size and times while the backend runs, and nowhere else: nothing is written to the data folders.
 

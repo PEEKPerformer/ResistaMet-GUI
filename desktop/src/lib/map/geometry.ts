@@ -11,8 +11,8 @@
 // both negate y. Nothing else in the map code may.
 //
 // What is here is distance-to-edge only. The geometry factor itself is the
-// backend's (`calculations_geometry.py`) and is not ported: the client says
-// "about this close to an edge", the backend says what it costs.
+// backend's (`calculations_geometry.py`) and is not ported: the backend says
+// what being this close to an edge costs.
 
 export interface Point {
   x: number;
@@ -93,33 +93,9 @@ export function edgeClearanceS(outline: Outline, centre: Point, angleDeg: number
   return smallest / spacingMm;
 }
 
-/** Nearest tip within this many spacings of an edge: caution. On a 20 s
- *  square the centred factor is already 1.6 % off at 5 s (design doc, §2). */
-export const CAUTION_CLEARANCE_S = 5;
-
-/** ...but never more than this fraction of the clearance a centred probe
- *  has, or every position on a small sample would be a caution. */
-const CAUTION_FRACTION_OF_CENTRE = 0.6;
-
+/** What the backend makes of a position: on the sample, near enough to an
+ *  edge to say so, or off it. */
 export type PreflightState = "none" | "ok" | "caution" | "off";
-
-export interface Preflight {
-  state: PreflightState;
-  /** null when the sample has no edges. */
-  clearanceS: number | null;
-}
-
-/** Immediate, approximate feedback on a position before Start. `off` is
- *  exact (the backend refuses on the same test); `caution` is a guess at
- *  where the backend's relative error will pass its threshold. */
-export function preflight(outline: Outline, centre: Point, angleDeg: number, spacingMm: number): Preflight {
-  const clearanceS = edgeClearanceS(outline, centre, angleDeg, spacingMm);
-  if (clearanceS === null) return { state: "none", clearanceS: null };
-  if (!(clearanceS > 0)) return { state: "off", clearanceS };
-  const centred = edgeClearanceS(outline, { x: 0, y: 0 }, angleDeg, spacingMm) ?? 0;
-  const threshold = Math.min(CAUTION_CLEARANCE_S, CAUTION_FRACTION_OF_CENTRE * centred);
-  return { state: clearanceS < threshold ? "caution" : "ok", clearanceS };
-}
 
 // --- sample <-> figure -----------------------------------------------------
 

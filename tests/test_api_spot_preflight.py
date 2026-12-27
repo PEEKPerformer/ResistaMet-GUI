@@ -68,6 +68,22 @@ def client(app):
         yield test_client
 
 
+def test_what_an_outline_the_rows_do_not_share_costs(client):
+    """The reviewers' example: a 10 mm square, 40 mil probe, taken for an
+    endless sheet. Smits 1958, Table I, a/d = 1: 4.2209 at d/s = 10; at
+    d/s = 9.843 the closed form gives 4.212."""
+    outline = {'fpp_sample_shape': 'rectangle', 'fpp_sample_width_mm': 10.0,
+               'fpp_sample_length_mm': 10.0}
+    found = _preflight(client, overrides=outline).json()
+    assert found['centre_error'] == pytest.approx(4.532 / 4.212 - 1, abs=1e-3)
+    assert found['correction']['method'] == 'legacy'
+
+    both = {**outline, 'fpp_geometry': 'square', 'fpp_diameter_cm': 1.0}
+    found = _preflight(client, overrides=both).json()
+    assert found['centre_error'] == pytest.approx(0.0, abs=1e-3)
+    assert found['correction']['f84_inputs'] == ['size', 'shape']
+
+
 def _preflight(client, spot=None, overrides=SQUARE, **body):
     request = {'user': 'alice', 'overrides': overrides, **body}
     if spot is not None:

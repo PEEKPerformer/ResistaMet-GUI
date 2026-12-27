@@ -2,7 +2,7 @@
 // a zoom and a way to save it, it is components/plot/SweepPlot.tsx.
 
 import { useId, useMemo } from "react";
-import { SceneSvg } from "../../components/map/SceneSvg.tsx";
+import { SceneSvg } from "../../components/plot/SceneSvg.tsx";
 import { SCREEN } from "../../lib/plot/figure.ts";
 import { ivDescription, ivFigure, type IvDrawing } from "./ivFigure.ts";
 import styles from "./plane.module.css";

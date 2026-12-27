@@ -5,9 +5,13 @@ import os
 
 import pytest
 
+from resistamet_gui.calculations import four_point_method
+from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.data_export import CsvExporter, Hdf5Exporter
+from resistamet_gui.schema.spots import MapEditRequest
+from resistamet_gui.session.run_header import build_metadata
 from resistamet_gui.session.spot_map import (
-    assemble_map, inter_spot_statistics, list_map_ids, map_summary_path,
+    _CORRECTION_PARAMS, assemble_map, edit_map, inter_spot_statistics, list_maps, map_summary_path,
     write_map_summary,
 )
 
@@ -19,12 +23,15 @@ def _quantity(mean, n=5):
 
 def _write_run(directory, stamp, map_id, index, rs_mean, label=None, *, mode='four_point',
                footer=True, n=5, exporter=CsvExporter, tag='4PP', compression='never',
-               position=None, started_at=None, base_name=None):
+               position=None, started_at=None, base_name=None, params=None,
+               sample='wafer7'):
     """One finished run file, as ContinuousRun would have left it."""
     meta = {
-        'user': 'alice', 'sample': 'wafer7', 'mode': mode,
+        'user': 'alice', 'sample': sample, 'mode': mode,
         'started_at': started_at or f'2026-09-19T12:{stamp:02d}:00',
     }
+    if params is not None:
+        meta['params'] = params
     if map_id is not None:
         meta['spot'] = {'map_id': map_id, 'index': index, 'label': label or f'spot {index}',
                         'x_mm': None, 'y_mm': None, 'angle_deg': 0.0}
@@ -67,6 +74,64 @@ class TestInterSpotStatistics:
     def test_no_spots(self):
         assert inter_spot_statistics([]).model_dump() == {
             'n': 0, 'mean': None, 'sd': None, 'rsd_pct': None}
+
+
+class TestSettingsOfTheSpots:
+    K = {'method': 'legacy', 'k_factor': 4.532, 'alpha': 1.0, 'model': 'thin_film',
+         'probe_spacing_cm': 0.1016, 'thickness_um': 0.5, 'diameter_cm': 0.0,
+         'geometry': 'circle', 'temperature_c': float('nan'), 'dopant_type': 'none',
+         'source_current_A': 1e-4, 'voltage_compliance_V': 5.0, 'delta_mode': False}
+    F84 = {**K, 'method': 'f84', 'diameter_cm': 5.0}
+
+    def _film(self, directory, *params):
+        for index, given in enumerate(params):
+            _write_run(directory, index, 'wafer7', index, 100.0, params=given)
+        return assemble_map(directory, 'wafer7')
+
+    def test_a_spot_says_what_it_was_measured_with(self, tmp_path):
+        spot = self._film(tmp_path, self.F84).spots[0]
+        assert (spot.settings.method, spot.settings.diameter_cm) == ('f84', 5.0)
+        assert spot.settings.source_current_a == 1e-4
+        assert spot.settings.temperature_c is None       # NaN: not measured
+
+    @pytest.mark.parametrize('second, differs', [
+        (K, []),
+        ({**K, 'source_current_A': 1e-3}, []),           # drives the film, not Rs / (V/I)
+        ({**K, 'thickness_um': 0.6}, ['thickness_um']),
+        ({**K, 'k_factor': 4.4, 'alpha': 0.9}, ['k_factor', 'alpha']),
+        (F84, ['method']),
+    ])
+    def test_the_map_names_what_was_not_the_same(self, tmp_path, second, differs):
+        assert self._film(tmp_path, self.K, second).differs == differs
+
+    def test_k_is_nothing_to_f84(self, tmp_path):
+        assert self._film(tmp_path, self.F84, {**self.F84, 'k_factor': 4.4}).differs == []
+
+    @pytest.mark.parametrize('changed', [
+        {}, {'fpp_diameter_cm': 5.0}, {'fpp_model': 'semi_infinite'}, {'fpp_temperature_c': 30.0},
+        {'fpp_temperature_c': 30.0, 'fpp_dopant_type': 'p'},
+        {'fpp_temperature_c': 0.0, 'fpp_dopant_type': 'n'},
+    ])
+    def test_a_film_begun_before_format_3_goes_on(self, tmp_path, changed):
+        """Until then ``params`` had every setting, also those with no part in
+        Rs or rho; the header written now has them under ``not_used``."""
+        measurement = {**DEFAULT_SETTINGS['measurement'], 'fpp_thickness_um': 0.5, **changed}
+        before = {**{name: measurement[key] for name, key in _CORRECTION_PARAMS.items()},
+                  'method': four_point_method(measurement)}
+        now = build_metadata('alice', 'wafer7', 'four_point', {'measurement': measurement})['params']
+        film = self._film(tmp_path, before, now)
+        assert film.differs == []
+        drive = {'source_current_a', 'voltage_compliance_v', 'delta_mode'}
+        old, new = (spot.settings.model_dump(exclude=drive) for spot in film.spots)
+        assert old == new
+        assert new['temperature_c'] == (changed.get('fpp_temperature_c') if 'fpp_dopant_type' in changed else None)
+
+    def test_a_spot_left_out_does_not_count_here_either(self, tmp_path):
+        self._film(tmp_path, self.K, self.F84)
+        _, second = assemble_map(tmp_path, 'wafer7').spots
+        out = edit_map(tmp_path, 'wafer7', MapEditRequest(
+            action='exclude', file=second.file, reason='before the size was known'), by='alice')
+        assert out.differs == []
 
 
 class TestAssembleMap:
@@ -219,7 +284,7 @@ class TestOneBadFileDoesNotBreakTheMap:
         assert [spot.index for spot in found.spots] == [0]
         assert [(run.file, run.reason) for run in found.skipped] == [
             ('1002_wafer7_4PP_1mA.h5', 'h5py not installed')]
-        assert list_map_ids(tmp_path) == ['wafer7']
+        assert [entry.map_id for entry in list_maps(tmp_path)] == ['wafer7']
 
     def test_a_file_that_cannot_be_read_at_all(self, tmp_path):
         _write_run(tmp_path, 1, 'wafer7', 0, 100.0)
@@ -280,16 +345,16 @@ class TestWhichRunIsNewest:
         assert self._files(assemble_map(tmp_path, 'wafer7'))[0] == 'redo_of_wafer7_4PP_1mA.csv'
 
 
-class TestListMapIds:
-    def test_sorted_and_distinct(self, tmp_path):
+class TestListMaps:
+    def test_each_once_and_newest_first(self, tmp_path):
         _write_run(tmp_path, 1, 'wafer8', 0, 100.0)
         _write_run(tmp_path, 2, 'wafer7', 0, 100.0)
         _write_run(tmp_path, 3, 'wafer7', 1, 100.0)
         _write_run(tmp_path, 4, None, 0, 100.0)
-        assert list_map_ids(tmp_path) == ['wafer7', 'wafer8']
+        assert [entry.map_id for entry in list_maps(tmp_path)] == ['wafer7', 'wafer8']
 
     def test_missing_directory(self, tmp_path):
-        assert list_map_ids(tmp_path / 'nowhere') == []
+        assert list_maps(tmp_path / 'nowhere') == []
 
 
 class TestWriteMapSummary:

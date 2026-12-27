@@ -2,12 +2,17 @@
 
 import { useSyncExternalStore } from "react";
 import type { LabelMode, Quantity } from "../lib/map/figure";
+import type { Pattern } from "../lib/map/pattern";
+
+/** How the spots are shown beside the map. */
+export type SpotsAs = "table" | "chart" | "readings" | "maps";
 
 export interface MapViewState {
-  /** null: open when there is something to see (an outline or a photo). */
-  open: boolean | null;
-  /** null: conductivity when the map has any, else sheet resistance. */
-  quantity: Quantity | null;
+  /** Where the next spot is suggested. */
+  pattern: Pattern;
+  spotsAs: SpotsAs;
+  /** What the spots are coloured by. */
+  quantity: Quantity;
   /** Open question 4 of the spots design: labels are off until asked for. */
   labels: LabelMode;
   /** Nearest-spot (Voronoi) fill. Not an interpolation, and off by default. */
@@ -17,12 +22,14 @@ export interface MapViewState {
 }
 
 const STORAGE_KEY = "resistamet.map.view";
-const DEFAULTS: MapViewState = { open: null, quantity: null, labels: "none", cells: false, exportPhoto: true };
+const DEFAULTS: MapViewState = { pattern: "free", spotsAs: "table", quantity: "rs", labels: "none", cells: false, exportPhoto: true };
 
 function load(): MapViewState {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
-    return stored ? { ...DEFAULTS, ...(JSON.parse(stored) as Partial<MapViewState>) } : DEFAULTS;
+    // Without a quantity: earlier versions stored "none chosen" as null.
+    const kept = stored ? (JSON.parse(stored) as Partial<MapViewState>) : {};
+    return { ...DEFAULTS, ...kept, quantity: kept.quantity ?? DEFAULTS.quantity };
   } catch {
     return DEFAULTS;
   }

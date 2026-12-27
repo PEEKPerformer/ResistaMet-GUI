@@ -146,6 +146,39 @@ class MapImageRegistration(BaseModel):
     calibration: Optional[TwoPointCalibration] = None
 
 
+class MapEditRequest(BaseModel):
+    """A decision about a spot that has been measured (``PATCH /maps/{id}``).
+
+    ``file`` is the run that stands for the spot, as the map names it, so a
+    client that has not heard of a newer run cannot decide about that one.
+    ``exclude`` leaves the spot out of the map's mean and needs a reason;
+    ``restore`` takes that back. ``rename`` and ``move`` correct what was
+    entered; the readings and Rs stay as they are in every case.
+    """
+
+    model_config = ConfigDict(extra='forbid')
+
+    action: Literal['exclude', 'restore', 'rename', 'move']
+    file: str = Field(min_length=1, max_length=255)
+    reason: Optional[Annotated[str, StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=200, pattern=LABEL_PATTERN)]] = None
+    label: Optional[Annotated[str, StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=80, pattern=LABEL_PATTERN)]] = None
+    x_mm: Optional[float] = Field(default=None, allow_inf_nan=False)
+    y_mm: Optional[float] = Field(default=None, allow_inf_nan=False)
+
+    @model_validator(mode='after')
+    def _says_what_the_action_needs(self):
+        needed = {'exclude': {'reason'}, 'restore': set(), 'rename': {'label'},
+                  'move': {'x_mm', 'y_mm'}}[self.action]
+        given = {name for name in ('reason', 'label', 'x_mm', 'y_mm')
+                 if getattr(self, name) is not None}
+        if given != needed:
+            what = ' and '.join(sorted(needed)) or 'nothing more'
+            raise ValueError(f"to {self.action} a spot takes {what}")
+        return self
+
+
 class SpotPreflightRequest(BaseModel):
     """A four-point run request without the run: whose profile, which
     overrides, and -- optionally -- which spot. ``user`` is accepted for
@@ -202,6 +235,10 @@ class SpotPreflight(BaseModel):
     ``factor_rows`` is the lateral factor the run's rows would apply (the
     table look-up or K*alpha, thickness term divided out), absent when the
     rows have no finite Rs. ``correction`` says how the rows get there.
+    ``centre_error`` is what comes of the two not being the same: how far Rs is
+    off, as a fraction, with the probe at the centre of ``sample``. It is
+    nothing when the rows are corrected for that sample, and 7.6 % on a 10 mm
+    square taken for an endless sheet.
 
     The rest describes the spot's position and is absent -- ``checked`` false
     -- when no spot was given, the spot has no position or the sample no
@@ -218,6 +255,7 @@ class SpotPreflight(BaseModel):
     geometry_factor: Optional[float] = None
     factor_rows: Optional[float] = None
     correction: AppliedCorrection
+    centre_error: Optional[float] = None
     checked: bool = False
     off_sample: bool = False
     near_edge: bool = False

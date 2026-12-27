@@ -6,8 +6,11 @@ import time
 
 import pytest
 
+from resistamet_gui.schema.spots import MapEditRequest
 from resistamet_gui.session import run_index
+from resistamet_gui.session.map_export import save_spots_table
 from resistamet_gui.session.run_index import Place, RunIndex, by_sample, matching
+from resistamet_gui.session.spot_map import edit_map
 
 from . import run_files
 from .run_files import STARTED, spot, write
@@ -239,7 +242,7 @@ class TestAFilm:
         assert (other.spots, len(film.spots)) == ([], 3)
         # 440, 450, 460: mean 450, SD sqrt((100 + 0 + 100) / 2) = 10.
         assert (film.figure.value, film.figure.sd, film.figure.n, film.figure.u) == (450.0, 10.0, 3, None)
-        assert (film.sample, film.started_at, film.doubts) == ('wafer C', STARTED + 3, ['all spots'])
+        assert (film.sample, film.started_at, film.doubts) == ('wafer C', STARTED + 3, [])
 
     def test_a_spot_measured_again_counts_once(self, index, tmp_path, ana):
         write(ana, 'four_point', at=STARTED, **spot('film-1', 1, 999.0))
@@ -250,6 +253,47 @@ class TestAFilm:
         assert [(s.spot.index, s.figure.value, s.spot.counted) for s in film.spots] == [
             (1, 440.0, True), (1, 999.0, False), (2, 460.0, True)]
         assert film.spots[1].doubts == ['measured again']
+
+    def _film_with_a_slip(self, folder):
+        """440 and 450, and 900 where the probe slipped; the slip's file."""
+        return [write(folder, 'four_point', at=STARTED + i, **spot('film-1', i, mean))
+                for i, mean in enumerate((440.0, 450.0, 900.0), start=1)][-1].name
+
+    def test_a_spot_somebody_left_out_is_out_of_it_at_once(self, index, tmp_path, ana):
+        """No run file has changed, and those are what the index remembers."""
+        slip = self._film_with_a_slip(ana)
+        assert value(listed(index, tmp_path)[0]) == pytest.approx(1790 / 3)
+        edit_map(ana, 'film-1', MapEditRequest(action='exclude', file=slip, reason='probe slipped'),
+                 by='Ana')
+        film, = listed(index, tmp_path)
+        assert (film.figure.value, film.figure.n) == (445.0, 2)
+        assert film.doubts == ['1 spot left out']
+        assert [(s.spot.counted, s.doubts) for s in film.spots] == [
+            (True, []), (True, []), (False, ['left out: probe slipped'])]
+        edit_map(ana, 'film-1', MapEditRequest(action='restore', file=slip), by='Ana')
+        assert value(listed(index, tmp_path)[0]) == pytest.approx(1790 / 3)
+
+    def test_the_one_spot_left_gives_the_film_its_uncertainty(self, index, tmp_path, ana):
+        write(ana, 'four_point', at=STARTED, **spot('film-1', 1, 440.0))
+        slip = write(ana, 'four_point', at=STARTED + 1, **spot('film-1', 2, 900.0))
+        edit_map(ana, 'film-1', MapEditRequest(action='exclude', file=slip.name, reason='slipped'),
+                 by='Ana')
+        film, = listed(index, tmp_path)
+        assert (film.figure.value, film.figure.u) == (440.0, 0.5)
+
+    def test_what_was_left_out_and_cannot_be_read_is_said(self, index, tmp_path, ana):
+        self._film_with_a_slip(ana)
+        (ana / 'film-1_map_edits.json').write_text('{"map_id": "film-1", "edits": [{"ac')
+        film, = listed(index, tmp_path)
+        assert film.figure.n == 3
+        assert film.doubts == ['all spots: what was left out could not be read']
+
+    def test_an_exported_table_is_not_a_run(self, index, tmp_path, ana):
+        self._film_with_a_slip(ana)
+        save_spots_table(ana, 'film-1', 'Ana')
+        save_spots_table(ana, 'film-1', 'Ana')
+        listing = index.listing([Place(tmp_path)], None)
+        assert (listing.files, len(listing.runs)) == (3, 1)
 
     def test_one_spot_keeps_its_own_uncertainty(self, index, tmp_path, ana):
         write(ana, 'four_point', **spot('film-1', 1, 440.0))

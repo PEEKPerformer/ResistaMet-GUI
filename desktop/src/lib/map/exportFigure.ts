@@ -1,9 +1,4 @@
-// Writing the figure out: the SVG, PNGs rendered from it, and the CSV.
-//
-// The shell has no dialog or filesystem plugin enabled, and adding one is a
-// capability change of its own, so files leave through an anchor with a
-// download attribute and a Blob, which a webview and a browser both honor.
-// They land in the downloads folder under the map's id.
+// A drawing as the bytes of a file: the SVG, and a PNG rendered from it.
 
 import type { Scene } from "./scene.ts";
 import { sceneToSvg } from "./scene.ts";
@@ -16,6 +11,8 @@ export function fileToDataUrl(file: Blob): Promise<string> {
     reader.readAsDataURL(file);
   });
 }
+
+export const sceneToSvgFile = (scene: Scene): Blob => new Blob([sceneToSvg(scene)], { type: "image/svg+xml" });
 
 /** Rasterise the scene at `pixelScale` times its nominal size. The SVG is
  *  handed over as a data URL with any photograph inlined, so the canvas is
@@ -40,6 +37,8 @@ export function sceneToPng(scene: Scene, pixelScale: number): Promise<Blob> {
   });
 }
 
+/** Hand a file to the webview as a download. Whether it arrives, and where, is
+ *  the webview's affair: WKWebView drops it unless the shell takes downloads. */
 export function download(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
@@ -51,24 +50,4 @@ export function download(blob: Blob, filename: string): void {
   anchor.remove();
   // The click only queues the download; give it time to read the Blob.
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
-
-export interface ExportedFile {
-  name: string;
-  blob: Blob;
-}
-
-/** The files of one export, in the order they are written. */
-export async function figureFiles(scene: Scene, csv: string, stem: string): Promise<ExportedFile[]> {
-  const files: ExportedFile[] = [{ name: `${stem}.svg`, blob: new Blob([sceneToSvg(scene)], { type: "image/svg+xml" }) }];
-  for (const scale of [2, 4]) files.push({ name: `${stem}@${scale}x.png`, blob: await sceneToPng(scene, scale) });
-  files.push({ name: `${stem}.csv`, blob: new Blob([csv], { type: "text/csv" }) });
-  return files;
-}
-
-/** Hand every file to the browser. No pause between them: a timer in a
- *  window that is not in front can be held back for a minute, and the
- *  export would arrive in pieces. */
-export function downloadAll(files: ExportedFile[]): void {
-  for (const file of files) download(file.blob, file.name);
 }

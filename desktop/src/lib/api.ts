@@ -23,7 +23,7 @@ import type {
 } from "../generated/session";
 import type { Comparison, RunDetail, RunList } from "../generated/results";
 import type { InstrumentChecks, Listed, SaveTest, TestList, TestRequest } from "../generated/tests";
-import type { MapImage, MapImageRegistration, SpotMap, SpotPreflight, SpotPreflightRequest } from "../generated/maps";
+import type { MapEditRequest, MapEntry, MapImage, MapImageRegistration, SpotMap, SpotPreflight, SpotPreflightRequest } from "../generated/maps";
 import type { WiringStep } from "../instrument/circuit/vdpMoves";
 import { version as packageVersion } from "../../package.json";
 import { describeDetail } from "./apiDetail";
@@ -107,6 +107,12 @@ export interface StoredImage {
   sha256: string;
   bytes: number;
   replaced: string | null;
+}
+
+/** An export the backend has written: its name, and the folder it is in. */
+export interface SavedExport {
+  file: string;
+  folder: string;
 }
 
 export type Profile = Record<string, Record<string, unknown>>;
@@ -373,14 +379,38 @@ export class ApiClient {
 
   // --- four-point maps ---------------------------------------------------
 
-  /** The map ids the operator's four-point runs name. */
-  maps(user: string): Promise<{ user: string; maps: string[] }> {
-    return this.request("GET", `/maps?user=${encodeURIComponent(user)}`);
+  /** The operator's maps of one sample, newest first. */
+  async maps(user: string, sample: string): Promise<MapEntry[]> {
+    const query = new URLSearchParams({ user, sample });
+    return (await this.request<{ entries: MapEntry[] }>("GET", `/maps?${query}`)).entries;
   }
 
   /** The map as the run files describe it now. 404 until a run names it. */
   map(mapId: string, user: string): Promise<SpotMap> {
     return this.request("GET", `/maps/${encodeURIComponent(mapId)}?user=${encodeURIComponent(user)}`);
+  }
+
+  /** Record a decision about a spot; the map with it. */
+  editMap(mapId: string, user: string, edit: MapEditRequest): Promise<SpotMap> {
+    return this.request("PATCH", `/maps/${encodeURIComponent(mapId)}?user=${encodeURIComponent(user)}`, edit);
+  }
+
+  /** Rs of every reading of one of the map's runs that counts, Ω/sq. */
+  async mapReadings(mapId: string, user: string, file: string): Promise<number[]> {
+    const query = new URLSearchParams({ user, file });
+    return (await this.request<{ readings: number[] }>("GET", `/maps/${encodeURIComponent(mapId)}/readings?${query}`)).readings;
+  }
+
+  /** Write the spots as a CSV beside the runs. */
+  exportMapTable(mapId: string, user: string): Promise<SavedExport> {
+    return this.request("POST", `/maps/${encodeURIComponent(mapId)}/table?user=${encodeURIComponent(user)}`);
+  }
+
+  /** Keep a figure of the map beside the runs. */
+  async exportMapFigure(mapId: string, user: string, quantity: string, figure: Blob): Promise<SavedExport> {
+    const query = new URLSearchParams({ user, quantity });
+    const response = await this.send("POST", `/maps/${encodeURIComponent(mapId)}/figure?${query}`, figure, figure.type);
+    return (await response.json()) as SavedExport;
   }
 
   /** Store the photograph beside the map's runs: the raw bytes under their

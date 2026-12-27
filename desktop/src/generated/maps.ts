@@ -3,9 +3,63 @@
 // Do not edit. Regenerate with `npm run gen:types`.
 
 /**
+ * A decision about a spot that has been measured (``PATCH /maps/{id}``).
+ *
+ * ``file`` is the run that stands for the spot, as the map names it, so a
+ * client that has not heard of a newer run cannot decide about that one.
+ * ``exclude`` leaves the spot out of the map's mean and needs a reason;
+ * ``restore`` takes that back. ``rename`` and ``move`` correct what was
+ * entered; the readings and Rs stay as they are in every case.
+ */
+export interface MapEditRequest {
+  action: "exclude" | "restore" | "rename" | "move";
+  file: string;
+  label?: string | null;
+  reason?: string | null;
+  x_mm?: number | null;
+  y_mm?: number | null;
+}
+
+/**
+ * A map in a list, to find an earlier one by. ``last_at`` is when its
+ * newest spot was measured, ``spots`` counts them and ``excluded`` those of
+ * them left out of ``rs``.
+ */
+export interface MapEntry {
+  excluded?: number;
+  last_at?: string | null;
+  map_id: string;
+  rs: InterSpotStats;
+  sample?: string | null;
+  spots?: number;
+}
+/**
+ * The spread of one quantity between the spots of a map.
+ *
+ * Over the spots' means, each spot counting once. ``sd`` is the sample
+ * standard deviation and needs two spots; ``rsd_pct`` is ``sd / |mean|``.
+ */
+export interface InterSpotStats {
+  mean?: number | null;
+  n: number;
+  rsd_pct?: number | null;
+  sd?: number | null;
+}
+
+/**
  * A map: its spots in index order and the spread between them.
+ *
+ * The spread is over the spots that are not ``excluded``. ``edits`` is every
+ * decision people made about them, oldest first. ``differs`` names the
+ * settings that decide Rs or rho and were not the same for all of the spots
+ * that count, so that their spread is not only the film's. ``edits_unread``
+ * says why the decisions could not be read, and then nothing is left out: do
+ * not take the mean for the one somebody settled on.
  */
 export interface SpotMap {
+  differs?: string[];
+  edits?: MapEdit[];
+  edits_unread?: string | null;
   image?: MapImage | null;
   map_id: string;
   rho: InterSpotStats;
@@ -13,6 +67,19 @@ export interface SpotMap {
   sigma: InterSpotStats;
   skipped?: SkippedRun[];
   spots?: MapSpot[];
+}
+/**
+ * One decision about a spot, as it was made.
+ */
+export interface MapEdit {
+  action: "exclude" | "restore" | "rename" | "move";
+  at: string;
+  by: string;
+  file: string;
+  label?: string | null;
+  reason?: string | null;
+  x_mm?: number | null;
+  y_mm?: number | null;
 }
 /**
  * The photograph kept beside a map's runs.
@@ -62,18 +129,6 @@ export interface TwoPointCalibration {
   y2_px: number;
 }
 /**
- * The spread of one quantity between the spots of a map.
- *
- * Over the spots' means, each spot counting once. ``sd`` is the sample
- * standard deviation and needs two spots; ``rsd_pct`` is ``sd / |mean|``.
- */
-export interface InterSpotStats {
-  mean?: number | null;
-  n: number;
-  rsd_pct?: number | null;
-  sd?: number | null;
-}
-/**
  * A run that names this map but cannot stand for a spot.
  */
 export interface SkippedRun {
@@ -82,21 +137,57 @@ export interface SkippedRun {
 }
 /**
  * One spot of a map: the newest run with that index.
+ *
+ * ``label``, the position and what it costs are with any later correction;
+ * the run's file keeps what was entered when it was measured.
  */
 export interface MapSpot {
   angle_deg?: number | null;
   edge_clearance_s?: number | null;
+  excluded?: SpotExclusion | null;
   file: string;
+  from_mean?: number | null;
   index: number;
   label: string;
   relative_error?: number | null;
   relative_error_rows?: number | null;
   sample?: string | null;
+  settings?: SpotSettings;
   started_at?: string | null;
   stats: SpotStats;
   superseded?: string[];
   x_mm?: number | null;
   y_mm?: number | null;
+}
+/**
+ * Why a spot does not count, who said so and when.
+ */
+export interface SpotExclusion {
+  at: string;
+  by: string;
+  reason: string;
+}
+/**
+ * What a spot was measured with, from its file's header: the drive, and
+ * everything that decided how its rows got Rs and rho. Absent where it had no
+ * part in them (K on ``method`` f84, a size on legacy) or the header does not
+ * say.
+ */
+export interface SpotSettings {
+  alpha?: number | null;
+  delta_mode?: boolean | null;
+  diameter_cm?: number | null;
+  dopant_type?: string | null;
+  geometry?: string | null;
+  k_factor?: number | null;
+  method?: string | null;
+  model?: string | null;
+  nplc?: number | null;
+  probe_spacing_cm?: number | null;
+  source_current_a?: number | null;
+  temperature_c?: number | null;
+  thickness_um?: number | null;
+  voltage_compliance_v?: number | null;
 }
 /**
  * The statistics block of a four-point run, as its file footer has it.
@@ -145,6 +236,10 @@ export interface QuantityStats {
  * ``factor_rows`` is the lateral factor the run's rows would apply (the
  * table look-up or K*alpha, thickness term divided out), absent when the
  * rows have no finite Rs. ``correction`` says how the rows get there.
+ * ``centre_error`` is what comes of the two not being the same: how far Rs is
+ * off, as a fraction, with the probe at the centre of ``sample``. It is
+ * nothing when the rows are corrected for that sample, and 7.6 % on a 10 mm
+ * square taken for an endless sheet.
  *
  * The rest describes the spot's position and is absent -- ``checked`` false
  * -- when no spot was given, the spot has no position or the sample no
@@ -153,6 +248,7 @@ export interface QuantityStats {
  */
 export interface SpotPreflight {
   angle_deg: number;
+  centre_error?: number | null;
   checked?: boolean;
   compared_with?: ("rows" | "centre") | null;
   correction: AppliedCorrection;

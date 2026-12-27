@@ -1,5 +1,193 @@
 {
   "definitions": {
+    "MapEditRequest": {
+      "additionalProperties": false,
+      "description": "A decision about a spot that has been measured (``PATCH /maps/{id}``).\n\n``file`` is the run that stands for the spot, as the map names it, so a\nclient that has not heard of a newer run cannot decide about that one.\n``exclude`` leaves the spot out of the map's mean and needs a reason;\n``restore`` takes that back. ``rename`` and ``move`` correct what was\nentered; the readings and Rs stay as they are in every case.",
+      "properties": {
+        "action": {
+          "enum": [
+            "exclude",
+            "restore",
+            "rename",
+            "move"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "file": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "File",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "x_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "X Mm"
+        },
+        "y_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Y Mm"
+        }
+      },
+      "required": [
+        "action",
+        "file"
+      ],
+      "title": "MapEditRequest",
+      "type": "object"
+    },
+    "MapEntry": {
+      "$defs": {
+        "InterSpotStats": {
+          "additionalProperties": false,
+          "description": "The spread of one quantity between the spots of a map.\n\nOver the spots' means, each spot counting once. ``sd`` is the sample\nstandard deviation and needs two spots; ``rsd_pct`` is ``sd / |mean|``.",
+          "properties": {
+            "mean": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Mean"
+            },
+            "n": {
+              "title": "N",
+              "type": "integer"
+            },
+            "rsd_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Rsd Pct"
+            },
+            "sd": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Sd"
+            }
+          },
+          "required": [
+            "n"
+          ],
+          "title": "InterSpotStats",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "A map in a list, to find an earlier one by. ``last_at`` is when its\nnewest spot was measured, ``spots`` counts them and ``excluded`` those of\nthem left out of ``rs``.",
+      "properties": {
+        "excluded": {
+          "default": 0,
+          "title": "Excluded",
+          "type": "integer"
+        },
+        "last_at": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last At"
+        },
+        "map_id": {
+          "title": "Map Id",
+          "type": "string"
+        },
+        "rs": {
+          "$ref": "#/$defs/InterSpotStats"
+        },
+        "sample": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sample"
+        },
+        "spots": {
+          "default": 0,
+          "title": "Spots",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "map_id",
+        "rs"
+      ],
+      "title": "MapEntry",
+      "type": "object"
+    },
     "SpotMap": {
       "$defs": {
         "InterSpotStats": {
@@ -51,6 +239,90 @@
             "n"
           ],
           "title": "InterSpotStats",
+          "type": "object"
+        },
+        "MapEdit": {
+          "additionalProperties": false,
+          "description": "One decision about a spot, as it was made.",
+          "properties": {
+            "action": {
+              "enum": [
+                "exclude",
+                "restore",
+                "rename",
+                "move"
+              ],
+              "title": "Action",
+              "type": "string"
+            },
+            "at": {
+              "title": "At",
+              "type": "string"
+            },
+            "by": {
+              "title": "By",
+              "type": "string"
+            },
+            "file": {
+              "title": "File",
+              "type": "string"
+            },
+            "label": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Label"
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Reason"
+            },
+            "x_mm": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "X Mm"
+            },
+            "y_mm": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Y Mm"
+            }
+          },
+          "required": [
+            "at",
+            "by",
+            "file",
+            "action"
+          ],
+          "title": "MapEdit",
           "type": "object"
         },
         "MapImage": {
@@ -165,7 +437,7 @@
         },
         "MapSpot": {
           "additionalProperties": false,
-          "description": "One spot of a map: the newest run with that index.",
+          "description": "One spot of a map: the newest run with that index.\n\n``label``, the position and what it costs are with any later correction;\nthe run's file keeps what was entered when it was measured.",
           "properties": {
             "angle_deg": {
               "anyOf": [
@@ -191,9 +463,32 @@
               "default": null,
               "title": "Edge Clearance S"
             },
+            "excluded": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SpotExclusion"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
             "file": {
               "title": "File",
               "type": "string"
+            },
+            "from_mean": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "From Mean"
             },
             "index": {
               "title": "Index",
@@ -238,6 +533,9 @@
               ],
               "default": null,
               "title": "Sample"
+            },
+            "settings": {
+              "$ref": "#/$defs/SpotSettings"
             },
             "started_at": {
               "anyOf": [
@@ -450,6 +748,207 @@
           "title": "SkippedRun",
           "type": "object"
         },
+        "SpotExclusion": {
+          "additionalProperties": false,
+          "description": "Why a spot does not count, who said so and when.",
+          "properties": {
+            "at": {
+              "title": "At",
+              "type": "string"
+            },
+            "by": {
+              "title": "By",
+              "type": "string"
+            },
+            "reason": {
+              "title": "Reason",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "by",
+            "at"
+          ],
+          "title": "SpotExclusion",
+          "type": "object"
+        },
+        "SpotSettings": {
+          "additionalProperties": false,
+          "description": "What a spot was measured with, from its file's header: the drive, and\neverything that decided how its rows got Rs and rho. Absent where it had no\npart in them (K on ``method`` f84, a size on legacy) or the header does not\nsay.",
+          "properties": {
+            "alpha": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Alpha"
+            },
+            "delta_mode": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Delta Mode"
+            },
+            "diameter_cm": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Diameter Cm"
+            },
+            "dopant_type": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Dopant Type"
+            },
+            "geometry": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Geometry"
+            },
+            "k_factor": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "K Factor"
+            },
+            "method": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Method"
+            },
+            "model": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Model"
+            },
+            "nplc": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Nplc"
+            },
+            "probe_spacing_cm": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Probe Spacing Cm"
+            },
+            "source_current_a": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Source Current A"
+            },
+            "temperature_c": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Temperature C"
+            },
+            "thickness_um": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Thickness Um"
+            },
+            "voltage_compliance_v": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Voltage Compliance V"
+            }
+          },
+          "title": "SpotSettings",
+          "type": "object"
+        },
         "SpotStats": {
           "additionalProperties": false,
           "description": "The statistics block of a four-point run, as its file footer has it.\n\n``n`` samples entered the statistics; ``n_excluded`` were flagged and left\nout: held by a limit, so that they record a bound rather than a\nmeasurement, or not known to be what the run asked for.",
@@ -541,8 +1040,34 @@
         }
       },
       "additionalProperties": false,
-      "description": "A map: its spots in index order and the spread between them.",
+      "description": "A map: its spots in index order and the spread between them.\n\nThe spread is over the spots that are not ``excluded``. ``edits`` is every\ndecision people made about them, oldest first. ``differs`` names the\nsettings that decide Rs or rho and were not the same for all of the spots\nthat count, so that their spread is not only the film's. ``edits_unread``\nsays why the decisions could not be read, and then nothing is left out: do\nnot take the mean for the one somebody settled on.",
       "properties": {
+        "differs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Differs",
+          "type": "array"
+        },
+        "edits": {
+          "items": {
+            "$ref": "#/$defs/MapEdit"
+          },
+          "title": "Edits",
+          "type": "array"
+        },
+        "edits_unread": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Edits Unread"
+        },
         "image": {
           "anyOf": [
             {
@@ -793,11 +1318,23 @@
         }
       },
       "additionalProperties": false,
-      "description": "What a four-point run with these settings would record about a spot.\n\n``geometry_factor`` is the closed-form lateral factor with the probe at\nthe centre of ``sample``, pointing along ``angle_deg``: pi / ln 2 for an\nunbounded sheet, absent when the probe does not fit on the sample.\n``factor_rows`` is the lateral factor the run's rows would apply (the\ntable look-up or K*alpha, thickness term divided out), absent when the\nrows have no finite Rs. ``correction`` says how the rows get there.\n\nThe rest describes the spot's position and is absent -- ``checked`` false\n-- when no spot was given, the spot has no position or the sample no\nedges. The values are the ones the file header's ``spot`` block and the\n``geometry_warning`` event carry; the errors are fractions.",
+      "description": "What a four-point run with these settings would record about a spot.\n\n``geometry_factor`` is the closed-form lateral factor with the probe at\nthe centre of ``sample``, pointing along ``angle_deg``: pi / ln 2 for an\nunbounded sheet, absent when the probe does not fit on the sample.\n``factor_rows`` is the lateral factor the run's rows would apply (the\ntable look-up or K*alpha, thickness term divided out), absent when the\nrows have no finite Rs. ``correction`` says how the rows get there.\n``centre_error`` is what comes of the two not being the same: how far Rs is\noff, as a fraction, with the probe at the centre of ``sample``. It is\nnothing when the rows are corrected for that sample, and 7.6 % on a 10 mm\nsquare taken for an endless sheet.\n\nThe rest describes the spot's position and is absent -- ``checked`` false\n-- when no spot was given, the spot has no position or the sample no\nedges. The values are the ones the file header's ``spot`` block and the\n``geometry_warning`` event carry; the errors are fractions.",
       "properties": {
         "angle_deg": {
           "title": "Angle Deg",
           "type": "number"
+        },
+        "centre_error": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Centre Error"
         },
         "checked": {
           "default": false,

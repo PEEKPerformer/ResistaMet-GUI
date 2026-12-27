@@ -32,7 +32,7 @@ from resistamet_gui.data_export import CsvExporter, get_column_config
 from resistamet_gui.session.run_files import MODE_FILE_TAGS
 from resistamet_gui.session.run_statistics import RunStatistics
 from resistamet_gui.session.spot_map import (
-    QUANTITIES, SpotMap, assemble_map, inter_spot_statistics, list_map_ids,
+    QUANTITIES, SpotMap, assemble_map, inter_spot_statistics, list_maps,
 )
 
 # No deadline: the map examples write files, and file-system latency on a
@@ -233,7 +233,7 @@ class TestMapAssembly:
         assert found.rs.n == len(means)
         if means:
             assert found.rs.mean == pytest.approx(float(np.mean(means)), rel=1e-12)
-        assert list_map_ids(first) == (["m1"] if planned else [])
+        assert [entry.map_id for entry in list_maps(first)] == (["m1"] if planned else [])
 
     @PROPERTY
     @given(st.integers(2, 12), st.integers(0, 3))
@@ -304,7 +304,7 @@ class TestJunkInTheDataDirectory:
 
         found = assemble_map(directory, "m1")
         assert isinstance(found, SpotMap)
-        assert isinstance(list_map_ids(directory), list)
+        assert isinstance(list_maps(directory), list)
         by_index = {spot.index: spot for spot in found.spots}
         for k, name in enumerate(good):
             # Indices 10.. belong to the good runs alone, and their stamps

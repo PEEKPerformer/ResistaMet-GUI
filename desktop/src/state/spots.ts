@@ -47,11 +47,12 @@ export interface SpotsState {
   warning: GeometryWarningPayload | null;
   /** Bumped by every spot_complete: the map has changed on disk. */
   completions: number;
-  /** The Spot name field. Empty: the automatic name. */
+  /** The name of a spot that is measured again. Empty: the automatic name. */
   label: string;
   /** The next run measures this spot again instead of a new one. */
   redo: { index: number; label: string } | null;
-  /** Where the next spot is, mm from the sample's centre, y up. */
+  /** Where the operator put the next spot, mm from the sample's centre, y up.
+   *  Null: where the pattern has it, or nowhere. */
   pending: { x_mm: number; y_mm: number } | null;
 }
 
@@ -144,17 +145,23 @@ export function nextIndex(s: SpotsState, map: SpotMap | null): number {
   return s.redo?.index ?? nextFreeIndex((map?.spots ?? []).map((spot) => spot.index));
 }
 
-/** The spot block of a four-point run that starts now. `map` is the map as
- *  just fetched, so the index is free even if a run ended a moment ago. */
-export function spotForRun(owner: MapOwner, map: SpotMap | null): SpotRequest {
+/** The spot block of a four-point run that starts now at `at`. `map` is the
+ *  map as just fetched, so the index is free even if a run ended a moment ago. */
+export function spotForRun(owner: MapOwner, map: SpotMap | null, at: SpotsState["pending"]): SpotRequest {
   const mapId = ensureMapId(owner);
   const index = nextIndex(state, map !== null && map.map_id === mapId ? map : null);
   const spot: SpotRequest = { map_id: mapId, index, label: spotLabel(state.label, index) };
-  if (state.pending) {
-    spot.x_mm = state.pending.x_mm;
-    spot.y_mm = state.pending.y_mm;
+  if (at) {
+    spot.x_mm = at.x_mm;
+    spot.y_mm = at.y_mm;
   }
   return spot;
+}
+
+/** Go on with an earlier map: the next run is its next spot. */
+export function openMap(current: CurrentMap): void {
+  saveCurrent(current);
+  publish({ ...state, current, map: null, mapError: null, lastSpot: null, warning: null, label: "", redo: null, pending: null });
 }
 
 /** Forget the map: the next run starts a new one. */
@@ -170,10 +177,6 @@ export function setMap(map: SpotMap | null): void {
 /** The map could not be read. What was last read of it stays. */
 export function setMapError(reason: string): void {
   publish({ ...state, mapError: reason });
-}
-
-export function setSpotLabel(label: string): void {
-  if (state.label !== label) publish({ ...state, label });
 }
 
 /** Redo takes the spot's name and, when it had one, its position: the same

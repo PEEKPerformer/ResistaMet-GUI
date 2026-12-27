@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 
 from resistamet_gui.api import create_app
 from resistamet_gui.constants import DEFAULT_SETTINGS
-from resistamet_gui.session import spot_map
+from resistamet_gui.session import map_image
 from resistamet_gui.session.emitter import ListSink
 from resistamet_gui.session.manager import MeasurementSession
 from resistamet_gui.session.spot_map import SpotMap
@@ -176,10 +176,10 @@ class TestStoringAnImage:
         assert not list((data_root / 'alice').glob('wafer7_sample*'))
 
     def test_the_limit_is_25_mb(self):
-        assert spot_map.MAX_IMAGE_BYTES == 25 * 1024 * 1024
-        with pytest.raises(spot_map.ImageTooLarge):
-            spot_map.store_map_image('/nonexistent', 'wafer7',
-                                     PNG + bytes(spot_map.MAX_IMAGE_BYTES), 'image/png')
+        assert map_image.MAX_IMAGE_BYTES == 25 * 1024 * 1024
+        with pytest.raises(map_image.ImageTooLarge):
+            map_image.store_map_image('/nonexistent', 'wafer7',
+                                      PNG + bytes(map_image.MAX_IMAGE_BYTES), 'image/png')
 
     def test_an_image_may_come_before_the_first_spot(self, client, data_root):
         assert _put(client, map_id='fresh-map', user='carol').status_code == 201

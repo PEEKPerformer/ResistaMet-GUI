@@ -12,7 +12,6 @@ import {
   outlineFromSettings,
   roundMm,
   photoTransform,
-  preflight,
   probeTips,
   toFigure,
   toSample,
@@ -66,21 +65,6 @@ test("edge clearance agrees with the backend", () => {
   close(edgeClearanceS({ shape: "rectangle", widthMm: 10, lengthMm: 30 }, { x: 12, y: -2 }, 90, 1.016)!, 1.4527559055118109);
   close(edgeClearanceS(SQUARE, { x: 9, y: 0 }, 0, 1)!, -0.5);
   assert.equal(edgeClearanceS({ shape: "unbounded" }, { x: 0, y: 0 }, 0, 1), null);
-});
-
-test("pre-flight: off the sample, near an edge, clear, and no edges at all", () => {
-  assert.equal(preflight(SQUARE, { x: 0, y: 0 }, 0, 1).state, "ok");
-  assert.equal(preflight(SQUARE, { x: 0, y: 7 }, 0, 1).state, "caution");
-  assert.equal(preflight(SQUARE, { x: 9, y: 0 }, 0, 1).state, "off");
-  // A tip exactly on the edge is off: the factor diverges there.
-  assert.equal(preflight(SQUARE, { x: 8.5, y: 0 }, 0, 1).state, "off");
-  assert.equal(preflight({ shape: "unbounded" }, { x: 99, y: 99 }, 0, 1).state, "none");
-});
-
-test("a centred probe on a small sample is not a caution", () => {
-  const small: Outline = { shape: "circle", diameterMm: 8 };
-  assert.equal(preflight(small, { x: 0, y: 0 }, 0, 1).state, "ok");
-  assert.equal(preflight(small, { x: 2, y: 0 }, 0, 1).state, "caution");
 });
 
 test("y is up on the sample and down in the figure", () => {

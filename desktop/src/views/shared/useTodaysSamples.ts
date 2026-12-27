@@ -2,7 +2,8 @@
 //
 //   <TodaysSamples title="Resistance" {...useTodaysSamples("resistance")} />
 //
-// On a named test's screen, that test's runs. Asked again when a run ends.
+// On a named test's screen, that test's runs. Asked again when a run ends, and
+// when `changed` does: a spot left out of a film changes its value.
 
 import { useEffect, useState } from "react";
 import { useApi } from "../../app/AppContext";
@@ -21,7 +22,7 @@ export type TodaysFeed = Omit<TodaysSamplesProps, "title">;
 /** While the backend is still reading files: it has waited a second itself. */
 const AGAIN_MS = 500;
 
-export function useTodaysSamples(mode: Mode): TodaysFeed {
+export function useTodaysSamples(mode: Mode, changed: unknown = null): TodaysFeed {
   const test = useListedTest()?.definition.id ?? null;
   const api = useApi();
   const { username } = useUi();
@@ -53,7 +54,7 @@ export function useTodaysSamples(mode: Mode): TodaysFeed {
       current = false;
       clearTimeout(timer);
     };
-  }, [api, username, mode, test, of, reachable, lastRunEnded]);
+  }, [api, username, mode, test, of, reachable, lastRunEnded, changed]);
 
   const own = answer?.of === of ? answer : null;
   return {

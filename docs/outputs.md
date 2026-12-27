@@ -440,6 +440,24 @@ Each line has:
 
 The arithmetic is in `resistamet_gui/calculations_sweep.py`.
 
+## Decisions about spots
+
+What somebody decides about a spot after it was measured is kept in `<map_id>_map_edits.json` beside the runs, and the run files stay as they are:
+
+```json
+{
+  "map_id": "wafer-07-map",
+  "edits": [
+    {"at": "2026-12-27T14:04:12-05:00", "by": "alice", "file": "1794850149_wafer-07_4PP_1.00mA.csv",
+     "action": "exclude", "reason": "probe slipped"}
+  ]
+}
+```
+
+`exclude` leaves the spot out of the map's mean and spread and always has a reason; `restore` takes that back; `rename` and `move` correct the name or the place that was entered, and a moved spot gets its edge effect worked out again. The list only grows. An entry names a run, so a spot that is measured again counts again. If the file cannot be read, the map counts every spot, says so in `edits_unread`, and takes no further decisions until it can. Only a person can add to it, not an AI agent.
+
+An export from the desktop app is beside the runs as well: `<map_id>_spots.csv` with a row per spot (Rs, ρ and σ with SD and u, the readings counted and those flagged, why the run ended, whether the spot counts and why not, the edge effect, and the settings it was measured with), and `<map_id>_rs.svg` and `.png`. A second export gets the next free name (`_spots-2.csv`).
+
 ## Map summary
 
 A map is the set of four-point runs in one user directory whose headers carry the same `spot.map_id`. Nothing else stores it. After each such run is finalized and the instrument released, the backend reassembles the map from the run files and writes `<map_id>_map.json` beside them (written to a temporary file, then moved into place). The summary is derived data: it is replaced whole each time, can be deleted, and is rebuilt on the next run or read live from `GET /maps/{map_id}`. The run files are only ever read.
@@ -454,6 +472,8 @@ A map is the set of four-point runs in one user directory whose headers carry th
       "relative_error": 0.0, "relative_error_rows": 0.0000617, "edge_clearance_s": 23.5,
       "sample": "wafer-07", "started_at": "2026-11-16T12:29:09.881199",
       "file": "1794850149_wafer-07_4PP_1.00mA.csv", "superseded": [],
+      "excluded": null, "from_mean": 0.0,
+      "settings": {"method": "f84", "source_current_a": 0.001, "thickness_um": 525.0, "...": "..."},
       "stats": { "n": 10, "n_excluded": 0, "end_reason": "target_samples",
                  "rs": {"n": 10, "mean": 56.31, "sd": 0.1166, "rsd_pct": 0.207,
                         "u_stat": 0.0369, "u_inst": 1.358, "u_total": 1.358},

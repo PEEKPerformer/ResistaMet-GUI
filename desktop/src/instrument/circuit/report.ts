@@ -7,8 +7,9 @@
 import type { ReportedState } from "../../generated/events";
 
 export interface CircuitReport {
-  /** "unknown": the instrument stopped answering, or was never asked. */
-  output: "on" | "off" | "unknown";
+  /** "unread": nothing has asked the instrument yet, and nothing here turned
+   *  it on. "unknown": it stopped answering, and may be on. */
+  output: "on" | "off" | "unread" | "unknown";
   /** null until a reading has said it. */
   wires: 2 | 4 | null;
   terminals: "front" | "rear" | null;
@@ -33,6 +34,7 @@ export type Look =
 
 export function forceLook(report: CircuitReport, hazardous: boolean): Look {
   if (report.output === "unknown") return "unknown";
+  if (report.output === "unread") return "asked";
   if (report.output === "off") return hazardous ? "hazardAsked" : "open";
   return hazardous ? "hazard" : "live";
 }
@@ -63,6 +65,7 @@ export const terminalsReported = (report: CircuitReport): boolean => report.term
 /** The output in two or three words. */
 export function outputWords(report: CircuitReport, paused: boolean): string {
   if (report.output === "unknown") return "Output may be on";
+  if (report.output === "unread") return "Output not read yet";
   if (report.output === "off") return "Output off";
   return paused ? "Paused, output on" : "Output on";
 }
@@ -101,7 +104,7 @@ export function notesFor({ report, asked, paused, hazard, limit }: Pressing, on:
   const { output } = report;
   const notes: Note[] = [];
   if (output === "unknown") notes.push({ kind: "alarm", text: "Output may be on" });
-  if (hazard !== null) notes.push({ kind: "volts", text: hazard, ...(output === "unknown" ? {} : { more: output === "off" ? "after Start" : `on ${on}` }) });
+  if (hazard !== null) notes.push({ kind: "volts", text: hazard, ...(output === "unknown" ? {} : { more: output === "on" ? `on ${on}` : "after Start" }) });
   const wrong = disagreement(report, asked);
   if (wrong) notes.push({ kind: "alarm", text: wrong[0], more: wrong[1] });
   if (output === "on" && report.atLimit) notes.push({ kind: "limit", text: limit === null ? "At the limit" : `At the ${limit} limit` });
