@@ -28,14 +28,9 @@ def parse_reading(run: Acquisition, reading: Reading):
 
     Returns ``(values, compliance_status, compliance_type)``.
     """
-    # All modes include STAT as the last element. Fixed element order:
-    # VOLT,CURR,RES,STAT or VOLT,CURR,STAT.
+    # Fixed element order: VOLT,CURR,RES,STAT or VOLT,CURR,STAT.
     parts = [p.strip() for p in reading.raw.split(',') if p.strip()]
-    stat_word = 0
-    try:
-        stat_word = int(float(parts[-1]))
-    except (ValueError, IndexError):
-        pass
+    stat_word = reading.status_word
     hw_compliance = bool(stat_word & _STAT_BIT_COMPLIANCE)
     args = (parts, stat_word, hw_compliance, run.measurement, run.measurement['nplc'],
             run.model, run.state, run.events)
@@ -167,10 +162,10 @@ class PollingLoop:
         """One sample, from the query to the event. False ends the loop at once."""
         t_unix = time.time()
         reading = self._reader.take()
-        if self._control.stopped():
-            return False
         if reading is None:
-            self._control.finish('read_error')
+            self._control.fail('read_error')
+            return False
+        if self._control.stopped():
             return False
         # The next reading is due one interval after this one was asked for.
         # Counting from when it came back added the read time to every
@@ -202,6 +197,7 @@ class PollingLoop:
             'compliance': compliance,
             'event_marker': event_marker,
             'values': values,
+            'status_word': reading.status_word or None,
         }
         if derived:
             payload['derived'] = derived
@@ -268,7 +264,7 @@ class PollingLoop:
                     f"CRITICAL: {self._write_failures} consecutive write failures. "
                     f"Possible disk full or write permission issue. Stopping measurement to prevent data loss."
                 )
-                self._control.finish('write_error')
+                self._control.fail('write_error')
                 return False
         return True
 

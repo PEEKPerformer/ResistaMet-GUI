@@ -115,7 +115,9 @@ def _flat(meta, prefix=""):
             yield name, value
 
 
-cells = st.one_of(st.floats(allow_nan=True, allow_infinity=True), st.integers(-10 ** 9, 10 ** 9),
+# Up to 1e300: ten figures of a double near the largest one round up to infinity.
+cells = st.one_of(st.floats(-1e300, 1e300), st.sampled_from([math.nan, math.inf, -math.inf]),
+                  st.integers(-10 ** 9, 10 ** 9),
                   st.text(st.characters(blacklist_categories=("Cs",), blacklist_characters=_LINE_BREAKS + "\x00"),
                           max_size=12))
 
@@ -176,9 +178,8 @@ class TestFileRoundTrip:
             assert float(line[0]) == float(index)
             for cell, value in zip(line[1:], row):
                 if isinstance(value, float):
-                    # Six significant figures: what the file promises.
-                    expected = float(f"{value:.10g}")
-                    assert (math.isnan(expected) and math.isnan(float(cell))) or float(cell) == expected
+                    # Ten significant figures, three more than the instrument sends.
+                    assert float(cell) == pytest.approx(value, rel=5e-10, abs=0.0, nan_ok=True)
                 else:
                     assert cell == str(value)
         assert parse_metadata(exporter.output_paths[0])["total_samples"] == len(rows)

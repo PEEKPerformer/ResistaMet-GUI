@@ -184,6 +184,10 @@ It exists in resistance mode only, as one of two keys. Both hold the reply to `:
 | `effective.voltage_compliance_V` | V | Manual range (`params.auto_range: false`) | The voltage limit in force for the whole run. Compliance is judged against it; see [Resistance](#resistance). |
 | `effective.voltage_compliance_V_at_configure` | V | **Auto range** (`params.auto_range: true`, the default) | What the limit was at configure time, and no more than that. In Auto range the instrument's auto-ohms function chooses its own test current and voltage limit per ohms range and moves them as it changes range, so no row was necessarily measured under this number, and `params.voltage_compliance_V` and `params.test_current_A` are not what applied either. The `I_meas` column is the record of the current that flowed. |
 
+### `test.*` — which test the run carried out
+
+The test, its version and hash, what was entered for it, every departure from what it fixes, and what its pre-checks found. Absent from a Manual run. See [Tests → In the file](tests.md#in-the-file).
+
 ### `client.*` — which program asked for the run
 
 | Key | Meaning |
@@ -245,6 +249,10 @@ The closed forms are in `resistamet_gui/calculations_geometry.py`. At the center
 | `end_reason` | | Why the run ended, as in the `run_ended` event: `completed`, `target_samples`, `user_stop`, `duration`, `compliance_stop`, `overpower`, `read_error`, `write_error`, `worker_error`, … |
 
 A van der Pauw file that measured all four geometries also has `vdp_result.*`; see [Van der Pauw](#van-der-pauw). A sweep has [`sweep_result.*`](#sweep_result-every-i-v-sweep), and a resistance or source run [`statistics.*`](#statistics-resistance-and-source-runs).
+
+### `test_state.*`, `test_result.*` — runs of a test
+
+Whether the instrument reported the state the run asked for, and the result. See [Tests → In the file](tests.md#in-the-file).
 
 ### `spot_stats.*` — every four-point run
 

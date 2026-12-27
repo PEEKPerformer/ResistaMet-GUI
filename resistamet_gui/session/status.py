@@ -11,7 +11,7 @@ report; a list is then empty. No Qt.
 ``SafetyAckFields`` is the other half of a pending prompt: what an answer to
 the touch-safety question may carry beside its choice.
 """
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from pydantic import Field, StrictBool, model_validator
 
@@ -30,7 +30,7 @@ class PendingPrompt(EventModel):
 
     prompt_id: str
     kind: Literal['vdp_geometry', 'safety_voltage_ack', 'cable_null_shorted',
-                  'fpp_current_decision']
+                  'fpp_current_decision', 'test_question']
     options: List[str]
     requires_human: bool
     detail: Dict[str, Any]
@@ -81,6 +81,9 @@ class InstrumentInfo(EventModel):
     max_source_v: Optional[float]
     max_source_i: Optional[float]
     max_power_w: Optional[float]
+    #: The stepped envelope behind the first two: (V, A) corners, the voltage
+    #: rising. Up to a corner's voltage, up to its current.
+    source_limits: Optional[List[Tuple[float, float]]] = None
 
 
 class OutputInDoubt(EventModel):
@@ -146,6 +149,14 @@ class Health(EventModel):
     client_version: Optional[str]
 
 
+class TestRef(EventModel):
+    """Which test a run carries out."""
+
+    id: str
+    version: int
+    title: str
+
+
 class SessionStatus(EventModel):
     """One session: its state and the run it is on, or was last on."""
 
@@ -154,6 +165,8 @@ class SessionStatus(EventModel):
     run_id: Optional[str]
     mode: Optional[Literal['resistance', 'source_v', 'source_i', 'four_point',
                            'sweep', 'vdp']]
+    #: The test that run carries out; None for a plain (Manual) run.
+    test: Optional[TestRef]
     #: Who started that run: the API role of the token that asked for it
     #: (``ui``, ``agent``); None for a run started without one.
     started_by: Optional[str]

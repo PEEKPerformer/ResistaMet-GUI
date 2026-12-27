@@ -339,6 +339,17 @@ def _model_issues(model, values: Dict[str, Any], *, strict: bool = False) -> Lis
     return []
 
 
+def value_issues(mode: str, values: Dict[str, Any]) -> List[Issue]:
+    """What the mode's models say about some of its settings by themselves.
+
+    For values that are not a run yet: the ones a test holds
+    (``testdefs/definition.py``). Strict, so a valid ``1`` comes back in
+    ``values`` as the ``1.0`` a run would use.
+    """
+    return [issue for model in (MODE_MODELS[mode], InstrumentSettings, AuxSensorSettings)
+            for issue in _model_issues(model, values, strict=True)]
+
+
 def _validate(m_cfg: Dict[str, Any], mode: str, *, strict: bool) -> List[Issue]:
     issues: List[Issue] = []
     for model in (MODE_MODELS[mode], InstrumentSettings, AuxSensorSettings, SafetySettings):

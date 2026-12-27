@@ -17,7 +17,7 @@ from ..constants import KEITHLEY_STAT_BIT_COMPLIANCE as _STAT_BIT_COMPLIANCE
 from ..data_export import (build_metadata, effective_filter_type, get_column_config,
                            make_exporter)
 from ..connection import diagnose, wrong_command_set
-from ..instrument import Keithley2400
+from ..instrument import Keithley2400, limits_of
 from ..schema.connection import ConnectionDiagnosis
 from ..system_utils import SleepInhibitor
 from ..timing import TimingSettings, steady_clock
@@ -75,13 +75,15 @@ class _Reading:
     one overflow among several is not averaged into a number that looks like
     a measurement. ``unusable`` counts them. ``in_compliance`` is true when
     any raw reading had the compliance status bit set or was within 1 % of
-    the voltage limit, as an overflow always is.
+    the voltage limit, as an overflow always is. ``status_word`` is the raw
+    readings' status words, combined bit by bit (or).
     """
 
-    __slots__ = ('voltage', 'in_compliance', 'unusable', 'count')
+    __slots__ = ('voltage', 'in_compliance', 'unusable', 'count', 'status_word')
 
-    def __init__(self, voltage, in_compliance, unusable, count):
+    def __init__(self, voltage, in_compliance, unusable, count, status_word):
         self.voltage = voltage
+        self.status_word = status_word
         self.in_compliance = in_compliance
         self.unusable = unusable
         self.count = count
@@ -132,7 +134,9 @@ class VdpRun:
 
     def __init__(self, sample_name, username, settings, control, events,
                   safety_ack='skip', prompt_timeout_s=None, instrument_lock=None,
-                  recover_output=False, wait_for_rewiring=False):
+                  recover_output=False, wait_for_rewiring=False, test=None):
+        #: The NamedTest this run carries out; None for a Manual run.
+        self._test = test
         #: See ContinuousRun: the *RST at connect settles an output the last
         #: run left in doubt, and this makes the run say so.
         self._recover_output = recover_output
@@ -232,7 +236,7 @@ class VdpRun:
                     self._instrument_lock = HeldInstrument(address)
             except InstrumentBusy as exc:
                 refused = True
-                self._control.finish('instrument_busy')
+                self._control.fail('instrument_busy')
                 self._events.connection_error('instrument_busy', diagnose(exc, address))
                 return
             if self._control.stopped():
@@ -240,9 +244,10 @@ class VdpRun:
                 refused = True
                 return
 
-            if touch_safety.declined(self._control, self._events, self.settings, self.MODE,
-                                     self.sample_name, self.username, self._safety_ack,
-                                     self._prompt_timeout_s):
+            if (touch_safety.declined(self._control, self._events, self.settings, self.MODE,
+                                      self.sample_name, self.username, self._safety_ack,
+                                      self._prompt_timeout_s)
+                    or (self._test and self._test.declined(self._prompt_timeout_s))):
                 refused = True
                 # finish() keeps the first reason, so a timeout reports as one.
                 self._control.finish('cancelled')
@@ -257,6 +262,7 @@ class VdpRun:
             # A stop during the connect and configure: no file for a run that
             # measured nothing. The output has not been on.
             if self._control.stopped():
+                refused = True
                 raise _VdpAborted()
             with _step('file_create_failed', 'file', "Error creating output files"):
                 self._open_output_file()
@@ -274,14 +280,14 @@ class VdpRun:
             else:
                 self._events.log('aborted', "vdP measurement aborted by user")
         except _VdpFailed as e:
-            self._control.finish(e.reason)
+            self._control.fail(e.reason)
             logger.warning("vdP measurement failed", exc_info=True)
             if e.diagnosis is not None:
                 self._events.connection_error(e.code, e.diagnosis)
             else:
                 self._events.error(e.code, e.source, str(e))
         except Exception as e:
-            self._control.finish('worker_error')
+            self._control.fail('worker_error')
             logger.exception("vdP measurement failed")
             self._events.error('worker_error', 'run', f"vdP error: {e}")
         finally:
@@ -326,9 +332,7 @@ class VdpRun:
                 'address': gpib,
                 'idn': self._instrument_idn,
                 'model': self._model_name,
-                'max_source_v': spec.max_source_v if spec else None,
-                'max_source_i': spec.max_source_i if spec else None,
-                'max_power_w': spec.max_power_w if spec else None,
+                **limits_of(spec),
             })
         except Exception:
             pass
@@ -551,7 +555,7 @@ class VdpRun:
                     f"CRITICAL: could not write the row for {geom.name}: {e}. "
                     f"Possible disk full or write permission issue. "
                     f"The data file is incomplete; the run is ended.")
-                self._control.finish('write_error')
+                self._control.fail('write_error')
                 raise _VdpAborted()
 
             self._events.emit('vdp_geometry_complete', {
@@ -562,6 +566,7 @@ class VdpRun:
                 'current_a': self._i_mag,
                 'group': geom.group,
                 'compliance': list(in_compliance),
+                'status_word': (pos.status_word | neg.status_word) or None,
             })
 
             for label, reading in ((geom.label_pos, pos), (geom.label_neg, neg)):
@@ -633,7 +638,7 @@ class VdpRun:
             for v in values)
         voltage = float('nan') if unusable else sum(values) / n
         return _Reading(voltage, bool(stat_or & _STAT_BIT_COMPLIANCE) or at_limit,
-                        unusable, n)
+                        unusable, n, stat_or)
 
     def _compute_and_emit_result(self) -> None:
         from ..calculations_vdp import calculate_van_der_pauw
@@ -745,6 +750,8 @@ class VdpRun:
                 end_metadata['marks_unwritten'] = "; ".join(leftover_marks)
             if result_dict is not None:
                 end_metadata['vdp_result'] = result_dict
+            if self._test:
+                end_metadata.update(self._test.footer(end_metadata))
             self.exporter.finalize(end_metadata)
             self._take_final_path()
             self._events.emit('file_finalized', {
@@ -755,6 +762,8 @@ class VdpRun:
             return
         if self.exporter.refused_rows:
             self._events.error('rows_unwritten', 'file', missing_rows(self.exporter))
+        if self._test:
+            self._test.announce(self.filename)
 
     def _take_final_path(self) -> None:
         """After finalize: the file as it is now on disk.

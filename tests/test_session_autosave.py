@@ -9,18 +9,10 @@ import json
 import os
 from pathlib import Path
 
-import pytest
 
 from resistamet_gui.session.continuous_run import ContinuousRun
 from resistamet_gui.session.control import RunControl
 from resistamet_gui.session.emitter import EventEmitter
-
-
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
 
 
 def _measure(tmp_path, interval_s, samples, at_sample):

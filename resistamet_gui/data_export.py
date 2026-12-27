@@ -261,7 +261,8 @@ def parse_metadata(path: Union[str, Path], text_keys: Iterable[str] = ()) -> Dic
             absorb(line)
 
     # Tail pass: pick up any trailing # lines written at finalize.
-    # For plain CSVs we seek the last 8 KiB so this is cheap on large files.
+    # For plain CSVs we seek the last 64 KiB so this is cheap on large files
+    # and still holds a test's footer with a hundred steps in it.
     # For .gz we fall back to a full streaming read since gzip can't seek.
     try:
         if is_gz:
@@ -270,7 +271,7 @@ def parse_metadata(path: Union[str, Path], text_keys: Iterable[str] = ()) -> Dic
         else:
             size = path.stat().st_size
             with open(path, 'rb') as fb:
-                fb.seek(max(0, size - 8192))
+                fb.seek(max(0, size - 65536))
                 tail_text = fb.read().decode('utf-8', errors='replace')
             # Not splitlines(): see _LINE_BREAKS. A value holding, say, U+2028
             # would otherwise end its line here and start a forged one.
@@ -446,6 +447,10 @@ def build_metadata(
     a map (``session.spot_record.SpotRecord.header``). Absent, the header has
     no ``spot`` keys at all.
 
+    ``settings['test']`` is the record of the test the run carries out
+    (``testdefs.resolve``), written as ``test.*``. A run without one, a
+    Manual run, has no such lines.
+
     ``settings['client']`` (``{'name', 'version'}``) is the program that asked
     for the run through the API; the session puts it there. It is written as
     ``client.name`` / ``client.version``; ``software_version`` stays the
@@ -599,6 +604,11 @@ def build_metadata(
 
     if spot:
         meta['spot'] = dict(spot)
+
+    test = settings.get('test')
+    if test:
+        # Said out loud: an empty block would leave no line at all.
+        meta['test'] = {**test, 'departures': test['departures'] or 'none'}
 
     client = settings.get('client')
     if client:

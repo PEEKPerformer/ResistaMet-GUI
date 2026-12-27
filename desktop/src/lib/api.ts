@@ -10,6 +10,7 @@ import type { BackendInfo } from "./backend";
 import type { AgentLimitCheck, ClientInfo, ConfigStatus, Mode, RunRequest, SettingsWarning } from "../generated/settings";
 import type { EventEnvelope } from "../generated/events";
 import type { InstrumentInfo, SessionStatus } from "../generated/session";
+import type { RunList } from "../generated/results";
 import type { MapImage, MapImageRegistration, SpotMap, SpotPreflight, SpotPreflightRequest } from "../generated/maps";
 import { version as packageVersion } from "../../package.json";
 import { describeDetail } from "./apiDetail";
@@ -117,6 +118,23 @@ export interface ResultPage {
   total: number;
   /** Data directories that are not there: an unmounted share, say. */
   missing: string[];
+}
+
+/** Which runs of the record to list. */
+export interface RunQuery {
+  /** One operator's; without it everyone's. */
+  user?: string | null;
+  /** Words to find in the sample, operator, mode, test, date or file name. */
+  search?: string;
+  mode?: Mode | null;
+  /** A named test's id. */
+  test?: string | null;
+  /** Started at or after, in Unix seconds. */
+  since?: number | null;
+  /** Runs of one sample side by side, instead of by time alone. */
+  bySample?: boolean;
+  offset?: number;
+  limit?: number;
 }
 
 /** Where the client reports what the session routes tell it, so the run
@@ -269,6 +287,14 @@ export class ApiClient {
   }
 
   // --- results -----------------------------------------------------------
+
+  /** One page of the record of runs, newest first, each with its result. */
+  runs({ user, search, mode, test, since, bySample, offset, limit }: RunQuery): Promise<RunList> {
+    const given = { user, q: search, mode, test, since, by_sample: bySample, offset, limit };
+    const params = new URLSearchParams();
+    for (const [name, value] of Object.entries(given)) if (value) params.set(name, String(value));
+    return this.request("GET", `/results/runs?${params}`);
+  }
 
   /** One page of the data files, newest first. `search` is words of the name. */
   results({ user, search, offset = 0 }: { user: string | null; search: string; offset?: number }): Promise<ResultPage> {

@@ -7,6 +7,7 @@ import time
 
 from ..connection import unsupported_model
 from ..data_export import effective_filter_type
+from ..instrument import limits_of
 from .run_state import Instrument
 
 
@@ -21,9 +22,7 @@ def identify(keithley, events, address: str) -> Instrument:
             'address': address,
             'idn': idn,
             'model': instrument.model,
-            'max_source_v': spec.max_source_v if spec else None,
-            'max_source_i': spec.max_source_i if spec else None,
-            'max_power_w': spec.max_power_w if spec else None,
+            **limits_of(spec),
         })
     except Exception:
         pass

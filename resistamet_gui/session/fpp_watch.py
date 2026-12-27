@@ -89,4 +89,4 @@ class FourPointWatch:
             self._keithley.write(":OUTP OFF")
         except Exception:
             pass
-        self._control.finish('overpower')
+        self._control.fail('overpower')

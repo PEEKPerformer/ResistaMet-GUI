@@ -104,6 +104,14 @@ read.**
   `require_token` returns the matched role. Every existing role check already
   compares against `UI_ROLE`, so `agent` is refused wherever the `ui` role is
   required, with no further change.
+- **Off is for the PC, not for one backend** (2026-12-27). A backend checks the
+  machine file whenever an agent's token is presented, so turning agents off
+  in one window turns them out everywhere. Only a change from on to off
+  counts: `--allow-agents` goes on working while the setting is off.
+- **Turned off during an agent's run.** The run goes on, and the window is told.
+  Until it ends the agent may read, and stop it: it may be the only one minding
+  the run, when the backend has no window, and one that was going to stop after
+  N readings would otherwise leave the output on.
 - **The agent token never crosses stdout.** The desktop reads the handshake
   line, and the agent token has no business there.
 

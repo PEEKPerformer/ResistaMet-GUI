@@ -18,7 +18,7 @@ Non-finite floats (NaN sigma, an unmeasured temperature) serialize as ``null``;
 in-process sinks receive the real float. JSON has no NaN, and a client that
 must special-case a non-standard token is a client that will get it wrong.
 """
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -72,6 +72,9 @@ class InstrumentConnectedPayload(EventModel):
     max_source_v: Optional[float] = None
     max_source_i: Optional[float] = None
     max_power_w: Optional[float] = None
+    #: The stepped envelope behind the first two: (V, A) corners, the voltage
+    #: rising. Up to a corner's voltage, up to its current.
+    source_limits: Optional[List[Tuple[float, float]]] = None
 
 
 class LineFrequencyPayload(EventModel):
@@ -123,6 +126,8 @@ class SamplePayload(EventModel):
     derived: Optional[DerivedPayload] = None
     #: 4PP delta mode only.
     delta: Optional[DeltaPayload] = None
+    #: The instrument's 24-bit status word for this reading, as it came.
+    status_word: Optional[int] = None
 
 
 class CompliancePayload(EventModel):
@@ -146,6 +151,8 @@ class SweepSegmentPayload(EventModel):
     voltages: List[float] = Field(default_factory=list)
     currents: List[float] = Field(default_factory=list)
     compliance: List[str] = Field(default_factory=list)
+    #: The status word of the leg's last point.
+    status_word: Optional[int] = None
 
 
 class SweepFit(EventModel):
@@ -328,6 +335,8 @@ class VdpGeometryCompletePayload(EventModel):
     v_neg: float
     current_a: float
     compliance: List[str] = Field(default_factory=list)
+    #: The status words of this geometry's readings, combined bit by bit (or).
+    status_word: Optional[int] = None
 
 
 class VdpResultPayload(EventModel):
@@ -372,10 +381,38 @@ class PromptPayload(EventModel):
 
     prompt_id: str
     kind: Literal['vdp_geometry', 'safety_voltage_ack', 'cable_null_shorted',
-                  'fpp_current_decision']
+                  'fpp_current_decision', 'test_question']
     options: List[str] = Field(default_factory=list)
     requires_human: bool = True
     detail: Dict[str, Any] = Field(default_factory=dict)
+
+
+class TestResultPayload(EventModel):
+    """What a test (``testdefs``) worked out from its run.
+
+    ``final`` true: the numbers in the file's footer (``test_result.*``),
+    sent once the file is closed. False: the result so far, sent when a step
+    is entered by hand. ``value`` is the headline quantity and is None when
+    there is no result; ``reason`` then says why. A result with ``valid``
+    false and a value is kept for diagnosis only: the instrument reported a
+    state the run did not ask for. ``values`` holds everything else the
+    test's definition lists under ``records``, and the smallest and largest
+    voltage and current of the usable readings.
+    """
+
+    test_id: str
+    test_version: int
+    final: bool
+    path: Optional[str] = None
+    headline: str
+    valid: bool
+    reason: str = ''
+    value: Optional[float] = None
+    unit: str = ''
+    uncertainty: Optional[float] = None
+    uncertainty_is: str = ''
+    verdict: Optional[Literal['pass', 'fail']] = None
+    values: Dict[str, Any] = Field(default_factory=dict)
 
 
 class FppCurrentSelectedPayload(EventModel):
@@ -532,6 +569,7 @@ PAYLOAD_MODELS = {
     'prompt': PromptPayload,
     'prompt_resolved': PromptResolvedPayload,
     'fpp_current_selected': FppCurrentSelectedPayload,
+    'test_result': TestResultPayload,
     'run_started': RunStartedPayload,
     'profile_changed': ProfileChangedPayload,
     'aux_connected': AuxConnectedPayload,

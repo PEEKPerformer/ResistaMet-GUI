@@ -134,6 +134,27 @@ class TestTalkingToIt:
         assert 'withdrawn' not in str(caught.value)
         assert len(fake.seen) == 2  # read again and tried once more, then gave up
 
+    def test_a_refusal_does_not_cost_an_agent_the_stop_of_its_run(self, tmp_path):
+        """Turned off during its run, an agent finds no file, and its token is good
+        for two things. Whatever it tries first, it must still be able to stop."""
+        connection = tmp_path / 'connection.json'
+        _write(connection)
+        fake = FakeBackend()
+
+        def leaving(request):
+            if request.method != 'GET' and request.url.path != '/session/stop':
+                return httpx2.Response(401, json={'detail': 'invalid token'})
+            return fake(request)
+
+        async def scenario():
+            backend = Backend(str(connection), transport=httpx2.MockTransport(leaving))
+            await backend.call('GET', '/session')
+            connection.unlink()
+            with pytest.raises(BackendUnavailable):
+                await backend.call('POST', '/session/mark')
+            return [await backend.call('GET', '/session'), await backend.call('POST', '/session/stop')]
+        assert _run(scenario()) == [{'state': 'idle'}, {'state': 'idle'}]
+
     def test_nothing_listening_is_no_backend(self, tmp_path):
         path = tmp_path / 'connection.json'
         _write(path, url='http://127.0.0.1:6000')

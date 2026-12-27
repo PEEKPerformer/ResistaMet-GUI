@@ -45,13 +45,6 @@ def session(sink):
     made.close(timeout=5.0)
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 def _wait_for(predicate, timeout=5.0):
     deadline = time.time() + timeout
     while time.time() < deadline:
@@ -329,7 +322,7 @@ class TestStatus:
     def test_idle_status_is_exactly_this(self, session):
         """The reply's shape is a contract (session/status.py); pin it."""
         assert session.status() == {
-            'state': 'idle', 'run_id': None, 'mode': None, 'started_by': None, 'path': None,
+            'state': 'idle', 'run_id': None, 'mode': None, 'test': None, 'started_by': None, 'path': None,
             'last_seq': 0, 'pending_prompt': None, 'instrument': None,
             'output_may_be_on': [],
         }
@@ -402,7 +395,8 @@ class TestStatus:
         found = session.identify('GPIB0::24::INSTR')
         assert session.status()['instrument'] == found
         assert sorted(found) == ['address', 'idn', 'max_power_w', 'max_source_i',
-                                 'max_source_v', 'model']
+                                 'max_source_v', 'model', 'source_limits']
+        assert found['source_limits'] == [(21.0, 3.15), (63.0, 1.05)]       # the fake is a 2420
 
     def test_a_failed_identify_leaves_the_last_instrument(self, session, fake_rm, monkeypatch):
         found = session.identify('GPIB0::24::INSTR')

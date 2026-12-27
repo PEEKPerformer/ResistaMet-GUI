@@ -18,6 +18,7 @@ from resistamet_gui.system_utils import (
 )
 
 
+@pytest.mark.real_sleep_inhibitor
 class TestSleepInhibitor:
     """Tests for SleepInhibitor class."""
 

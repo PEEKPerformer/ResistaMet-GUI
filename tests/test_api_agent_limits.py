@@ -23,13 +23,6 @@ UI_TOKEN = 'ui-token'
 AGENT_TOKEN = 'agent-token'
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 @pytest.fixture
 def config(tmp_path):
     manager = ConfigManager(config_file=str(tmp_path / 'config.json'))
@@ -269,6 +262,17 @@ class TestStartAsAnAgent:
         assert reply.status_code == 422
         assert isinstance(reply.json()['detail'], str)
         assert 'vsource_voltage' in reply.json()['detail']
+
+
+def test_a_limit_lowered_at_another_backend_holds_for_this_ones_agent(agent, config, fake_rm):
+    """Agents are served by one backend; a person may change the limits at the other."""
+    start = {'mode': 'source_v', 'username': 'alice', 'sample_name': 's',
+             'overrides': {'vsource_voltage': 5.0}}
+    ConfigManager(config_file=config.config_file).set_agent_limits({'max_voltage_v': 2.0})
+    reply = agent.post('/session/start', json=start)
+    assert reply.status_code == 422
+    assert reply.json()['detail']['violations'][0]['allowed'] == 2.0
+    assert fake_rm.opened == []
 
 
 class TestTheUserAnAgentNames:

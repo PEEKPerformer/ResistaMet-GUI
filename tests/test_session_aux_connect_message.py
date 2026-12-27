@@ -26,13 +26,6 @@ def _settings(tmp_path, aux_address):
     }
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 def _aux_error(tmp_path, aux_address='ASRL99::INSTR'):
     sink = ListSink()
     ContinuousRun('resistance', 'r100', 'alice', _settings(tmp_path, aux_address), RunControl(),

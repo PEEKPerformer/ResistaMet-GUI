@@ -25,13 +25,6 @@ from resistamet_gui.session.samples import (
 OVERFLOW = 9.9e37
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 def _state(current=1e-3, delta=False):
     return FourPointState(source_current=current, delta_mode=delta, delta_settling=0.1,
                           power_warn_w=1.0, power_stop_w=2.0, stop_on_overpower=True)

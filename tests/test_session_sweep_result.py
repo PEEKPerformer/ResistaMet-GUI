@@ -13,8 +13,7 @@ from resistamet_gui.session.control import RunControl
 from resistamet_gui.session.emitter import EventEmitter, ListSink
 from resistamet_gui.session.run_summary import summarise
 
-from .test_session_sweep_failures import (  # noqa: F401 (fixtures)
-    _no_sleep_inhibitor, _settings, failing_rows)
+from .test_session_sweep_failures import _settings, failing_rows  # noqa: F401 (fixture)
 
 COMPLIANCE = 8      # bit 3 of the status word
 

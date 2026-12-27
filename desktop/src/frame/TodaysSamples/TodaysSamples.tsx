@@ -28,11 +28,13 @@ export interface TodaysSamplesProps {
   /** The one just measured, or on the plane. */
   current?: string | undefined;
   onOpen?: ((id: string) => void) | undefined;
+  /** Why the list could not be read; what it shows is then not all. */
+  problem?: string | undefined;
 }
 
 type Measured = TodaysSample & { value: number };
 
-export function TodaysSamples({ title, unit, quantity, samples, current, onOpen }: TodaysSamplesProps) {
+export function TodaysSamples({ title, unit, quantity, samples, current, onOpen, problem }: TodaysSamplesProps) {
   const scale = sampleScale(samples.filter((s): s is Measured => s.value !== null));
   return (
     <section className={styles.today} aria-label={`${title}, today's samples`} data-quantity={quantity}>
@@ -40,7 +42,8 @@ export function TodaysSamples({ title, unit, quantity, samples, current, onOpen 
         <h2>{title}</h2>
         <span>today</span>
       </header>
-      {samples.length === 0 ? <p className={styles.quiet}>None yet.</p> : null}
+      {problem ? <p className={styles.problem}>Not read: {problem}</p> : null}
+      {samples.length === 0 && !problem ? <p className={styles.quiet}>None yet.</p> : null}
       <ol className={styles.rows}>
         {samples.map((sample) => (
           <li key={sample.id} data-current={sample.id === current}>

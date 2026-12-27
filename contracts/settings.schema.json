@@ -922,6 +922,41 @@
           ],
           "title": "SpotRequest",
           "type": "object"
+        },
+        "TestRequest": {
+          "additionalProperties": false,
+          "description": "The test a run is asked to carry out (``testdefs``), and what was\nentered for it. ``version`` left out is the newest; one that is given and\nis no longer there is refused rather than replaced.",
+          "properties": {
+            "id": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Id",
+              "type": "string"
+            },
+            "inputs": {
+              "additionalProperties": true,
+              "title": "Inputs",
+              "type": "object"
+            },
+            "version": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Version"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "title": "TestRequest",
+          "type": "object"
         }
       },
       "additionalProperties": false,
@@ -973,6 +1008,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/SpotRequest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "test": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TestRequest"
             },
             {
               "type": "null"

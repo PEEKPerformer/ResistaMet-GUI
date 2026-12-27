@@ -1,5 +1,4 @@
 """A fault inside the shutdown itself: once only, output off, run_ended last."""
-import pytest
 
 from resistamet_gui.data_export import CsvExporter
 from resistamet_gui.session.continuous_run import ContinuousRun
@@ -23,13 +22,6 @@ def _settings(tmp_path):
         "file": {"auto_save_interval": 60, "data_directory": str(tmp_path / "data")},
         "output": {"format": "csv", "compression": "never", "compression_threshold_mb": 5},
     }
-
-
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
 
 
 def _writes(fake_rm):

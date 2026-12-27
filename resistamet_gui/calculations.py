@@ -585,8 +585,8 @@ _F84_TABLE3_F2 = (
 )
 
 # Table 5 — C_T (temperature coefficient of resistivity) for Si at 18–28 C.
-# Tuples of (rho [Ohm*cm], C_T n-type, C_T p-type). Linear interpolation in
-# log-rho is used per the standard's spirit (Table 5 spans ~6 decades).
+# Tuples of (rho [Ohm*cm], C_T n-type, C_T p-type), interpolated linearly in
+# rho; section 13.7 does not say how to read between the rows.
 _F84_TABLE5_CT = (
     (0.0006, 0.00200, 0.00160), (0.0008, 0.00200, 0.00160),
     (0.0010, 0.00200, 0.00158), (0.0012, 0.00184, 0.00151),

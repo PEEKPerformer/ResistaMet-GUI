@@ -61,6 +61,7 @@ export interface IdentifyReply {
   max_source_i: number | null;
   max_source_v: number | null;
   model: string | null;
+  source_limits?: [number, number][] | null;
 }
 export interface ImportChoice {
   address?: string | null;
@@ -170,6 +171,7 @@ export interface SessionStatus {
   run_id: string | null;
   started_by: string | null;
   state: "idle" | "identifying" | "running" | "paused" | "awaiting_prompt" | "stopping";
+  test: TestRef | null;
 }
 /**
  * The SourceMeter as last seen: what ``identify`` returns, and the data
@@ -183,6 +185,7 @@ export interface InstrumentInfo {
   max_source_i: number | null;
   max_source_v: number | null;
   model: string | null;
+  source_limits?: [number, number][] | null;
 }
 /**
  * An instrument whose output was turned on and never confirmed off.
@@ -200,8 +203,16 @@ export interface PendingPrompt {
   detail: {
     [k: string]: unknown | undefined;
   };
-  kind: "vdp_geometry" | "safety_voltage_ack" | "cable_null_shorted" | "fpp_current_decision";
+  kind: "vdp_geometry" | "safety_voltage_ack" | "cable_null_shorted" | "fpp_current_decision" | "test_question";
   options: string[];
   prompt_id: string;
   requires_human: boolean;
+}
+/**
+ * Which test a run carries out.
+ */
+export interface TestRef {
+  id: string;
+  title: string;
+  version: number;
 }

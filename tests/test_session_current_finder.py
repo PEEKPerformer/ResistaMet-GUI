@@ -54,13 +54,6 @@ def session(sink):
 
 
 @pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
-@pytest.fixture(autouse=True)
 def _no_minimum_settle(monkeypatch):
     """The fake settles at once; 18 reversals at 50 ms each are only waiting."""
     from resistamet_gui.session import current_finder

@@ -20,7 +20,7 @@ from resistamet_gui._simulator import FakeKeithley
 from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.instrument import Keithley2400
 from resistamet_gui.session.emitter import ListSink
-from resistamet_gui.session.instrument_lock import InstrumentBusy, hold_instrument
+from resistamet_gui.session.instrument_lock import InstrumentBusy, hold_instrument, lock_path
 from resistamet_gui.session.manager import MeasurementSession
 
 ADDRESS = 'GPIB0::24::INSTR'
@@ -232,6 +232,16 @@ class TestOverTheApi:
         assert agent.post('/session/output-checked', json=body).status_code == 403
         assert agent.get('/session').json()['output_may_be_on'] != []
         assert ui.post('/session/output-checked', json=body).json()['output_may_be_on'] == []
+
+    def test_a_lock_file_that_cannot_be_used_does_not_hide_it(self, clients):
+        """Nobody can hold a lock on it, and the status is where Stop answers."""
+        ui, _ = clients
+        path = lock_path(ADDRESS)
+        path.unlink(missing_ok=True)
+        path.mkdir()
+        for reply in (ui.get('/session'), ui.post('/session/stop')):
+            assert reply.status_code == 200
+            assert [e['address'] for e in reply.json()['output_may_be_on']] == [ADDRESS]
 
     def test_an_instrument_in_use_is_a_conflict(self, clients):
         ui, _ = clients

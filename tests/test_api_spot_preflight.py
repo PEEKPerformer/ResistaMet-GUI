@@ -224,12 +224,6 @@ class TestItIsNotARun:
 
 
 class TestAgainstASimulatedRun:
-    @pytest.fixture(autouse=True)
-    def _quiet_machine(self, monkeypatch):
-        from resistamet_gui import system_utils
-        monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-        monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
     def _run(self, client, sink, spot):
         overrides = {**SQUARE, 'sampling_rate': 50.0, 'fpp_samples': 3, 'fpp_current': 1e-4}
         before = _preflight(client, spot, overrides).json()

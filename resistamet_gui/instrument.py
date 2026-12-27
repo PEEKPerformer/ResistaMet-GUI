@@ -1,7 +1,7 @@
 import re
 import time
 from dataclasses import dataclass
-from typing import Optional
+from typing import Any, Dict, Optional, Tuple
 
 import pyvisa
 
@@ -14,47 +14,65 @@ from .constants import MAX_SWEEP_POINTS
 class ModelSpec:
     """Documented capabilities of one Keithley 2400-series model.
 
-    ``max_source_v`` and ``max_source_i`` are the largest magnitudes the
-    datasheet's source/sink limits allow (each at the other's lower limit);
-    ``max_power_w`` is its maximum DC output power. ``family``
+    ``source_limits`` is the DC envelope as the datasheet's source/sink
+    limits give it: ``(V, A)`` corners, the voltage rising. Up to a corner's
+    voltage the model sources up to its current; past the last there is
+    nothing. ``max_power_w`` is its maximum DC output power. ``family``
     distinguishes the original 2400 SCPI surface (2400/2410/2420/2425/2430/
     2440) from the 2450's TSP+SCPI surface, which diverges in some places.
     """
     model: str
-    max_source_v: float
-    max_source_i: float
+    source_limits: Tuple[Tuple[float, float], ...]
     max_power_w: float
     family: str
     notes: str = ""
 
+    @property
+    def max_source_v(self) -> float:
+        """The largest voltage, at the lowest current limit."""
+        return max(volts for volts, _ in self.source_limits)
+
+    @property
+    def max_source_i(self) -> float:
+        """The largest current, at the lowest voltage limit."""
+        return max(amps for _, amps in self.source_limits)
+
 
 # Keyed by the four-digit model number that appears in the IDN string,
 # e.g. "MODEL 2420" -> "2420". From each model's specifications ("MAX.
-# OUTPUT POWER", "SOURCE/SINK LIMITS"): the 2400/2401 sheet, 2410 Rev. D,
-# 2420 Rev. D, 2425 Rev. C, 2430 Rev. C, 2440 Rev. C, and SPEC-2450C.
-# The 20 W / 60 W / 50 W in the Series 2400 datasheet's ordering
-# information are nominal ratings, not these limits. The 2430 sheet's DC
-# limit names only the 105 V / 1.05 A corner; its 3.15 A is the DC 3 A
-# range's 105 %, as on the 2425.
+# OUTPUT POWER", "SOURCE/SINK LIMITS"), all on page 1: the 2400/2401 sheet,
+# 2410 Rev. D, 2420 Rev. D (Sep 2007), 2425 Rev. C, 2430 Rev. C, 2440 Rev. C,
+# and SPEC-2450 Rev. C ("Maximum output power and source limits"). The Series
+# 2400 datasheet (1KW-2798-3), p. 5-6, has the same corners for the 2400,
+# 2401, 2410, 2420 and 2440. The 20 W / 60 W / 50 W in its ordering
+# information are nominal ratings, not these limits. The 2430 sheet names
+# only the 105 V / 1.05 A corner for DC; the other, 21 V / 3.15 A, is in the
+# Series 2400 User's Manual (2400S-900-01 Rev. K), p. 6-13.
 # Add new entries when community submissions land hardware traces.
 _MODELS: dict[str, ModelSpec] = {
-    "2400": ModelSpec("2400", 210.0,  1.05, 22.0, family="2400"),
-    "2401": ModelSpec("2401", 21.0,   1.05, 22.0, family="2400",
+    "2400": ModelSpec("2400", ((21.0, 1.05), (210.0, 0.105)), 22.0, family="2400"),
+    "2401": ModelSpec("2401", ((21.0, 1.05),), 22.0, family="2400",
                        notes="Low-voltage variant of the 2400 (21 V max)"),
-    "2410": ModelSpec("2410", 1100.0, 1.05, 22.0, family="2400",
+    "2410": ModelSpec("2410", ((21.0, 1.05), (1100.0, 0.021)), 22.0, family="2400",
                        notes="High-voltage model — special handling for >100V"),
-    "2420": ModelSpec("2420", 63.0,   3.15, 66.0, family="2400"),
-    "2425": ModelSpec("2425", 105.0,  3.15, 110.0, family="2400"),
-    "2430": ModelSpec("2430", 105.0,  3.15, 110.0, family="2400",
+    "2420": ModelSpec("2420", ((21.0, 3.15), (63.0, 1.05)), 66.0, family="2400"),
+    "2425": ModelSpec("2425", ((21.0, 3.15), (105.0, 1.05)), 110.0, family="2400"),
+    "2430": ModelSpec("2430", ((21.0, 3.15), (105.0, 1.05)), 110.0, family="2400",
                        notes="Pulse mode reaches 10.5 A (10 A range, 8% duty "
                              "cycle max); the limits here are DC"),
-    "2440": ModelSpec("2440", 42.0,   5.25, 55.0, family="2400"),
-    "2450": ModelSpec("2450", 210.0,  1.05, 20.0, family="2450",
+    "2440": ModelSpec("2440", ((10.5, 5.25), (42.0, 1.05)), 55.0, family="2400"),
+    "2450": ModelSpec("2450", ((21.0, 1.05), (210.0, 0.105)), 20.0, family="2450",
                        notes="Touchscreen successor — TSP+SCPI surface; "
                              "some FORM/STAT details may differ from 2400 family"),
 }
 
 _IDN_MODEL_RE = re.compile(r"MODEL\s+(\d{4})", re.IGNORECASE)
+
+
+def limits_of(spec: Optional[ModelSpec]) -> Dict[str, Any]:
+    """What a client is told of a model's limits; None for one we do not know."""
+    return {name: getattr(spec, name, None)
+            for name in ('max_source_v', 'max_source_i', 'max_power_w', 'source_limits')}
 
 
 def parse_model_from_idn(idn: str) -> Optional[ModelSpec]:

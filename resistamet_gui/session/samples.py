@@ -106,6 +106,12 @@ def fixed_range_for(settings, auto_key, limit_key):
     return limit if np.isfinite(limit) and limit > 0 else None
 
 
+def _ratio(voltage, current) -> float:
+    """V/I of a source mode's reading; NaN where there is none."""
+    return (voltage / current if np.isfinite(voltage) and np.isfinite(current) and current != 0
+            else float('nan'))
+
+
 def parse_resistance(parts, stat_word, hw_compliance, measurement_settings, nplc,
                   model_name, mode_state, events, reading_str=''):
     """Parse a resistance reading: V, I, R, plus sigma_R and the cable null.
@@ -155,6 +161,9 @@ def parse_resistance(parts, stat_word, hw_compliance, measurement_settings, nplc
     )
     data_dict = {
         'voltage': voltage, 'current': current, 'resistance': value,
+        # The two that sigma_r is made of, outside the Enhanced table.
+        'voltage_unc': voltage_uncertainty(voltage, model=model_name, nplc=nplc),
+        'current_unc': current_uncertainty(current, model=model_name, nplc=nplc),
         'resistance_unc': sigma_r,
     }
 
@@ -199,6 +208,7 @@ def parse_source_v(parts, stat_word, hw_compliance, measurement_settings, nplc,
         'current': current, 'voltage': voltage,
         'voltage_unc': sigma_v_src,
         'current_unc': sigma_i_meas,
+        'resistance': _ratio(voltage, current),
         'resistance_unc': sigma_r,
     }
 
@@ -238,6 +248,7 @@ def parse_source_i(parts, stat_word, hw_compliance, measurement_settings, nplc,
         'voltage': voltage, 'current': current,
         'voltage_unc': sigma_v_meas,
         'current_unc': sigma_i_src,
+        'resistance': _ratio(voltage, current),
         'resistance_unc': sigma_r,
     }
 
@@ -428,7 +439,7 @@ def build_row(mode, elapsed_time, data_dict, compliance_status, event_marker,
         # source_v or source_i
         v = data_dict.get('voltage', float('nan'))
         i = data_dict.get('current', float('nan'))
-        r = (v / i) if np.isfinite(v) and np.isfinite(i) and i != 0 else float('nan')
+        r = data_dict.get('resistance', float('nan'))
         r_unc = data_dict.get('resistance_unc', float('nan'))
         if mode == 'source_v':
             i_unc = data_dict.get('current_unc', float('nan'))

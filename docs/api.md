@@ -62,6 +62,8 @@ While it is on, the sidecar writes the agent token to a connection file, which i
 - The file is created readable by this user only (mode 0600, in a 0700 directory). On Windows the mode bits do nothing; the user's profile directory is what keeps other accounts out.
 - It is written once the port is bound, and removed when the sidecar exits or access is turned off. The agent token never appears on stdout or in the log.
 - The `ui` role turns access on or off at once by changing `allow_agents` with `PATCH /profiles/{username}`. Off withdraws the token: an agent holding it gets 401 on its next request. Each time access is turned on, the token is new.
+- Off is for the PC. Turned off in any window, it is off at every backend from its agent's next request, also one started with `--allow-agents`. Turning it on lets agents in only at the backend that was asked.
+- A run an agent started is not stopped by turning agents off. The backend logs `agents_turned_off` for the person at the window, and until that run ends the agent may still read (`GET`), wait on the run (`POST /session/wait`) and end it (`POST /session/stop` or `/session/abort`). Everything else is 401, and so is everything once the run is over.
 - One file serves one backend. If the file names a process that is still running, another backend is serving agents: this one leaves the file alone, runs without agent access and logs an error saying so. A file whose process is gone is stale and is replaced.
 - `GET /agents` tells the `ui` role whether access is in force (`{"enabled": true}`), which is not always the stored setting: `--allow-agents` turns it on without the setting, and another backend holding the file keeps it off.
 
@@ -126,7 +128,8 @@ One sidecar drives one instrument and one run at a time.
   "last_seq": 77,
   "pending_prompt": null,
   "instrument": {"address": "GPIB0::24::INSTR", "idn": "KEITHLEY …", "model": "2420",
-                 "max_source_v": 63.0, "max_source_i": 3.15, "max_power_w": 66.0},
+                 "max_source_v": 63.0, "max_source_i": 3.15, "max_power_w": 66.0,
+                 "source_limits": [[21.0, 3.15], [63.0, 1.05]]},
   "output_may_be_on": []
 }
 ```
@@ -153,7 +156,7 @@ Non-finite floats (an unmeasured temperature, an uncertainty that could not be c
 | `POST /session/stop` | | `SessionStatus` | Never fails; a no-op when idle |
 | `POST /session/abort` | | `SessionStatus` | Never fails |
 | `POST /session/pause`, `POST /session/resume` | | `SessionStatus` | 409 no run in progress |
-| `POST /session/mark` | `{"label": "MARK"}` (label optional) | `SessionStatus` | 409 no run in progress |
+| `POST /session/mark` | `{"label": "MARK"}` (label optional), or `{"step": 0.5}`: the new value of the quantity a [test](#tests) steps by hand | `SessionStatus` | 409 no run in progress; 422 a step when the run's test has none, or there is no test |
 | `POST /session/wait` | `{"until", "timeout_s": 60, "then_stop": false, "ignore_prompt_id"?, "known_prompt_id"?}`; `until` is `run_ended`, `prompt`, `prompt_answered`, `samples:N` or `state:<state>`; at most 120 s | `{"fired", "until", "waited_s", "status"}`, and where they apply `samples`, `prompt_at_start`, `stopped`, `run_ended` | Waits on the current run and answers once: when the condition holds, at a prompt the call does not name, when the run is over, or at the timeout; `fired` says which. `then_stop` stops the run when the condition holds and answers once it has ended. Hanging up ends the wait and stops nothing. 422 for a condition it does not know |
 | `POST /session/prompt` | `{"prompt_id", "choice", "fields": {}}` | `SessionStatus` | 409 no prompt pending; 409 `prompt_id` stale or already answered; 422 `choice` not among the prompt's `options`, or `fields` the prompt does not take ([Prompts](#prompts)); 403 prompt needs a human and the role is not `ui`. Each leaves the prompt pending |
 | `POST /session/output-checked` | `{"address"}` | `SessionStatus`. A person has looked: [that output](#an-output-left-on) is off. | 403 a role other than `ui`; 409 the instrument is in use |
@@ -169,6 +172,7 @@ Non-finite floats (an unmeasured temperature, an uncertainty that could not be c
 | `overrides` | object | Flat measurement keys, e.g. `{"res_test_current": 1e-3}`. Allowed keys per mode come from `GET /schema/settings`. Refused with 422: unknown keys, the profile-owned `settling_time`, the machine-local `gpib_address`, `visa_library` and `gpib_interface` (a run uses the instrument and the VISA backend this machine is set up with), the machine's `allow_agents`, the touch-safety keys `safety_voltage_warn_v`, `safety_voltage_warn_silenced` and `safety_voltage_warn_silenced_until` (a run request cannot arrange never to be asked), and the agent limits `max_voltage_v`, `max_current_a` and `max_power_w`. Values are type-checked strictly: `"1e-3"` is not a number and `"false"` is not a boolean. |
 | `prompt_timeout_s` | number > 0, default 900 | How long a prompt may wait before the run is abandoned. Left out by the `ui` role, a van der Pauw run's wiring prompts wait without limit: the output is off, and giving up would lose the geometries already measured. |
 | `spot` | object or null | Four-point only (422 for other modes): `{"map_id", "index", "label", "x_mm"?, "y_mm"?, "angle_deg"?}`. See [Concepts → Spots and maps](concepts.md#spots-and-maps). |
+| `test` | object or null | `{"id", "version"?, "inputs": {}}`: the [test](#tests) to carry out. `mode` must be the test's. Its settings come between the profile's and `overrides`. Without `version`, the newest. Refused with 422: an unknown test or version, an input that is missing or wrong (`test.<name>` in the detail), a pre-check that finds the run could give no result. |
 | `client` | object or null | `{"name", "version"}`, each 1–64 characters from letters, digits, space and `. _ + -`. Written to the file header as `client.*`. |
 
 `start` returns as soon as the run thread exists. Whether the run then connects, configures and measures is told through events; a run that fails to connect still ends with `run_ended`.
@@ -187,7 +191,7 @@ Non-finite floats (an unmeasured temperature, an uncertainty that could not be c
 | `PATCH /profiles/{username}` | any of the sections (`measurement`, `display`, `file`, `output`, `agent_limits`), each with only the keys to change | The updated profile. Keys not sent keep their stored values. | 404 unknown user; 422 no section given, or the result would not be valid (`detail.issues` lists `section`, `key`, `message`; an old out-of-range value you are not touching does not block the edit); 409 the patch has `gpib_address`, `visa_library` or `gpib_interface` and a run is active; 403 a role other than `ui` changes a touch-safety key, an agent limit, a VISA library path or `allow_agents` (sending one back unchanged is not a change) |
 | `GET /agents` | | `{"enabled": bool}`: whether [agent access](#agent-access) is in force | 403 a role other than `ui` |
 | `GET /schema/settings` | | `{"modes": {mode: {"model", "fields": [...], "override_keys": [...], "keys": {key: {...}}, "fixed": {key: value}}}, "prompt_timeout_s": {"default", "maximum"}}`; `vdp` also has `wiring` | |
-| `POST /settings/resolve` | `{"mode", "username", "overrides": {}, "strict": true}` | `{"settings", "derived", "ok", "issues": [{"key","message","severity"}], "warnings": [{"keys","message"}], "hazard", "agent_limits"}` | 422 unknown mode; 422 a role other than `ui` names a user who has no profile |
+| `POST /settings/resolve` | `{"mode", "username", "overrides": {}, "strict": true, "test"?}` | `{"settings", "derived", "ok", "issues": [{"key","message","severity"}], "warnings": [{"keys","message"}], "hazard", "agent_limits"}` | 422 unknown mode, or a test of another mode; 422 a role other than `ui` names a user who has no profile |
 
 `/settings/resolve` answers "what would this run use, and what is wrong with it" without touching the instrument. `derived` has `max_rate_hz`, plus `sweep_points` for a sweep and `worst_case_power_w` for four-point. `hazard` (`HazardPreview`) is the touch-safety check on the resolved values, `hazardous`, `voltage_v`, `threshold_v` and `reason`, and what a start by the asking role would do about it: `will_prompt` when it would stop at the question, `silenced` when the profile silenced it for the runs a person starts, with `silenced_until` (Unix time, null for good). It is null when the voltage it reads has an error. `agent_limits` is `{"ok", "violations"}`, the verdict an agent's start would get ([Agent limits](#agent-limits)), for whichever role asks; it is null when the settings have errors. `ok` is false when any issue has severity `error`; `start` refuses exactly those requests. A value the mode forces (four-point and van der Pauw always run with `auto_zero: on` and a filter count of 10) wins over an override, and the reply carries a warning issue naming the key, the value in force and the one not used. A strict resolve also checks the profile's `file`, `output` and `display` sections; their issues are keyed with the section (`output.format`), and `display` problems are warnings only.
 
@@ -210,6 +214,18 @@ When `config.json` or this PC's `machine.json` exists and cannot be read (a sync
 | `POST /settings/import` | `ImportChoice`: `path`, `sha256` from the offer, `operators` (`name`, `action` `add` or `overwrite`, `data_directory`), `address` (one of the offered, or null) | `ImportResult`: `operators`, `address`, `backups` | 403 role is not `ui`; 409 a run is on, the file changed since the offer, or an operator to `add` is already here; 422 something that was not offered; 500 not saved |
 
 The backend opens only the file it is given and never writes to it. All the operators are stored in one save or none is, and the settings files as they were are kept beside themselves as `….before-import-<UTC time>`. What is left out, and why, is in [Settings](settings.md#coming-from-version-1).
+
+### Tests
+
+A [test](tests.md) is a named, versioned definition over one of the modes. The models are in `contracts/tests.schema.json`.
+
+| Method and path | Request | Reply | Errors |
+|---|---|---|---|
+| `GET /tests` | query `user` | `{"tests": [{"scope", "hash", "definition", "page"}], "unreadable": [{"id", "reason"}], "never_held": {key: reason}}`: the newest version of every test the user can choose, their own first. `scope` is `built-in`, `shared` or `personal`; `page` is the definition as Markdown. `unreadable` lists saved tests this version cannot use; `never_held` the run settings a saved test may not hold | |
+| `POST /tests` | `{"username", "title", "shared": false, "based_on": {"id", "version"?} or "mode", "settings": {}, "inputs": {}, "why": ""}` | **201** the saved test, as `GET /tests` lists it. The same title again is a new version | 403 a role other than `ui`; 404 unknown user; 409 no profile store; 422 a setting a test may not hold, a value out of bounds, a title another test has |
+| `DELETE /tests/{id}` | query `user`, `shared` (false) | **204**. The test leaves the list; its versions stay in the config file and can still be run by number | 403; 404 |
+
+`POST /settings/resolve` with `test` answers for the run that test would make. `settings.test` is then what the file will say of it: `id`, `title`, `version`, `definition` (the hash), `inputs`, `departures` (`{setting: {"test", "used"}}`) and `prechecks` (`{name: {"status", "message"}}`). An input that is missing or wrong, and a pre-check that refuses, is an issue keyed `test.<name>`. Such a resolve is always strict.
 
 ### Instruments
 
@@ -294,12 +310,12 @@ log:cleanup, run_ended
 | `run_started` | `mode`, `sample_name`, `username`, `settings` (the full resolved settings the run uses), `started_at`, `started_by` (the role that [started the run](#who-started-a-run); `null` for a run started without the API) | First event of a run. |
 | `log` | `level` (`info`, `warning`, `error`), `code`, `message` | Progress in words. `message` is the text a UI shows; act on `code`. |
 | `error` | `code`, `source` (`smu`, `aux`, `file`, `run`), `message`, `fatal`, `diagnosis` | Something failed. `diagnosis` is null unless [the instrument could not be reached](#when-the-instrument-cannot-be-reached). |
-| `instrument_connected` | `address`, `idn`, `model`, `max_source_v`, `max_source_i`, `max_power_w` | `*IDN?` answered. |
+| `instrument_connected` | `address`, `idn`, `model`, `max_source_v`, `max_source_i`, `max_power_w`, `source_limits` | `*IDN?` answered. `source_limits` is the DC envelope of the datasheet, `[V, A]` corners with the voltage rising: up to a corner's voltage, up to its current. |
 | `line_frequency` | `hz`, `assumed` | Continuous modes and sweep; not van der Pauw. |
 | `aux_connected` | `driver`, `address`, `channels` | An auxiliary sensor opened. |
 | `profile_changed` | `username`, `changed_by` (the role), `created`, `changes` (each `section`, `key`, `old`, `new`) | A role other than `ui` changed a profile, or added a user (`created`, with no changes). It carries the current run's `run_id` while one is going, else null. An edit by the window is not announced. |
 | `file_opened` | `path`, `columns`, `units` | The data file exists and its columns are fixed. |
-| `sample` | `t_unix`, `elapsed_s`, `compliance` (`OK`, `V_COMP`, `I_COMP`), `event_marker`, `values`, `derived`, `delta` | One row. `values` has `voltage`, `current` and per mode `resistance`, `resistance_unc`, `voltage_unc`, `current_unc`, plus auxiliary channels. `derived` (four-point): `ratio`, `rs`, `rho`, `sigma`, `v_unc`, `i_unc`, `method` (`f84` or `legacy`). `delta` (four-point delta mode): `v_plus`, `v_minus`, `r_f`, `r_r`. |
+| `sample` | `t_unix`, `elapsed_s`, `compliance` (`OK`, `V_COMP`, `I_COMP`), `event_marker`, `values`, `derived`, `delta` | One row. `values` has `voltage`, `current` and, in every mode but four-point, `voltage_unc`, `current_unc`, `resistance` (V/I in the source modes) and `resistance_unc`, plus auxiliary channels. `derived` (four-point): `ratio`, `rs`, `rho`, `sigma`, `v_unc`, `i_unc`, `method` (`f84` or `legacy`). `delta` (four-point delta mode): `v_plus`, `v_minus`, `r_f`, `r_r`. `status_word`: the instrument's 24-bit status word for the reading, as it came (`sweep_segment` and `vdp_geometry_complete` have one too). |
 | `statistics` | `n`, `n_excluded`, and per quantity (`r`; `i`, `r`; `v`, `r`; or `rs`, `rho`, `sigma`, by mode) `n`, `mean`, `sd`, `rsd_pct`, `min`, `max`, `drift`, `u_drift`, `u_inst`, on four-point also `u_stat`, `u_total` | The run's statistics so far, over the rows in its file. At most four a second, and once more after the last row: that one is the [footer](outputs.md#statistics-resistance-and-source-runs). A reconnecting client is replayed the newest only. |
 | `compliance` | `kind` (`Voltage`, `Current`), `stop_on_compliance` | The source is in compliance (transitions only on the wire). |
 | `overpower_trip` | `measured_w`, `stop_w` | Four-point probe-safety hard stop. |
@@ -309,6 +325,7 @@ log:cleanup, run_ended
 | `spot_complete` | `spot` (or null), `path`, `stats` (`n`, `n_excluded`, `end_reason`, `rs`, `rho`, `sigma`) | A four-point file was finalized; `stats` is its [`spot_stats`](outputs.md#spot_stats-every-four-point-run) footer. |
 | `vdp_geometry_complete` | `index`, `name`, `group`, `label_pos`, `v_pos`, `label_neg`, `v_neg`, `current_a`, `compliance` | One F76 geometry measured. `compliance` lists the labels (`label_pos`, `label_neg`) of the readings taken in voltage compliance; empty when neither was. |
 | `vdp_result` | `rho_a`, `rho_b`, `rho_avg`, `sheet_resistance`, `q_a`, `q_b`, `f_a`, `f_b`, `homogeneous`, `asymmetry_pct`, `voltages`, `current_a`, `thickness_cm`, `sheet_resistance_uncertainty`, `rho_avg_uncertainty`, `valid`, `invalid_reason`, `compliance`, `compliance_readings` | The finished van der Pauw result, as in the file footer. With no thickness (`thickness_cm` 0) the four resistivity fields are null. `valid` false: the numbers are not a measurement (a reading in compliance, or signs that cannot be one sample's) and `invalid_reason` says why; `homogeneous` is then false, and with inconsistent signs `sheet_resistance` and `asymmetry_pct` are null. |
+| `test_result` | `test_id`, `test_version`, `final`, `path`, `headline`, `valid`, `reason`, `value`, `unit`, `uncertainty`, `uncertainty_is`, `verdict` (`pass`, `fail` or null), `values` | What a [test](#tests) worked out. `final` true: the file is closed and these are the numbers in its footer. False: the result so far, sent when a step is entered. `value` is null when there is no result, and `reason` says why; with `valid` false a value is for diagnosis only. |
 | `prompt` | `prompt_id`, `kind`, `options`, `requires_human`, `detail` | The run is blocked. |
 | `prompt_resolved` | `prompt_id`, `choice` (null when a stop or the timeout ended the wait), `answered_by` (always null at this commit) | |
 | `paused`, `resumed`, `stopping` | `reason` | As observed by the acquisition thread. |
@@ -329,9 +346,11 @@ A prompt is a decision the run cannot make. The run emits `prompt`, the session 
 | `safety_voltage_ack` | After `run_started`, before the instrument is opened, when the run's [gating voltage](concepts.md#touch-safety-warning) reaches the profile's threshold and the profile has not silenced the warning; on a run started by a role other than `ui`, at 30 V or the profile's lower threshold, [silenced or not](#an-agents-run-always-asks) | `acknowledge`, `cancel` | `voltage_v`, `threshold_v`, `reason`, `message`; and whose run it is: `started_by` (the role, null outside the API), `mode`, `sample_name`, `username` |
 | `vdp_geometry` | Before each of the four van der Pauw geometries, with the output off | `proceed`, `abort` | `index`, `name`, `group`, the four contact numbers `source_high`, `source_low`, `sense_high`, `sense_low`, `label_pos`, `label_neg`, and `message`, the wiring in words (`Geometry 1 of 4: connect Force HI→C2, Force LO→C1, Sense HI→C3, Sense LO→C4, then press Measure.`), as the run's log line says it. Both windows answer `proceed` with a button labelled Measure |
 
-A third kind, `cable_null_shorted`, is declared in the contract; no run raises it at this commit.
+| `test_question` | For a [test](#tests) that asks one, after `run_started` and any touch-safety prompt, before the instrument is opened | `proceed`, `abort` | `title`, `message` (the question), `inputs` (`[{"label", "value", "unit"}]`, what was entered) |
 
-Both kinds are `requires_human: true`: they assert something only a person at the bench can know (the leads were moved, the voltage is understood). Only the `ui` role may answer them. Software that holds the `ui` token can answer them, and then it is making that assertion.
+A further kind, `cable_null_shorted`, is declared in the contract; no run raises it at this commit.
+
+These kinds are `requires_human: true`: they assert something only a person at the bench can know (the leads were moved, the voltage is understood, the resistor is connected). Only the `ui` role may answer them. Software that holds the `ui` token can answer them, and then it is making that assertion.
 
 `cancel` ends the run with reason `cancelled`, no instrument opened and no file. An unanswered prompt ends the run after `prompt_timeout_s` with reason `prompt_timeout`. A stop or abort releases the wait.
 

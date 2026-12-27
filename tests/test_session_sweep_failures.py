@@ -25,13 +25,6 @@ def _settings(tmp_path, **measurement):
     return base
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 def _sweep(tmp_path, **measurement):
     sink = ListSink()
     ContinuousRun('sweep', 'diode', 'alice', _settings(tmp_path, **measurement), RunControl(),

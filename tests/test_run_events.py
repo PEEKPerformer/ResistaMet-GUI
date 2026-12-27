@@ -4,7 +4,6 @@ These drive the procedures directly with a list sink — no Qt, no QThread — s
 the event stream is what is under test rather than the adapter.
 """
 import os
-from pathlib import Path
 
 import pytest
 
@@ -44,13 +43,6 @@ def _run(tmp_path, mode='resistance', **measurement):
 
 def _reasons(sink):
     return [e.payload['reason'] for e in sink.of_type('run_ended')]
-
-
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
 
 
 class TestRunEnded:

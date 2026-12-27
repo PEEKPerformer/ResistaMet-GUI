@@ -20,12 +20,15 @@ from ..schema.hazard import preview as hazard_preview
 from ..schema.profile import SECTION_MODELS, section_issues
 from ..schema.resolve import allowed_override_keys, resolve_run_settings
 from ..schema.settings_common import InstrumentSettings, SafetySettings
-from ..schema.settings_modes import MODE_MODELS, PROMPT_TIMEOUT_MAX_S, RunRequest
+from ..schema.settings_modes import (MODE_MODELS, PROMPT_TIMEOUT_MAX_S, RunRequest,
+                                     TestRequest)
 from ..session.manager import MeasurementSession, SessionBusy
 from ..session.status import IdentifyReply, ScanReply
 from ..session.vdp_run import wiring_protocol
+from ..testdefs.resolve import resolve_test_run
 from .app import (UI_ROLE, agent_limit_verdict, busy_as_conflict, config_status, get_session,
                   json_safe, refuse_unknown_user, refuse_unread_settings, require_token)
+from .routes_tests import named_definition
 
 router = APIRouter(tags=["settings"])
 
@@ -50,6 +53,8 @@ class ResolveRequest(BaseModel):
     username: str = Field(min_length=1)
     overrides: Dict[str, Any] = Field(default_factory=dict)
     strict: bool = True
+    #: The test the run would carry out. Always strict, as its start is.
+    test: Optional[TestRequest] = None
 
 
 class ProfilePatch(BaseModel):
@@ -303,11 +308,11 @@ def patch_profile(username: str, body: ProfilePatch, request: Request,
         # its next request, not after a restart. Only a change does
         # anything, so a client resending the stored value cannot withdraw
         # access that --allow-agents gave.
-        access = request.app.state.api.agent_access
+        state = request.app.state.api
         if config.get_allow_agents():
-            access.enable()
+            state.agent_access.enable()
         else:
-            access.disable()
+            state.turn_agents_out()
     return _profile_sections(merged)
 
 
@@ -323,7 +328,9 @@ def agent_access_status(request: Request, role: str = Depends(require_token)):
     if role != UI_ROLE:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
                              detail="only the user interface can see agent access")
-    return {"enabled": request.app.state.api.agent_access.enabled}
+    state = request.app.state.api
+    state.heed_the_switch()
+    return {"enabled": state.agent_access.enabled}
 
 
 @router.get("/schema/settings")
@@ -373,13 +380,26 @@ def resolve(body: ResolveRequest, request: Request,
 
     ``hazard`` (``HazardPreview``) is the touch-safety check as a start by
     this role would make it, and whether that start would stop to ask.
+
+    With ``test``, ``settings.test`` (``TestRecord``) is what the run's file
+    would say of it: the inputs, every departure from what the test fixes,
+    and what the pre-checks found. An input that is missing or wrong, and a
+    pre-check that refuses, is an issue keyed ``test.<name>``.
     """
     if body.mode not in MODE_MODELS:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                              detail=f"unknown mode '{body.mode}'")
     refuse_unknown_user(request.app.state.api, body.username, role)
     profile = _config(request).get_user_settings(body.username)
-    resolved = resolve_run_settings(profile, body.mode, body.overrides, strict=body.strict)
+    if body.test is None:
+        resolved = resolve_run_settings(profile, body.mode, body.overrides, strict=body.strict)
+    else:
+        definition = named_definition(request, body.username, body.test)
+        if definition.mode != body.mode:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                 detail=f"test '{definition.id}' is for mode "
+                                        f"'{definition.mode}', not '{body.mode}'")
+        resolved = resolve_test_run(profile, definition, body.test.inputs, body.overrides)
     hazard = None
     if resolved.hazard is not None:  # else the voltage it reads has an error
         hazard = hazard_preview(resolved.settings, body.mode, role == UI_ROLE, time.time())

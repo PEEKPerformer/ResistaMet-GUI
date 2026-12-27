@@ -22,13 +22,6 @@ from resistamet_gui.session.manager import MeasurementSession
 HALF = '{"users": ["ali'
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 @pytest.fixture
 def files(tmp_path):
     """The two settings files, whole, with alice's profile in them."""
@@ -110,6 +103,9 @@ def test_nothing_is_saved_over_it_before_a_person_decides(files, open_api, which
         if client is ui:    # an agent may not import, whatever the files are like
             assert client.post('/settings/import', json={
                 'path': str(broken), 'sha256': '', 'operators': []}).status_code == 503
+        assert client.post('/tests', json={
+            'username': 'alice', 'title': 'Mine', 'mode': 'resistance'}).status_code == 503
+        assert client.delete('/tests/mine', params={'user': 'alice'}).status_code == 503
         assert client.patch('/profiles/alice',
                             json={'measurement': {'nplc': 1.0}}).status_code == 503
     assert broken.read_text() == HALF
@@ -166,3 +162,40 @@ def test_an_unreadable_machine_file_is_copied_aside_before_a_save(files, open_ap
     assert json.loads(machine.read_text()) == {'gpib_address': 'GPIB0::5::INSTR'}
     assert open(problem['kept_as']).read() == HALF
     assert len(list(tmp_path.glob('machine.json.corrupt-*'))) == 1
+
+
+@pytest.mark.parametrize('second', ['{"measurement": null, "users": ["alice"]}',
+                                    '{"user_settings": null}', '[]', HALF])
+def test_one_broken_file_after_another_never_opens_the_gate(files, open_api, fake_rm, second):
+    """The second one parses. Looking again at it used to end in an error with
+    the first already forgotten, and the start after that ran on the defaults."""
+    config, _ = files
+    config.write_text(HALF)
+    ui, _ = open_api(files)
+    assert ui.post('/session/start', json=RUN).status_code == 503
+
+    config.write_text(second)
+
+    for _ in range(3):
+        refused = ui.post('/session/start', json=RUN)
+        assert refused.status_code == 503 and str(config) in refused.json()['detail']
+        assert ui.get('/config').json()['unreadable'] != []
+    assert fake_rm.opened == [] and config.read_text() == second
+
+
+def test_an_error_while_looking_again_does_not_open_the_gate(files, open_api, fake_rm,
+                                                             monkeypatch):
+    """Whatever the error is: the gate opens on a load that succeeded."""
+    config, _ = files
+    config.write_text(HALF)
+    ui, _ = open_api(files)
+
+    def broken(manager):
+        raise RuntimeError("a fault nobody foresaw")
+    monkeypatch.setattr(ConfigManager, '_migrate_output_reset', broken)
+    config.write_text('{"users": ["alice"]}')
+    for _ in range(2):
+        with pytest.raises(RuntimeError):
+            ui.post('/session/start', json=RUN)
+    monkeypatch.undo()
+    assert fake_rm.opened == []
