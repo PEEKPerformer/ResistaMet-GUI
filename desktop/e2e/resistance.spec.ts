@@ -116,6 +116,50 @@ test("what is not as in the profile is named, and goes back in one press", async
   await expect(app.main).not.toContainText("Not as in the profile");
 });
 
+test("a cable null is measured, shown, taken off 2-wire readings only, and cleared", async ({ app, backend, page }) => {
+  // The route as it is specified; the backend's own is not in yet.
+  const measured = { resistance_ohm: 0.183, test_current_a: 1e-3, measured_at: Date.now() / 1000, measured_by: "Ada", address: "GPIB0::24::INSTR" };
+  let asked: unknown = null;
+  await page.route("**/instruments/cable-null", async (route) => {
+    const headers = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*" };
+    if (route.request().method() === "POST") asked = route.request().postDataJSON();
+    await route.fulfill({ headers, json: route.request().method() === "POST" ? measured : { cable_null: null } });
+  });
+  await backend.addOperator("Ada");
+  await backend.call("PATCH", "/profiles/Ada", { measurement: FIXED });
+  await app.open({ operator: "Ada", sample: "film 3" });
+  const inForce = app.main.getByRole("group", { name: "Cable null in force" });
+  await expect(inForce).toBeHidden();
+
+  await app.main.getByRole("button", { name: "More" }).click();
+  await app.main.getByRole("button", { name: "Measure the leads" }).click();
+  // Nothing flows until the tips are said to be shorted.
+  await expect(app.main).toContainText("Short the two tips together.");
+  expect(asked).toBeNull();
+  await app.main.getByRole("button", { name: "Measure the leads" }).click();
+  await expect(inForce).toContainText(/Ada, \d\d:\d\d−183\smΩ/);
+  expect(asked).toEqual({ username: "Ada", test_current_a: 1e-3 });
+
+  await app.startRun();
+  await app.measureMore(1);
+  await expect(app.main).toContainText(/less 183\smΩ cable null/);
+  await app.stop();
+  await app.expectEnded("user stop");
+  const file = await backend.dataFile("Ada");
+  expect(Number(file.header["params.cable_null_ohm"])).toBe(0.183);
+  for (const row of file.rows) expect(Number(row.R_ohm)).toBeCloseTo(99.817, 6);
+
+  await app.main.getByRole("radio", { name: "4-wire" }).check({ force: true });
+  await expect(inForce).toContainText("not used in 4-wire");
+  await app.startRun();
+  await app.measureMore(1);
+  await expect(app.main).not.toContainText("cable null");
+  await app.stop();
+  await app.expectEnded("user stop");
+  await inForce.getByRole("button", { name: "Clear" }).click();
+  await expect(inForce).toBeHidden();
+});
+
 test("Enter in a number takes the number and does not start a run", async ({ app, backend, page }) => {
   await backend.addOperator("Ada");
   await backend.call("PATCH", "/profiles/Ada", { measurement: FIXED });

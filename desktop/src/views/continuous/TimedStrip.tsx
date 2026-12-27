@@ -15,6 +15,8 @@ import { FixedField, Key, NumberField, Segmented } from "../../ui";
 import { differs, Marked, refuses, SettingField, type Settings } from "../shared/SettingField";
 import type { Run } from "../shared/useRun";
 import { useStartReasons } from "../shared/useStartReasons";
+import { CableNullMeasure, CableNullTag } from "./CableNull";
+import { useNulling } from "./useNulling";
 import styles from "./continuous.module.css";
 
 /** Each mode's own settings: the source, its limit, and how it measures. */
@@ -35,7 +37,8 @@ export function TimedStrip({ mode, run, after }: Props) {
   const { sampleName } = useUi();
   const fields = useRef<HTMLFieldSetElement>(null);
   const [{ open }, setOpen] = useRemembered<{ open: boolean }>("strip more", { open: false });
-  const blockers = run.blockers();
+  const nulling = useNulling(run);
+  const blockers = run.blockers(nulling.busy ? [{ text: "The cable null is being measured." }] : []);
   const focus = (selector: string) => () => fields.current?.querySelector<HTMLInputElement>(selector)?.focus();
   const reasons = useStartReasons(blockers).map((reason, i) => ({ ...reason, onGo: reason.onGo ?? wayTo(blockers[i], focus) }));
 
@@ -67,6 +70,11 @@ export function TimedStrip({ mode, run, after }: Props) {
             {field("aux_log_enabled")}
             <FixedField label="Settle" value={settle(run)} />
           </Group>
+          {mode === "resistance" && nulling.offeredHere ? (
+            <Group title="Cable null">
+              <CableNullMeasure nulling={nulling} />
+            </Group>
+          ) : null}
           {changed.length > 0 ? (
             <div className={styles.changed}>
               <span>Not as in the profile: {changed.join(", ")}</span>
@@ -99,6 +107,7 @@ export function TimedStrip({ mode, run, after }: Props) {
         {mode === "resistance" ? field("res_measurement_type") : <FixedField label="Leads" value="2-wire" />}
         {field("sampling_rate", 4, 3)}
         <StopAfter mode={mode} settings={run} />
+        <CableNullTag nulling={nulling} />
       </fieldset>
     </SettingsStrip>
   );
