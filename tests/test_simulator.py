@@ -134,6 +134,37 @@ class TestLevelsAndRanges:
         assert _errors(fake_instrument) == [-108]
         assert fake_instrument.query(':SENS:FUNC?') == '"VOLT:DC"'
 
+    # "Programming resolution" of the specification sheets, whole.
+    TEN_MICROAMPS_UP = {10e-6: 500e-12, 100e-6: 5e-9, 1e-3: 50e-9, 10e-3: 500e-9,
+                    100e-3: 5e-6, 1: 50e-6}
+
+    @pytest.mark.parametrize('model, function, resolutions', [
+        ('2400', 'VOLT', {0.2: 5e-6, 2: 50e-6, 20: 500e-6, 200: 5e-3}),
+        ('2401', 'VOLT', {0.2: 5e-6, 2: 50e-6, 20: 500e-6}),
+        ('2410', 'VOLT', {0.2: 5e-6, 2: 50e-6, 20: 500e-6, 1000: 50e-3}),
+        ('2420', 'VOLT', {0.2: 5e-6, 2: 50e-6, 20: 500e-6, 60: 1.5e-3}),
+        ('2425', 'VOLT', {0.2: 5e-6, 2: 50e-6, 20: 500e-6, 100: 2.5e-3}),
+        ('2430', 'VOLT', {0.2: 5e-6, 2: 50e-6, 20: 500e-6, 100: 2.5e-3}),
+        ('2440', 'VOLT', {0.2: 5e-6, 2: 50e-6, 10: 500e-6, 40: 5e-3}),
+        ('2400', 'CURR', {1e-6: 50e-12, **TEN_MICROAMPS_UP}),
+        ('2401', 'CURR', {1e-6: 50e-12, **TEN_MICROAMPS_UP}),
+        ('2410', 'CURR', {1e-6: 50e-12, 10e-6: 500e-12, 100e-6: 5e-9, 1e-3: 50e-9,
+                          20e-3: 500e-9, 100e-3: 5e-6, 1: 50e-6}),
+        ('2420', 'CURR', {**TEN_MICROAMPS_UP, 3: 50e-6}),
+        ('2425', 'CURR', {**TEN_MICROAMPS_UP, 3: 500e-6}),
+        ('2430', 'CURR', {**TEN_MICROAMPS_UP, 3: 500e-6}),
+        ('2440', 'CURR', {**TEN_MICROAMPS_UP, 5: 50e-6}),
+    ])
+    def test_a_level_moves_in_steps_of_its_range_s_resolution(self, model, function, resolutions):
+        dev = FakeKeithley(model=model)
+        for nominal, resolution in resolutions.items():
+            half = nominal / 2
+            dev.write(f':SOUR:{function}:RANG {nominal}')
+            for asked, held in ((0.4, 0), (0.6, 1)):
+                dev.write(f':SOUR:{function} {half + asked * resolution}')
+                assert float(dev.query(f':SOUR:{function}?')) == pytest.approx(
+                    half + held * resolution, rel=1e-6, abs=resolution / 100), nominal
+        assert _errors(dev) == []
 
     @pytest.mark.parametrize('model, volts, amps', [
         # "Source/sink limits" of each specification sheet.
@@ -372,6 +403,13 @@ def test_the_ohms_function_does_not_tell_of_compliance():
     assert (reading['VOLT'], reading['CURR']) == (0.5, 10e-3)
     assert reading['RES'] == pytest.approx(50.0)
     assert 3 not in reading['STAT']
+    # Taken to hold for range compliance too: 0.21 V is the 200 mV range's ceiling.
+    _send(dev, ':SENS:VOLT:RANG 0.2')
+    reading = _read(dev)
+    assert reading['VOLT'] == 0.21
+    assert {3, 16} & reading['STAT'] == set()
+
+
 @pytest.mark.parametrize('ranging, volts', [
     # 0.1 V + 12 uV, 1 V + 12 uV: 5 uV steps on the 200 mV range, 50 uV on the 2 V range.
     ('AUTO', [0.10001, 1.0]),
@@ -407,6 +445,17 @@ class TestAutoOhms:
         assert reading['VOLT'] == pytest.approx(ohms * amps)
         assert reading['RES'] == pytest.approx(ohms)
         assert dev.query(':SENS:VOLT:PROT?') == limit
+
+    @pytest.mark.parametrize('model, table', [
+        ('2400', {20: 0.1, 200: 10e-3, 2e3: 1e-3, 20e3: 100e-6, 200e3: 10e-6, 2e6: 1e-6,
+                  20e6: 1e-6, 200e6: 100e-9}),
+        ('2420', {2: 1, 20: 0.1, 200: 10e-3, 2e3: 1e-3, 20e3: 100e-6, 200e3: 10e-6,
+                  2e6: 10e-6, 20e6: 1e-6})])
+    def test_the_test_currents_of_table_4_1(self, model, table):
+        """A resistor of the range's own value is measured on that range."""
+        for ohms, amps in table.items():
+            reading = self._ohms(FakeKeithley(model=model, dut_resistance_ohms=ohms))
+            assert (reading['CURR'], reading['RES']) == pytest.approx((amps, ohms)), ohms
 
     def test_past_the_top_range_the_reading_overflows(self):
         """A 2420 ends at 21 MOhm. The compliance bit stays clear, as in all ohms."""
