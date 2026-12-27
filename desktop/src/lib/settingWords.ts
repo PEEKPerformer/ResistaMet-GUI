@@ -31,9 +31,6 @@ export function settingPlace(key: string): { place: string; label: string } | nu
   return found ? { place: found.place, label: found.spec.label } : null;
 }
 
-/** The field a setting has, wherever it is. */
-export const settingSpec = (key: string): FieldSpec | undefined => find(key)?.spec;
-
 /** "Four-point probe, source current"; for a key no screen has, the key's own
  *  words. */
 export function settingName(key: string): string {
