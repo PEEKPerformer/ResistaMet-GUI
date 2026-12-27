@@ -26,8 +26,8 @@ class RunBase:
     """What every run has, whatever it measures.
 
     Its identity, the instrument's address lock, the question about a
-    hazardous voltage, the reset, and the way out: output off and read back,
-    link closed, file closed, lock released, ``run_ended`` last.
+    hazardous voltage, and the way out: output off and read back, link closed,
+    file closed, lock released, ``run_ended`` last.
 
     A run is a plain object that is executed on whatever thread its owner
     has. It reports through an event emitter and reads stop and pause from a
@@ -56,7 +56,7 @@ class RunBase:
         self._instrument_lock = instrument_lock
         #: True when the last run at this address could not confirm its
         #: output off. The *RST at connect turns it off before anything is
-        #: configured; this makes the run say so (log output_off_recovered).
+        #: configured; this makes the run say so (``bring_up.reset``).
         self._recover_output = recover_output
         #: False once the cleanup could not confirm the output is off: the
         #: :OUTP OFF raised, or :OUTP? did not read back 0. Reported on
@@ -174,29 +174,6 @@ class RunBase:
                               f"threshold {check.threshold_v:g} V).")
             return True
         return False
-
-    # --- the instrument
-
-    def _reset_instrument(self) -> None:
-        """A known state: *RST, an empty error queue, and what every mode shares."""
-        self.keithley.write("*RST"); time.sleep(0.5)
-        if self._recover_output:
-            # *RST is the first write of the run and leaves the output off on
-            # this family, so the source the last run could not turn off is
-            # off here, before anything is configured. Said out loud so the
-            # record has it.
-            self._events.log('output_off_recovered',
-                "Output turned OFF after the previous run lost its link.")
-        self.keithley.write("*CLS")
-        # Auto zero: ON (accurate), ONCE (fast), OFF (fastest)
-        azer = str(self.settings['measurement'].get('auto_zero', 'on')).upper()
-        if azer == 'ONCE':
-            self.keithley.write(":SYST:AZER:STAT ON")
-            self.keithley.write(":SYST:AZER:STAT ONCE")
-        else:
-            self.keithley.write(f":SYST:AZER:STAT {azer}")
-        self.keithley.write(":SENS:FUNC:CONC OFF")
-        self.keithley.write(":OUTP:SMOD HIMP")
 
     # --- the file
 

@@ -5,7 +5,8 @@ here; the longer ones have a module of their own:
 
 * ``run_base.py``: what every run does, whatever it measures (the address
   lock, the touch-safety question, the way out)
-* ``configure.py``: the SCPI of each mode
+* ``bring_up.py`` and ``configure.py``: the SCPI every mode shares, and the
+  SCPI of each mode
 * ``aux_log.py``: the auxiliary sensor
 * ``current_finder.py``: four-point, the source current chosen by a probe
 * ``polling.py`` and ``reading.py``: the sampling loop, and one reading
@@ -25,10 +26,11 @@ from datetime import datetime
 from typing import Any, Dict, Optional
 
 from ..constants import FPP_AUTOSELECT_DISCARD_READINGS
-from ..data_export import AUX_LOG_MODES, effective_filter_type
+from ..data_export import AUX_LOG_MODES
 from ..instrument import Keithley2400, humanize_connection_error
 from . import current_finder
 from .aux_log import AuxLog, aux_connection_message
+from .bring_up import identify, line_frequency, reset, turn_filter_on
 from .configure import (
     configure_four_point, configure_resistance, configure_source_i,
     configure_source_v, configure_sweep, four_point_at_current, rejected_settings,
@@ -155,52 +157,15 @@ class ContinuousRun(RunBase):
             self._events.log('connecting', f"Connecting to instrument at {plan.address}...")
             self.keithley = Keithley2400(plan.address, visa_library=plan.visa_library,
                                          gpib_interface=plan.gpib_interface).connect()
-            instrument = self._identify(plan.address)
-            line_hz = self._line_frequency()
-            self._reset_instrument()
+            instrument = identify(self.keithley, self._events, plan.address)
+            line_hz = line_frequency(self.keithley, self._events)
+            reset(self.keithley, self._events, self.settings['measurement'].get('auto_zero', 'on'),
+                  output_in_doubt=self._recover_output)
             return instrument, line_hz
         except Exception as e:
             self._events.error('connect_failed', 'smu', humanize_connection_error(e, plan.address))
             self._control.finish('connect_failed')
             raise RunAbandoned() from e
-
-    def _identify(self, address: str) -> Instrument:
-        idn = self.keithley.query("*IDN?").strip()
-        self._events.log('connected', f"Connected to: {idn}")
-        spec = self.keithley.detect_model()
-        instrument = Instrument(idn, spec)
-        try:
-            self._events.emit('instrument_connected', {
-                'address': address,
-                'idn': idn,
-                'model': instrument.model,
-                'max_source_v': spec.max_source_v if spec else None,
-                'max_source_i': spec.max_source_i if spec else None,
-                'max_power_w': spec.max_power_w if spec else None,
-            })
-        except Exception:
-            pass
-        if spec is not None:
-            self._events.log('model_detected',
-                f"Detected: Keithley {spec.model} — "
-                f"max {spec.max_source_v:g}V / {spec.max_source_i:g}A / "
-                f"{spec.max_power_w:g}W"
-            )
-        else:
-            self._events.warn('model_unknown',
-                "Warning: instrument model not in known table — proceeding with defaults"
-            )
-        return instrument
-
-    def _line_frequency(self) -> float:
-        try:
-            line_hz = float(self.keithley.query(":SYST:LFR?"))
-            self._events.emit('line_frequency', {'hz': line_hz, 'assumed': False})
-        except Exception:
-            line_hz = 50.0
-            self._events.emit('line_frequency', {'hz': line_hz, 'assumed': True})
-            self._events.warn('lfr_assumed', "Warning: Could not query line frequency. Assuming 50Hz.")
-        return line_hz
 
     def _configure(self, plan: RunPlan, instrument: Instrument, line_hz: float) -> Setup:
         """This mode's SCPI, the filter and the trigger; then ask what was refused."""
@@ -209,7 +174,7 @@ class ContinuousRun(RunBase):
         try:
             state, source_label = self._configure_mode(plan, instrument)
             if measurement.get('filter_enabled', False):
-                self._turn_filter_on(measurement)
+                turn_filter_on(self.keithley, self._events, self.mode, measurement)
             self.keithley.write(":TRIG:DEL 0")
             if self.mode != 'sweep':
                 # A sweep has set its own step delay (:SOUR:DEL, in
@@ -248,21 +213,6 @@ class ContinuousRun(RunBase):
             raise RunAbandoned()
         state, _metadata, _csv_headers, source_label = configured
         return state, source_label
-
-    def _turn_filter_on(self, measurement) -> None:
-        """The hardware averaging filter (:SENS:AVER on the 2400 series, not a
-        per-function path)."""
-        ftype = effective_filter_type(self.mode, measurement).upper()[:3]
-        requested = str(measurement.get('filter_type', 'repeat')).upper()[:3]
-        if ftype != requested:
-            self._events.warn('filter_type_overridden',
-                "Warning: Delta mode reads two polarities per sample; "
-                "using a repeat filter instead of the moving filter.")
-        fcount = int(measurement.get('filter_count', 10))
-        self.keithley.write(f":SENS:AVER:TCON {ftype}")
-        self.keithley.write(f":SENS:AVER:COUN {fcount}")
-        self.keithley.write(":SENS:AVER ON")
-        self._events.log('filter', f"Hardware filter: {ftype} x{fcount}")
 
     def _abandon_if_a_setting_was_refused(self) -> None:
         refused_settings = rejected_settings(self.keithley)
