@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from .constants import CONFIG_FILE, DEFAULT_SETTINGS, OUTPUT_RESET_MIGRATION
+from .file_lock import lock, unlock
 
 # Get logger for this module
 logger = logging.getLogger(__name__)
@@ -248,14 +249,7 @@ def _file_lock(path: str):
         deadline = time.monotonic() + _FILE_LOCK_WAIT_S
         while True:
             try:
-                try:
-                    import fcntl
-                except ImportError:  # Windows
-                    import msvcrt
-                    handle.seek(0)
-                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-                else:
-                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                lock(handle)
                 break
             except OSError:
                 if time.monotonic() >= deadline:
@@ -272,15 +266,9 @@ def _file_lock(path: str):
     finally:
         if handle is not None:
             try:
-                import msvcrt
-            except ImportError:
-                pass  # POSIX: closing the handle drops the flock
-            else:
-                try:
-                    handle.seek(0)
-                    msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-                except OSError:
-                    pass
+                unlock(handle)
+            except OSError:
+                pass
             handle.close()
 
 
