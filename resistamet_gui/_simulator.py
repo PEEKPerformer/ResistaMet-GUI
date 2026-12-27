@@ -637,30 +637,35 @@ class FakeKeithley:
             return full_scale, _RANGE_COMPLIANCE
         return compliance, _COMPLIANCE
 
-    def _at_the_terminals(self, level: float, sensed: float, path: float
+    def _at_the_terminals(self, level: float, sensed: float, unsensed: float
                           ) -> tuple[float, float, set[int]]:
         """(V, I, the status bit of whatever holds them) with the source set to ``level``.
 
-        ``sensed`` is the resistance the voltmeter is across, ``path`` all
-        that the current goes through.
+        ``sensed`` is the resistance the voltmeter is across, infinite for an
+        open circuit, and ``unsensed`` the rest of the current's path.
         """
-        emf = self.dut_voltage_offset
+        emf, reached = self.dut_voltage_offset, set()
         if self.state["sour_func"] == "VOLT":
             limit, bit = self._limit("curr")
-            drive = level - emf
-            wanted = drive / sensed if sensed else math.copysign(math.inf if drive else 0.0, drive)
-            held = amps = max(-limit, min(limit, wanted))
+            volts, drive = level, level - emf
+            amps = drive / sensed if sensed else math.copysign(math.inf if drive else 0.0, drive)
+            if abs(amps) > limit:
+                amps, reached = math.copysign(limit, amps), {bit}
+                volts = amps * sensed + emf
         else:
             limit, bit = self._limit("volt")
-            wanted = level * sensed + emf
-            held = max(-limit, min(limit, wanted))
-            amps = (held - emf) / sensed if sensed else level
-        reached = {bit} if held != wanted else set()
+            amps, volts = level, (level * sensed if level else 0.0) + emf
+            if abs(volts) > limit:
+                volts, reached = math.copysign(limit, volts), {bit}
+                amps = (volts - emf) / sensed if sensed else level
 
-        output, protection = amps * path + emf, self.state["sour_volt_prot"]
-        if abs(output) > protection and path:          # sourcing I too, manual 18-81
-            amps, reached = (math.copysign(protection, output) - emf) / path, {_OVP}
-        return amps * sensed + emf, amps, reached
+        output, protection = volts + amps * unsensed, self.state["sour_volt_prot"]
+        if abs(output) > protection:                   # sourcing I too, manual 18-81
+            output, reached = math.copysign(protection, output), {_OVP}
+            path = sensed + unsensed
+            amps = (output - emf) / path if path else amps
+            volts = output - amps * unsensed
+        return volts, amps, reached
 
     def _compute_one_point(self, level: float) -> tuple[float, float, float, set[int]]:
         """One reading's V, I and R, and the status bits of the limits it reached.
@@ -670,10 +675,9 @@ class FakeKeithley:
         neither is not a number (manual 18-49, 18-50).
         """
         state = self.state
-        sensed = self.dut_resistance
-        path = sensed + self.lead_resistance_ohms
+        sensed, unsensed = self.dut_resistance, self.lead_resistance_ohms
         if not state["syst_rsen"]:
-            sensed = path
+            sensed, unsensed = sensed + unsensed, 0.0
         if self._auto_ohms():
             if state["sens_res_rang_auto"]:
                 state["sens_res_rang"] = next(
@@ -682,7 +686,7 @@ class FakeKeithley:
                 self._follow_ohms_range()
             level = state["sour_curr"]
 
-        volts, amps, reached = self._at_the_terminals(level, sensed, path)
+        volts, amps, reached = self._at_the_terminals(level, sensed, unsensed)
         source, ohms = state["sour_func"], self._measures("RES")
         if self.over_range:
             volts, amps = (volts, math.inf) if source == "VOLT" else (math.inf, amps)

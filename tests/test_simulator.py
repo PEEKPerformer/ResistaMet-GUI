@@ -158,6 +158,41 @@ class TestTheLeads:
         assert _read(plate)['VOLT'] == 0.0
 
 
+class TestAnOpenCircuit:
+    """Nothing connected, or a lead off. No current flows, so the leads drop nothing."""
+
+    @pytest.fixture(params=['OFF', 'ON'])
+    def sense(self, request):
+        return request.param
+
+    @pytest.fixture
+    def dev(self):
+        return FakeKeithley(dut_resistance_ohms=math.inf, lead_resistance_ohms=1.5)
+
+    def test_a_current_source_goes_to_its_voltage_limit(self, dev, sense):
+        _source_i(dev, -1e-3, sense, limit=5)
+        reading = _read(dev)
+        assert (reading['VOLT'], reading['CURR']) == (-5.0, -1e-3)
+        assert 3 in reading['STAT']
+
+    def test_a_voltage_source_holds_its_level_and_no_current_flows(self, dev, sense):
+        _source_v(dev, 2.0, sense)
+        _send(dev, ':SENS:FUNC:CONC ON', ":SENS:FUNC 'VOLT:DC'")
+        reading = _read(dev)
+        assert (reading['VOLT'], reading['CURR']) == (2.0, 0.0)
+        assert 3 not in reading['STAT']
+
+    def test_overvoltage_protection_holds_either_source(self, dev, sense):
+        dev.write(':SOUR:VOLT:PROT 12')
+        _source_i(dev, 1e-3, sense, limit=20)
+        reading = _read(dev)
+        assert reading['VOLT'] == 12.0
+        assert {3, 4} & reading['STAT'] == {4}
+        _source_v(dev, 20, sense)
+        _send(dev, ':SENS:FUNC:CONC ON', ":SENS:FUNC 'VOLT:DC'")
+        assert _read(dev)['VOLT'] == 12.0
+
+
 class TestTheElementsOfAReading:
     def test_what_is_neither_sourced_nor_measured_is_not_a_number(self, fake_instrument):
         """Manual 18-49 and 18-50: 9.91E37."""
@@ -261,6 +296,8 @@ class TestWhatAReadingRunsInto:
         reading = _read(dev)
         assert reading['CURR'] == pytest.approx(12e-3)
         assert self._bits(reading) == {4}
+        _send(dev, ':SENS:FUNC:CONC ON', ":SENS:FUNC 'VOLT:DC'")
+        assert _read(dev)['VOLT'] == pytest.approx(1.2)     # what is left for the DUT
 
     @pytest.mark.parametrize('provoke, amps, bit', [
         (lambda dev: None, 40e-3, 3),
