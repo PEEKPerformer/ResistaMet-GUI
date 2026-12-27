@@ -82,7 +82,7 @@ test("pulling the last tip up the screen turns the array anticlockwise", () => {
 });
 
 test("the sample is to scale in both directions and inside its pane", () => {
-  for (const [w, h] of [[252, 220], [420, 640], [700, 460], [1100, 620]] as const) {
+  for (const [w, h] of [[252, 220], [374, 360], [420, 640], [700, 460], [1100, 620]] as const) {
     const half = { x: 40, y: 15 };
     const { view, pane, head, legendY } = layoutProbe(w, h, half, true);
     const corner = toFigure(view, half);
@@ -97,6 +97,13 @@ test("the sample is to scale in both directions and inside its pane", () => {
       assert.ok(centre.x + radius <= pane.x || centre.y + radius <= pane.y, `the magnifier is clear of the sample at ${w} x ${h}`);
     }
   }
+});
+
+test("in the smallest window the probe is still drawn, and the sample no smaller than its places need", () => {
+  const { head, view } = layoutProbe(374, 360, HALF);
+  assert.ok(head);
+  // Nine places on a disc are a third of its radius apart; a mark is 26 px wide.
+  assert.ok((25 / 3) * view.pxPerMm > 26);
 });
 
 test("without the probe the sample has the whole box, in any size", () => {

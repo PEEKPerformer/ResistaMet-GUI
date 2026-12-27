@@ -43,8 +43,8 @@ const LENS_REACH = 2.3;
 
 /** `half` is what the pane has to show, mm either side of the middle. With
  *  `upright` there is room at the right for a height written up the side.
- *  The magnifier goes beside the sample or above it, whichever leaves the
- *  sample larger; without `probe` the sample has the whole box. */
+ *  The magnifier goes beside the sample, above it, or beside it under the end
+ *  of the terminals, whichever leaves the sample larger; without `probe` the sample has the whole box. */
 export function layoutProbe(width: number, height: number, half: Point, upright = false, probe = true): ProbeLayout {
   const text = width >= 900 ? 16 : width >= 420 ? 14.5 : width >= 320 ? 13.5 : 12.5;
   const lead = width >= 900 ? 9 : width >= 420 ? 8 : 6;
@@ -72,9 +72,17 @@ export function layoutProbe(width: number, height: number, half: Point, upright 
     };
     placed.push(place(head, { ...whole, x: column + 28, width: width - column - 32 - measure }));
   }
+  const pitch = clampTo(width * 0.15, 50, 80);
+  const terminals = terminalBlock((3 * pitch + text * 4) / 2 + 2, pitch, text);
+  if (probe && height >= 270 && width >= 340) {
+    // Beside the magnifier and under the end of the terminals.
+    const radius = clampTo(width * 0.16, 48, 80);
+    const lens = { centre: { x: terminals.box.x + terminals.box.width / 2, y: terminals.contactEnd + 24 + radius }, radius };
+    const [left, top] = [lens.centre.x + radius + 12, terminals.contactEnd + 24];
+    const head = { terminals, lens, notes: { x: lens.centre.x, y: lens.centre.y + radius + text * 1.4 } };
+    placed.push(place(head, { ...whole, x: left, y: top, width: width - left - 4 - measure, height: height - top - row }));
+  }
   if (probe && height >= 400 && width >= 230) {
-    const pitch = clampTo(width * 0.15, 50, 80);
-    const terminals = terminalBlock((3 * pitch + text * 4) / 2 + 2, pitch, text);
     const radius = clampTo((height - terminals.contactEnd) * 0.17, 48, 96);
     const lens = { centre: { x: terminals.box.x + terminals.box.width / 2, y: terminals.contactEnd + 24 + radius }, radius };
     const aside = lens.centre.x + radius + 12;
