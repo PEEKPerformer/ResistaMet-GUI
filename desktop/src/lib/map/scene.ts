@@ -1,10 +1,10 @@
 // A drawing as data: the few SVG primitives the map and the plots need.
 //
-// A map or a plot is laid out once, into a Scene (`figure.ts` here and in
-// `lib/plot`), and the Scene is rendered twice: by React on the screen
-// (`components/map/SceneSvg.tsx`) and as a string for the exported file
-// (`sceneToSvg` below). The exported figure is therefore the one on the
-// screen, not a second drawing that could drift.
+// A plot is laid out once, into a Scene (`lib/plot`), and the Scene is rendered
+// twice: by React on the screen (`components/plot/SceneSvg.tsx`) and as a string
+// for the exported file (`sceneToSvg` below), so that the file is the plot on the
+// screen and not a second drawing. The map's figure (`figure.ts` here) is for the
+// file only.
 
 export interface Paint {
   fill?: string;
