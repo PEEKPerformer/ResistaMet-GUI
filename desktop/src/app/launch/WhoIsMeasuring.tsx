@@ -4,47 +4,34 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { reasonText } from "../../lib/apiError";
-import { setUsername, useUi } from "../../state/ui";
+import { useUi } from "../../state/ui";
 import { Dialog, Key, Notice, TextField } from "../../ui";
-import { useApi } from "../AppContext";
+import type { Operators } from "./useOperators";
 import styles from "./WhoIsMeasuring.module.css";
 
-export function WhoIsMeasuring({ onClose }: { onClose: () => void }) {
-  const api = useApi();
+interface Props {
+  operators: Operators;
+  onChoose: (name: string) => Promise<void>;
+  onClose: () => void;
+}
+
+export function WhoIsMeasuring({ operators, onChoose, onClose }: Props) {
   const ui = useUi();
-  const [users, setUsers] = useState<string[] | null>(null);
-  const [lastUser, setLastUser] = useState<string | null>(null);
+  const { users, last } = operators;
   const [draft, setDraft] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState(operators.error);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    api
-      .users()
-      .then(({ users, last_user }) => {
-        setUsers(users);
-        setLastUser(last_user);
-      })
-      .catch((e: unknown) => setError(reasonText(e)));
-  }, [api]);
-
   // Who was last at this window, else on this machine.
-  const offered = [ui.username, ui.lastUsername, lastUser].find((name) => name !== null && users?.includes(name)) ?? null;
+  const offered = [ui.username, ui.lastUsername, last].find((name) => name !== null && users.includes(name)) ?? null;
   const list = useRef<HTMLUListElement>(null);
-  const field = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (users === null) return;
-    const first = list.current?.querySelector<HTMLElement>("[data-offered=true] button");
-    (first ?? (users.length === 0 ? field.current : null))?.focus();
-  }, [users]);
+  useEffect(() => list.current?.querySelector<HTMLElement>("[data-offered=true] button")?.focus(), []);
 
   const choose = async (name: string) => {
     setBusy(true);
     setError(null);
     try {
-      await api.addUser(name);
-      setUsername(name);
-      onClose();
+      await onChoose(name);
     } catch (e) {
       setError(reasonText(e));
       setBusy(false);
@@ -57,7 +44,7 @@ export function WhoIsMeasuring({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog title="Who is measuring?" onClose={ui.username === null ? undefined : onClose}>
-      {users !== null && users.length > 0 ? (
+      {users.length > 0 ? (
         <ul ref={list} className={styles.names}>
           {users.map((name) => (
             <li key={name} data-offered={name === offered}>
@@ -69,7 +56,7 @@ export function WhoIsMeasuring({ onClose }: { onClose: () => void }) {
         </ul>
       ) : null}
       <form className={styles.add} autoComplete="off" onSubmit={add}>
-        <TextField label={users?.length === 0 ? "First operator" : "New operator"} placeholder="name" value={draft} onChange={setDraft} disabled={busy} inputRef={field} />
+        <TextField label="New operator" placeholder="name" value={draft} onChange={setDraft} disabled={busy} />
         <Key type="submit" disabled={busy || draft.trim() === ""}>
           Add
         </Key>
