@@ -25,7 +25,7 @@ import shutil
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from .config import ConfigManager, ConfigSaveError
+from .config import _CONFIG_TYPES, ConfigManager, ConfigSaveError, _check_types
 from .constants import DEFAULT_SETTINGS, OUTPUT_RESET_MIGRATION
 from .schema.profile import section_issues
 from .schema.settings_modes import has_an_address
@@ -45,6 +45,10 @@ _MAX_NAME = 64
 
 #: Far above any real config; a limit so that a wrong pick is not read whole.
 _MAX_BYTES = 5_000_000
+
+#: Deeper than any settings file goes, and shallow enough to answer with.
+_MAX_DEPTH = 20
+_TOO_DEEP = "it is nested too deep to be a settings file"
 
 _DEFAULT_WARN_V = DEFAULT_SETTINGS['measurement']['safety_voltage_warn_v']
 
@@ -151,10 +155,31 @@ def _read(path: str, config: ConfigManager) -> Tuple[Dict[str, Any], str]:
         data = json.loads(raw.decode('utf-8-sig'))
     except ValueError as exc:
         raise SourceUnusable(f"it is not JSON: {exc}") from exc
+    except RecursionError as exc:
+        raise SourceUnusable(_TOO_DEEP) from exc
     if not isinstance(data, dict) or not (isinstance(data.get('users'), list)
                                           or isinstance(data.get('user_settings'), dict)):
         raise SourceUnusable("it is not a ResistaMet settings file: it lists no operators")
+    _refuse_damage(data)
     return data, hashlib.sha256(raw).hexdigest()
+
+
+def _refuse_damage(data: Dict[str, Any]) -> None:
+    """A section that is not one is refused, as ``ConfigManager`` does: left
+    out, its operators would come in on the defaults without a word."""
+    try:
+        _check_types(data, _CONFIG_TYPES)
+        for name, own in data.get('user_settings', {}).items():
+            if isinstance(own, dict):       # one that is not is left out, and said
+                _check_types(own, dict.fromkeys(SECTIONS, dict), f'user_settings.{name}')
+    except ValueError as exc:
+        raise SourceUnusable(f"it is damaged: {exc}") from exc
+    level = [data]
+    for _ in range(_MAX_DEPTH):
+        level = [inner for one in level if isinstance(one, (dict, list))
+                 for inner in (one.values() if isinstance(one, dict) else one)]
+    if level:
+        raise SourceUnusable(_TOO_DEEP)
 
 
 class _LeftOut:

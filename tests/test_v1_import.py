@@ -266,6 +266,28 @@ class TestAFileThatCannotBeUsed:
         with pytest.raises(SourceUnusable, match=says):
             offer(str(path), config)
 
+    @pytest.mark.parametrize('damage,says', [
+        ({'users': 5}, 'users is not a list'), ({'users': 'Ana'}, 'users is not a list'),
+        ({'user_settings': ['Ana']}, 'user_settings is not an object'),
+        ({'migrations': 7}, 'migrations is not a list'),
+        ({'machines': 'lab-pc'}, 'machines is not an object'),
+        ({'user_settings': {'Ana': {'measurement': 3}}}, 'Ana.measurement is not an object'),
+        ({'user_settings': {'Ana': {'file': {'data_directory': 'DEEP'}}}}, 'deep')])
+    def test_damage_is_named(self, tmp_path, config, damage, says):
+        """Each was an unexplained failure, or an operator on the defaults without a word."""
+        path = tmp_path / 'config.json'
+        whole = {'users': ['Ana'], 'measurement': {'fpp_autoselect_current': True},
+                 'user_settings': {'Ana': {'measurement': {}, 'output': {'format': 'hdf5'}}}}
+        path.write_text(json.dumps({**whole, **damage}).replace('"DEEP"', '[' * 900 + ']' * 900))
+        with pytest.raises(SourceUnusable, match=says):
+            offer(str(path), config)
+
+    def test_brackets_without_end(self, tmp_path, config):
+        path = tmp_path / 'config.json'
+        path.write_text('[' * 100_000)
+        with pytest.raises(SourceUnusable, match='deep'):
+            offer(str(path), config)
+
     def test_a_folder_a_missing_file_and_a_relative_path(self, tmp_path, config):
         for path in (tmp_path, tmp_path / 'none.json', Path('config.json')):
             with pytest.raises(SourceUnusable):
