@@ -1,9 +1,9 @@
 // The instrument beside a run: where it is on its plane, or the circuit it is
 // in, then what it reads and what it says it is doing.
 
-import { Drawing, Reported } from "../../frame";
+import { Drawing } from "../../frame";
 import { useRemembered } from "../../components/plot/useRemembered";
-import type { CircuitReport } from "../../instrument/circuit/report";
+import { circuitReport } from "../../instrument/circuit/report";
 import { Wiring } from "../../instrument/circuit/Wiring";
 import { readingFrom } from "../../instrument/plane/fromBackend";
 import { LENS_READINGS } from "../../instrument/plane/noiseLens";
@@ -11,17 +11,17 @@ import { reachableVolts, type Ask } from "../../instrument/plane/operating";
 import { limitText, setting, type Output } from "../../instrument/plane/planeWords";
 import { Plane } from "../../instrument/plane/Plane";
 import { contactOf } from "../../lib/contact";
-import { grouped } from "../../lib/continuous/figures";
-import { heldQuantity, QUANTITY, readingOf, type Quantity, type TimedMode } from "../../lib/continuous/reading";
-import { reportedItems } from "../../lib/continuous/reported";
+import { QUANTITY, readingOf, type Quantity, type TimedMode } from "../../lib/continuous/reading";
 import { wiresOf } from "../../lib/continuous/words";
 import { touchThreshold } from "../../lib/outputState";
+import { isOwnLimit } from "../../lib/reading";
 import type { Overrides } from "../../lib/overridesModel";
 import { readout } from "../../lib/readout";
 import type { RunFacts } from "../../state/runFacts";
 import { getSeries, type LatestSample } from "../../state/samples";
 import { useSession } from "../../state/session";
 import { Segmented, Stat, Stats } from "../../ui";
+import { RunReport } from "../shared/RunReport";
 import styles from "./continuous.module.css";
 
 interface Props {
@@ -48,7 +48,6 @@ export function RunPane({ mode, settings, ask, sample, facts, paused, live }: Pr
   const output: Output = lost ? "unknown" : sample !== null || energizedRun === status?.run_id ? "on" : "off";
   const report = live ? facts.report : null;
   const flag = live ? (sample?.compliance ?? null) : null;
-  const held = flag !== null && heldQuantity(mode, flag) !== null;
   const threshold = touchThreshold(settings);
 
   const drawPlane = (size: { width: number; height: number }) => (
@@ -66,17 +65,11 @@ export function RunPane({ mode, settings, ask, sample, facts, paused, live }: Pr
       recent={sample && lastReadings()}
     />
   );
-  const circuit: CircuitReport = {
-    output,
-    wires: report === null ? null : report.sense === "4-wire" ? 4 : 2,
-    terminals: report?.terminals ?? null,
-    atLimit: held,
-  };
   const volts = ask && reachableVolts(ask);
   const drawCircuit = (size: { width: number; height: number }) => (
     <Wiring
       {...size}
-      report={circuit}
+      report={circuitReport(output, report, flag !== null && isOwnLimit(flag))}
       asked={wiresOf(mode, settings)}
       sample={session.runs.going?.sample ?? "sample"}
       quantity={mode === "resistance" ? "R" : "V"}
@@ -100,7 +93,7 @@ export function RunPane({ mode, settings, ask, sample, facts, paused, live }: Pr
           ))}
         </Stats>
       </div>
-      <Reported when={!live ? "nothing since readings stopped" : report === null ? "so far: only the limit" : `with reading ${grouped(sample?.count ?? 0)}`} items={reportedItems(mode, settings, report, flag)} />
+      <RunReport mode={mode} settings={settings} />
     </>
   );
 }
