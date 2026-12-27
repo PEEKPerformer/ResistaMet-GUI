@@ -48,7 +48,8 @@ export function inkOn(color: string): "#000000" | "#ffffff" {
     return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   };
   const luminance = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
-  return luminance > 0.35 ? "#000000" : "#ffffff";
+  // Where the two contrasts are equal; either side the better one is 4.58 or more.
+  return luminance > 0.179 ? "#000000" : "#ffffff";
 }
 
 export interface ColorScale {
