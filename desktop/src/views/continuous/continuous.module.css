@@ -58,18 +58,6 @@
   font-size: var(--type-label);
 }
 
-.words {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-}
-
-.wordsHead {
-  font-size: var(--type-head);
-  font-weight: 600;
-  line-height: 1.1;
-}
-
 /* Figures of readings that stopped coming. */
 .figures[data-live="false"] {
   color: var(--ink-3);

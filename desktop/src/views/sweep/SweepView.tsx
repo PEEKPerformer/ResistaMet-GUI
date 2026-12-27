@@ -3,15 +3,13 @@
 import { useMemo } from "react";
 import { useNow } from "../../app/useNow";
 import { SweepPlot } from "../../components/plot/SweepPlot";
-import { AskedStrip, Drawing, SampleField, TodaysSamples } from "../../frame";
+import { AskedStrip, SampleField, TodaysSamples } from "../../frame";
 import type { Mode } from "../../generated/settings";
 import { askFor } from "../../instrument/plane/fromBackend";
-import { Plane } from "../../instrument/plane/Plane";
 import { startNote } from "../../lib/continuous/startNote";
 import { MODE_LABEL } from "../../lib/fields";
 import { fileName } from "../../lib/format";
 import { describeIssue, offTheTab } from "../../lib/issueText";
-import { touchThreshold } from "../../lib/outputState";
 import { planWords, sweepPlan, sweepValues } from "../../lib/sweep/plan";
 import { askedWords, endWords, sweepFinding, timingWords, unfinished } from "../../lib/sweep/words";
 import { originOf } from "../../state/samples";
@@ -19,6 +17,7 @@ import { useSession } from "../../state/session";
 import { useSweep } from "../../state/sweep";
 import { setSampleName, useUi } from "../../state/ui";
 import { Notice } from "../../ui";
+import { AskedPlane } from "../shared/AskedPlane";
 import { RunReport } from "../shared/RunReport";
 import { Stage } from "../shared/Stage";
 import { useNextSample } from "../shared/useNextSample";
@@ -34,14 +33,13 @@ import { useEarlierSweeps } from "./useEarlierSweeps";
 import { useRunPlan } from "./useRunPlan";
 
 const MODE: Mode = "sweep";
-const NOT_REPORTED = { source: false, limit: false };
 const NO_FITS: never[] = [];
 
 type Settings = Readonly<Record<string, unknown>>;
 
 export function SweepView() {
   const run = useRun(MODE);
-  const { status, lastRunEnded, runSettings, instrument } = useSession();
+  const { status, lastRunEnded, runSettings } = useSession();
   const { sampleName } = useUi();
   const sweep = useSweep();
   const feed = useTodaysSamples(MODE);
@@ -134,21 +132,7 @@ export function SweepView() {
           {plot}
         </SweepResult>
       ) : (
-        <Drawing
-          draw={(size) => (
-            <Plane
-              face="large"
-              {...size}
-              limits={instrument}
-              ask={nextAsk}
-              reported={NOT_REPORTED}
-              output="off"
-              reading={null}
-              hazardV={touchThreshold(resolved?.settings.measurement ?? null)}
-              last={last}
-            />
-          )}
-        />
+        <AskedPlane ask={nextAsk} last={last} run={run} />
       )}
     </Stage>
   );
