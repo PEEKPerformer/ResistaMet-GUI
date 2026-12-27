@@ -6,6 +6,9 @@ import type { ViewEntry } from "../../views/registry";
 import { Icons } from "../icons";
 import { useSession, clearLog } from "../../state/session";
 import { useUi, setView, setLogOpen, setSampleName } from "../../state/ui";
+import { BackendNotice } from "../BackendNotice";
+import { CutOffNotice } from "../CutOffNotice";
+import { OutputNotice } from "../OutputNotice";
 import { RunBar } from "./RunBar";
 import styles from "./Shell.module.css";
 
@@ -26,6 +29,11 @@ export function Shell({ views, children, onOpenSettings, onOpenUser }: ShellProp
       <NavRail views={views} />
       <main className={styles.main}>
         <RunBar />
+        <div className={styles.notices}>
+          <BackendNotice />
+          <CutOffNotice />
+          <OutputNotice />
+        </div>
         {children}
       </main>
       <StatusLog />

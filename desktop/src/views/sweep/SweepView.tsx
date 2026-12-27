@@ -13,8 +13,6 @@ import { useSession } from "../../state/session";
 import { sourcedIn } from "../../lib/sweepFit";
 import { fitResistance, useSweep } from "../../state/sweep";
 import { Badge, Button, Notice, Panel } from "../../components/ui";
-import { BackendNotice } from "../../components/BackendNotice";
-import { OutputNotice } from "../../components/OutputNotice";
 import { AgentRunNotice } from "../../components/AgentRunNotice";
 import { Icons } from "../../components/icons";
 import { XYPlot } from "../../components/plot/XYPlot";
@@ -116,8 +114,6 @@ export function SweepView() {
           </div>
         </header>
 
-        <BackendNotice />
-        <OutputNotice />
         <AgentRunNotice mode={MODE} />
         {error ? <Notice tone="danger">{error}</Notice> : null}
         {reset ? <Notice tone="info">{reset}</Notice> : null}

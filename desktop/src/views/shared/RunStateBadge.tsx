@@ -2,6 +2,7 @@
 
 import { Badge } from "../../components/ui";
 import type { Mode } from "../../generated/settings";
+import { contactOf } from "../../lib/contact";
 import { formatElapsed } from "../../lib/format";
 import { runGoing } from "../../lib/runState";
 import { useLatestSample } from "../../state/samples";
@@ -16,14 +17,18 @@ export const STATE_LABEL: Record<string, string> = {
 };
 
 export function RunStateBadge({ mode }: { mode: Mode }) {
-  const { status, lastRunEnded, gap } = useSession();
+  const session = useSession();
+  const { status, lastRunEnded, gap } = session;
   const sample = useLatestSample();
   const latest = sample && sample.mode === mode ? sample : null;
   if (status && runGoing(status) && status.mode === mode) {
-    const tone = status.state === "running" ? "ok" : "warn";
+    // The state is the last one the backend gave; without it, it is history.
+    const lost = contactOf(session) === "lost";
     return (
       <span className={styles.runState}>
-        <Badge tone={tone}>{STATE_LABEL[status.state] ?? status.state}</Badge>
+        <Badge tone={lost ? "danger" : status.state === "running" ? "ok" : "warn"}>
+          {lost ? "Lost contact" : (STATE_LABEL[status.state] ?? status.state)}
+        </Badge>
         {latest ? (
           <span className={`${styles.runMeta} num`}>
             {/* With a gap the local count is only what reached this screen. */}

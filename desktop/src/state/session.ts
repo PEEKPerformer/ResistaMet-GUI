@@ -11,6 +11,8 @@ import { useSyncExternalStore } from "react";
 import type { AnyEvent, LogPayload } from "../generated/events";
 import type { Mode } from "../generated/settings";
 import type { InstrumentInfo, SessionStatus } from "../lib/api";
+import { NO_RUNS, contactLost, readRuns, restarted, runEnded, runStarted, statusSeen, type Runs } from "../lib/runRecord.ts";
+import { runGoing } from "../lib/runState.ts";
 
 export interface LogLine {
   seq: number;
@@ -55,8 +57,11 @@ export interface SessionSnapshot {
    *  Set by run_started, and by every status, which still has it after a
    *  reload has lost the event. */
   runStartedBy: string | null;
-  /** The settings the last run_started announced, with the run they are
-   *  for. Not in the status: after a reload that lost the event, unknown. */
+  /** The run that is going, as this window knows it, and one that was cut
+   *  off (lib/runRecord.ts). */
+  runs: Runs;
+  /** The settings the last run_started announced, with the run they are for:
+   *  what its results, which stay on screen after it, were measured with. */
   runSettings: { runId: string | null; settings: Record<string, unknown> } | null;
   /** The source current the four-point current finder chose, with the run
    *  it chose it for. */
@@ -64,6 +69,20 @@ export interface SessionSnapshot {
 }
 
 const MAX_LOG_LINES = 500;
+
+/** Kept over a reload, which is how the window comes back after the shell has
+ *  restarted a dead backend, and not over a restart of the app. */
+const RUNS_KEY = "resistamet.runs";
+
+function loadRuns(): Runs {
+  try {
+    return readRuns(sessionStorage.getItem(RUNS_KEY));
+  } catch {
+    return NO_RUNS;
+  }
+}
+
+const kept = loadRuns();
 
 let snapshot: SessionSnapshot = {
   status: null,
@@ -73,8 +92,9 @@ let snapshot: SessionSnapshot = {
   lastRunEnded: null,
   log: [],
   gap: false,
-  outputUnverified: false,
+  outputUnverified: kept.cutOff !== null,
   runStartedBy: null,
+  runs: kept,
   runSettings: null,
   fppSelectedCurrent: null,
 };
@@ -82,6 +102,13 @@ let snapshot: SessionSnapshot = {
 const listeners = new Set<() => void>();
 
 function publish(next: SessionSnapshot): void {
+  if (next.runs !== snapshot.runs) {
+    try {
+      sessionStorage.setItem(RUNS_KEY, JSON.stringify(next.runs));
+    } catch {
+      // storage unavailable: a run cut off while the page reloads goes unnamed
+    }
+  }
   snapshot = next;
   for (const listener of listeners) listener();
 }
@@ -125,7 +152,18 @@ export function markPromptAnswered(promptId: string): void {
  *  what was remembered about the old one's would be held against them. */
 export function backendRestarted(): void {
   answeredPrompts.clear();
-  publish({ ...snapshot, lastRunEnded: null, gap: false, runSettings: null, fppSelectedCurrent: null });
+  publish(withRuns({ ...snapshot, lastRunEnded: null, gap: false, runSettings: null, fppSelectedCurrent: null }, restarted(snapshot.runs)));
+}
+
+/** A run whose backend died under it did not turn its output off in order. */
+function withRuns(next: SessionSnapshot, runs: Runs): SessionSnapshot {
+  const cutOffNow = runs.cutOff !== null && runs.cutOff !== snapshot.runs.cutOff;
+  return { ...next, runs, outputUnverified: cutOffNow || next.outputUnverified };
+}
+
+/** The operator has read which run was cut off. */
+export function dismissCutOff(): void {
+  if (snapshot.runs.cutOff !== null) publish({ ...snapshot, runs: { ...snapshot.runs, cutOff: null } });
 }
 
 /** The run the pending prompt belongs to, for an answer to name. */
@@ -143,15 +181,19 @@ export function setStatus(incoming: SessionStatus): void {
     snapshot.instrument === null && status.instrument !== null
       ? instrumentState(status.instrument)
       : snapshot.instrument;
-  publish({ ...snapshot, status, instrument, backendReachable: true, runStartedBy: status.started_by });
+  publish(
+    withRuns({ ...snapshot, status, instrument, backendReachable: true, runStartedBy: status.started_by }, statusSeen(snapshot.runs, status)),
+  );
 }
 
 export function setBackendReachable(reachable: boolean): void {
-  if (snapshot.backendReachable !== reachable) publish({ ...snapshot, backendReachable: reachable });
+  if (snapshot.backendReachable === reachable) return;
+  publish({ ...snapshot, backendReachable: reachable, runs: reachable ? snapshot.runs : contactLost(snapshot.runs) });
 }
 
 export function setConnected(connected: boolean): void {
-  if (snapshot.connected !== connected) publish({ ...snapshot, connected });
+  if (snapshot.connected === connected) return;
+  publish({ ...snapshot, connected, runs: connected ? snapshot.runs : contactLost(snapshot.runs) });
 }
 
 export function setGap(gap: boolean): void {
@@ -243,6 +285,13 @@ export function applyEvent(event: AnyEvent): void {
         gap: false,
         runStartedBy: event.payload.started_by ?? null,
         runSettings: { runId: event.run_id ?? null, settings: event.payload.settings ?? {} },
+        runs: runStarted(snapshot.runs, {
+          runId: event.run_id ?? "",
+          mode: event.payload.mode as Mode,
+          sample: event.payload.sample_name,
+          user: event.payload.username,
+          settings: event.payload.settings ?? {},
+        }),
         fppSelectedCurrent: null,
       });
       return;
@@ -259,6 +308,7 @@ export function applyEvent(event: AnyEvent): void {
           durationS: event.payload.duration_s ?? null,
           samples: event.payload.samples ?? null,
         },
+        runs: runEnded(snapshot.runs, event.run_id ?? null),
         outputUnverified: event.payload.output_verified === false ? true : snapshot.outputUnverified,
       });
       return;
@@ -285,14 +335,13 @@ export function dismissOutputNotice(): void {
  *  Null for no such run, or one whose run_started was not seen; the panel
  *  then shows the window's own values. */
 export function runPanelSettings(
-  session: Pick<SessionSnapshot, "status" | "runSettings">,
+  session: Pick<SessionSnapshot, "status" | "runs">,
   mode: Mode,
 ): Record<string, unknown> | null {
-  const { status, runSettings } = session;
-  if (status === null || status.state === "idle" || status.mode !== mode) return null;
+  const { status, runs } = session;
+  if (!runGoing(status) || runs.going?.mode !== mode || runs.going.runId !== status?.run_id) return null;
   if (status.started_by === "ui") return null;
-  if (runSettings === null || runSettings.runId !== status.run_id) return null;
-  const measurement = runSettings.settings.measurement;
+  const measurement = runs.going.settings?.measurement;
   return typeof measurement === "object" && measurement !== null ? (measurement as Record<string, unknown>) : null;
 }
 

@@ -16,8 +16,6 @@ import { vdpVerdict } from "../../lib/vdpVerdict";
 import { useSession } from "../../state/session";
 import { useVdp } from "../../state/vdp";
 import { Badge, Button, Notice, Panel } from "../../components/ui";
-import { BackendNotice } from "../../components/BackendNotice";
-import { OutputNotice } from "../../components/OutputNotice";
 import { AgentRunNotice } from "../../components/AgentRunNotice";
 import { Icons } from "../../components/icons";
 import { HazardNotice } from "../shared/HazardNotice";
@@ -90,8 +88,6 @@ export function VdpView() {
           </div>
         </header>
 
-        <BackendNotice />
-        <OutputNotice />
         <AgentRunNotice mode={MODE} />
         {error ? <Notice tone="danger">{error}</Notice> : null}
         {thisRunning ? null : <StartBlockers blockers={blockers} />}

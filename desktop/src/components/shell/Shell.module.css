@@ -277,6 +277,19 @@
   background: var(--bg-elevated);
 }
 
+/* What concerns the instrument, whichever view is open. */
+.notices {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4) 0;
+}
+
+.notices:empty {
+  display: none;
+}
+
 .runBarText {
   flex: 1;
   min-width: 0;

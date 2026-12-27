@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   applyEvent,
+  dismissCutOff,
   dismissOutputNotice,
   getSessionSnapshot,
   backendRestarted,
@@ -9,6 +10,8 @@ import {
   promptRunId,
   runPanelSettings,
   selectedSourceCurrent,
+  setBackendReachable,
+  setConnected,
   setStatus,
 } from "./session.ts";
 import type { SessionStatus } from "../generated/session.ts";
@@ -157,6 +160,27 @@ function runningStatus(runId: string, startedBy: string | null, state: SessionSt
     run_id: runId, started_by: startedBy, state,
   };
 }
+
+test("a backend that dies under a run leaves its name, its file and doubt about the output", () => {
+  dismissOutputNotice();
+  applyEvent(runStartedWith("run-3", "ui"));
+  setStatus({ ...runningStatus("run-3", "ui"), path: "/data/alice/s.csv" });
+  setConnected(false);
+  setBackendReachable(false);
+  assert.equal(getSessionSnapshot().runs.going?.sample, "s");
+
+  setStatus({ ...runningStatus("run-3", null, "idle"), mode: null, run_id: null });
+  assert.equal(getSessionSnapshot().runs.going, null);
+  assert.equal(getSessionSnapshot().runs.cutOff?.path, "/data/alice/s.csv");
+  assert.equal(getSessionSnapshot().outputUnverified, true);
+
+  // Read and dismissed, neither comes back with the next status.
+  dismissCutOff();
+  dismissOutputNotice();
+  setStatus({ ...runningStatus("run-3", null, "idle"), mode: null, run_id: null });
+  assert.equal(getSessionSnapshot().runs.cutOff, null);
+  assert.equal(getSessionSnapshot().outputUnverified, false);
+});
 
 test("an agent's run shows its own measurement settings in that mode's panel", () => {
   applyEvent(runStartedWith("run-10", "agent"));

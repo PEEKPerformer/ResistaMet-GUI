@@ -12,14 +12,13 @@ import { useEffect, useMemo, useState } from "react";
 import { useApi } from "../../app/AppContext";
 import type { Mode } from "../../generated/settings";
 import { MODE_LABEL } from "../../lib/fields";
+import { contactOf } from "../../lib/contact";
 import { formatEngineering } from "../../lib/format";
 import { selectedSourceCurrent, useSession } from "../../state/session";
 import { useLatestSample } from "../../state/samples";
 import { useUi } from "../../state/ui";
 import { useSpots } from "../../state/spots";
 import { Badge, Button, Notice, Panel } from "../../components/ui";
-import { BackendNotice } from "../../components/BackendNotice";
-import { OutputNotice } from "../../components/OutputNotice";
 import { AgentRunNotice } from "../../components/AgentRunNotice";
 import { Icons } from "../../components/icons";
 import { LivePlot } from "../../components/plot/LivePlot";
@@ -156,8 +155,6 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
           </div>
         </header>
 
-        <BackendNotice />
-        <OutputNotice />
         <AgentRunNotice mode={mode} />
         {error ? <Notice tone="danger">{error}</Notice> : null}
         {mode === "four_point" && spotWarning?.refused ? <Notice tone="danger">{spotWarning.message} Nothing was measured.</Notice> : null}
@@ -165,7 +162,7 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
         {locked ? null : <HazardNotice hazard={resolved?.hazard} />}
         {locked ? null : <Warnings mode={mode} resolved={resolved} />}
 
-        <Readout mode={mode} final={!thisModeRunning} />
+        <Readout mode={mode} stale={!thisModeRunning ? "final" : contactOf(session) === "live" ? null : "not live"} />
 
         <Panel
           className={styles.plotPanel}
@@ -229,17 +226,17 @@ function ThinnedBadge({ mode }: { mode: Mode }) {
   );
 }
 
-/** `final`: no run of this mode is going, so whatever is shown is the last
- *  run's closing reading, not a live one — dimmed and tagged to say so. */
-function Readout({ mode, final }: { mode: ContinuousMode; final: boolean }) {
+/** `stale`: why what is shown is not what the instrument reads now -- the run
+ *  is over, or nothing has arrived since contact was lost. Dimmed and tagged. */
+function Readout({ mode, stale: why }: { mode: ContinuousMode; stale: "final" | "not live" | null }) {
   const sample = useLatestSample();
   // Another mode's samples are not this view's numbers.
   const latest = sample && sample.mode === mode ? sample : null;
-  const stale = final && latest !== null;
+  const stale = latest === null ? null : why;
   const specs = READOUTS[mode];
   const derived = mode === "four_point" ? latest?.derived : null;
   return (
-    <div className={own.readout} data-final={stale || undefined}>
+    <div className={own.readout} data-final={stale !== null || undefined}>
       {specs.map((spec) => {
         const raw = latest?.values[spec.key];
         const value = typeof raw === "number" ? raw : NaN;
@@ -266,7 +263,7 @@ function Readout({ mode, final }: { mode: ContinuousMode; final: boolean }) {
       ) : null}
       {stale ? (
         <div className={own.readoutFinal}>
-          <Badge>final</Badge>
+          <Badge tone={stale === "final" ? undefined : "warn"}>{stale}</Badge>
         </div>
       ) : null}
     </div>
