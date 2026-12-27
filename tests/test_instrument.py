@@ -9,7 +9,6 @@ These tests run the wrapper against a FakeKeithley and verify both:
 """
 from __future__ import annotations
 
-import pyvisa
 import pytest
 
 from resistamet_gui.connection import ConnectFailed
@@ -19,15 +18,6 @@ from resistamet_gui.instrument import Keithley2400, VisaInstrument
 def _commands(fake) -> list[str]:
     """Extract just the write commands from the fake's command log."""
     return [cmd for op, cmd in fake.command_log if op == "write"]
-
-
-def _connect_against_fake(fake_rm) -> Keithley2400:
-    """Open a Keithley2400 wrapper against the fake resource manager."""
-    inst = Keithley2400("GPIB0::24::INSTR")
-    inst.connect()
-    # Replace whatever the connect path opened with the fake's instance,
-    # so subsequent assertions can introspect the same object.
-    return inst
 
 
 # --------------------------------------------------------------- VisaInstrument

@@ -1,6 +1,7 @@
 // The run bar, the same on every screen: what the output is doing, what is
 // being measured, and Stop, always in the same place.
 
+import type { ReactNode } from "react";
 import { ALWAYS_LIVE, Key } from "../../ui";
 import type { Draw } from "../Drawing/Drawing";
 import type { Output } from "../output";
@@ -12,6 +13,8 @@ export interface Fact {
   value: string;
   /** Left out in the smallest window. */
   minor?: boolean | undefined;
+  /** Set in a plate, so that nobody misses it. */
+  plate?: boolean | undefined;
 }
 
 export interface RunBarProps {
@@ -28,27 +31,37 @@ export interface RunBarProps {
   /** Absent where a run cannot be paused. */
   pause?: { paused: boolean; onToggle: () => void } | undefined;
   onMark?: (() => void) | undefined;
+  /** Pause and Mark cannot get through. Stop is never off. */
+  outOfReach?: boolean | undefined;
+  /** Left of the keys: the field for the last mark's label. */
+  children?: ReactNode;
 }
 
-export function RunBar({ output, drawLamp, facts, running, stopping = false, onStop, pause, onMark }: RunBarProps) {
+export function RunBar(props: RunBarProps) {
+  const { output, drawLamp, facts, running, stopping = false, onStop, pause, onMark, outOfReach = false, children } = props;
   return (
     <header className={styles.bar} aria-label="Run" {...ALWAYS_LIVE}>
       <Lamp output={output} draw={drawLamp} />
       <dl className={styles.facts}>
-        {facts.map(({ label, value, minor = false }) => (
-          <div key={label} data-minor={minor}>
+        {facts.map(({ label, value, minor = false, plate = false }) => (
+          <div key={label} data-minor={minor} data-plate={plate}>
             <dt>{label}</dt>
             <dd>{value}</dd>
           </div>
         ))}
       </dl>
       <div className={styles.keys}>
+        {children}
         {pause ? (
-          <Key aria-pressed={pause.paused} onClick={pause.onToggle}>
+          <Key aria-pressed={pause.paused} disabled={outOfReach} onClick={pause.onToggle}>
             {pause.paused ? "Resume" : "Pause"}
           </Key>
         ) : null}
-        {onMark ? <Key onClick={onMark}>Mark</Key> : null}
+        {onMark ? (
+          <Key disabled={outOfReach} onClick={onMark}>
+            Mark
+          </Key>
+        ) : null}
         <div className={styles.stop} data-running={running}>
           <Key kind={running ? "stop" : "plain"} aria-label="Stop and turn the output off" onClick={onStop}>
             <i className={styles.square} />

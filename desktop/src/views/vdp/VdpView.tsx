@@ -22,7 +22,9 @@ import { HazardNotice } from "../shared/HazardNotice";
 import { Warnings } from "../shared/Warnings";
 import { RunOutcome } from "../shared/RunOutcome";
 import { RunStateBadge } from "../shared/RunStateBadge";
+import { SampleStrip } from "../shared/SampleStrip";
 import { SettingsPanel } from "../shared/SettingsPanel";
+import { Stage } from "../shared/Stage";
 import { StartBlockers } from "../shared/StartBlockers";
 import { useRun } from "../shared/useRun";
 import styles from "../shared/runView.module.css";
@@ -67,119 +69,121 @@ export function VdpView() {
   const result = current ? vdp.result : null;
 
   return (
-    <div className={styles.view}>
-      <div className={styles.workspace}>
-        <header className={styles.controls}>
-          <div className={styles.title}>
-            <h1>{MODE_LABEL.vdp}</h1>
-            <RunStateBadge mode={MODE} />
-          </div>
-          <div className={styles.buttons}>
-            {thisRunning ? null : (
-              <Button variant="primary" size="lg" disabled={blockers.length > 0 || waiting("start")} onClick={() => void run.start()}>
-                <Icons.play /> Start
-              </Button>
-            )}
-          </div>
-        </header>
+    <Stage flush strip={<SampleStrip />} ownsPrompt="vdp_geometry">
+      <div className={styles.view}>
+        <div className={styles.workspace}>
+          <header className={styles.controls}>
+            <div className={styles.title}>
+              <h1>{MODE_LABEL.vdp}</h1>
+              <RunStateBadge mode={MODE} />
+            </div>
+            <div className={styles.buttons}>
+              {thisRunning ? null : (
+                <Button variant="primary" size="lg" disabled={blockers.length > 0 || waiting("start")} onClick={() => void run.start()}>
+                  <Icons.play /> Start
+                </Button>
+              )}
+            </div>
+          </header>
 
-        <AgentRunNotice mode={MODE} />
-        {error ? <Notice tone="danger">{error}</Notice> : null}
-        <RunOutcome mode={MODE} />
-        {thisRunning ? null : <StartBlockers blockers={blockers} />}
-        {/* Said before Start, as in the other modes: the compliance voltage
-            reaches contacts the operator rewires by hand. */}
-        {running ? null : <HazardNotice resolved={resolved} />}
-        {running ? null : <Warnings mode={MODE} resolved={resolved} />}
+          <AgentRunNotice mode={MODE} />
+          {error ? <Notice tone="danger">{error}</Notice> : null}
+          <RunOutcome mode={MODE} />
+          {thisRunning ? null : <StartBlockers blockers={blockers} />}
+          {/* Said before Start, as in the other modes: the compliance voltage
+              reaches contacts the operator rewires by hand. */}
+          {running ? null : <HazardNotice resolved={resolved} />}
+          {running ? null : <Warnings mode={MODE} resolved={resolved} />}
 
-        <div className={own.body}>
-          <Panel className={own.wizard} bodyClassName={own.wizardBody} title={<Stepper done={done} active={geometry?.index ?? null} running={thisRunning} />}>
-            {geometry ? (
-              <div className={own.step}>
-                <ContactDiagram geometry={geometry} />
-                <div className={own.instructions}>
-                  <div className={own.stepTitle}>{geometry.name}</div>
-                  <table className={own.wiring}>
-                    <tbody>
-                      <tr>
-                        <th>Force HI</th>
-                        <td className="num">C{geometry.source_high}</td>
-                      </tr>
-                      <tr>
-                        <th>Force LO</th>
-                        <td className="num">C{geometry.source_low}</td>
-                      </tr>
-                      <tr>
-                        <th>Sense HI</th>
-                        <td className="num">C{geometry.sense_high}</td>
-                      </tr>
-                      <tr>
-                        <th>Sense LO</th>
-                        <td className="num">C{geometry.sense_low}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                  <Button variant="primary" size="lg" disabled={waiting("answer")} onClick={() => void measure(geometryPrompt!)}>
-                    <Icons.check /> Measure
-                  </Button>
-                  {/* True at every wiring, not only the first: the run turns the
-                      output off after each geometry and on again after Measure. */}
-                  <div className={own.muted}>Output off</div>
+          <div className={own.body}>
+            <Panel className={own.wizard} bodyClassName={own.wizardBody} title={<Stepper done={done} active={geometry?.index ?? null} running={thisRunning} />}>
+              {geometry ? (
+                <div className={own.step}>
+                  <ContactDiagram geometry={geometry} />
+                  <div className={own.instructions}>
+                    <div className={own.stepTitle}>{geometry.name}</div>
+                    <table className={own.wiring}>
+                      <tbody>
+                        <tr>
+                          <th>Force HI</th>
+                          <td className="num">C{geometry.source_high}</td>
+                        </tr>
+                        <tr>
+                          <th>Force LO</th>
+                          <td className="num">C{geometry.source_low}</td>
+                        </tr>
+                        <tr>
+                          <th>Sense HI</th>
+                          <td className="num">C{geometry.sense_high}</td>
+                        </tr>
+                        <tr>
+                          <th>Sense LO</th>
+                          <td className="num">C{geometry.sense_low}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                    <Button variant="primary" size="lg" disabled={waiting("answer")} onClick={() => void measure(geometryPrompt!)}>
+                      <Icons.check /> Measure
+                    </Button>
+                    {/* True at every wiring, not only the first: the run turns the
+                        output off after each geometry and on again after Measure. */}
+                    <div className={own.muted}>Output off</div>
+                  </div>
                 </div>
-              </div>
-            ) : thisRunning && status ? (
-              <div className={own.centered}>
-                <div className={own.muted}>{status.state === "running" ? "Measuring…" : "Waiting…"}</div>
-              </div>
-            ) : result ? (
-              <ResultPanel result={result} />
-            ) : (
-              <div className={own.centered}>
-                <ContactDiagram geometry={null} />
-                <div className={own.muted}>Four wirings, rewired by hand. Press Start.</div>
-              </div>
-            )}
-          </Panel>
+              ) : thisRunning && status ? (
+                <div className={own.centered}>
+                  <div className={own.muted}>{status.state === "running" ? "Measuring…" : "Waiting…"}</div>
+                </div>
+              ) : result ? (
+                <ResultPanel result={result} />
+              ) : (
+                <div className={own.centered}>
+                  <ContactDiagram geometry={null} />
+                  <div className={own.muted}>Four wirings, rewired by hand. Press Start.</div>
+                </div>
+              )}
+            </Panel>
 
-          <Panel title="Readings" bodyClassName={own.readingsBody}>
-            {geometries.length === 0 ? (
-              <div className={own.muted}>None yet.</div>
-            ) : (
-              <table className={own.readings}>
-                <thead>
-                  <tr>
-                    <th>Geometry</th>
-                    <th>V+</th>
-                    <th>V−</th>
-                    <th>I</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {geometries.map((g) => (
-                    <tr key={g.index}>
-                      <td>
-                        {g.name} <span className={own.group}>{g.group}</span>
-                      </td>
-                      <td className="num">
-                        {formatEngineering(g.v_pos, "V")}
-                        {g.compliance?.includes(g.label_pos) ? <> <Badge tone="danger">V comp</Badge></> : null}
-                      </td>
-                      <td className="num">
-                        {formatEngineering(g.v_neg, "V")}
-                        {g.compliance?.includes(g.label_neg) ? <> <Badge tone="danger">V comp</Badge></> : null}
-                      </td>
-                      <td className="num">{formatEngineering(g.current_a, "A")}</td>
+            <Panel title="Readings" bodyClassName={own.readingsBody}>
+              {geometries.length === 0 ? (
+                <div className={own.muted}>None yet.</div>
+              ) : (
+                <table className={own.readings}>
+                  <thead>
+                    <tr>
+                      <th>Geometry</th>
+                      <th>V+</th>
+                      <th>V−</th>
+                      <th>I</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </Panel>
+                  </thead>
+                  <tbody>
+                    {geometries.map((g) => (
+                      <tr key={g.index}>
+                        <td>
+                          {g.name} <span className={own.group}>{g.group}</span>
+                        </td>
+                        <td className="num">
+                          {formatEngineering(g.v_pos, "V")}
+                          {g.compliance?.includes(g.label_pos) ? <> <Badge tone="danger">V comp</Badge></> : null}
+                        </td>
+                        <td className="num">
+                          {formatEngineering(g.v_neg, "V")}
+                          {g.compliance?.includes(g.label_neg) ? <> <Badge tone="danger">V comp</Badge></> : null}
+                        </td>
+                        <td className="num">{formatEngineering(g.current_a, "A")}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </Panel>
+          </div>
         </div>
-      </div>
 
-      <SettingsPanel mode={MODE} run={run} values={run.panel.values} issues={run.panel.issues} />
-    </div>
+        <SettingsPanel mode={MODE} run={run} values={run.panel.values} issues={run.panel.issues} />
+      </div>
+    </Stage>
   );
 }
 

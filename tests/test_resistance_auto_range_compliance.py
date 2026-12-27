@@ -97,13 +97,6 @@ def _settings(tmp_path, **measurement):
     return base
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 def _run_for_samples(settings, count):
     control, sink = RunControl(), ListSink()
     run = ContinuousRun('resistance', 'megohm', 'alice', settings, control, EventEmitter(sink))

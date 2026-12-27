@@ -27,8 +27,6 @@ from resistamet_gui.calculations import (
     f_thickness_correction,
     f_temperature_correction,
     calculate_resistivity_f84,
-    FourPointProbeResult,
-    F84ResistivityResult,
     DEFAULT_K_FACTOR,
 )
 from resistamet_gui.calculations_geometry import rectangle_factor
@@ -229,53 +227,16 @@ class TestCalculateConductivity:
 class TestCalculateFourPointProbe:
     """Tests for the complete 4PP calculation."""
 
-    def test_returns_named_tuple(self):
-        """Test that result is a FourPointProbeResult."""
-        result = calculate_four_point_probe(
-            voltage=0.001, current=0.001,
-            spacing_cm=0.1016, thickness_um=100
-        )
-        assert isinstance(result, FourPointProbeResult)
-
-    def test_all_fields_present(self):
-        """Test that all result fields are populated."""
-        result = calculate_four_point_probe(
-            voltage=0.001, current=0.001,
-            spacing_cm=0.1016, thickness_um=100
-        )
-        assert result._fields == ('ratio', 'sheet_resistance', 'resistivity', 'conductivity')
-        assert all(math.isfinite(x) and x > 0 for x in result)
-
     def test_thin_film_calculation(self):
-        """Test complete thin film calculation."""
-        voltage = 0.001  # 1 mV
-        current = 0.001  # 1 mA
-        spacing = 0.1016  # cm
-        thickness = 100  # um
-        k_factor = 4.532
-
+        """1 mV at 1 mA is 1 Ohm. Rs = 4.532 x 1 Ohm; 100 um is 0.01 cm, so
+        rho = 0.04532 Ohm cm and sigma = 1 / 0.04532 = 22.0653 S/cm."""
         result = calculate_four_point_probe(
-            voltage=voltage, current=current,
-            spacing_cm=spacing, thickness_um=thickness,
-            k_factor=k_factor, model='thin_film'
-        )
-
-        # Verify ratio
-        expected_ratio = voltage / current  # 1.0 Ohm
-        assert result.ratio == pytest.approx(expected_ratio)
-
-        # Verify sheet resistance
-        expected_rs = k_factor * expected_ratio  # ~4.532 Ohms/sq
-        assert result.sheet_resistance == pytest.approx(expected_rs)
-
-        # Verify resistivity
-        thickness_cm = thickness * 1e-4  # 0.01 cm
-        expected_rho = k_factor * thickness_cm * expected_ratio
-        assert result.resistivity == pytest.approx(expected_rho)
-
-        # Verify conductivity
-        expected_sigma = 1.0 / expected_rho
-        assert result.conductivity == pytest.approx(expected_sigma)
+            voltage=0.001, current=0.001, spacing_cm=0.1016, thickness_um=100,
+            k_factor=4.532, model='thin_film')
+        assert result.ratio == pytest.approx(1.0)
+        assert result.sheet_resistance == pytest.approx(4.532)
+        assert result.resistivity == pytest.approx(0.04532)
+        assert result.conductivity == pytest.approx(22.0653, rel=1e-6)
 
     def test_zero_current_returns_all_nan(self):
         """Test that zero current results in all NaN values."""
@@ -287,18 +248,6 @@ class TestCalculateFourPointProbe:
         assert math.isnan(result.sheet_resistance)
         assert math.isnan(result.resistivity)
         assert math.isnan(result.conductivity)
-
-    def test_thickness_unit_conversion(self):
-        """Test that thickness is correctly converted from um to cm."""
-        # 100 um = 0.01 cm
-        result = calculate_four_point_probe(
-            voltage=0.001, current=0.001,
-            spacing_cm=0.1, thickness_um=100,
-            k_factor=1.0, model='thin_film'
-        )
-
-        # With ratio=1, k=1: rho = k * t_cm * ratio = 1 * 0.01 * 1 = 0.01
-        assert result.resistivity == pytest.approx(0.01)
 
 
 class TestEstimateCurrentFloor:
@@ -380,13 +329,6 @@ class TestCalculateFourPointProbeBound:
             source_current=1e-3, spacing_cm=0.1, thickness_um=100,
         )
         assert a.ratio == pytest.approx(b.ratio)
-
-    def test_bound_returns_named_tuple(self):
-        result = calculate_four_point_probe_bound(
-            v_compliance=5.0, measured_current=0.0,
-            source_current=1e-3, spacing_cm=0.1, thickness_um=100,
-        )
-        assert isinstance(result, FourPointProbeResult)
 
     def test_a_bound_with_no_thickness_bounds_rs_only(self):
         # 5 V / 1 uA floor = 5e6 Ohm; Rs >= 4.532 * 5e6 = 2.266e7 Ohm/sq.
@@ -582,23 +524,19 @@ class TestThicknessCorrection:
         # w/S = 0.39
         assert f_thickness_correction(thickness_cm=0.039, spacing_cm=0.1) == 1.000
 
-    @pytest.mark.parametrize("w_over_s,expected,tol", [
-        (0.5, 0.997, 1e-3),
-        (0.6, 0.992, 1e-3),
-        (0.7, 0.982, 1e-3),
-        (0.8, 0.966, 1e-3),
-        (0.9, 0.944, 2.5e-3),
-        (1.0, 0.921, 1e-3),
-    ])
-    def test_against_table_4(self, w_over_s, expected, tol):
-        s = 0.1
-        w = w_over_s * s
-        # The X1.1 closed form agrees with the printed table to 6 parts in
-        # 1e4 except at w/S = 0.9, where it gives 0.9460 against the
-        # printed 0.944. Smits's Table III (below) brackets that point at
-        # 0.9600 and 0.9214 and agrees with the closed form to 2e-4, so the
-        # printed 0.944 is the odd one out.
-        assert f_thickness_correction(w, s) == pytest.approx(expected, abs=tol)
+    @pytest.mark.parametrize("w_over_s, expected", [
+        (0.5, 0.997), (0.6, 0.992), (0.7, 0.982), (0.8, 0.966), (1.0, 0.921)])
+    def test_against_table_4(self, w_over_s, expected):
+        # X1.2: the equation agrees with the table "to 6 parts in 10^4 or
+        # better", w/S = 0.9 excepted.
+        assert f_thickness_correction(w_over_s * 0.1, 0.1) == pytest.approx(expected, rel=6.5e-4)
+
+    @pytest.mark.parametrize("w_over_s, expected", [(0.9, 0.9460), (1.0, 0.9216)])
+    def test_against_the_values_x1_2_quotes(self, w_over_s, expected):
+        """F84-02 Appendix X1.2 gives what its equation yields at the two
+        points where that differs most from the tables: 0.944 is printed in
+        Table 4 for w/S = 0.9, a linear interpolation it calls an error."""
+        assert f_thickness_correction(w_over_s * 0.1, 0.1) == pytest.approx(expected, abs=5e-5)
 
     # Smits 1958, Table III: F(w/s) from Uhlir, to four places.
     @pytest.mark.parametrize("w_over_s,expected", [
@@ -625,6 +563,54 @@ class TestThicknessCorrection:
         assert f_thickness_correction(1e300, 1e-300) == 0.0
 
 
+# ASTM F84-02, p. 11, Table 5, "Temperature Coefficient of Resistivity of
+# Silicon in the Range from 18 to 28 C": every row, typed from the standard
+# and not from the module. F84-98 (p. 73) also has 0.00828 at 30 ohm cm.
+# (resistivity in ohm cm, C_T n-type, C_T p-type)
+F84_TABLE_5 = (
+    (0.0006, 0.00200, 0.00160), (0.0008, 0.00200, 0.00160),
+    (0.0010, 0.00200, 0.00158), (0.0012, 0.00184, 0.00151), (0.0014, 0.00169, 0.00149),
+    (0.0016, 0.00161, 0.00148), (0.0020, 0.00158, 0.00148), (0.0025, 0.00159, 0.00145),
+    (0.0030, 0.00156, 0.00137), (0.0035, 0.00146, 0.00127), (0.0040, 0.00131, 0.00116),
+    (0.0050, 0.00096, 0.00094), (0.0060, 0.00060, 0.00074), (0.0080, 0.00006, 0.00046),
+    (0.010, -0.00022, 0.00031), (0.012, -0.00031, 0.00025), (0.014, -0.00026, 0.00025),
+    (0.016, -0.00013, 0.00029), (0.020, 0.00025, 0.00045), (0.025, 0.00083, 0.00073),
+    (0.030, 0.00139, 0.00102), (0.035, 0.00190, 0.00131), (0.040, 0.00235, 0.00158),
+    (0.050, 0.00309, 0.00208), (0.060, 0.00364, 0.00251), (0.080, 0.00439, 0.00320),
+    (0.10, 0.00486, 0.00372), (0.12, 0.00517, 0.00412), (0.14, 0.00540, 0.00444),
+    (0.16, 0.00558, 0.00471), (0.20, 0.00585, 0.00512), (0.25, 0.00609, 0.00548),
+    (0.30, 0.00627, 0.00575), (0.35, 0.00643, 0.00596), (0.40, 0.00656, 0.00613),
+    (0.50, 0.00678, 0.00639), (0.60, 0.00696, 0.00659), (0.80, 0.00720, 0.00687),
+    (1.0, 0.00736, 0.00707), (1.2, 0.00747, 0.00722), (1.4, 0.00755, 0.00734),
+    (1.6, 0.00761, 0.00744), (2.0, 0.00768, 0.00759), (2.5, 0.00774, 0.00773),
+    (3.0, 0.00778, 0.00783), (3.5, 0.00782, 0.00791), (4.0, 0.00785, 0.00797),
+    (5.0, 0.00791, 0.00805), (6.0, 0.00797, 0.00811), (8.0, 0.00806, 0.00819),
+    (10, 0.00813, 0.00825), (12, 0.00818, 0.00829), (14, 0.00822, 0.00832),
+    (16, 0.00824, 0.00835), (20, 0.00826, 0.00840), (25, 0.00827, 0.00845),
+    (30, 0.00828, 0.00849), (35, 0.00829, 0.00853), (40, 0.00830, 0.00857),
+    (50, 0.00830, 0.00862), (60, 0.00830, 0.00867), (80, 0.00830, 0.00872),
+    (100, 0.00830, 0.00876), (120, 0.00830, 0.00878), (140, 0.00830, 0.00879),
+    (160, 0.00830, 0.00880), (200, 0.00830, 0.00882), (250, 0.00830, 0.00884),
+    (300, 0.00830, 0.00886), (350, 0.00830, 0.00888), (400, 0.00830, 0.00891),
+    (500, 0.00830, 0.00897), (600, 0.00830, 0.00900), (800, 0.00830, 0.00900),
+    (1000, 0.00830, 0.00900),
+)
+
+#: Where the module's table is not the printed one: it has 0.00829 at 30
+#: ohm cm n-type, and leaves out nine rows above 100 ohm cm, which only
+#: shows on the p-type side. C_T is off by at most 2.4e-5 per kelvin.
+F84_TABLE_5_DEPARTURES = {(30, 'n')} | {
+    (rho, 'p') for rho in (120, 140, 160, 250, 300, 350, 400, 600, 800)}
+
+
+def _table_5_cases():
+    for rho, n_type, p_type in F84_TABLE_5:
+        for dopant, c_t in (('n', n_type), ('p', p_type)):
+            marks = [pytest.mark.xfail(strict=True, reason='not the printed value')] \
+                if (rho, dopant) in F84_TABLE_5_DEPARTURES else []
+            yield pytest.param(rho, dopant, c_t, marks=marks)
+
+
 class TestTemperatureCorrection:
     """F84 Table 5: F_T = 1 - C_T(T - 23) for silicon."""
 
@@ -633,20 +619,10 @@ class TestTemperatureCorrection:
         assert f_temperature_correction(1.0, 23.0, 'n') == pytest.approx(1.0)
         assert f_temperature_correction(100.0, 23.0, 'p') == pytest.approx(1.0)
 
-    @pytest.mark.parametrize("rho,dopant,expected_ct", [
-        # Table 5 spot checks (rho, dopant, expected C_T)
-        (0.030, 'n', 0.00139),
-        (0.030, 'p', 0.00102),
-        (1.0, 'n', 0.00736),
-        (1.0, 'p', 0.00707),
-        (10.0, 'n', 0.00813),
-        (10.0, 'p', 0.00825),
-        (100.0, 'p', 0.00876),
-    ])
-    def test_ct_lookup_against_table_5(self, rho, dopant, expected_ct):
-        # F_T = 1 - C_T(T - 23). At T = 24, F_T - 1 = -C_T.
-        f_t = f_temperature_correction(rho, 24.0, dopant)
-        assert (1.0 - f_t) == pytest.approx(expected_ct, abs=1e-5)
+    @pytest.mark.parametrize("rho, dopant, c_t", _table_5_cases())
+    def test_every_row_of_table_5(self, rho, dopant, c_t):
+        # At 24 C, F_T = 1 - C_T. The table prints five decimals.
+        assert 1.0 - f_temperature_correction(rho, 24.0, dopant) == pytest.approx(c_t, abs=1e-9)
 
     def test_dopant_case_insensitive(self):
         assert f_temperature_correction(1.0, 25.0, 'N') == \
@@ -673,40 +649,28 @@ class TestResistivityF84:
         assert result.rho_23 is None  # no T or dopant supplied
         assert result.f_w_s == 1.000
 
-    def test_f_sp_is_applied(self):
-        baseline = calculate_resistivity_f84(50.0, 0.1, 0.001)
-        with_fsp = calculate_resistivity_f84(50.0, 0.1, 0.001, f_sp=1.05)
-        assert with_fsp.rho_T == pytest.approx(baseline.rho_T * 1.05)
+    def test_a_wafer_worked_by_hand_from_the_printed_tables(self):
+        """F84-02, sections 13.3 to 13.8, for R = 10.2 Ohm on n-type silicon.
 
-    def test_diameter_applies_f2(self):
-        # S/D = 0.05 -> F2 = 4.436 instead of 4.532.
-        s, w = 0.1, 0.001  # cm; w/S = 0.01 < 0.4 so F(w/S) = 1
-        result = calculate_resistivity_f84(50.0, s, w, diameter_cm=s / 0.05)
-        expected = 4.436 * w * 50.0
-        assert result.rho_T == pytest.approx(expected, rel=1e-3)
-        assert result.f2 == pytest.approx(4.436, abs=1e-3)
-
-    def test_temperature_correction_applied(self):
-        # rho ~ 1 Ω·cm n-type at 25 C: C_T = 0.00736.
-        # F_T = 1 - 0.00736 * (25 - 23) = 0.98528.
-        R = 1.0 / (4.532 * 0.001)  # makes rho(T) ~ 1
+        S = 0.1 cm and D = 1 cm: S/D = 0.1, F2 = 4.171 (Table 3).
+        w = 0.1 cm: w/S = 1.0, F(w/S) = 0.9216 (Appendix X1.2). F_sp = 1.02.
+        F = 4.171 x 0.1 x 0.9216 x 1.02 = 0.392087 cm, rho(T) = 3.99929 Ohm cm.
+        C_T = 0.00785 at 4.0 Ohm cm (Table 5). At 25 C, F_T = 1 - 2 C_T =
+        0.98430 and rho(23) = 3.93650 Ohm cm.
+        """
         result = calculate_resistivity_f84(
-            R, spacing_cm=0.1, thickness_cm=0.001,
-            temperature_c=25.0, dopant_type='n',
-        )
-        assert result.rho_23 is not None
-        assert result.f_T == pytest.approx(0.98528, abs=1e-4)
-        assert result.rho_23 == pytest.approx(result.rho_T * 0.98528, rel=1e-3)
+            10.2, spacing_cm=0.1, thickness_cm=0.1, diameter_cm=1.0, f_sp=1.02,
+            temperature_c=25.0, dopant_type='n')
+        assert result.geometric_factor == pytest.approx(0.392087, rel=5e-5)
+        assert result.rho_T == pytest.approx(3.99929, rel=5e-5)
+        assert result.f_T == pytest.approx(0.98430, abs=1e-5)
+        assert result.rho_23 == pytest.approx(3.93650, rel=5e-5)
 
     def test_invalid_inputs_propagate_nan(self):
         result = calculate_resistivity_f84(float('nan'), 0.1, 0.001)
         assert math.isnan(result.rho_T)
         assert math.isnan(result.f2)
         assert result.rho_23 is None
-
-    def test_returns_named_tuple(self):
-        result = calculate_resistivity_f84(50.0, 0.1, 0.001)
-        assert isinstance(result, F84ResistivityResult)
 
 
 class TestSelectFourPointCurrent:

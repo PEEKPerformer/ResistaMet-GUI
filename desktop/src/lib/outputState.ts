@@ -1,8 +1,16 @@
-// What a run has on the leads, as far as this window can know it.
+// What this window can say of the instrument's output, for the lamp.
+//
+// On while a run may have it on, off only once the instrument has read back
+// off or while a run waits with it off, and unknown for everything else.
 
+import type { Output } from "../frame/output";
 import type { SessionStatus } from "../generated/session";
 import type { Mode } from "../generated/settings";
-import { formatEngineering } from "./format.ts";
+import { clockTime, formatElapsed, formatEngineering } from "./format.ts";
+import { runGoing } from "./runState.ts";
+
+/** Touch threshold where a profile has none: IEC 61010-1's 30 V. */
+export const TOUCH_V = 30;
 
 /** The most the leads can carry with these settings, in volts: the voltage
  *  sourced, or the limit a current source runs up to when the circuit opens.
@@ -34,10 +42,60 @@ export function leadVoltage(mode: Mode, measurement: Record<string, unknown> | n
   }
 }
 
-/** A run asks its questions with the output off, and at no other time is it
- *  known to be: a pause stops the readings, not the source. */
-export function outputText(state: SessionStatus["state"], upToV: number | null, lost: boolean): string {
-  if (lost) return "Output may still be ON";
-  if (state === "awaiting_prompt") return "Output off";
-  return upToV === null ? "Output on" : `Output on, up to ${formatEngineering(upToV, "V")}`;
+/** The touch threshold a run is held to. A profile that turned the warning
+ *  off has not made 40 V harmless. */
+export function touchThreshold(measurement: Record<string, unknown> | null): number {
+  const set = measurement?.safety_voltage_warn_v;
+  return typeof set === "number" && set > 0 ? set : TOUCH_V;
+}
+
+export interface OutputFacts {
+  /** Null before the backend's first answer. */
+  status: Pick<SessionStatus, "state" | "mode"> | null;
+  /** The backend does not answer. */
+  lost: boolean;
+  /** The run going has got as far as its output. */
+  energized: boolean;
+  /** The settings that run was started with, where they are known. */
+  measurement: Record<string, unknown> | null;
+  /** "5 V": the limit those set. */
+  limit: string | null;
+  /** Its last reading: the volts, and when it came (ms). */
+  reading: { volts: number | null; at: number } | null;
+  /** A run or a program left the output without reading it back off. */
+  inDoubt: boolean;
+  /** When the instrument last read back off (ms). */
+  offAt: number | null;
+  now: number;
+}
+
+export function outputOf(facts: OutputFacts): Output {
+  const { status, lost, energized, inDoubt, offAt, reading, now } = facts;
+  if (runGoing(status)) {
+    if (lost) {
+      const ago = reading === null ? "contact lost" : `was on ${formatElapsed((now - reading.at) / 1000)} ago`;
+      return { state: "unknown", detail: ago, mayBeOn: true };
+    }
+    if (status!.state === "awaiting_prompt") return { state: "off", readBack: null };
+    if (energized) return on(facts);
+    if (!inDoubt) return { state: "unknown", detail: "connecting", mayBeOn: false };
+  }
+  if (inDoubt) return { state: "unknown", detail: "not confirmed off", mayBeOn: true };
+  if (lost) return { state: "unknown", detail: "no contact", mayBeOn: false };
+  if (status === null) return { state: "unknown", detail: "connecting", mayBeOn: false };
+  if (offAt === null) return { state: "unknown", detail: "not read yet", mayBeOn: false };
+  return { state: "off", readBack: clockTime(offAt) };
+}
+
+function on({ status, measurement, limit, reading }: OutputFacts): Output {
+  const { state, mode } = status!;
+  const threshold = touchThreshold(measurement);
+  const reach = Math.max(mode === null ? 0 : (leadVoltage(mode, measurement) ?? 0), Math.abs(reading?.volts ?? 0));
+  return {
+    state: "on",
+    volts: reading === null || reading.volts === null ? null : formatEngineering(reading.volts, "V"),
+    limit,
+    phase: state === "paused" || state === "stopping" ? state : undefined,
+    above: reach >= threshold ? `${threshold} V` : undefined,
+  };
 }

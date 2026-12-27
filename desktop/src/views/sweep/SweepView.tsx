@@ -22,7 +22,9 @@ import { HazardNotice } from "../shared/HazardNotice";
 import { Warnings } from "../shared/Warnings";
 import { RunOutcome } from "../shared/RunOutcome";
 import { RunStateBadge } from "../shared/RunStateBadge";
+import { SampleStrip } from "../shared/SampleStrip";
 import { SettingsPanel } from "../shared/SettingsPanel";
+import { Stage } from "../shared/Stage";
 import { StartBlockers } from "../shared/StartBlockers";
 import { useRun } from "../shared/useRun";
 import styles from "../shared/runView.module.css";
@@ -102,81 +104,83 @@ export function SweepView() {
   const inCompliance = sweep.segments.reduce((n, s) => n + s.compliance.filter((c) => c !== "OK").length, 0);
 
   return (
-    <div className={styles.view}>
-      <div className={styles.workspace}>
-        <header className={styles.controls}>
-          <div className={styles.title}>
-            <h1>{MODE_LABEL.sweep}</h1>
-            <RunStateBadge mode={MODE} />
-          </div>
-          <div className={styles.buttons}>
-            {thisRunning ? null : (
-              <Button variant="primary" size="lg" disabled={blockers.length > 0 || waiting("start")} onClick={() => void run.start()}>
-                <Icons.play /> Run sweep
-              </Button>
-            )}
-          </div>
-        </header>
-
-        <AgentRunNotice mode={MODE} />
-        {error ? <Notice tone="danger">{error}</Notice> : null}
-        <RunOutcome mode={MODE} />
-        {reset ? <Notice tone="info">{reset}</Notice> : null}
-        {thisRunning ? null : <StartBlockers blockers={blockers} />}
-        {running ? null : <HazardNotice resolved={resolved} />}
-        {running ? null : <Warnings mode={MODE} resolved={resolved} />}
-
-        <div className={own.summary}>
-          <div className={own.stat}>
-            <span className={own.statLabel}>Points</span>
-            <span className={`${own.statValue} num`}>{totalPoints || (points ?? "—")}</span>
-          </div>
-          <div className={own.stat}>
-            <span className={own.statLabel}>Fit R</span>
-            <span className={`${own.statValue} num`}>{Number.isFinite(fit.r) ? formatEngineering(fit.r, "Ω") : "—"}</span>
-          </div>
-          {fit.fit.pooled === null && fit.fit.legs.length > 1
-            ? fit.fit.legs.map((leg) => (
-                <div className={own.stat} key={leg.direction}>
-                  <span className={own.statLabel}>R {leg.direction} (n={leg.n})</span>
-                  <span className={`${own.statValue} num`}>
-                    {Number.isFinite(leg.r) ? formatEngineering(leg.r, "Ω") : "—"}
-                    {Number.isFinite(leg.u) ? ` ± ${formatEngineering(leg.u, "Ω")}` : ""}
-                  </span>
-                </div>
-              ))
-            : null}
-          <div className={own.stat}>
-            <span className={own.statLabel}>R²</span>
-            <span className={`${own.statValue} num`}>{Number.isFinite(fit.r2) ? fit.r2.toFixed(5) : "—"}</span>
-          </div>
-          {inCompliance > 0 ? (
-            <div className={own.stat}>
-              <Badge tone="danger">{inCompliance} in compliance</Badge>
+    <Stage flush strip={<SampleStrip />}>
+      <div className={styles.view}>
+        <div className={styles.workspace}>
+          <header className={styles.controls}>
+            <div className={styles.title}>
+              <h1>{MODE_LABEL.sweep}</h1>
+              <RunStateBadge mode={MODE} />
             </div>
-          ) : null}
+            <div className={styles.buttons}>
+              {thisRunning ? null : (
+                <Button variant="primary" size="lg" disabled={blockers.length > 0 || waiting("start")} onClick={() => void run.start()}>
+                  <Icons.play /> Run sweep
+                </Button>
+              )}
+            </div>
+          </header>
+
+          <AgentRunNotice mode={MODE} />
+          {error ? <Notice tone="danger">{error}</Notice> : null}
+          <RunOutcome mode={MODE} />
+          {reset ? <Notice tone="info">{reset}</Notice> : null}
+          {thisRunning ? null : <StartBlockers blockers={blockers} />}
+          {running ? null : <HazardNotice resolved={resolved} />}
+          {running ? null : <Warnings mode={MODE} resolved={resolved} />}
+
+          <div className={own.summary}>
+            <div className={own.stat}>
+              <span className={own.statLabel}>Points</span>
+              <span className={`${own.statValue} num`}>{totalPoints || (points ?? "—")}</span>
+            </div>
+            <div className={own.stat}>
+              <span className={own.statLabel}>Fit R</span>
+              <span className={`${own.statValue} num`}>{Number.isFinite(fit.r) ? formatEngineering(fit.r, "Ω") : "—"}</span>
+            </div>
+            {fit.fit.pooled === null && fit.fit.legs.length > 1
+              ? fit.fit.legs.map((leg) => (
+                  <div className={own.stat} key={leg.direction}>
+                    <span className={own.statLabel}>R {leg.direction} (n={leg.n})</span>
+                    <span className={`${own.statValue} num`}>
+                      {Number.isFinite(leg.r) ? formatEngineering(leg.r, "Ω") : "—"}
+                      {Number.isFinite(leg.u) ? ` ± ${formatEngineering(leg.u, "Ω")}` : ""}
+                    </span>
+                  </div>
+                ))
+              : null}
+            <div className={own.stat}>
+              <span className={own.statLabel}>R²</span>
+              <span className={`${own.statValue} num`}>{Number.isFinite(fit.r2) ? fit.r2.toFixed(5) : "—"}</span>
+            </div>
+            {inCompliance > 0 ? (
+              <div className={own.stat}>
+                <Badge tone="danger">{inCompliance} in compliance</Badge>
+              </div>
+            ) : null}
+          </div>
+
+          <Panel
+            className={styles.plotPanel}
+            bodyClassName={styles.plotBody}
+            title="I–V"
+          >
+            {curve.length > 0 ? (
+              <XYPlot curves={curve} axes={IV_AXES} about={{ ...originOf(sweep.runId), mode: MODE_LABEL.sweep }} />
+            ) : (
+              <div className={own.empty}>Run a sweep to see the curve.</div>
+            )}
+          </Panel>
         </div>
 
-        <Panel
-          className={styles.plotPanel}
-          bodyClassName={styles.plotBody}
-          title="I–V"
-        >
-          {curve.length > 0 ? (
-            <XYPlot curves={curve} axes={IV_AXES} about={{ ...originOf(sweep.runId), mode: MODE_LABEL.sweep }} />
-          ) : (
-            <div className={own.empty}>Run a sweep to see the curve.</div>
-          )}
-        </Panel>
+        <SettingsPanel mode={MODE} run={run} groups={groups} values={run.panel.values} issues={run.panel.issues} onChange={onChange}>
+          {points !== null && !thisRunning ? (
+            <div className={styles.derived}>
+              This sweep: <span className="num">{points}</span> points
+            </div>
+          ) : null}
+        </SettingsPanel>
       </div>
-
-      <SettingsPanel mode={MODE} run={run} groups={groups} values={run.panel.values} issues={run.panel.issues} onChange={onChange}>
-        {points !== null && !thisRunning ? (
-          <div className={styles.derived}>
-            This sweep: <span className="num">{points}</span> points
-          </div>
-        ) : null}
-      </SettingsPanel>
-    </div>
+    </Stage>
   );
 }

@@ -1,0 +1,49 @@
+// The instrument's output as this window knows it, for the lamp and for the
+// edge of the display (lib/outputState.ts).
+
+import type { Output } from "../frame";
+import { askFor } from "../instrument/plane/fromBackend";
+import type { Ask } from "../instrument/plane/operating";
+import { limitText } from "../instrument/plane/planeWords";
+import { contactOf } from "../lib/contact";
+import { outputOf } from "../lib/outputState";
+import { runGoing } from "../lib/runState";
+import { runPanelSettings, useSession } from "../state/session";
+import { useLatestSample, type LatestSample } from "../state/samples";
+import { useNow } from "./useNow";
+
+export interface OutputNow {
+  output: Output;
+  /** What the run going asks of the instrument, and its last reading. */
+  ask: Ask | null;
+  latest: LatestSample | null;
+  measurement: Record<string, unknown> | null;
+}
+
+export function useOutput(): OutputNow {
+  const session = useSession();
+  const sample = useLatestSample();
+  const { status, runs, energizedRun, outputUnverified, outputOffAt } = session;
+  const going = runGoing(status);
+  const lost = contactOf(session) === "lost";
+  const now = useNow(going && lost);
+
+  const mode = going ? status!.mode : null;
+  const latest = going && sample !== null && sample.mode === mode ? sample : null;
+  const measurement = mode === null ? null : runPanelSettings(session, mode);
+  const ask = mode === null || measurement === null ? null : askFor(mode, measurement);
+  const volts = latest?.values.voltage;
+  const output = outputOf({
+    status,
+    lost,
+    // A page that was reloaded has not seen the run turn it on.
+    energized: going && (energizedRun === status!.run_id || latest !== null || (runs.going?.path ?? status!.path) !== null),
+    measurement,
+    limit: ask && limitText(ask),
+    reading: latest && { volts: typeof volts === "number" && Number.isFinite(volts) ? volts : null, at: latest.receivedAt },
+    inDoubt: outputUnverified,
+    offAt: outputOffAt,
+    now,
+  });
+  return { output, ask, latest, measurement };
+}

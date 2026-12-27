@@ -132,13 +132,6 @@ def _settings(tmp_path, **measurement):
     return settings
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 def _script_reads(monkeypatch, reads):
     """Every ``:READ?`` answers from ``reads``: voltages, or (voltage, stat)."""
     from resistamet_gui._simulator import FakeKeithley
@@ -152,15 +145,6 @@ def _script_reads(monkeypatch, reads):
             return f"{voltage:+.6E},{CURRENT:+.6E},{stat:+.6E}"
         return query(self, cmd)
     monkeypatch.setattr(FakeKeithley, 'query', scripted)
-
-
-def _wait_for(predicate, timeout=5.0):
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        if predicate():
-            return True
-        time.sleep(0.01)
-    return False
 
 
 def _run(tmp_path, **measurement):
@@ -229,8 +213,8 @@ class TestComplianceIsRecorded:
         assert footer['vdp_result.compliance'] is True
         assert footer['vdp_result.compliance_readings'] == 'V_32,41'
         assert 'compliance at V_32,41' in footer['vdp_result.invalid_reason']
-        # The numbers are still there to look at.
-        assert footer['vdp_result.sheet_resistance'] > 0
+        # The numbers are still there to look at: pi / ln 2 of 100 Ohm.
+        assert footer['vdp_result.sheet_resistance'] == pytest.approx(453.236, rel=1e-5)
         assert footer['vdp_result.asymmetry_pct'] == pytest.approx(0.0, abs=1e-9)
 
         assert sink.of_type('vdp_result')[0].payload['homogeneous'] is False

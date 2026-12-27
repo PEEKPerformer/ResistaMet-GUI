@@ -7,7 +7,7 @@
 
 import type { Mode } from "../generated/settings";
 
-export type View = Mode | "results";
+export type View = Mode | "results" | "settings";
 
 export interface UiState {
   view: View;
@@ -19,7 +19,7 @@ export interface UiState {
   theme: "dark" | "light" | "system";
 }
 
-const FIRST: UiState = { view: "resistance", username: null, lastUsername: null, sampleName: "", logOpen: true, theme: "dark" };
+const FIRST: UiState = { view: "resistance", username: null, lastUsername: null, sampleName: "", logOpen: false, theme: "system" };
 
 function parse(text: string | null): Partial<UiState> {
   try {
@@ -32,15 +32,17 @@ function parse(text: string | null): Partial<UiState> {
 
 /** `lasting` outlives the app, `launch` only a reload. */
 export function restoreUi(lasting: string | null, launch: string | null): UiState {
-  // An earlier version kept the operator and the sample name in `lasting`.
-  const { username: was = null, sampleName: _, ...kept } = parse(lasting);
-  const { username = null, sampleName = "" } = parse(launch);
-  return { ...FIRST, ...kept, lastUsername: kept.lastUsername ?? was, username, sampleName };
+  // An earlier version kept these three in `lasting`.
+  const { username: was = null, sampleName: _, logOpen: __, ...kept } = parse(lasting);
+  const { username = null, sampleName = "", logOpen = false } = parse(launch);
+  // Settings are gone to for a reason, which a launch does not have.
+  if (kept.view === "settings") kept.view = FIRST.view;
+  return { ...FIRST, ...kept, lastUsername: kept.lastUsername ?? was, username, sampleName, logOpen };
 }
 
 export function asStored(state: UiState): { lasting: string; launch: string } {
-  const { username, sampleName, ...lasting } = state;
-  return { lasting: JSON.stringify(lasting), launch: JSON.stringify({ username, sampleName }) };
+  const { username, sampleName, logOpen, ...lasting } = state;
+  return { lasting: JSON.stringify(lasting), launch: JSON.stringify({ username, sampleName, logOpen }) };
 }
 
 export function withOperator(state: UiState, username: string): UiState {

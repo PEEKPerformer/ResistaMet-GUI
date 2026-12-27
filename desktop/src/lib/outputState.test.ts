@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { leadVoltage, outputText } from "./outputState.ts";
+import { leadVoltage, outputOf, type OutputFacts } from "./outputState.ts";
+import { edgeOf, lampWords } from "../frame/output.ts";
 
 // Which setting bounds the voltage on the leads is resistamet_gui/safety.py's
 // to decide (_MODE_VOLTAGE_KEYS and is_potentially_hazardous).
@@ -20,14 +21,55 @@ test("where the instrument sets its own limit, no number is claimed", () => {
   assert.equal(leadVoltage("source_v", {}), null);
 });
 
-test("a paused run has its output on; only a question means it is off", () => {
-  assert.equal(outputText("running", 40, false), "Output on, up to 40.00 V");
-  assert.equal(outputText("paused", 40, false), "Output on, up to 40.00 V");
-  assert.equal(outputText("stopping", null, false), "Output on");
-  assert.equal(outputText("awaiting_prompt", 40, false), "Output off");
+const NOW = Date.UTC(2026, 11, 27, 14, 0, 0);
+const RUNNING: OutputFacts = {
+  status: { state: "running", mode: "source_i" },
+  lost: false,
+  energized: true,
+  measurement: { isource_voltage_compliance: 5 },
+  limit: "5 V",
+  reading: { volts: 0.1024, at: NOW - 14_000 },
+  inDoubt: false,
+  offAt: null,
+  now: NOW,
+};
+const IDLE: OutputFacts = { ...RUNNING, status: { state: "idle", mode: "source_i" }, energized: false, reading: null };
+const inState = (state: "paused" | "stopping" | "awaiting_prompt"): OutputFacts => ({ ...RUNNING, status: { state, mode: "source_i" } });
+
+test("a paused run has its output on, and one that is stopping has it on until it is off", () => {
+  assert.equal(outputOf(RUNNING).state, "on");
+  assert.equal(outputOf(inState("paused")).state, "on");
+  assert.equal(outputOf(inState("stopping")).state, "on");
+  assert.equal(outputOf(inState("awaiting_prompt")).state, "off");
 });
 
-test("without contact nothing is known to be off", () => {
-  assert.equal(outputText("awaiting_prompt", 40, true), "Output may still be ON");
-  assert.equal(outputText("running", null, true), "Output may still be ON");
+test("a run that is still connecting has nothing on, and nothing confirmed off", () => {
+  const output = outputOf({ ...RUNNING, energized: false, reading: null });
+  assert.deepEqual(output, { state: "unknown", detail: "connecting", mayBeOn: false });
+});
+
+test("without contact nothing is known to be off, whatever the run was doing", () => {
+  assert.equal(edgeOf(outputOf({ ...RUNNING, lost: true })), "lost");
+  assert.match(lampWords(outputOf({ ...RUNNING, lost: true })).small, /was on 0:14 ago/);
+  assert.equal(edgeOf(outputOf({ ...inState("awaiting_prompt"), lost: true })), "lost");
+});
+
+test("with no run, off is said only once the instrument has read back off", () => {
+  assert.equal(outputOf(IDLE).state, "unknown");
+  assert.equal(outputOf({ ...IDLE, offAt: NOW }).state, "off");
+  // An earlier off does not answer for an output that was left in doubt.
+  assert.equal(edgeOf(outputOf({ ...IDLE, offAt: NOW, inDoubt: true })), "lost");
+  // Nor does a run that has only begun to connect to it.
+  assert.equal(edgeOf(outputOf({ ...RUNNING, energized: false, reading: null, inDoubt: true })), "lost");
+});
+
+test("the hazard is what the leads can reach, not what they read", () => {
+  // 0.1 V across the sample; lifted off it, the probe goes to the limit.
+  assert.equal(edgeOf(outputOf({ ...RUNNING, measurement: { isource_voltage_compliance: 40 } })), "hazard");
+  assert.equal(edgeOf(outputOf({ ...RUNNING, measurement: { isource_voltage_compliance: 29.9 } })), "on");
+  // The profile's own threshold holds; a warning turned off does not raise it.
+  assert.equal(edgeOf(outputOf({ ...RUNNING, measurement: { isource_voltage_compliance: 20, safety_voltage_warn_v: 15 } })), "hazard");
+  assert.equal(edgeOf(outputOf({ ...RUNNING, measurement: { isource_voltage_compliance: 40, safety_voltage_warn_v: 0 } })), "hazard");
+  // Settings nobody here has seen: the reading still counts.
+  assert.equal(edgeOf(outputOf({ ...RUNNING, measurement: null, reading: { volts: -60, at: NOW } })), "hazard");
 });

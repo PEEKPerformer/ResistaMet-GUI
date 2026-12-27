@@ -5,17 +5,19 @@
 export type Output =
   | {
       state: "off";
-      /** When the instrument confirmed it, "14:31:52". An output that is not
-       *  confirmed off is unknown. */
-      readBack: string;
+      /** When the instrument confirmed it, "14:31:52". Null while a run waits
+       *  for an answer, which it does with the output off. Any other output
+       *  that is not confirmed off is unknown. */
+      readBack: string | null;
     }
   | {
       state: "on";
       /** The voltage at the terminals, "102.4 mV"; null before the first
        *  reading. */
       volts: string | null;
-      /** "5 V", or "1 mA" where voltage is sourced. */
-      limit: string;
+      /** "5 V", or "1 mA" where voltage is sourced; null when the instrument
+       *  sets its own. */
+      limit: string | null;
       /** Paused, or on its way off. Either way the output is on. */
       phase?: "paused" | "stopping" | undefined;
       /** The touch threshold, "30 V", when the output is above it. */
@@ -48,10 +50,10 @@ export function edgeOf(output: Output): Edge {
 export function lampWords(output: Output): { word: string; volts: string | null; small: string } {
   switch (output.state) {
     case "off":
-      return { word: "Off", volts: null, small: `Output, read back ${output.readBack}` };
+      return { word: "Off", volts: null, small: output.readBack === null ? "Output, until you answer" : `Output, read back ${output.readBack}` };
     case "on": {
       const { volts, limit, phase, above } = output;
-      const small = [phase === "paused" ? "Paused, output on" : "Output", `limit ${limit}`, above && `above ${above}`];
+      const small = [phase === "paused" ? "Paused, output on" : "Output", limit && `limit ${limit}`, above && `above ${above}`];
       return {
         word: phase === "stopping" ? "Turning off" : "On",
         volts: phase === "stopping" ? null : volts,

@@ -12,18 +12,8 @@ import random
 
 import pytest
 
-from resistamet_gui.calculations import (
-    FourPointCombinedUncertainty,
-    four_point_combined_uncertainty,
-)
-from resistamet_gui.calculations_vdp import (
-    VdpCombinedUncertainty,
-    vdp_combined_uncertainty,
-)
-from resistamet_gui.accuracy import (
-    resistance_uncertainty,
-    voltage_uncertainty,
-)
+from resistamet_gui.calculations import four_point_combined_uncertainty
+from resistamet_gui.calculations_vdp import vdp_combined_uncertainty
 
 
 # ---------------------------------------------------------------------------
@@ -41,85 +31,40 @@ class TestFourPointCombinedUncertainty:
         assert result is None
 
     def test_single_reading_has_no_stat_uncertainty(self):
-        # N=1: std is undefined, u_stat should be 0; u_total = u_inst.
-        v = 1.0; i = 1e-3
-        result = four_point_combined_uncertainty(
-            [v / i], [v], [i], model="2400", nplc=1.0,
-        )
-        assert result is not None
+        # 1 V at 1 mA. V is measured on the 2 V range: 0.012 % x 1 V +
+        # 300 uV = 420 uV. I is sourced on the 1 mA range: 0.034 % x 1 mA +
+        # 200 nA = 540 nA. (Datasheet 1KW-2798-3, pp. 5 and 6.)
+        # sqrt(4.2e-4 ** 2 + 5.4e-4 ** 2) = 6.84105e-4 of 1000 Ohm.
+        result = four_point_combined_uncertainty([1000.0], [1.0], [1e-3], model="2400", nplc=1.0)
         assert result.u_stat == 0.0
-        # V is measured and I is sourced: the measure spec for V and the
-        # source spec for I, in quadrature. (It was the measure spec for
-        # both, which understates a sourced current's.)
-        from resistamet_gui.accuracy import current_source_uncertainty, voltage_uncertainty
-        expected_sigma_r = math.hypot(
-            voltage_uncertainty(v, "2400", 1.0),
-            (v / i) * current_source_uncertainty(i, "2400")) / i
-        assert math.isclose(result.u_inst, expected_sigma_r, rel_tol=1e-9)
-        assert math.isclose(result.u_total, expected_sigma_r, rel_tol=1e-9)
+        assert result.u_inst == pytest.approx(0.684105, rel=1e-5)
+        assert result.u_total == pytest.approx(0.684105, rel=1e-5)
 
-    def test_high_n_low_noise_inst_dominates(self):
-        # 100 readings of R=1.5 kΩ with 0.01% RSD on the V side. At V=1.5V on
-        # the 2V range, σ_V/V ≈ 0.012% + 300µV/1.5V = 0.032%. σ_I on the
-        # 1mA range is tiny. So u_inst ~0.32 Ω; u_stat ~0.15 Ω / √100 = 0.015 Ω.
-        # Combined ≈ u_inst.
-        random.seed(0)
-        i = 1e-3
-        v_noms = [1.5 * (1 + random.gauss(0, 0.0001)) for _ in range(100)]
-        r_values = [v / i for v in v_noms]
+    @pytest.mark.parametrize("sign", [1.0, -1.0])
+    def test_a_spot_worked_by_hand(self, sign):
+        """Four readings of a film at 1 mA, 2400, 1 PLC, Rs = 4.532 V/I.
+
+        V       Rs        sigma_V / V                       sigma_I / I
+        1.000   4532.000  420.00 uV / 1.000 V = 4.20000e-4  5.4e-4
+        1.001   4536.532  420.12 uV / 1.001 V = 4.19700e-4  5.4e-4
+        0.999   4527.468  419.88 uV / 0.999 V = 4.20300e-4  5.4e-4
+        1.000   4532.000  420.00 uV / 1.000 V = 4.20000e-4  5.4e-4
+
+        Mean 4532. The deviations are 0, +4.532, -4.532 and 0, so the SD is
+        4.532 x sqrt(2 / 3) = 3.70036 and the SD of the mean, over sqrt(4),
+        is 1.85018. sigma_R / R by row is 6.84105, 6.83921, 6.84290 and
+        6.84105e-4, mean 6.84105e-4, which of 4532 is 3.10037. Together
+        sqrt(1.85018 ** 2 + 3.10037 ** 2) = 3.61046 Ohm/sq.
+        """
+        volts = [sign * v for v in (1.000, 1.001, 0.999, 1.000)]
         result = four_point_combined_uncertainty(
-            r_values, v_noms, [i] * 100, model="2400", nplc=1.0,
-        )
-        assert result is not None
-        assert result.u_inst > 10 * result.u_stat, (
-            f"u_inst should dominate: u_stat={result.u_stat}, u_inst={result.u_inst}"
-        )
-        # u_total ≈ u_inst within a percent.
-        assert math.isclose(result.u_total, result.u_inst, rel_tol=0.05)
-
-    def test_combined_satisfies_pythagorean_sum(self):
-        random.seed(1)
-        i = 1e-3
-        v_noms = [1.0 * (1 + random.gauss(0, 0.001)) for _ in range(20)]
-        r_values = [v / i for v in v_noms]
-        result = four_point_combined_uncertainty(
-            r_values, v_noms, [i] * 20, model="2400", nplc=1.0,
-        )
-        assert result is not None
-        expected_total = math.sqrt(result.u_stat ** 2 + result.u_inst ** 2)
-        assert math.isclose(result.u_total, expected_total, rel_tol=1e-9)
-
-    def test_propagates_to_derived_quantities(self):
-        # The helper scales u_inst by mean of the input values, so passing
-        # in Rs values vs ρ values produces uncertainties in the matching
-        # units. Verify that consistency on a synthetic case where Rs and ρ
-        # differ by a known factor (thickness).
-        random.seed(2)
-        i = 1e-3
-        thickness_cm = 1e-4  # 1 µm
-        v_noms = [1.0 + random.gauss(0, 1e-4) for _ in range(20)]
-        r_values = [v / i for v in v_noms]
-        # Suppose K_eff = 1, so Rs = R and ρ = Rs × t.
-        rs_values = list(r_values)
-        rho_values = [rs * thickness_cm for rs in rs_values]
-        u_rs = four_point_combined_uncertainty(
-            rs_values, v_noms, [i] * 20, model="2400", nplc=1.0,
-        )
-        u_rho = four_point_combined_uncertainty(
-            rho_values, v_noms, [i] * 20, model="2400", nplc=1.0,
-        )
-        assert u_rs is not None and u_rho is not None
-        # Relative uncertainties on Rs and ρ should match (same data behind).
-        rel_rs = u_rs.u_total / u_rs.mean
-        rel_rho = u_rho.u_total / u_rho.mean
-        assert math.isclose(rel_rs, rel_rho, rel_tol=1e-9)
-
-    def test_returns_namedtuple_shape(self):
-        result = four_point_combined_uncertainty(
-            [1000.0], [1.0], [1e-3], model="2400", nplc=1.0,
-        )
-        assert isinstance(result, FourPointCombinedUncertainty)
-        assert result.mean == 1000.0
+            [4532.000, 4536.532, 4527.468, 4532.000], volts, [sign * 1e-3] * 4,
+            model="2400", nplc=1.0)
+        assert result.mean == pytest.approx(4532.0, rel=1e-9)
+        assert result.rsd_pct == pytest.approx(100 * 3.70036 / 4532, rel=1e-5)
+        assert result.u_stat == pytest.approx(1.85018, rel=1e-5)
+        assert result.u_inst == pytest.approx(3.10037, rel=1e-5)
+        assert result.u_total == pytest.approx(3.61046, rel=1e-5)
 
 
 # ---------------------------------------------------------------------------
@@ -226,12 +171,3 @@ class TestVdpCombinedUncertainty:
         )
         assert noisy.u_stat_R > clean.u_stat_R
         assert math.isclose(noisy.u_inst_R, clean.u_inst_R, rel_tol=0.1)
-
-    def test_returns_namedtuple_shape(self):
-        voltages = _synthesize_vdp_voltages(1000.0, 1e-3)
-        result = vdp_combined_uncertainty(
-            voltages=voltages, current=1e-3,
-            sheet_resistance=1.0, rho_avg=1e-4,
-            model="2400", nplc=1.0,
-        )
-        assert isinstance(result, VdpCombinedUncertainty)

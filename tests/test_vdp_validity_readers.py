@@ -8,16 +8,13 @@ compliance was shown as NON-HOMOGENEOUS with an asymmetry of 0 %.
 """
 import math
 
-import pytest
-
 from resistamet_gui.constants import KEITHLEY_STAT_BIT_COMPLIANCE
 from resistamet_gui.session import run_summary
 from resistamet_gui.session.events import (VdpGeometryCompletePayload,
                                            VdpResultPayload)
 from resistamet_gui.session.run_summary import summarise
 
-from .test_vdp_validity import (CLEAN, _footer, _no_sleep_inhibitor,  # noqa: F401
-                                _run, _script_reads)
+from .test_vdp_validity import CLEAN, _footer, _run, _script_reads
 
 #: Sense leads swapped at geometries 2 and 4.
 SWAPPED = [0.1, -0.1, -0.3, 0.3, 0.1, -0.1, -0.3, 0.3]

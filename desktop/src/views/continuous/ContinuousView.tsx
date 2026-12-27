@@ -30,7 +30,9 @@ import { describeClearance, preflightFor, useMapSync } from "./fourPointSpot";
 import { MapPanel } from "./MapPanel";
 import { HazardNotice } from "../shared/HazardNotice";
 import { Warnings } from "../shared/Warnings";
+import { SampleStrip } from "../shared/SampleStrip";
 import { SettingsPanel } from "../shared/SettingsPanel";
+import { Stage } from "../shared/Stage";
 import { StartBlockers } from "../shared/StartBlockers";
 import { useRun } from "../shared/useRun";
 import { RunOutcome } from "../shared/RunOutcome";
@@ -117,75 +119,77 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
   const panelValues = selectedCurrent === null || run.panel.values === null ? run.panel.values : { ...run.panel.values, fpp_current: selectedCurrent };
 
   return (
-    <div className={styles.view}>
-      <div className={styles.workspace}>
-        <header className={styles.controls}>
-          <div className={styles.title}>
-            <h1 title={MODE_LABEL[mode]}>{MODE_LABEL[mode]}</h1>
-            <RunStateBadge mode={mode} />
-          </div>
-          <div className={styles.buttons}>
-            {thisModeRunning ? null : (
-              <Button variant="primary" size="lg" disabled={!canStart} onClick={() => void start()}>
-                <Icons.play /> Start
-              </Button>
-            )}
-          </div>
-        </header>
+    <Stage flush strip={<SampleStrip />}>
+      <div className={styles.view}>
+        <div className={styles.workspace}>
+          <header className={styles.controls}>
+            <div className={styles.title}>
+              <h1 title={MODE_LABEL[mode]}>{MODE_LABEL[mode]}</h1>
+              <RunStateBadge mode={mode} />
+            </div>
+            <div className={styles.buttons}>
+              {thisModeRunning ? null : (
+                <Button variant="primary" size="lg" disabled={!canStart} onClick={() => void start()}>
+                  <Icons.play /> Start
+                </Button>
+              )}
+            </div>
+          </header>
 
-        <AgentRunNotice mode={mode} />
-        {error ? <Notice tone="danger">{error}</Notice> : null}
-        <RunOutcome mode={mode} />
-        {mode === "four_point" && spotWarning?.refused ? <Notice tone="danger">{spotWarning.message} Nothing was measured.</Notice> : null}
-        {thisModeRunning ? null : <StartBlockers blockers={blockers} />}
-        {locked ? null : <HazardNotice resolved={resolved} />}
-        {locked ? null : <Warnings mode={mode} resolved={resolved} />}
+          <AgentRunNotice mode={mode} />
+          {error ? <Notice tone="danger">{error}</Notice> : null}
+          <RunOutcome mode={mode} />
+          {mode === "four_point" && spotWarning?.refused ? <Notice tone="danger">{spotWarning.message} Nothing was measured.</Notice> : null}
+          {thisModeRunning ? null : <StartBlockers blockers={blockers} />}
+          {locked ? null : <HazardNotice resolved={resolved} />}
+          {locked ? null : <Warnings mode={mode} resolved={resolved} />}
 
-        <Readout mode={mode} stale={staleness(session, mode, thisModeRunning)} />
+          <Readout mode={mode} stale={staleness(session, mode, thisModeRunning)} />
 
-        <Panel
-          className={styles.plotPanel}
-          bodyClassName={styles.plotBody}
-          title="Live"
-          actions={
+          <Panel
+            className={styles.plotPanel}
+            bodyClassName={styles.plotBody}
+            title="Live"
+            actions={
+              <>
+                {/* The stream lost part of this run; the backend's file did not. */}
+                {session.gap && session.status?.mode === mode ? <Badge tone="warn">Plot partial — file is complete</Badge> : null}
+                <ThinnedBadge mode={mode} />
+                <div className={own.windowPicker} role="group" aria-label="Time window">
+                  {WINDOWS.map((w) => (
+                    <button
+                      key={w.seconds}
+                      type="button"
+                      data-active={w.seconds === windowS}
+                      onClick={() => setWindowS(w.seconds)}
+                    >
+                      {w.label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            }
+          >
+            <LivePlot mode={mode} windowS={windowS} />
+          </Panel>
+
+          {mode === "four_point" ? (
             <>
-              {/* The stream lost part of this run; the backend's file did not. */}
-              {session.gap && session.status?.mode === mode ? <Badge tone="warn">Plot partial — file is complete</Badge> : null}
-              <ThinnedBadge mode={mode} />
-              <div className={own.windowPicker} role="group" aria-label="Time window">
-                {WINDOWS.map((w) => (
-                  <button
-                    key={w.seconds}
-                    type="button"
-                    data-active={w.seconds === windowS}
-                    onClick={() => setWindowS(w.seconds)}
-                  >
-                    {w.label}
-                  </button>
-                ))}
-              </div>
+              <FourPointPanel running={thisModeRunning} owner={owner} edgeWarnPct={numberSetting(measurement, "fpp_edge_warn_pct", 1)} />
+              <MapPanel owner={owner} measurement={measurement} running={thisModeRunning} start={{ enabled: canStart, run: () => void start() }} />
             </>
-          }
-        >
-          <LivePlot mode={mode} windowS={windowS} />
-        </Panel>
+          ) : null}
+        </div>
 
-        {mode === "four_point" ? (
-          <>
-            <FourPointPanel running={thisModeRunning} owner={owner} edgeWarnPct={numberSetting(measurement, "fpp_edge_warn_pct", 1)} />
-            <MapPanel owner={owner} measurement={measurement} running={thisModeRunning} start={{ enabled: canStart, run: () => void start() }} />
-          </>
-        ) : null}
+        <SettingsPanel mode={mode} run={run} values={panelValues} issues={run.panel.issues}>
+          {maxRate !== null && !rateBanner && !thisModeRunning ? (
+            <div className={styles.derived}>
+              Max rate with these settings: <span className="num">{maxRate.toFixed(1)} Hz</span>
+            </div>
+          ) : null}
+        </SettingsPanel>
       </div>
-
-      <SettingsPanel mode={mode} run={run} values={panelValues} issues={run.panel.issues}>
-        {maxRate !== null && !rateBanner && !thisModeRunning ? (
-          <div className={styles.derived}>
-            Max rate with these settings: <span className="num">{maxRate.toFixed(1)} Hz</span>
-          </div>
-        ) : null}
-      </SettingsPanel>
-    </div>
+    </Stage>
   );
 }
 

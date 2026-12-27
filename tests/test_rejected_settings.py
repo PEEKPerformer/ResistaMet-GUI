@@ -7,7 +7,6 @@ sequence a run sends was replayed on that instrument and left the error queue
 empty, so anything in it after configuration is a setting that did not take.
 """
 import copy
-import csv
 import time
 
 import pytest
@@ -15,13 +14,6 @@ import pytest
 from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.session import ListSink, MeasurementSession
 from resistamet_gui.session.configure import rejected_settings
-
-
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
 
 
 @pytest.fixture
@@ -51,12 +43,6 @@ def _run(profile, mode, until_samples=None):
 
 def _writes(fake_rm):
     return [cmd for op, cmd in fake_rm.opened[-1].command_log if op == 'write']
-
-
-def _rows(path):
-    with open(path) as handle:
-        rows = [r for r in csv.reader(handle) if r and not r[0].startswith('#')]
-    return rows[0], rows[1:]
 
 
 class TestARefusedSettingStopsTheRun:

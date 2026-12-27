@@ -15,21 +15,13 @@ import { withLine, type LogLine } from "../lib/logLines.ts";
 import { NO_RUNS, contactLost, fileOpened, readRuns, restarted, runEnded, runStarted, statusSeen, type Runs } from "../lib/runRecord.ts";
 import { runGoing } from "../lib/runState.ts";
 
-export interface InstrumentState {
-  address: string;
-  idn: string;
-  model: string;
-  maxSourceV: number | null;
-  maxSourceI: number | null;
-  maxPowerW: number | null;
-}
-
 export interface SessionSnapshot {
   status: SessionStatus | null;
   connected: boolean;
   /** Whether the last status request was answered; null before the first. */
   backendReachable: boolean | null;
-  instrument: InstrumentState | null;
+  /** The SourceMeter as last seen. */
+  instrument: InstrumentInfo | null;
   /** How the last run ended, kept until the next one starts. Duration and
    *  sample count are null when the backend did not report them. */
   lastRunEnded: {
@@ -49,6 +41,12 @@ export interface SessionSnapshot {
    *  source may still be driving the sample. Stays until the operator
    *  dismisses it or the backend reports the output off or reconnects. */
   outputUnverified: boolean;
+  /** When the instrument last read back its output off (ms). */
+  outputOffAt: number | null;
+  /** The run that last connected to the instrument, and the one that has
+   *  turned its output on. */
+  connectedRun: string | null;
+  energizedRun: string | null;
   /** The API role that started the current run, or the last one ("ui",
    *  "agent"); null for a run started without the API, or before any run.
    *  Set by run_started, and by every status, which still has it after a
@@ -89,6 +87,9 @@ let snapshot: SessionSnapshot = {
   log: [],
   gap: false,
   outputUnverified: kept.cutOff !== null,
+  outputOffAt: null,
+  connectedRun: null,
+  energizedRun: null,
   runStartedBy: null,
   runs: kept,
   runSettings: null,
@@ -148,7 +149,13 @@ export function markPromptAnswered(promptId: string): void {
  *  what was remembered about the old one's would be held against them. */
 export function backendRestarted(): void {
   answeredPrompts.clear();
-  publish(withRuns({ ...snapshot, lastRunEnded: null, gap: false, runSettings: null, fppSelectedCurrent: null }, restarted(snapshot.runs)));
+  const { runs } = snapshot;
+  publish(
+    withRuns(
+      { ...snapshot, lastRunEnded: null, gap: false, runSettings: null, fppSelectedCurrent: null, outputOffAt: null, connectedRun: null, energizedRun: null },
+      restarted(runs),
+    ),
+  );
 }
 
 /** A run whose backend died under it did not turn its output off in order. */
@@ -173,10 +180,7 @@ export function setStatus(incoming: SessionStatus): void {
   // After a reload the events that named the instrument are gone; the backend
   // remembers the last one it saw. Only fills a gap: a live event or an
   // Identify is newer than any status that was in flight.
-  const instrument =
-    snapshot.instrument === null && status.instrument !== null
-      ? instrumentState(status.instrument)
-      : snapshot.instrument;
+  const instrument = snapshot.instrument ?? status.instrument;
   publish(
     withRuns({ ...snapshot, status, instrument, backendReachable: true, runStartedBy: status.started_by }, statusSeen(snapshot.runs, status)),
   );
@@ -199,18 +203,7 @@ export function setGap(gap: boolean): void {
 /** An Identify from the settings dialog is as good a sighting of the
  *  instrument as a run connecting to it, and the header badge shows either. */
 export function setIdentifiedInstrument(info: InstrumentInfo): void {
-  publish({ ...snapshot, instrument: instrumentState(info) });
-}
-
-function instrumentState(info: InstrumentInfo): InstrumentState {
-  return {
-    address: info.address,
-    idn: info.idn,
-    model: info.model ?? "?",
-    maxSourceV: info.max_source_v,
-    maxSourceI: info.max_source_i,
-    maxPowerW: info.max_power_w,
-  };
+  publish({ ...snapshot, instrument: info });
 }
 
 /** What a log code says about the instrument output: the run could not
@@ -221,8 +214,23 @@ function outputUnverifiedAfter(code: string, current: boolean): boolean {
   return current;
 }
 
+/** The log codes with which a run says that it is turning its output on: to
+ *  measure, to sweep, and to find a four-point current. */
+const ENERGIZING: ReadonlySet<string> = new Set(["starting", "sweep_started", "autoselect_probing"]);
+
+/** The run that has its output on, after this event. A van der Pauw run turns
+ *  it on when a wiring is answered for. */
+function energizedAfter(event: AnyEvent, current: string | null): string | null {
+  const runId = event.run_id ?? null;
+  if (event.type === "log" && ENERGIZING.has(event.payload.code)) return runId;
+  if (event.type === "prompt_resolved" && event.payload.choice === "proceed") return runId;
+  return current;
+}
+
 /** Fold one event into the snapshot. Samples are handled elsewhere. */
 export function applyEvent(event: AnyEvent): void {
+  const energizedRun = energizedAfter(event, snapshot.energizedRun);
+  if (energizedRun !== snapshot.energizedRun) publish({ ...snapshot, energizedRun });
   switch (event.type) {
     case "log":
       // The per-sample "Running …" line is the readout's job; in the log it
@@ -261,14 +269,8 @@ export function applyEvent(event: AnyEvent): void {
     case "instrument_connected":
       publish({
         ...snapshot,
-        instrument: {
-          address: event.payload.address,
-          idn: event.payload.idn,
-          model: event.payload.model,
-          maxSourceV: event.payload.max_source_v ?? null,
-          maxSourceI: event.payload.max_source_i ?? null,
-          maxPowerW: event.payload.max_power_w ?? null,
-        },
+        instrument: { max_source_v: null, max_source_i: null, max_power_w: null, ...event.payload },
+        connectedRun: event.run_id ?? null,
         // A run that reconnected resets the instrument before it configures
         // anything, and that reset leaves the output off.
         outputUnverified: false,
@@ -308,6 +310,9 @@ export function applyEvent(event: AnyEvent): void {
         },
         runs: runEnded(snapshot.runs, event.run_id ?? null),
         outputUnverified: event.payload.output_verified === false ? true : snapshot.outputUnverified,
+        // A run that never reached the instrument has read nothing back,
+        // though it ends with output_verified true.
+        outputOffAt: snapshot.connectedRun === (event.run_id ?? null) && event.payload.output_verified !== false ? event.t * 1000 : snapshot.outputOffAt,
       });
       return;
     case "prompt_resolved":
