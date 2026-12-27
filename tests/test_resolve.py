@@ -454,6 +454,16 @@ class TestWarnings:
             'sampling_rate': 0.5, 'nplc': 1.0}, strict=True)
         assert resolved.warnings == []
 
+    def test_a_moving_filter_in_a_sweep(self, profile):
+        """The 2400 user's manual, 7-9: "may yield incorrect results"."""
+        def warned(mode, **overrides):
+            return ['filter_type'] in [w.keys for w in resolve_run_settings(
+                profile, mode, overrides).warnings]
+        assert warned('sweep', filter_type='moving')
+        assert not warned('sweep', filter_type='repeat')
+        assert not warned('sweep', filter_type='moving', filter_enabled=False)
+        assert not warned('resistance', filter_type='moving')
+
     def test_power_above_the_stop_is_an_issue_not_a_warning(self, profile):
         resolved = resolve_run_settings(profile, 'four_point', {
             'fpp_current': 0.05, 'fpp_voltage_compliance': 5.0, 'fpp_power_warn_w': 0.01,

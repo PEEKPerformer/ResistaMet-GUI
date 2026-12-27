@@ -569,6 +569,12 @@ def _warnings(m_cfg: Dict[str, Any], mode: str, failed: set,
             message="A sweep leg cannot be cut short: \"Stop at the limit\" "
             + ("only skips the leg back." if m_cfg.get('sweep_direction') == 'up_down'
                else "has no effect on a sweep of one leg.")))
+    if mode == 'sweep' and m_cfg.get('filter_enabled') and m_cfg.get('filter_type') == 'moving':
+        # User's manual 7-9: not recommended for a sweep, "may yield incorrect results".
+        warnings.append(SettingsWarning(
+            keys=['filter_type'],
+            message="A moving filter averages each point of a sweep with the points before it. "
+                    "Repeat reads every point afresh."))
     if (mode == 'resistance' and m_cfg.get('res_measurement_type') == '4-wire'
             and m_cfg.get('res_cable_null')):
         warnings.append(SettingsWarning(keys=['res_cable_null', 'res_measurement_type'],
