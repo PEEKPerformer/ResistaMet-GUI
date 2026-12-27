@@ -29,13 +29,6 @@ def _settings(tmp_path):
     }
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 @pytest.mark.parametrize('kind', ['four_point', 'vdp'])
 def test_a_compressed_run_reports_the_gz(kind, fake_rm, tmp_path):
     control = RunControl()

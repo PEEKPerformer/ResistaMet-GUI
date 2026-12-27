@@ -17,13 +17,6 @@ from resistamet_gui.session.vdp_run import VdpRun
 _LINK_LOST = pyvisa.errors.VisaIOError(pyvisa.constants.StatusCode.error_connection_lost)
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 @pytest.fixture
 def fail_on(monkeypatch):
     """``fail_on(':READ?', 3)``: the third such command loses the link."""

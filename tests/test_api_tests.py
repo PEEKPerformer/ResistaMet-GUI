@@ -16,13 +16,6 @@ from resistamet_gui.testdefs.builtin import BUILTIN
 STRAIN = 'piezoresistive_response'
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 class Backend:
     def __init__(self, tmp_path):
         self.sink = ListSink()

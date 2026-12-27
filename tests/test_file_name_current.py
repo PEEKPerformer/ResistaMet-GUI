@@ -10,13 +10,6 @@ from resistamet_gui.session import ListSink, MeasurementSession
 from resistamet_gui.session.configure import current_label, voltage_label
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 class TestTheLabel:
     @pytest.mark.parametrize("amps, label", [
         (1e-3, '1.00mA'), (1e-4, '0.10mA'), (1e-5, '0.01mA'), (1e-6, '1.00uA'),

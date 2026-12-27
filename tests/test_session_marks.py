@@ -32,13 +32,6 @@ def _settings(tmp_path, samples):
     }
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 @pytest.fixture
 def on_row(monkeypatch):
     """Run a callback around each row write: on_row[n] = (before, fails)."""

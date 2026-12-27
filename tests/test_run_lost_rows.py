@@ -17,7 +17,7 @@ from resistamet_gui.session.control import RunControl
 from resistamet_gui.session.emitter import EventEmitter, ListSink
 from resistamet_gui.session.vdp_run import VdpRun
 
-from .test_overflow_reading import _MEASUREMENT, _no_sleep_inhibitor  # noqa: F401 (fixture)
+from .test_overflow_reading import _MEASUREMENT
 
 
 class _File(io.FileIO):

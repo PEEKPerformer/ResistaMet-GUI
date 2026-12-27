@@ -22,13 +22,6 @@ from resistamet_gui.session.manager import MeasurementSession
 HALF = '{"users": ["ali'
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 @pytest.fixture
 def files(tmp_path):
     """The two settings files, whole, with alice's profile in them."""
