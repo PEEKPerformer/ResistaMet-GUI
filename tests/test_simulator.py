@@ -296,6 +296,27 @@ class TestWhatAReadingRunsInto:
         assert reading['VOLT'] == pytest.approx(6)
         assert self._bits(reading) == {4}
 
+    @pytest.mark.parametrize('model, no_limit, limits', [
+        ('2400', 210, (20, 40, 60, 80, 100, 120, 160)), ('2401', 40, (20,)),
+        ('2410', 1100, (20, 40, 100, 200, 300, 400, 500)),
+        ('2420', 63, (6, 12, 18, 24, 30, 36, 48)), ('2425', 105, (10, 20, 30, 40, 50, 60, 80)),
+        ('2430', 105, (10, 20, 30, 40, 50, 60, 80)), ('2440', 42, (4, 8, 12, 16, 20, 24, 32))])
+    def test_the_overvoltage_limits_each_model_offers(self, model, no_limit, limits):
+        """Manual 18-80 and 18-81. "NONE" is a number, and what *RST leaves."""
+        dev = FakeKeithley(model=model)
+
+        def held(asked):
+            dev.write(f':SOUR:VOLT:PROT {asked}')
+            return float(dev.query(':SOUR:VOLT:PROT?'))
+        assert float(dev.query(':SOUR:VOLT:PROT?')) == no_limit
+        assert held(1) == limits[0]                         # below the lowest
+        assert [held(limit) for limit in limits] == list(limits)
+        assert held(-limits[-1]) == limits[-1]              # a magnitude
+        assert held(limits[-1] + 1) == held(no_limit) == no_limit
+        assert _errors(dev) == []
+        held(no_limit + 1)
+        assert _errors(dev) == [-222]
+
     def test_overvoltage_protection_sees_the_leads_that_sense_does_not(self):
         """Manual 6-23. 2 V wanted across 100 Ohm behind 900 Ohm is 20 V at the output."""
         dev = FakeKeithley(dut_resistance_ohms=100.0, lead_resistance_ohms=900.0)

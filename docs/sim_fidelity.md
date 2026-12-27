@@ -66,7 +66,7 @@ only a page has **not been confirmed on an instrument**.
 | The status word, all 24 bits: filter (1), front terminals (2), compliance (3), auto-ohms (10), V, I and Ω measured (11–13), V or I sourced (14, 15), offset compensation (17), 4-wire (22) | Every reading of every trace, compared bit for bit. The traces never left the front terminals: that bit clear is from p. 18-50 |
 | The compliance bit stays clear in the ohms function, even with the source at its limit | 2400 and 2420, 2026-09-18. Range compliance is assumed to go the same way |
 | Range compliance (16): a *fixed* measurement range lower than the compliance setting holds the source at that range's full scale instead. Never on auto range | p. 6-2 to 6-5, Table 6-2 |
-| Overvoltage protection reached (4): `:SOUR:VOLT:PROT` holds the voltage at the output connectors, sourcing V or I, leads included | p. 18-80, 18-81. Which bits a real instrument shows when more than one limit applies is not known |
+| Overvoltage protection reached (4): `:SOUR:VOLT:PROT` holds the voltage at the output connectors, sourcing V or I, leads included. With no limit set it reads back the model's maximum, which the manual calls NONE | p. 18-80, 18-81. Which bits a real instrument shows when more than one limit applies is not known |
 | A quantity that is only sourced reads as programmed, also in compliance; the measured one reads as clamped | Traces |
 | A quantity that is measured as well as sourced reads as measured; one that is neither reads 9.91E37 | p. 18-49, 18-50 |
 | `:FORM:ELEM` keeps the instrument's order of elements, whatever order was asked for | Traces |

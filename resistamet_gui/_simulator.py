@@ -61,19 +61,22 @@ _VOLTS = [_Range(0.21, 5e-6), _Range(2.1, 50e-6), _Range(21.0, 500e-6)]
 _AMPS = [_Range(1.05e-6, 50e-12), _Range(10.5e-6, 500e-12), _Range(105e-6, 5e-9),
          _Range(1.05e-3, 50e-9), _Range(10.5e-3, 500e-9), _Range(105e-3, 5e-6),
          _Range(1.05, 50e-6)]
-_MODELS = {   # voltage ranges, current ranges, and the limits :SOUR:VOLT:PROT offers (18-80)
-    "2400": (_VOLTS + [_Range(210.0, 5e-3)], _AMPS, (20, 40, 60, 80, 100, 120, 160)),
-    "2401": (_VOLTS, _AMPS, (20,)),
+# Per model: voltage ranges, current ranges, and the limits :SOUR:VOLT:PROT
+# offers, the last of which the manual calls NONE (18-80, 18-81).
+_MODELS = {
+    "2400": (_VOLTS + [_Range(210.0, 5e-3)], _AMPS, (20, 40, 60, 80, 100, 120, 160, 210)),
+    "2401": (_VOLTS, _AMPS, (20, 40)),
     "2410": (_VOLTS + [_Range(1100.0, 50e-3)],
-             _AMPS[:4] + [_Range(21e-3, 500e-9)] + _AMPS[5:], (20, 40, 100, 200, 300, 400, 500)),
+             _AMPS[:4] + [_Range(21e-3, 500e-9)] + _AMPS[5:],
+             (20, 40, 100, 200, 300, 400, 500, 1100)),
     "2420": (_VOLTS + [_Range(63.0, 1.5e-3)], _AMPS[1:] + [_Range(3.15, 50e-6)],
-             (6, 12, 18, 24, 30, 36, 48)),
+             (6, 12, 18, 24, 30, 36, 48, 63)),
     "2425": (_VOLTS + [_Range(105.0, 2.5e-3)], _AMPS[1:] + [_Range(3.15, 500e-6)],
-             (10, 20, 30, 40, 50, 60, 80)),
+             (10, 20, 30, 40, 50, 60, 80, 105)),
     "2430": (_VOLTS + [_Range(105.0, 2.5e-3)], _AMPS[1:] + [_Range(3.15, 500e-6)],
-             (10, 20, 30, 40, 50, 60, 80)),
+             (10, 20, 30, 40, 50, 60, 80, 105)),
     "2440": (_VOLTS[:2] + [_Range(10.5, 500e-6), _Range(42.0, 5e-3)],
-             _AMPS[1:] + [_Range(5.25, 50e-6)], (4, 8, 12, 16, 20, 24, 32)),
+             _AMPS[1:] + [_Range(5.25, 50e-6)], (4, 8, 12, 16, 20, 24, 32, 42)),
 }
 
 # Bits of the status word that say a reading ran into something (manual 18-50).
@@ -176,7 +179,6 @@ _SWITCH = _Kind(lambda text: _ON_OFF.parse(text) in ("ON", "1"), lambda on: "1" 
 _AUTO_ZERO = _Kind(_one_of("ON", "OFF", "ONCE").parse, lambda v: "1" if v == "ON" else "0")
 _COUNT = _Kind(lambda text: int(_number(text)), str)
 _VALUE = _Kind(_number, _scientific)
-_OVP_LIMIT = _Kind(_number, lambda volts: _scientific(min(volts, 9.9e37)))   # no limit: infinity
 _FIXED_2 = _Kind(_number, "{:.2f}".format)
 _FIXED_5 = _Kind(_number, "{:.5f}".format)
 _ELEMENTS = _Kind(_names(_CANONICAL_ELEMS), ",".join)
@@ -226,7 +228,7 @@ _SETTINGS = {
     ":SOUR:VOLT":           _Setting(0.0, _VALUE, "V"),
     ":SOUR:VOLT:RANG":      _Setting(21.0, _FIXED_2, "V"),
     ":SOUR:VOLT:RANG:AUTO": _Setting(True, _SWITCH),
-    ":SOUR:VOLT:PROT":      _Setting(math.inf, _OVP_LIMIT, "V"),
+    ":SOUR:VOLT:PROT":      _Setting(None, _VALUE, "protection"),  # the model's: _reset
     ":SOUR:VOLT:MODE":      _SOURCE_MODE,
     ":SOUR:VOLT:START":     _Setting(0.0, _VALUE, "V"),
     ":SOUR:VOLT:STOP":      _Setting(0.0, _VALUE, "V"),
@@ -330,6 +332,7 @@ class FakeKeithley:
             "V": (-volts[-1].full_scale, volts[-1].full_scale),
             "A": (-amps[-1].full_scale, amps[-1].full_scale),
             "ohms": (0.0, max(self._ohms_ranges)),
+            "protection": (-self._ovp_limits[-1], self._ovp_limits[-1]),
         }
 
         # PyVISA-compatible knobs
@@ -450,6 +453,7 @@ class FakeKeithley:
 
     def _reset(self) -> None:
         self.state = {_key(header): setting.reset for header, setting in _SETTINGS.items()}
+        self.state["sour_volt_prot"] = self._ovp_limits[-1]
 
     def _dispatch_write(self, cmd: str) -> None:
         header, _, argument = cmd.partition(" ")
@@ -496,10 +500,11 @@ class FakeKeithley:
             value = self._range_for(setting.limits, value).full_scale
         elif header in (":SOUR:VOLT", ":SOUR:CURR"):
             value = self._source_level(header, value)
-        elif header == ":SOUR:VOLT:PROT":              # the limit below, manual 18-81
-            value = math.inf if abs(value) > self._ovp_limits[-1] else max(
-                (limit for limit in self._ovp_limits if limit <= abs(value)),
-                default=self._ovp_limits[0])
+        elif header == ":SOUR:VOLT:PROT":
+            # The limit below, but past the highest there is none (manual 18-81).
+            *offered, no_limit = self._ovp_limits
+            value = no_limit if abs(value) > offered[-1] else max(
+                (limit for limit in offered if limit <= abs(value)), default=offered[0])
         elif header == ":SENS:FUNC" and state["sens_func_conc"]:
             value = _FUNCTIONS.parse(",".join(state[key] + value))
 
@@ -667,7 +672,8 @@ class FakeKeithley:
                 amps = (volts - emf) / sensed if sensed else level
 
         output, protection = volts + amps * unsensed, self.state["sour_volt_prot"]
-        if abs(output) > protection:                   # sourcing I too, manual 18-81
+        if abs(output) > protection and protection < self._ovp_limits[-1]:
+            # Sourcing current too (manual 18-81).
             output, reached = math.copysign(protection, output), {_OVP}
             path = sensed + unsensed
             amps = (output - emf) / path if path else amps
