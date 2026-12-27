@@ -1,6 +1,7 @@
-// The backend does not answer: during a run, and with none.
+// The backend does not answer, during a run or with none; or it does, and its
+// readings do not get here.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LostContact } from "../../frame";
 import { clockTime, formatElapsed } from "../../lib/format";
 import { useLatestSample } from "../../state/samples";
@@ -45,6 +46,25 @@ export function BackendGone() {
       }
     >
       Nothing can start until it does. {TRYING}
+    </Notice>
+  );
+}
+
+/** Longer than the stream takes to come back by itself. */
+const STREAM_DOWN_MS = 4000;
+
+/** The status still comes, so a number that has stopped moving looks like a
+ *  steady sample. */
+export function ReadingsStopped() {
+  const [lasting, setLasting] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setLasting(true), STREAM_DOWN_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!lasting) return null;
+  return (
+    <Notice tone="attention" title="New readings are not reaching this window.">
+      The run goes on, and its file has them.
     </Notice>
   );
 }

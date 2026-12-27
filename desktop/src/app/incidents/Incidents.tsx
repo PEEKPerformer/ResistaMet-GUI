@@ -9,7 +9,7 @@ import { useSession } from "../../state/session";
 import { Notice } from "../../ui";
 import { useShell } from "../shell";
 import { AgentChangedSettings } from "./AgentChangedSettings";
-import { BackendGone, RunOutOfReach } from "./Contact";
+import { BackendGone, ReadingsStopped, RunOutOfReach } from "./Contact";
 import { CutOff } from "./CutOff";
 import { FailedRun } from "./FailedRun";
 import styles from "./Incidents.module.css";
@@ -19,7 +19,8 @@ export function Incidents() {
   const session = useSession();
   const { stop, commands } = useShell();
   const { status } = session;
-  const lost = contactOf(session) === "lost";
+  const contact = contactOf(session);
+  const lost = contact === "lost";
   return (
     <div className={styles.incidents}>
       {stop.error ? (
@@ -29,6 +30,7 @@ export function Incidents() {
       ) : null}
       {lost && runGoing(status) ? <RunOutOfReach /> : null}
       {lost && !runGoing(status) ? <BackendGone /> : null}
+      {contact === "stream-down" && runGoing(status) ? <ReadingsStopped /> : null}
       {lost ? null : (status?.output_may_be_on ?? []).map((output) => <OutputLeftOn key={output.address} {...output} />)}
       <CutOff />
       <FailedRun />
