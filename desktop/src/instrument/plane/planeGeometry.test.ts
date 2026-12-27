@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { amps } from "./asks.fixture.ts";
 import { atDecades, LINEAR_I, LINEAR_V } from "./axis.ts";
 import { envelopeOf } from "./envelope.ts";
 import type { Ask } from "./operating.ts";
@@ -130,11 +131,6 @@ test("what 10 V with a 100 mA limit can read begins at 100 ohm", () => {
   points.forEach((p, k) => assert.ok(close(p, expected[k]!), `${k}: ${p.x},${p.y}`));
 });
 
-const amps = (level: number | null, limit: number | null): Ask => ({
-  source: "current",
-  drive: { kind: "level", level },
-  limit,
-});
 const sweep = (start: number, stop: number): Ask => ({
   source: "voltage",
   drive: { kind: "sweep", start, stop },

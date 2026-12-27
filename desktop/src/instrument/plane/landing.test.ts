@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { amps } from "./asks.fixture.ts";
 import { envelopeOf } from "./envelope.ts";
 import { flagOf, landingOf } from "./landing.ts";
 import type { Ask, Reading } from "./operating.ts";
 import { frameOf, labelBox } from "./planeGeometry.ts";
 
-const amps = (level: number, limit: number): Ask => ({ source: "current", drive: { kind: "level", level }, limit });
 const last = { name: "wafer A2", ohms: 100, ask: amps(1e-3, 5) };
 const reading = (more: Partial<Reading> = {}): Reading => ({ v: 0.1, i: 1e-3, atLimit: false, ...more });
 const plain = (text: string | undefined): string | undefined => text?.replace(/\u00a0/g, " ");

@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { amps, reversal, sweep, volts } from "./asks.fixture.ts";
 import { envelopeOf } from "./envelope.ts";
 import {
   beyondModel,
@@ -15,22 +16,6 @@ import {
   type Reading,
 } from "./operating.ts";
 
-const amps = (level: number | null, limit: number | null): Ask => ({
-  source: "current",
-  drive: { kind: "level", level },
-  limit,
-});
-const volts = (level: number, limit: number): Ask => ({ source: "voltage", drive: { kind: "level", level }, limit });
-const sweep = (source: Ask["source"], start: number, stop: number, limit: number): Ask => ({
-  source,
-  drive: { kind: "sweep", start, stop },
-  limit,
-});
-const reversal = (level: number, limit: number): Ask => ({
-  source: "current",
-  drive: { kind: "reversal", level },
-  limit,
-});
 
 function near(actual: number | undefined, expected: number): void {
   assert.ok(
