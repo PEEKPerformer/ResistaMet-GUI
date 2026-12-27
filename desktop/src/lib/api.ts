@@ -124,6 +124,8 @@ export interface ResultPage {
 export interface ApiHooks {
   /** The status GET /session and every session command answer with. */
   onStatus?: (status: SessionStatus) => void;
+  /** The backend has started this run. */
+  onStarted?: (runId: string, request: StartRequest) => void;
   /** The backend accepted an answer to this prompt. */
   onPromptAnswered?: (promptId: string) => void;
   /** The run the UI believes this prompt belongs to, sent with the answer so
@@ -147,6 +149,7 @@ export class ApiClient {
 
   async start(request: StartRequest): Promise<{ run_id: string }> {
     const reply = await this.request<{ run_id: string }>("POST", "/session/start", { ...request, client: CLIENT });
+    this.hooks.onStarted?.(reply.run_id, request);
     // Start answers with the run id only. Read the status before returning,
     // so the caller's "busy" does not end on a screen that still says idle.
     await this.status().catch(() => undefined);

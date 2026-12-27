@@ -28,44 +28,33 @@ export function LostContact({ at, kept, trying, onSeenOff }: LostContactProps) {
   );
 }
 
-export interface MismatchProps {
-  /** "2-wire", and "4-wire". */
-  reports: string;
-  asked: string;
-  /** "The leads and contacts are in the number, so wafer A3 has no result." */
-  meaning: string;
-  /** "Output is off; 3 readings are kept, flagged." */
-  kept: string;
-  /** Sets the instrument as asked and starts again. */
-  onAgain: () => void;
-}
-
-export function Mismatch({ reports, asked, meaning, kept, onAgain }: MismatchProps) {
-  return (
-    <Notice
-      tone="attention"
-      title={`Stopped: the instrument reports ${reports}, asked ${asked}`}
-      action={<Key onClick={onAgain}>Set {asked} and start again</Key>}
-    >
-      {meaning} {kept}
-    </Notice>
-  );
-}
-
 export interface FailedProps {
   /** "No answer from GPIB 24". */
   what: string;
   /** "Check the cable and that the instrument is on." */
   check: string;
-  /** "Output is off. 412 readings are in the file." */
+  /** "Output is off. 412 rows are in the file." */
   kept: string;
-  onAgain?: (() => void) | undefined;
+  /** Starts the same run again. Only where that may be all it takes;
+   *  otherwise Start is where it always is. */
+  again?: { label: string; onStart: () => void } | undefined;
+  onSeen: () => void;
 }
 
-export function Failed({ what, check, kept, onAgain }: FailedProps) {
+export function Failed({ what, check, kept, again, onSeen }: FailedProps) {
   return (
-    <Notice tone="alarm" title={what} action={onAgain ? <Key onClick={onAgain}>Try again</Key> : undefined}>
-      {check} {kept}
+    <Notice
+      tone="alarm"
+      title={`${what}.`}
+      action={
+        <>
+          {again ? <Key onClick={again.onStart}>{again.label}</Key> : null}
+          <Key onClick={onSeen}>Seen</Key>
+        </>
+      }
+    >
+      <p>{check}</p>
+      <p>{kept}</p>
     </Notice>
   );
 }

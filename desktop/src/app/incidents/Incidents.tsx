@@ -11,6 +11,7 @@ import { useShell } from "../shell";
 import { AgentChangedSettings } from "./AgentChangedSettings";
 import { BackendGone, RunOutOfReach } from "./Contact";
 import { CutOff } from "./CutOff";
+import { FailedRun } from "./FailedRun";
 import styles from "./Incidents.module.css";
 import { OutputLeftOn } from "./OutputLeftOn";
 
@@ -30,6 +31,7 @@ export function Incidents() {
       {lost && !runGoing(status) ? <BackendGone /> : null}
       {lost ? null : (status?.output_may_be_on ?? []).map((output) => <OutputLeftOn key={output.address} {...output} />)}
       <CutOff />
+      <FailedRun />
       {commands.error ? <Notice tone="attention" title={commands.error} /> : null}
       {status?.mode === "sweep" && status.state === "stopping" ? (
         <Notice tone="attention" title="The instrument finishes the leg it is on, then turns the output off." />

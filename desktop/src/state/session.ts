@@ -8,11 +8,12 @@
 // changes when something a panel shows changes.
 
 import { useSyncExternalStore } from "react";
-import type { AnyEvent } from "../generated/events";
+import type { AnyEvent, ConnectionDiagnosis } from "../generated/events";
 import type { Mode } from "../generated/settings";
-import type { InstrumentInfo, SessionStatus } from "../lib/api";
+import type { InstrumentInfo, SessionStatus, StartRequest } from "../lib/api";
 import { withLine, type LogLine } from "../lib/logLines.ts";
 import { NO_RUNS, contactLost, fileOpened, readRuns, restarted, runEnded, runStarted, statusSeen, type Runs } from "../lib/runRecord.ts";
+import type { EndedRun } from "../lib/runFailure.ts";
 import { runGoing } from "../lib/runState.ts";
 
 export interface SessionSnapshot {
@@ -24,17 +25,13 @@ export interface SessionSnapshot {
   instrument: InstrumentInfo | null;
   /** How the last run ended, kept until the next one starts. Duration and
    *  sample count are null when the backend did not report them. */
-  lastRunEnded: {
-    reason: string;
-    ok: boolean;
-    path: string | null;
-    durationS: number | null;
-    samples: number | null;
-    /** What went wrong, in the backend's words; null when nothing did. */
-    error: string | null;
-  } | null;
+  lastRunEnded: (EndedRun & { runId: string | null; endedAt: number; durationS: number | null }) | null;
   /** The error that is ending the run that is going. */
-  runError: string | null;
+  runError: { message: string; diagnosis: ConnectionDiagnosis | null } | null;
+  /** The failure that has been read (endOf). */
+  failureSeen: string | null;
+  /** The last run this window started, and what it asked for. */
+  lastStart: { runId: string; request: StartRequest } | null;
   log: LogLine[];
   gap: boolean;
   /** When the operator saw on the front panel that the output is off, while
@@ -74,6 +71,16 @@ function loadRuns(): Runs {
   }
 }
 
+const SEEN_KEY = "resistamet.failureSeen";
+
+function loadSeen(): string | null {
+  try {
+    return sessionStorage.getItem(SEEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
 const kept = loadRuns();
 
 let snapshot: SessionSnapshot = {
@@ -83,6 +90,8 @@ let snapshot: SessionSnapshot = {
   instrument: null,
   lastRunEnded: null,
   runError: null,
+  failureSeen: loadSeen(),
+  lastStart: null,
   log: [],
   gap: false,
   seenOffAt: null,
@@ -103,6 +112,13 @@ function publish(next: SessionSnapshot): void {
       sessionStorage.setItem(RUNS_KEY, JSON.stringify(next.runs));
     } catch {
       // storage unavailable: a run cut off while the page reloads goes unnamed
+    }
+  }
+  if (next.failureSeen !== snapshot.failureSeen && next.failureSeen !== null) {
+    try {
+      sessionStorage.setItem(SEEN_KEY, next.failureSeen);
+    } catch {
+      // storage unavailable: a failure is shown again after a reload
     }
   }
   snapshot = next;
@@ -161,6 +177,19 @@ export function backendRestarted(): void {
   });
 }
 
+
+/** This window has started a run. */
+export function noteStart(runId: string, request: StartRequest): void {
+  publish({ ...snapshot, lastStart: { runId, request } });
+}
+
+/** The operator has read how the last run failed. */
+export function dismissFailure(): void {
+  if (snapshot.lastRunEnded !== null) publish({ ...snapshot, failureSeen: endOf(snapshot.lastRunEnded) });
+}
+
+/** Which end of a run. The time too: run ids start again with the backend. */
+export const endOf = ({ runId, endedAt }: NonNullable<SessionSnapshot["lastRunEnded"]>): string => `${runId} ${endedAt}`;
 
 /** The operator has read which run was cut off. */
 export function dismissCutOff(): void {
@@ -254,7 +283,7 @@ export function applyEvent(event: AnyEvent): void {
           code: event.payload.code,
           message: event.payload.message,
         }),
-        runError: event.payload.fatal === false ? snapshot.runError : event.payload.message,
+        runError: event.payload.fatal === false ? snapshot.runError : { message: event.payload.message, diagnosis: event.payload.diagnosis ?? null },
       });
       return;
     case "file_opened":
@@ -290,23 +319,30 @@ export function applyEvent(event: AnyEvent): void {
     case "fpp_current_selected":
       publish({ ...snapshot, fppSelectedCurrent: { runId: event.run_id ?? null, currentA: event.payload.current_a } });
       return;
-    case "run_ended":
+    case "run_ended": {
+      const { output_verified: verified } = event.payload;
+      // A run that never reached the instrument has read nothing back, though
+      // it ends with output_verified true.
+      const readOff = verified !== false && snapshot.connectedRun === (event.run_id ?? null);
       publish({
         ...snapshot,
         lastRunEnded: {
+          runId: event.run_id ?? null,
+          endedAt: event.t,
           reason: event.payload.reason,
           ok: event.payload.ok ?? true,
           path: event.payload.path ?? null,
           durationS: event.payload.duration_s ?? null,
           samples: event.payload.samples ?? null,
-          error: event.payload.ok === false ? snapshot.runError : null,
+          error: event.payload.ok === false ? (snapshot.runError?.message ?? null) : null,
+          diagnosis: event.payload.ok === false ? (snapshot.runError?.diagnosis ?? null) : null,
+          outputOff: readOff,
         },
         runs: runEnded(snapshot.runs, event.run_id ?? null),
-        // A run that never reached the instrument has read nothing back,
-        // though it ends with output_verified true.
-        outputOffAt: event.payload.output_verified === false ? null : snapshot.connectedRun === (event.run_id ?? null) ? event.t * 1000 : snapshot.outputOffAt,
+        outputOffAt: readOff ? event.t * 1000 : verified === false ? null : snapshot.outputOffAt,
       });
       return;
+    }
     case "prompt_resolved":
       markPromptAnswered(event.payload.prompt_id);
       return;

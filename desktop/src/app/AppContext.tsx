@@ -17,6 +17,7 @@ import {
   backendRestarted,
   getSessionSnapshot,
   markPromptAnswered,
+  noteStart,
   promptRunId,
   setBackendReachable,
   setConnected,
@@ -123,7 +124,7 @@ export function AppProvider({ children, fallback }: ProviderProps) {
 
   const services = useMemo<AppServices | null>(() => {
     if (!backend) return null;
-    const api = new ApiClient(backend, { onStatus: setStatus, onPromptAnswered: markPromptAnswered, promptRunId });
+    const api = new ApiClient(backend, { onStatus: setStatus, onStarted: noteStart, onPromptAnswered: markPromptAnswered, promptRunId });
     const stream = new EventStream(api);
     const retryConnection = async () => {
       try {

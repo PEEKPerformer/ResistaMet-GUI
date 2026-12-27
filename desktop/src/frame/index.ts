@@ -10,8 +10,8 @@ export { Rail, type RailEntry, type RailGroup, type RailProps } from "./Rail/Rai
 export { Reported, type ReportedItem, type ReportedProps } from "./Reported/Reported";
 export { ResultCard, type ResultCardProps } from "./ResultCard/ResultCard";
 export { RunBar, type Fact, type RunBarProps } from "./RunBar/RunBar";
-export { Failed, LostContact, Mismatch } from "./RunNotices/RunNotices";
-export type { FailedProps, LostContactProps, MismatchProps } from "./RunNotices/RunNotices";
+export { Failed, LostContact } from "./RunNotices/RunNotices";
+export type { FailedProps, LostContactProps } from "./RunNotices/RunNotices";
 export { AskedStrip, type AskedStripProps } from "./SettingsStrip/AskedStrip";
 export { SampleField, type SampleFieldProps } from "./SettingsStrip/SampleField";
 export { SettingsStrip, type SettingsStripProps, type StartReason } from "./SettingsStrip/SettingsStrip";
