@@ -67,6 +67,20 @@ test("the instrument's checks are kept as a log, and the run bar says how the la
   await expect(app.main.getByRole("img", { name: /^2 checks from .*, 1 failed$/ })).toBeVisible();
 });
 
+test("a check that is stopped early says so where its verdict would be, and is no pass", async ({ app, backend }) => {
+  await begin(app, backend, "Standard-resistor check");
+  await app.setField("Nominal value", "100");
+  await app.setField("Tolerance of the resistor", "0.1");
+  await app.setField("Readings", "5000");
+  await app.startRun();
+  await app.answerPrompt("Proceed");
+  await app.expectMeasuring();
+  await app.stop();
+  await expect(app.testResult.locator("strong")).toHaveText(/^Stopped at \d+ of 5000$/);
+  await expect(app.testResult).not.toContainText("Pass");
+  await expect(app.runBar).toContainText(/Checked .*stopped at \d+ of 5000/);
+});
+
 test("a fixed setting can be changed: it is named before the run, on the result and in the file", async ({ app, backend, page }) => {
   await begin(app, backend, "Resistance over time");
   await app.setField("Window at each end", "0.2");

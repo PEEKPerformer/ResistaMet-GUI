@@ -471,7 +471,9 @@ class TestResultPayload(EventModel):
     sent once the file is closed. False: the result so far, sent about once a
     second and with each step entered by hand, for a test that is worked out
     from the rows. ``value`` is the headline quantity and is None when
-    there is no result; ``reason`` then says why. A result with ``valid``
+    there is no result; ``reason`` then says why.
+    With a valid value, ``reason`` says which of the readings the test asks for
+    are missing: it is no pass then. A result with ``valid``
     false and a value is kept for diagnosis only: the instrument reported a
     state the run did not ask for. ``values`` holds everything else the
     test's definition lists under ``records``, and the smallest and largest

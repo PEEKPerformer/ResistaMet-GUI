@@ -164,6 +164,8 @@ def _doubts(cut_off: bool, figure: Optional[RunFigure], summary: Dict[str, Any],
         found.append('every reading flagged' if valueless and not limited else f"{others} flagged")
     if result.get('valid') is False or end.get('test_result.valid') is False:
         found.append('not valid')
+    elif end.get('test_result.reason'):
+        found.append(end['test_result.reason'])
     asymmetry = result.get('homogeneity', {}).get('asymmetry_pct')
     if asymmetry is not None and asymmetry > F76_HOMOGENEITY_TOLERANCE_PCT:
         found.append(f"A and B differ by {asymmetry:.3g} %")

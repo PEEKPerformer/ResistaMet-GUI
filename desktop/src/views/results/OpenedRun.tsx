@@ -135,7 +135,7 @@ function Doubts({ run, detail }: { run: RunEntry; detail: RunDetail | null }) {
   return (
     <Notice tone="attention" title={[sentence(first!), ...others].join(", ")}>
       {run.state === "cut_off" ? <p>The file has no end block: the run was cut off, or another program is still writing it.</p> : null}
-      {typeof invalid === "string" && invalid ? <p>{invalid}</p> : null}
+      {typeof invalid === "string" && invalid && !run.doubts.includes(invalid) ? <p>{invalid}</p> : null}
       {flagsIn(detail?.summary ?? null).map((line) => (
         <p key={line}>{line}</p>
       ))}
