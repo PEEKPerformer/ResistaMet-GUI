@@ -164,7 +164,7 @@ Non-finite floats (an unmeasured temperature, an uncertainty that could not be c
 
 `start` returns as soon as the run thread exists. Whether the run then connects, configures and measures is told through events; a run that fails to connect still ends with `run_ended`.
 
-`stop` and `abort` both end the run through the normal shutdown (output off, file finalized) and both release a run parked on a prompt. They differ in the reason reported: `user_stop` (which counts as `ok`) versus `aborted`. `pause` has no effect on a van der Pauw run. A mark is attached to the next sample row; several marks before one sample are joined with `; `.
+`stop` and `abort` both end the run through the normal shutdown (output off, file finalized) and both release a run parked on a prompt. They differ in the reason reported: `user_stop` (which counts as `ok`) versus `aborted`. `pause` has no effect on a van der Pauw run. A mark is attached to the next row of the file; several marks before one row are joined with `; `, and any left when the run ends are in the footer.
 
 ### Users, profiles, settings
 

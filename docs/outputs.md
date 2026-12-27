@@ -234,6 +234,7 @@ The closed forms are in `resistamet_gui/calculations_geometry.py`. At the center
 | `ended_at` | | Local time, ISO 8601 |
 | `total_samples` | | Data rows written |
 | `duration_s` | s | From file open to finalize |
+| `marks_unwritten` | | Labels of the marks made after the last row, joined with `; `. A sweep's marks are all here: its rows have no `event` column. Present only when there were any |
 | `rows_unwritten` | | Rows the disk refused, which are missing from the file. Present only when there were any |
 | `end_reason` | | Why the run ended, as in the `run_ended` event: `completed`, `target_samples`, `user_stop`, `duration`, `compliance_stop`, `overpower`, `read_error`, `write_error`, `worker_error`, … |
 
@@ -418,6 +419,7 @@ One row per geometry (4 rows total per spot), both polarities captured in the sa
 | `V_neg` | V | Voltage at `−I` |
 | `current_A` | A | Sourced current magnitude (same `|I|` at both polarities) |
 | `compliance` | | `OK`, or `V_COMP` when either polarity of the row was read in voltage compliance (`vdp_result.compliance_readings` says which) |
+| `event` | | Empty, or the labels of the marks made since the previous row, joined with `; `. Files up to 2.0.0rc4 do not have this column |
 
 The final sheet resistance, resistivity, f-factors, Q ratios, and the §11.1 homogeneity result land in the **metadata** at finalize, not as data rows. They appear in the trailing `# --- run completed ---` block with dotted keys:
 

@@ -212,7 +212,7 @@ class TestComplianceIsRecorded:
 
     def test_the_column_is_the_other_modes_column(self):
         columns, units = get_column_config('vdp', {})
-        assert columns[-1] == 'compliance' and len(columns) == len(units)
+        assert columns[-2:] == ['compliance', 'event'] and len(columns) == len(units)
 
     def test_a_reading_with_the_status_bit_set(self, fake_rm, tmp_path, monkeypatch):
         """Used to end as homogeneous: true, with one event and nothing in the file."""

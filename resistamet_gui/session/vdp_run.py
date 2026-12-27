@@ -543,6 +543,9 @@ class VdpRun:
             self._voltages[geom.label_neg] = v_neg
 
             elapsed = time.time() - self._start_time
+            # Taken off the queue only once they are in the file, as in
+            # ContinuousRun: the footer has any that are left.
+            marks = self._control.pending_marks()
             row = [
                 elapsed, geom.name, geom.group,
                 geom.source_high, geom.source_low,
@@ -551,9 +554,11 @@ class VdpRun:
                 geom.label_neg, v_neg,
                 self._i_mag,
                 'V_COMP' if in_compliance else 'OK',
+                "; ".join(marks),
             ]
             try:
                 self.exporter.write_row(row)
+                self._control.consume_marks(len(marks))
             except Exception as e:
                 # A vdP file is four rows and each one is a rewiring by
                 # hand, so there is no "three in a row" as in the continuous
@@ -735,6 +740,9 @@ class VdpRun:
                 'duration_s': time.time() - self._start_time,
                 'end_reason': self._control.finish_reason or 'completed',
             }
+            leftover_marks = self._control.pending_marks()
+            if leftover_marks:
+                end_metadata['marks_unwritten'] = "; ".join(leftover_marks)
             if result_dict is not None:
                 end_metadata['vdp_result'] = result_dict
             self.exporter.finalize(end_metadata)

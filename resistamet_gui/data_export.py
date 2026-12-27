@@ -325,11 +325,11 @@ def get_column_config(mode: str, measurement_settings: Optional[Dict[str, Any]] 
             ['elapsed_s', 'geometry', 'group',
              'source_high', 'source_low', 'sense_high', 'sense_low',
              'label_pos', 'V_pos', 'label_neg', 'V_neg', 'current_A',
-             'compliance'],
+             'compliance', 'event'],
             ['s', '', '',
              '', '', '', '',
              '', 'V', '', 'V', 'A',
-             '']
+             '', '']
         ),
     }
     cols, units = configs.get(mode, (['elapsed_s', 'value'], ['s', '']))
