@@ -1,0 +1,64 @@
+.box {
+  container-type: inline-size;
+  min-width: 0;
+}
+
+.readout {
+  --size: var(--type-readout);
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  padding: 0.1em 0 0.085em;
+  /* A figure is 0.56 em wide; --length counts them. */
+  font-size: min(var(--size), 100cqi / (var(--length) * 0.56));
+  font-weight: 600;
+  line-height: 0.78;
+  letter-spacing: -0.012em;
+  white-space: nowrap;
+}
+
+.readout[data-size="medium"] {
+  --size: calc(var(--type-readout) * 0.8);
+}
+
+.readout[data-size="small"] {
+  --size: calc(var(--type-readout) * 0.5);
+}
+
+.bound {
+  margin-right: 0.14em;
+  font-weight: 500;
+}
+
+.doubtful {
+  color: var(--ink-3);
+}
+
+.beside {
+  display: flex;
+  flex-direction: column;
+  gap: 0.34em;
+  margin-left: 0.42em;
+  padding-bottom: 0.03em;
+  font-size: 0.31em;
+  font-weight: 500;
+  line-height: 0.8;
+  letter-spacing: 0;
+}
+
+.readout:not([data-state="live"]) {
+  color: var(--ink-3);
+}
+
+.readout[data-state="lost"] .number {
+  text-decoration: line-through;
+  text-decoration-thickness: 0.035em;
+}
+
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
