@@ -6,11 +6,11 @@
 // and fills in the readings as they land. The result panel appears with the
 // f(Q) homogeneity check, because a van der Pauw number without it is not one.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useState } from "react";
 import { useApi } from "../../app/AppContext";
-import { FIELD_META, type Mode } from "../../generated/settings";
-import { MODE_FIELDS, MODE_LABEL, MODE_TIMING, TIMING_FIELDS } from "../../lib/fields";
-import { ApiError, type PendingPrompt, type Resolved } from "../../lib/api";
+import type { Mode } from "../../generated/settings";
+import { MODE_LABEL } from "../../lib/fields";
+import { ApiError, type PendingPrompt } from "../../lib/api";
 import { NAME_THE_SAMPLE } from "../../lib/copy";
 import { formatEngineering } from "../../lib/format";
 import { CONTACTS, leads } from "../../lib/vdpContacts";
@@ -18,15 +18,15 @@ import { vdpVerdict } from "../../lib/vdpVerdict";
 import { runPanelSettings, useSession } from "../../state/session";
 import { useVdp } from "../../state/vdp";
 import { useUi } from "../../state/ui";
-import { seedOverrides, setOverride, useOverrides } from "../../state/overrides";
 import { Badge, Button, Notice, Panel } from "../../components/ui";
 import { BackendNotice } from "../../components/BackendNotice";
 import { OutputNotice } from "../../components/OutputNotice";
 import { AgentRunNotice } from "../../components/AgentRunNotice";
 import { Icons } from "../../components/icons";
-import { FieldRow, SettingsForm } from "../../components/forms/SettingsForm";
 import { HazardNotice } from "../shared/HazardNotice";
 import { STATE_LABEL } from "../shared/RunStateBadge";
+import { SettingsPanel } from "../shared/SettingsPanel";
+import { useModeSettings } from "../shared/useModeSettings";
 import styles from "../shared/runView.module.css";
 import own from "./VdpView.module.css";
 
@@ -48,9 +48,8 @@ export function VdpView() {
   const api = useApi();
   const session = useSession();
   const ui = useUi();
-  const overrides = useOverrides(MODE);
+  const { overrides, resolved, onChange } = useModeSettings(MODE);
   const vdp = useVdp();
-  const [resolved, setResolved] = useState<Resolved | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -66,35 +65,6 @@ export function VdpView() {
   const runValues = runPanelSettings(session, MODE);
   const panelValues = runValues ?? overrides;
   const panelIssues = runValues ? [] : (resolved?.issues ?? []);
-
-  const fieldKeys = useMemo(() => [...Object.keys(FIELD_META.VdpSettings ?? {}), ...MODE_TIMING.vdp], []);
-  useEffect(() => {
-    if (!ui.username) return;
-    // The reply may arrive after the operator has changed: seed the tab of
-    // the operator the profile was fetched for.
-    const username = ui.username;
-    api
-      .profile(username)
-      .then((profile) => seedOverrides(MODE, fieldKeys, profile.measurement ?? {}, username))
-      .catch(() => undefined);
-  }, [api, ui.username, fieldKeys]);
-
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    if (!ui.username) return;
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      api
-        .resolve(MODE, ui.username!, overrides, true)
-        .then(setResolved)
-        .catch(() => setResolved(null));
-    }, 150);
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-    };
-  }, [api, ui.username, overrides]);
-
-  const onChange = useCallback((key: string, value: unknown) => setOverride(MODE, key, value), []);
 
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
@@ -244,23 +214,7 @@ export function VdpView() {
         </div>
       </div>
 
-      <aside className={styles.settings}>
-        <Panel title="Settings" bodyClassName={styles.settingsBody}>
-          <SettingsForm mode={MODE} groups={MODE_FIELDS.vdp} values={panelValues} onChange={onChange} issues={panelIssues} disabled={running} />
-          <div className={styles.sectionTitle}>Timing</div>
-          {TIMING_FIELDS.filter((f) => MODE_TIMING.vdp.includes(f.key)).map((spec) => (
-            <FieldRow
-              key={spec.key}
-              spec={spec}
-              meta={FIELD_META.InstrumentSettings?.[spec.key] ?? {}}
-              value={panelValues[spec.key]}
-              onChange={(v) => onChange(spec.key, v)}
-              issue={panelIssues.find((i) => i.key === spec.key)}
-              disabled={running}
-            />
-          ))}
-        </Panel>
-      </aside>
+      <SettingsPanel mode={MODE} values={panelValues} issues={panelIssues} disabled={running} onChange={onChange} />
     </div>
   );
 }

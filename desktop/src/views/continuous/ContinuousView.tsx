@@ -8,18 +8,16 @@
 // hazard check) as they change, so Start is only offered for a run the backend
 // will accept.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useApi } from "../../app/AppContext";
-import { FIELD_META, MODE_MODEL, type Mode } from "../../generated/settings";
-import { MODE_FIELDS, MODE_LABEL, MODE_TIMING, TIMING_FIELDS } from "../../lib/fields";
-import type { Resolved } from "../../lib/api";
+import type { Mode } from "../../generated/settings";
+import { MODE_LABEL } from "../../lib/fields";
 import { ApiError } from "../../lib/api";
 import { NAME_THE_SAMPLE } from "../../lib/copy";
 import { formatEngineering } from "../../lib/format";
 import { runPanelSettings, selectedSourceCurrent, useSession } from "../../state/session";
 import { useLatestSample } from "../../state/samples";
 import { useUi } from "../../state/ui";
-import { seedOverrides, setOverride, useOverrides } from "../../state/overrides";
 import { useSpots } from "../../state/spots";
 import { Badge, Button, Notice, Panel } from "../../components/ui";
 import { BackendNotice } from "../../components/BackendNotice";
@@ -28,11 +26,12 @@ import { AgentRunNotice } from "../../components/AgentRunNotice";
 import { Icons } from "../../components/icons";
 import { LivePlot } from "../../components/plot/LivePlot";
 import { isMarkKey } from "../../lib/markKey";
-import { FieldRow, SettingsForm } from "../../components/forms/SettingsForm";
 import { FourPointPanel } from "./FourPointPanel";
 import { describeClearance, preflightFor, prepareSpot, useMapSync } from "./fourPointSpot";
 import { MapPanel } from "./MapPanel";
 import { HazardNotice } from "../shared/HazardNotice";
+import { SettingsPanel } from "../shared/SettingsPanel";
+import { useModeSettings } from "../shared/useModeSettings";
 import { RunStateBadge } from "../shared/RunStateBadge";
 import styles from "../shared/runView.module.css";
 import own from "./ContinuousView.module.css";
@@ -78,9 +77,8 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
   const api = useApi();
   const session = useSession();
   const ui = useUi();
-  const overrides = useOverrides(mode);
+  const { overrides, resolved, onChange } = useModeSettings(mode);
   const { warning: spotWarning, pending: pendingSpot } = useSpots();
-  const [resolved, setResolved] = useState<Resolved | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
   const [windowS, setWindowS] = useState(300);
   const [busy, setBusy] = useState(false);
@@ -89,42 +87,6 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
   const thisModeRunning = status !== null && status.state !== "idle" && status.mode === mode;
   const otherModeRunning = status !== null && status.state !== "idle" && status.mode !== mode;
   const locked = thisModeRunning || otherModeRunning;
-
-  // Seed the tab from the profile once per (user, mode).
-  const model = MODE_MODEL[mode];
-  const fieldKeys = useMemo(
-    () => [...Object.keys(FIELD_META[model] ?? {}), ...MODE_TIMING[mode]],
-    [model, mode],
-  );
-  useEffect(() => {
-    if (!ui.username) return;
-    // Seed the operator the profile was fetched for: by the time it answers,
-    // another may have been selected.
-    const username = ui.username;
-    api
-      .profile(username)
-      .then((profile) => seedOverrides(mode, fieldKeys, profile.measurement ?? {}, username))
-      .catch(() => undefined);
-  }, [api, ui.username, mode, fieldKeys]);
-
-  // Resolve on change, debounced: the backend tells us what the run would use
-  // and what is wrong with it.
-  const resolveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    if (!ui.username) return;
-    if (resolveTimer.current) clearTimeout(resolveTimer.current);
-    resolveTimer.current = setTimeout(() => {
-      api
-        .resolve(mode, ui.username!, overrides, true)
-        .then(setResolved)
-        .catch(() => setResolved(null));
-    }, 150);
-    return () => {
-      if (resolveTimer.current) clearTimeout(resolveTimer.current);
-    };
-  }, [api, mode, ui.username, overrides]);
-
-  const onChange = useCallback((key: string, value: unknown) => setOverride(mode, key, value), [mode]);
 
   // Four-point runs belong to a map of one operator on one sample name.
   const owner = useMemo(
@@ -289,44 +251,22 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
         ) : null}
       </div>
 
-      <aside className={styles.settings}>
-        <Panel title="Settings" bodyClassName={styles.settingsBody}>
-          <SettingsForm
-            mode={mode}
-            groups={MODE_FIELDS[mode]}
-            values={panelValues}
-            onChange={onChange}
-            issues={panelIssues}
-            disabled={locked}
-          />
-          <div className={styles.sectionTitle}>Timing</div>
-          {TIMING_FIELDS.filter((f) => MODE_TIMING[mode].includes(f.key)).map((spec) => (
-            <FieldRow
-              key={spec.key}
-              spec={spec}
-              meta={FIELD_META.InstrumentSettings?.[spec.key] ?? {}}
-              value={panelValues[spec.key]}
-              onChange={(v) => onChange(spec.key, v)}
-              issue={panelIssues.find((i) => i.key === spec.key)}
-              disabled={locked}
-            />
-          ))}
-          {maxRate !== null && !rateBanner && !runValues ? (
-            <div className={styles.derived}>
-              Max rate with these settings: <span className="num">{maxRate.toFixed(1)} Hz</span>
-            </div>
-          ) : null}
-          {errors.length > 0 && !locked ? (
-            <div className={styles.issues}>
-              {errors.map((i) => (
-                <div key={i.key}>
-                  <span className="mono">{i.key}</span>: {i.message}
-                </div>
-              ))}
-            </div>
-          ) : null}
-        </Panel>
-      </aside>
+      <SettingsPanel mode={mode} values={panelValues} issues={panelIssues} disabled={locked} onChange={onChange}>
+        {maxRate !== null && !rateBanner && !runValues ? (
+          <div className={styles.derived}>
+            Max rate with these settings: <span className="num">{maxRate.toFixed(1)} Hz</span>
+          </div>
+        ) : null}
+        {errors.length > 0 && !locked ? (
+          <div className={styles.issues}>
+            {errors.map((i) => (
+              <div key={i.key}>
+                <span className="mono">{i.key}</span>: {i.message}
+              </div>
+            ))}
+          </div>
+        ) : null}
+      </SettingsPanel>
     </div>
   );
 }

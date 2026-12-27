@@ -5,18 +5,17 @@
 // direction. The view shows the curve, the point count, and a least-squares
 // resistance across all points as a quick sanity check on an ohmic sample.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useApi } from "../../app/AppContext";
-import { FIELD_META, type Mode } from "../../generated/settings";
-import { MODE_FIELDS, MODE_LABEL, MODE_TIMING, TIMING_FIELDS } from "../../lib/fields";
-import { ApiError, type Resolved } from "../../lib/api";
+import type { Mode } from "../../generated/settings";
+import { MODE_FIELDS, MODE_LABEL } from "../../lib/fields";
+import { ApiError } from "../../lib/api";
 import { NAME_THE_SAMPLE } from "../../lib/copy";
 import { formatEngineering } from "../../lib/format";
 import { runPanelSettings, useSession } from "../../state/session";
 import { sourcedIn } from "../../lib/sweepFit";
 import { fitResistance, useSweep } from "../../state/sweep";
 import { useUi } from "../../state/ui";
-import { seedOverrides, setOverride, useOverrides } from "../../state/overrides";
 import { Badge, Button, Notice, Panel } from "../../components/ui";
 import { BackendNotice } from "../../components/BackendNotice";
 import { OutputNotice } from "../../components/OutputNotice";
@@ -25,8 +24,9 @@ import { Icons } from "../../components/icons";
 import { XYPlot } from "../../components/plot/XYPlot";
 import { IV_AXES, type XYCurve } from "../../lib/plot/curvePlot";
 import { originOf } from "../../state/samples";
-import { FieldRow, SettingsForm } from "../../components/forms/SettingsForm";
 import { HazardNotice } from "../shared/HazardNotice";
+import { SettingsPanel } from "../shared/SettingsPanel";
+import { useModeSettings } from "../shared/useModeSettings";
 import styles from "../shared/runView.module.css";
 import own from "./SweepView.module.css";
 
@@ -42,42 +42,14 @@ export function SweepView() {
   const api = useApi();
   const session = useSession();
   const ui = useUi();
-  const overrides = useOverrides(MODE);
+  const { overrides, resolved, onChange: setValue } = useModeSettings(MODE);
   const sweep = useSweep();
-  const [resolved, setResolved] = useState<Resolved | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const status = session.status;
   const running = status !== null && status.state !== "idle";
   const thisRunning = running && status.mode === MODE;
-
-  const fieldKeys = useMemo(() => [...Object.keys(FIELD_META.SweepSettings ?? {}), ...MODE_TIMING.sweep], []);
-  useEffect(() => {
-    if (!ui.username) return;
-    // The reply may arrive after the operator has changed: seed the tab of
-    // the operator the profile was fetched for.
-    const username = ui.username;
-    api
-      .profile(username)
-      .then((profile) => seedOverrides(MODE, fieldKeys, profile.measurement ?? {}, username))
-      .catch(() => undefined);
-  }, [api, ui.username, fieldKeys]);
-
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    if (!ui.username) return;
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      api
-        .resolve(MODE, ui.username!, overrides, true)
-        .then(setResolved)
-        .catch(() => setResolved(null));
-    }, 150);
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-    };
-  }, [api, ui.username, overrides]);
 
   // The start, stop, step and compliance numbers are in volts or amps
   // depending on the source. Switching the source must not keep the numbers
@@ -89,14 +61,14 @@ export function SweepView() {
     (key: string, value: unknown) => {
       if (key === "sweep_source" && value !== (overrides.sweep_source ?? "voltage")) {
         const range = value === "current" ? SWEEP_FOR_CURRENT : SWEEP_FOR_VOLTAGE;
-        for (const [k, v] of Object.entries(range)) setOverride(MODE, k, v);
+        for (const [k, v] of Object.entries(range)) setValue(k, v);
         setReset(value === "current" ? "Start, stop, step and compliance reset for a current source: 0 to 1 mA in 50 µA steps, 2 V limit." : "Start, stop, step and compliance reset for a voltage source: 0 to 1 V in 50 mV steps, 100 mA limit.");
       } else if (key !== "sweep_source") {
         setReset(null);
       }
-      setOverride(MODE, key, value);
+      setValue(key, value);
     },
-    [overrides.sweep_source],
+    [overrides.sweep_source, setValue],
   );
 
   // A run an agent started shows its own values, read-only; the tab's wait
@@ -108,6 +80,16 @@ export function SweepView() {
   const sourceIsVoltage = (panelValues.sweep_source ?? "voltage") === "voltage";
   const sourceUnit = sourceIsVoltage ? "V" : "A";
   const complianceUnit = sourceIsVoltage ? "A" : "V";
+  const groups = MODE_FIELDS.sweep.map((g) => ({
+    ...g,
+    fields: g.fields.map((f) =>
+      f.key === "sweep_start" || f.key === "sweep_stop" || f.key === "sweep_step"
+        ? { ...f, unit: sourceUnit }
+        : f.key === "sweep_compliance"
+          ? { ...f, unit: complianceUnit }
+          : f,
+    ),
+  }));
   const points = typeof resolved?.derived.sweep_points === "number" ? resolved.derived.sweep_points : null;
 
   const canStart = session.backendReachable === true && !running && ui.username !== null && ui.sampleName.trim() !== "" && resolved?.ok === true && !busy;
@@ -216,44 +198,13 @@ export function SweepView() {
         </Panel>
       </div>
 
-      <aside className={styles.settings}>
-        <Panel title="Settings" bodyClassName={styles.settingsBody}>
-          <SettingsForm
-            mode={MODE}
-            groups={MODE_FIELDS.sweep.map((g) => ({
-              ...g,
-              fields: g.fields.map((f) =>
-                f.key === "sweep_start" || f.key === "sweep_stop" || f.key === "sweep_step"
-                  ? { ...f, unit: sourceUnit }
-                  : f.key === "sweep_compliance"
-                    ? { ...f, unit: complianceUnit }
-                    : f,
-              ),
-            }))}
-            values={panelValues}
-            onChange={onChange}
-            issues={panelIssues}
-            disabled={running}
-          />
-          <div className={styles.sectionTitle}>Timing</div>
-          {TIMING_FIELDS.filter((f) => MODE_TIMING.sweep.includes(f.key)).map((spec) => (
-            <FieldRow
-              key={spec.key}
-              spec={spec}
-              meta={FIELD_META.InstrumentSettings?.[spec.key] ?? {}}
-              value={panelValues[spec.key]}
-              onChange={(v) => onChange(spec.key, v)}
-              issue={panelIssues.find((i) => i.key === spec.key)}
-              disabled={running}
-            />
-          ))}
-          {points !== null && !runValues ? (
-            <div className={styles.derived}>
-              This sweep: <span className="num">{points}</span> points
-            </div>
-          ) : null}
-        </Panel>
-      </aside>
+      <SettingsPanel mode={MODE} groups={groups} values={panelValues} issues={panelIssues} disabled={running} onChange={onChange}>
+        {points !== null && !runValues ? (
+          <div className={styles.derived}>
+            This sweep: <span className="num">{points}</span> points
+          </div>
+        ) : null}
+      </SettingsPanel>
     </div>
   );
 }
