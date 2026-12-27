@@ -2,11 +2,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { flagText, isGapFlag, isOwnLimit, sampleFlag } from "./reading.ts";
 
-test("only the operator's own limit is called compliance", () => {
-  for (const flag of ["V_COMP", "I_COMP", "COMP"]) assert.match(flagText(flag), /compliance/);
+test("only the operator's own limit is called a limit", () => {
+  for (const flag of ["V_COMP", "I_COMP", "COMP"]) assert.match(flagText(flag), /limit/);
   for (const flag of ["RANGE_COMP", "OVP", "OVERRANGE", "NO_STATUS", "STATE_MISMATCH"]) {
     assert.notEqual(flagText(flag), flag);
-    assert.doesNotMatch(flagText(flag), /compliance/);
+    assert.doesNotMatch(flagText(flag), /limit/);
   }
 });
 

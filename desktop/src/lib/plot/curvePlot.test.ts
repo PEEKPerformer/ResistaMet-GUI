@@ -49,7 +49,7 @@ test("points clamped at one voltage are all drawn, the clamped ones hollow", () 
   const hollow = paths(figure).find((p) => p.fill === SCREEN.plot);
   assert.equal(hollow?.d.match(/M/g)?.length, 3);
   // Each by its name: the range that holds the source is not the limit that was set.
-  assert.ok(texts(figure).includes("current compliance, held by the measurement range"));
+  assert.ok(texts(figure).includes("at the current limit, held by the measurement range"));
 });
 
 test("two legs over the same voltages stay two curves, told apart without colour", () => {
@@ -80,6 +80,6 @@ test("the cursor reads the measured point nearest it", () => {
   const { scale, top, bottom } = figure.panels[0]!;
   const x = project(1, figure.x.scale, figure.x.from, figure.x.to);
   const y = project(2e-3, scale, bottom, top);
-  assert.equal(readCurvePlot([curve], IV, figure, x - 9, y + 12)?.text, "point 3   V 1.00000 V   I 2.00000 mA   compliance");
+  assert.equal(readCurvePlot([curve], IV, figure, x - 9, y + 12)?.text, "point 3   V 1.00000 V   I 2.00000 mA   at the limit");
   assert.equal(readCurvePlot([curve], IV, figure, x - 200, y), null);
 });

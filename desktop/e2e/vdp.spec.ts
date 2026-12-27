@@ -103,8 +103,8 @@ test("a reading that is the limit is asked for again, and never looks like a res
   await app.startRun();
   await measure(app).click();
   await expect(step(app)).toHaveText("Check wiring 1 and measure it again");
-  await expect(app.main).toContainText(/Voltage compliance at V\s21,34, V\s12,34: those readings are the 5 V limit/);
-  await expect(app.main.getByRole("row").filter({ hasText: "V 21,34" })).toContainText("voltage compliance");
+  await expect(app.main).toContainText(/At V\s21,34, V\s12,34 the voltage limit was reached: those readings are the 5 V limit/);
+  await expect(app.main.getByRole("row").filter({ hasText: "V 21,34" })).toContainText("at the voltage limit");
   // Less than the 60 mA flowed, so V / I is only a bound.
   await expect(app.wiring(1)).toContainText("≥ 83.3 Ω");
   for (const wiring of [2, 3, 4]) {
@@ -116,7 +116,7 @@ test("a reading that is the limit is asked for again, and never looks like a res
   await app.main.getByRole("button", { name: /^Keep/ }).click();
 
   await expect(app.main).toContainText("No result for film 3");
-  await expect(app.main).toContainText(/voltage compliance at V\s21,34/i);
+  await expect(app.main).toContainText(/at V\s21,34, .*the voltage limit was reached/i);
   await expect(result(app)).toHaveCount(0);
   await expect(app.main.getByText(/Ω\/sq/)).toHaveCount(0);
   // The same sample again, not the next.

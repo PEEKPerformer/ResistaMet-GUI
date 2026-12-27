@@ -151,7 +151,7 @@ def _bound_finding(measurement_settings, compliance_v: float) -> Finding:
         alpha=float(measurement_settings.get('fpp_alpha') or 1.0),
         model=str(measurement_settings.get('fpp_model') or 'thin_film'),
     )
-    reason = (f"In compliance ({compliance_v:.3g} V) at {i_min*1e6:.3g} µA: "
+    reason = (f"At the {compliance_v:.3g} V limit at {i_min*1e6:.3g} µA: "
               f"V/I > {bound.ratio:.3g} Ω")
     # The K x alpha conductivity is the one the rows carry only on the legacy
     # method; an F84 run reads its bound from the rows.
