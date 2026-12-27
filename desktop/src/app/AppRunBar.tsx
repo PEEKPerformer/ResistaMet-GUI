@@ -12,8 +12,6 @@ import { touchThreshold } from "../lib/outputState";
 import { isContinuous, runGoing } from "../lib/runState";
 import { getSeries } from "../state/samples";
 import { useSession, type SessionSnapshot } from "../state/session";
-import { useUi } from "../state/ui";
-import { VIEWS } from "../views/registry";
 import { useApi } from "./AppContext";
 import { useMarking } from "./MarkLabel";
 import { useNow } from "./useNow";
@@ -24,7 +22,6 @@ import type { Stop } from "./useStop";
 export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommands }) {
   const api = useApi();
   const session = useSession();
-  const ui = useUi();
   const { output, ask, latest, measurement } = useOutput();
   const { status, instrument } = session;
   const going = runGoing(status);
@@ -48,12 +45,11 @@ export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommand
       hazardV={touchThreshold(measurement)}
     />
   );
-  const view = VIEWS.find(({ id }) => id === ui.view);
   return (
     <RunBar
       output={output}
       drawLamp={drawLamp}
-      facts={going ? runFacts(session, elapsed(latest?.elapsedS ?? null, now)) : idleFacts(view?.label ?? "", session)}
+      facts={going ? runFacts(session, elapsed(latest?.elapsedS ?? null, now)) : idleFacts(session)}
       running={going || (output.state === "unknown" && output.mayBeOn)}
       stopping={stop.asked || status?.state === "stopping"}
       onStop={stop.send}
@@ -88,7 +84,11 @@ function runFacts({ status, runs, runStartedBy }: SessionSnapshot, time: string 
   ];
 }
 
-function idleFacts(view: string, { instrument }: SessionSnapshot): Fact[] {
-  const known = instrument === null ? [] : [{ label: "Instrument", value: instrument.model === null ? "Unknown model" : `Keithley ${instrument.model}`, minor: true }, { label: "Address", value: instrument.address, minor: true }];
-  return [{ label: "Showing", value: view }, ...known];
+/** Which instrument the next run would be on, as last seen. */
+function idleFacts({ instrument }: SessionSnapshot): Fact[] {
+  if (instrument === null) return [{ label: "Instrument", value: "not seen yet" }];
+  return [
+    { label: "Instrument", value: instrument.model === null ? "unknown model" : `Keithley ${instrument.model}` },
+    { label: "Address", value: instrument.address, minor: true },
+  ];
 }

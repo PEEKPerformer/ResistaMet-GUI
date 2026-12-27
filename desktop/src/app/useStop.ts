@@ -12,6 +12,8 @@ export interface Stop {
   /** Why the last one did not get through. */
   error: string | null;
   send: () => void;
+  /** The run it was about is over. */
+  forget: () => void;
 }
 
 export function useStop(): Stop {
@@ -26,5 +28,6 @@ export function useStop(): Stop {
       .catch((e: unknown) => setError(reasonText(e)))
       .finally(() => setAsked(false));
   }, [api]);
-  return { asked, error, send };
+  const forget = useCallback(() => setError(null), []);
+  return { asked, error, send, forget };
 }

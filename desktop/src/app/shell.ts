@@ -1,7 +1,9 @@
 // The run's commands, held once for the whole window: the run bar sends them,
 // and what came of them is said on the display.
 
-import { createContext, useContext } from "react";
+import { createContext, useContext, useEffect } from "react";
+import { runGoing } from "../lib/runState";
+import { useSession } from "../state/session";
 import { useRunCommands, type RunCommands } from "./useRunCommands";
 import { useStop, type Stop } from "./useStop";
 
@@ -19,5 +21,20 @@ export function useShell(): Shell {
 }
 
 export function useNewShell(): Shell {
-  return { stop: useStop(), commands: useRunCommands() };
+  const stop = useStop();
+  const commands = useRunCommands();
+  const { status } = useSession();
+  // What did not get through to a run is no news once that run is over. While
+  // contact is lost the status is the last one, and the run is not.
+  const run = runGoing(status) ? status!.run_id : null;
+  const { forget: forgetStop } = stop;
+  const { forget: forgetCommands } = commands;
+  useEffect(() => {
+    if (run === null) return;
+    return () => {
+      forgetStop();
+      forgetCommands();
+    };
+  }, [run, forgetStop, forgetCommands]);
+  return { stop, commands };
 }
