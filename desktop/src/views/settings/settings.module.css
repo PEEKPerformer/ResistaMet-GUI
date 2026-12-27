@@ -216,11 +216,12 @@
   line-height: 1.05;
 }
 
+/* As in the rail. Yellow is for a voltage. */
 .plate {
   padding: 3px var(--space-3);
   border-radius: 3px;
-  background: var(--hazard);
-  color: var(--on-hazard);
+  background: var(--ink);
+  color: var(--panel);
   font-size: var(--type-title);
 }
 

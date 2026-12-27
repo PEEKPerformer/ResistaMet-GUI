@@ -186,7 +186,7 @@ export function Instrument() {
             <Key disabled={held} onClick={() => void practise(!practice)}>
               {practice ? "Back to the real instrument" : "Practise without an instrument"}
             </Key>
-            <p>A made-up 100 Ω sample. SIMULATED stays on the screen, in every file and in its name, and the files go to a folder of their own. The next launch starts with the real instrument.</p>
+            <p>A made-up 100 Ω sample. The screen, every file and its name say simulated, and the files go to a folder of their own. The next launch starts with the real instrument.</p>
           </div>
         )}
       </Group>

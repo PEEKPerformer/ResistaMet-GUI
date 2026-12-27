@@ -252,7 +252,7 @@ test.describe("without an instrument", () => {
 
   test("practice says so everywhere, keeps its files apart, and ends with the program", async ({ app, backend }) => {
     await app.open({ operator: "Ada", sample: "film 3" });
-    const badge = app.page.getByRole("status", { name: "Simulated instrument" });
+    const badge = app.rail.getByText("Simulated", { exact: true });
     await expect(badge).toBeHidden();
     await app.openSettings("Instrument");
     await app.main.getByRole("button", { name: "Practise without an instrument" }).click();
