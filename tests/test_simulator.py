@@ -107,6 +107,14 @@ class TestLevelsAndRanges:
         assert _errors(fake_instrument) == [-222]
         assert fake_instrument.query(':SOUR:VOLT?') == '1.000000E+00'
 
+    @pytest.mark.parametrize('header', [':TRIG:COUN', ':SYST:LFR', ':SOUR:VOLT', ':SOUR:VOLT:STEP'])
+    @pytest.mark.parametrize('argument', ['nan', 'inf'])
+    def test_what_is_not_a_finite_number_is_refused(self, fake_instrument, header, argument):
+        before = fake_instrument.query(header + '?')
+        fake_instrument.write(f'{header} {argument}')
+        assert _errors(fake_instrument) == [-222]
+        assert fake_instrument.query(header + '?') == before
+
     def test_a_step_larger_than_the_sweep_is_a_conflict(self, fake_instrument):
         """Manual 18-88."""
         _send(fake_instrument, ':SOUR:VOLT:STOP 1', ':SOUR:VOLT:STEP 1.5')
@@ -119,6 +127,44 @@ class TestLevelsAndRanges:
         assert fake_instrument.query(':SENS:FUNC?') == '"CURR:DC","RES"'
         _send(fake_instrument, ':SENS:FUNC:CONC OFF')
         assert fake_instrument.query(':SENS:FUNC?') == '"VOLT:DC"'
+
+    def test_two_functions_at_once_need_concurrent_measurement(self, fake_instrument):
+        """Manual 18-59. -108 is what it gives the 2430's pulse mode."""
+        _send(fake_instrument, ':SENS:FUNC:CONC OFF', ":SENS:FUNC 'CURR:DC','RES'")
+        assert _errors(fake_instrument) == [-108]
+        assert fake_instrument.query(':SENS:FUNC?') == '"VOLT:DC"'
+
+    # "Programming resolution" of the specification sheets, whole.
+    TEN_MICROAMPS_UP = {10e-6: 500e-12, 100e-6: 5e-9, 1e-3: 50e-9, 10e-3: 500e-9,
+                    100e-3: 5e-6, 1: 50e-6}
+
+    @pytest.mark.parametrize('model, function, resolutions', [
+        ('2400', 'VOLT', {0.2: 5e-6, 2: 50e-6, 20: 500e-6, 200: 5e-3}),
+        ('2401', 'VOLT', {0.2: 5e-6, 2: 50e-6, 20: 500e-6}),
+        ('2410', 'VOLT', {0.2: 5e-6, 2: 50e-6, 20: 500e-6, 1000: 50e-3}),
+        ('2420', 'VOLT', {0.2: 5e-6, 2: 50e-6, 20: 500e-6, 60: 1.5e-3}),
+        ('2425', 'VOLT', {0.2: 5e-6, 2: 50e-6, 20: 500e-6, 100: 2.5e-3}),
+        ('2430', 'VOLT', {0.2: 5e-6, 2: 50e-6, 20: 500e-6, 100: 2.5e-3}),
+        ('2440', 'VOLT', {0.2: 5e-6, 2: 50e-6, 10: 500e-6, 40: 5e-3}),
+        ('2400', 'CURR', {1e-6: 50e-12, **TEN_MICROAMPS_UP}),
+        ('2401', 'CURR', {1e-6: 50e-12, **TEN_MICROAMPS_UP}),
+        ('2410', 'CURR', {1e-6: 50e-12, 10e-6: 500e-12, 100e-6: 5e-9, 1e-3: 50e-9,
+                          20e-3: 500e-9, 100e-3: 5e-6, 1: 50e-6}),
+        ('2420', 'CURR', {**TEN_MICROAMPS_UP, 3: 50e-6}),
+        ('2425', 'CURR', {**TEN_MICROAMPS_UP, 3: 500e-6}),
+        ('2430', 'CURR', {**TEN_MICROAMPS_UP, 3: 500e-6}),
+        ('2440', 'CURR', {**TEN_MICROAMPS_UP, 5: 50e-6}),
+    ])
+    def test_a_level_moves_in_steps_of_its_range_s_resolution(self, model, function, resolutions):
+        dev = FakeKeithley(model=model)
+        for nominal, resolution in resolutions.items():
+            half = nominal / 2
+            dev.write(f':SOUR:{function}:RANG {nominal}')
+            for asked, held in ((0.4, 0), (0.6, 1)):
+                dev.write(f':SOUR:{function} {half + asked * resolution}')
+                assert float(dev.query(f':SOUR:{function}?')) == pytest.approx(
+                    half + held * resolution, rel=1e-6, abs=resolution / 100), nominal
+        assert _errors(dev) == []
 
     @pytest.mark.parametrize('model, volts, amps', [
         # "Source/sink limits" of each specification sheet.
@@ -156,6 +202,41 @@ class TestTheLeads:
         assert _read(plate)['VOLT'] == pytest.approx(3.2)
         _source_i(plate, 1e-3, sense='ON')
         assert _read(plate)['VOLT'] == 0.0
+
+
+class TestAnOpenCircuit:
+    """Nothing connected, or a lead off. No current flows, so the leads drop nothing."""
+
+    @pytest.fixture(params=['OFF', 'ON'])
+    def sense(self, request):
+        return request.param
+
+    @pytest.fixture
+    def dev(self):
+        return FakeKeithley(dut_resistance_ohms=math.inf, lead_resistance_ohms=1.5)
+
+    def test_a_current_source_goes_to_its_voltage_limit(self, dev, sense):
+        _source_i(dev, -1e-3, sense, limit=5)
+        reading = _read(dev)
+        assert (reading['VOLT'], reading['CURR']) == (-5.0, -1e-3)
+        assert 3 in reading['STAT']
+
+    def test_a_voltage_source_holds_its_level_and_no_current_flows(self, dev, sense):
+        _source_v(dev, 2.0, sense)
+        _send(dev, ':SENS:FUNC:CONC ON', ":SENS:FUNC 'VOLT:DC'")
+        reading = _read(dev)
+        assert (reading['VOLT'], reading['CURR']) == (2.0, 0.0)
+        assert 3 not in reading['STAT']
+
+    def test_overvoltage_protection_holds_either_source(self, dev, sense):
+        dev.write(':SOUR:VOLT:PROT 12')
+        _source_i(dev, 1e-3, sense, limit=20)
+        reading = _read(dev)
+        assert reading['VOLT'] == 12.0
+        assert {3, 4} & reading['STAT'] == {4}
+        _source_v(dev, 20, sense)
+        _send(dev, ':SENS:FUNC:CONC ON', ":SENS:FUNC 'VOLT:DC'")
+        assert _read(dev)['VOLT'] == 12.0
 
 
 class TestTheElementsOfAReading:
@@ -253,6 +334,27 @@ class TestWhatAReadingRunsInto:
         assert reading['VOLT'] == pytest.approx(6)
         assert self._bits(reading) == {4}
 
+    @pytest.mark.parametrize('model, no_limit, limits', [
+        ('2400', 210, (20, 40, 60, 80, 100, 120, 160)), ('2401', 40, (20,)),
+        ('2410', 1100, (20, 40, 100, 200, 300, 400, 500)),
+        ('2420', 63, (6, 12, 18, 24, 30, 36, 48)), ('2425', 105, (10, 20, 30, 40, 50, 60, 80)),
+        ('2430', 105, (10, 20, 30, 40, 50, 60, 80)), ('2440', 42, (4, 8, 12, 16, 20, 24, 32))])
+    def test_the_overvoltage_limits_each_model_offers(self, model, no_limit, limits):
+        """Manual 18-80 and 18-81. "NONE" is a number, and what *RST leaves."""
+        dev = FakeKeithley(model=model)
+
+        def held(asked):
+            dev.write(f':SOUR:VOLT:PROT {asked}')
+            return float(dev.query(':SOUR:VOLT:PROT?'))
+        assert float(dev.query(':SOUR:VOLT:PROT?')) == no_limit
+        assert held(1) == limits[0]                         # below the lowest
+        assert [held(limit) for limit in limits] == list(limits)
+        assert held(-limits[-1]) == limits[-1]              # a magnitude
+        assert held(limits[-1] + 1) == held(no_limit) == no_limit
+        assert _errors(dev) == []
+        held(no_limit + 1)
+        assert _errors(dev) == [-222]
+
     def test_overvoltage_protection_sees_the_leads_that_sense_does_not(self):
         """Manual 6-23. 2 V wanted across 100 Ohm behind 900 Ohm is 20 V at the output."""
         dev = FakeKeithley(dut_resistance_ohms=100.0, lead_resistance_ohms=900.0)
@@ -261,6 +363,8 @@ class TestWhatAReadingRunsInto:
         reading = _read(dev)
         assert reading['CURR'] == pytest.approx(12e-3)
         assert self._bits(reading) == {4}
+        _send(dev, ':SENS:FUNC:CONC ON', ":SENS:FUNC 'VOLT:DC'")
+        assert _read(dev)['VOLT'] == pytest.approx(1.2)     # what is left for the DUT
 
     @pytest.mark.parametrize('provoke, amps, bit', [
         (lambda dev: None, 40e-3, 3),
@@ -299,6 +403,27 @@ def test_the_ohms_function_does_not_tell_of_compliance():
     assert (reading['VOLT'], reading['CURR']) == (0.5, 10e-3)
     assert reading['RES'] == pytest.approx(50.0)
     assert 3 not in reading['STAT']
+    # Taken to hold for range compliance too: 0.21 V is the 200 mV range's ceiling.
+    _send(dev, ':SENS:VOLT:RANG 0.2')
+    reading = _read(dev)
+    assert reading['VOLT'] == 0.21
+    assert {3, 16} & reading['STAT'] == set()
+
+
+@pytest.mark.parametrize('ranging, volts', [
+    # 0.1 V + 12 uV, 1 V + 12 uV: 5 uV steps on the 200 mV range, 50 uV on the 2 V range.
+    ('AUTO', [0.10001, 1.0]),
+    ('BEST', [0.1, 1.0]),
+    # Left on the 200 mV range, the source stops at its top.
+    ('FIX', [0.10001, 0.21])])
+def test_a_sweep_s_ranging_decides_its_levels(fake_instrument, ranging, volts):
+    """Manual 18-83."""
+    dev = fake_instrument
+    _source_v(dev, 0)
+    _send(dev, ':SOUR:VOLT:RANG 0.2', ':SOUR:VOLT:START 0.100012', ':SOUR:VOLT:STOP 1.000012',
+          ':SOUR:SWE:POIN 2', f':SOUR:SWE:RANG {ranging}', ':SOUR:VOLT:MODE SWE',
+          ':TRIG:COUN 2', ':FORM:ELEM VOLT')
+    assert [float(v) for v in dev.query(':READ?').split(',')] == volts
 
 
 class TestAutoOhms:
@@ -320,6 +445,17 @@ class TestAutoOhms:
         assert reading['VOLT'] == pytest.approx(ohms * amps)
         assert reading['RES'] == pytest.approx(ohms)
         assert dev.query(':SENS:VOLT:PROT?') == limit
+
+    @pytest.mark.parametrize('model, table', [
+        ('2400', {20: 0.1, 200: 10e-3, 2e3: 1e-3, 20e3: 100e-6, 200e3: 10e-6, 2e6: 1e-6,
+                  20e6: 1e-6, 200e6: 100e-9}),
+        ('2420', {2: 1, 20: 0.1, 200: 10e-3, 2e3: 1e-3, 20e3: 100e-6, 200e3: 10e-6,
+                  2e6: 10e-6, 20e6: 1e-6})])
+    def test_the_test_currents_of_table_4_1(self, model, table):
+        """A resistor of the range's own value is measured on that range."""
+        for ohms, amps in table.items():
+            reading = self._ohms(FakeKeithley(model=model, dut_resistance_ohms=ohms))
+            assert (reading['CURR'], reading['RES']) == pytest.approx((amps, ohms)), ohms
 
     def test_past_the_top_range_the_reading_overflows(self):
         """A 2420 ends at 21 MOhm. The compliance bit stays clear, as in all ohms."""
@@ -370,7 +506,8 @@ class TestTheEventRegister:
             '0', '0', '0.000000E+00']
 
     def test_the_local_key_is_told_and_ends_a_sweep_setup(self, fake_instrument):
-        """Manual 18-73: the sourcing mode goes back to FIXed in local."""
+        """Manual 14-3, and 18-73 for the sourcing mode. Readings go on if the output
+        is on, so it stays on."""
         dev = fake_instrument
         _send(dev, '*CLS', ':SOUR:VOLT:MODE SWE')
         _source_v(dev, 1.0)
@@ -378,6 +515,11 @@ class TestTheEventRegister:
         assert dev.query('*ESR?') == str(self.USER_REQUEST)
         assert dev.query(':SOUR:VOLT:MODE?') == 'FIX'
         assert dev.query(':OUTP?') == '1'
+        assert dev.query(':SENS:FUNC:CONC?') == '1'
+        assert dev.query(':SENS:FUNC?') == '"CURR:DC"'
+        assert dev.query(':SOUR:VOLT:RANG:AUTO?') == '0'
+        dev.write(':SOUR:VOLT 3')                  # 1 V had put it on the 2 V range
+        assert _errors(dev) == [-222]
 
     @pytest.mark.parametrize('commands, bit', [
         (['*OPC'], COMPLETE), ([':NOT:A:COMMAND 1'], COMMAND_ERROR),
@@ -430,6 +572,33 @@ class TestWhatATestCanDoToIt:
         dev = rm.open_resource('GPIB0::24::INSTR')
         assert dev.query(':ROUT:TERM?') == 'REAR'
         assert dev.lead_resistance_ohms == 2.0
+
+    def test_an_instrument_forgets_between_openings_unless_told_to_keep(self):
+        """The app dies with the output on and starts again."""
+        rm = FakeResourceManager()
+        left_on = rm.open_resource('GPIB0::24::INSTR')
+        _source_v(left_on, 1.0)
+        assert rm.open_resource('GPIB0::24::INSTR').query(':OUTP?') == '0'
+
+        rm.keep_instrument = True
+        left_on = rm.open_resource('GPIB0::24::INSTR')
+        _source_v(left_on, 1.0)
+        left_on.timeout = 60_000
+        again = rm.open_resource('GPIB0::24::INSTR')
+        assert (again.query(':OUTP?'), again.query(':SOUR:VOLT?')) == ('1', '1.000000E+00')
+        assert again.timeout == 5000               # the session is new
+        assert len(rm.opened) == 2                 # the instrument is not
+
+    def test_an_instrument_that_is_kept_cannot_be_opened_while_its_cable_is_out(self):
+        rm = FakeResourceManager()
+        rm.keep_instrument = True
+        dev = rm.open_resource('GPIB0::24::INSTR')
+        _source_v(dev, 1.0)
+        dev.drop_link()
+        with pytest.raises(pyvisa.errors.VisaIOError):
+            rm.open_resource('GPIB0::24::INSTR')
+        dev.restore_link()
+        assert rm.open_resource('GPIB0::24::INSTR').query(':OUTP?') == '1'
 
     def test_a_sweep_longer_than_the_timeout_is_not_answered(self, fake_instrument):
         """Judged on the simulated time: neither read takes any."""

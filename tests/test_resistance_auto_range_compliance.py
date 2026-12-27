@@ -83,9 +83,9 @@ def _settings(tmp_path, **measurement):
             "sampling_rate": 100.0, "nplc": 0.1, "settling_time": 0.0,
             "gpib_address": "GPIB0::24::INSTR", "stop_on_compliance": True,
             "auto_zero": "on", "filter_enabled": False,
-            # What auto-ohms uses on a 2420's 2 MOhm range; the simulator does
-            # not choose its own, so the test asks for it.
-            "res_test_current": 1e-5, "res_voltage_compliance": 21.0,
+            # Neither is what auto-ohms uses: a 2420 measures its 2 MOhm range
+            # at 10 uA, under 21 V.
+            "res_test_current": 1e-3, "res_voltage_compliance": 0.5,
             "res_measurement_type": "4-wire", "res_auto_range": True,
             "res_offset_comp": False, "res_cable_null": 0.0,
         },
@@ -126,6 +126,7 @@ class TestAMegohmDutThroughTheRun:
         samples = sink.of_type('sample')
         assert len(samples) >= 5
         assert {s.payload['compliance'] for s in samples} == {'OK'}
+        assert samples[0].payload['values']['current'] == pytest.approx(1e-5)
         assert samples[0].payload['values']['voltage'] == pytest.approx(10.3)
         assert sink.of_type('compliance') == []
         assert sink.of_type('run_ended')[0].payload['reason'] == 'user_stop'

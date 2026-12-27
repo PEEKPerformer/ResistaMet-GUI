@@ -56,24 +56,28 @@ class _Range(NamedTuple):
     resolution: float    # of a programmed source level
 
 
-# "Programming resolution" in each model's specifications (docs/_refs).
+# "Programming resolution" in Keithley's specification sheets: 2400/2401, 2410
+# Rev. D, 2420 Rev. D, 2425 Rev. C, 2430 Rev. C, 2440 Rev. C.
 _VOLTS = [_Range(0.21, 5e-6), _Range(2.1, 50e-6), _Range(21.0, 500e-6)]
 _AMPS = [_Range(1.05e-6, 50e-12), _Range(10.5e-6, 500e-12), _Range(105e-6, 5e-9),
          _Range(1.05e-3, 50e-9), _Range(10.5e-3, 500e-9), _Range(105e-3, 5e-6),
          _Range(1.05, 50e-6)]
-_MODELS = {   # voltage ranges, current ranges, and the limits :SOUR:VOLT:PROT offers (18-80)
-    "2400": (_VOLTS + [_Range(210.0, 5e-3)], _AMPS, (20, 40, 60, 80, 100, 120, 160)),
-    "2401": (_VOLTS, _AMPS, (20,)),
+# Per model: voltage ranges, current ranges, and the limits :SOUR:VOLT:PROT
+# offers, the last of which the manual calls NONE (18-80, 18-81).
+_MODELS = {
+    "2400": (_VOLTS + [_Range(210.0, 5e-3)], _AMPS, (20, 40, 60, 80, 100, 120, 160, 210)),
+    "2401": (_VOLTS, _AMPS, (20, 40)),
     "2410": (_VOLTS + [_Range(1100.0, 50e-3)],
-             _AMPS[:4] + [_Range(21e-3, 500e-9)] + _AMPS[5:], (20, 40, 100, 200, 300, 400, 500)),
+             _AMPS[:4] + [_Range(21e-3, 500e-9)] + _AMPS[5:],
+             (20, 40, 100, 200, 300, 400, 500, 1100)),
     "2420": (_VOLTS + [_Range(63.0, 1.5e-3)], _AMPS[1:] + [_Range(3.15, 50e-6)],
-             (6, 12, 18, 24, 30, 36, 48)),
+             (6, 12, 18, 24, 30, 36, 48, 63)),
     "2425": (_VOLTS + [_Range(105.0, 2.5e-3)], _AMPS[1:] + [_Range(3.15, 500e-6)],
-             (10, 20, 30, 40, 50, 60, 80)),
+             (10, 20, 30, 40, 50, 60, 80, 105)),
     "2430": (_VOLTS + [_Range(105.0, 2.5e-3)], _AMPS[1:] + [_Range(3.15, 500e-6)],
-             (10, 20, 30, 40, 50, 60, 80)),
+             (10, 20, 30, 40, 50, 60, 80, 105)),
     "2440": (_VOLTS[:2] + [_Range(10.5, 500e-6), _Range(42.0, 5e-3)],
-             _AMPS[1:] + [_Range(5.25, 50e-6)], (4, 8, 12, 16, 20, 24, 32)),
+             _AMPS[1:] + [_Range(5.25, 50e-6)], (4, 8, 12, 16, 20, 24, 32, 42)),
 }
 
 # Bits of the status word that say a reading ran into something (manual 18-50).
@@ -98,6 +102,7 @@ class _Refused(Exception):
 
 
 _ERRORS = {
+    -108: "Parameter not allowed",
     -109: "Missing parameter",
     -113: "Undefined header",
     -148: "Character data not allowed",
@@ -138,9 +143,12 @@ def _format_keithley(value: float) -> str:
 
 def _number(text: str) -> float:
     try:
-        return float(text)
+        value = float(text)
     except ValueError:
         raise _Refused(-220) from None
+    if not math.isfinite(value):
+        raise _Refused(-222)
+    return value
 
 
 def _one_of(*names: str) -> _Kind:
@@ -173,7 +181,6 @@ _SWITCH = _Kind(lambda text: _ON_OFF.parse(text) in ("ON", "1"), lambda on: "1" 
 _AUTO_ZERO = _Kind(_one_of("ON", "OFF", "ONCE").parse, lambda v: "1" if v == "ON" else "0")
 _COUNT = _Kind(lambda text: int(_number(text)), str)
 _VALUE = _Kind(_number, _scientific)
-_OVP_LIMIT = _Kind(_number, lambda volts: _scientific(min(volts, 9.9e37)))   # no limit: infinity
 _FIXED_2 = _Kind(_number, "{:.2f}".format)
 _FIXED_5 = _Kind(_number, "{:.5f}".format)
 _ELEMENTS = _Kind(_names(_CANONICAL_ELEMS), ",".join)
@@ -223,7 +230,7 @@ _SETTINGS = {
     ":SOUR:VOLT":           _Setting(0.0, _VALUE, "V"),
     ":SOUR:VOLT:RANG":      _Setting(21.0, _FIXED_2, "V"),
     ":SOUR:VOLT:RANG:AUTO": _Setting(True, _SWITCH),
-    ":SOUR:VOLT:PROT":      _Setting(math.inf, _OVP_LIMIT, "V"),
+    ":SOUR:VOLT:PROT":      _Setting(None, _VALUE, "protection"),  # the model's: _reset
     ":SOUR:VOLT:MODE":      _SOURCE_MODE,
     ":SOUR:VOLT:START":     _Setting(0.0, _VALUE, "V"),
     ":SOUR:VOLT:STOP":      _Setting(0.0, _VALUE, "V"),
@@ -327,12 +334,8 @@ class FakeKeithley:
             "V": (-volts[-1].full_scale, volts[-1].full_scale),
             "A": (-amps[-1].full_scale, amps[-1].full_scale),
             "ohms": (0.0, max(self._ohms_ranges)),
+            "protection": (-self._ovp_limits[-1], self._ovp_limits[-1]),
         }
-
-        # PyVISA-compatible knobs
-        self.timeout = 5000
-        self.read_termination = "\n"
-        self.write_termination = "\n"
 
         # How long one reading takes, for ``timeout`` to be judged against.
         # ``wait`` is given that time and by default does nothing with it, so
@@ -354,6 +357,7 @@ class FakeKeithley:
         self.command_log: list[tuple[str, str]] = []  # (op, cmd) — not the response
 
         self.power_cycle()
+        self.open_session()
 
     @property
     def dut_resistance(self) -> float:
@@ -367,6 +371,13 @@ class FakeKeithley:
         self._dut_r_callable = None
 
     # -------------------------------------------------------- the VISA session
+
+    def open_session(self) -> None:
+        """What a new VISA session starts with, whatever state the instrument is in."""
+        self._check_link()
+        self.timeout = 5000
+        self.read_termination = "\n"
+        self.write_termination = "\n"
 
     def write(self, cmd: str):
         cmd = cmd.strip()
@@ -411,8 +422,12 @@ class FakeKeithley:
         self._link_error = None
 
     def press_local(self) -> None:
-        """Press LOCAL (manual 15-11, 18-73, 18-76). The output stays as it is."""
+        """Press LOCAL (manual 14-3, 15-11, 18-73).
+
+        The output stays as it is: readings go on "if OUTPUT is on".
+        """
         self._esr |= 1 << 6
+        self.state["sens_func_conc"] = True
         for unit in ("volt", "curr"):
             self.state[f"sour_{unit}_mode"] = "FIX"
             self.state[f"sour_{unit}_rang_auto"] = False
@@ -443,6 +458,7 @@ class FakeKeithley:
 
     def _reset(self) -> None:
         self.state = {_key(header): setting.reset for header, setting in _SETTINGS.items()}
+        self.state["sour_volt_prot"] = self._ovp_limits[-1]
 
     def _dispatch_write(self, cmd: str) -> None:
         header, _, argument = cmd.partition(" ")
@@ -489,12 +505,15 @@ class FakeKeithley:
             value = self._range_for(setting.limits, value).full_scale
         elif header in (":SOUR:VOLT", ":SOUR:CURR"):
             value = self._source_level(header, value)
-        elif header == ":SOUR:VOLT:PROT":              # the limit below, manual 18-81
-            value = math.inf if abs(value) > self._ovp_limits[-1] else max(
-                (limit for limit in self._ovp_limits if limit <= abs(value)),
-                default=self._ovp_limits[0])
+        elif header == ":SOUR:VOLT:PROT":
+            # The limit below, but past the highest there is none (manual 18-81).
+            *offered, no_limit = self._ovp_limits
+            value = no_limit if abs(value) > offered[-1] else max(
+                (limit for limit in offered if limit <= abs(value)), default=offered[0])
         elif header == ":SENS:FUNC" and state["sens_func_conc"]:
             value = _FUNCTIONS.parse(",".join(state[key] + value))
+        elif header == ":SENS:FUNC" and len(value) > 1:
+            raise _Refused(-108)                       # manual 18-59
 
         changed = value != state[key]
         state[key] = value
@@ -603,11 +622,15 @@ class FakeKeithley:
             return [state[source]] * count
         start, stop = state[source + "_start"], state[source + "_stop"]
         unit = "V" if state["sour_func"] == "VOLT" else "A"
+        # One range for the whole sweep, or none to choose the best for each
+        # level (manual 18-83). FIXed does not go past the range it is on.
+        whole = {"BEST": max(abs(start), abs(stop)), "FIX": state[source + "_rang"],
+                 "AUTO": None}[state["sour_swe_rang"]]
         levels = []
         for k in range(count):                         # more triggers than points start over
             level = start + (stop - start) * (k % points) / (points - 1)
-            resolution = self._range_for(unit, level).resolution
-            levels.append(round(level / resolution) * resolution)
+            top, resolution = self._range_for(unit, level if whole is None else whole)
+            levels.append(round(max(-top, min(top, level)) / resolution) * resolution)
         return levels
 
     def _measures(self, function: str) -> bool:
@@ -637,30 +660,36 @@ class FakeKeithley:
             return full_scale, _RANGE_COMPLIANCE
         return compliance, _COMPLIANCE
 
-    def _at_the_terminals(self, level: float, sensed: float, path: float
+    def _at_the_terminals(self, level: float, sensed: float, unsensed: float
                           ) -> tuple[float, float, set[int]]:
         """(V, I, the status bit of whatever holds them) with the source set to ``level``.
 
-        ``sensed`` is the resistance the voltmeter is across, ``path`` all
-        that the current goes through.
+        ``sensed`` is the resistance the voltmeter is across, infinite for an
+        open circuit, and ``unsensed`` the rest of the current's path.
         """
-        emf = self.dut_voltage_offset
+        emf, reached = self.dut_voltage_offset, set()
         if self.state["sour_func"] == "VOLT":
             limit, bit = self._limit("curr")
-            drive = level - emf
-            wanted = drive / sensed if sensed else math.copysign(math.inf if drive else 0.0, drive)
-            held = amps = max(-limit, min(limit, wanted))
+            volts, drive = level, level - emf
+            amps = drive / sensed if sensed else math.copysign(math.inf if drive else 0.0, drive)
+            if abs(amps) > limit:
+                amps, reached = math.copysign(limit, amps), {bit}
+                volts = amps * sensed + emf
         else:
             limit, bit = self._limit("volt")
-            wanted = level * sensed + emf
-            held = max(-limit, min(limit, wanted))
-            amps = (held - emf) / sensed if sensed else level
-        reached = {bit} if held != wanted else set()
+            amps, volts = level, (level * sensed if level else 0.0) + emf
+            if abs(volts) > limit:
+                volts, reached = math.copysign(limit, volts), {bit}
+                amps = (volts - emf) / sensed if sensed else level
 
-        output, protection = amps * path + emf, self.state["sour_volt_prot"]
-        if abs(output) > protection and path:          # sourcing I too, manual 18-81
-            amps, reached = (math.copysign(protection, output) - emf) / path, {_OVP}
-        return amps * sensed + emf, amps, reached
+        output, protection = volts + amps * unsensed, self.state["sour_volt_prot"]
+        if abs(output) > protection and protection < self._ovp_limits[-1]:
+            # Sourcing current too (manual 18-81).
+            output, reached = math.copysign(protection, output), {_OVP}
+            path = sensed + unsensed
+            amps = (output - emf) / path if path else amps
+            volts = output - amps * unsensed
+        return volts, amps, reached
 
     def _compute_one_point(self, level: float) -> tuple[float, float, float, set[int]]:
         """One reading's V, I and R, and the status bits of the limits it reached.
@@ -670,10 +699,9 @@ class FakeKeithley:
         neither is not a number (manual 18-49, 18-50).
         """
         state = self.state
-        sensed = self.dut_resistance
-        path = sensed + self.lead_resistance_ohms
+        sensed, unsensed = self.dut_resistance, self.lead_resistance_ohms
         if not state["syst_rsen"]:
-            sensed = path
+            sensed, unsensed = sensed + unsensed, 0.0
         if self._auto_ohms():
             if state["sens_res_rang_auto"]:
                 state["sens_res_rang"] = next(
@@ -682,7 +710,7 @@ class FakeKeithley:
                 self._follow_ohms_range()
             level = state["sour_curr"]
 
-        volts, amps, reached = self._at_the_terminals(level, sensed, path)
+        volts, amps, reached = self._at_the_terminals(level, sensed, unsensed)
         source, ohms = state["sour_func"], self._measures("RES")
         if self.over_range:
             volts, amps = (volts, math.inf) if source == "VOLT" else (math.inf, amps)
@@ -880,7 +908,8 @@ class FakeResourceManager:
     """Minimal stand-in for ``pyvisa.ResourceManager``.
 
     Reports a single GPIB resource (configurable via ``gpib_address``) and
-    returns a fresh :class:`FakeKeithley` for every ``open_resource`` call.
+    returns a fresh :class:`FakeKeithley` for every ``open_resource`` call,
+    or the same one, as it was left, once ``keep_instrument`` is set.
     A test sets one up through ``on_open``, which is called with each new
     instrument before the code under test sees it, or reaches it afterwards
     in ``opened``.
@@ -917,6 +946,7 @@ class FakeResourceManager:
         self._stream_addr = stream_address
         self.opened: list[FakeKeithley] = []
         self.on_open: Callable[[FakeKeithley], object] = lambda instrument: None
+        self.keep_instrument = False
 
     def list_resources(self) -> tuple[str, ...]:
         return (self._addr, self._aux_addr, self._stream_addr)
@@ -930,6 +960,10 @@ class FakeResourceManager:
             return FakeStreamSensor()
         if resource_name != self._addr:
             raise pyvisa.errors.VisaIOError(StatusCode.error_resource_not_found)
+        if self.keep_instrument and self.opened:
+            dev = self.opened[-1]
+            dev.open_session()
+            return dev
         dev = FakeKeithley(
             dut_resistance_ohms=self._dut_r,
             dut_voltage_offset=self._dut_v,

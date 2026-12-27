@@ -1,9 +1,10 @@
 """What a row records, when the instrument or the settings are awkward.
 
 Each class is a defect found in bench files or in review: a number that was
-written wrong while everything looked fine. The simulator echoes the
-programmed source level exactly and has no fixed ranges, so none of these
-could fail before they were written.
+written wrong while everything looked fine. The simulator reports the
+programmed source level from the first reading, where the lab's 2420 lagged
+behind it, so a simulated run alone does not show it: these tests put the
+awkward readings in themselves.
 """
 import copy
 import csv

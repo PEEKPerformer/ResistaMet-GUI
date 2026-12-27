@@ -66,8 +66,8 @@ only a page has **not been confirmed on an instrument**.
 | The status word, all 24 bits: filter (1), front terminals (2), compliance (3), auto-ohms (10), V, I and Ω measured (11–13), V or I sourced (14, 15), offset compensation (17), 4-wire (22) | Every reading of every trace, compared bit for bit. The traces never left the front terminals: that bit clear is from p. 18-50 |
 | The compliance bit stays clear in the ohms function, even with the source at its limit | 2400 and 2420, 2026-09-18. Range compliance is assumed to go the same way |
 | Range compliance (16): a *fixed* measurement range lower than the compliance setting holds the source at that range's full scale instead. Never on auto range | p. 6-2 to 6-5, Table 6-2 |
-| Overvoltage protection reached (4): `:SOUR:VOLT:PROT` holds the voltage at the output connectors, sourcing V or I, leads included | p. 18-80, 18-81. Which bits a real instrument shows when more than one limit applies is not known |
-| A quantity that is only sourced reads as programmed, also in compliance; the measured one reads as clamped | Traces |
+| Overvoltage protection reached (4): `:SOUR:VOLT:PROT` holds the voltage at the output connectors, sourcing V or I, leads included. With no limit set it reads back the model's maximum, which the manual calls NONE | p. 18-80, 18-81. Which bits a real instrument shows when more than one limit applies is not known |
+| In compliance the measured quantity reads as clamped, and the sourced one still as programmed | Traces |
 | A quantity that is measured as well as sourced reads as measured; one that is neither reads 9.91E37 | p. 18-49, 18-50 |
 | `:FORM:ELEM` keeps the instrument's order of elements, whatever order was asked for | Traces |
 | Auto-ohms picks the ohms range, and with it the test current and the voltage limit: 10 mA for 100 Ω; 10 µA and 21 V for 1 MΩ on a 2420 | Lab runs of 2026-09-21 and 09-23; the other ranges from Table 4-1 |
@@ -107,10 +107,11 @@ the 100 Ω traces add about 0.15 Ω.
 | A value beyond the model's limits is refused with −222 and the old one stays | 2026-11-16; other models' limits from their sheets |
 | A level above a range picked by hand is refused | p. 18-78; that the number is −222 is an assumption |
 | A sweep keeps its number of points and derives the step: 0.3 V over 0 to 1 V becomes 4 points, 0.3333 V apart. A step away from the stop value is refused with −222 | 2026-11-16 |
+| A sweep's levels are held to the resolution of one range (`BEST`), of the best range for each (`AUTO`), or of the present range, which they then do not pass (`FIXed`) | p. 18-83 |
 | A step larger than the sweep is refused with −221 | p. 18-88 |
 | `:SOUR:DEL` turns auto delay off, and auto delay replaces the delay with 1 ms | 2026-11-16 |
 | In auto-ohms, `:SOUR:CURR`, `:SOUR:CURR:RANG` and `:SENS:VOLT:PROT` are refused with 825 | Traces |
-| Turning concurrent measurement off leaves only volts selected | p. 18-58 |
+| Turning concurrent measurement off leaves only volts selected; then more than one function at once is refused | p. 18-58, 18-59. The manual gives the number, −108, for the 2430's pulse mode only |
 | `:INIT:CONT` and other unknown headers queue −113; an unknown query is not answered | Traces for `:INIT:CONT`; p. B-8 |
 
 ### Status
@@ -127,6 +128,10 @@ the 100 Ω traces add about 0.15 Ω.
 - **Noise**: readings are exact unless `--sim-noise-rsd` is given. The trace
   comparison allows 5 % on V and I, because the resistors on the bench were
   not exactly 100 Ω, 10 kΩ and 1 MΩ.
+- **The sourced element lagging**: here it is the programmed level from the
+  first reading. On the lab's 2420 the CURR element, only sourced, approached a
+  changed level over tens of readings: 20 % of it on the first, 99.99 % by the
+  fiftieth. The run layer records the level it sent for that reason.
 - **Time**: `:READ?` answers at once, whatever the NPLC, filter count or
   source delay. A test can give a reading a duration; it is then compared with
   the VISA timeout. After a timeout a real instrument is still measuring, and
@@ -136,6 +141,9 @@ the 100 Ω traces add about 0.15 Ω.
 - **Limits that depend on the measurement range**: a compliance below 0.1 % of
   the range (p. 18-68) and a measurement range above the compliance range
   (p. 18-62) are accepted.
+- **A measurement range for the sourced quantity**: accepted, where p. 18-62
+  says it cannot be selected. Whether a 2400 refuses it, and with what, or only
+  ignores it is not known.
 - **Coupled V and I limits**: a 2420 cannot source 3 A at 60 V. The simulator
   checks each limit alone.
 - **Lead resistance in 4-wire mode**: a real source has to drive the leads too
@@ -145,7 +153,8 @@ the 100 Ω traces add about 0.15 Ω.
   and not carried out. The run layer uses none of them.
 - **`TIME` element, `:STAT:MEAS:COND?`**: always 0.
 - **Reopening the instrument**: every `open_resource` returns one just switched
-  on. A real one keeps its settings, and its output, between sessions.
+  on. A real one keeps its settings, and its output, between sessions; a test
+  gets that with `FakeResourceManager.keep_instrument`.
 - **Drift, front-panel state, calibration data, saved setups.**
 - **Delta mode has no hardware trace.** The current-reversal path
   (`+I → :READ? → −I → :READ? → +I`) is exercised by
@@ -156,11 +165,12 @@ the 100 Ω traces add about 0.15 Ω.
 ## Faults on demand
 
 For tests, on a `FakeKeithley`; `FakeResourceManager.on_open` reaches it before
-the run does.
+the run does. With `FakeResourceManager.keep_instrument` set, the next open gets
+the same instrument as it was left: an output left on by a crash is still on.
 
 | | |
 |---|---|
-| `press_local()`, `set_terminals('REAR')`, `power_cycle()` | What a person at the front panel can do. LOCAL is taken to leave the output on; the manual does not say |
+| `press_local()`, `set_terminals('REAR')`, `power_cycle()` | What a person at the front panel can do. LOCAL ends a sweep setup, turns source auto range off and concurrent measurement on, and leaves the output as it is (p. 14-3, 18-73) |
 | `drop_link()`, `restore_link()` | The cable; the output stays as it was |
 | `ignore(':SYST:RSEN')`, `ignore(':OUTP OFF')` | A setting, or one command, that is accepted and does nothing |
 | `coerce(':SOUR:CURR', 2e-3)` | A setting that takes another value than the one sent |
