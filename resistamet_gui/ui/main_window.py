@@ -10,8 +10,8 @@ logger = logging.getLogger(__name__)
 import numpy as np
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QFrame, QGroupBox,
-    QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QScrollArea,
+    QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QGroupBox,
+    QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton,
     QTextEdit, QTabWidget, QVBoxLayout, QWidget, QFileDialog, QSplitter, QTableWidget, QTableWidgetItem,
     QDialog, QSpinBox, QSizePolicy, QInputDialog
 )
@@ -37,7 +37,7 @@ from ..constants import (
 )
 from ..workers import MeasurementWorker, VdpMeasurementWorker
 from .canvas import HistogramCanvas, IVCanvas, PgLiveCanvas
-from .widgets import EngineeringSpinBox, NoScrollSpinBox, NoScrollIntSpinBox, VdpSampleDiagram, VdpProtocolFilmstrip, VdpPerGeometryBarChart, format_engineering, format_readout_html, format_with_uncertainty, precision_for_nplc
+from .widgets import EngineeringSpinBox, NoScrollSpinBox, NoScrollIntSpinBox, VdpSampleDiagram, VdpProtocolFilmstrip, VdpPerGeometryBarChart, format_engineering, format_readout_html, precision_for_nplc
 from .dialogs import SettingsDialog, UserSelectionDialog
 from .visa_helpers import query_idn
 
@@ -211,18 +211,6 @@ class ResistanceMeterApp(QMainWindow):
         ):
             sc = QShortcut(Qt.ControlModifier | key, self)
             sc.activated.connect(lambda i=idx: self.main_tabs.setCurrentIndex(i))
-
-    @staticmethod
-    def _wrap_in_scroll(widget: QWidget) -> QScrollArea:
-        """Wrap a widget in a frameless QScrollArea so the form scrolls when
-        the available space is shorter than the widget's preferred height."""
-        scroll = QScrollArea()
-        scroll.setWidget(widget)
-        scroll.setWidgetResizable(True)
-        scroll.setFrameShape(QFrame.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        return scroll
 
     @staticmethod
     def _form_pair(label1: str, w1: QWidget, label2: str, w2: QWidget):

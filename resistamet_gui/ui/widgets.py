@@ -11,8 +11,8 @@ import re
 from typing import Optional
 
 from PySide6.QtCore import Qt, Signal, QSize, QRect, QPoint
-from PySide6.QtGui import QValidator, QPainter, QPen, QBrush, QColor, QFont, QFontMetrics
-from PySide6.QtWidgets import QWidget, QHBoxLayout, QLineEdit, QLabel, QDoubleSpinBox, QSpinBox
+from PySide6.QtGui import QPainter, QPen, QColor, QFont, QFontMetrics
+from PySide6.QtWidgets import QWidget, QHBoxLayout, QLineEdit, QDoubleSpinBox, QSpinBox
 
 # SI prefix table: prefix → multiplier (ordered large to small for display selection)
 _SI_PREFIXES = [
