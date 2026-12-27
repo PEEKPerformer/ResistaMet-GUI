@@ -4,7 +4,7 @@
 import { join } from "node:path";
 import { build } from "vite";
 
-const GALLERIES = ["gallery/plane/index.html"];
+const GALLERIES = ["gallery/plane/index.html", "gallery/circuit/index.html"];
 
 export default async function buildTheUi(): Promise<void> {
   const root = join(import.meta.dirname, "..", "..");
