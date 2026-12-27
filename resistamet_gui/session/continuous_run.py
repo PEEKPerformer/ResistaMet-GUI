@@ -28,13 +28,13 @@ from ..sensors import aux_column_names, make_sensor, reading_to_columns
 from ..system_utils import SleepInhibitor
 from ..timing import TimingSettings
 from . import current_finder
-from .control import RunStopped
+from .control import OK_REASONS, RunStopped
 from .instrument_lock import HeldInstrument, InstrumentBusy
 from .configure import (
     configure_four_point, configure_resistance, configure_source_i,
     configure_source_v, configure_sweep, four_point_at_current, rejected_settings,
 )
-from .run_files import create_base_path, open_exporter
+from .run_files import create_base_path, finalize_failure, open_exporter
 from .spot_map import write_map_summary
 from .spot_record import spot_record_from_settings
 from .spot_stats import SpotSamples, spot_statistics
@@ -1219,10 +1219,10 @@ class ContinuousRun:
                             self._control.finish('target_samples')
 
                     if now - last_save >= auto_save_interval:
+                        last_save = now  # a failure is retried at the next interval
                         try:
                             if self.exporter:
                                 self.exporter.flush()
-                            last_save = now
                         except Exception as e:
                             self._events.warn('autosave_failed', f"Warning: Auto-save failed - {str(e)}")
 
@@ -1289,8 +1289,7 @@ class ContinuousRun:
             reason = self._control.finish_reason or 'completed'
             self._events.emit('run_ended', {
                 'reason': reason,
-                'ok': (not refused and
-                       reason in ('completed', 'target_samples', 'duration', 'user_stop')),
+                'ok': not refused and reason in OK_REASONS,
                 'samples': samples,
                 'duration_s': time.time() - self.start_time if self.start_time else 0.0,
                 'path': self.filename or None,
@@ -1345,12 +1344,13 @@ class ContinuousRun:
                 self._take_final_path()
                 self._events.emit('file_finalized', {
                     'path': self.filename, 'end_metadata': end_metadata})
+                final_message = f"Measurement ({self._mode_name}) completed! Data saved to: {self.filename}"
             except Exception as e:
                 spot_stats = None
-                self._events.warn('finalize_failed', f"Warning: Error finalizing export - {str(e)}")
+                self._control.fail('write_error')
+                self._events.error('finalize_failed', 'file', finalize_failure(self.exporter, e))
             if spot_stats is not None:
                 self._announce_spot(spot_stats)
-            final_message = f"Measurement ({self._mode_name}) completed! Data saved to: {self.filename}"
         self._events.log('completed', final_message)
         self._events.emit('acquisition_finished', {'mode': self.mode})
 

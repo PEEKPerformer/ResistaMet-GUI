@@ -120,6 +120,20 @@ def run_with_room(tmp_path):
 
 
 class TestTheDiskFillsDuringTheRows:
+    @pytest.mark.parametrize('fmt', ['csv', 'csv+legacy_json'])
+    def test_a_continuous_run_stops_after_three(self, run_with_room, fmt):
+        ended = run_with_room('resistance', room=300, stop_after=500, fmt=fmt)
+        ended.assert_not_reported_as_saved()
+        assert ended.error_codes()[0] == 'write_failed'
+        assert len(ended.rows()) == ended.payload['samples'] > 0
+
+    def test_a_sweep_is_not_completed(self, run_with_room):
+        ended = run_with_room('sweep', room=60)
+        ended.assert_not_reported_as_saved()
+        assert ended.error_codes()[0] == 'write_failed'
+        # 0 to 1 V in steps of 0.1 V: eleven points, and the file is short.
+        assert 0 < len(ended.rows()) == ended.payload['samples'] < 11
+
     def test_a_van_der_pauw_run_stops_at_the_first(self, run_with_room):
         """A row is about 80 bytes, so the second does not fit."""
         ended = run_with_room('vdp', room=120)
@@ -130,6 +144,20 @@ class TestTheDiskFillsDuringTheRows:
 
 
 class TestTheDiskFillsAtTheFooter:
+    def test_a_run_that_reached_its_target(self, run_with_room):
+        """Three four-point rows are some 400 bytes, their footer over 800."""
+        ended = run_with_room('four_point', room=700)
+        ended.assert_not_reported_as_saved()
+        assert ended.error_codes() == ['finalize_failed']
+        assert len(ended.rows()) == 3
+        assert ended.of_type('spot_complete') == []
+
+    def test_a_run_the_operator_stopped(self, run_with_room):
+        ended = run_with_room('resistance', room=160, stop_after=2)
+        ended.assert_not_reported_as_saved()
+        assert ended.error_codes() == ['finalize_failed']
+        assert len(ended.rows()) == 2
+
     def test_a_van_der_pauw_run_with_a_result(self, run_with_room):
         """Its result is measured, and still announced, but is not in the file."""
         ended = run_with_room('vdp', room=700)
@@ -141,7 +169,7 @@ class TestTheDiskFillsAtTheFooter:
 
 def test_with_room_enough_it_ends_well(run_with_room):
     """The limit, not the harness, is what fails the runs above."""
-    ended = run_with_room('vdp', room=10 ** 6)
-    assert (ended.payload['reason'], ended.payload['ok']) == ('completed', True)
+    ended = run_with_room('four_point', room=10 ** 6)
+    assert (ended.payload['reason'], ended.payload['ok']) == ('target_samples', True)
     assert ended.error_codes() == []
     assert len(ended.of_type('file_finalized')) == 1
