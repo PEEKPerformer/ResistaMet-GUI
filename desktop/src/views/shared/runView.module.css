@@ -136,16 +136,9 @@
   font-size: var(--text-sm);
 }
 
-.issues {
-  margin-top: var(--sp-3);
-  padding: var(--sp-2) var(--sp-3);
-  border-radius: var(--radius-md);
-  background: var(--danger-muted);
-  color: var(--danger);
-  font-size: var(--text-sm);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.blockers {
+  margin: 0;
+  padding-left: var(--sp-4);
 }
 
 @media (max-width: 1240px) {

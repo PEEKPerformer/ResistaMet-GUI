@@ -8,7 +8,7 @@
 import { useState } from "react";
 import { useApi } from "../../app/AppContext";
 import type { PendingPrompt } from "../../lib/api";
-import { ApiError } from "../../lib/api";
+import { reasonText } from "../../lib/apiError";
 import { fppCurrentDecision, type FppCurrentDetail } from "../../lib/fppCurrentDecision";
 import { SILENCE_CHOICES, silenceFields, type SilenceChoice } from "../../lib/safetySilence";
 import { setView, useUi } from "../../state/ui";
@@ -47,7 +47,7 @@ function useAnswer(prompt: PendingPrompt) {
     try {
       await api.answerPrompt(prompt.prompt_id, choice, fields);
     } catch (e) {
-      setError(e instanceof ApiError ? e.detail : String(e));
+      setError(reasonText(e));
     } finally {
       setBusy(false);
     }

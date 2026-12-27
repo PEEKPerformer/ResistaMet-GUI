@@ -2,7 +2,7 @@
 // refusal for the view to show.
 
 import { useState } from "react";
-import { ApiError } from "../../lib/api";
+import { reasonText } from "../../lib/apiError";
 
 export interface RunCommands {
   /** A command is out and not yet answered. */
@@ -21,7 +21,7 @@ export function useRunCommands(): RunCommands {
     try {
       await command();
     } catch (e) {
-      setError(e instanceof ApiError ? e.detail : String(e));
+      setError(reasonText(e));
     } finally {
       setBusy(false);
     }

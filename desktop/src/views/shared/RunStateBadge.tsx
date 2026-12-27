@@ -3,6 +3,7 @@
 import { Badge } from "../../components/ui";
 import type { Mode } from "../../generated/settings";
 import { formatElapsed } from "../../lib/format";
+import { runGoing } from "../../lib/runState";
 import { useLatestSample } from "../../state/samples";
 import { useSession } from "../../state/session";
 import styles from "./runView.module.css";
@@ -12,14 +13,13 @@ export const STATE_LABEL: Record<string, string> = {
   paused: "Paused",
   awaiting_prompt: "Waiting for you",
   stopping: "Stopping",
-  identifying: "Identifying",
 };
 
 export function RunStateBadge({ mode }: { mode: Mode }) {
   const { status, lastRunEnded, gap } = useSession();
   const sample = useLatestSample();
   const latest = sample && sample.mode === mode ? sample : null;
-  if (status && status.state !== "idle" && status.mode === mode) {
+  if (status && runGoing(status) && status.mode === mode) {
     const tone = status.state === "running" ? "ok" : "warn";
     return (
       <span className={styles.runState}>

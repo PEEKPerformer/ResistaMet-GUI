@@ -9,12 +9,10 @@ import { useCallback, useMemo, useState } from "react";
 import { useApi } from "../../app/AppContext";
 import type { Mode } from "../../generated/settings";
 import { MODE_FIELDS, MODE_LABEL } from "../../lib/fields";
-import { NAME_THE_SAMPLE } from "../../lib/copy";
 import { formatEngineering } from "../../lib/format";
-import { runPanelSettings, useSession } from "../../state/session";
+import { useSession } from "../../state/session";
 import { sourcedIn } from "../../lib/sweepFit";
 import { fitResistance, useSweep } from "../../state/sweep";
-import { useUi } from "../../state/ui";
 import { Badge, Button, Notice, Panel } from "../../components/ui";
 import { BackendNotice } from "../../components/BackendNotice";
 import { OutputNotice } from "../../components/OutputNotice";
@@ -25,8 +23,8 @@ import { IV_AXES, type XYCurve } from "../../lib/plot/curvePlot";
 import { originOf } from "../../state/samples";
 import { HazardNotice } from "../shared/HazardNotice";
 import { SettingsPanel } from "../shared/SettingsPanel";
-import { useModeSettings } from "../shared/useModeSettings";
-import { useRunCommands } from "../shared/useRunCommands";
+import { StartBlockers } from "../shared/StartBlockers";
+import { useRun } from "../shared/useRun";
 import styles from "../shared/runView.module.css";
 import own from "./SweepView.module.css";
 
@@ -41,14 +39,10 @@ const SWEEP_FOR_CURRENT = { sweep_start: 0.0, sweep_stop: 1e-3, sweep_step: 50e-
 export function SweepView() {
   const api = useApi();
   const session = useSession();
-  const ui = useUi();
-  const { overrides, resolved, onChange: setValue } = useModeSettings(MODE);
+  const run = useRun(MODE);
+  const { overrides, resolved, onChange: setValue, locked: running, running: thisRunning } = run;
+  const { busy, error, send } = run.commands;
   const sweep = useSweep();
-  const { busy, error, send } = useRunCommands();
-
-  const status = session.status;
-  const running = status !== null && status.state !== "idle";
-  const thisRunning = running && status.mode === MODE;
 
   // The start, stop, step and compliance numbers are in volts or amps
   // depending on the source. Switching the source must not keep the numbers
@@ -70,11 +64,7 @@ export function SweepView() {
     [overrides.sweep_source, setValue],
   );
 
-  // A run an agent started shows its own values, read-only; the tab's wait
-  // underneath, untouched, for when it ends.
-  const runValues = runPanelSettings(session, MODE);
-  const panelValues = runValues ?? overrides;
-  const panelIssues = runValues ? [] : (resolved?.issues ?? []);
+  const panelValues = run.panel.values;
 
   const sourceIsVoltage = (panelValues.sweep_source ?? "voltage") === "voltage";
   const sourceUnit = sourceIsVoltage ? "V" : "A";
@@ -91,10 +81,7 @@ export function SweepView() {
   }));
   const points = typeof resolved?.derived.sweep_points === "number" ? resolved.derived.sweep_points : null;
 
-  const canStart = session.backendReachable === true && !running && ui.username !== null && ui.sampleName.trim() !== "" && resolved?.ok === true && !busy;
-
-  const start = () =>
-    send(() => api.start({ mode: MODE, sample_name: ui.sampleName.trim(), username: ui.username!, overrides }));
+  const blockers = run.blockers();
 
   const curve: XYCurve[] = useMemo(
     () =>
@@ -127,7 +114,7 @@ export function SweepView() {
                 <Icons.stop /> Stop
               </Button>
             ) : (
-              <Button variant="primary" size="lg" disabled={!canStart} onClick={() => void start()}>
+              <Button variant="primary" size="lg" disabled={blockers.length > 0 || busy} onClick={() => void run.start()}>
                 <Icons.play /> Run sweep
               </Button>
             )}
@@ -139,8 +126,7 @@ export function SweepView() {
         <AgentRunNotice mode={MODE} />
         {error ? <Notice tone="danger">{error}</Notice> : null}
         {reset ? <Notice tone="info">{reset}</Notice> : null}
-        {running && !thisRunning ? <Notice tone="info">Another run is in progress.</Notice> : null}
-        {ui.sampleName.trim() === "" && !running ? <Notice tone="info">{NAME_THE_SAMPLE}</Notice> : null}
+        {thisRunning ? null : <StartBlockers blockers={blockers} />}
         {running ? null : <HazardNotice hazard={resolved?.hazard} />}
 
         <div className={own.summary}>
@@ -187,8 +173,8 @@ export function SweepView() {
         </Panel>
       </div>
 
-      <SettingsPanel mode={MODE} groups={groups} values={panelValues} issues={panelIssues} disabled={running} onChange={onChange}>
-        {points !== null && !runValues ? (
+      <SettingsPanel mode={MODE} groups={groups} values={panelValues} issues={run.panel.issues} disabled={running} onChange={onChange}>
+        {points !== null && !run.panel.isRun ? (
           <div className={styles.derived}>
             This sweep: <span className="num">{points}</span> points
           </div>

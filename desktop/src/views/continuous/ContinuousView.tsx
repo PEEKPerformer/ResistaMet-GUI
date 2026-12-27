@@ -12,9 +12,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useApi } from "../../app/AppContext";
 import type { Mode } from "../../generated/settings";
 import { MODE_LABEL } from "../../lib/fields";
-import { NAME_THE_SAMPLE } from "../../lib/copy";
 import { formatEngineering } from "../../lib/format";
-import { runPanelSettings, selectedSourceCurrent, useSession } from "../../state/session";
+import { selectedSourceCurrent, useSession } from "../../state/session";
 import { useLatestSample } from "../../state/samples";
 import { useUi } from "../../state/ui";
 import { useSpots } from "../../state/spots";
@@ -30,8 +29,8 @@ import { describeClearance, preflightFor, prepareSpot, useMapSync } from "./four
 import { MapPanel } from "./MapPanel";
 import { HazardNotice } from "../shared/HazardNotice";
 import { SettingsPanel } from "../shared/SettingsPanel";
-import { useModeSettings } from "../shared/useModeSettings";
-import { useRunCommands } from "../shared/useRunCommands";
+import { StartBlockers } from "../shared/StartBlockers";
+import { useRun } from "../shared/useRun";
 import { RunStateBadge } from "../shared/RunStateBadge";
 import styles from "../shared/runView.module.css";
 import own from "./ContinuousView.module.css";
@@ -77,15 +76,11 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
   const api = useApi();
   const session = useSession();
   const ui = useUi();
-  const { overrides, resolved, onChange } = useModeSettings(mode);
+  const run = useRun(mode);
+  const { overrides, resolved, onChange, locked, running: thisModeRunning } = run;
+  const { busy, error, send } = run.commands;
   const { warning: spotWarning, pending: pendingSpot } = useSpots();
-  const { busy, error, send } = useRunCommands();
   const [windowS, setWindowS] = useState(300);
-
-  const status = session.status;
-  const thisModeRunning = status !== null && status.state !== "idle" && status.mode === mode;
-  const otherModeRunning = status !== null && status.state !== "idle" && status.mode !== mode;
-  const locked = thisModeRunning || otherModeRunning;
 
   // Four-point runs belong to a map of one operator on one sample name.
   const owner = useMemo(
@@ -113,18 +108,13 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
   const spotPreflight = owner ? preflightFor(measurement, pendingSpot) : null;
   const spotOffSample = spotPreflight?.state === "off";
 
-  const canStart =
-    !spotOffSample &&
-    session.backendReachable === true && !locked && ui.username !== null && ui.sampleName.trim() !== "" && resolved !== null && resolved.ok && !busy;
+  const blockers = run.blockers(
+    spotOffSample ? [{ text: `The spot is off the sample: ${describeClearance(spotPreflight!)}. Move it or clear its position.` }] : [],
+  );
+  const canStart = blockers.length === 0 && !busy;
+  // A four-point run is a spot of a map, and says which.
+  const start = () => run.start(owner ? async () => ({ spot: await prepareSpot(api, owner) }) : undefined);
 
-  const start = () =>
-    send(async () => {
-      const request = { mode, sample_name: ui.sampleName.trim(), username: ui.username!, overrides };
-      // A four-point run is a spot of a map, and says which.
-      await api.start(owner ? { ...request, spot: await prepareSpot(api, owner) } : request);
-    });
-
-  const errors = resolved?.issues.filter((i) => i.severity === "error") ?? [];
   const maxRate = typeof resolved?.derived.max_rate_hz === "number" ? resolved.derived.max_rate_hz : null;
   // What the run will warn about is the backend's judgement, the one an agent
   // previewing the same settings is given.
@@ -132,13 +122,9 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
   // The achievable rate is stated once: in the warning when the rate
   // exceeds it, as a quiet line under the timing fields otherwise.
   const rateBanner = warnings.some((w) => w.keys.includes("sampling_rate"));
-  // A run an agent started shows its own values, read-only; the tab's wait
-  // underneath, untouched, for when it ends.
-  const runValues = runPanelSettings(session, mode);
   // The finder's choice replaces the probe current in the form while its run goes.
   const selectedCurrent = selectedSourceCurrent(session, mode);
-  const panelValues = selectedCurrent === null ? (runValues ?? overrides) : { ...(runValues ?? overrides), fpp_current: selectedCurrent };
-  const panelIssues = runValues ? [] : (resolved?.issues ?? []);
+  const panelValues = selectedCurrent === null ? run.panel.values : { ...run.panel.values, fpp_current: selectedCurrent };
 
   return (
     <div className={styles.view}>
@@ -155,7 +141,7 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
               </Button>
             ) : (
               <>
-                {status?.state === "paused" ? (
+                {session.status?.state === "paused" ? (
                   <Button size="lg" disabled={busy} onClick={() => void send(() => api.resume())}>
                     <Icons.play /> Resume
                   </Button>
@@ -179,14 +165,8 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
         <OutputNotice />
         <AgentRunNotice mode={mode} />
         {error ? <Notice tone="danger">{error}</Notice> : null}
-        {spotOffSample && !locked ? (
-          <Notice tone="warn">The spot is off the sample: {describeClearance(spotPreflight!)}. Move it or clear its position.</Notice>
-        ) : null}
         {mode === "four_point" && spotWarning?.refused ? <Notice tone="danger">{spotWarning.message} Nothing was measured.</Notice> : null}
-        {otherModeRunning ? (
-          <Notice tone="info">A {MODE_LABEL[status!.mode!]} run is in progress. Stop it before starting another.</Notice>
-        ) : null}
-        {ui.sampleName.trim() === "" && !locked ? <Notice tone="info">{NAME_THE_SAMPLE}</Notice> : null}
+        {thisModeRunning ? null : <StartBlockers blockers={blockers} />}
         {locked ? null : <HazardNotice hazard={resolved?.hazard} />}
         {warnings.map((w) => (
           <Notice key={w.keys.join(",")} tone="warn">
@@ -203,7 +183,7 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
           actions={
             <>
               {/* The stream lost part of this run; the backend's file did not. */}
-              {session.gap && status?.mode === mode ? <Badge tone="warn">Plot partial — file is complete</Badge> : null}
+              {session.gap && session.status?.mode === mode ? <Badge tone="warn">Plot partial — file is complete</Badge> : null}
               <ThinnedBadge mode={mode} />
               <div className={own.windowPicker} role="group" aria-label="Time window">
                 {WINDOWS.map((w) => (
@@ -231,19 +211,10 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
         ) : null}
       </div>
 
-      <SettingsPanel mode={mode} values={panelValues} issues={panelIssues} disabled={locked} onChange={onChange}>
-        {maxRate !== null && !rateBanner && !runValues ? (
+      <SettingsPanel mode={mode} values={panelValues} issues={run.panel.issues} disabled={locked} onChange={onChange}>
+        {maxRate !== null && !rateBanner && !run.panel.isRun ? (
           <div className={styles.derived}>
             Max rate with these settings: <span className="num">{maxRate.toFixed(1)} Hz</span>
-          </div>
-        ) : null}
-        {errors.length > 0 && !locked ? (
-          <div className={styles.issues}>
-            {errors.map((i) => (
-              <div key={i.key}>
-                <span className="mono">{i.key}</span>: {i.message}
-              </div>
-            ))}
           </div>
         ) : null}
       </SettingsPanel>

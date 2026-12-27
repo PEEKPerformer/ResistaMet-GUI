@@ -2,8 +2,13 @@
 // @types/node and the tests use nothing beyond this.
 
 declare module "node:test" {
-  export function test(name: string, fn: () => void | Promise<void>): void;
+  interface TestContext {
+    mock: { timers: { enable(options: { apis: "setTimeout"[] }): void; tick(ms: number): void } };
+  }
+  export function test(name: string, fn: (t: TestContext) => void | Promise<void>): void;
 }
+
+declare function setImmediate(callback: () => void): void;
 
 declare module "node:assert/strict" {
   interface Assert {

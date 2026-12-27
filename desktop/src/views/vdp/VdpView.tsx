@@ -10,13 +10,11 @@ import { useApi } from "../../app/AppContext";
 import type { Mode } from "../../generated/settings";
 import { MODE_LABEL } from "../../lib/fields";
 import type { PendingPrompt } from "../../lib/api";
-import { NAME_THE_SAMPLE } from "../../lib/copy";
 import { formatEngineering } from "../../lib/format";
 import { CONTACTS, leads } from "../../lib/vdpContacts";
 import { vdpVerdict } from "../../lib/vdpVerdict";
-import { runPanelSettings, useSession } from "../../state/session";
+import { useSession } from "../../state/session";
 import { useVdp } from "../../state/vdp";
-import { useUi } from "../../state/ui";
 import { Badge, Button, Notice, Panel } from "../../components/ui";
 import { BackendNotice } from "../../components/BackendNotice";
 import { OutputNotice } from "../../components/OutputNotice";
@@ -25,8 +23,8 @@ import { Icons } from "../../components/icons";
 import { HazardNotice } from "../shared/HazardNotice";
 import { STATE_LABEL } from "../shared/RunStateBadge";
 import { SettingsPanel } from "../shared/SettingsPanel";
-import { useModeSettings } from "../shared/useModeSettings";
-import { useRunCommands } from "../shared/useRunCommands";
+import { StartBlockers } from "../shared/StartBlockers";
+import { useRun } from "../shared/useRun";
 import styles from "../shared/runView.module.css";
 import own from "./VdpView.module.css";
 
@@ -47,27 +45,17 @@ interface GeometryDetail {
 export function VdpView() {
   const api = useApi();
   const session = useSession();
-  const ui = useUi();
-  const { overrides, resolved, onChange } = useModeSettings(MODE);
+  const run = useRun(MODE);
+  const { resolved, onChange, locked: running, running: thisRunning } = run;
+  const { busy, error, send } = run.commands;
   const vdp = useVdp();
-  const { busy, error, send } = useRunCommands();
 
   const status = session.status;
-  const running = status !== null && status.state !== "idle";
-  const thisRunning = running && status.mode === MODE;
   const prompt = status?.pending_prompt ?? null;
   const geometryPrompt = prompt && prompt.kind === "vdp_geometry" ? prompt : null;
   const geometry = geometryPrompt ? (geometryPrompt.detail as unknown as GeometryDetail) : null;
 
-  // A run an agent started shows its own values, read-only; the tab's wait
-  // underneath, untouched, for when it ends.
-  const runValues = runPanelSettings(session, MODE);
-  const panelValues = runValues ?? overrides;
-  const panelIssues = runValues ? [] : (resolved?.issues ?? []);
-
-  const canStart = session.backendReachable === true && !running && ui.username !== null && ui.sampleName.trim() !== "" && resolved?.ok === true && !busy;
-  const start = () =>
-    send(() => api.start({ mode: MODE, sample_name: ui.sampleName.trim(), username: ui.username!, overrides }));
+  const blockers = run.blockers();
   const measure = (p: PendingPrompt) => send(() => api.answerPrompt(p.prompt_id, "proceed"));
 
   // What the store holds is only this run's if the run ids agree: between
@@ -84,7 +72,7 @@ export function VdpView() {
         <header className={styles.controls}>
           <div className={styles.title}>
             <h1>{MODE_LABEL.vdp}</h1>
-            {thisRunning ? (
+            {thisRunning && status ? (
               <Badge tone={status.state === "awaiting_prompt" ? "accent" : "ok"}>{STATE_LABEL[status.state] ?? status.state}</Badge>
             ) : result ? (
               <Badge>Done</Badge>
@@ -98,7 +86,7 @@ export function VdpView() {
                 <Icons.stop /> Abort
               </Button>
             ) : (
-              <Button variant="primary" size="lg" disabled={!canStart} onClick={() => void start()}>
+              <Button variant="primary" size="lg" disabled={blockers.length > 0 || busy} onClick={() => void run.start()}>
                 <Icons.play /> Start
               </Button>
             )}
@@ -109,8 +97,7 @@ export function VdpView() {
         <OutputNotice />
         <AgentRunNotice mode={MODE} />
         {error ? <Notice tone="danger">{error}</Notice> : null}
-        {running && !thisRunning ? <Notice tone="info">Another run is in progress.</Notice> : null}
-        {ui.sampleName.trim() === "" && !running ? <Notice tone="info">{NAME_THE_SAMPLE}</Notice> : null}
+        {thisRunning ? null : <StartBlockers blockers={blockers} />}
         {/* Said before Start, as in the other modes: the compliance voltage
             reaches contacts the operator rewires by hand. */}
         {running ? null : <HazardNotice hazard={resolved?.hazard} />}
@@ -150,7 +137,7 @@ export function VdpView() {
                   <div className={own.muted}>Output off</div>
                 </div>
               </div>
-            ) : thisRunning ? (
+            ) : thisRunning && status ? (
               <div className={own.centered}>
                 <div className={own.muted}>{status.state === "running" ? "Measuring…" : STATE_LABEL[status.state] ?? status.state}</div>
               </div>
@@ -201,7 +188,7 @@ export function VdpView() {
         </div>
       </div>
 
-      <SettingsPanel mode={MODE} values={panelValues} issues={panelIssues} disabled={running} onChange={onChange} />
+      <SettingsPanel mode={MODE} values={run.panel.values} issues={run.panel.issues} disabled={running} onChange={onChange} />
     </div>
   );
 }
