@@ -67,6 +67,76 @@ def _aux_connection_message(exc: BaseException, address: str) -> str:
     return f"could not open {where}: {text}"
 
 
+class AuxLog:
+    """The auxiliary sensor a run logs beside its own readings.
+
+    Any continuous mode can have one, and the instrument's readings set the
+    pace: a row holds whatever the sensor said last.
+    """
+
+    def __init__(self, events):
+        self._events = events
+        self._sensor = None
+        self._last_fault = None     # a fault is reported when it changes, not per row
+        #: The ``aux_<key>`` columns and ``aux_fault``, in row order.
+        self.columns = []
+        self.units = []
+
+    def open(self, driver, address) -> None:
+        """Connect and wait for the first reading. Raises what the sensor raises.
+
+        ``wait_ready`` blocks (this is the run's own thread) until the
+        sensor's reader has its channel description and one cached reading.
+        """
+        self._events.log('aux_connecting',
+            f"Connecting to auxiliary sensor ({driver}) at {address}..."
+        )
+        self._sensor = make_sensor(driver, address).open()
+        if hasattr(self._sensor, 'wait_ready'):
+            self._sensor.wait_ready(AUX_READY_TIMEOUT_S)
+        channels = self._sensor.channels()
+        self.columns = aux_column_names(self._sensor)
+        self.units = [ch.unit for ch in channels] + ['']
+        self._events.emit('aux_connected', {
+            'driver': driver,
+            'address': address,
+            'channels': [{'key': ch.key, 'label': ch.label, 'unit': ch.unit}
+                          for ch in channels],
+        })
+        self._events.log('aux_ready',
+            "Auxiliary sensor ready: "
+            + ", ".join(f"{ch.label} ({ch.unit})" for ch in channels)
+        )
+
+    def latest(self):
+        """The sensor's last reading, by column. Never waits, never raises.
+
+        ``read_latest`` is a cache read; the driver's own thread does the
+        waiting, so the sampling never stalls on the sensor. A value that came
+        with a fault is kept, and ``aux_fault`` says so beside it. A cache that
+        is stale or empty is NaN and ``read_error``, and the run goes on.
+        """
+        try:
+            values = reading_to_columns(self._sensor.read_latest())
+        except Exception:
+            values = {name: float('nan') for name in self.columns}
+            values['aux_fault'] = 'read_error'
+        fault = values.get('aux_fault', '0')
+        if fault != self._last_fault:
+            if fault != '0':
+                self._events.warn('aux_fault', f"Warning: Auxiliary sensor: {fault}")
+            self._last_fault = fault
+        return values
+
+    def close(self) -> None:
+        """Close the port. Safe on a sensor that never opened."""
+        if self._sensor is not None:
+            try:
+                self._sensor.close()
+            finally:
+                self._sensor = None
+
+
 class FourPointWatch:
     """Checks every four-point sample: the sign of V/I, then the power.
 
@@ -220,14 +290,9 @@ class ContinuousRun:
         self.filename = ""
         self._instrument_idn = ""
 
-        # Optional auxiliary sensor (co-logging). Stays None on every path
-        # that doesn't opt in, so the no-sensor path is unchanged.
-        self._aux_sensor = None
-        self._aux_channels = []
-        self._aux_columns = []      # aux_<key>... + aux_fault (column order)
-        self._aux_units = []
-        self._aux_row_values = []
-        self._aux_last_fault = None  # dedups per-point fault status messages
+        #: The auxiliary sensor logged beside the readings; None on every run
+        #: that does not opt in.
+        self._aux = None
 
         # System sleep prevention
         self._sleep_inhibitor = SleepInhibitor()
@@ -237,45 +302,26 @@ class ContinuousRun:
         self._error_check_interval = 30.0  # Check instrument errors every 30 seconds
 
     def _open_aux_sensor(self, measurement_settings):
-        """Open the auxiliary sensor, if this run co-logs one. False on failure."""
-        # Optional auxiliary sensor (co-logging on any continuous mode,
-        # anchored to the Keithley run). Opened here, before the exporter,
-        # so its declared channels() drive the CSV column schema. A failure
-        # to open aborts the run the same way an instrument-connect failure
-        # does — but the message is prefixed so the GUI never routes it to
-        # the SMU's GPIB-address remediation. wait_ready blocks (worker
-        # thread, safe) until the reader thread has the channel description
-        # and a first cached reading.
-        if (self.mode in AUX_LOG_MODES
-                and measurement_settings.get('aux_log_enabled')):
-            driver = measurement_settings.get('aux_driver', 'arduino_thermocouple')
-            aux_address = measurement_settings.get('aux_address', '')
-            try:
-                self._events.log('aux_connecting', 
-                    f"Connecting to auxiliary sensor ({driver}) at {aux_address}..."
-                )
-                self._aux_sensor = make_sensor(driver, aux_address).open()
-                if hasattr(self._aux_sensor, 'wait_ready'):
-                    self._aux_sensor.wait_ready(AUX_READY_TIMEOUT_S)
-                self._aux_channels = self._aux_sensor.channels()
-                self._aux_columns = aux_column_names(self._aux_sensor)
-                self._aux_units = [ch.unit for ch in self._aux_channels] + ['']
-                self._events.emit('aux_connected', {
-                    'driver': driver,
-                    'address': aux_address,
-                    'channels': [{'key': ch.key, 'label': ch.label, 'unit': ch.unit}
-                                  for ch in self._aux_channels],
-                })
-                self._events.log('aux_ready', 
-                    "Auxiliary sensor ready: "
-                    + ", ".join(f"{ch.label} ({ch.unit})" for ch in self._aux_channels)
-                )
-            except Exception as e:
-                self._events.error('aux_connect_failed', 'aux', 
-                    "Auxiliary sensor: " + _aux_connection_message(e, aux_address)
-                )
-                self._control.finish('aux_connect_failed')
-                return False
+        """Open the auxiliary sensor, if this run co-logs one. False on failure.
+
+        Before the exporter, so that the sensor's declared channels set the
+        CSV columns. A sensor that does not open ends the run, as an
+        instrument that does not connect does, but the message is prefixed so
+        the GUI never sends the operator to the SMU's GPIB address for it.
+        """
+        if self.mode not in AUX_LOG_MODES or not measurement_settings.get('aux_log_enabled'):
+            return True
+        driver = measurement_settings.get('aux_driver', 'arduino_thermocouple')
+        aux_address = measurement_settings.get('aux_address', '')
+        self._aux = AuxLog(self._events)
+        try:
+            self._aux.open(driver, aux_address)
+        except Exception as e:
+            self._events.error('aux_connect_failed', 'aux',
+                "Auxiliary sensor: " + _aux_connection_message(e, aux_address)
+            )
+            self._control.finish('aux_connect_failed')
+            return False
         return True
 
     def _effective_settings(self):
@@ -314,8 +360,8 @@ class ContinuousRun:
                 sample_name=self.sample_name,
                 instrument_idn=self._instrument_idn,
                 start_time=self.start_time,
-                aux_columns=self._aux_columns,
-                aux_units=self._aux_units,
+                aux_columns=self._aux.columns if self._aux else [],
+                aux_units=self._aux.units if self._aux else [],
                 on_compress=self._emit_compress_status,
                 on_large_file=self._emit_large_file_status,
                 effective=self._effective_settings(),
@@ -1127,30 +1173,9 @@ class ContinuousRun:
                         parsed = ({}, 'OK', None)
                     data_dict, compliance_status, compliance_type = parsed
 
-                    # Auxiliary-sensor sample at the measurement instant —
-                    # shared across every mode that opened a sensor
-                    # (Keithley-centric co-logging). read_latest() is a
-                    # non-blocking cache read (the driver's reader thread does
-                    # the waiting), so the acquisition loop never stalls on
-                    # the sensor. Channel values are PRESERVED even when
-                    # flagged; provenance rides in the aux_fault column
-                    # (sensors.reading_to_columns). A stale/missing cache
-                    # records NaN + 'read_error' and the run continues.
-                    if self._aux_sensor is not None:
-                        try:
-                            aux_cols = reading_to_columns(self._aux_sensor.read_latest())
-                        except Exception:
-                            aux_cols = {name: float('nan') for name in self._aux_columns}
-                            aux_cols['aux_fault'] = 'read_error'
-                        data_dict.update(aux_cols)
-                        self._aux_row_values = [
-                            aux_cols.get(name, float('nan')) for name in self._aux_columns
-                        ]
-                        fault = aux_cols.get('aux_fault', '0')
-                        if fault != self._aux_last_fault:
-                            if fault != '0':
-                                self._events.warn('aux_fault', f"Warning: Auxiliary sensor: {fault}")
-                            self._aux_last_fault = fault
+                    if self._aux is not None:
+                        aux_values = self._aux.latest()
+                        data_dict.update(aux_values)
 
                     stop_on_comp = bool(measurement_settings.get('stop_on_compliance', False))
                     if compliance_status != 'OK' and compliance_type:
@@ -1182,11 +1207,11 @@ class ContinuousRun:
                         measurement_settings, nplc, use_delta, self._model_name,
                         self._last_delta)
 
-                    # Splice auxiliary-sensor values (+ aux_fault) for any mode
-                    # that opened a sensor — after any delta columns, before
-                    # compliance/event, mirroring get_column_config()'s splice.
-                    if self._aux_sensor is not None and self._aux_columns:
-                        row_data = splice_before_tail(row_data, self._aux_row_values)
+                    # After any delta columns and before compliance and event,
+                    # where get_column_config() puts the aux columns.
+                    if self._aux is not None:
+                        row_data = splice_before_tail(row_data, [
+                            aux_values.get(name, float('nan')) for name in self._aux.columns])
 
                     # Write to exporter (handles both JSON and CSV)
                     try:
@@ -1539,13 +1564,11 @@ class ContinuousRun:
                     self._events.warn('cleanup', f"Warning: Error during instrument cleanup: {str(e)}")
                 finally:
                     self.keithley = None
-            if self._aux_sensor is not None:
+            if self._aux is not None:
                 try:
-                    self._aux_sensor.close()
+                    self._aux.close()
                 except Exception as e:
                     self._events.warn('cleanup', f"Warning: Error during aux-sensor cleanup: {str(e)}")
-                finally:
-                    self._aux_sensor = None
             if self.exporter:
                 try:
                     # Ensure exporter is finalized if not already
