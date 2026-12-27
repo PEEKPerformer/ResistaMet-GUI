@@ -12,7 +12,6 @@ import { MODE_LABEL } from "../../lib/fields";
 import { fileName } from "../../lib/format";
 import { describeIssue, offTheTab } from "../../lib/issueText";
 import { touchThreshold } from "../../lib/outputState";
-import { isOwnLimit } from "../../lib/reading";
 import { planWords, sweepPlan, sweepValues } from "../../lib/sweep/plan";
 import { askedWords, endWords, sweepFinding, timingWords, unfinished } from "../../lib/sweep/words";
 import { originOf } from "../../state/samples";
@@ -83,16 +82,10 @@ export function SweepView() {
     ...offTheTab(MODE, issues).filter(({ severity }) => severity === "warning").map((issue) => describeIssue(MODE, issue)),
   ];
 
-  // A point flagged at the limit is the instrument's word for where that is.
-  const atLimit = sweep.legs.some(({ compliance }) => compliance.some(isOwnLimit));
-  const limited = useMemo(() => ({ limit: atLimit }), [atLimit]);
-
   const plot = (
     <SweepPlot
       ask={ranAsk}
-      reported={limited}
       legs={sweep.legs}
-      live={false}
       fits={finding?.fits ?? NO_FITS}
       ghosts={ghosts}
       about={{ ...origin, mode: MODE_LABEL.sweep, note: [...askedWords(ran ?? {}, ranAsk, planOf(sweep.legs)), ...timingWords(ran ?? {}), ...(finding?.fits ?? []).map(({ label }) => label)].join(", ") }}

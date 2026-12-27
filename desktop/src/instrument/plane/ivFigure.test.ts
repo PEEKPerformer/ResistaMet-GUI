@@ -14,9 +14,7 @@ const leg = (points: [number, number, string?][], direction: Leg["direction"] = 
 });
 const drawing = (more: Partial<IvDrawing> = {}): IvDrawing => ({
   ask: { source: "voltage", drive: { kind: "sweep", start: 0, stop: 1 }, limit: 6e-3 },
-  reported: { limit: false },
   legs: [leg([[0, 0], [0.5, 2.5e-3], [1, 5e-3]])],
-  live: false,
   fits: [],
   ...more,
 });

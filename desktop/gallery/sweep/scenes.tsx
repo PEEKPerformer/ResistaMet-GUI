@@ -90,7 +90,7 @@ function Going({ back }: { back: boolean }) {
       strip={<AskedStrip asked={askedWords(SETTINGS, ask, { points: 41, legs: 2 })} file={NAME} />}
     >
       <SweepRunning clock={clock} now={(startedAt + (back ? 12 : 4)) * 1000} legs={2} done={back ? 1 : 0}>
-        <SweepPlot ask={ask} reported={{ limit: back }} legs={back ? legs.slice(0, 1) : []} live={false} fits={[]} ghosts={ghosts(["b1", "a4"])} about={ABOUT} />
+        <SweepPlot ask={ask} legs={back ? legs.slice(0, 1) : []} fits={[]} ghosts={ghosts(["b1", "a4"])} about={ABOUT} />
       </SweepRunning>
     </Screen>
   );
@@ -117,7 +117,7 @@ function Result({ name }: { name: string }) {
       strip={<Strip sample="contact B3" after="run-12" />}
     >
       <SweepResult finding={finding} sample="contact B2" file={FILE} end={endWords({ reason: "completed", durationS: 9.4, samples: legs.reduce((n, leg) => n + leg.voltages.length, 0) })}>
-        <SweepPlot ask={ask} reported={{ limit: true }} legs={legs} live={false} fits={finding.fits} ghosts={comparable ? ghosts(behind) : []} about={ABOUT} />
+        <SweepPlot ask={ask} legs={legs} fits={finding.fits} ghosts={comparable ? ghosts(behind) : []} about={ABOUT} />
       </SweepResult>
     </Screen>
   );

@@ -41,12 +41,8 @@ export interface Ghost {
 export interface IvDrawing {
   /** The sweep that was asked for. */
   ask: Ask | null;
-  /** The limit was read back from the instrument. */
-  reported: { limit: boolean };
   /** The legs as they come, in measured order. */
   legs: readonly Leg[];
-  /** The sweep is running: its newest point is the output now. */
-  live: boolean;
   fits: readonly Fit[];
   ghosts?: readonly Ghost[] | undefined;
   /** Axes that are logarithmic, of the magnitude. */
@@ -60,7 +56,7 @@ const DOTTED = 400;
 const HEADING = 52;
 
 export function ivFigure(drawing: IvDrawing, frame: Frame): PlotFigure {
-  const { ask, reported, legs, live, fits, ghosts = [], log = { v: false, i: false } } = drawing;
+  const { ask, legs, fits, ghosts = [], log = { v: false, i: false } } = drawing;
   const { plot: paper, text: ink, muted, grid, flag, data } = frame.palette;
   const size = frame.text ?? 13;
   const curves = legs.map(pointsOf);
@@ -108,7 +104,7 @@ export function ivFigure(drawing: IvDrawing, frame: Frame): PlotFigure {
   const zero = { x: px(place.x(origin(v))), y: px(place.y(origin(i))) };
   prims.push({ kind: "path", d: `M${area.left} ${zero.y}H${area.right}M${zero.x} ${area.top}V${area.bottom}`, stroke: muted });
 
-  // --- the limit
+  // --- the limit: solid once a point flagged at it says where it is
   const limit = ask === null ? null : limitText(ask);
   const points = curves.flat().filter((p): p is CurvePoint => p !== null);
   const stopped = points.filter((p) => isOwnLimit(p.flag));
@@ -126,7 +122,7 @@ export function ivFigure(drawing: IvDrawing, frame: Frame): PlotFigure {
         : [{ x: place.x(where), y: area.top }, { x: place.x(where), y: area.bottom }];
       const stroke = hit ? flag : ink;
       prims.push({ kind: "path", d: hatching(a, b, sign, 10), stroke, strokeWidth: 1.8 });
-      prims.push({ kind: "path", d: `M${at(a.x, a.y)}L${at(b.x, b.y)}`, stroke, strokeWidth: hit ? 4 : 2.2, ...(reported.limit ? {} : { dash: "7 5" }) });
+      prims.push({ kind: "path", d: `M${at(a.x, a.y)}L${at(b.x, b.y)}`, stroke, strokeWidth: hit ? 4 : 2.2, ...(stopped.length > 0 ? {} : { dash: "7 5" }) });
     }
   }
 
@@ -178,8 +174,6 @@ export function ivFigure(drawing: IvDrawing, frame: Frame): PlotFigure {
     const spot = roomAlong(place, ghost.curves[0] ?? [], ghost.name, size, claim);
     if (spot) text(spot.x, spot.y, ghost.name, { anchor: spot.anchor, fill: muted });
   }
-  const newest = live ? points[points.length - 1] : undefined;
-  if (newest !== undefined) prims.push({ kind: "circle", cx: px(place.x(newest.v)), cy: px(place.y(newest.i)), r: 7, fill: data.r, stroke: paper, strokeWidth: 2 });
 
   return {
     scene: {
