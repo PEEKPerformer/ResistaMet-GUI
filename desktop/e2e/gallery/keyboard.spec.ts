@@ -112,13 +112,15 @@ test("no stray key answers the voltage prompt", async ({ gallery, page }) => {
   expect(round).toContain("Stop and turn the output off");
 });
 
-test("after a run the next name is selected, and Enter starts", async ({ gallery, page }) => {
+test("after a run a click selects the next name, and Enter starts", async ({ gallery, page }) => {
   await gallery.open("done");
   const next = page.getByRole("textbox", { name: "Next sample" });
-  await expect(next).toBeFocused();
   await expect(next).toHaveValue("wafer A4");
+  await expect(next).not.toBeFocused();
+  await next.click();
   await page.keyboard.type("wafer C1");
   await expect(next).toHaveValue("wafer C1");
+  await expect(page.getByRole("button", { name: "Start" })).toBeEnabled();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
 });

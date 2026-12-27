@@ -31,7 +31,6 @@ import { useRun, type Run } from "../shared/useRun";
 import { useTodaysSamples } from "../shared/useTodaysSamples";
 import { CableColours } from "./CableColours";
 import { Finished, Groups } from "./Finished";
-import { useSettled } from "./useSettled";
 import { useVdpRun, useWiringSteps } from "./useVdpRun";
 import { Answers, askedFor, plainVolts, SettingsOfNext } from "./VdpStrips";
 import { ohms, Voltages } from "./Voltages";
@@ -119,7 +118,6 @@ function Going({ run }: { run: Run }) {
   const { output } = useOutput();
   const { vdp, ask, open, answer } = useVdpRun(run);
   const steps = useWiringSteps();
-  const settled = useSettled(open ? ask!.promptId : null);
   const [aborting, setAborting] = useState<string | null>(null);
 
   const { readings, measuring } = vdp;
@@ -141,7 +139,6 @@ function Going({ run }: { run: Run }) {
     <Answers
       ask={ask}
       open={open}
-      ready={open && settled}
       reading={ohms(readingAt[ask.index] ?? null)}
       note={sentences(asked.join(", "), patient && "No time limit")}
       onAnswer={answer}

@@ -9,7 +9,7 @@ import type { PendingPrompt } from "../../lib/api";
 import { reasonText } from "../../lib/apiError";
 import { formatEngineering } from "../../lib/format";
 import { fppCurrentDecision, type FppCurrentDetail } from "../../lib/fppCurrentDecision";
-import { Key, Notice, Stat, Stats } from "../../ui";
+import { Key, LiveKey, Notice, Stat, Stats } from "../../ui";
 import styles from "./fourPoint.module.css";
 
 export function CurrentDecision({ prompt, spot }: { prompt: PendingPrompt; spot: number }) {
@@ -47,9 +47,9 @@ export function CurrentDecision({ prompt, spot }: { prompt: PendingPrompt; spot:
         <Key size="large" disabled={busy} onClick={() => void answer("abort")}>
           Do not measure
         </Key>
-        <Key size="large" kind="primary" disabled={busy} onClick={() => void answer("proceed")}>
+        <LiveKey size="large" kind="primary" disabled={busy} onClick={() => void answer("proceed")}>
           {current === null ? "Proceed" : `Proceed at ${current}`}
-        </Key>
+        </LiveKey>
       </div>
       {error ? (
         <Notice tone="alarm" title="The answer did not get through.">

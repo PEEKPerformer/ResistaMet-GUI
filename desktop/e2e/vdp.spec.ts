@@ -39,7 +39,8 @@ test("four wirings, told as moves of the leads, give a sheet resistance", async 
   await expect(app.main).not.toContainText(/homogen/i);
   // Ready for the next one: its name is there, and Enter starts.
   await expect(app.sample).toHaveValue("film 4");
-  await expect(app.sample).toBeFocused();
+  await expect(app.startButton).toBeEnabled();
+  await expect(app.startButton).toHaveAttribute("aria-keyshortcuts", "Enter");
 
   const file = await backend.dataFile("Ada");
   expect(file.header).toMatchObject({ user: "Ada", sample: "film 3" });

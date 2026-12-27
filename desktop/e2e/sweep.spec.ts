@@ -23,9 +23,9 @@ test("a resistor's sweep gives its resistance on screen, every point on disk, an
   expect(numbers(file.rows, "V_source")).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((k) => expect.closeTo(k * 0.05, 6)));
   for (const row of file.rows) expect(Number(row.I_meas)).toBeCloseTo(Number(row.V_source) / 100, 8);
 
-  // The next sample is offered, and Enter in its name starts it.
+  // The next sample is offered, and Enter starts it.
   await expect(app.sample).toHaveValue("contact 8");
-  await expect(app.sample).toBeFocused();
+  await expect(app.startButton).toBeEnabled();
   await app.page.keyboard.press("Enter");
   await expect.poll(() => backend.dataFiles("Ada")).toHaveLength(2);
 });

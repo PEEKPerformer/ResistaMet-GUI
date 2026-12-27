@@ -58,7 +58,7 @@ function Strip({ after, sample: first, reasons = [] }: { after?: string; sample:
   return (
     <SweepStrip
       sample={<SampleField value={sample} onChange={setSample} after={after} />}
-      run={{ overrides: values, profile: null, resolved: null, test: null, onChange: (key, value) => setValues((now) => ({ ...now, [key]: value })), changed: 2, reset: nothing }}
+      run={{ overrides: values, profile: null, resolved: null, test: null, onChange: (key, value) => setValues((now) => ({ ...now, [key]: value })), changed: 2, reset: nothing, again: after !== undefined }}
       reasons={reasons}
       note="50 mV steps, ≈ 9 s."
       onStart={nothing}

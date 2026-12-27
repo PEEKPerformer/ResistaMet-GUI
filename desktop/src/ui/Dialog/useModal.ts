@@ -1,14 +1,17 @@
-// What makes a dialog modal. Focus goes in when it opens, Tab goes round in
-// it, everything behind it is inert, and focus returns where it came from.
+// What makes a dialog modal. Focus goes in when it opens, unless it is on
+// Stop. Tab goes round in it, everything behind it is inert, and focus returns
+// where it came from, unless that starts a run.
 //
 // The run bar is the exception: Stop has to work whatever is open, so what is
 // marked with ALWAYS_LIVE stays live and is part of the round.
 
 import { useEffect, useRef, type KeyboardEventHandler, type RefObject } from "react";
 import { CONTAINER, trappedTabStop } from "../../lib/focusTrap";
+import { focusIsNowhere } from "../Key/hands";
 
 export const ALWAYS_LIVE = { "data-always-live": "" };
 const LIVE = "[data-always-live]";
+const STARTS = "[data-starts]";
 
 /** A group of radio buttons is one stop, at the chosen one. */
 const TAB_STOPS =
@@ -47,7 +50,7 @@ export function useModal(ref: RefObject<HTMLElement | null>, onEscape: (() => vo
     const opener = document.activeElement;
     open.push(dialog);
     silenceBehindTop();
-    dialog.focus();
+    if (!liveBeside(dialog).some((el) => el.contains(opener))) dialog.focus();
 
     const onKey = (e: KeyboardEvent) => {
       if (open.at(-1) !== dialog) return;
@@ -72,7 +75,7 @@ export function useModal(ref: RefObject<HTMLElement | null>, onEscape: (() => vo
       const onTop = open.at(-1) === dialog;
       open.splice(open.indexOf(dialog), 1);
       silenceBehindTop();
-      if (onTop && opener instanceof HTMLElement && opener.isConnected) opener.focus();
+      if (onTop && focusIsNowhere() && opener instanceof HTMLElement && !opener.matches(STARTS)) opener.focus();
     };
   }, [ref]);
 

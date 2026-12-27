@@ -2,7 +2,7 @@
 // what happened, what it means for the number, what is kept, and has the one
 // key that goes on from there.
 
-import { Key, Notice } from "../../ui";
+import { Key, LiveKey, Notice } from "../../ui";
 
 export interface LostContactProps {
   /** The run's own time, "4:11"; null when it had no reading yet. */
@@ -48,7 +48,7 @@ export function Failed({ what, check, kept, again, onSeen }: FailedProps) {
       title={`${what}.`}
       action={
         <>
-          {again ? <Key onClick={again.onStart}>{again.label}</Key> : null}
+          {again ? <LiveKey onClick={again.onStart}>{again.label}</LiveKey> : null}
           <Key onClick={onSeen}>Seen</Key>
         </>
       }

@@ -15,9 +15,11 @@ export interface TextFieldProps {
   invalid?: boolean | undefined;
   disabled?: boolean | undefined;
   inputRef?: Ref<HTMLInputElement> | undefined;
+  /** What it holds is a suggestion: a click into it selects all of it. */
+  suggested?: boolean | undefined;
 }
 
-export function TextField({ label, value, onChange, placeholder, figures = 16, invalid = false, disabled, inputRef }: TextFieldProps) {
+export function TextField({ label, value, onChange, placeholder, figures = 16, invalid = false, disabled, inputRef, suggested = false }: TextFieldProps) {
   const id = useId();
   return (
     <div className={styles.field}>
@@ -35,6 +37,12 @@ export function TextField({ label, value, onChange, placeholder, figures = 16, i
           autoComplete="off"
           spellCheck={false}
           onChange={(e) => onChange(e.target.value)}
+          onMouseDown={(e) => {
+            if (!suggested || document.activeElement === e.currentTarget) return;
+            e.preventDefault();
+            e.currentTarget.focus();
+            e.currentTarget.select();
+          }}
         />
       </div>
     </div>

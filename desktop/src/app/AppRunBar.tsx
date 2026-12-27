@@ -2,6 +2,7 @@
 // measured, and the run's commands. It is outside the views so that no view,
 // busy, broken or not open, can be in the way of Stop.
 
+import { useState } from "react";
 import { drawnOutput, RunBar, type Draw, type Fact } from "../frame";
 import { Plane } from "../instrument/plane/Plane";
 import { readingFrom } from "../instrument/plane/fromBackend";
@@ -34,7 +35,11 @@ export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommand
   const waiting = status?.state === "awaiting_prompt";
   const reads = going && !waiting && status!.mode !== null && isContinuous(status!.mode);
   const paused = status?.state === "paused";
-  const { mark, field } = useMarking(reads && !lost, (label) => void commands.send("mark", () => api.mark(label)));
+  // The letters are for a run of this window's, or one the person has turned
+  // to: another begins while something else is being typed.
+  const [reached, setReached] = useState<string | null>(null);
+  const mine = status !== null && status.run_id !== null && (status.run_id === session.lastStart?.runId || status.run_id === reached);
+  const { mark, field } = useMarking(reads && !lost, mine, (label) => void commands.send("mark", () => api.mark(label)));
 
   const { report } = useRunFacts(going ? status!.run_id : null);
   const reading = latest && readingFrom(latest);
@@ -68,6 +73,7 @@ export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommand
       }
       onMark={reads ? mark : undefined}
       outOfReach={lost}
+      onReach={() => setReached(status?.run_id ?? null)}
     >
       {field}
     </RunBar>

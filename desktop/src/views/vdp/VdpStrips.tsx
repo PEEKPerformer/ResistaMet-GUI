@@ -6,7 +6,7 @@ import { SampleField, SettingsStrip } from "../../frame";
 import { formatEngineering } from "../../lib/format";
 import { KEEP, PROCEED, type VdpAsk } from "../../lib/vdpAsk";
 import { setSampleName, useUi } from "../../state/ui";
-import { Key } from "../../ui";
+import { Key, LiveKey } from "../../ui";
 import { WayBack } from "../shared/More";
 import { SettingField } from "../shared/SettingField";
 import type { Run } from "../shared/useRun";
@@ -14,7 +14,6 @@ import { useStartReasons } from "../shared/useStartReasons";
 import { KeepAsTest } from "../tests/KeepAsTest";
 import { CableColours } from "./CableColours";
 import { ThicknessField } from "./ThicknessField";
-import { useEnter } from "./useEnter";
 import styles from "./vdp.module.css";
 
 /** `after`: the run just finished, once the next sample's name is there. */
@@ -30,6 +29,7 @@ export function SettingsOfNext({ run, after, note }: { run: Run; after: string |
       reasons={waiting("start") ? [{ text: "Starting" }] : reasons}
       note={note}
       onStart={() => void run.start()}
+      enter={run.again}
       moreOpen={more}
       onMore={() => setMore(!more)}
       more={
@@ -54,8 +54,7 @@ export function SettingsOfNext({ run, after, note }: { run: Run; after: string |
 
 export interface AnswersProps {
   ask: VdpAsk;
-  /** Taking an answer, and for long enough on screen to have been read. */
-  ready: boolean;
+  /** It still takes an answer. */
   open: boolean;
   /** The resistance the wiring has, to be kept. */
   reading: string | null;
@@ -64,26 +63,21 @@ export interface AnswersProps {
   onAbort: () => void;
 }
 
-export function Answers({ ask, ready, open, reading, note, onAnswer, onAbort }: AnswersProps) {
-  const measure = () => {
-    if (ready) onAnswer(PROCEED);
-  };
-  useEnter(measure);
+export function Answers({ ask, open, reading, note, onAnswer, onAbort }: AnswersProps) {
   return (
     <section className={styles.answers} aria-label="Answers">
       <Key onClick={onAbort} disabled={!open}>
         Abort
       </Key>
       {ask.mayKeep ? (
-        <Key onClick={() => onAnswer(KEEP)} disabled={!open}>
+        <LiveKey off={!open} about={ask.promptId} onClick={() => open && onAnswer(KEEP)}>
           Keep {ask.problem ? "it" : reading} and go on
-        </Key>
+        </LiveKey>
       ) : null}
       <p className={styles.note}>{note}</p>
-      <Key kind="primary" size="large" aria-disabled={!ready || undefined} aria-keyshortcuts="Enter" onClick={measure}>
+      <LiveKey kind="primary" size="large" off={!open} about={ask.promptId} enter onClick={() => open && onAnswer(PROCEED)}>
         {reading === null ? "Measure" : "Measure again"}
-        <kbd aria-hidden="true">Enter</kbd>
-      </Key>
+      </LiveKey>
     </section>
   );
 }

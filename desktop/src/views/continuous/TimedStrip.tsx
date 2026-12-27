@@ -54,6 +54,7 @@ export function TimedStrip({ mode, run, after }: Props) {
       reasons={run.commands.waiting("start") ? [{ text: "" }] : reasons}
       note={startNote(run.resolved, Date.now())}
       onStart={() => void run.start()}
+      enter={run.again}
       moreOpen={open}
       onMore={() => setOpen({ open: !open })}
       more={

@@ -4,7 +4,7 @@
 // It is a form: Enter in the sample's name is Start.
 
 import { useId, type FormEvent, type ReactNode } from "react";
-import { Key, Reason } from "../../ui";
+import { Key, LiveKey, Reason } from "../../ui";
 import styles from "./SettingsStrip.module.css";
 
 export interface StartReason {
@@ -12,6 +12,8 @@ export interface StartReason {
   text: string;
   /** Takes the operator to what is in the way, or tries again. */
   onGo?: (() => void) | undefined;
+  /** Typing does away with it. */
+  typed?: boolean | undefined;
 }
 
 export interface SettingsStripProps {
@@ -28,10 +30,12 @@ export interface SettingsStripProps {
   /** What Start will do, where the plane does not say it: "at 6.0, 16.0 mm". */
   note?: string | undefined;
   onStart: () => void;
+  /** Enter starts wherever the focus is not on something else. */
+  enter?: boolean | undefined;
 }
 
 export function SettingsStrip(props: SettingsStripProps) {
-  const { children, more, moreOpen = false, onMore, startLabel = "Start", reasons, note, onStart } = props;
+  const { children, more, moreOpen = false, onMore, startLabel = "Start", reasons, note, onStart, enter } = props;
   const why = useId();
   const [first, ...others] = reasons;
   const off = first !== undefined;
@@ -60,9 +64,9 @@ export function SettingsStrip(props: SettingsStripProps) {
         </div>
         {/* Not `disabled`: it keeps its place in the tab order, and with it
             the reason it is off. */}
-        <Key type="submit" kind="primary" size="large" aria-disabled={off || undefined} aria-describedby={why}>
+        <LiveKey type="submit" kind="primary" size="large" off={off} typed={reasons.every(({ typed }) => typed)} enter={enter} aria-describedby={why}>
           {startLabel}
-        </Key>
+        </LiveKey>
       </div>
       {more != null && moreOpen ? <div className={styles.more}>{more}</div> : null}
     </form>
