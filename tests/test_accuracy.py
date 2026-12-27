@@ -64,10 +64,11 @@ class TestVoltageUncertainty:
         assert math.isclose(sigma, 1.875e-3, rel_tol=1e-6)
 
     def test_range_inference_stays_on_2v_within_overrange(self):
-        # 1.95 V is still inside 2 V × 1.05 = 2.1 V overrange capacity, so
-        # the active range is 2 V. 2 V spec: 0.012% × 1.95 + 300 µV = 534 µV.
-        sigma = voltage_uncertainty(1.95, model="2400", nplc=1.0)
-        assert math.isclose(sigma, 5.34e-4, rel_tol=1e-6)
+        # Datasheet p. 9, "Overrange: 105% of range, source and measure": a
+        # 2 V range reads to 2.1 V. 2.05 V there is 0.012 % x 2.05 V +
+        # 300 uV = 546 uV; the 20 V range would give 1.81 mV.
+        sigma = voltage_uncertainty(2.05, model="2400", nplc=1.0)
+        assert math.isclose(sigma, 5.46e-4, rel_tol=1e-6)
 
     def test_nplc_modifier_fast(self):
         # 200 mV range is the "special" group → 0.01 PLC adds 0.5% of range
