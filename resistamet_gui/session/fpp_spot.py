@@ -114,7 +114,7 @@ class SpotResult:
             self._events.warn('spot_stats_failed', f"Warning: Could not compute spot statistics - {str(e)}")
             return None
 
-    def announce(self, path: str, stats) -> None:
+    def announce(self, path: str, stats, state_verified: Optional[bool]) -> None:
         """Emit spot_complete for a file that has just been finalized.
 
         Outside the guard around the finalize, with a code of its own: by now
@@ -126,6 +126,7 @@ class SpotResult:
                 'spot': self._record.spot.model_dump() if self._record else None,
                 'path': path,
                 'stats': stats,
+                'state_verified': state_verified,
             })
         except Exception as e:
             self._events.warn('spot_complete_failed',

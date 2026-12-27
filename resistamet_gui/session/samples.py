@@ -21,13 +21,6 @@ def is_overflow(reading) -> bool:
     return bool(np.isfinite(reading) and abs(reading) >= KEITHLEY_COMPLIANCE_MAGIC_NUMBER)
 
 
-#: The flags of a four-point row whose V/I is written as the bound the operator's
-#: limit gives. Under any other flag the row has V/I as it was read: held by the
-#: measurement range or the overvoltage protection it is a bound too, but not the
-#: one the compliance setting would give.
-_BOUNDED = ('V_COMP', 'OVERRANGE')
-
-
 def _number(settings, key, default):
     """A numeric setting, with ``default`` only when it is missing.
 
@@ -312,6 +305,12 @@ def build_row(mode, elapsed_time, data_dict, compliance_status, event_marker,
         dopant = str(measurement_settings.get('fpp_dopant_type') or 'none').lower()
         use_f84 = four_point_method(measurement_settings) == 'f84'
 
+        # At the operator's limit V/I is written as the bound that limit gives.
+        # Held by the measurement range or the overvoltage protection it is a
+        # bound too, but not that one: V/I stays as read. Past the range there
+        # is no voltage to divide.
+        if compliance_status == 'OVERRANGE':
+            v = float('nan')
         # Common kwargs for the legacy path.
         fpp_kwargs = dict(
             spacing_cm=_number(measurement_settings, 'fpp_spacing_cm', 0.1016),
@@ -344,7 +343,7 @@ def build_row(mode, elapsed_time, data_dict, compliance_status, event_marker,
             v_for_calc = v
             i_for_calc = i
             ratio_for_calc = calculate_ratio(v, i)
-            if compliance_status in _BOUNDED:
+            if compliance_status == 'V_COMP':
                 i_floor = estimate_current_floor(src_i_setting)
                 i_eff = max(abs(i), i_floor) if np.isfinite(i) else i_floor
                 ratio_for_calc = abs(v_comp_setting) / i_eff if i_eff > 0 else float('nan')
@@ -390,7 +389,7 @@ def build_row(mode, elapsed_time, data_dict, compliance_status, event_marker,
             }
         else:
             # Legacy path: K * alpha * t * (V/I).
-            if compliance_status in _BOUNDED:
+            if compliance_status == 'V_COMP':
                 from ..calculations import calculate_four_point_probe_bound
                 result = calculate_four_point_probe_bound(
                     v_compliance=v_comp_setting,

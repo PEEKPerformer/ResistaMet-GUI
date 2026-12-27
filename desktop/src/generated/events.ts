@@ -183,8 +183,8 @@ export interface InstrumentStatePayload {
  * What a run asks of the instrument, in the terms of the status word.
  *
  * ``None`` where the run does not ask: auto-ohms and offset compensation
- * outside the ohms function. The terminals are not here because the app
- * never selects them.
+ * outside the ohms function. The terminals are not here: a run does not ask
+ * for them, its *RST selects the front ones.
  */
 export interface AskedState {
   auto_ohms?: boolean | null;
@@ -361,6 +361,7 @@ export interface DerivedPayload {
 export interface SpotCompletePayload {
   path?: string | null;
   spot?: SpotRequest | null;
+  state_verified?: boolean | null;
   stats: SpotStats;
 }
 /**
@@ -459,6 +460,7 @@ export interface VdpResultPayload {
   rho_b: number | null;
   sheet_resistance: number;
   sheet_resistance_uncertainty?: number | null;
+  state_verified?: boolean | null;
   thickness_cm: number;
   valid?: boolean;
   voltages?: {

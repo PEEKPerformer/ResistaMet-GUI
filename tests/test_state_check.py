@@ -16,13 +16,17 @@ import time
 
 import pytest
 
+from resistamet_gui._simulator import DEFAULT_IDN
 from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.data_export import parse_metadata
+from resistamet_gui.instrument import parse_model_from_idn
 from resistamet_gui.session import current_finder
 from resistamet_gui.session.continuous_run import ContinuousRun
 from resistamet_gui.session.control import RunControl
 from resistamet_gui.session.emitter import EventEmitter, ListSink
+from resistamet_gui.session.state_check import StateCheck
 from resistamet_gui.session.vdp_run import VdpRun
+from resistamet_gui.status_word import AskedState
 
 OHMS = 100.0
 
@@ -228,6 +232,7 @@ def test_the_file_says_what_was_reported(run):
     # The word the bench's 2420 sent for this very request
     # (scpi_traces/offset_compensated_ohms.json).
     assert footer['status_word'] == 4366340
+    assert 'source level' in footer['not_covered']
 
 
 # ------------------------------------------------- the sense relay, in every mode
@@ -368,6 +373,49 @@ def test_a_stop_pressed_during_the_reading_does_not_hide_it(run):
     assert outcome.flags == ['STATE_MISMATCH'] * 5
 
 
+def test_a_stop_pressed_during_a_polled_reading_does_not_hide_it_either(run):
+    """The reading that was under way used to be dropped without a look at it."""
+    def react(event, dev, control):
+        if event.type == 'sample' and event.payload['elapsed_s'] >= 0 and not hooked:
+            hooked.append(1)
+
+            def stop_and_flip(_seconds):
+                _flip_sense(dev)
+                control.finish('user_stop')
+            dev.wait = stop_and_flip
+    hooked = []
+    outcome = run('four_point', react=react)
+    _assert_stopped(outcome, '2-wire', '4-wire')
+    assert outcome.flags == ['OK', 'STATE_MISMATCH']
+
+
+def test_no_stop_can_slip_in_while_a_run_is_being_failed():
+    """A Stop that lands as soon as fail() lets go of the lock."""
+    control = RunControl()
+    lock = control._lock
+
+    class StopOnRelease:
+        def __enter__(self):
+            lock.acquire()
+
+        def __exit__(self, *_exc):
+            control._lock = lock
+            lock.release()
+            control.finish('user_stop')
+    control._lock = StopOnRelease()
+    control.fail('state_mismatch')
+    assert control.finish_reason == 'state_mismatch' and control.stopped()
+
+
+def test_a_stop_during_a_sound_reading_drops_it_as_before(run):
+    def react(event, dev, control):
+        if event.type == 'sample':
+            dev.wait = lambda _seconds: control.finish('user_stop')
+    outcome = run('four_point', react=react)
+    assert (outcome.ended['reason'], outcome.ended['ok']) == ('user_stop', True)
+    assert outcome.flags == ['OK']
+
+
 def test_the_output_goes_off_before_the_row_is_written(run, monkeypatch):
     """At the moment of the write, not only once the run has wound down."""
     from resistamet_gui.data_export import CsvExporter
@@ -414,15 +462,21 @@ def test_what_happens_at_a_rewiring_prompt_is_met_by_the_first_reading(
 
 
 def test_the_terminals_are_changed_at_a_rewiring_prompt(run):
-    """No bench recording has the rear terminals, so what their bit looks like
-    rests on the manual: the run goes on, flagged, and is not a good one."""
+    """The first wiring has shown the bit, so the second one's change is real."""
     outcome = run('vdp', react=_at_geometry(1, lambda dev: dev.set_terminals('REAR')))
-    assert outcome.flags == ['OK', 'STATE_MISMATCH', 'STATE_MISMATCH', 'STATE_MISMATCH']
-    _assert_ended_as_a_mismatch(
-        outcome, 'the instrument changed from its front to its rear terminals')
+    assert outcome.flags == ['OK', 'STATE_MISMATCH']
+    assert (outcome.ended['reason'], outcome.ended['ok']) == ('state_mismatch', False)
+    assert outcome.errors[0].startswith(
+        'Stopped: the instrument changed from its front to its rear terminals')
+    assert outcome.sink.of_type('vdp_result') == []
+
+
+def test_a_van_der_pauw_result_in_doubt_is_not_valid(run, fake_rm):
+    fake_rm._idn = OTHER_FIRMWARE
+    outcome = run('vdp', before=lambda dev: dev.ignore(':SYST:RSEN'))
     result = outcome.sink.of_type('vdp_result')[0].payload
     assert result['valid'] is False and result['homogeneous'] is False
-    assert 'not doing what the run asked for' in result['invalid_reason']
+    assert 'reported another state than asked' in result['invalid_reason']
 
 
 def test_a_run_on_the_rear_terminals_is_a_run_like_any_other(run):
@@ -444,6 +498,7 @@ OLD_FIRMWARE = 'KEITHLEY INSTRUMENTS INC.,MODEL 2420,1,C11   Nov  4 1997 13:21:0
 
 
 def _assert_ended_as_a_mismatch(outcome, said):
+    assert outcome.footer['mismatch_confirmed'] is False
     """The run went to its own end, was warned about once, and is not ok."""
     assert (outcome.ended['reason'], outcome.ended['ok']) == ('state_mismatch', False)
     assert outcome.ended['state_verified'] is False
@@ -496,6 +551,45 @@ def test_a_run_that_goes_on_still_stops_at_its_limit(run, fake_rm):
               fpp_power_stop_w=5e-3)
     assert (hot.ended['reason'], hot.ended['ok']) == ('overpower', False)
     assert len(hot.rows) == 1
+
+
+OTHER_FIRMWARE = 'KEITHLEY INSTRUMENTS INC.,MODEL 2400,1,C32   Oct  4 2010 14:20:11/A02  /K/J'
+
+
+@pytest.mark.parametrize('mode, settings, where', [
+    ('four_point', {}, 'row 4'), ('four_point', {'fpp_delta_mode': True}, 'row 4 at +I'),
+    ('source_v', {}, 'row 4'), ('resistance', {'res_measurement_type': '4-wire'}, 'row 4')])
+def test_a_bit_the_run_has_shown_itself_stops_it_when_it_flips(run, fake_rm, mode, settings,
+                                                             where):
+    """Three readings as asked are evidence enough that this instrument sets it."""
+    fake_rm._idn = OTHER_FIRMWARE
+    outcome = run(mode, react=_on_sample(3, _flip_sense), rows=12, **settings)
+    assert outcome.flags == ['OK', 'OK', 'OK', 'STATE_MISMATCH']
+    assert outcome.dev.state['outp'] is False and outcome.ended['reason'] == 'state_mismatch'
+    assert outcome.errors[0].startswith('Stopped: the instrument reports')
+    assert outcome.footer['mismatch_at'] == where
+    assert outcome.footer['mismatch_confirmed'] is True
+
+
+def test_what_is_not_confirmed_is_not_stated_as_a_fact(run, fake_rm):
+    """In the footer and in the last word, not only in a log line at the start."""
+    fake_rm._idn = OTHER_FIRMWARE
+    outcome = run('source_v', before=lambda dev: dev.coerce(':SYST:RSEN', 'ON'))
+    footer = outcome.footer
+    assert footer['mismatch_confirmed'] is False
+    for text in (footer['mismatch'], outcome.errors[0]):
+        assert 'firmware C32' in text and 'not been confirmed' in text
+        assert 'If it is right, the voltage was read at the sense terminals' in text
+        assert 'V and I of the rows are kept as read' in text
+
+
+def test_one_odd_reading_is_counted_as_one(run, fake_rm):
+    fake_rm._idn = OTHER_FIRMWARE
+    outcome = run('source_v', before=lambda dev: dev.coerce(':SYST:RSEN', 'ON'),
+                  react=_on_sample(1, _flip_sense))
+    assert outcome.flags == ['STATE_MISMATCH'] + ['OK'] * 5
+    assert outcome.footer['mismatched_readings'] == 1
+    assert 'row 1 (1 of 6 readings)' in outcome.errors[0]
 
 
 # ------------------------------------------------------------ recorded, not stopped
@@ -583,6 +677,28 @@ def test_a_sweep_names_the_limit_at_each_point(run, held_by, flags):
     assert [m.startswith('Warning: at 4 of 5 points') for m in said] == ([True] if held_by else [])
 
 
+def test_past_the_range_no_number_is_made_up(run):
+    """It used to get the bound of the compliance setting, 5 V over 1 mA."""
+    row = run('four_point', before=_over_range, fpp_samples=1).rows[0]
+    assert row['compliance'] == 'OVERRANGE'
+    assert math.isnan(float(row['V_over_I'])) and math.isnan(float(row['Rs_ohm_sq']))
+
+
+@pytest.mark.parametrize('word_bits, overflow, flag', [
+    (1 << 3, True, 'V_COMP'),               # the instrument says whose limit it was
+    (1 << 16, True, 'RANGE_COMP'),
+    (0, True, 'OVERRANGE'), (1 << 0, True, 'OVERRANGE'),
+    (1 << 0, False, 'OK'),                  # a number is there, so nothing overflowed
+])
+def test_the_instruments_word_comes_before_the_overflow_value(word_bits, overflow, flag):
+    control = RunControl()
+    check = StateCheck(None, control, EventEmitter(ListSink()),
+                       AskedState(sense='4-wire', source='current', measure='voltage'),
+                       parse_model_from_idn(DEFAULT_IDN), DEFAULT_IDN)
+    judged = 'V_COMP' if word_bits & 1 << 3 or overflow else 'OK'
+    assert check.check((4230148 | word_bits,), judged, overflow, 'row 1') == flag
+
+
 def test_a_reading_held_by_the_range_is_left_out_of_a_spots_mean(run):
     """1 mA into 100 Ohm is 0.1 V; into 1000 Ohm it would be 1 V, and the
     200 mV range holds it at 0.21 V, which is V/I = 210 Ohm and looks fine."""
@@ -629,11 +745,13 @@ def _no_word(dev):
 @pytest.mark.parametrize('mode, settings', [
     ('resistance', {}), ('source_v', {}), ('source_i', {}), ('four_point', {}),
     ('four_point', {'fpp_delta_mode': True}), ('sweep', SWEEP), ('vdp', {})])
-def test_a_run_whose_words_cannot_be_read_says_it_was_not_verified(run, mode, settings):
+def test_a_run_whose_words_cannot_be_read_is_not_a_good_one(run, mode, settings):
     outcome = run(mode, before=_no_word, **settings)
     assert set(outcome.flags) == {'NO_STATUS'}
+    assert (outcome.ended['reason'], outcome.ended['ok']) == ('state_unverified', False)
     assert outcome.ended['state_verified'] is False
-    assert len(outcome.logged('state_not_verified')) == 1
+    assert len(outcome.errors) == 1 and 'was not verified' in outcome.errors[0]
+    assert parse_metadata(outcome.ended['path'])['end_reason'] == 'state_unverified'
     footer = outcome.footer
     assert (footer['verified'], footer['readings_checked']) == (False, 0)
     assert footer['readings_not_checked'] >= len(outcome.rows)
@@ -663,8 +781,26 @@ def test_one_garbled_word_is_one_flagged_row(run):
     assert outcome.flags == ['OK', 'OK', 'NO_STATUS', 'OK', 'OK']
     assert (outcome.footer['readings_checked'], outcome.footer['readings_not_checked']) == (4, 1)
     assert outcome.ended['state_verified'] is False and outcome.ended['ok'] is True
-    assert outcome.logged('state_not_verified') == []
     assert parse_metadata(outcome.ended['path'])['spot_stats.n_excluded'] == 1
+
+
+# ------------------------------------------------- the sample is not on the front terminals
+
+@pytest.mark.parametrize('mode, settings', [
+    ('resistance', {'res_auto_range': False}), ('source_v', {}), ('source_i', {}),
+    ('four_point', {}), ('vdp', {})])
+def test_a_run_that_looks_open_says_where_it_measures(run, mode, settings):
+    """*RST selects the front terminals (manual Table 18-5), so REAR pressed
+    before a run is undone by it, and a sample wired there is not measured."""
+    outcome = run(mode, before=lambda dev: setattr(dev, 'dut_resistance', 1e12), **settings)
+    said = outcome.logged('looks_open')
+    assert len(said) == 1 and 'FRONT terminals' in said[0]
+
+
+@pytest.mark.parametrize('mode, settings', [
+    ('resistance', {}), ('source_v', {}), ('four_point', {}), ('sweep', SWEEP), ('vdp', {})])
+def test_a_connected_sample_does_not_look_open(run, mode, settings):
+    assert run(mode, **settings).logged('looks_open') == []
 
 
 # ------------------------------------------------------------ a 2450
@@ -677,7 +813,8 @@ def test_a_model_whose_word_is_not_known_is_not_guessed_at(run, fake_rm, idn, na
     fake_rm._idn = idn
     outcome = run('four_point', before=lambda dev: dev.ignore(':SYST:RSEN'))
     assert outcome.errors == [] and set(outcome.flags) == {'OK'}
-    assert outcome.ended['state_verified'] is False
+    assert outcome.ended['state_verified'] is False and outcome.ended['ok'] is True
+    assert outcome.sink.of_type('spot_complete')[0].payload['state_verified'] is False
     said = outcome.logged('state_not_verified')
     assert len(said) == 1 and named in said[0]
     footer = outcome.footer

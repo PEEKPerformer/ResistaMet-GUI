@@ -26,7 +26,7 @@ def asked_state(mode: str, m) -> AskedState:
     and not from what the functions below send, so that a write that is
     missing there is caught like one that is not obeyed.
 
-    Not asked for: the terminals. The app never selects them.
+    Not asked for: the terminals. The *RST at connect selects the front ones.
     """
     def wires(key):
         return '4-wire' if m.get(key) == '4-wire' else '2-wire'
@@ -153,6 +153,8 @@ class SweepState:
     source: str
     direction: str
     up_down: bool
+    start: float
+    stop: float
 
 
 def configure_resistance(keithley, events, measurement_settings, nplc, max_source_v=None):
@@ -444,7 +446,8 @@ def configure_sweep(keithley, events, measurement_settings, nplc):
     else:
         up_down = False
     state = SweepState(points=points, source=src_func,
-                        direction=sweep_direction, up_down=up_down)
+                        direction=sweep_direction, up_down=up_down,
+                        start=sweep_start, stop=sweep_stop)
 
     metadata = {
         'Mode': 'I-V Sweep',

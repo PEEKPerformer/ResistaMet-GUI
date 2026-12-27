@@ -402,7 +402,7 @@ class ContinuousRun(RunBase):
             self._events.warn('output_off_failed', f"Warning: Could not turn off output - {str(e)}")
         spot_stats = self._finalize_file()
         if spot_stats is not None:
-            self._spot_result.announce(self.filename, spot_stats)
+            self._spot_result.announce(self.filename, spot_stats, self._state_check.verified)
         self._events.log('completed',
             f"Measurement ({self._mode_name}) completed! Data saved to: {self.filename}")
         self._events.emit('acquisition_finished', {'mode': self.mode})

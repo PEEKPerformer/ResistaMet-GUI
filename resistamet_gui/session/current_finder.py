@@ -84,7 +84,7 @@ def _read_checked(keithley, state_check):
     volts, word = volts_and_status(keithley)
     at_limit = word is not None and word & COMPLIANCE
     flag = state_check.check((word,), 'V_COMP' if at_limit else 'OK', is_overflow(volts),
-                             where='current finder')
+                             where="the current finder's probe")
     if state_check.ended_run:
         raise RunStopped()
     # A mismatch that does not end the run here makes it end as one later.

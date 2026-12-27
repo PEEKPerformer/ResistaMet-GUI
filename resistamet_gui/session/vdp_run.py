@@ -21,6 +21,7 @@ from .configure import asked_state, rejected_settings
 from .control import OK_REASONS, RunStopped
 from .events import PAYLOAD_MODELS
 from .instrument_lock import HeldInstrument, InstrumentBusy
+from .open_circuit import OpenCircuitHint
 from .reading import volts_and_status
 from .run_files import create_base_path
 from .samples import is_overflow
@@ -543,6 +544,10 @@ class VdpRun:
             self.keithley.write(":OUTP OFF")
 
             row_flag = most_serious((pos.flag, neg.flag))
+            if idx == 0:
+                hint = OpenCircuitHint(self._events, self._state_check, 'current', readings=2)
+                for reading in (pos, neg):
+                    hint.look(reading.voltage, self._i_mag, reading.flag)
             held = self._note_flags(geom, pos, neg)
 
             self._voltages[geom.label_pos] = v_pos
@@ -634,7 +639,8 @@ class VdpRun:
             elif flag in OTHER_LIMITS:
                 reasons.append(f"at {at} {OTHER_LIMITS[flag].words}")
             elif flag == 'STATE_MISMATCH':
-                reasons.append(f"at {at} the instrument was not doing what the run asked for")
+                reasons.append(f"at {at} the instrument reported another state than asked, "
+                               f"which is not confirmed for this model")
             else:
                 reasons.append(f"the status of {at} could not be read, so 4-wire sense was not "
                                f"verified there")
@@ -733,6 +739,7 @@ class VdpRun:
             'compliance': bool(held),
             # Space-separated: the labels themselves contain commas.
             'compliance_readings': " ".join(held),
+            'state_verified': self._state_check.verified,
         }
         # The file first: a result that cannot be announced is still recorded.
         self._shut_down(result_dict)

@@ -11,6 +11,7 @@ from ..status_word import COMPLIANCE, LIMIT_FLAGS
 from .aux_log import AuxLog
 from .fpp_spot import SpotResult
 from .fpp_watch import FourPointWatch
+from .open_circuit import OpenCircuitHint
 from .reading import Reader, Reading
 from .run_state import Acquisition, RunPlan
 from .samples import (
@@ -112,6 +113,9 @@ class PollingLoop:
         self._reader = Reader(run.keithley, run.control, run.events, delta_state)
         self._ends_at = self._deadline()
 
+        self._open_circuit = OpenCircuitHint(
+            run.events, run.state_check, 'voltage' if run.mode == 'source_v' else 'current')
+
         self._last_asked = 0.0
         self._samples = 0
         self._write_failures = 0    # in a row
@@ -170,10 +174,9 @@ class PollingLoop:
     def _take_sample(self, now: float) -> bool:
         """One sample, from the query to the event. False ends the loop at once."""
         reading = self._reader.take()
-        if self._control.stopped():
-            return False
         if reading is None:
-            self._control.finish('read_error')
+            if not self._control.stopped():
+                self._control.finish('read_error')
             return False
         # The next reading is due one interval after this one was asked for.
         # Counting from when it came back added the read time to every
@@ -185,6 +188,10 @@ class PollingLoop:
         values, compliance, compliance_type = parse_reading(self._run, reading)
         compliance = self._run.state_check.check(
             reading.words, compliance, overflowed(reading), where=f"row {self._samples + 1}")
+        if self._control.stopped() and compliance != 'STATE_MISMATCH':
+            # Stopped while it was being taken: dropped, but not unseen.
+            return False
+        self._open_circuit.look(values.get('voltage'), values.get('current'), compliance)
         if self._aux is not None:
             values.update(self._aux.latest())
         self._report_compliance(compliance, compliance_type)

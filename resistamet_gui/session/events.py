@@ -262,6 +262,8 @@ class SpotCompletePayload(EventModel):
     spot: Optional[SpotRequest] = None
     path: Optional[str] = None
     stats: SpotStats
+    #: As in ``run_ended``.
+    state_verified: Optional[bool] = None
 
 
 class AcquisitionFinishedPayload(EventModel):
@@ -326,6 +328,9 @@ class VdpResultPayload(EventModel):
     invalid_reason: str = ''
     compliance: bool = False
     compliance_readings: str = ''
+    #: As in ``run_ended``: whether the instrument itself reported 4-wire, a
+    #: current source and a voltage measurement at every reading.
+    state_verified: Optional[bool] = None
 
 
 class PromptPayload(EventModel):

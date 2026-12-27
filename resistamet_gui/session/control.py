@@ -138,9 +138,12 @@ class RunControl:
         would otherwise be reported as ok.
         """
         with self._lock:
-            if self._finish_reason in OK_REASONS:
+            # In one step: a stop between the two would be the reason again.
+            if self._finish_reason is None or self._finish_reason in OK_REASONS:
                 self._finish_reason = reason
-        self.finish(reason)
+            self._running = False
+        self.stop_event.set()
+        self.proceed_event.set()
 
     def stopped(self) -> bool:
         return self.stop_event.is_set()

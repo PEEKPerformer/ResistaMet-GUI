@@ -104,6 +104,7 @@ elapsed_s,V,I,V_over_I,Rs_ohm_sq,rho_ohm_cm,sigma_S_cm,V_unc_V,I_unc_A,complianc
 # instrument_state.verified: true
 # instrument_state.readings_checked: 10
 # instrument_state.readings_not_checked: 0
+# instrument_state.not_covered: source level, compliance limit, ranges, integration time
 # instrument_state.status_word: 4230150
 # instrument_state.sense: 4-wire
 # instrument_state.source: current
@@ -234,9 +235,9 @@ The closed forms are in `resistamet_gui/calculations_geometry.py`. At the center
 | `ended_at` | | Local time, ISO 8601 |
 | `total_samples` | | Data rows written |
 | `duration_s` | s | From file open to finalize |
-| `end_reason` | | Why the run ended, as in the `run_ended` event: `completed`, `target_samples`, `user_stop`, `duration`, `compliance_stop`, `overpower`, `read_error`, `write_error`, `state_mismatch`, `worker_error`, … |
+| `end_reason` | | Why the run ended, as in the `run_ended` event: `completed`, `target_samples`, `user_stop`, `duration`, `compliance_stop`, `overpower`, `read_error`, `write_error`, `state_mismatch`, `state_unverified`, `worker_error`, … |
 
-`state_mismatch` is the end of a run in which the instrument [was not doing what the run asked for](concepts.md#what-is-verified). Its rows are flagged `STATE_MISMATCH` from there on.
+`state_unverified` is the end of a run in which not one status word could be read. `state_mismatch` is the end of a run in which the instrument [was not doing what the run asked for](concepts.md#what-is-verified). Its rows are flagged `STATE_MISMATCH` from there on.
 
 A van der Pauw file that measured all four geometries also has `vdp_result.*`; see [Van der Pauw](#van-der-pauw).
 
@@ -247,6 +248,7 @@ Read from the status word that came with each reading, not from the settings. Th
 | Key | Meaning |
 |---|---|
 | `verified` | `true` when every reading's status word was read, and none said that the instrument was doing something else than the run asked for |
+| `not_covered` | What the status word does not say, and is therefore not verified: the source level, the compliance limit, the ranges, the integration time |
 | `readings_checked` | Readings whose status word was compared with the request. Two a row in four-point delta mode, `2 × readings_per_polarity` a row in van der Pauw |
 | `readings_not_checked` | Readings whose status word could not be read, or not be interpreted |
 | `not_verified_because` | Only on a model whose status word is not confirmed (a 2450, or one the app does not know). The file then has none of the keys below |
@@ -255,9 +257,11 @@ Read from the status word that came with each reading, not from the settings. Th
 | `source`, `measure` | `voltage`, `current`; `measure` also `resistance`, and several joined by `+` when more than one function was on |
 | `auto_ohms`, `offset_compensation` | `on`, `off`. Resistance runs only |
 | `filter` | `on`, `off` |
-| `terminals` | `front`, `rear`. The app never selects them |
+| `terminals` | `front`, `rear`. A run's own reset selects the front ones |
 | `changes` | What changed during the run and at which row or point, `;`-separated. The first 20; `changes_not_listed` counts the rest |
-| `mismatch`, `mismatch_at` | Why the run ended as `state_mismatch`, in words, and the row or point (or van der Pauw reading) at which it was met |
+| `mismatch`, `mismatch_at` | Why the run ended as `state_mismatch`, in words, and the row or point (or van der Pauw reading) at which it was first met |
+| `mismatch_confirmed` | `false` when it rests on the manual alone, for this model and firmware; `mismatch` then says so. `true` when the run was cut short on it |
+| `mismatched_readings` | How many readings had it |
 
 A row or point is counted from 1 in the continuous modes and is the `point` column in a sweep.
 
@@ -269,7 +273,7 @@ Written for every four-point run whose file is finalized, with or without a `spo
 |---|---|
 | `spot_stats.n` | Rows that entered the statistics |
 | `spot_stats.n_excluded` | Rows left out because [`compliance`](#the-compliance-column) was not `OK`. A row held by a limit records a bound, not a measurement. |
-| `spot_stats.end_reason` | Why the run ended, as in the `run_ended` event: `target_samples` for a spot that ran its course, `user_stop`, `duration`, `compliance_stop`, `overpower`, `read_error`, `write_error`, `state_mismatch`, `worker_error`, … Lets a reader tell a short spot from a whole one. Absent in files written before it was recorded. |
+| `spot_stats.end_reason` | Why the run ended, as in the `run_ended` event: `target_samples` for a spot that ran its course, `user_stop`, `duration`, `compliance_stop`, `overpower`, `read_error`, `write_error`, `state_mismatch`, `state_unverified`, `worker_error`, … Lets a reader tell a short spot from a whole one. Absent in files written before it was recorded. |
 
 Then one group per derived quantity, `spot_stats.rs.*` (Ω/□), `spot_stats.rho.*` (Ω·cm) and `spot_stats.sigma.*` (S/cm), computed by `quantity_statistics` in `resistamet_gui/session/spot_stats.py`:
 
@@ -356,11 +360,11 @@ One flag per row, in every mode. Only `OK` rows enter a mean, a fit or a van der
 | `V_COMP`, `I_COMP` (`COMP` in a sweep) | The source was at **the limit you set** | A bound |
 | `RANGE_COMP` | The source was held by the top of a fixed **measurement range** that is lower than the limit you set (range compliance). Auto range, or a higher range, avoids it | A bound, given by the range. `V_over_I` is what was read, not the value at the compliance setting |
 | `OVP` | The source was held by the instrument's own **overvoltage protection** | A bound, as above |
-| `OVERRANGE` | The reading was past the measurement range | None |
+| `OVERRANGE` | The reading was past the measurement range | None: `V_over_I` and what follows from it are `NaN` |
 | `NO_STATUS` | The status word that came with the reading could not be read, so neither compliance nor the wiring is known | As read, not verified |
-| `STATE_MISMATCH` | The instrument was not doing [what the run asked for](concepts.md#what-is-verified). The last row of its run, or every one from there on where the run [goes on](concepts.md#what-is-verified) | Not what the column says |
+| `STATE_MISMATCH` | The instrument reported another state than [the run asked for](concepts.md#what-is-verified). The last row of its run, or each such row where the report is not confirmed and the run goes on (`instrument_state.mismatch_confirmed`) | V and I as read, but not of the measurement the file describes |
 
-The flags of `RANGE_COMP`, `OVP` and `OVERRANGE` come from bits 16, 4 and 0 of the status word. Files written before these flags existed have `OK`, `V_COMP`, `I_COMP` and `COMP` only: a reading held by the range or by the protection was `OK`, and one past the range was in compliance.
+`RANGE_COMP` and `OVP` come from bits 16 and 4 of the status word, `OVERRANGE` from the overflow value (`9.9e37`). When the word says the source was at your limit, that is the flag, whatever the value. Files written before these flags existed have `OK`, `V_COMP`, `I_COMP` and `COMP` only: a reading held by the range or by the protection was `OK`, and one past the range was in compliance.
 
 ### Resistance
 
@@ -466,6 +470,7 @@ The final sheet resistance, resistivity, f-factors, Q ratios, and the §11.1 hom
 - `vdp_result.homogeneous` (boolean — `true` when |ρ_A − ρ_B|/ρ_avg ≤ F76 §11.1 threshold)
 - `vdp_result.asymmetry_pct` (the |ρ_A − ρ_B|/ρ_avg × 100 number)
 - `vdp_result.current_a`, `vdp_result.thickness_cm`
+- `vdp_result.state_verified` — whether the instrument itself [reported](#instrument_state-what-the-instrument-reported) the state asked for at every reading
 - `vdp_result.voltages.<label>` — every raw V measurement, keyed by F76 geometry label
 - `vdp_result.valid` (boolean) and `vdp_result.invalid_reason` — `false`, with the reason, when the numbers are not a measurement: a reading was held by a limit (it is the limit, not the sample), the status word of one could not be read, or the V(+I) − V(−I) differences do not all have the sign the F76 wiring gives (swapped sense leads, for one). The numbers are kept for diagnosis; with inconsistent signs the sheet resistance and resistivities are `NaN` and `asymmetry_pct` is `Infinity`. `vdp_result.homogeneous` is `false` for every invalid result.
 - `vdp_result.compliance` (boolean) and `vdp_result.compliance_readings` — whether a limit held any reading, and the F76 labels of those that were, space-separated (the labels contain commas)

@@ -573,7 +573,7 @@
       "$defs": {
         "AskedState": {
           "additionalProperties": false,
-          "description": "What a run asks of the instrument, in the terms of the status word.\n\n``None`` where the run does not ask: auto-ohms and offset compensation\noutside the ohms function. The terminals are not here because the app\nnever selects them.",
+          "description": "What a run asks of the instrument, in the terms of the status word.\n\n``None`` where the run does not ask: auto-ohms and offset compensation\noutside the ohms function. The terminals are not here: a run does not ask\nfor them, its *RST selects the front ones.",
           "properties": {
             "auto_ohms": {
               "anyOf": [
@@ -1446,6 +1446,18 @@
           ],
           "default": null
         },
+        "state_verified": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "State Verified"
+        },
         "stats": {
           "$ref": "#/$defs/SpotStats"
         }
@@ -1694,6 +1706,18 @@
           ],
           "default": null,
           "title": "Sheet Resistance Uncertainty"
+        },
+        "state_verified": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "State Verified"
         },
         "thickness_cm": {
           "title": "Thickness Cm",

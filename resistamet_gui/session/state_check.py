@@ -12,19 +12,24 @@ does one of two things:
 * It is a mismatch when it changes what the number *is*: 2-wire or 4-wire
   sense, what is sourced, whether the wanted quantity is measured at all, and
   in the ohms function who chose the test current and whether thermal voltages
-  are taken out. A change of terminals is one too, but only a change: the app
-  never selects them, so whichever the first reading came from are taken to be
-  the ones the sample is on. The rows are flagged and the run ends as
-  'state_mismatch', which is never ok.
+  are taken out. A change of terminals is one too: they are not asked for (the
+  run's own *RST selects the front ones, manual Table 18-5), so whichever the
+  first reading came from are the run's. The rows are flagged and the run ends
+  as 'state_mismatch', which is never ok.
 * It is recorded, with a warning, when the number still is what the row says.
   That is the filter: it changes the scatter of the readings, not their mean.
   A function measured beside the wanted one is recorded without one: pressing
   LOCAL turns concurrent measurement on (manual 14-3).
 
-A mismatch cuts the run short, output off, where a bench recording shows that
-model and firmware reporting what was asked for (``BENCH_SEEN``). Elsewhere
-only the manual says what the bit means, and a run is not thrown away on that:
-it goes on to its own end, flagged, and then ends as 'state_mismatch'.
+A mismatch cuts the run short, output off, where there is evidence that this
+instrument reports the state that was asked for when it is in it: a bench
+recording of its model and firmware (``BENCH_SEEN``), or an earlier reading of
+the same run. Elsewhere only the manual says what the bit means, and a run is
+not thrown away on that: it goes on to its own end, flagged, and then ends as
+'state_mismatch'.
+
+The status word says nothing of the source level, the limits, the ranges or the
+integration time (``_NOT_COVERED``); the footer says that too.
 
 No Qt here.
 """
@@ -32,15 +37,15 @@ from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple
 
 from ..instrument import ModelSpec
 from ..status_word import (
-    COMPLIANCE, OVER_RANGE, OVERVOLTAGE_PROTECTION, RANGE_COMPLIANCE, AskedState, ReportedState,
+    COMPLIANCE, OVERVOLTAGE_PROTECTION, RANGE_COMPLIANCE, AskedState, ReportedState,
     LIMIT_FLAGS, is_possible,
 )
 
 
 class Limit(NamedTuple):
-    """A limit that is not the operator's: its bit in the status word, its name
-    in the ``compliance`` event, and the words that keep it apart from the
-    compliance setting."""
+    """A limit that is not the operator's: its bit in the status word (0: told
+    by the value of the reading), its name in the ``compliance`` event, and the
+    words that keep it apart from the compliance setting."""
 
     bit: int
     name: str
@@ -55,10 +60,12 @@ OTHER_LIMITS = {
     'RANGE_COMP': Limit(RANGE_COMPLIANCE, 'range',
                         "the source is held by the top of its fixed measurement range, which is "
                         "below your compliance setting (range compliance)"),
-    'OVERRANGE': Limit(OVER_RANGE, 'over_range',
+    'OVERRANGE': Limit(0, 'over_range',
                        "the reading is past the top of its measurement range, so there is no "
                        "number"),
 }
+
+_NOT_COVERED = 'source level, compliance limit, ranges, integration time'
 
 #: The changes a file's footer lists; it counts the rest.
 _CHANGES_LISTED = 20
@@ -152,8 +159,13 @@ def disagreements(asked: AskedState, reported: ReportedState) -> List[str]:
     return wrong
 
 
-def mismatch_message(asked: AskedState, reported: ReportedState, wrong: Sequence[str]) -> str:
-    """What was reported, what was asked, and what that did to the number."""
+def mismatch_message(asked: AskedState, reported: ReportedState, wrong: Sequence[str],
+                     doubt: str = '') -> str:
+    """What was reported, what was asked, and what that did to the number.
+
+    ``doubt`` says why the report itself is not certain; what it did to the
+    number is then said with an "if".
+    """
     def words(field, value):
         said = _MATTERS[field].said
         if isinstance(value, list):
@@ -168,6 +180,9 @@ def mismatch_message(asked: AskedState, reported: ReportedState, wrong: Sequence
     else:
         effect = ' '.join(dict.fromkeys(
             _MATTERS[field].effect[getattr(asked, field)] for field in wrong))
+    if doubt:
+        effect = (f"If it is right, {effect[0].lower()}{effect[1:]} {doubt} "
+                  f"The V and I of the rows are kept as read.")
     return f"the instrument reports {is_doing}. This run asked for {was_asked}. {effect}"
 
 
@@ -188,6 +203,10 @@ class StateCheck:
         #: The layout of the word is known for the 2400 series alone.
         self._layout_known = spec is not None and spec.family == '2400'
         self._bench_seen = BENCH_SEEN.get((self._model, firmware(idn)), {})
+        self._doubt = (f"That a {self._model} with firmware {firmware(idn) or 'not named'} reports "
+                       f"this as the manual says has not been confirmed.")
+        #: The fields an earlier reading of this run has had as asked.
+        self._shown = set()
         #: None: the last word could not be read, or there has been none.
         self._now: Optional[ReportedState] = None
         self._last_known: Optional[ReportedState] = None
@@ -197,6 +216,7 @@ class StateCheck:
         self.ended_run = False
         self._mismatch: Optional[str] = None
         self._mismatch_at = ''
+        self._mismatched = 0
         self.begin_rows()
 
     def begin_rows(self) -> None:
@@ -212,6 +232,16 @@ class StateCheck:
     def ask(self, **changes) -> None:
         """The run asks for something else from here on."""
         self._asked = self._asked.model_copy(update=changes)
+
+    @property
+    def on_the_bench(self) -> bool:
+        """Whether there are bench recordings of this model and firmware."""
+        return bool(self._bench_seen)
+
+    @property
+    def terminals(self) -> Optional[str]:
+        """'front' or 'rear', as last reported; None before that."""
+        return self._last_known.terminals if self._last_known else None
 
     @property
     def verified(self) -> Optional[bool]:
@@ -249,13 +279,15 @@ class StateCheck:
 
     def _limit(self, words, judged, overflow) -> str:
         """Which limit held the reading, if one did. What the instrument says
-        comes before what the numbers suggest, and real compliance first."""
+        comes before what the numbers suggest, and real compliance first. Past
+        the range it has no number, so that is told by the overflow value."""
         if self._layout_known:
             known = [word for word in words if word is not None]
-            if not any(word & COMPLIANCE for word in known):
-                for flag, limit in OTHER_LIMITS.items():
-                    if any(word & limit.bit for word in known):
-                        return flag
+            if any(word & COMPLIANCE for word in known):
+                return judged
+            for flag, limit in OTHER_LIMITS.items():
+                if limit.bit and any(word & limit.bit for word in known):
+                    return flag
         if overflow:
             return 'OVERRANGE'
         if judged == 'OK' and None in words:
@@ -282,17 +314,23 @@ class StateCheck:
         self._terminals = self._terminals or reported.terminals
 
         wrong = disagreements(self._asked, reported)
+        sure = any(field in self._shown
+                   or getattr(self._asked, field) in self._bench_seen.get(field, ())
+                   for field in wrong)
+        self._shown.update(set(_MATTERS) - set(wrong))
         if wrong:
-            self._meet_mismatch(
-                mismatch_message(self._asked, reported, wrong), where,
-                confirmed=any(getattr(self._asked, field) in self._bench_seen.get(field, ())
-                              for field in wrong))
+            self._mismatched += 1
+            message = mismatch_message(self._asked, reported, wrong, '' if sure else self._doubt)
+            if sure:
+                self.end_run(message, where)
+            else:
+                self._go_on_in_doubt(message, where)
             return False
         if reported.terminals != self._terminals:
-            self._meet_mismatch(
-                f"the instrument changed from its {self._terminals} to its "
-                f"{reported.terminals} terminals during the run. The readings before and "
-                f"after are not of the same connection.", where, confirmed=False)
+            self._mismatched += 1
+            self.end_run(f"the instrument changed from its {self._terminals} to its "
+                         f"{reported.terminals} terminals during the run. The readings before "
+                         f"and after are not of the same connection.", where)
             return False
         if reported.filter != self._asked.filter:
             self._warn_once('state_differs',
@@ -301,19 +339,10 @@ class StateCheck:
                 f"not their mean; the file records it.")
         return True
 
-    def _meet_mismatch(self, message: str, where: str, confirmed: bool) -> None:
-        """The first is what the run ends on. When ``confirmed``, it ends now,
-        output off; the rest of a sweep's points are already here by then and
-        are only flagged."""
-        if self._mismatch is None:
-            self._mismatch, self._mismatch_at = message, where
+    def end_run(self, message: str, where: str) -> None:
+        """Output off, and the end of the run. Once: the rest of a sweep's
+        points are already here by then and are only flagged."""
         if self.ended_run:
-            return
-        if not confirmed:
-            self._warn_once('state_mismatch',
-                f"Warning: {message} That this instrument's status word means this has not been "
-                f"confirmed on the bench, so the run goes on. Its rows are flagged from "
-                f"{where} on, and it will not end as a good run.")
             return
         self.ended_run = True
         self._mismatch, self._mismatch_at = message, where
@@ -326,18 +355,29 @@ class StateCheck:
         self._control.fail('state_mismatch')
         self._events.error('state_mismatch', 'smu', f"Stopped: {message}")
 
+    def _go_on_in_doubt(self, message: str, where: str) -> None:
+        """The first one is what the run will end on."""
+        if self._mismatch is not None:
+            return
+        self._mismatch, self._mismatch_at = message, where
+        self._events.warn('state_mismatch',
+            f"Warning, at {where}: {message} So the run goes on. Rows like this are flagged, and "
+            f"it will not end as a good run.")
+
     def conclude(self) -> None:
-        """Once the readings are over and before the footer is written: a run
-        that went on in spite of a mismatch ends as one, and a run in which
-        nothing could be verified says so."""
+        """Once the readings are over and before the footer is written. A run
+        that went on in spite of a mismatch ends as one, and a run in which not
+        one status word could be read does not end as a good one either."""
         if self._mismatch is not None and not self.ended_run:
             self._control.fail('state_mismatch')
             self._events.error('state_mismatch', 'smu',
-                f"From {self._mismatch_at} on, {self._mismatch}")
-        if self._layout_known and self._unreadable and not self._checked:
-            self._warn_once('state_not_verified',
-                f"Warning: the state of the instrument was not verified: none of its "
-                f"{self._unreadable} status words could be read.")
+                f"First at {self._mismatch_at} ({self._mismatched} of "
+                f"{self._checked + self._unreadable} readings): {self._mismatch}")
+        elif self._layout_known and self._unreadable and not self._checked:
+            self._control.fail('state_unverified')
+            self._events.error('state_unverified', 'smu',
+                f"The state of the instrument was not verified: none of its {self._unreadable} "
+                f"status words could be read. The V and I of the rows are kept as read.")
 
     # --- what is said about it
 
@@ -388,6 +428,7 @@ class StateCheck:
             'verified': bool(self.verified),
             'readings_checked': self._checked,
             'readings_not_checked': self._unreadable,
+            'not_covered': _NOT_COVERED,
         }
         if not self._layout_known:
             block['not_verified_because'] = (
@@ -406,4 +447,6 @@ class StateCheck:
         if self._mismatch is not None:
             block['mismatch'] = self._mismatch
             block['mismatch_at'] = self._mismatch_at
+            block['mismatch_confirmed'] = self.ended_run
+            block['mismatched_readings'] = self._mismatched
         return block
