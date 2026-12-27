@@ -8,6 +8,7 @@ answer, a check that could not be made included. The preview
 from typing import Any, Callable, Dict, NamedTuple
 
 from ..calculations import f_thickness_correction, four_point_method
+from ..formatting import format_power
 
 OK = 'ok'
 WARNING = 'warning'
@@ -40,6 +41,16 @@ def expected_voltage(m: Dict[str, Any], inputs: Dict[str, Any]) -> Outcome:
     if volts < LOW_SHARE_OF_LIMIT * limit:
         return Outcome(WARNING, f"{said}: a lower limit gives a smaller range")
     return Outcome(OK, said)
+
+
+def resistor_power(m: Dict[str, Any], inputs: Dict[str, Any]) -> Outcome:
+    """Said and not judged: the program does not know the resistor's rating."""
+    if m['res_auto_range']:
+        return Outcome(WARNING, "auto range is on: the instrument chooses the current, up to "
+                                "100 mA below 20 Ω, and 1 A below 2 Ω on the 3 A models")
+    current = abs(m['res_test_current'])
+    return Outcome(OK, f"{format_power(inputs['nominal_ohm'] * current ** 2)} in the resistor "
+                       f"at {current:.4g} A")
 
 
 def thin_sheet(m: Dict[str, Any], _inputs: Dict[str, Any]) -> Outcome:
@@ -82,6 +93,8 @@ PRECHECKS: Dict[str, Precheck] = {
     'expected_voltage': Precheck(
         'resistance', "Can the voltage limit carry the test current through the nominal value?",
         expected_voltage),
+    'resistor_power': Precheck(
+        'resistance', "How much power goes into the resistor?", resistor_power),
     'thin_sheet': Precheck(
         'four_point', "Is the sample thin against the probe spacing, or its thickness corrected "
                       "for?", thin_sheet),

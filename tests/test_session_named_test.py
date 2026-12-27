@@ -252,6 +252,15 @@ class TestStandardResistorCheck:
         assert bench.sink.of_type('run_ended')[-1].payload['reason'] == 'target_samples'
         assert (bench.result['valid'], bench.result['verdict']) == (True, 'pass')
 
+    def test_it_does_not_let_the_instrument_choose_the_current(self, bench, profile):
+        """Auto range, in the profile, would put up to 100 mA through this resistor."""
+        profile['measurement'].update(res_auto_range=True, res_test_current=0.1)
+        header = parse_metadata(bench.run(profile, STANDARD_RESISTOR, self.INPUTS))
+        assert header['params.test_current_A'] == 1e-3
+        assert header['params.auto_range'] is False
+        assert header['test.prechecks.resistor_power.message'].startswith('100 µW')
+        assert header['test_result.power_W'] == pytest.approx(1e-4, rel=1e-3)     # (1 mA)^2 x 100 ohm
+
     def test_each_run_adds_a_line_to_the_instruments_own_log(self, bench, profile):
         first = bench.run(profile, STANDARD_RESISTOR, self.INPUTS)
         second = bench.run(profile, STANDARD_RESISTOR, {**self.INPUTS, 'nominal_ohm': 120.0})

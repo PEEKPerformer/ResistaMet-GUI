@@ -19,7 +19,8 @@ def _rows(points, **kwargs):
     return Measured(settings=kwargs.pop('settings', {}), inputs=kwargs.pop('inputs', {}),
                     time_s=array('d', [t for t, _ in points]),
                     resistance=array('d', [r for _, r in points]),
-                    resistance_unc=array('d', [unc] * len(points)), **kwargs)
+                    resistance_unc=array('d', [unc] * len(points)),
+                    power=array('d', kwargs.pop('power', [0.0] * len(points))), **kwargs)
 
 
 class TestLine:
@@ -68,6 +69,10 @@ class TestStandardResistor:
     def test_the_limit_is_tolerance_plus_k_u_on_both_sides(self, offset, verdict):
         # No scatter: u = 0.2, limit = 0.1 + 0.2 = 0.3 ohm.
         assert self._run([100 + offset] * 3, 0.2).verdict == verdict
+
+    def test_the_most_power_of_any_reading_is_kept(self):
+        run = _rows([(0, 100.0), (1, 100.0)], unc=0.1, inputs=self.INPUTS, power=[0.09, 0.1])
+        assert standard_resistor(run).values['power_W'] == 0.1
 
     def test_a_larger_k_widens_the_limit(self):
         assert self._run([100.4] * 3, 0.2).verdict == 'fail'

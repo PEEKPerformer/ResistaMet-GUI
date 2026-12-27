@@ -425,9 +425,9 @@ Measures a resistor of known value and says whether the reading agrees with it, 
 
 **Open settings**
 
-- `res_auto_range`: on suggested. On, the instrument chooses the current itself: up to 100 mA below 20 Ω, and 1 A below 2 Ω on the 3 A models. Check the resistor's power rating
-- `res_test_current`: the profile's value. Used with auto range off
-- `res_voltage_compliance`: the profile's value. Used with auto range off; it sets the range
+- `res_auto_range`: off suggested. On, the instrument chooses the current itself: up to 100 mA below 20 Ω, and 1 A below 2 Ω on the 3 A models
+- `res_test_current`: 0.001 suggested. It puts I²R into the resistor: 100 mA into 10 Ω is 0.1 W. Stay well under its rating, or it warms and drifts
+- `res_voltage_compliance`: 2 suggested. Sets the range: a little above the voltage expected
 
 **Entered for the test**
 
@@ -440,6 +440,7 @@ Measures a resistor of known value and says whether the reading agrees with it, 
 **Checked before the start**
 
 - Can the voltage limit carry the test current through the nominal value?
+- How much power goes into the resistor?
 
 **Confirmed from the first reading's status word**
 
@@ -453,6 +454,7 @@ Measures a resistor of known value and says whether the reading agrees with it, 
 - `sd_ohm`: their standard deviation
 - `n`: readings used
 - `n_excluded`: readings left out: in compliance, or not a number
+- `power_W`: the most power in the resistor, V times I of one reading
 - `accuracy_ohm`: the instrument's one-year accuracy at this reading
 - `deviation_ohm`: mean minus nominal
 - `limit_ohm`: tolerance plus k times the combined uncertainty; a larger deviation fails

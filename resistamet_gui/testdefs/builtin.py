@@ -37,11 +37,14 @@ STANDARD_RESISTOR = Definition(
         'nplc': Fixed(value=1.0, reason="The datasheet accuracy is stated for 1 PLC."),
     },
     open={
-        'res_auto_range': Open(suggested=True, note=(
+        'res_auto_range': Open(suggested=False, note=(
             "On, the instrument chooses the current itself: up to 100 mA below 20 Ω, and 1 A "
-            "below 2 Ω on the 3 A models. Check the resistor's power rating")),
-        'res_test_current': Open(note="Used with auto range off"),
-        'res_voltage_compliance': Open(note="Used with auto range off; it sets the range"),
+            "below 2 Ω on the 3 A models")),
+        'res_test_current': Open(suggested=1e-3, note=(
+            "It puts I²R into the resistor: 100 mA into 10 Ω is 0.1 W. Stay well under its rating, "
+            "or it warms and drifts")),
+        'res_voltage_compliance': Open(suggested=2.0, note=(
+            "Sets the range: a little above the voltage expected")),
     },
     inputs={
         'nominal_ohm': Input(label="Nominal value", unit='Ω', above=0.0),
@@ -53,7 +56,7 @@ STANDARD_RESISTOR = Definition(
             "uncertainty; k multiplies it and the scatter of the mean")),
         'readings': Input(label="Readings", kind='whole number', default=20, at_least=2),
     },
-    prechecks=['expected_voltage'],
+    prechecks=['expected_voltage', 'resistor_power'],
     confirms=['sense', 'offset_compensation'],
     asks="Is the resistor connected, with four leads?",
     ends_after='readings',
@@ -64,6 +67,7 @@ STANDARD_RESISTOR = Definition(
         'sd_ohm': "their standard deviation",
         'n': "readings used",
         'n_excluded': "readings left out: in compliance, or not a number",
+        'power_W': "the most power in the resistor, V times I of one reading",
         'accuracy_ohm': "the instrument's one-year accuracy at this reading",
         'deviation_ohm': "mean minus nominal",
         'limit_ohm': "tolerance plus k times the combined uncertainty; a larger deviation fails",

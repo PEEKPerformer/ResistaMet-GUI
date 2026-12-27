@@ -50,6 +50,7 @@ class Measured:
     time_s: array = field(default_factory=lambda: array('d'))
     resistance: array = field(default_factory=lambda: array('d'))
     resistance_unc: array = field(default_factory=lambda: array('d'))
+    power: array = field(default_factory=lambda: array('d'))
     steps: List[Step] = field(default_factory=list)
     excluded: int = 0
     footer: Dict[str, Any] = field(default_factory=dict)
@@ -152,7 +153,7 @@ def standard_resistor(run: Measured) -> Result:
                        "instrument's one-year accuracy",
         verdict='pass' if abs(deviation) <= limit else 'fail',
         values={'mean_ohm': mean.mean, 'sd_ohm': mean.sd, 'n': mean.n,
-                'n_excluded': run.excluded, 'accuracy_ohm': accuracy,
+                'n_excluded': run.excluded, 'power_W': max(run.power), 'accuracy_ohm': accuracy,
                 'deviation_ohm': deviation, 'limit_ohm': limit})
 
 

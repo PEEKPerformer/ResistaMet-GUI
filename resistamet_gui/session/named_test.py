@@ -136,6 +136,7 @@ class NamedTest:
             run.time_s.append(payload['elapsed_s'])
             run.resistance.append(ohms)
             run.resistance_unc.append(values.get('resistance_unc', math.nan))
+            run.power.append(abs(volts * amps) if _usable(volts) and _usable(amps) else math.nan)
             self._note_actual([volts], [amps])
         else:
             run.excluded += 1
