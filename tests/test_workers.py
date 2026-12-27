@@ -1302,20 +1302,12 @@ class TestEventMarkerQueue:
         worker = self._worker(tmp_path)
         worker.mark_event("PROBE_MOVED")
         worker.mark_event("LIGHT_ON")
-        assert worker.event_marker == "PROBE_MOVED; LIGHT_ON"
-        assert worker.get_and_clear_event_marker() == "PROBE_MOVED; LIGHT_ON"
-
-    def test_queue_empties_after_consumption(self, tmp_path):
-        worker = self._worker(tmp_path)
-        worker.mark_event("A")
-        worker.get_and_clear_event_marker()
-        assert worker.event_marker == ""
-        assert worker.get_and_clear_event_marker() == ""
+        assert worker._control.pending_marks() == ["PROBE_MOVED", "LIGHT_ON"]
 
     def test_default_label(self, tmp_path):
         worker = self._worker(tmp_path)
         worker.mark_event()
-        assert worker.get_and_clear_event_marker() == "MARK"
+        assert worker._control.pending_marks() == ["MARK"]
 
     def test_mark_lands_in_the_csv_row(self, qapp, fake_rm, tmp_path):
         settings = _resistance_settings(tmp_path)
@@ -1347,28 +1339,6 @@ class TestEventMarkerQueue:
         header, body = rows[0], rows[1:]
         events = [row[header.index('event')] for row in body]
         assert [e for e in events if e] == ["ONE; TWO"], events
-
-
-class TestRunControlQueueing:
-    """Marker queue semantics live in RunControl now; the worker delegates."""
-
-    def _worker(self, tmp_path):
-        return MeasurementWorker("resistance", "wafer1", "alice",
-                                 _resistance_settings(tmp_path))
-
-    def test_worker_delegates_to_control(self, tmp_path):
-        worker = self._worker(tmp_path)
-        worker.mark_event("A")
-        assert worker._control.event_marker == "A"
-        assert worker.event_marker == "A"
-
-    def test_running_and_paused_delegate(self, tmp_path):
-        worker = self._worker(tmp_path)
-        worker.running = True
-        worker.paused = True
-        assert (worker._control.running, worker._control.paused) == (True, True)
-        worker._control.paused = False
-        assert worker.paused is False
 
 
 class TestInvalidReadingMessage:

@@ -227,12 +227,6 @@ class RunControl:
             self._answer_fields = {}
         return answer, fields
 
-    @property
-    def event_marker(self) -> str:
-        """The marks waiting for the next sample, joined in arrival order."""
-        with self._lock:
-            return "; ".join(self._event_markers)
-
     def mark_event(self, name: str = "MARK") -> None:
         """Queue a mark for the next sample.
 
@@ -257,10 +251,3 @@ class RunControl:
         """
         with self._lock:
             del self._event_markers[:max(0, count)]
-
-    def get_and_clear_event_marker(self) -> str:
-        """Atomically take every pending mark."""
-        with self._lock:
-            marker = "; ".join(self._event_markers)
-            self._event_markers = []
-            return marker

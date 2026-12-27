@@ -37,9 +37,9 @@ control = RunControl()
 control.running = True
 control.mark_event('A')
 control.mark_event('B')
-assert control.event_marker == 'A; B'
-assert control.get_and_clear_event_marker() == 'A; B'
-assert control.event_marker == ''
+assert control.pending_marks() == ['A', 'B']
+control.consume_marks(2)
+assert control.pending_marks() == []
 assert control.running is True
 control.proceed_event.set()
 assert control.proceed_event.is_set()
