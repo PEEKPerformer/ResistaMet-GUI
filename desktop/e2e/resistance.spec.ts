@@ -221,3 +221,17 @@ test("Start stays where it is while More is open", async ({ app }) => {
   await expect(app.field("NPLC")).toBeVisible();
   expect(await app.startButton.boundingBox()).toEqual(at);
 });
+
+test("a result that made way for new settings does not come back with the view", async ({ app }) => {
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await app.startRun();
+  await app.measureMore(1);
+  await app.stop();
+  await expect(app.result).toBeVisible();
+  await app.setField("Rate", "5");
+  await expect(app.result).toBeHidden();
+  await app.goTo("Voltage source");
+  await app.goTo("Resistance");
+  await expect(app.startButton).toBeVisible();
+  await expect(app.result).toBeHidden();
+});
