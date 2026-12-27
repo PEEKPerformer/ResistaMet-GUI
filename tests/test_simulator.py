@@ -59,6 +59,8 @@ class TestWhatA2420AnsweredWithItsOutputOff:
         ([':SENS:VOLT:PROT 5', ':SENS:VOLT:RANG:AUTO OFF', ':SENS:VOLT:RANG 5'],
          [], ':SENS:VOLT:RANG?', '21.00'),
         ([':SOUR:CURR:RANG 0.0001'], [], ':SOUR:CURR:RANG?', '1.050000E-04'),
+        ([":SENS:FUNC 'RES'", ':SENS:RES:MODE MAN', ':SENS:RES:RANG 5000.0'],
+         [], ':SENS:RES:RANG?', '2.100000E+04'),
         # A level is held to the range's resolution: 50 nA on the 1 mA range.
         ([':SOUR:CURR:RANG 0.00069512829', ':SOUR:CURR 0.00069512829'],
          [], ':SOUR:CURR?', '6.951500E-04'),
@@ -78,6 +80,10 @@ class TestWhatA2420AnsweredWithItsOutputOff:
          [], ':SOUR:SWE:POIN?', '5'),
         ([':SOUR:DEL 0.5'], [], ':SOUR:DEL:AUTO?', '0'),
         ([':SOUR:DEL 0.5', ':SOUR:DEL:AUTO ON'], [], ':SOUR:DEL?', '0.00100'),
+        # Auto-ohms puts its own limit in place of the 0.5 V asked for.
+        ([":SENS:FUNC 'RES'", ':SENS:RES:MODE MAN', ':SOUR:CURR 0.001',
+          ':SENS:VOLT:PROT 0.5', ':SENS:RES:MODE AUTO'],
+         [], ':SENS:VOLT:PROT?', '2.100000E+00'),
         ([':SYST:RSEN ON'], [], ':SYST:RSEN?', '1'),
         ([':SENS:FUNC:CONC OFF', ":SENS:FUNC 'VOLT:DC'"], [], ':SENS:FUNC?', '"VOLT:DC"'),
     ])
@@ -137,6 +143,33 @@ def test_the_ohms_function_does_not_tell_of_compliance():
     assert (reading['VOLT'], reading['CURR']) == (0.5, 10e-3)
     assert reading['RES'] == pytest.approx(50.0)
     assert 3 not in reading['STAT']
+
+
+class TestAutoOhms:
+    def _ohms(self, dev):
+        _send(dev, ':SENS:FUNC:CONC OFF', ":SENS:FUNC 'RES'", ':OUTP ON')
+        return _read(dev)
+
+    @pytest.mark.parametrize('model, ohms, amps, limit', [
+        ('2400', 99.6, 10e-3, '2.100000E+00'),     # bench 2026-09-21: 0.996 V at 10 mA
+        ('2420', 1.053e6, 10e-6, '2.100000E+01'),  # bench 2026-09-23: 10.53 V at 10 uA
+        ('2400', 1.053e6, 1e-6, '2.100000E+00'),   # Table 4-1
+        ('2420', 1.5, 1.0, '2.100000E+00'),        # Table 4-1
+    ])
+    def test_the_range_brings_its_own_current_and_limit(self, model, ohms, amps, limit):
+        dev = FakeKeithley(model=model, dut_resistance_ohms=ohms)
+        _send(dev, ':SENS:RES:MODE MAN', ':SOUR:CURR 1e-3', ':SENS:RES:MODE AUTO')
+        reading = self._ohms(dev)
+        assert reading['CURR'] == pytest.approx(amps)
+        assert reading['VOLT'] == pytest.approx(ohms * amps)
+        assert reading['RES'] == pytest.approx(ohms)
+        assert dev.query(':SENS:VOLT:PROT?') == limit
+
+    def test_past_the_top_range_the_reading_overflows(self):
+        """A 2420 ends at 21 MOhm. The compliance bit stays clear, as in all ohms."""
+        reading = self._ohms(FakeKeithley(model='2420', dut_resistance_ohms=50e6))
+        assert reading['RES'] == 9.9e37
+        assert 0 in reading['STAT'] and 3 not in reading['STAT']
 
 
 def test_a_query_it_does_not_know_is_not_answered(fake_instrument):

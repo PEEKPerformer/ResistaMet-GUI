@@ -335,7 +335,7 @@ Metadata `params`: `test_current_A`, `voltage_compliance_V`, `measurement_type`,
 
 The other continuous modes apply the 99 % test against their requested limit (`vsource_current_compliance`, `isource_voltage_compliance`, `fpp_voltage_compliance`) alongside the status bit.
 
-The simulator does not model auto-ohms; the Auto range behavior rests on the bench observations above and on the instrument manual's range table, not on a simulated run.
+The simulator picks the ohms range, test current and limit as the instrument manual's range table does, so a simulated Auto range run shows the same thing: 100 Ω is measured at 10 mA whatever test current was asked for.
 
 ### Voltage Source
 

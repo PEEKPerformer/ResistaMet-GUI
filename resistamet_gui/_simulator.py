@@ -73,6 +73,14 @@ _RANGES = {
              _AMPS[1:] + [_Range(5.25, 50e-6)]),
 }
 
+# Auto-ohms: the test current of each ohms range (manual Table 4-1). The limit
+# on the voltage is the range's full scale at that current: 2.1 V was read
+# back on the 20 kOhm range and 21 V on the 2 MOhm range of a 2420.
+_AUTO_OHMS = {21.0: 0.1, 210.0: 10e-3, 2.1e3: 1e-3, 21e3: 100e-6, 210e3: 10e-6}
+_AUTO_OHMS_1A = {**_AUTO_OHMS, 2.1e6: 1e-6, 21e6: 1e-6, 210e6: 100e-9}
+_AUTO_OHMS_3A = {2.1: 1.0, **_AUTO_OHMS, 2.1e6: 10e-6, 21e6: 1e-6}
+
+
 # ----------------------------------------------------------------- settings
 
 class _Refused(Exception):
@@ -109,10 +117,12 @@ def _scientific(value: float) -> str:
 def _format_keithley(value: float) -> str:
     """``+1.234567E+01``: how a reading is reported, with a sign always.
 
-    Not a number is 9.91E37 (manual 18-50).
+    Not a number is 9.91E37 and an overflow 9.9E37 (manual 18-49, 18-50).
     """
     if math.isnan(value):
         value = 9.91e37
+    elif math.isinf(value):
+        value = math.copysign(9.9e37, value)
     return f"{value:+.6E}"
 
 
@@ -190,7 +200,9 @@ _SETTINGS = {
     ":SENS:RES:NPLC":       _NPLC,
     ":SENS:RES:MODE":       _Setting("AUTO", _one_of("AUTO", "MANual")),
     ":SENS:RES:OCOM":       _Setting(False, _SWITCH),
-    ":SENS:RES:RANG":       _Setting(210e3, _VALUE),
+    # What a 2420 answered once reset and put in auto-ohms. The manual
+    # (18-63) gives 2.1e5; either way the limit is 2.1 V.
+    ":SENS:RES:RANG":       _Setting(21e3, _VALUE, "ohms"),
     ":SENS:RES:RANG:AUTO":  _Setting(True, _SWITCH),
     ":SENS:AVER":           _Setting(False, _SWITCH),
     ":SENS:AVER:TCON":      _Setting("REP", _one_of("REPeat", "MOVing")),
@@ -222,7 +234,7 @@ _SETTINGS = {
 # Not stored: the instrument keeps the number of points and derives the step.
 _STEPS = (":SOUR:VOLT:STEP", ":SOUR:CURR:STEP")
 
-# Refused with auto-ohms on.
+# Auto-ohms sets these itself, and refuses them from anyone else.
 _AUTO_OHMS_OWNS = (":SOUR:CURR", ":SOUR:CURR:RANG", ":SENS:VOLT:PROT")
 
 
@@ -289,9 +301,11 @@ class FakeKeithley:
         model = named.group(1) if named and named.group(1) in _RANGES else "2400"
         volts, amps = _RANGES[model]
         self._ranges = {"V": volts, "A": amps}
+        self._ohms_ranges = _AUTO_OHMS_1A if amps[-1].full_scale < 3 else _AUTO_OHMS_3A
         self._limits = {
             "V": (-volts[-1].full_scale, volts[-1].full_scale),
             "A": (-amps[-1].full_scale, amps[-1].full_scale),
+            "ohms": (0.0, max(self._ohms_ranges)),
         }
 
         # PyVISA-compatible knobs
@@ -388,7 +402,9 @@ class FakeKeithley:
             if not low <= value <= high:
                 raise _Refused(-222)
 
-        if header.endswith(":RANG") and setting.limits:
+        if header == ":SENS:RES:RANG":
+            value = next(top for top in self._ohms_ranges if value <= top)
+        elif header.endswith(":RANG") and setting.limits:
             value = self._range_for(setting.limits, value).full_scale
         elif header in (":SOUR:VOLT", ":SOUR:CURR"):
             value = self._source_level(header, value)
@@ -404,6 +420,8 @@ class FakeKeithley:
             state["sour_del"] = 0.001
         elif key + "_auto" in state:
             state[key + "_auto"] = False               # a range or delay picked by hand
+        if self._auto_ohms():
+            self._follow_ohms_range()
 
     def _range_for(self, unit: str, value: float) -> _Range:
         """The lowest range that can take ``value``."""
@@ -476,7 +494,7 @@ class FakeKeithley:
         readings = []
         for level in self._levels():
             v, i, r, in_compliance = self._compute_one_point(level)
-            stat = self._status_word(in_compliance)
+            stat = self._status_word(in_compliance, overflow=math.isinf(r))
             readings.append(self._format_elements(v, i, r, stat))
         return ",".join(readings)
 
@@ -501,6 +519,14 @@ class FakeKeithley:
     def _auto_ohms(self) -> bool:
         return self._measures("RES") and self.state["sens_res_mode"] == "AUTO"
 
+    def _follow_ohms_range(self) -> None:
+        """Auto-ohms: source the ohms range's own current, under its own limit."""
+        full_scale = self.state["sens_res_rang"]
+        amps = self._ohms_ranges[full_scale]
+        self.state.update(sour_func="CURR", sour_curr=amps,
+                          sour_curr_rang=self._range_for("A", amps).full_scale,
+                          sens_volt_prot=full_scale * amps)
+
     def _at_the_terminals(self, level: float, resistance: float) -> tuple[float, float, bool]:
         """(V, I, in compliance) with the source set to ``level``."""
         offset = self.dut_voltage_offset
@@ -521,12 +547,25 @@ class FakeKeithley:
         and the other as measured (the traces).
         """
         state = self.state
-        volts, amps, in_compliance = self._at_the_terminals(level, self.dut_resistance)
+        resistance = self.dut_resistance
+        if self._auto_ohms():
+            if state["sens_res_rang_auto"]:
+                state["sens_res_rang"] = next(
+                    (top for top in self._ohms_ranges if resistance <= top),
+                    max(self._ohms_ranges))
+                self._follow_ohms_range()
+            level = state["sour_curr"]
+
+        volts, amps, in_compliance = self._at_the_terminals(level, resistance)
         if state["sour_func"] == "VOLT":
             v, i = level, self._apply_noise(amps)
         else:
             v, i = self._apply_noise(volts), level
-        r = v / i if i else math.nan
+        r = math.nan
+        if self._auto_ohms() and in_compliance:
+            r = math.inf
+        elif i:
+            r = v / i
         return v, i, r, in_compliance
 
     def _apply_noise(self, value: float) -> float:
@@ -540,10 +579,11 @@ class FakeKeithley:
         sigma = abs(value) * self._noise_rsd
         return value + self._noise_rng.gauss(0.0, sigma)
 
-    def _status_word(self, in_compliance: bool) -> int:
+    def _status_word(self, in_compliance: bool, overflow: bool) -> int:
         """The STAT element (manual 18-50, 18-51)."""
         state = self.state
         bits = {
+            0: overflow,
             1: state["sens_aver"],
             2: state["rout_term"] == "FRON",
             # Never set in the ohms function, even with the source pinned at

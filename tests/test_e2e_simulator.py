@@ -257,9 +257,10 @@ def _check_csv_values(mode, cols, fpp_current):
     assert all(b > a for a, b in zip(elapsed, elapsed[1:])), (
         f"{mode}: elapsed_s not increasing: {elapsed[:5]}")
     if mode == "resistance":
-        # Default test current 1 mA into 100 Ω: V = 0.1 V.
-        _all_close(cols["V_meas"], 0.1, 1e-6, "resistance V_meas")
-        _all_close(cols["I_meas"], 1e-3, 1e-6, "resistance I_meas")
+        # Auto range is the default, and measures 100 Ω at 10 mA whatever
+        # test current was asked for (2400 manual, Table 4-1): V = 1 V.
+        _all_close(cols["V_meas"], 1.0, 1e-6, "resistance V_meas")
+        _all_close(cols["I_meas"], 10e-3, 1e-6, "resistance I_meas")
         _all_close(cols["R_ohm"], DUT_OHMS, 1e-6, "resistance R_ohm")
         _all_positive(cols["R_unc_ohm"], "resistance R_unc_ohm")
     elif mode == "source_v":

@@ -158,8 +158,10 @@ class TestReadAfterConfigure:
             parts = response.split(",")
             assert len(parts) == 4  # VOLT, CURR, RES, STAT
             v, i, r = (float(x) for x in parts[:3])
-            assert i == pytest.approx(1e-3, rel=0.01)
-            assert v == pytest.approx(0.1, rel=0.01)
+            # Auto-ohms measures 100 Ohm at 10 mA, not at the 1 mA asked for
+            # (manual Table 4-1; the lab's 2400 read 0.996 V, 10 mA, 99.6 Ohm).
+            assert i == pytest.approx(10e-3, rel=0.01)
+            assert v == pytest.approx(1.0, rel=0.01)
             assert r == pytest.approx(100.0, rel=0.01)  # default DUT
         finally:
             inst.close()
