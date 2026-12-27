@@ -37,58 +37,65 @@ export interface VdpWiringProps {
   resistances: (string | null)[];
   sample: string;
   cables?: Partial<Record<Lead, Cable>>;
-  /** The finished result: "56.64" and "± 0.21 Ω/sq". */
-  result?: { value: string; uncertainty: string } | null;
+  /** Said over the drawing instead of the next move, where that is not what
+   *  is asked: a reading to check, or, as a preview, the wiring a run will
+   *  begin with. */
+  words?: { step: string; note?: string; alarm?: boolean; preview?: boolean } | null;
+  /** Wirings whose reading cannot be right. */
+  doubtful?: readonly number[];
   /** Measure a wiring again. Left out while that cannot be done. */
-  onRetake?: (index: number) => void;
+  onRetake?: ((index: number) => void) | undefined;
   /** The voltage on the leads when it is above the touch threshold. */
   hazard?: string | null;
 }
 
-export function VdpWiring({ width, height, report, steps, current, connected, resistances, sample, cables = {}, result = null, onRetake, hazard = null }: VdpWiringProps) {
-  const layout = layoutVdp(width, height, Object.keys(cables).length > 0);
+export function VdpWiring({ width, height, report, steps, current, connected, resistances, sample, cables = {}, words = null, doubtful = [], onRetake, hazard = null }: VdpWiringProps) {
+  const layout = layoutVdp(width, height, Object.keys(cables).length > 0, words?.note);
   const wirings = steps.map(wiringOf);
   const to = wirings[current] ?? null;
   const from = connected === null ? null : (wirings[connected] ?? null);
   if (to === null) return <p className={own.sub}>The backend gave no wiring to draw.</p>;
 
-  const done = result !== null && report.output === "off";
   const live = report.output === "on";
-  const instructing = report.output === "off" && !done;
+  const instructing = report.output === "off";
   const wrong = disagreement(report, 4);
-  const force = done ? "open" : instructing ? "asked" : forceLook(report, hazard !== null);
-  const sense = done || instructing ? force : (senseLook(report, 4, hazard !== null) ?? "asked");
+  // Whatever is asked, an output that is on or in doubt comes first.
+  const said = report.output === "off" ? words : null;
+  const force = instructing ? "asked" : forceLook(report, hazard !== null);
+  const sense = instructing ? force : (senseLook(report, 4, hazard !== null) ?? "asked");
   const sized = { width, height, "--text": `${layout.square.text}px`, "--heading": `${layout.heading}px`, "--strip": `${layout.strip}px` } as CSSProperties;
 
   return (
     <div className={own.wiring} style={sized}>
       <div>
         <h2 className={classes(own.step, report.output === "unknown" && own.alarm)} aria-live="polite">
-          {done ? sample : stepWords(report, from, to, current + 1)}
+          {said ? said.step : stepWords(report, from, to, current + 1)}
         </h2>
-        <p className={own.sub}>
+        <p className={classes(own.sub, said?.alarm && own.wrong)}>
           {wrong ? <strong className={own.alarm}>{wrong.join(", ")}. </strong> : null}
-          {done ? "Sheet resistance from the four wirings" : stepNote(report, hazard)}
+          {said?.note ?? stepNote(report, hazard)}
         </p>
       </div>
       <div className={own.body} data-list={layout.list ?? "none"}>
-        <Square layout={layout.square} from={instructing ? from : null} to={to} force={force} sense={sense} cables={cables} sample={sample} result={done ? result : null} />
+        <Square layout={layout.square} from={instructing ? from : null} to={to} force={force} sense={sense} cables={cables} sample={sample} />
         {layout.list ? <Moves from={instructing ? from : null} to={to} cables={cables} /> : null}
       </div>
       <ol className={classes(own.strip, layout.narrow && own.narrow)}>
         {steps.map((step, i) => {
           const wiring = wirings[i];
-          const now = i === current && !done;
+          const now = i === current && !words?.preview;
           const measured = resistances[i] ?? null;
           return (
             <li key={step.index} className={own.cell} aria-current={now ? "step" : undefined}>
               {wiring ? <Small wiring={wiring} /> : null}
-              <span className={own.value}>{measured ?? (now ? (live ? "measuring" : "now") : "–")}</span>
+              <span className={classes(own.value, doubtful.includes(i) && own.doubtful)} aria-description={doubtful.includes(i) ? "cannot be right" : undefined}>
+                {now && live ? "measuring" : (measured ?? (now ? "now" : "–"))}
+              </span>
               <span className={own.caption}>
                 Wiring {i + 1}
                 {wiring ? <span className={own.f76}>V {f76Labels(wiring)[0]}</span> : null}
               </span>
-              {measured !== null && onRetake && report.output === "off" ? (
+              {measured !== null && !now && onRetake && report.output === "off" ? (
                 <button type="button" className={own.retake} aria-label={`Retake wiring ${i + 1}`} onClick={() => onRetake(i)}>
                   Retake
                 </button>
@@ -110,15 +117,13 @@ interface SquareProps {
   sense: Look;
   cables: Partial<Record<Lead, Cable>>;
   sample: string;
-  result: { value: string; uncertainty: string } | null;
 }
 
-function Square({ layout: l, from, to, force, sense, cables, sample, result }: SquareProps) {
+function Square({ layout: l, from, to, force, sense, cables, sample }: SquareProps) {
   const { centre, side, text } = l;
   const live = isLive(force);
   const numeral = Math.max(text, Math.min(34, side * 0.085));
   const cut = Math.max(12, Math.min(44, side * 0.12));
-  const big = Math.min(side * 0.3, 150);
   const crossed = from !== null && LEADS.some((lead) => cornersMoved(from[lead], to[lead]) === 2);
   const flowing = force === "live";
   const { forceHi, forceLo } = to;
@@ -127,7 +132,6 @@ function Square({ layout: l, from, to, force, sense, cables, sample, result }: S
     <svg width={l.width} height={l.height} viewBox={`0 0 ${l.width} ${l.height}`} role="img" aria-label={`Square sample, contacts numbered counter-clockwise from the top left. ${wiringInWords(to)}.`} className={styles.drawing}>
       <rect x={centre.x - side / 2} y={centre.y - side / 2} width={side} height={side} className={styles.film} />
       {force === "hazard" ? <rect x={centre.x - side / 2} y={centre.y - side / 2} width={side} height={side} className={styles.energised} /> : null}
-      {result ? <rect x={centre.x - side / 2} y={centre.y - side / 2} width={side} height={side} className={styles.measured} /> : null}
       {lines.map((line, i) => (
         <path key={i} d={polyline(line.map((p) => ({ x: centre.x + p.x * side, y: centre.y + p.y * side })))} strokeWidth={1.25} className={styles.line} />
       ))}
@@ -143,16 +147,7 @@ function Square({ layout: l, from, to, force, sense, cables, sample, result }: S
           </g>
         );
       })}
-      {result ? (
-        <>
-          <text x={centre.x} y={centre.y + big * 0.22} textAnchor="middle" fontSize={big} className={own.result}>
-            {result.value}
-          </text>
-          <text x={centre.x} y={centre.y + big * 0.72} textAnchor="middle" fontSize={big * 0.36}>
-            {result.uncertainty}
-          </text>
-        </>
-      ) : crossed ? null : (
+      {crossed ? null : (
         <text x={centre.x} y={centre.y + text * 0.45} textAnchor="middle" fontSize={text * 1.3} strokeWidth={8} className={styles.name}>
           {fitted(sample, side * 0.6, text * 1.3)}
         </text>

@@ -57,7 +57,9 @@ test("the leads are only to be moved once the instrument has said its output is 
   assert.equal(step("unknown"), "Do not touch the leads: the output may be on");
   const note = (output: "on" | "off" | "unknown") => stepNote({ output, wires: 4, terminals: "front", atLimit: false }, "60 V");
   assert.match(note("off"), /cannot check the contacts/);
-  assert.match(note("on"), /^60 V on the leads/);
+  // A current is sourced: 60 V is what its limit lets the leads reach.
+  assert.match(note("on"), /^Up to 60 V on the leads/);
+  assert.match(note("off"), /Measure puts up to 60 V on the leads/);
   assert.doesNotMatch(note("unknown"), /Output off/);
 });
 

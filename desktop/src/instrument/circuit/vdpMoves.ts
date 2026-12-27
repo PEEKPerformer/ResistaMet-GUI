@@ -89,8 +89,8 @@ export function stepWords(report: CircuitReport, from: Wiring | null, to: Wiring
 /** The line under it. */
 export function stepNote(report: CircuitReport, hazard: string | null): string {
   if (report.output === "unknown") return "The instrument does not answer. Check its front panel.";
-  if (report.output === "off") return "Output off. The instrument cannot check the contacts.";
-  return `${hazard === null ? "" : `${hazard} on the leads. `}+I as drawn, then −I.`;
+  if (report.output === "off") return `Output off. ${hazard === null ? "" : `Measure puts up to ${hazard} on the leads. `}The instrument cannot check the contacts.`;
+  return `${hazard === null ? "" : `Up to ${hazard} on the leads. `}+I as drawn, then −I.`;
 }
 
 /** The two F76 voltages of a wiring, at +I and at -I. V AB,CD is the voltage of
