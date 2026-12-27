@@ -29,11 +29,14 @@ interface Props {
    *  new to draw; the same one is not called again for a moving pointer. */
   draw: (frame: Frame) => PlotFigure;
   read: (figure: PlotFigure, x: number, y: number) => CursorReading | null;
-  /** What a drag selects: a stretch of x, or a box. */
-  zoomAxes: "x" | "xy";
-  onView: (view: View) => void;
-  /** Set while a zoom is holding the view: the way back, by name. */
-  release: { label: string; run: () => void } | null;
+  /** What a drag selects: a stretch of x, or a box. Without it the plot
+   *  shows all there is and does not zoom. */
+  zoom?: {
+    axes: "x" | "xy";
+    onView: (view: View) => void;
+    /** Set while a zoom is holding the view: the way back, by name. */
+    release: { label: string; run: () => void } | null;
+  };
   about: PlotAbout;
   tools?: ReactNode;
 }
@@ -51,7 +54,7 @@ interface Drag {
   pan: boolean;
 }
 
-export function PlotShell({ draw, read, zoomAxes, onView, release, about, tools }: Props) {
+export function PlotShell({ draw, read, zoom, about, tools }: Props) {
   const id = useId().replace(/\W/g, "");
   const chart = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -84,7 +87,7 @@ export function PlotShell({ draw, read, zoomAxes, onView, release, about, tools 
   };
 
   const onPointerDown = (e: PointerEvent<SVGSVGElement>) => {
-    if (e.button !== 0 || !figure) return;
+    if (e.button !== 0 || !figure || !zoom) return;
     const { x, y } = at(e);
     e.currentTarget.setPointerCapture(e.pointerId);
     setDrag({ figure, fromX: x, fromY: y, pan: e.shiftKey });
@@ -94,16 +97,16 @@ export function PlotShell({ draw, read, zoomAxes, onView, release, about, tools 
     setPointer(to);
     // A pan moves the view it started from, so data arriving meanwhile
     // cannot pull the plot out from under the pointer.
-    if (drag?.pan) onView(selection(drag, drag.fromX - to.x, drag.fromY - to.y));
+    if (drag?.pan) zoom?.onView(selection(drag, drag.fromX - to.x, drag.fromY - to.y));
   };
   const onPointerUp = (e: PointerEvent<SVGSVGElement>) => {
-    if (!drag) return;
+    if (!drag || !zoom) return;
     const { x, y } = at(e);
     setDrag(null);
     if (drag.pan) return;
     const wide = Math.abs(x - drag.fromX) >= DRAG_MIN;
-    const tall = zoomAxes === "x" || Math.abs(y - drag.fromY) >= DRAG_MIN;
-    if (wide && tall) onView(box(drag, x, y));
+    const tall = zoom.axes === "x" || Math.abs(y - drag.fromY) >= DRAG_MIN;
+    if (wide && tall) zoom.onView(box(drag, x, y));
   };
 
   const save = async (kind: "png" | "svg") => {
@@ -121,9 +124,9 @@ export function PlotShell({ draw, read, zoomAxes, onView, release, about, tools 
     <div className={styles.host}>
       <div className={styles.bar}>
         <span className={`${styles.reading} num`}>{saveError ? `Not saved: ${saveError}` : (reading?.text ?? "")}</span>
-        {release ? (
-          <button type="button" className={styles.release} onClick={release.run}>
-            {release.label}
+        {zoom?.release ? (
+          <button type="button" className={styles.release} onClick={zoom.release.run}>
+            {zoom.release.label}
           </button>
         ) : null}
         {tools}
@@ -140,6 +143,7 @@ export function PlotShell({ draw, read, zoomAxes, onView, release, about, tools 
         {picture}
         <svg
           className={styles.overlay}
+          data-zooms={zoom !== undefined}
           role="img"
           aria-label={plotHeading(about).title}
           onPointerDown={onPointerDown}
@@ -147,9 +151,9 @@ export function PlotShell({ draw, read, zoomAxes, onView, release, about, tools 
           onPointerUp={onPointerUp}
           onPointerCancel={() => setDrag(null)}
           onPointerLeave={() => setPointer(null)}
-          onDoubleClick={() => release?.run()}
+          onDoubleClick={() => zoom?.release?.run()}
         >
-          {figure && drag && !drag.pan && pointer ? <Selection figure={figure} drag={drag} to={pointer} axes={zoomAxes} /> : null}
+          {figure && zoom && drag && !drag.pan && pointer ? <Selection figure={figure} drag={drag} to={pointer} axes={zoom.axes} /> : null}
           {figure && reading?.line !== undefined ? (
             <line className={styles.crosshair} x1={reading.line} x2={reading.line} y1={figure.panels[0]!.top} y2={figure.panels.at(-1)!.bottom} />
           ) : null}

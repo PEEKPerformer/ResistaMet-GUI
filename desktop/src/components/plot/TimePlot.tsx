@@ -47,9 +47,11 @@ export function TimePlot({ data, version = 0, traces, windowS = 0, scope, releas
     <PlotShell
       draw={draw}
       read={read}
-      zoomAxes="x"
-      onView={(view) => setHeld({ scope: wanted, view: view.x })}
-      release={zoom ? { label: releaseLabel, run: () => setHeld(null) } : null}
+      zoom={{
+        axes: "x",
+        onView: (view) => setHeld({ scope: wanted, view: view.x }),
+        release: zoom ? { label: releaseLabel, run: () => setHeld(null) } : null,
+      }}
       about={about}
       tools={
         <>

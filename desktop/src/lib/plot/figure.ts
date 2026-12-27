@@ -73,6 +73,12 @@ export interface Panel {
   /** Share of the height; 1 unless given. */
   weight?: number;
   curves: Curve[];
+  /** Counts: bars from the foot of the axis, ticked in whole numbers. */
+  bars?: { color: DataColor; at: { from: number; to: number; count: number }[] };
+  /** Vertical error bars. */
+  whiskers?: { color: DataColor; at: { x: number; low: number; high: number }[] };
+  /** A dashed level across the panel. */
+  level?: number;
 }
 
 export interface PlotSpec {
@@ -81,7 +87,8 @@ export interface PlotSpec {
   width: number;
   height: number;
   palette: PlotPalette;
-  x: { label: string; scale: Scale; unit: string | "time" };
+  /** `ticks` for an axis that is not a quantity: named places along it. */
+  x: { label: string; scale: Scale; unit: string | "time"; ticks?: Ticks };
   panels: Panel[];
   marks?: { at: number; label: string }[];
   flags?: FlagSpan[];
@@ -167,7 +174,7 @@ export function layoutPlot(spec: PlotSpec): PlotFigure {
   const placed = spec.panels.map((panel, k) => {
     const top = y + PANEL_HEAD;
     y = top + share * weights[k]!;
-    return { panel, top, bottom: y, ticks: quantityTicks(panel.scale, panel.unit, clamp((y - top) / 38, 2, 8)) };
+    return { panel, top, bottom: y, ticks: quantityTicks(panel.scale, panel.unit, clamp((y - top) / 38, 2, 8), panel.bars !== undefined) };
   });
   const widest = Math.max(4, ...placed.flatMap((p) => p.ticks.labels.map((label) => label.length)));
   // In steps, so that a digit more or less does not move the whole plot.
@@ -183,7 +190,7 @@ export function layoutPlot(spec: PlotSpec): PlotFigure {
   }
 
   const columns = clamp((right - left) / 90, 2, 10);
-  const xTicks: Ticks = x.unit === "time" ? timeTicks(x.scale, columns) : quantityTicks(x.scale, x.unit, columns);
+  const xTicks: Ticks = x.ticks ?? (x.unit === "time" ? timeTicks(x.scale, columns) : quantityTicks(x.scale, x.unit, columns));
 
   placed.forEach(({ panel, top, bottom, ticks }, k) => {
     const toY = (v: number) => project(v, panel.scale, bottom, top);
@@ -197,7 +204,15 @@ export function layoutPlot(spec: PlotSpec): PlotFigure {
     });
     prims.push({ kind: "rect", x: left, y: top, width: right - left, height: Math.max(0, bottom - top), stroke: palette.frame });
 
-    // Marks under the trace, so that they never hide a reading.
+    if (panel.bars) {
+      const fill = palette.data[panel.bars.color];
+      for (const { from, to, count } of panel.bars.at) {
+        // The gap between bars is the plot showing through, not a line on it.
+        if (count > 0) prims.push({ kind: "rect", x: toX(from) + 0.5, y: toY(count), width: Math.max(1, toX(to) - toX(from) - 1), height: bottom - toY(count), fill });
+      }
+    }
+    // Marks under the trace, so that they never hide a reading; over bars,
+    // which would hide them.
     for (const mark of spec.marks ?? []) {
       if (mark.at < x.scale.min || mark.at > x.scale.max) continue;
       const at = toX(mark.at);
@@ -205,6 +220,17 @@ export function layoutPlot(spec: PlotSpec): PlotFigure {
       if (k > 0 || mark.label.length > MARK_LABEL_MAX) continue;
       const fits = at + 4 + mark.label.length * CHAR <= right;
       prims.push({ kind: "text", x: fits ? at + 4 : at - 4, y: top + 14, text: mark.label, size: 10, fill: palette.muted, anchor: fits ? "start" : "end" });
+    }
+
+    if (panel.level !== undefined) prims.push(horizontal(toY(panel.level), left, right, { stroke: palette.muted, dash: "6 4" }));
+    if (panel.whiskers) {
+      const stroke = palette.data[panel.whiskers.color];
+      let d = "";
+      for (const { x: at, low, high } of panel.whiskers.at) {
+        const [c, y1, y2] = [px(toX(at)), px(toY(low)), px(toY(high))];
+        d += `M${c} ${y1}L${c} ${y2}M${c - 5} ${y1}L${c + 5} ${y1}M${c - 5} ${y2}L${c + 5} ${y2}`;
+      }
+      if (d) prims.push({ kind: "path", d, stroke, strokeWidth: LINE_WIDTH, clip });
     }
 
     for (const curve of panel.curves) {
@@ -280,6 +306,6 @@ function vertical(x: number, y1: number, y2: number, paint: { stroke: string; da
   return { kind: "line", x1: x, y1, x2: x, y2, strokeWidth: 1, ...paint };
 }
 
-function horizontal(y: number, x1: number, x2: number, paint: { stroke: string }): Prim {
+function horizontal(y: number, x1: number, x2: number, paint: { stroke: string; dash?: string }): Prim {
   return { kind: "line", x1, y1: y, x2, y2: y, strokeWidth: 1, ...paint };
 }

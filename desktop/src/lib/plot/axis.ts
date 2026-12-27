@@ -90,8 +90,9 @@ export interface Ticks {
 }
 
 /** Ticks for a quantity: one prefix for the axis, stated once in its title.
- *  A log axis can span many prefixes, so there each tick carries its own. */
-export function quantityTicks(scale: Scale, unit: string, target: number): Ticks {
+ *  A log axis can span many prefixes, so there each tick carries its own.
+ *  `whole` is for counts, which have no tick at one and a half. */
+export function quantityTicks(scale: Scale, unit: string, target: number, whole = false): Ticks {
   if (scale.log) {
     const at = logTicks(scale, target);
     return { at, labels: at.map((v) => shortEngineering(v, unit)), unit };
@@ -99,6 +100,7 @@ export function quantityTicks(scale: Scale, unit: string, target: number): Ticks
   let at: number[] = [];
   // One tick gives no idea of the scale: finer until there are two.
   for (let n = target; at.length < 2 && n < target + 8; n++) at = multiples(niceStep(scale.max - scale.min, n), scale);
+  if (whole) at = at.filter(Number.isInteger);
   const largest = at.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
   return { at, labels: axisLabels(at, unit).map((label) => label.split(" ")[0]!), unit: prefixFor(largest || 1, unit).prefix + unit };
 }

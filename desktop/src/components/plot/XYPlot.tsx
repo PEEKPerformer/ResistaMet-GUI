@@ -30,9 +30,11 @@ export function XYPlot({ curves, axes, about }: Props) {
     <PlotShell
       draw={draw}
       read={read}
-      zoomAxes="xy"
-      onView={(view) => setHeld({ curves, view })}
-      release={zoom ? { label: "Whole curve", run: () => setHeld(null) } : null}
+      zoom={{
+        axes: "xy",
+        onView: (view) => setHeld({ curves, view }),
+        release: zoom ? { label: "Whole curve", run: () => setHeld(null) } : null,
+      }}
       about={about}
       tools={
         <>
