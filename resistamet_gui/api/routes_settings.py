@@ -12,7 +12,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from .. import connection, visa_backend
 from ..schema.describe import fixed_values, key_descriptions
@@ -20,10 +20,11 @@ from ..schema.hazard import preview as hazard_preview
 from ..schema.profile import SECTION_MODELS, section_issues
 from ..schema.resolve import allowed_override_keys, resolve_run_settings
 from ..schema.settings_common import InstrumentSettings, SafetySettings
-from ..schema.settings_modes import (MODE_MODELS, PROMPT_TIMEOUT_MAX_S, RunRequest,
-                                     TestRequest)
+from ..schema.settings_modes import (MODE_MODELS, PROMPT_TIMEOUT_MAX_S, ResistanceSettings,
+                                     RunRequest, TestRequest)
 from ..session.manager import MeasurementSession, SessionBusy
-from ..session.status import IdentifyReply, ScanReply
+from ..session.cable_null import CableNullRecord, last_measured
+from ..session.status import CableNullReply, IdentifyReply, ScanReply
 from ..session.vdp_run import wiring_protocol
 from ..simulator import is_practising
 from ..testdefs.resolve import resolve_test_run
@@ -75,6 +76,16 @@ class IdentifyRequest(BaseModel):
     visa_library: Optional[str] = None
     #: None = this machine's configured GPIB interface; '' = none.
     gpib_interface: Optional[str] = None
+
+
+class CableNullRequest(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    test_current_a: float
+
+    @field_validator('test_current_a')
+    @classmethod
+    def _as_a_run_s(cls, value: float) -> float:
+        return ResistanceSettings(res_test_current=value).res_test_current
 
 
 def _config(request: Request):
@@ -468,3 +479,33 @@ def identify(body: IdentifyRequest, request: Request,
         raise busy_as_conflict(exc)
     return IdentifyReply(
         **found, diagnosis=connection.unsupported_model(body.address, found['idn'])).model_dump()
+
+
+def _at_the_window(role: str = Depends(require_token)) -> None:
+    if role != UI_ROLE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                             detail="the cable null is for the person at the instrument")
+
+
+@router.get("/instruments/cable-null", dependencies=[Depends(_at_the_window)])
+def read_cable_null(request: Request):
+    """What was last measured of the cables at this machine's instrument."""
+    return CableNullReply(cable_null=last_measured(_config(request).get_gpib_address())).model_dump()
+
+
+@router.post("/instruments/cable-null",
+             dependencies=[Depends(_at_the_window), Depends(refuse_unread_settings)])
+def measure_cable_null(body: CableNullRequest, request: Request,
+                       session: MeasurementSession = Depends(get_session)) -> CableNullRecord:
+    """Measure them, with the probe tips shorted together, and keep the number.
+
+    A person has to have shorted the tips, so only the window may ask. When
+    the output could not be confirmed off, the session's status says so.
+    """
+    config = _config(request)
+    try:
+        return session.measure_cable_null(
+            body.username, body.test_current_a, config.get_gpib_address(),
+            config.get_visa_library(), config.get_gpib_interface())
+    except SessionBusy as exc:
+        raise busy_as_conflict(exc)

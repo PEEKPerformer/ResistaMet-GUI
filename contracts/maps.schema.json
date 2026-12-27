@@ -593,6 +593,147 @@
     },
     "SpotPreflight": {
       "$defs": {
+        "AppliedCorrection": {
+          "additionalProperties": false,
+          "description": "How a run's rows get Rs and rho from V and I, in terms a person can check.\n\n``Rs = factor x V/I``, with everything the rows apply in ``factor``; it is\nabsent when they have no finite Rs. ``method`` is the file header's\n``params.method``: ``f84`` as soon as one of ``f84_inputs`` is set,\notherwise ``legacy``, where ``factor`` is ``k_factor`` x ``alpha`` (alpha\nabsent when ``fpp_model`` has none in Rs).\n\n``thickness_ratio`` is t/s, absent without a thickness.\n``thickness_term`` is the F(t/s) the rows apply, absent when they apply\nnone. ``thickness_error`` is what that costs, a fraction of Rs and rho:\npresent when t/s is 0.4 or more, where F84 X1.3 stops calling the term 1,\nand the rows leave it out.\n\n``rho_from``: ``thickness`` is rho = Rs x t, ``bulk`` is 2 pi s x V/I, and\n``none`` is no rho for want of a thickness. With ``temperature_c`` and\n``dopant_type`` rho is the value at 23 C; Rs never is.",
+          "properties": {
+            "alpha": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Alpha"
+            },
+            "dopant_type": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "n",
+                    "p"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Dopant Type"
+            },
+            "f84_inputs": {
+              "items": {
+                "enum": [
+                  "size",
+                  "shape",
+                  "temperature"
+                ],
+                "type": "string"
+              },
+              "title": "F84 Inputs",
+              "type": "array"
+            },
+            "factor": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Factor"
+            },
+            "k_factor": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "K Factor"
+            },
+            "method": {
+              "enum": [
+                "legacy",
+                "f84"
+              ],
+              "title": "Method",
+              "type": "string"
+            },
+            "rho_from": {
+              "enum": [
+                "thickness",
+                "bulk",
+                "none"
+              ],
+              "title": "Rho From",
+              "type": "string"
+            },
+            "temperature_c": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Temperature C"
+            },
+            "thickness_error": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Thickness Error"
+            },
+            "thickness_ratio": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Thickness Ratio"
+            },
+            "thickness_term": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Thickness Term"
+            }
+          },
+          "required": [
+            "method",
+            "rho_from"
+          ],
+          "title": "AppliedCorrection",
+          "type": "object"
+        },
         "SampleGeometry": {
           "additionalProperties": false,
           "description": "The lateral outline of a thin sample with insulating edges.\n\n``unbounded`` means a sheet large enough that its edges do not matter,\nwhich is what the software assumed before it knew about outlines.",
@@ -652,7 +793,7 @@
         }
       },
       "additionalProperties": false,
-      "description": "What a four-point run with these settings would record about a spot.\n\n``geometry_factor`` is the closed-form lateral factor with the probe at\nthe centre of ``sample``, pointing along ``angle_deg``: pi / ln 2 for an\nunbounded sheet, absent when the probe does not fit on the sample.\n``factor_rows`` is the lateral factor the run's rows would apply (the\ntable look-up or K*alpha, thickness term divided out), absent when the\nrows have no finite Rs.\n\nThe rest describes the spot's position and is absent -- ``checked`` false\n-- when no spot was given, the spot has no position or the sample no\nedges. The values are the ones the file header's ``spot`` block and the\n``geometry_warning`` event carry; the errors are fractions.",
+      "description": "What a four-point run with these settings would record about a spot.\n\n``geometry_factor`` is the closed-form lateral factor with the probe at\nthe centre of ``sample``, pointing along ``angle_deg``: pi / ln 2 for an\nunbounded sheet, absent when the probe does not fit on the sample.\n``factor_rows`` is the lateral factor the run's rows would apply (the\ntable look-up or K*alpha, thickness term divided out), absent when the\nrows have no finite Rs. ``correction`` says how the rows get there.\n\nThe rest describes the spot's position and is absent -- ``checked`` false\n-- when no spot was given, the spot has no position or the sample no\nedges. The values are the ones the file header's ``spot`` block and the\n``geometry_warning`` event carry; the errors are fractions.",
       "properties": {
         "angle_deg": {
           "title": "Angle Deg",
@@ -678,6 +819,9 @@
           ],
           "default": null,
           "title": "Compared With"
+        },
+        "correction": {
+          "$ref": "#/$defs/AppliedCorrection"
         },
         "edge_clearance_s": {
           "anyOf": [
@@ -801,7 +945,8 @@
         "sample",
         "spacing_mm",
         "angle_deg",
-        "edge_warn_pct"
+        "edge_warn_pct",
+        "correction"
       ],
       "title": "SpotPreflight",
       "type": "object"

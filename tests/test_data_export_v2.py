@@ -1,4 +1,4 @@
-"""Tests for the v2.0 export pipeline (CsvExporter, Hdf5Exporter, parse_metadata, factory)."""
+"""Tests for the export pipeline (CsvExporter, Hdf5Exporter, parse_metadata, factory)."""
 
 import gzip
 import json
@@ -10,12 +10,12 @@ from resistamet_gui.data_export import (
     CsvExporter,
     Hdf5Exporter,
     LegacyDualExporter,
-    build_metadata,
     get_column_config,
     make_exporter,
     metadata_from_lines,
     parse_metadata,
 )
+from resistamet_gui.session.run_header import build_metadata
 
 
 # --------------------------------- Fixtures ---------------------------------
@@ -52,7 +52,7 @@ class TestCsvExporter:
         exp.finalize()
 
         text = exp.output_paths[0].read_text(encoding='utf-8')
-        assert "# resistamet_format_version: 2.0" in text
+        assert text.startswith("# resistamet_format_version: 3.0\n")
         assert "# user: brenden" in text
         assert "# params.test_current_A: 0.001" in text
         assert "# units: s,Ω" in text
@@ -279,7 +279,7 @@ class TestParseMetadataTextKeys:
 #: Per mode, a column no other mode writes and a param with a value only that
 #: mode records from ``_settings_for``.
 _MODE_MARKERS = {
-    'resistance': ('R_ohm', 'params.test_current_A', 1e-3),
+    'resistance': ('R_ohm', 'params.measurement_type', '2-wire'),
     'source_v': ('V_set', 'params.source_voltage_V', 1.0),
     'source_i': ('I_set', 'params.source_current_A', 2e-3),
     'four_point': ('Rs_ohm_sq', 'params.probe_spacing_cm', 0.1016),

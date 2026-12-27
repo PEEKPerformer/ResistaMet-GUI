@@ -26,9 +26,9 @@ class ResistanceSettings(SettingsModel):
     res_test_current: float = Field(
         default=_M['res_test_current'], ge=1e-7, le=3.0,
         description="Current sourced, with res_auto_range off. With it on, auto-ohms "
-                    "chooses the current per range (100 mA seen for a 1 mA request) and "
-                    "the Current column records it; the file name (…_R_1.00mA) and "
-                    "params.test_current_A still give this value.")
+                    "chooses the current per range (100 mA seen for a 1 mA request): the "
+                    "file has that one in I_meas and current_used, and this one under "
+                    "not_used.")
     res_voltage_compliance: float = Field(default=_M['res_voltage_compliance'], ge=0.1, le=200.0)
     res_measurement_type: Literal['2-wire', '4-wire'] = Field(
         default=_M['res_measurement_type'],

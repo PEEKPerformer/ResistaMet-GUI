@@ -6,6 +6,7 @@ wiring as the run asks for it. The person's answers are scripted too.
 import csv
 import math
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -14,6 +15,8 @@ from resistamet_gui.constants import KEITHLEY_COMPLIANCE_MAGIC_NUMBER
 from resistamet_gui.data_export import parse_metadata
 from resistamet_gui.session.control import RunControl
 from resistamet_gui.session.emitter import EventEmitter, ListSink
+from resistamet_gui.session.run_summary import summarise
+from resistamet_gui.session.run_text import read_lines
 from resistamet_gui.session.vdp_run import VdpRun
 
 CURRENT = 1e-3
@@ -132,6 +135,12 @@ class TestWhatTheTwoGroupsShow:
 
 
 class TestRetakeOnRequest:
+    def test_the_file_is_whole_and_says_what_was_answered(self, ran):
+        run = ran([12.4, 17.3, 12.4], ['proceed', 'retake_1', 'proceed', 'abort'])
+        assert summarise(read_lines(Path(run.path)))['unchanged'] is True
+        assert [run.footer[f'answers.{n}.answer'] for n in (1, 2, 3, 4)] == [
+            'proceed', 'retake_1', 'proceed', 'abort']
+
     def test_the_new_reading_counts_and_the_old_one_stays(self, ran):
         run = ran([12.4, 17.3, 12.4, 17.5, 17.6],
                   ['proceed', 'proceed', 'proceed', 'retake_2'])

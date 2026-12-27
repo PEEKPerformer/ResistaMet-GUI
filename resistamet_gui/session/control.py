@@ -73,6 +73,8 @@ class RunControl:
         self._prompt: Optional[PendingPrompt] = None
         self._answer: Optional[str] = None
         self._answer_fields: Dict[str, Any] = {}
+        #: Who gave the last answer, as ``answer_prompt`` was told.
+        self.answered_by: Optional[str] = None
         self._prompt_count = 0
 
     @property
@@ -191,7 +193,7 @@ class RunControl:
                 requires_human=requires_human, detail=dict(detail or {}),
             )
             self._prompt = prompt
-            self._answer = None
+            self._answer = self.answered_by = None
             # Under the lock, and never once the run is finishing: finish()
             # records its reason under this lock before it sets the gate, so
             # a stop that beat this prompt is seen here and its wake-up is
@@ -202,8 +204,11 @@ class RunControl:
         return prompt
 
     def answer_prompt(self, prompt_id: str, choice: str,
-                       fields: Optional[Dict[str, Any]] = None) -> bool:
+                       fields: Optional[Dict[str, Any]] = None, by: str = 'ui') -> bool:
         """Answer the pending prompt. First valid answer wins; stale ids lose.
+
+        ``by`` is the role that answers: ``ui``, a person at a window, or
+        ``agent``. The run's file records it.
 
         ``fields`` carries anything the answer needs beyond the choice — the
         safety dialog's "don't show again", for instance.
@@ -225,6 +230,7 @@ class RunControl:
                     f"the options are {', '.join(prompt.options)}")
             self._answer = choice
             self._answer_fields = dict(fields or {})
+            self.answered_by = by
         self.proceed_event.set()
         return True
 

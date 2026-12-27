@@ -38,6 +38,7 @@ from ..data_export import effective_filter_type
 from ..formatting import format_power, four_point_power_warning
 from ..status_word import COMPLIANCE, most_serious
 from .control import RunStopped
+from .question import ask
 from .reading import volts_and_status
 from .samples import is_overflow
 from .state_check import OTHER_LIMITS
@@ -222,18 +223,11 @@ def _proceed(control, events, detail: Dict[str, Any], prompt_timeout_s: Optional
         return False
     # Not requires_human: it is a judgement about data quality, inside the
     # power and compliance limits that hold whoever answers.
-    prompt = control.raise_prompt(PROMPT_KIND, ['proceed', 'abort'],
-                                  requires_human=False, detail=detail)
-    events.emit('prompt', {
-        'prompt_id': prompt.prompt_id, 'kind': prompt.kind, 'options': prompt.options,
-        'requires_human': prompt.requires_human, 'detail': prompt.detail,
-    })
-    choice, _fields = control.wait_for_prompt(prompt_timeout_s)
-    events.emit('prompt_resolved', {'prompt_id': prompt.prompt_id, 'choice': choice})
-    if choice is None and not control.stopped():
-        control.finish('prompt_timeout')
-        events.warn('prompt_timeout',
-                    "No answer to the auto-select question; abandoning the run.")
+    choice, _fields = ask(control, events, PROMPT_KIND, ['proceed', 'abort'], detail,
+                          prompt_timeout_s,
+                          "No answer to the auto-select question; abandoning the run.",
+                          requires_human=False)
+    if choice is None and control.finish_reason == 'prompt_timeout':
         return False
     if choice != 'proceed':
         events.log('autoselect_declined',

@@ -24,9 +24,9 @@ from dataclasses import asdict
 from itertools import islice
 from typing import Any, Dict, Iterable, Iterator, List, Optional
 
-from ..calculations_sweep import SweepLeg, analyse_sweep
+from ..calculations_sweep import SweepLeg, analyse_sweep, points_one_way
 from ..constants import F76_HOMOGENEITY_TOLERANCE_PCT
-from ..data_export import metadata_from_lines
+from ..data_export import Checked, metadata_from_lines
 from .old_files import OLD_BLOCK, old_metadata, todays_columns
 from .run_statistics import NOT_IN_COMPLIANCE, QUANTITIES, Running, RunStatistics, number
 
@@ -51,7 +51,8 @@ class RunFile:
     """
 
     def __init__(self, lines: Iterable[str], mode: Optional[str] = None):
-        self._lines = iter(lines)
+        self._checked = Checked(lines)
+        self._lines = iter(self._checked)
         self._end: List[str] = []
         self.columns: List[str] = []
         header: List[str] = []
@@ -84,6 +85,12 @@ class RunFile:
                 yield line
 
     @property
+    def unchanged(self) -> Optional[bool]:
+        """Once every line has been read: whether they are the ones the run
+        wrote (``data_export.Checked``)."""
+        return self._checked.unchanged
+
+    @property
     def end(self) -> Optional[Dict[str, Any]]:
         """The end block, once the rows have been read. None in an open run's file."""
         return self._read(self._end) if self._end else None
@@ -101,7 +108,9 @@ def summarise(lines: Iterable[str], first_rows: Optional[int] = None,
     result, the compliance rows and the marks alike. A mode with no sample
     count runs until it is stopped and always writes a few rows past the N that
     were wanted; this summarises the N. ``rows`` is then how many were
-    summarised and ``rows_total`` how many the file holds. ``mode``: as
+    summarised and ``rows_total`` how many the file holds. ``unchanged`` says
+    whether the file is still what the run wrote; None when it has no checksum.
+    ``mode``: as
     ``RunFile`` takes it. ``only_result`` leaves the statistics of each column
     out, which is half the time of a long file.
     """
@@ -136,6 +145,7 @@ def summarise(lines: Iterable[str], first_rows: Optional[int] = None,
     units = dict(zip(run.columns, run.units))
     summary: Dict[str, Any] = {
         'metadata': run.metadata, 'end': end, 'finalized': end is not None, 'rows': used,
+        'unchanged': None if only_result else run.unchanged,
         'columns': {name: {'unit': units.get(name) or None, 'count': values.n,
                            'mean': values.mean, 'sd': values.sd, 'min': values.min,
                            'max': values.max, 'last': values.last}
@@ -308,7 +318,7 @@ def _points_one_way(metadata: Dict[str, Any]) -> Optional[int]:
         return None
     try:
         start, stop, step = (float(metadata[f'params.{key}']) for key in ('start', 'stop', 'step'))
-        return round(abs(stop - start) / abs(step)) + 1
+        return points_one_way(start, stop, step)
     except (KeyError, TypeError, ValueError, ZeroDivisionError):
         return None
 

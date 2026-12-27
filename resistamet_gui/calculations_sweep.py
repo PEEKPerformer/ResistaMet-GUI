@@ -49,6 +49,11 @@ ROUNDING = 1e-9
 _NAN = float('nan')
 
 
+def points_one_way(start: float, stop: float, step: float) -> int:
+    """How many points one leg has. The instrument keeps this number, not the step."""
+    return round(abs(stop - start) / abs(step)) + 1
+
+
 class SweepLeg(NamedTuple):
     """One direction of a sweep, point by point, as the instrument returned it."""
 

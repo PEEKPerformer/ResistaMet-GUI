@@ -17,12 +17,16 @@ from pydantic import Field, StrictBool, model_validator
 
 from ..safety import MAX_SILENCE_DAYS, SECONDS_PER_DAY
 from ..schema.connection import ConnectionDiagnosis
+from .cable_null import CableNullRecord
 from .events import EventModel, InstrumentStatePayload
 
-#: ``idle``; ``identifying`` while ``identify`` holds the bus; the rest belong
-#: to a run. ``awaiting_prompt`` and ``paused`` are read off the run's control.
-SessionState = Literal['idle', 'identifying', 'running', 'paused',
+#: ``idle``; ``identifying`` and ``nulling`` while ``identify`` or a cable null
+#: holds the bus; the rest belong to a run. ``awaiting_prompt`` and ``paused``
+#: are read off the run's control.
+SessionState = Literal['idle', 'identifying', 'nulling', 'running', 'paused',
                        'awaiting_prompt', 'stopping']
+#: The states in which there is no run.
+NO_RUN = ('idle', 'identifying', 'nulling')
 
 
 class PendingPrompt(EventModel):
@@ -107,6 +111,12 @@ class IdentifyReply(InstrumentInfo):
     """
 
     diagnosis: Optional[ConnectionDiagnosis]
+
+
+class CableNullReply(EventModel):
+    """What ``GET /instruments/cable-null`` answers; None when none was measured."""
+
+    cable_null: Optional[CableNullRecord]
 
 
 class VisaBackend(EventModel):

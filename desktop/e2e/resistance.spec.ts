@@ -117,7 +117,7 @@ test("what is not as in the profile is named, and goes back in one press", async
 });
 
 test("a cable null is measured, shown, taken off 2-wire readings only, and cleared", async ({ app, backend, page }) => {
-  // The route as it is specified; the backend's own is not in yet.
+  // The simulator's tips cannot be shorted, so what they read is given here.
   const measured = { resistance_ohm: 0.183, test_current_a: 1e-3, measured_at: Date.now() / 1000, measured_by: "Ada", address: "GPIB0::24::INSTR" };
   let asked: unknown = null;
   await page.route("**/instruments/cable-null", async (route) => {

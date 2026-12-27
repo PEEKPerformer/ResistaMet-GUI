@@ -6,6 +6,7 @@ from typing import Any, Dict, Optional, Tuple
 import pyvisa
 
 from . import output_marker, visa_backend
+from .calculations_sweep import points_one_way
 from .connection import Attempt, ConnectFailed, NotListed, diagnose
 from .constants import MAX_SWEEP_POINTS
 
@@ -225,7 +226,7 @@ class Keithley2400(VisaInstrument):
             nplc: Integration time
             source_delay: Delay per step in seconds
         """
-        points = int(round(abs(stop - start) / step)) + 1 if step != 0 else 1
+        points = points_one_way(start, stop, step) if step != 0 else 1
         if points > MAX_SWEEP_POINTS:
             # Checked before anything is sent. The trigger count tops out at
             # 2500; a larger one is rejected, the count stays at 1, and the

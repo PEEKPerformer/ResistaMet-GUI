@@ -21,6 +21,7 @@ FaultCode = Literal[
     'timeout',             # it had answered, then stopped
     'link_lost',           # the adapter or the connection went away
     'bad_address',         # not a VISA resource name
+    'not_shorted',         # it answered, and the cable null it read is none
     'unknown',
 ]
 

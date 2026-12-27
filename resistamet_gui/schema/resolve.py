@@ -34,8 +34,9 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, ConfigDict
 
 from ..calculations import four_point_power_level, four_point_worst_case_power_w
+from ..calculations_sweep import points_one_way
 from ..constants import MAX_SWEEP_POINTS, MODE_DISPLAY_NAMES, MODE_TIMING_OVERRIDES
-from ..formatting import format_power, four_point_power_warning
+from ..formatting import CABLE_NULL_IN_4_WIRE, format_power, four_point_power_warning
 from .settings_common import (
     AgentLimitSettings,
     AuxSensorSettings,
@@ -460,8 +461,7 @@ def _points_one_way(m_cfg: Dict[str, Any]) -> Optional[int]:
     step = abs(float(m_cfg.get('sweep_step', 0.0)))
     if not step > 0:
         return None
-    span = abs(float(m_cfg.get('sweep_stop', 0.0)) - float(m_cfg.get('sweep_start', 0.0)))
-    return round(span / step) + 1
+    return points_one_way(float(m_cfg.get('sweep_start', 0.0)), float(m_cfg.get('sweep_stop', 0.0)), step)
 
 
 def _sweep_points(m_cfg: Dict[str, Any]) -> Optional[int]:
@@ -528,12 +528,12 @@ def _warnings(m_cfg: Dict[str, Any], mode: str, failed: set,
               derived: Dict[str, Any]) -> List[SettingsWarning]:
     """What the run would warn about, from the numbers it would judge.
 
-    Two today. A sampling rate above ``derived['max_rate_hz']``, the timing
+    Three today. A sampling rate above ``derived['max_rate_hz']``, the timing
     model the PySide6 window caps its rate with (``timing.py``): the run
     does not refuse it, it reads as fast as the instrument answers. And a
     four-point worst-case power above ``fpp_power_warn_w``, judged by the
     function the run's pre-flight uses (``session/configure.py``), which
-    logs a warning and goes on.
+    logs a warning and goes on. And a cable null in a 4-wire run.
 
     Each reads only values that validated, like ``_derive``. Never raises.
     """
@@ -564,6 +564,10 @@ def _warnings(m_cfg: Dict[str, Any], mode: str, failed: set,
                 message=four_point_power_warning(worst_case, warn_w,
                                                  m_cfg.get('fpp_current'))
                 + " The run will warn and go on."))
+    if (mode == 'resistance' and m_cfg.get('res_measurement_type') == '4-wire'
+            and m_cfg.get('res_cable_null')):
+        warnings.append(SettingsWarning(keys=['res_cable_null', 'res_measurement_type'],
+                                        message=CABLE_NULL_IN_4_WIRE))
     return warnings
 
 

@@ -25,10 +25,11 @@ from hypothesis import strategies as st
 from pydantic import ValidationError
 
 from resistamet_gui.data_export import (
-    CsvExporter, _format_scalar, _parse_scalar, build_metadata, parse_metadata,
+    CsvExporter, _format_scalar, _parse_scalar, parse_metadata,
 )
 from resistamet_gui.schema.settings_modes import RunRequest
 from resistamet_gui.schema.spots import SpotRequest
+from resistamet_gui.session.run_header import build_metadata
 
 # No deadline: each example creates a file, and file-system latency on a
 # shared CI runner is not what is being tested. tmp_path is function-scoped,
@@ -145,7 +146,8 @@ class TestFileRoundTrip:
         text_keys = [k for k, v in written.items() if isinstance(v, str)]
         read = parse_metadata(path, text_keys=text_keys)
 
-        assert read.pop("resistamet_format_version") == 2.0
+        assert read.pop("resistamet_format_version") == 3.0
+        assert read.pop("sha256", None) or not tail
         assert read.pop("units") == ["s", "V", ""]
         assert set(read) == set(written)
         for key, value in written.items():
@@ -203,7 +205,7 @@ def _header_of(tmp_path, sample, spot):
     exporter = CsvExporter(_fresh(tmp_path), meta, ["elapsed_s", "V", "event"])
     exporter.write_row([0.0, 1.0, ""])
     exporter.finalize({"total_samples": 1})
-    expected = {"resistamet_format_version", *dict(_flat(meta)), "total_samples"}
+    expected = {"resistamet_format_version", *dict(_flat(meta)), "total_samples", "sha256"}
     return parse_metadata(exporter.output_paths[0], text_keys=("spot.map_id", "spot.label", "sample")), expected
 
 

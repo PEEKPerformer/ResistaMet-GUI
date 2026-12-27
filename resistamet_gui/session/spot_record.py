@@ -37,15 +37,18 @@ from typing import Any, Dict, Optional
 
 from .. import calculations_geometry as geo
 from ..calculations import f_thickness_correction
-from ..schema.spots import (SampleGeometry, SpotPreflight, SpotRequest,
+from ..schema.spots import (AppliedCorrection, SampleGeometry, SpotPreflight, SpotRequest,
                             sample_geometry_from_settings)
-from .samples import build_row
+from .samples import _number, build_row
 
 
 #: What ``build_row`` takes the probe spacing to be when the settings hold
 #: none (``samples.py``). The same value here, so a run whose rows would be
 #: computed is not refused over a spacing the rows never needed.
 _DEFAULT_SPACING_CM = 0.1016
+
+#: t/s from which F(t/s) is no longer 1 to four decimals (F84 X1.3).
+_THICKNESS_MATTERS = 0.4
 
 
 @dataclass(frozen=True)
@@ -86,39 +89,75 @@ def check_spot_position(geometry: SampleGeometry, spacing_mm: float, x_mm: float
                         effect.relative_error)
 
 
-def rows_lateral_factor(measurement: Dict[str, Any]) -> Optional[float]:
-    """The lateral geometry factor the run's rows apply: their Rs / (V/I).
+def applied_correction(measurement: Dict[str, Any]) -> AppliedCorrection:
+    """How the run's rows get Rs and rho from V and I.
 
-    Asked of ``build_row`` itself, with one made-up reading, rather than
-    worked out again here: which correction path a run takes (F84 tables or
-    K*alpha) and with which inputs is decided in one place, and a second copy
-    of that decision is a second answer waiting to happen. Once per run,
-    before the instrument is opened; the per-sample path is not touched.
-
-    On the F84 path the rows' Rs also carries the thickness term F(w/S). That
-    term is divided out, because the factors this is compared with are
-    thin-sheet, lateral-only values and F84 keeps thickness as a separate
-    multiplicative correction; for w/S < 0.4 it is 1 and nothing changes.
-
-    None when the rows have no finite Rs to speak of (the F84 path with no
-    thickness entered).
+    The factor is asked of ``build_row`` itself, with one made-up reading,
+    rather than worked out again here: which correction path a run takes (F84
+    tables or K*alpha) and with which inputs is decided in one place, and a
+    second copy of that decision is a second answer waiting to happen.
     """
     reading = {'voltage': 1e-3, 'current': 1e-3}          # V/I = 1 ohm
     # Model and NPLC only feed the uncertainty columns, not Rs.
     _, derived = build_row('four_point', 0.0, reading, 'OK', '', measurement,
                            1.0, False, '2400', None)
     rs, ratio = derived.get('rs'), derived.get('ratio')
-    if not (_is_finite(rs) and _is_finite(ratio)) or ratio == 0:
-        return None
-    factor = rs / ratio
-    if derived.get('method') == 'f84':
-        thickness_cm = float(measurement.get('fpp_thickness_um') or 0.0) * 1e-4
-        spacing_cm = float(measurement.get('fpp_spacing_cm') or _DEFAULT_SPACING_CM)
-        thickness_term = f_thickness_correction(thickness_cm, spacing_cm)
-        if not _is_finite(thickness_term) or thickness_term == 0:
-            return None
-        factor /= thickness_term
-    return factor if _is_finite(factor) else None
+    factor = rs / ratio if _is_finite(rs) and _is_finite(ratio) and ratio != 0 else None
+
+    thickness_cm = _number(measurement, 'fpp_thickness_um', 0.0) * 1e-4
+    spacing_cm = _number(measurement, 'fpp_spacing_cm', _DEFAULT_SPACING_CM)
+    thick = thickness_cm > 0
+    term = f_thickness_correction(thickness_cm, spacing_cm) if thick else None
+    found = {
+        'method': derived['method'],
+        'factor': factor,
+        'thickness_ratio': thickness_cm / spacing_cm if thick else None,
+        'rho_from': 'thickness' if thick else 'none',
+    }
+    if derived['method'] == 'f84':
+        temperature = _number(measurement, 'fpp_temperature_c', float('nan'))
+        dopant = str(measurement.get('fpp_dopant_type') or 'none').lower()
+        corrected = math.isfinite(temperature) and dopant in ('n', 'p')
+        used = {'size': _number(measurement, 'fpp_diameter_cm', 0.0) > 0,
+                'shape': str(measurement.get('fpp_geometry') or 'circle') != 'circle',
+                'temperature': corrected}
+        found.update(f84_inputs=[name for name, is_set in used.items() if is_set],
+                     thickness_term=term)
+        if corrected:
+            found.update(temperature_c=temperature, dopant_type=dopant)
+    else:
+        model = str(measurement.get('fpp_model') or 'thin_film')
+        found['k_factor'] = _number(measurement, 'fpp_k_factor', 4.532)
+        alpha = _number(measurement, 'fpp_alpha', 1.0)
+        if model == 'thin_film' and alpha > 0:
+            found['alpha'] = alpha
+        if model in ('semi_infinite', 'finite_alpha'):
+            found['rho_from'] = 'bulk'
+        elif thick and thickness_cm / spacing_cm >= _THICKNESS_MATTERS and term:
+            found['thickness_error'] = 1.0 / term - 1.0
+    return AppliedCorrection(**found)
+
+
+def rows_lateral_factor(measurement: Dict[str, Any]) -> Optional[float]:
+    """The lateral geometry factor the run's rows apply: their Rs / (V/I).
+
+    Once per run, before the instrument is opened; the per-sample path is not
+    touched.
+
+    On the F84 path the rows' Rs also carries the thickness term F(w/S). That
+    term is divided out, because the factors this is compared with are
+    thin-sheet, lateral-only values and F84 keeps thickness as a separate
+    multiplicative correction; for w/S < 0.4 it is 1 and nothing changes, and
+    with no thickness entered the rows apply none.
+
+    None when the rows have no finite Rs: the probe does not fit on a sample
+    of the size entered.
+    """
+    applied = applied_correction(measurement)
+    if applied.factor is None or applied.thickness_term is None:
+        return applied.factor
+    lateral = applied.factor / applied.thickness_term if applied.thickness_term else None
+    return lateral if _is_finite(lateral) else None
 
 
 def _is_finite(value: Any) -> bool:
@@ -299,6 +338,7 @@ def spot_preflight(settings: Dict[str, Any]) -> SpotPreflight:
         edge_warn_pct=edge_warn_pct,
         geometry_factor=centred_factor(geometry, spacing_mm, angle_deg),
         factor_rows=rows_lateral_factor(measurement),
+        correction=applied_correction(measurement),
     )
     if record is None or record.position is None:
         return found

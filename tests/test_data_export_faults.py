@@ -310,6 +310,10 @@ class TestTheLegacyJson:
         assert (tmp_path / 'run.json.tmp').exists()
 
 
+#: What finalize({'end_reason': 'completed'}) writes, the checksum with it.
+FOOTER = len("# --- run completed ---\n# end_reason: completed\n# sha256: \n") + 64
+
+
 class TestTheCompressedCopy:
     """The CSV is deleted only for a compressed copy that is on the disk."""
 
@@ -326,7 +330,7 @@ class TestTheCompressedCopy:
         assert _rows(directory / 'run.csv') == [['0.5', '1', '']]
 
     def test_one_that_does_not_fit(self, finished, tmp_path, disk):
-        disk.free = len("# --- run completed ---\n# end_reason: completed\n") + 20
+        disk.free = FOOTER + 20
         finished.finalize({'end_reason': 'completed'})
         self._assert_only_the_csv(finished, tmp_path)
 
@@ -363,7 +367,7 @@ class TestTheCompressedCopy:
         told = []
         exporter = CsvExporter(tmp_path / 'run', {}, COLUMNS, compression='always',
                                on_warning=lambda code, message: told.append((code, message)))
-        disk.free = len("# --- run completed ---\n# end_reason: completed\n") + 20
+        disk.free = FOOTER + 20
         exporter.finalize({'end_reason': 'completed'})
         ((code, message),) = told
         assert code == 'conversion_failed'

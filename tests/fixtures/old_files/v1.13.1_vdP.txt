@@ -1,0 +1,48 @@
+# resistamet_format_version: 2.0
+# user: Ana
+# sample: film
+# mode: vdp
+# started_at: 2026-12-27T09:19:50.298375
+# software_version: 1.13.1
+# instrument: KEITHLEY INSTRUMENTS INC.,MODEL 2420,9999999,C30   Mar 17 2006 09:29:29/A02  /SIM
+# gpib_address: GPIB0::24::INSTR
+# sampling_rate_hz: 20.0
+# nplc: 1
+# settling_time_s: 0.0
+# params.source_current_A: 0.001
+# params.voltage_compliance_V: 5.0
+# params.voltage_auto_range: true
+# params.thickness_cm: 0.05
+# params.settling_s: 0.0
+# params.readings_per_polarity: 5
+# params.auto_zero: once
+# params.standard: ASTM F76-08 Method A
+# units: s,,,,,,,,V,,V,A
+elapsed_s,geometry,group,source_high,source_low,sense_high,sense_low,label_pos,V_pos,label_neg,V_neg,current_A
+0.000347853,Geometry 1 of 4,A,2,1,3,4,"V_21,34",0.1,"V_12,34",-0.1,0.001
+0.000426054,Geometry 2 of 4,A,3,2,4,1,"V_32,41",0.1,"V_23,41",-0.1,0.001
+0.000488043,Geometry 3 of 4,B,4,3,1,2,"V_43,12",0.1,"V_34,12",-0.1,0.001
+0.000542879,Geometry 4 of 4,B,1,4,2,3,"V_14,23",0.1,"V_41,23",-0.1,0.001
+# --- run completed ---
+# vdp_result.rho_a: 22.661800709135974
+# vdp_result.rho_b: 22.661800709135974
+# vdp_result.rho_avg: 22.661800709135974
+# vdp_result.sheet_resistance: 453.2360141827195
+# vdp_result.q_a: 1.0
+# vdp_result.q_b: 1.0
+# vdp_result.f_a: 1.0
+# vdp_result.f_b: 1.0
+# vdp_result.homogeneous: true
+# vdp_result.asymmetry_pct: 0.0
+# vdp_result.voltages.V_21,34: 0.1
+# vdp_result.voltages.V_12,34: -0.1
+# vdp_result.voltages.V_32,41: 0.1
+# vdp_result.voltages.V_23,41: -0.1
+# vdp_result.voltages.V_43,12: 0.1
+# vdp_result.voltages.V_34,12: -0.1
+# vdp_result.voltages.V_14,23: 0.1
+# vdp_result.voltages.V_41,23: -0.1
+# vdp_result.current_a: 0.001
+# vdp_result.thickness_cm: 0.05
+# vdp_result.sheet_resistance_uncertainty: 0.9999171284124772
+# vdp_result.rho_avg_uncertainty: 0.04999585642062385

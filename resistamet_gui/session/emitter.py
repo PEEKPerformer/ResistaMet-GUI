@@ -28,6 +28,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from ..schema.connection import ConnectionDiagnosis
 from .events import Event, PAYLOAD_MODELS
+from .run_log import RunLog
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +44,8 @@ class EventEmitter:
         self._lock = threading.Lock()
         self._seq = 0
         self._closed = False
+        #: What the run has said, for its file.
+        self.said = RunLog()
 
     @property
     def last_seq(self) -> int:
@@ -73,10 +76,11 @@ class EventEmitter:
         event = Event(type=event_type, run_id=self._run_id, seq=seq,
                       t=self._clock(), payload=payload)
 
-        try:
-            self._sink(event)
-        except Exception as exc:
-            logger.error(f"Event sink failed on {event_type}: {exc}")
+        for hear in (self.said.saw, self._sink):
+            try:
+                hear(event)
+            except Exception as exc:
+                logger.error(f"Event sink failed on {event_type}: {exc!r}")
         return event
 
     def log(self, code: str, message: str, level: str = 'info') -> Optional[Event]:

@@ -69,7 +69,7 @@ def _run(settings, count=2):
 
 def _effective_lines(sink):
     with open(sink.of_type('run_ended')[0].payload['path']) as handle:
-        return [line for line in handle if line.startswith('#') and 'effective' in line]
+        return [line for line in handle if line.startswith('# effective')]
 
 
 def _warnings(sink):

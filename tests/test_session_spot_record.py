@@ -8,6 +8,7 @@ from resistamet_gui import calculations_geometry as geo
 from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.schema.spots import SampleGeometry
 from resistamet_gui.session.spot_record import (
+    applied_correction,
     check_spot_position, rows_lateral_factor, spot_record_from_settings,
 )
 
@@ -208,10 +209,16 @@ class TestRowsLateralFactor:
             fpp_temperature_c=30.0, fpp_dopant_type='n'))
         assert factor == pytest.approx(4.517)
 
-    def test_rows_without_an_rs_have_no_factor(self):
-        """The F84 path reports Rs through the thickness; with none it is NaN."""
+    def test_a_sheet_resistance_needs_no_thickness(self):
+        """Rs = F2 x V/I with none entered: Table 3 again, at S/D = 0.02."""
         assert rows_lateral_factor(_measurement(
-            fpp_geometry='circle', fpp_diameter_cm=5.08, fpp_thickness_um=0.0)) is None
+            fpp_geometry='circle', fpp_diameter_cm=5.08, fpp_thickness_um=0.0)) == (
+                pytest.approx(4.517))
+
+    def test_rows_without_an_rs_have_no_factor(self):
+        """The probe, three spacings long, does not fit on a 2 mm disc."""
+        assert rows_lateral_factor(_measurement(
+            fpp_geometry='circle', fpp_diameter_cm=0.2, fpp_thickness_um=0.0)) is None
 
     def test_it_is_what_a_row_of_the_run_would_hold(self):
         from resistamet_gui.session.samples import build_row
@@ -220,6 +227,59 @@ class TestRowsLateralFactor:
         row, derived = build_row('four_point', 1.0, {'voltage': 0.0123, 'current': 1e-4},
                                  'OK', '', measurement, 1.0, False, '2420', None)
         assert rows_lateral_factor(measurement) == pytest.approx(derived['rs'] / derived['ratio'])
+
+
+class TestAppliedCorrection:
+    """What the screen says a run will do with V and I, held to its rows."""
+
+    def test_the_default_is_k_and_says_so(self):
+        applied = applied_correction(_measurement(fpp_alpha=0.9, fpp_thickness_um=0.5))
+        assert (applied.method, applied.f84_inputs) == ('legacy', [])
+        assert (applied.k_factor, applied.alpha) == (4.532, 0.9)
+        assert applied.factor == pytest.approx(4.532 * 0.9)
+        assert applied.rho_from == 'thickness'
+
+    @pytest.mark.parametrize('entered, because', [
+        ({'fpp_diameter_cm': 5.0}, ['size']),
+        ({'fpp_diameter_cm': 5.0, 'fpp_geometry': 'square'}, ['size', 'shape']),
+        ({'fpp_temperature_c': 25.0, 'fpp_dopant_type': 'p'}, ['temperature']),
+    ])
+    def test_f84_names_the_input_that_chose_it(self, entered, because):
+        applied = applied_correction(_measurement(fpp_thickness_um=100.0, **entered))
+        assert (applied.method, applied.f84_inputs) == ('f84', because)
+        assert applied.k_factor is None
+
+    def test_a_temperature_without_a_dopant_corrects_nothing(self):
+        applied = applied_correction(_measurement(fpp_diameter_cm=5.0, fpp_temperature_c=25.0))
+        assert applied.f84_inputs == ['size']
+        assert applied.temperature_c is None
+
+    def test_the_f84_factor_is_with_its_thickness_term(self):
+        """S/D = 0.02 and w/S = 1: 4.517 (Table 3) x 0.921 (Table 4)."""
+        applied = applied_correction(_measurement(
+            fpp_diameter_cm=5.08, fpp_thickness_um=1016.0))
+        assert applied.thickness_ratio == pytest.approx(1.0)
+        assert applied.thickness_term == pytest.approx(0.921, abs=1e-3)
+        assert applied.factor == pytest.approx(4.517 * 0.921, rel=1e-3)
+        assert applied.thickness_error is None
+
+    @pytest.mark.parametrize('ratio, term', [(0.5, 0.9974), (1.0, 0.9214), (2.0, 0.6336)])
+    def test_a_thick_sample_on_k_reads_high(self, ratio, term):
+        """By 1/F(w/s) - 1, with F from Smits 1958, Table III: 8.5 % at 1."""
+        applied = applied_correction(_measurement(fpp_thickness_um=1016.0 * ratio))
+        assert applied.method == 'legacy' and applied.thickness_term is None
+        assert applied.thickness_error == pytest.approx(1.0 / term - 1.0, abs=5e-4)
+
+    def test_below_0_4_there_is_no_error_to_speak_of(self):
+        assert applied_correction(_measurement(fpp_thickness_um=400.0)).thickness_error is None
+
+    def test_a_bulk_model_uses_no_thickness(self):
+        applied = applied_correction(_measurement(
+            fpp_model='semi_infinite', fpp_thickness_um=5000.0))
+        assert (applied.rho_from, applied.thickness_error) == ('bulk', None)
+
+    def test_no_thickness_no_rho(self):
+        assert applied_correction(_measurement(fpp_thickness_um=0.0)).rho_from == 'none'
 
 
 class TestErrorAgainstTheRows:
@@ -262,11 +322,22 @@ class TestErrorAgainstTheRows:
     def test_without_a_rows_factor_the_outline_centre_is_the_comparison(self):
         record = spot_record_from_settings(_settings(
             _spot(x_mm=20.0, y_mm=0.0, angle_deg=90.0),
-            fpp_geometry='circle', fpp_diameter_cm=5.08, fpp_thickness_um=0.0))
+            fpp_sample_shape='circle', fpp_sample_diameter_mm=50.8,
+            fpp_geometry='circle', fpp_diameter_cm=0.2))
         assert record.factor_rows is None and record.relative_error_rows is None
         assert record.warning_compares_with == 'centre'
         assert record.warning_error == record.position.relative_error
         assert record.header()['relative_error_rows'] is None
+
+    def test_the_edge_is_judged_without_a_thickness_too(self):
+        """Near the rim of a 50.8 mm disc, sheet resistance only: the warning
+        used to be lost with the factor."""
+        near_the_rim = dict(fpp_geometry='circle', fpp_diameter_cm=5.08)
+        spot = _spot(x_mm=20.0, y_mm=0.0, angle_deg=90.0)
+        without = spot_record_from_settings(_settings(spot, fpp_thickness_um=0.0, **near_the_rim))
+        thin = spot_record_from_settings(_settings(spot, fpp_thickness_um=1.0, **near_the_rim))
+        assert without.warning_compares_with == 'rows'
+        assert without.relative_error_rows == pytest.approx(thin.relative_error_rows)
 
     def test_no_position_no_rows_factor(self):
         record = spot_record_from_settings(_settings(_spot()))

@@ -21,6 +21,7 @@ from ..testdefs.calculators import CALCULATORS, Measured, NoResult, Step
 from ..testdefs.definition import Definition
 from ..testdefs.state import STATES
 from . import instrument_log
+from .question import ask
 from .run_files import data_root
 
 logger = logging.getLogger(__name__)
@@ -76,17 +77,9 @@ class NamedTest:
             return False
         inputs = [{'label': asked.label, 'value': self._record['inputs'][name], 'unit': asked.unit}
                   for name, asked in self.definition.inputs.items()]
-        prompt = self._control.raise_prompt(PROMPT_KIND, ['proceed', 'abort'], detail={
-            'message': self.definition.asks, 'title': self.definition.title, 'inputs': inputs})
-        self._events.emit('prompt', {
-            'prompt_id': prompt.prompt_id, 'kind': prompt.kind, 'options': prompt.options,
-            'requires_human': prompt.requires_human, 'detail': prompt.detail})
-        choice, _fields = self._control.wait_for_prompt(prompt_timeout_s)
-        self._events.emit('prompt_resolved', {'prompt_id': prompt.prompt_id, 'choice': choice})
-        if choice is None and not self._control.stopped():
-            self._control.finish('prompt_timeout')
-            self._events.warn('prompt_timeout',
-                              "No answer to the test's question; abandoning the run.")
+        choice, _fields = ask(self._control, self._events, PROMPT_KIND, ['proceed', 'abort'], {
+            'message': self.definition.asks, 'title': self.definition.title, 'inputs': inputs,
+        }, prompt_timeout_s, "No answer to the test's question; abandoning the run.")
         return choice != 'proceed'
 
     # --- during the run ---------------------------------------------------

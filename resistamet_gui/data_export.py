@@ -24,6 +24,7 @@ import ast
 import csv
 import errno
 import gzip
+import hashlib
 import io
 import json
 import logging
@@ -34,14 +35,20 @@ import shutil
 from datetime import datetime
 from itertools import islice
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Tuple, Union
 
 logger = logging.getLogger(__name__)
 
-FORMAT_VERSION = "2.0"
+#: Of a CSV or HDF5 file. What each version changed is in docs/outputs.md: a
+#: change of what a key means, or of its name, is a new version.
+FORMAT_VERSION = "3.0"
 LEGACY_FORMAT_VERSION = "1.0"
 
 _CSV_END_MARKER = "# --- run completed ---"
+
+#: The last line of a finished file: SHA-256 of every line above it, with its
+#: line breaks as LF, which is all that copying a text file may change.
+CHECKSUM_KEY = 'sha256'
 
 
 def _csv_cell(value: Any) -> str:
@@ -174,6 +181,10 @@ def _metadata_block(meta: Dict[str, Any]) -> str:
     return "".join(_metadata_line(key, value) for key, value in _flatten_metadata(meta))
 
 
+#: Never numbers, though one of digits and a single ``e`` reads as one.
+_HASHES = (CHECKSUM_KEY, 'software_commit')
+
+
 def _absorb_metadata_line(meta: Dict[str, Any], line: str, text_keys: frozenset) -> None:
     """Add one ``# key: value`` line to ``meta``; a key seen before keeps its value."""
     body = line[1:].strip()
@@ -186,7 +197,7 @@ def _absorb_metadata_line(meta: Dict[str, Any], line: str, text_keys: frozenset)
     value = value.strip()
     if key == 'units':
         meta['units'] = value.split(',')
-    elif key in text_keys:
+    elif key in text_keys or key in _HASHES:
         meta.setdefault(key, value)
     else:
         meta.setdefault(key, _parse_scalar(value))
@@ -207,6 +218,28 @@ def metadata_from_lines(lines: Iterable[str], text_keys: Iterable[str] = ()) -> 
         if line.startswith('#'):
             _absorb_metadata_line(meta, line, text_keys)
     return meta
+
+
+class Checked:
+    """The lines of a data file as they go by, and whether they are the ones
+    the run wrote. It finds a file that was edited or damaged; it is no
+    signature, since whoever edits a file can work out a new checksum."""
+
+    def __init__(self, lines: Iterable[str]):
+        self._lines = lines
+        self._sha = hashlib.sha256()
+        #: Once every line has gone by. None for a file without a checksum:
+        #: from before format 3, or of a run that was cut off.
+        self.unchanged: Optional[bool] = None
+
+    def __iter__(self) -> Iterator[str]:
+        for line in self._lines:
+            if line.startswith(f'# {CHECKSUM_KEY}: '):
+                self.unchanged = line.split()[2] == self._sha.hexdigest()
+            elif line.strip() and self.unchanged:
+                self.unchanged = False      # added after the end
+            self._sha.update(line.replace('\r\n', '\n').encode('utf-8'))
+            yield line
 
 
 #: The column names: the first line of a data file that is not metadata.
@@ -426,208 +459,6 @@ def effective_filter_type(mode: str, measurement_settings: Dict[str, Any]) -> st
     return 'repeat' if reverses else kind
 
 
-def build_metadata(
-    user: str,
-    sample_name: str,
-    mode: str,
-    settings: Dict[str, Any],
-    instrument_idn: str = "",
-    start_time: Optional[datetime] = None,
-    aux_columns: Optional[List[str]] = None,
-    effective: Optional[Dict[str, Any]] = None,
-    spot: Optional[Dict[str, Any]] = None,
-) -> Dict[str, Any]:
-    """Build metadata dictionary for export. Shared schema across all backends.
-
-    ``aux_columns`` is the aux-sensor column list (sensors.aux_column_names),
-    passed explicitly by the worker when co-logging is active.
-
-    ``effective`` is what the instrument reported after configuration where
-    that differs from what was asked — the voltage limit auto-ohms imposes,
-    for one. ``params`` stays the request; a reader comparing the two sees
-    exactly what the instrument overrode.
-
-    ``spot`` is the block a four-point run writes when it is one placement of
-    a map (``session.spot_record.SpotRecord.header``). Absent, the header has
-    no ``spot`` keys at all.
-
-    ``settings['test']`` is the record of the test the run carries out
-    (``testdefs.resolve``), written as ``test.*``. A run without one, a
-    Manual run, has no such lines.
-
-    ``settings['client']`` (``{'name', 'version'}``) is the program that asked
-    for the run through the API; the session puts it there. It is written as
-    ``client.name`` / ``client.version``; ``software_version`` stays the
-    backend's own. A run started any other way has no such key and its header
-    is unchanged.
-
-    ``settings['started_by']`` is the API role that started the run (``ui``,
-    ``agent``), which the server takes from the token rather than from the
-    request (``docs/design/mcp_layer.md`` M6). It is written as
-    ``started_by``. ``client`` is what the program says it is; this is who the
-    server let in. The window's runs have neither, and no such line.
-    """
-    from .calculations import four_point_method
-    from .constants import __version__
-    from .simulator import is_simulating
-
-    start_time = start_time or datetime.now()
-    measurement_settings = settings.get('measurement', {})
-
-    meta = {
-        'user': user,
-        'sample': sample_name,
-        'mode': mode,
-        'started_at': start_time.isoformat(),
-        'software_version': __version__,
-        'instrument': instrument_idn,
-        'gpib_address': measurement_settings.get('gpib_address', ''),
-        'nplc': measurement_settings.get('nplc', 1.0),
-    }
-    if is_simulating():
-        meta['simulated'] = True
-    # Only where the run uses them. A sweep is one bulk read with its own
-    # step delay and a van der Pauw run has its own settling, so neither has
-    # a sampling rate, and their headers used to state one all the same.
-    if mode not in ('sweep', 'vdp'):
-        meta['sampling_rate_hz'] = measurement_settings.get('sampling_rate', 10.0)
-        meta['settling_time_s'] = measurement_settings.get('settling_time', 0.2)
-    # The hardware averaging filter, as sent (:SENS:AVER). Each row is the
-    # mean of filter_count conversions when it is on, so two files cannot be
-    # compared without it. Type and count mean nothing when it is off.
-    filter_on = bool(measurement_settings.get('filter_enabled', False))
-    meta['filter'] = {'enabled': filter_on}
-    if filter_on:
-        meta['filter']['type'] = effective_filter_type(mode, measurement_settings)
-        meta['filter']['count'] = int(measurement_settings.get('filter_count', 10))
-
-    # Range / auto-range modes are recorded here so downstream analysis can
-    # recover which accuracy-spec row the inference used. accuracy.py picks
-    # the range via the Keithley's 105% overrange rule, so the raw V and I
-    # in the CSV are sufficient for forensic recomputation — but capturing
-    # the configured mode makes the audit trail explicit instead of
-    # reverse-engineered.
-    if mode == 'resistance':
-        # offset_compensated_ohms records whether Enhanced-accuracy R
-        # mode was active (:SENS:RES:OCOM ON). Materially affects how
-        # downstream code should interpret σ_R: when True, accuracy.py
-        # served the datasheet's Enhanced R-spec column; when False, σ_R
-        # came from V/I propagation. The two are *not* directly
-        # comparable across measurements — record per-run for audit.
-        meta['params'] = {
-            'test_current_A': measurement_settings.get('res_test_current'),
-            'voltage_compliance_V': measurement_settings.get('res_voltage_compliance'),
-            'measurement_type': measurement_settings.get('res_measurement_type'),
-            'auto_range': measurement_settings.get('res_auto_range'),
-            'auto_zero': measurement_settings.get('auto_zero'),
-            'offset_compensated_ohms': bool(measurement_settings.get('res_offset_comp', False)),
-            # Subtracted from every R_ohm in the file; V_meas and I_meas are
-            # as read, so R_ohm + cable_null_ohm is the instrument's reading.
-            'cable_null_ohm': float(measurement_settings.get('res_cable_null', 0.0) or 0.0),
-        }
-    elif mode == 'source_v':
-        meta['params'] = {
-            'source_voltage_V': measurement_settings.get('vsource_voltage'),
-            'current_compliance_A': measurement_settings.get('vsource_current_compliance'),
-            'current_auto_range': measurement_settings.get('vsource_current_range_auto'),
-            'duration_hours': measurement_settings.get('vsource_duration_hours'),
-            'auto_zero': measurement_settings.get('auto_zero'),
-        }
-    elif mode == 'source_i':
-        meta['params'] = {
-            'source_current_A': measurement_settings.get('isource_current'),
-            'voltage_compliance_V': measurement_settings.get('isource_voltage_compliance'),
-            'voltage_auto_range': measurement_settings.get('isource_voltage_range_auto'),
-            'duration_hours': measurement_settings.get('isource_duration_hours'),
-            'auto_zero': measurement_settings.get('auto_zero'),
-        }
-    elif mode == 'four_point':
-        meta['params'] = {
-            'source_current_A': measurement_settings.get('fpp_current'),
-            'voltage_compliance_V': measurement_settings.get('fpp_voltage_compliance'),
-            'voltage_auto_range': measurement_settings.get('fpp_voltage_range_auto'),
-            'probe_spacing_cm': measurement_settings.get('fpp_spacing_cm'),
-            'thickness_um': measurement_settings.get('fpp_thickness_um'),
-            'k_factor': measurement_settings.get('fpp_k_factor'),
-            'alpha': measurement_settings.get('fpp_alpha'),
-            'model': measurement_settings.get('fpp_model'),
-            'target_samples': measurement_settings.get('fpp_samples'),
-            'auto_zero': measurement_settings.get('auto_zero'),
-            # Which calculation built the rows, and the inputs that choose
-            # it. On 'f84' k_factor, alpha and model above played no part.
-            'method': four_point_method(measurement_settings),
-            'diameter_cm': measurement_settings.get('fpp_diameter_cm'),
-            'geometry': measurement_settings.get('fpp_geometry'),
-            'temperature_c': measurement_settings.get('fpp_temperature_c'),
-            'dopant_type': measurement_settings.get('fpp_dopant_type'),
-            'delta_mode': bool(measurement_settings.get('fpp_delta_mode', False)),
-        }
-        if meta['params']['delta_mode']:
-            meta['params']['delta_settling_s'] = measurement_settings.get('fpp_delta_settling')
-        # The pre-run current finder: source_current_A above is then the
-        # current it chose, and these are what it was asked for.
-        meta['params']['autoselect_current'] = bool(
-            measurement_settings.get('fpp_autoselect_current', False))
-        if meta['params']['autoselect_current']:
-            meta['params']['autoselect_requested_current_A'] = measurement_settings.get(
-                'fpp_autoselect_requested_current', measurement_settings.get('fpp_current'))
-            meta['params']['autoselect_target_sig_figs'] = measurement_settings.get(
-                'fpp_autoselect_sigfigs')
-    elif mode == 'vdp':
-        meta['params'] = {
-            'source_current_A': measurement_settings.get('vdp_current'),
-            'voltage_compliance_V': measurement_settings.get('vdp_voltage_compliance'),
-            'voltage_auto_range': measurement_settings.get('vdp_voltage_range_auto'),
-            'thickness_cm': measurement_settings.get('vdp_thickness_cm'),
-            'settling_s': measurement_settings.get('vdp_settling_s'),
-            'readings_per_polarity': measurement_settings.get('vdp_readings_per_polarity'),
-            'auto_zero': measurement_settings.get('auto_zero'),
-            'standard': 'ASTM F76-08 Method A',
-        }
-    elif mode == 'sweep':
-        meta['params'] = {
-            'source_function': measurement_settings.get('sweep_source'),
-            'start': measurement_settings.get('sweep_start'),
-            'stop': measurement_settings.get('sweep_stop'),
-            'step': measurement_settings.get('sweep_step'),
-            'compliance': measurement_settings.get('sweep_compliance'),
-            'delay_s': measurement_settings.get('sweep_delay'),
-            'direction': measurement_settings.get('sweep_direction'),
-            # configure_sweep's default, so the header says what was sent.
-            'measurement_type': measurement_settings.get('sweep_measurement_type', '2-wire'),
-        }
-
-    # Auxiliary-sensor provenance (any continuous mode) — only recorded when
-    # co-logging is on, so a non-sensor run's metadata header is unchanged.
-    if (mode in AUX_LOG_MODES
-            and measurement_settings.get('aux_log_enabled')
-            and 'params' in meta):
-        meta['params']['aux_sensor_driver'] = measurement_settings.get('aux_driver')
-        meta['params']['aux_sensor_address'] = measurement_settings.get('aux_address')
-        meta['params']['aux_channels'] = list(aux_columns) if aux_columns else None
-
-    if effective:
-        meta['effective'] = dict(effective)
-
-    if spot:
-        meta['spot'] = dict(spot)
-
-    test = settings.get('test')
-    if test:
-        # Said out loud: an empty block would leave no line at all.
-        meta['test'] = {**test, 'departures': test['departures'] or 'none'}
-
-    client = settings.get('client')
-    if client:
-        meta['client'] = {'name': client.get('name'), 'version': client.get('version')}
-
-    started_by = settings.get('started_by')
-    if started_by:
-        meta['started_by'] = str(started_by)
-
-    return meta
-
-
 # --------------------------------- File names --------------------------------
 
 
@@ -780,6 +611,7 @@ class _DurableFile:
         #: False once the first piece has shown that this drive has no fsync.
         self.fsyncs = True
         self.size = 0  # of the whole pieces
+        self._sha = hashlib.sha256()
         self._cut = False  # part of a failed piece may follow them
 
     def append(self, text: str) -> None:
@@ -792,6 +624,12 @@ class _DurableFile:
             # copy of its reading.
             logger.warning(f"{self.path}: {e}; trying once more")
             self._append(data)
+
+    def checksum(self, more: str) -> str:
+        """Of the whole pieces and ``more``; see ``CHECKSUM_KEY``."""
+        sha = self._sha.copy()
+        sha.update(more.encode('utf-8').replace(b'\r\n', b'\n'))
+        return sha.hexdigest()
 
     def _append(self, data: bytes) -> None:
         if self._cut:
@@ -809,6 +647,7 @@ class _DurableFile:
                 logger.error(f"{self.path} may end in part of a row: {e}")
             raise
         self.size += len(data)
+        self._sha.update(data.replace(b'\r\n', b'\n'))
 
     def _fsync(self) -> None:
         """Flush to the drive. Only the first piece, the header, can find out
@@ -920,7 +759,7 @@ class CsvExporter(_BaseExporter):
 
     Layout::
 
-        # resistamet_format_version: 2.0
+        # resistamet_format_version: 3.0
         # user: brenden
         # sample: ...
         # mode: ...
@@ -931,6 +770,7 @@ class CsvExporter(_BaseExporter):
         # --- run completed ---
         # ended_at: ...
         # total_samples: ...
+        # sha256: ...              ← of everything above (``Checked``)
 
     Crash safety: each row is written and fsync'd before ``write_row``
     returns, so a process that is killed outright loses at most the row it
@@ -1012,6 +852,8 @@ class CsvExporter(_BaseExporter):
             if end_metadata:
                 if self.refused_rows:
                     end_metadata = {**end_metadata, 'rows_unwritten': self.refused_rows}
+                footer = f"{_CSV_END_MARKER}\n" + _metadata_block(end_metadata)
+                end_metadata = {**end_metadata, CHECKSUM_KEY: self._csv_file.checksum(footer)}
                 self._csv_file.append(f"{_CSV_END_MARKER}\n" + _metadata_block(end_metadata))
             self._csv_file.check_in_place()
         finally:
@@ -1177,12 +1019,17 @@ class Hdf5Exporter(CsvExporter):
                 compression='gzip',
                 compression_opts=6,
             )
+            h5.attrs['resistamet_format_version'] = FORMAT_VERSION
             self._set_attrs(h5, self.metadata)
             if self.units:
                 h5.attrs['units'] = self.units
             h5.attrs['columns'] = self.columns
-            h5.attrs['resistamet_format_version'] = FORMAT_VERSION
             self._set_attrs(h5, end_metadata)
+            # HDF5 keeps attributes in no order: which block each is in, and where.
+            h5.attrs['header_keys'] = ['resistamet_format_version',
+                                       *(key for key, _ in _flatten_metadata(self.metadata)),
+                                       *(['units'] if self.units else [])]
+            h5.attrs['footer_keys'] = [key for key, _ in _flatten_metadata(end_metadata)]
             with open(self.csv_path, 'rb') as raw:
                 raw.seek(self._rows_start)
                 rows = csv.reader(io.TextIOWrapper(raw, encoding='utf-8', newline=''))
@@ -1297,7 +1144,11 @@ class LegacyDualExporter(_BaseExporter):
             return
         self._csv_file.close()
         self._csv_file.check_in_place()
-        self._write_json(self._document({**self.metadata, **(end_metadata or {})}))
+        # Blocks with a part in each half, as the warnings have, keep both.
+        self._write_json(self._document({**self.metadata, **{
+            key: {**self.metadata[key], **value}
+            if isinstance(value, dict) and isinstance(self.metadata.get(key), dict) else value
+            for key, value in (end_metadata or {}).items()}}))
         self._finalized = True
         _discard(_with_extension(self.base_path, '.json.tmp'))
 

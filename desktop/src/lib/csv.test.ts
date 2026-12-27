@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { parseResistametCsv, sweepLegs, sweepPreview } from "./csv.ts";
 
 const FOUR_POINT = [
@@ -161,4 +162,14 @@ test("the oldest files' comma-separated metadata is read whole", () => {
 test("a key with a comma in it, as the van der Pauw labels have, is one key", () => {
   const parsed = parseResistametCsv(["elapsed_s,V_pos", "0,0.1", "# vdp_result.voltages.V_21,34: 0.1"].join("\n"));
   assert.deepEqual(parsed.footer, { "vdp_result.voltages.V_21,34": "0.1" });
+});
+
+test("whole files that version 1.13.1 wrote are read as they were", () => {
+  const read = (tag: string) => parseResistametCsv(readFileSync(new URL(`../../../tests/fixtures/old_files/v1.13.1_${tag}.txt`, import.meta.url), "utf8"));
+  const resistance = read("R");
+  assert.equal(resistance.metadata["params.test_current_A"], "0.001");
+  assert.deepEqual([resistance.data.R_ohm, resistance.footer.total_samples], [[100, 100, 100], "3"]);
+  assert.equal(read("4PP").data.Rs_ohm_sq![0], 450.266);
+  assert.equal(read("vdP").footer["vdp_result.voltages.V_21,34"], "0.1");
+  assert.deepEqual(sweepPreview(read("DATA"))?.legs, [{ from: 0, to: 5 }, { from: 5, to: 10 }]);
 });

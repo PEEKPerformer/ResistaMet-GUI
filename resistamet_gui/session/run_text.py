@@ -18,9 +18,9 @@ from typing import BinaryIO, Iterable, Iterator, List, Optional, Tuple, Union
 
 from ..data_export import _CSV_END_MARKER, _csv_line, _metadata_line
 
-#: What a run writes when it ends (``ContinuousRun`` and ``VdpRun``). HDF5
-#: keeps all of a file's attributes in one unordered set, header and end
-#: alike; these tell the end block from the header.
+#: What a run wrote when it ended, up to format 2.0. HDF5 keeps all of a
+#: file's attributes in one unordered set, header and end alike; these tell the
+#: end block from the header. A later file lists the keys of each.
 _END_KEYS = ('ended_at', 'total_samples', 'duration_s', 'end_reason', 'marks_unwritten',
              'rows_unwritten')
 _END_BLOCKS = ('instrument_state.', 'spot_stats.', 'statistics.', 'sweep_result.', 'vdp_result.',
@@ -180,19 +180,22 @@ def _hdf5_pieces(path: Source, rows: bool = True) -> Iterator[str]:
         columns = attributes.pop('columns', None)
         if columns is None or 'data' not in file:
             raise Unreadable(f"{path.name} is not a ResistaMet file")
-        end = {key: value for key, value in attributes.items()
-               if key in _END_KEYS or key.startswith(_END_BLOCKS)}
-        units = attributes.pop('units', None)
-        if units is not None:
-            attributes['units'] = ','.join(units)
-        yield ''.join(_metadata_line(key, value) for key, value in attributes.items() if key not in end)
+        footer = attributes.pop('footer_keys', None)
+        header = attributes.pop('header_keys', None)
+        if header is None:
+            footer = [key for key in attributes if key in _END_KEYS or key.startswith(_END_BLOCKS)]
+            header = [key for key in attributes if key not in footer and key != 'units'] + (
+                ['units'] if 'units' in attributes else [])
+        if 'units' in attributes:
+            attributes['units'] = ','.join(attributes['units'])
+        yield ''.join(_metadata_line(key, attributes[key]) for key in header)
         yield _rows([columns])
         data = file['data'] if rows else ()
         for start in range(0, len(data), _ROWS):
             yield _rows([cell.decode('utf-8', 'replace') if isinstance(cell, bytes) else cell for cell in row]
                         for row in data[start:start + _ROWS].tolist())
-        if end:
-            yield f"{_CSV_END_MARKER}\n" + ''.join(_metadata_line(key, value) for key, value in end.items())
+        if footer:
+            yield f"{_CSV_END_MARKER}\n" + ''.join(_metadata_line(key, attributes[key]) for key in footer)
 
 
 def _rows(rows) -> str:

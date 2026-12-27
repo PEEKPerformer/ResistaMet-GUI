@@ -2,18 +2,10 @@
 // off every 2-wire reading. In 4-wire the leads are not in the reading, so
 // there a null would only make it wrong.
 
+import type { CableNullRecord as CableNull } from "../generated/session";
 import type { Overrides } from "./overridesModel";
 
-/** One measurement of it, as the backend keeps it for this PC's leads. */
-export interface CableNull {
-  resistance_ohm: number;
-  /** The current it was measured at. */
-  test_current_a: number;
-  /** Unix seconds. */
-  measured_at: number;
-  measured_by: string;
-  address: string;
-}
+export type { CableNull };
 
 const KEY = "res_cable_null";
 
