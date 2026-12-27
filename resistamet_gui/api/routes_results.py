@@ -22,9 +22,10 @@ from pydantic import BaseModel
 from ..data_export import without_cut_row
 from ..session import run_summary
 from ..session.manager import MeasurementSession
+from ..session.map_image import MAP_IMAGE_SIDECAR_SUFFIX
 from ..session.run_files import sanitize_path_component
 from ..session.run_text import TooLarge, Unreadable, read_lines, read_text
-from ..session.spot_map import MAP_IMAGE_SIDECAR_SUFFIX, MAP_SUMMARY_SUFFIX
+from ..session.spot_map import MAP_SUMMARY_SUFFIX
 from .app import get_session, require_token
 
 router = APIRouter(prefix="/results", tags=["results"])

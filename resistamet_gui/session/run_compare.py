@@ -13,7 +13,8 @@ from ..constants import __version__
 from ..data_export import _csv_line, _metadata_line
 from ..schema.results import Comparison, LeftOut, RunEntry, SampleValue
 from .run_index import sample_key
-from .spot_map import _sha256_of_file, inter_spot_statistics
+from .map_image import _sha256_of_file
+from .spot_map import inter_spot_statistics
 
 
 class NotOneKind(ValueError):

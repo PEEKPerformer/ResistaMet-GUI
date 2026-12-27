@@ -26,21 +26,19 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 
 from ..schema.spots import MAP_ID_PATTERN, MapImageRegistration
-from ..session.run_files import sanitize_path_component
-from ..session.spot_map import (
+from ..session.map_image import (
     IMAGE_EXTENSIONS,
     MAX_IMAGE_BYTES,
     ImageTooLarge,
     MapImageConflict,
     UnsupportedImage,
-    assemble_map,
     find_map_image,
-    list_map_ids,
     map_image_media_type,
     store_map_image,
     store_map_registration,
-    write_map_summary,
 )
+from ..session.run_files import sanitize_path_component
+from ..session.spot_map import assemble_map, list_map_ids, write_map_summary
 from .app import require_token
 
 logger = logging.getLogger(__name__)
