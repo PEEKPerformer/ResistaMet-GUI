@@ -19,8 +19,7 @@
   "dependencies": {
     "@tauri-apps/api": "^2.12.5",
     "react": "^19.3.0",
-    "react-dom": "^19.3.0",
-    "uplot": "^1.6.32"
+    "react-dom": "^19.3.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.0",

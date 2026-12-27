@@ -14,7 +14,7 @@ The frozen backend ships inside the app bundle and the shell launches it.
 desktop/
 ├── src-tauri/           Rust shell: spawns the backend, reads its handshake,
 │                        hands url+token to the webview, shuts it down cleanly
-├── src/                 React 19 + TypeScript (strict), uPlot for plots
+├── src/                 React 19 + TypeScript (strict), plots drawn as SVG scenes (lib/plot)
 │   ├── generated/       types + field metadata from contracts/*.schema.json
 │   ├── lib/             api client, resuming WebSocket, engineering formatting
 │   ├── state/           session / samples / ui / overrides / sweep / vdp / spots

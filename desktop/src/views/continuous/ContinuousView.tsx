@@ -26,7 +26,7 @@ import { BackendNotice } from "../../components/BackendNotice";
 import { OutputNotice } from "../../components/OutputNotice";
 import { AgentRunNotice } from "../../components/AgentRunNotice";
 import { Icons } from "../../components/icons";
-import { LivePlot, type TraceSpec } from "../../components/plot/LivePlot";
+import { LivePlot } from "../../components/plot/LivePlot";
 import { isMarkKey } from "../../lib/markKey";
 import { FieldRow, SettingsForm } from "../../components/forms/SettingsForm";
 import { FourPointPanel } from "./FourPointPanel";
@@ -61,22 +61,6 @@ const READOUTS: Record<ContinuousMode, ReadoutSpec[]> = {
   four_point: [
     { key: "voltage", label: "V", unit: "V", primary: true, color: "var(--data-v)" },
     { key: "current", label: "I", unit: "A", color: "var(--data-i)" },
-  ],
-};
-
-const TRACES: Record<ContinuousMode, TraceSpec[]> = {
-  resistance: [{ key: "resistance", label: "R", unit: "Ω", color: "var(--data-r)" }],
-  source_v: [
-    { key: "current", label: "I", unit: "A", color: "var(--data-i)" },
-    { key: "voltage", label: "V", unit: "V", color: "var(--data-v)", rightAxis: true },
-  ],
-  source_i: [
-    { key: "voltage", label: "V", unit: "V", color: "var(--data-v)" },
-    { key: "current", label: "I", unit: "A", color: "var(--data-i)", rightAxis: true },
-  ],
-  four_point: [
-    { key: "voltage", label: "V", unit: "V", color: "var(--data-v)" },
-    { key: "current", label: "I", unit: "A", color: "var(--data-i)", rightAxis: true },
   ],
 };
 
@@ -305,7 +289,7 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
             </>
           }
         >
-          <LivePlot traces={TRACES[mode]} mode={mode} windowS={windowS} />
+          <LivePlot mode={mode} windowS={windowS} />
         </Panel>
 
         {mode === "four_point" ? (

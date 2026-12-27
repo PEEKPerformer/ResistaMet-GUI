@@ -100,7 +100,7 @@ A four-step wizard for ASTM F76 Method A. At each geometry the backend stops at 
 
 ### Results
 
-The operator's files, newest first, and a preview of one: the metadata header and footer as written, and any numeric column plotted against elapsed time. Only `.csv` files are previewed; `.csv.gz`, `.h5` and legacy `.json` files are listed. The absolute path of the data directory is shown in full under the file list.
+The operator's files, newest first, and a preview of one: the metadata header and footer as written, and any numeric column plotted against elapsed time. `.csv`, `.csv.gz` and `.h5` files are previewed; legacy `.json` files are only listed. The absolute path of the data directory is shown in full under the file list.
 
 ### Settings
 

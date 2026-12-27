@@ -368,7 +368,7 @@ The two backends receive the same metadata dict, the same columns and the same r
 | During the run, and after a crash | The file itself, whole up to the last row | The `.csv` it will be made from |
 | Compression | Optional gzip of the whole file at finalize | Always, internal |
 | Map assembly | Read | Read, if `h5py` is installed on the machine doing the reading; otherwise the run is listed under `skipped` |
-| Desktop app preview | `.csv` only; a `.csv.gz` is listed, not previewed | No (listed, not previewed) |
+| Desktop app and API | Read, `.csv` and `.csv.gz` alike | Read as the CSV it was made from, if the backend has `h5py` |
 
 ## Per-mode columns
 

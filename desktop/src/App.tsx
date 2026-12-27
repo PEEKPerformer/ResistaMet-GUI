@@ -10,6 +10,7 @@ import { SweepView } from "./views/sweep/SweepView";
 import { VdpView } from "./views/vdp/VdpView";
 import { ResultsView } from "./views/results/ResultsView";
 import { shouldAskForDataFolder } from "./lib/dataFolder";
+import { followTheme } from "./lib/theme";
 import { dataFolderDismissed, dismissDataFolder, useDataFolder } from "./state/dataFolder";
 import { useSession } from "./state/session";
 import { useUi } from "./state/ui";
@@ -20,15 +21,13 @@ type DialogName = "user" | "settings" | null;
 export default function App() {
   const ui = useUi();
 
-  useEffect(() => {
-    const root = document.documentElement;
-    if (ui.theme === "system") {
-      const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-      root.dataset.theme = prefersDark ? "dark" : "light";
-    } else {
-      root.dataset.theme = ui.theme;
-    }
-  }, [ui.theme]);
+  useEffect(
+    () =>
+      followTheme(ui.theme, window.matchMedia("(prefers-color-scheme: dark)"), (theme) => {
+        document.documentElement.dataset.theme = theme;
+      }),
+    [ui.theme],
+  );
 
   return (
     <AppProvider fallback={({ error }) => <Startup error={error} />}>

@@ -3,7 +3,7 @@
 
 import { useSyncExternalStore } from "react";
 import type { Event } from "../generated/events";
-import { fitSweep, type Sourced, type SweepFit } from "../lib/sweepFit";
+import { fitSweep, type Sourced, type SweepFit } from "../lib/sweepFit.ts";
 
 export interface SweepSegment {
   direction: "forward" | "reverse";
@@ -25,14 +25,18 @@ function publish(next: SweepResult): void {
   for (const listener of listeners) listener();
 }
 
+export function getSweep(): SweepResult {
+  return result;
+}
+
 export function useSweep(): SweepResult {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    () => result,
-    () => result,
+    getSweep,
+    getSweep,
   );
 }
 
@@ -66,11 +70,11 @@ export function applySweepSegment(event: Event<"sweep_segment">): void {
  *  and `fit.legs` has the two resistances to show instead. `n` is the number
  *  of points behind `r`.
  *
- *  `sourced` is the run's sweep_source. It decides which way the regression
- *  runs, and nothing in a segment says which it was. */
+ *  `sourced` is the run's own source (`sourcedIn`). It decides which way the
+ *  regression runs; when it is not known there is no figure to show. */
 export function fitResistance(
   segments: SweepSegment[],
-  sourced: Sourced = "voltage",
+  sourced: Sourced | null,
 ): { r: number; r2: number; n: number; fit: SweepFit } {
   const fit = fitSweep(segments, sourced);
   const pooled = fit.pooled;

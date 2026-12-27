@@ -85,7 +85,7 @@ Each tool maps onto one or two API routes. Values are SI (V, A, Ω, s, Hz). Resu
 
 There is deliberately no tool to answer a prompt (every prompt today needs a person), to send SCPI, to shut the backend down (it belongs to the window), or to edit a profile. The API lets an agent edit profile keys other than the protected ones; a tool for it may follow.
 
-The backend works the summaries out, from `.csv` and `.csv.gz` files; an HDF5 file is reported as such.
+The backend works the summaries out, from `.csv`, `.csv.gz` and `.h5` files alike.
 
 ### Results
 

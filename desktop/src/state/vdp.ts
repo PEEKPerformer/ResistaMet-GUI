@@ -18,14 +18,18 @@ function publish(next: VdpState): void {
   for (const listener of listeners) listener();
 }
 
+export function getVdp(): VdpState {
+  return state;
+}
+
 export function useVdp(): VdpState {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    () => state,
-    () => state,
+    getVdp,
+    getVdp,
   );
 }
 

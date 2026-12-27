@@ -13,18 +13,31 @@
 
 import { useSyncExternalStore } from "react";
 import type { Event } from "../generated/events";
+import { plottable, sampleFlag } from "../lib/reading.ts";
 import { newThinning, thin, type Thinning } from "../lib/thinSeries.ts";
+
+/** Who measured what, and when: what run_started announced. */
+export interface RunOrigin {
+  sample: string | null;
+  operator: string | null;
+  startedAt: Date | null;
+}
 
 export interface SampleSeries {
   /** Which mode produced these samples; a view for another mode shows none. */
   mode: string | null;
   runId: string | null;
+  /** All null for a run whose start was not seen. */
+  origin: RunOrigin;
   /** Elapsed seconds since run start, one per row: one per sample in the
    *  tail, fewer in the thinned history before it. */
   t: number[];
-  /** Per-key value arrays, same length as t. Missing values are NaN. */
+  /** Per-key value arrays, same length as t. NaN where there is no reading:
+   *  missing, or the instrument's overflow. */
   values: Record<string, number[]>;
-  compliance: string[];
+  /** Per row: "OK", the compliance word, or why there is no reading
+   *  (lib/reading.ts). */
+  flags: string[];
   marks: { t: number; label: string }[];
   /** Samples received, which the row count stops matching once thinned. */
   received: number;
@@ -42,8 +55,10 @@ export interface LatestSample {
   thinned: boolean;
 }
 
-function emptySeries(mode: string | null, runId: string | null): SampleSeries {
-  return { mode, runId, t: [], values: {}, compliance: [], marks: [], received: 0, thinning: newThinning() };
+const UNKNOWN_ORIGIN: RunOrigin = { sample: null, operator: null, startedAt: null };
+
+function emptySeries(mode: string | null, runId: string | null, origin = UNKNOWN_ORIGIN): SampleSeries {
+  return { mode, runId, origin, t: [], values: {}, flags: [], marks: [], received: 0, thinning: newThinning() };
 }
 
 let series: SampleSeries = emptySeries(null, null);
@@ -62,31 +77,56 @@ export function getSeries(): SampleSeries {
   return series;
 }
 
+/** Where a run's results came from, for the picture made of them. */
+export function originOf(runId: string | null): RunOrigin {
+  return runId !== null && series.runId === runId ? series.origin : UNKNOWN_ORIGIN;
+}
+
 export function getLatest(): LatestSample | null {
   return latest;
 }
 
-export function resetSamples(mode: string | null = null, runId: string | null = null): void {
-  series = emptySeries(mode, runId);
+export function resetSamples(mode: string | null = null, runId: string | null = null, origin?: RunOrigin): void {
+  series = emptySeries(mode, runId, origin);
   latest = null;
   notify();
 }
 
+/** The columns the instrument itself answers with. Without one of them the
+ *  sample is a gap; without anything else (an uncertainty, an auxiliary
+ *  channel) it is still a sample. */
+const MEASURED = ["voltage", "current", "resistance"];
+
 export function applySample(event: Event<"sample">): void {
   const { payload } = event;
   const n = series.t.length;
+  const compliance = payload.compliance ?? "OK";
+  const received = payload.values ?? {};
+  const flag = sampleFlag(MEASURED.filter((key) => key in received).map((key) => received[key]), compliance);
   series.t.push(payload.elapsed_s);
-  series.compliance.push(payload.compliance ?? "OK");
-  const values: Record<string, unknown> = { ...(payload.values ?? {}) };
+  series.flags.push(flag);
+  // An overflow must not reach the readout as a number either.
+  const values: Record<string, unknown> = Object.fromEntries(
+    Object.entries(received).map(([key, raw]) => [key, typeof raw === "number" ? plottable(raw) : raw]),
+  );
+  // The source modes send V and I but not R. The quotient is worked out here,
+  // sample by sample, because a thinned row can pair one sample's V with
+  // another's I. For the plot only: the file has the backend's own R_calc.
+  // In compliance the source is not at its set level and V/I is no resistance.
+  if (!("resistance" in received)) {
+    const [v, i] = [plottable(received.voltage), plottable(received.current)];
+    values.v_over_i = flag === "OK" && i !== 0 ? v / i : NaN;
+  }
   // Derived 4PP quantities join the columns under a derived_ prefix so the
-  // plot and the statistics can treat them like any other trace.
+  // plot can treat them like any other trace. In compliance they are worked
+  // out from the limit, not the sample: the readout says so, a trace cannot.
   if (payload.derived) {
     for (const [key, raw] of Object.entries(payload.derived)) {
-      if (typeof raw === "number") values[`derived_${key}`] = raw;
+      if (typeof raw === "number") values[`derived_${key}`] = flag === "OK" ? plottable(raw) : NaN;
     }
   }
   for (const [key, raw] of Object.entries(values)) {
-    const value = typeof raw === "number" ? raw : NaN;
+    const value = plottable(raw);
     let column = series.values[key];
     if (!column) {
       // A key that appears late (aux fault text becoming numeric, say) gets
@@ -108,7 +148,7 @@ export function applySample(event: Event<"sample">): void {
     mode: series.mode,
     elapsedS: payload.elapsed_s,
     values,
-    compliance: payload.compliance ?? "OK",
+    compliance,
     derived: (payload.derived as Record<string, unknown> | null | undefined) ?? null,
     count: series.received,
     thinned: series.thinning.level > 0,

@@ -593,7 +593,7 @@ def _register_results(server: MCPServer, backend: Backend) -> None:
         "for an up-down sweep each leg's own line: R is null when the legs differ. Its "
         "headline says it in one line, and its uncertainty says what the uncertainties are (standard, "
         "k = 1). first_rows=N: statistics, compliance and marks over the first N rows "
-        "only (rows_total says how many the file has). .csv and .csv.gz files only."))
+        "only (rows_total says how many the file has)."))
 
     async def list_results(
             user: Annotated[Optional[str], Field(description="Only this user's files.")] = None,
