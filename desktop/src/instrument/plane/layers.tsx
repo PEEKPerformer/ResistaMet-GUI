@@ -17,11 +17,10 @@ import {
   type Label,
   type Rect,
 } from "./planeGeometry.ts";
+import { classes } from "../circuit/Conductor.tsx";
 import { axisLabels, boxLabels, resistanceLabels } from "./planeLabels.ts";
 import { setting, withheld, type Output } from "./planeWords.ts";
 import styles from "./plane.module.css";
-
-const names = (...parts: (string | false | undefined)[]): string => parts.filter(Boolean).join(" ");
 
 /** The boxes, their walls, and the part of the resistance scale in reach. */
 export const Asked = memo(function Asked(props: {
@@ -45,16 +44,16 @@ export const Asked = memo(function Asked(props: {
         return (
           <g key={box.sign}>
             {live && <path className={styles.area} d={d.area} />}
-            <path className={names(styles.base, !limitSure && styles.asked)} d={d.base} />
-            <path className={names(styles.edge, !sourceSure && styles.asked)} d={d.source} />
-            {wall && <path className={names(styles.hatch, hit && styles.hit)} d={d.hatch} />}
-            <path className={names(styles.edge, !limitSure && styles.asked, hit && styles.hit)} d={d.limit} />
+            <path className={classes(styles.base, !limitSure && styles.asked)} d={d.base} />
+            <path className={classes(styles.edge, !sourceSure && styles.asked)} d={d.source} />
+            {wall && <path className={classes(styles.hatch, hit && styles.hit)} d={d.hatch} />}
+            <path className={classes(styles.edge, !limitSure && styles.asked, hit && styles.hit)} d={d.limit} />
           </g>
         );
       })}
       {range !== null && (
         <path
-          className={names(styles.readable, !(sourceSure && limitSure) && styles.asked)}
+          className={classes(styles.readable, !(sourceSure && limitSure) && styles.asked)}
           d={
             range.side === "up to"
               ? scalePath(frame, envelope, 0, range.ohms)
@@ -84,14 +83,14 @@ export function LastBox({ frame, now, then }: { frame: Frame; now: Box; then: Bo
 /** Thin to the resistance scale, thick for the volts across the sample now. */
 export function Needle({ frame, envelope, landing }: { frame: Frame; envelope: Envelope; landing: Landing }) {
   const { ohms, sure, volts, driven, mirrored } = landing;
-  const line = names(styles.needle, !sure && styles.asked);
+  const line = classes(styles.needle, !sure && styles.asked);
   return (
     <>
       <path className={line} d={loadLine(frame, ohms, exitPoint(envelope, ohms).v)} />
       {(volts < 0 || mirrored) && <path className={line} d={loadLine(frame, ohms, -Math.abs(volts))} />}
       {driven && (
         <path
-          className={names(styles.needle, styles.driven)}
+          className={classes(styles.needle, styles.driven)}
           d={loadLine(frame, ohms, volts) + (mirrored ? loadLine(frame, ohms, -volts) : "")}
         />
       )}
@@ -157,7 +156,7 @@ export function FlagMark({ flag, compact }: { flag: Flag; compact: boolean }) {
         transform={`translate(${px(flag.x)} ${px(flag.y)}) rotate(${turn})`}
         d={`M0 -3L${-size} ${-2 * size}H${size}Z`}
       />
-      <Text label={flag.text} className={names(styles.strong, styles.outside)} />
+      <Text label={flag.text} className={classes(styles.strong, styles.outside)} />
       {flag.sub !== null && <Text label={flag.sub} className={styles.outside} />}
     </>
   );

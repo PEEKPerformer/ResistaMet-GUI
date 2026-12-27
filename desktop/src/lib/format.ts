@@ -88,6 +88,15 @@ export function formatElapsed(seconds: number): string {
   return h > 0 ? `${h}:${mm}:${String(s).padStart(2, "0")}` : `${mm}:${String(s).padStart(2, "0")}`;
 }
 
+/** 5 as "05". */
+export const twoDigits = (n: number): string => String(n).padStart(2, "0");
+
+/** Words that begin a sentence. */
+export const sentence = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
+
+/** The last part of a path, whichever system it is of. */
+export const fileName = (path: string | null | undefined): string | undefined => path?.split(/[\\/]/).at(-1);
+
 /** The time of day, "14:31:52". */
 export function clockTime(ms: number): string {
   return new Date(ms).toLocaleTimeString(undefined, { hour12: false });

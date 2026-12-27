@@ -4,12 +4,12 @@
 
 import { useState } from "react";
 import { useApi } from "../../app/AppContext";
+import { useKept } from "../../components/plot/useRemembered";
 import type { ImportOffer, ImportResult, OfferedOperator, OperatorChoice } from "../../generated/session";
 import { settingName, settingPlace, settingValue } from "../../lib/settingWords";
 import { invokeShell, inTauri } from "../../shell/tauri";
 import { profileChanged } from "../../state/profileRevision";
 import { Key, Notice, Segmented, Switch, Table, TextField } from "../../ui";
-import { useKept } from "./form";
 import { Group, Section } from "./Section";
 import styles from "./settings.module.css";
 import { useAsk } from "./useAsk";

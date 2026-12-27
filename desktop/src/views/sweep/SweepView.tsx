@@ -9,6 +9,7 @@ import { askFor } from "../../instrument/plane/fromBackend";
 import { Plane } from "../../instrument/plane/Plane";
 import { startNote } from "../../lib/continuous/startNote";
 import { MODE_LABEL } from "../../lib/fields";
+import { fileName } from "../../lib/format";
 import { describeIssue, offTheTab } from "../../lib/issueText";
 import { touchThreshold } from "../../lib/outputState";
 import { isOwnLimit } from "../../lib/reading";
@@ -166,8 +167,6 @@ export function SweepView() {
     </Stage>
   );
 }
-
-const fileName = (path: string | null | undefined): string | undefined => path?.split(/[\\/]/).at(-1);
 
 /** Points and legs as they came back. */
 function planOf(legs: readonly { voltages: readonly number[] }[]): { points: number; legs: 1 | 2 } | null {

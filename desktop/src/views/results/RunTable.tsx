@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, type KeyboardEvent } from "react";
 import { ModeIcon, type Movement } from "../../instrument/plane/ModeIcon";
 import type { RunEntry } from "../../generated/results";
+import { sentence } from "../../lib/format";
 import { listRows, step, type ListRow } from "../../lib/results/rows";
 import { endingOf, figureWords, measuredWith } from "../../lib/results/words";
 import styles from "./results.module.css";
@@ -176,7 +177,7 @@ function RunRow({ row, operators, open, reached, onOpen, ticked, onTick, filmOpe
 function Note({ run, whole = false }: { run: RunEntry; whole?: boolean }) {
   const ending = endingOf(run);
   const doubts = run.doubts.join(", ");
-  const said = doubts ? doubts.charAt(0).toUpperCase() + doubts.slice(1) : ending.text;
+  const said = doubts ? sentence(doubts) : ending.text;
   const flagged = doubts !== "" || ending.flagged;
   if (!whole && !flagged) return null;
   return (

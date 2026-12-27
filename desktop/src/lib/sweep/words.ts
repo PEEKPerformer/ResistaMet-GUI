@@ -7,6 +7,7 @@ import { legName, pointsOf, type Leg } from "../../instrument/plane/ivGeometry.t
 import type { Ask } from "../../instrument/plane/operating.ts";
 import { figure, limitText, setting, sourceText } from "../../instrument/plane/planeWords.ts";
 import type { StatProps } from "../../ui/Stat/Stat";
+import { sentence } from "../format.ts";
 import { flagText, isOwnLimit } from "../reading.ts";
 import type { Reading } from "../readout.ts";
 import { span } from "./plan.ts";
@@ -148,7 +149,6 @@ function leftOut(legs: readonly Leg[], all: readonly SweepFit[]): LeftOut {
   return { atLimit: Math.max(0, flagged - apart), others, missing: all.reduce((sum, fit) => sum + fit.not_a_number, 0) };
 }
 
-const sentence = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 
 function countsOf({ atLimit, others, missing }: LeftOut, total: number): StatProps[] {
   const rows: [string, number][] = [["At the limit", atLimit], ...[...others].map(([flag, n]): [string, number] => [sentence(flagText(flag)), n]), ["No reading", missing]];

@@ -7,6 +7,7 @@ import type { AskedState, ReportedState } from "../generated/events";
 import type { Mode } from "../generated/settings";
 import type { RunFacts } from "../state/runFacts";
 import { grouped } from "./continuous/figures.ts";
+import { sentence } from "./format.ts";
 import { flagText, isOwnLimit } from "./reading.ts";
 
 /** What a mode will ask of the instrument, until the run says what it did ask
@@ -32,7 +33,6 @@ export function askedState(mode: Mode, settings: Readonly<Record<string, unknown
 }
 
 const onOff = (what: string, on: boolean): string => `${what} ${on ? "on" : "off"}`;
-const capital = (word: string): string => word[0]!.toUpperCase() + word.slice(1);
 
 export function reportedItems({ asked, report, flag, limit }: {
   asked: AskedState;
@@ -47,7 +47,7 @@ export function reportedItems({ asked, report, flag, limit }: {
     item(`Reads ${asked.measure}`, report && `reads ${report.measure.includes(asked.measure) ? asked.measure : report.measure.join(", ") || "nothing"}`),
     item(asked.sense, report && report.sense),
     // Nothing is wrong with the rear ones, but the run's reset selects the front.
-    report === null ? { text: "Front terminals", state: "asked" as const } : { text: `${capital(report.terminals)} terminals`, state: "reported" as const },
+    report === null ? { text: "Front terminals", state: "asked" as const } : { text: `${sentence(report.terminals)} terminals`, state: "reported" as const },
     item(onOff("Filter", asked.filter === true), report && onOff("filter", report.filter)),
   ];
   // Means something in the ohms function alone.
@@ -80,5 +80,5 @@ function limitItem(flag: string | null, limit: string | null): ReportedItem {
   if (flag === null || flag === "NO_STATUS" || flag === "STATE_MISMATCH") return { text: "Below the limit", state: "asked" };
   if (isOwnLimit(flag)) return { text: limit === null ? "At the limit" : `At the ${limit} limit`, state: "held" };
   const said = flagText(flag);
-  return said === "" ? { text: "Below the limit", state: "reported" } : { text: capital(said), state: "held" };
+  return said === "" ? { text: "Below the limit", state: "reported" } : { text: sentence(said), state: "held" };
 }

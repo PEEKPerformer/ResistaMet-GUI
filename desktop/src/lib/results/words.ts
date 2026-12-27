@@ -6,7 +6,7 @@ import type { RunEntry, RunFigure, RunSetting } from "../../generated/results";
 import type { Mode } from "../../generated/settings";
 import { grouped } from "../continuous/figures.ts";
 import { MODE_LABEL } from "../fields.ts";
-import { engineering, formatEngineering } from "../format.ts";
+import { engineering, formatEngineering, sentence, twoDigits } from "../format.ts";
 import { flagText } from "../reading.ts";
 import { readout } from "../readout.ts";
 import { clock } from "../resultsToday.ts";
@@ -53,7 +53,7 @@ export function endingOf({ state, end_reason: reason, spots }: Pick<RunEntry, "s
   if (reason === null) return { text: "Ended", flagged: false };
   if (reason in EXPECTED) return { text: EXPECTED[reason]!, flagged: false };
   const words = UNEXPECTED[reason] ?? reason.replace(/_/g, " ");
-  return { text: words.charAt(0).toUpperCase() + words.slice(1), flagged: true };
+  return { text: sentence(words), flagged: true };
 }
 
 /** How many rows of the file carry each flag: "12 readings: voltage
@@ -110,12 +110,11 @@ export function settingsLine(settings: readonly RunSetting[]): string {
 }
 
 const lower = (words: string): string => words.charAt(0).toLowerCase() + words.slice(1);
-const two = (n: number): string => String(n).padStart(2, "0");
 
 /** "2026-12-27", the same in every language. */
 export function isoDay(seconds: number): string {
   const at = new Date(seconds * 1000);
-  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())}`;
+  return `${at.getFullYear()}-${twoDigits(at.getMonth() + 1)}-${twoDigits(at.getDate())}`;
 }
 
 /** The run in one line, for a notebook: what, how much, how, when, by whom,

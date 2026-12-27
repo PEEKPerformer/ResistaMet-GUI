@@ -4,6 +4,7 @@
 
 import type { ConnectionDiagnosis } from "../generated/events";
 import { grouped } from "./continuous/figures.ts";
+import { fileName } from "./format.ts";
 
 export interface EndedRun {
   reason: string;
@@ -81,7 +82,7 @@ export function firstSentence(text: string): [string, string] {
 
 function kept({ path, samples, reason, outputOff }: EndedRun): string {
   const off = outputOff ? "Output is off. " : "";
-  const file = path?.split(/[\\/]/).at(-1);
+  const file = fileName(path);
   if (file === undefined) return `${off}Nothing was measured, and no file was made.`;
   // How many rows it should have had is the backend's sentence to say.
   if (samples === null || reason === "write_error") return `${off}What was written is in ${file}.`;

@@ -7,7 +7,7 @@ import { FIELD_META } from "../../generated/settings";
 import { dialledIn } from "../../lib/dialledIn";
 import { explain } from "../../lib/explain";
 import { MODE_LABEL, type FieldSpec } from "../../lib/fields";
-import { same } from "../../lib/profileEdits";
+import { same } from "../../lib/overridesModel";
 import { settingValue } from "../../lib/settingWords";
 import { giveBack, useAllTabs } from "../../state/overrides";
 import { useForm } from "./form";

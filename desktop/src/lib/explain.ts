@@ -4,6 +4,7 @@
 
 import { FIELD_META, type Mode } from "../generated/settings.ts";
 import { MODE_FIELDS, MODE_LABEL, type FieldSpec } from "./fields.ts";
+import { sentence } from "./format.ts";
 import { PROFILE_GROUPS } from "./profileFields.ts";
 
 const SPECS: FieldSpec[] = [
@@ -40,5 +41,5 @@ export function explain(model: string, key: string): string | null {
     // Only whole names: a file's params.test_current_A is what the file calls it.
     (all: string) => all.replace(/(?<![\w.])[a-z]+(?:_[a-z0-9]+)+(?!\w)/g, (name) => NAMES.get(name) ?? name),
   ].reduce((all, change) => change(all), text);
-  return said.charAt(0).toUpperCase() + said.slice(1);
+  return sentence(said);
 }

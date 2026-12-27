@@ -3,6 +3,7 @@
 import type { TodaysSample } from "../frame/TodaysSamples/TodaysSamples";
 import type { RunEntry } from "../generated/results";
 import type { Mode } from "../generated/settings";
+import { fileName, twoDigits } from "./format.ts";
 
 interface TodaysList {
   samples: readonly TodaysSample[];
@@ -26,11 +27,9 @@ export function startOfDay(now: Date): number {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() / 1000;
 }
 
-const two = (n: number): string => String(n).padStart(2, "0");
-
 export function clock(seconds: number): string {
   const at = new Date(seconds * 1000);
-  return `${two(at.getHours())}:${two(at.getMinutes())}`;
+  return `${twoDigits(at.getHours())}:${twoDigits(at.getMinutes())}`;
 }
 
 /** `finished`: the file of the run this window saw end last. A mode's list has
@@ -57,6 +56,6 @@ export function todaysList(runs: readonly RunEntry[], mode: Mode, finished: stri
 }
 
 /** A run's own events name its file before it was packed or converted. */
-const stem = (path: string): string => path.split(/[\\/]/).at(-1)!.replace(/\.(csv|csv\.gz|h5)$/, "");
+const stem = (path: string): string => fileName(path)!.replace(/\.(csv|csv\.gz|h5)$/, "");
 
 const isOf = (run: RunEntry, file: string): boolean => stem(run.name) === file || run.spots.some((spot) => stem(spot.name) === file);

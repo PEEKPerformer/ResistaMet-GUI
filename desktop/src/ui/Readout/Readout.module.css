@@ -54,11 +54,3 @@
   text-decoration: line-through;
   text-decoration-thickness: 0.035em;
 }
-
-.spoken {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}

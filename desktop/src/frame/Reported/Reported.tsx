@@ -26,7 +26,7 @@ export function Reported({ when, items }: ReportedProps) {
       <ul>
         {items.map(({ text, state }) => (
           <li key={text} data-state={state}>
-            <span className={styles.spoken}>{SPOKEN[state]}</span>
+            <span className="spoken">{SPOKEN[state]}</span>
             {text}
           </li>
         ))}

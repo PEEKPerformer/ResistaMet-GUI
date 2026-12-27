@@ -17,6 +17,8 @@ import { runGoing } from "../lib/runState.ts";
 import { warningText, withWarning } from "../lib/runWarnings.ts";
 import { keepStored, newStore, stored, useStore } from "./store.ts";
 
+export type Ended = EndedRun & { runId: string | null; endedAt: number; durationS: number | null };
+
 export interface SessionSnapshot {
   status: SessionStatus | null;
   connected: boolean;
@@ -26,7 +28,7 @@ export interface SessionSnapshot {
   instrument: InstrumentInfo | null;
   /** How the last run ended, kept until the next one starts. Duration and
    *  sample count are null when the backend did not report them. */
-  lastRunEnded: (EndedRun & { runId: string | null; endedAt: number; durationS: number | null }) | null;
+  lastRunEnded: Ended | null;
   /** The error that is ending the run that is going. */
   runError: { message: string; diagnosis: ConnectionDiagnosis | null } | null;
   /** What the last run warned of and nobody has read yet. */
@@ -158,7 +160,7 @@ export function dismissFailure(): void {
 }
 
 /** Which end of a run. The time too: run ids start again with the backend. */
-export const endOf = ({ runId, endedAt }: NonNullable<SessionSnapshot["lastRunEnded"]>): string => `${runId} ${endedAt}`;
+export const endOf = ({ runId, endedAt }: Ended): string => `${runId} ${endedAt}`;
 
 /** The operator has read which run was cut off. */
 export function dismissCutOff(): void {

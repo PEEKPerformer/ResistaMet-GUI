@@ -13,6 +13,7 @@ import { circuitReport } from "../../instrument/circuit/report";
 import { VdpWiring, type VdpWiringProps } from "../../instrument/circuit/VdpWiring";
 import type { ReportedState } from "../../generated/events";
 import type { Hazard } from "../../lib/api";
+import { fileName } from "../../lib/format";
 import { leadVoltage, touchThreshold } from "../../lib/outputState";
 import { isOwnLimit } from "../../lib/reading";
 import { ABORT, askedWords, keptWords, retake } from "../../lib/vdpAsk";
@@ -147,7 +148,7 @@ function Going({ run }: { run: Run }) {
       onAbort={abort}
     />
   ) : (
-    <AskedStrip asked={asked} file={session.status?.path?.split(/[\\/]/).at(-1)} />
+    <AskedStrip asked={asked} file={fileName(session.status?.path)} />
   );
   const pane = (
     <>

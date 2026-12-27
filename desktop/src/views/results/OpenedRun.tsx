@@ -6,7 +6,7 @@ import { useApi } from "../../app/AppContext";
 import { ResultCard } from "../../frame";
 import type { RunDetail, RunEntry } from "../../generated/results";
 import { reasonText } from "../../lib/apiError";
-import { formatElapsed } from "../../lib/format";
+import { formatElapsed, sentence } from "../../lib/format";
 import { dayAndTime } from "../../lib/results/rows";
 import { basisOf, statsOf, within } from "../../lib/results/stats";
 import { counted, endingOf, flagsIn, measuredWith, notebookLine, spreadText, valueText } from "../../lib/results/words";
@@ -133,7 +133,7 @@ function Doubts({ run, detail }: { run: RunEntry; detail: RunDetail | null }) {
   if (run.doubts.length === 0) return null;
   const [first, ...others] = run.doubts;
   return (
-    <Notice tone="attention" title={[first!.charAt(0).toUpperCase() + first!.slice(1), ...others].join(", ")}>
+    <Notice tone="attention" title={[sentence(first!), ...others].join(", ")}>
       {run.state === "cut_off" ? <p>The file has no end block: the run was cut off, or another program is still writing it.</p> : null}
       {typeof invalid === "string" && invalid ? <p>{invalid}</p> : null}
       {flagsIn(detail?.summary ?? null).map((line) => (

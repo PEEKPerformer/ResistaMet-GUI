@@ -5,6 +5,7 @@
 import type { ReactNode } from "react";
 import { RefusalScopeContext } from "../../components/ui/EngineeringInput";
 import { MODE_FIELDS, MODE_LABEL } from "../../lib/fields";
+import { clockTime } from "../../lib/format";
 import { MODE_MODEL, type Mode } from "../../generated/settings";
 import { SECTION_LABEL, TIMING } from "../../lib/profileFields";
 import { listed } from "../../lib/profileEdits";
@@ -165,7 +166,7 @@ function Stored() {
         ) : refused.length > 0 ? (
           <Reason>Not stored: {refused.map(({ label, reason }) => `${label}, ${reason.toLowerCase()}`).join("; ")}</Reason>
         ) : state.storedAt !== null ? (
-          <p>Stored {new Date(state.storedAt).toLocaleTimeString(undefined, { hour12: false })}</p>
+          <p>Stored {clockTime(state.storedAt)}</p>
         ) : (
           <p>Changes are stored as they are made.</p>
         )}

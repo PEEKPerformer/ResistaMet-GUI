@@ -2,7 +2,7 @@
 // and answer it. A key says its unit in its name ("voltage_v", "delay_s"), as
 // the backend's keys do.
 
-import { formatEngineering } from "./format.ts";
+import { formatEngineering, sentence } from "./format.ts";
 
 export interface DetailLine {
   label: string;
@@ -18,10 +18,7 @@ interface PlainDetail {
 const UNITS: Record<string, string> = { v: "V", a: "A", w: "W", s: "s", ohm: "Ω", hz: "Hz", pct: "%", mm: "mm", cm: "cm", um: "µm", c: "°C", k: "K" };
 
 /** "shorted_leads" as it is said: "Shorted leads". */
-export function words(name: string): string {
-  const text = name.replace(/_/g, " ").trim();
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
+export const words = (name: string): string => sentence(name.replace(/_/g, " ").trim());
 
 export function plainDetail(detail: Readonly<Record<string, unknown>>): PlainDetail {
   const { title, message, inputs, ...rest } = detail;

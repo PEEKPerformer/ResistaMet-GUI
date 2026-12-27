@@ -3,21 +3,19 @@
 
 import { ResultCard } from "../../frame";
 import { f76Labels, wiringOf, type WiringStep } from "../../instrument/circuit/vdpMoves";
-import { formatEngineering } from "../../lib/format";
+import { formatEngineering, sentence } from "../../lib/format";
 import { flagText } from "../../lib/reading";
 import { readout } from "../../lib/readout";
 import { thicknessText } from "../../lib/thickness";
 import { f76Text, keptWords } from "../../lib/vdpAsk";
 import { apart, vdpVerdict } from "../../lib/vdpVerdict";
 import type { VdpResultPayload } from "../../generated/events";
-import type { SessionSnapshot } from "../../state/session";
+import type { Ended } from "../../state/session";
 import { inForce, type VdpReading, type VdpState } from "../../state/vdp";
 import { Notice, Reason, Table, type Column } from "../../ui";
 import { useResultFile } from "../shared/useResultFile";
 import { Flagged, heldBy, ohms, volts } from "./Voltages";
 import styles from "./vdp.module.css";
-
-export type Ended = NonNullable<SessionSnapshot["lastRunEnded"]>;
 
 interface Props {
   vdp: VdpState;
@@ -52,7 +50,7 @@ export function Finished({ vdp, steps, ended, sample }: Props) {
   return (
     <>
       <Notice tone="attention" title={invalid ? `No result for ${sample}` : "Stopped"}>
-        <p>{invalid ? `${sentence(f76Text(vdpVerdict(result).detail))} The readings are in the file, marked invalid.` : kept}</p>
+        <p>{invalid ? `${stopped(sentence(f76Text(vdpVerdict(result).detail)))} The readings are in the file, marked invalid.` : kept}</p>
         {name ? (
           <p className={styles.quiet}>
             {folder}/{name}
@@ -64,7 +62,7 @@ export function Finished({ vdp, steps, ended, sample }: Props) {
   );
 }
 
-const sentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}${text.endsWith(".") ? "" : "."}`;
+const stopped = (text: string): string => (text.endsWith(".") ? text : `${text}.`);
 
 function Result({ result, sample, path, children }: { result: VdpResultPayload; sample: string; path: string | null; children: React.ReactNode }) {
   const { name, folder, onOpenFolder, copied, copy, problem } = useResultFile(path);

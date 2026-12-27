@@ -3,8 +3,7 @@
 
 import type { QuantityStats } from "../../generated/events";
 import type { RunEntry } from "../../generated/results";
-import { figuresOf, grouped, type Figure } from "../continuous/figures.ts";
-import { toSignificant } from "../format.ts";
+import { figuresOf, grouped, percent, type Figure } from "../continuous/figures.ts";
 import { readout } from "../readout.ts";
 import { counted } from "./words.ts";
 
@@ -21,8 +20,6 @@ export function numberIn(from: unknown, ...path: string[]): number | null {
   const found = within(from, ...path);
   return typeof found === "number" ? found : null;
 }
-
-const percent = (value: number): string => `${toSignificant(value, 2)} %`;
 
 /** A value with its uncertainty, or null where the file has none. */
 function measured(label: string, found: unknown, unit: string, value: string[], u: string[]): Figure | null {

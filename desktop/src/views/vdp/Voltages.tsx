@@ -34,7 +34,7 @@ export function Flagged({ says, children }: { says: string; children: ReactNode 
   return (
     <span className={styles.doubtful}>
       {children}
-      <span className={styles.spoken}>, {says}</span>
+      <span className="spoken">, {says}</span>
     </span>
   );
 }

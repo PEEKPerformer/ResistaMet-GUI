@@ -30,7 +30,7 @@ export function Readout({ reading, unit, size = "full", state = "live", digits }
   return (
     <div className={styles.box}>
       <div className={styles.readout} data-size={size} data-state={state} style={{ "--length": length } as CSSProperties}>
-        <span className={styles.spoken}>{text}</span>
+        <span className="spoken">{text}</span>
         <span className={styles.number} aria-hidden="true">
           {bound ? <span className={styles.bound}>{bound}</span> : null}
           {sure}

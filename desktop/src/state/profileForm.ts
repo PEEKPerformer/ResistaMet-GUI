@@ -10,7 +10,8 @@ import { useEffect } from "react";
 import type { ApiClient, Profile } from "../lib/api";
 import { ApiError, reasonText } from "../lib/apiError.ts";
 import { patchIssues, type PatchIssue } from "../lib/patchIssues.ts";
-import { editsAfter, listed, same, withEdit, type Sections } from "../lib/profileEdits.ts";
+import { same } from "../lib/overridesModel.ts";
+import { editsAfter, listed, withEdit, type Sections } from "../lib/profileEdits.ts";
 import { profileChanged } from "./profileRevision.ts";
 import { newStore, useStorePart } from "./store.ts";
 

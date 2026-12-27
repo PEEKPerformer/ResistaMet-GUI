@@ -39,7 +39,7 @@ export function Marked({ on, from = "profile", children }: { on: boolean; from?:
   return (
     <div className={styles.marked} data-on={on}>
       {children}
-      {on ? <span className={styles.spoken}>differs from the {from}</span> : null}
+      {on ? <span className="spoken">differs from the {from}</span> : null}
     </div>
   );
 }
