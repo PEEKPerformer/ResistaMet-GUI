@@ -3,7 +3,6 @@
 // changes with it; the rail and the bar stay, whatever the view does.
 
 import type { ReactNode } from "react";
-import { Base } from "../../ui";
 import styles from "./Frame.module.css";
 
 export interface FrameProps {
@@ -17,14 +16,12 @@ export interface FrameProps {
 
 export function Frame({ rail, bar, children, over }: FrameProps) {
   return (
-    <Base>
-      <div className={styles.frame}>
-        <div className={styles.rail}>{rail}</div>
-        <div className={styles.bar}>{bar}</div>
-        {children}
-        {over}
-      </div>
-    </Base>
+    <div className={styles.frame}>
+      <div className={styles.rail}>{rail}</div>
+      <div className={styles.bar}>{bar}</div>
+      {children}
+      {over}
+    </div>
   );
 }
 

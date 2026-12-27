@@ -3,7 +3,6 @@
 
 import { useState } from "react";
 import {
-  Base,
   FixedField,
   Key,
   Notice,
@@ -35,14 +34,12 @@ const SPOTS: Spot[] = [
 
 export function Parts() {
   return (
-    <Base>
-      <div className="sheet">
-        <Keys />
-        <Fields />
-        <Numbers />
-        <Rows />
-      </div>
-    </Base>
+    <div className="sheet">
+      <Keys />
+      <Fields />
+      <Numbers />
+      <Rows />
+    </div>
   );
 }
 

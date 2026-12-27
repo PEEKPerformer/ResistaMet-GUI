@@ -1,45 +1,7 @@
+/* What the views that have not been redrawn yet need besides the page. Goes
+   with the last of them, and tokens.css with it. */
 @import "./tokens.css";
-@import "./theme.css";
-
-/* Reset and page defaults. Component styling lives in CSS modules. */
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-html,
-body,
-#root {
-  height: 100%;
-  margin: 0;
-}
-
-body {
-  background: var(--bg);
-  color: var(--fg);
-  font-family: var(--font-ui);
-  font-size: var(--text-md);
-  line-height: var(--leading);
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
-  overflow: hidden; /* the shell manages its own scroll regions */
-  user-select: none;
-}
-
-input,
-textarea,
-[contenteditable] {
-  user-select: text;
-}
-
-button,
-input,
-select,
-textarea {
-  font: inherit;
-  color: inherit;
-}
+@import "./page.css";
 
 button {
   cursor: pointer;
@@ -47,11 +9,6 @@ button {
 
 button:disabled {
   cursor: not-allowed;
-}
-
-:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
 }
 
 /* A quantity symbol inside an uppercased label keeps its case: ρ is not P,
@@ -66,20 +23,4 @@ button:disabled {
 .mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-}
-
-::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
-}
-
-::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
-  border-radius: 5px;
-  border: 2px solid transparent;
-  background-clip: padding-box;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
 }
