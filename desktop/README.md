@@ -12,14 +12,17 @@ desktop/
 │   ├── generated/       TypeScript types generated from ../contracts (do not edit)
 │   ├── lib/             API client, event stream, formatting, field presentation
 │   ├── state/           small stores (session, samples, ui, overrides, sweep, vdp, spots)
-│   ├── styles/          tokens and themes (theme.css), typeface
+│   ├── styles/          tokens and themes (theme.css), typeface, the page's own rules (page.css)
+│   ├── app/             what every view stands in, wired to the session: run bar, rail,
+│   │                    log, a run's questions; incidents/ (what went wrong), launch/
+│   ├── shell/           the Tauri side: closing the window, a backend that died
 │   ├── ui/              primitives: key, field, readout, dialog, …  (props only)
 │   ├── frame/           what every screen is put together from: run bar, rail,
 │   │                    display, settings strip, prompt, result  (props only)
 │   ├── instrument/      the drawings, props only: plane/ and circuit/ (wiring, probe, van der Pauw)
-│   ├── components/      the shell, primitives, plots, dialogs and forms before the redesign
+│   ├── components/      primitives, plots, dialogs and forms from before the redesign
 │   └── views/           registry.tsx lists them; one directory each, shared/ for
-│                        what every measurement view has
+│                        what every view has: Stage, which it is drawn on, and useRun
 ├── gallery/             every primitive, frame state and drawing from fixed data (dev only)
 ├── public/fonts/        the bundled typeface and its licence
 ├── src-tauri/           Rust shell: backend process, window, bundling
@@ -97,6 +100,10 @@ test("…", async ({ app, backend }) => {
   expect((await backend.dataFile("Ada")).rows.length).toBeGreaterThan(3);
 });
 ```
+
+`harness/desktopShell.ts` stands in for the Tauri process, so that what only
+happens in the installed app (closing the window, a backend that dies or never
+starts, the data folder) is tested in the browser too.
 
 `e2e/gallery` needs no backend: it opens every scene of the gallery in both
 themes and three window sizes and looks for faint, cut-off or covered text and

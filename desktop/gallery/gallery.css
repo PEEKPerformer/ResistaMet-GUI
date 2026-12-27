@@ -1,16 +1,8 @@
-html,
-body,
-#root {
-  height: 100%;
-  margin: 0;
-}
-
 .list {
-  margin: 0;
+  height: 100%;
   padding: 24px;
-  color: var(--ink);
-  background: var(--panel);
-  font: 500 18px / 1.8 var(--font);
+  overflow: auto;
+  line-height: 1.8;
 }
 
 .list a {

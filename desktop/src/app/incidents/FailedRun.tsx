@@ -1,0 +1,26 @@
+// The last run ended before it should have, until the operator has read it or
+// starts another (lib/runFailure.ts).
+
+import { Failed } from "../../frame";
+import { runFailure } from "../../lib/runFailure";
+import { runGoing } from "../../lib/runState";
+import { dismissFailure, endOf, useSession } from "../../state/session";
+import { useApi } from "../AppContext";
+import { useShell } from "../shell";
+
+export function FailedRun() {
+  const api = useApi();
+  const { commands } = useShell();
+  const { status, lastRunEnded, failureSeen, lastStart } = useSession();
+  const failure = lastRunEnded && runFailure(lastRunEnded);
+  if (!failure || runGoing(status) || endOf(lastRunEnded!) === failureSeen) return null;
+  // Only a run this window started: its request is known here in full.
+  const request = failure.again && lastStart?.runId === lastRunEnded!.runId ? lastStart.request : null;
+  return (
+    <Failed
+      {...failure}
+      again={request ? { label: `Start ${request.sample_name} again`, onStart: () => void commands.send("start", () => api.start(request)) } : undefined}
+      onSeen={dismissFailure}
+    />
+  );
+}

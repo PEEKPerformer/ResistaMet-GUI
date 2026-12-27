@@ -1,0 +1,25 @@
+.files {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--round-key);
+  background: var(--well);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.files b {
+  display: block;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-4) 0 var(--space-2);
+}
+
+.text p:empty {
+  display: none;
+}

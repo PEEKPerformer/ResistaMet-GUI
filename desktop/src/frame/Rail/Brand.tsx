@@ -3,7 +3,8 @@
 
 import styles from "./Brand.module.css";
 
-export function Brand() {
+/** `simulated`: the readings are a program's, not an instrument's. */
+export function Brand({ simulated }: { simulated: boolean }) {
   return (
     <div className={styles.brand}>
       <svg viewBox="0 0 2400 2400" aria-hidden="true">
@@ -46,7 +47,10 @@ export function Brand() {
           />
         </g>
       </svg>
-      ResistaMet
+      <div>
+        ResistaMet
+        {simulated ? <strong className={styles.simulated}>Simulated</strong> : null}
+      </div>
     </div>
   );
 }

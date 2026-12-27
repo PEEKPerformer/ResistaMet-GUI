@@ -1,6 +1,6 @@
 // What the run buttons do: send the command, and keep the backend's refusal
 // to show beside them. Stop is not among them, because nothing here may hold
-// it up (components/shell/RunBar.tsx).
+// it up (useStop.ts).
 
 import { useCallback, useState } from "react";
 import { reasonText } from "../lib/apiError";
@@ -12,6 +12,8 @@ export interface RunCommands {
   /** Why the last command was refused. */
   error: string | null;
   send: (command: Command, request: () => Promise<unknown>) => Promise<void>;
+  /** The run they were about is over. */
+  forget: () => void;
 }
 
 export function useRunCommands(): RunCommands {
@@ -25,5 +27,6 @@ export function useRunCommands(): RunCommands {
       setState((s) => refused(s, command, reasonText(e)));
     }
   }, []);
-  return { waiting: (command) => state.pending.includes(command), error: state.error, send };
+  const forget = useCallback(() => setState((s) => ({ ...s, error: null })), []);
+  return { forget, waiting: (command) => state.pending.includes(command), error: state.error, send };
 }

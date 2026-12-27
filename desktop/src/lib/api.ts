@@ -7,7 +7,7 @@
 // backend gave rather than one it made up.
 
 import type { BackendInfo } from "./backend";
-import type { AgentLimitCheck, ClientInfo, Mode, RunRequest, SettingsWarning } from "../generated/settings";
+import type { AgentLimitCheck, ClientInfo, ConfigStatus, Mode, RunRequest, SettingsWarning } from "../generated/settings";
 import type { EventEnvelope } from "../generated/events";
 import type { InstrumentInfo, SessionStatus } from "../generated/session";
 import type { RunList } from "../generated/results";
@@ -142,6 +142,8 @@ export interface RunQuery {
 export interface ApiHooks {
   /** The status GET /session and every session command answer with. */
   onStatus?: (status: SessionStatus) => void;
+  /** The backend has started this run. */
+  onStarted?: (runId: string, request: StartRequest) => void;
   /** The backend accepted an answer to this prompt. */
   onPromptAnswered?: (promptId: string) => void;
   /** The run the UI believes this prompt belongs to, sent with the answer so
@@ -165,6 +167,7 @@ export class ApiClient {
 
   async start(request: StartRequest): Promise<{ run_id: string }> {
     const reply = await this.request<{ run_id: string }>("POST", "/session/start", { ...request, client: CLIENT });
+    this.hooks.onStarted?.(reply.run_id, request);
     // Start answers with the run id only. Read the status before returning,
     // so the caller's "busy" does not end on a screen that still says idle.
     await this.status().catch(() => undefined);
@@ -211,6 +214,11 @@ export class ApiClient {
     return status;
   }
 
+  /** A person has looked at that instrument: its output is off. */
+  outputChecked(address: string): Promise<SessionStatus> {
+    return this.sessionRequest("POST", "/session/output-checked", { address });
+  }
+
   events(sinceSeq = 0, runId?: string, limit = 500): Promise<EventPage> {
     const params = new URLSearchParams({ since_seq: String(sinceSeq), limit: String(limit) });
     if (runId) params.set("run_id", runId);
@@ -231,6 +239,16 @@ export class ApiClient {
   }
 
   // --- settings ----------------------------------------------------------
+
+  /** Whether the settings files could be read. Asking again is trying again. */
+  configStatus(): Promise<ConfigStatus> {
+    return this.request("GET", "/config");
+  }
+
+  /** Go on with the defaults in place of a file that cannot be read. */
+  goOnWithDefaults(): Promise<ConfigStatus> {
+    return this.request("POST", "/config/acknowledge");
+  }
 
   users(): Promise<{ users: string[]; last_user: string | null }> {
     return this.request("GET", "/users");

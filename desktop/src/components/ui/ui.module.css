@@ -291,6 +291,11 @@ select.control {
   animation: fade var(--dur) var(--ease);
 }
 
+.backdrop[inert],
+:global([inert]) .backdrop {
+  visibility: hidden;
+}
+
 .dialog {
   width: min(520px, calc(100vw - 48px));
   max-height: calc(100vh - 48px);

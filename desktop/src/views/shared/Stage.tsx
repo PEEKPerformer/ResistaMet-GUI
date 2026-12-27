@@ -4,7 +4,7 @@
 // doing, the questions a run waits on, what has gone wrong, and the log.
 
 import type { ReactNode } from "react";
-import { Incidents } from "../../app/Incidents";
+import { Incidents } from "../../app/incidents/Incidents";
 import { LogDrawer } from "../../app/LogDrawer";
 import { Question, takesDisplay } from "../../app/Questions";
 import { useOutput } from "../../app/useOutput";

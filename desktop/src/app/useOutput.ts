@@ -23,7 +23,7 @@ export interface OutputNow {
 export function useOutput(): OutputNow {
   const session = useSession();
   const sample = useLatestSample();
-  const { status, runs, energizedRun, outputUnverified, outputOffAt } = session;
+  const { status, runs, energizedRun, seenOffAt, outputOffAt } = session;
   const going = runGoing(status);
   const lost = contactOf(session) === "lost";
   const now = useNow(going && lost);
@@ -41,7 +41,8 @@ export function useOutput(): OutputNow {
     measurement,
     limit: ask && limitText(ask),
     reading: latest && { volts: typeof volts === "number" && Number.isFinite(volts) ? volts : null, at: latest.receivedAt },
-    inDoubt: outputUnverified,
+    inDoubt: (status?.output_may_be_on ?? []).length > 0,
+    seenOffAt,
     offAt: outputOffAt,
     now,
   });

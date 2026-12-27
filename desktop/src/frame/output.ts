@@ -64,3 +64,10 @@ export function lampWords(output: Output): { word: string; volts: string | null;
       return { word: "Unknown", volts: null, small: `Output, ${output.detail}` };
   }
 }
+
+/** Said beside a question, where somebody decides whether to touch the leads. */
+export function besideQuestion(output: Output): string {
+  if (output.state === "off") return "Output is off.";
+  if (output.state === "unknown" && !output.mayBeOn) return "Whether the output is off is not known.";
+  return "An output may still be on: check the front panel.";
+}
