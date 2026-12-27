@@ -458,9 +458,9 @@ What somebody decides about a spot after it was measured is kept in `<map_id>_ma
 }
 ```
 
-`exclude` leaves the spot out of the map's mean and spread and always has a reason; `restore` takes that back; `rename` and `move` correct the name or the place that was entered, and a moved spot gets its edge effect worked out again. The list only grows. An entry names a run, so a spot that is measured again counts again. If the file cannot be read, the map counts every spot, says so in `edits_unread`, and takes no further decisions until it can. Only a person can add to it, not an AI agent.
+`exclude` leaves the spot out of the map's mean and spread and always has a reason; `restore` takes that back; `rename` and `move` correct the name or the place that was entered, and a moved spot gets its edge effect worked out again. `use` makes another run of the map stand for its spot, whatever kept it from doing so; a run measured after that replaces it like any other. The list only grows. An entry names a run, so a spot that is measured again counts again. If the file cannot be read, the map counts every spot, says so in `edits_unread`, and takes no further decisions until it can. Only a person can add to it, not an AI agent.
 
-An export from the desktop app is beside the runs as well: `<map_id>_spots.csv` with a row per spot (Rs, ρ and σ with SD and u, the readings counted and those flagged, why the run ended, whether the spot counts and why not, the edge effect, and the settings it was measured with), and `<map_id>_rs.svg` and `.png`. A second export gets the next free name (`_spots-2.csv`).
+An export from the desktop app is beside the runs as well: `<map_id>_spots.csv` with a row per spot (Rs, ρ and σ with SD and u, the readings counted and those flagged, why the run ended, whether the spot counts and why not, the edge effect, and the settings it was measured with; the runs that are not used are named in the header, with the reason), and `<map_id>_rs.svg` and `.png`. A second export gets the next free name (`_spots-2.csv`).
 
 ## Map summary
 
@@ -469,6 +469,7 @@ A map is the set of four-point runs in one user directory whose headers carry th
 ```json
 {
   "map_id": "wafer-07-map",
+  "sample": "wafer-07",
   "image": null,
   "spots": [
     {
@@ -496,11 +497,12 @@ A map is the set of four-point runs in one user directory whose headers carry th
 
 | Field | Meaning |
 |---|---|
+| `sample` | The map's one sample: that of the first run with a result that a person made in it, or of the first with a result if no person made any. |
 | `image` | `null` when no photograph of the sample is stored for the map; otherwise its file name, SHA-256, size in bytes and, once a client has stored one, its registration onto the sample. |
 | `spots[]` | One entry per spot index, in index order: the header's `spot.*` values, `sample`, `started_at`, the run's `file` name and its `spot_stats` block as `stats`. |
-| `spots[].superseded` | Older runs with the same index, newest first. They stay on disk and are not used. "Newest" is decided by the Unix stamp in the file name, then `started_at`, then the `-N` suffix. |
+| `spots[].superseded` | The runs this one replaced, newest first. They stay on disk and are not used. A later run with the same index replaces the one before. Two do not: an AI agent's run does not replace a person's, and a run that was stopped early or failed needs at least as many readings that count, unless the one before was left out or an AI agent's. With a target of 0 readings, stopping is not early. "Later" is decided by the Unix stamp in the file name, then `started_at`, then the `-N` suffix. |
 | `rs`, `rho`, `sigma` | Spread between spots: `n`, `mean`, sample `sd` and `rsd_pct` over the spots' means, each spot counting once. `sd` needs two spots. |
-| `skipped[]` | `{file, reason}` for runs that name the map but cannot stand for a spot: `no footer: the run did not finish`, `no valid sample`, `unreadable spot block: …`, and files that could not be read at all (`h5py not installed`, `unreadable: …`). A skipped run does not displace a good earlier run of the same index. |
+| `skipped[]` | `{file, reason, index}` for the other runs that name the map. With an `index` the run could stand for that spot and does not: `of another sample, …`, `measured by an agent`, `stopped after 4 of 20 readings`, `failed after 4 of 20 readings`, `alice chose another run of the spot`. A person can choose it with `use`. With `index` `null` it cannot: `no footer: the run did not finish`, `no valid sample`, `unreadable spot block: …`, and files that could not be read at all (`h5py not installed`, `unreadable: …`). |
 
 Only files in the user's own directory (not subdirectories) whose names contain `_4PP_` are opened.
 

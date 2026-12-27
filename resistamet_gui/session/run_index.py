@@ -284,13 +284,18 @@ def _film(summary: Path, records: List[Record], incomplete: bool, about_maps: Se
                          decided=map_edits_path(folder, map_id) in about_maps)
     out = {spot.file: spot.excluded.reason for spot in film.spots if spot.excluded}
     counted = {spot.file for spot in film.spots} - set(out)
-    superseded = {name for spot in film.spots for name in spot.superseded}
-    spots = [_under_a_film(entry, entry.name in counted, entry.name in superseded, out.get(entry.name))
+    not_used = {run.file: run.reason for run in film.skipped if run.index is not None}
+    why = {**{name: 'measured again' for spot in film.spots for name in spot.superseded},
+           **{name: f'left out: {reason}' for name, reason in out.items()},
+           **{name: f'not used: {reason}' for name, reason in not_used.items()}}
+    spots = [_under_a_film(entry, entry.name in counted, why.get(entry.name))
              for entry, _ in sorted(records, key=lambda record: record[0].spot.index)]
-    without = sum(entry.state != 'going' and entry.name not in counted | superseded | set(out)
-                  for entry in spots)
+    without = sum(entry.state != 'going' and entry.name not in counted | set(why) for entry in spots)
     doubts = [f"{n} spot{'s' if n > 1 else ''} {what}"
               for n, what in ((without, 'without a result'), (len(out), 'left out')) if n]
+    if not_used:
+        doubts.append(f"{len(not_used)} run{'s' if len(not_used) > 1 else ''} not used: "
+                      + '; '.join(dict.fromkeys(not_used.values())))
     if film.edits_unread:
         doubts.append('all spots: what was left out could not be read')
     figure = None
@@ -301,17 +306,20 @@ def _film(summary: Path, records: List[Record], incomplete: bool, about_maps: Se
     elif counted:
         figure = RunFigure(name='Sheet resistance', value=film.rs.mean, unit='Ω/sq', quantity='r',
                            sd=film.rs.sd, n=film.rs.n)
-    return newest.model_copy(update={
-        'id': str(summary), 'spots': spots, 'spot': None, 'duration_s': None, 'end_reason': None,
+    # What it was measured with is said by a run that is in the value.
+    shown = next((entry for entry, _ in records if entry.name in counted), newest)
+    return shown.model_copy(update={
+        'id': str(summary), 'started_at': newest.started_at, 'sample': film.sample or newest.sample,
+        'spots': spots, 'spot': None, 'duration_s': None, 'end_reason': None,
         'size': sum(entry.size for entry in spots), 'figure': figure, 'doubts': doubts,
         'state': 'going' if any(entry.state == 'going' for entry in spots) else 'finished',
         'error': None})
 
 
-def _under_a_film(entry: RunEntry, counted: bool, superseded: bool, out: Optional[str]) -> RunEntry:
-    why = ['measured again'] if superseded else [f'left out: {out}'] if out else []
+def _under_a_film(entry: RunEntry, counted: bool, why_not: Optional[str]) -> RunEntry:
     return entry.model_copy(update={
-        'spot': entry.spot.model_copy(update={'counted': counted}), 'doubts': entry.doubts + why})
+        'spot': entry.spot.model_copy(update={'counted': counted}),
+        'doubts': entry.doubts + ([why_not] if why_not else [])})
 
 
 # ----------------------------------------------------------------- asking

@@ -49,7 +49,7 @@ def spots_table(found: SpotMap, operator: str, exported_at: datetime) -> str:
     """The map as a CSV with the ``#`` header lines the run files have."""
     head = {
         'map_id': found.map_id,
-        'sample': next((spot.sample for spot in found.spots if spot.sample), ''),
+        'sample': found.sample or '',
         'operator': operator,
         'exported_at': exported_at.astimezone().isoformat(timespec='seconds'),
         'counted': 'no: left out of between_spots; its readings are in its file',
@@ -59,6 +59,9 @@ def spots_table(found: SpotMap, operator: str, exported_at: datetime) -> str:
     }
     if found.differs:
         head['not_the_same_for_all_spots'] = ', '.join(found.differs)
+    for number, run in enumerate(found.skipped, start=1):
+        of = '' if run.index is None else f'spot {run.index}, '
+        head[f'run_not_used.{number}'] = f'{of}{run.file}: {run.reason}'
     if found.edits_unread:
         head['decisions_unread'] = found.edits_unread
     lines = [_metadata_line(key, value) for key, value in head.items()]

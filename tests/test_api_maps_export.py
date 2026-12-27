@@ -49,6 +49,14 @@ class TestTheTable:
         assert (head['between_spots.rs_ohm_sq.n'], head['between_spots.rs_ohm_sq.mean']) == (
             '1', '100.0')
 
+    def test_a_run_that_is_not_used_is_named_with_the_reason(self, client, data_root):
+        _write_run(data_root / 'alice', 8, 'wafer7', 2, 4532.0, sample='wafer 9')
+        client.post('/maps/wafer7/table?user=alice')
+        head, rows = _table(data_root / 'alice')
+        assert head['sample'] == 'wafer7'
+        assert head['run_not_used.1'] == 'spot 2, 1008_wafer7_4PP_1mA.csv: of another sample, wafer 9'
+        assert [row['index'] for row in rows] == ['0', '1']
+
     def test_how_each_spot_was_measured(self, client, data_root):
         _write_run(data_root / 'alice', 9, 'wafer9', 1, 100.0, params={
             'source_current_A': 1e-4, 'method': 'f84', 'diameter_cm': 5.0, 'thickness_um': 0.5},
