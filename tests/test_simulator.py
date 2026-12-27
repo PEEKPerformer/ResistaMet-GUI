@@ -415,7 +415,8 @@ class TestTheEventRegister:
             '0', '0', '0.000000E+00']
 
     def test_the_local_key_is_told_and_ends_a_sweep_setup(self, fake_instrument):
-        """Manual 18-73: the sourcing mode goes back to FIXed in local."""
+        """Manual 14-3, and 18-73 for the sourcing mode. Readings go on if the output
+        is on, so it stays on."""
         dev = fake_instrument
         _send(dev, '*CLS', ':SOUR:VOLT:MODE SWE')
         _source_v(dev, 1.0)
@@ -423,6 +424,11 @@ class TestTheEventRegister:
         assert dev.query('*ESR?') == str(self.USER_REQUEST)
         assert dev.query(':SOUR:VOLT:MODE?') == 'FIX'
         assert dev.query(':OUTP?') == '1'
+        assert dev.query(':SENS:FUNC:CONC?') == '1'
+        assert dev.query(':SENS:FUNC?') == '"CURR:DC"'
+        assert dev.query(':SOUR:VOLT:RANG:AUTO?') == '0'
+        dev.write(':SOUR:VOLT 3')                  # 1 V had put it on the 2 V range
+        assert _errors(dev) == [-222]
 
     @pytest.mark.parametrize('commands, bit', [
         (['*OPC'], COMPLETE), ([':NOT:A:COMMAND 1'], COMMAND_ERROR),

@@ -414,8 +414,12 @@ class FakeKeithley:
         self._link_error = None
 
     def press_local(self) -> None:
-        """Press LOCAL (manual 15-11, 18-73, 18-76). The output stays as it is."""
+        """Press LOCAL (manual 14-3, 15-11, 18-73).
+
+        The output stays as it is: readings go on "if OUTPUT is on".
+        """
         self._esr |= 1 << 6
+        self.state["sens_func_conc"] = True
         for unit in ("volt", "curr"):
             self.state[f"sour_{unit}_mode"] = "FIX"
             self.state[f"sour_{unit}_rang_auto"] = False
