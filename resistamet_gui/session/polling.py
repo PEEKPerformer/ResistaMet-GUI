@@ -155,6 +155,8 @@ class PollingLoop:
                 time.sleep(0.1)
                 continue
             self._note_resumed()
+            if self._control.stopped():
+                break
             now = steady_clock()
             if now - self._last_asked >= interval:
                 if not self._take_sample(now):
@@ -174,6 +176,8 @@ class PollingLoop:
             self._paused_s += steady_clock() - self._pause_began
             self._pause_began = None
             self._events.emit('resumed', {'reason': 'user'})
+            # Someone was at the instrument, or had the time to be.
+            self._run.settings_check.still_holds('after a pause')
 
     def _take_sample(self, now: float) -> bool:
         """One sample, from the query to the event. False ends the loop at once."""
@@ -192,6 +196,11 @@ class PollingLoop:
         values, compliance, compliance_type = parse_reading(self._run, reading)
         compliance = self._run.state_check.check(
             reading.words, compliance, overflowed(reading), where=f"row {self._samples + 1}")
+        if reading.delta and self._samples == 0 and not self._run.settings_check.nothing_refused(
+                "the reversed source current"):
+            # Once, on the first pair: the same two writes are made for every
+            # one after it, and the check at the end covers those.
+            compliance = 'STATE_MISMATCH'
         if self._control.stopped() and compliance != 'STATE_MISMATCH':
             # Stopped while it was being taken: dropped, but not unseen.
             return False

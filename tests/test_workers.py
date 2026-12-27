@@ -498,12 +498,24 @@ class TestCompliance:
 # Retry / error handling
 # ============================================================================
 
+def _fail_reads(n):
+    """The first ``n`` queries once the output is on fail: the :READ?s."""
+    def before(dev):
+        write = dev.write
+
+        def hooked(cmd):
+            result = write(cmd)
+            if cmd == ':OUTP ON':
+                dev.fail_next_query(n=n)
+            return result
+        dev.write = hooked
+    return before
+
+
 class TestRetryAndErrors:
     def test_transient_visa_error_recovers(self, qapp, fake_rm, tmp_path):
         """Failing 2 queries then recovering should NOT escalate to error_occurred."""
-        # skip_first=2 lets *IDN? and :SYST:LFR? succeed during connect, then
-        # fails the first 2 :READ? queries, then recovers.
-        fake_rm.on_open = lambda dev: dev.fail_next_query(n=2, skip_first=2)
+        fake_rm.on_open = _fail_reads(2)
         settings = _source_v_settings(tmp_path)
         worker = MeasurementWorker("source_v", "retry1", "alice", settings)
         spies = _drive_worker(qapp, worker, stop_after_n_points=2, timeout_s=10.0)
@@ -518,7 +530,7 @@ class TestRetryAndErrors:
 
     def test_persistent_visa_error_escalates(self, qapp, fake_rm, tmp_path):
         """Failing >=5 queries in a row should emit error_occurred and stop."""
-        fake_rm.on_open = lambda dev: dev.fail_next_query(n=20, skip_first=2)
+        fake_rm.on_open = _fail_reads(20)
         settings = _source_v_settings(tmp_path)
         worker = MeasurementWorker("source_v", "retry2", "alice", settings)
         spies = _drive_worker(qapp, worker, timeout_s=10.0)

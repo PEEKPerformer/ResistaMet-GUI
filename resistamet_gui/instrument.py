@@ -177,17 +177,41 @@ class UnderWay(NamedTuple):
     given_up: float     # when VISA stops waiting for it
 
 
+def split_setting(command: str) -> Optional[Tuple[str, str]]:
+    """``(header, value)`` of a write that sets something; None for the rest.
+
+    ``*CLS`` and ``:ABOR`` set nothing that could be asked for back, and the
+    output is not a setting of the measurement.
+    """
+    header, _, value = command.strip().partition(' ')
+    if not header.startswith(':') or not value or header.upper() == ':OUTP':
+        return None
+    return header.upper(), value.strip()
+
+
 class Keithley2400(VisaInstrument):
     #: How long one ``:READ?`` takes, by the timing model.
     reading_time_s = 0.0
     under_way: Optional[UnderWay] = None
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        #: The last value sent for each setting since the last *RST: what the
+        #: instrument should answer when asked (``session/read_back.py``).
+        self.sent: Dict[str, str] = {}
 
     def write(self, cmd: str):
         if output_marker.turns_output_on(cmd):
             # Before it is sent: a program that dies here must be found to
             # have left the output on, not the other way round.
             output_marker.set_on(self.resource_str)
-        return super().write(cmd)
+        result = super().write(cmd)
+        if cmd.strip().upper() == '*RST':
+            self.sent.clear()
+        setting = split_setting(cmd)
+        if setting is not None:
+            self.sent[setting[0]] = setting[1]
+        return result
 
     def query(self, cmd: str) -> str:
         if cmd == ':READ?':

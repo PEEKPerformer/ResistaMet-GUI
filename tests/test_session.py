@@ -1167,7 +1167,7 @@ class TestSpotStatisticsAtTheEndOfARun:
         finalized = sink.of_type('file_finalized')[0].payload
         assert set(finalized['end_metadata']) == {
             'ended_at', 'total_samples', 'duration_s', 'end_reason', 'statistics',
-            'current_used', 'instrument_state'}
+            'current_used', 'instrument_state', 'read_back'}
         assert sink.of_type('spot_complete') == []
 
     def test_the_footer_equals_the_statistics_of_the_rows(self, session, sink, fake_rm, profile):

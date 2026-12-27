@@ -1,0 +1,304 @@
+"""The settings are asked for back before the output comes on.
+
+Faults are put into the simulated instrument: a write it ignores, one it takes
+as another value, one it refuses, a hand on its front panel. What a real
+instrument answers comes from the bench: the traces under ``tests/fixtures``
+and the check of a 2420 on 2026-11-16 that docs/sim_fidelity.md lists.
+"""
+import json
+from pathlib import Path
+
+import pytest
+
+from resistamet_gui.data_export import parse_metadata
+from resistamet_gui.instrument import split_setting
+from resistamet_gui.session.read_back import RULES, headers_to_ask
+
+from .test_state_check import (OTHER, SWEEP, SWEEP_I, _after_command, _at_geometry,  # noqa: F401
+                               _no_waiting, _on_log, _on_sample, run)
+
+TESTS = Path(__file__).parent
+GOLDENS = {path.stem: json.loads(path.read_text())
+           for path in sorted((TESTS / 'goldens' / 'scpi').glob('*.json'))}
+
+
+def _read_back(outcome):
+    return {key.partition('.')[2]: value for key, value in parse_metadata(
+        outcome.ended['path']).items() if key.startswith('read_back.')}
+
+
+# ------------------------------------------------------------------- the rules
+
+def test_every_setting_the_app_writes_has_a_rule():
+    """In the pinned sequences of every mode. One without would go unasked."""
+    written = {split_setting(command)[0] for golden in GOLDENS.values()
+               for command in golden['writes'] if split_setting(command)}
+    assert len(written) > 30
+    assert written - set(RULES) == set()
+
+
+def _bench_answers():
+    """(header, what was sent, what the instrument answered), from every trace
+    that asks for a setting it has written since *RST."""
+    for path in sorted((TESTS / 'fixtures').glob('scpi_traces*/**/*.json')):
+        sent = {}
+        for event in json.loads(path.read_text()).get('events', []):
+            command = event['cmd']
+            if event['op'] == 'write':
+                if command == '*RST':
+                    sent.clear()
+                if split_setting(command):
+                    sent.update([split_setting(command)])
+            elif command.rstrip('?') in sent:
+                header = command.rstrip('?')
+                yield header, sent[header], event['response']
+
+
+ANSWERS = sorted(set(_bench_answers())) + [
+    # The 2420 on 2026-11-16: a level is kept to its range's resolution, and a
+    # range is answered with its full scale.
+    (':SOUR:CURR', '0.00069512829', '6.951500E-04'),
+    (':SENS:VOLT:RANG', '5', '21.00'),
+    # From the reset state of baseline_reset_state.json, for what the app sends
+    # with the value that is the reset one.
+    (':SYST:RSEN', 'OFF', '0'), (':SYST:AZER:STAT', 'ON', '1'), (':TRIG:DEL', '0', '0.00000'),
+    (':SENS:VOLT:NPLC', '1.0', '1.00'), (':SOUR:DEL:AUTO', 'ON', '1'), (':TRIG:COUN', '1', '1'),
+    (':SENS:FUNC', "'CURR:DC'", '"CURR:DC"'), (':SOUR:VOLT:RANG', '20', '21.00'),
+    (':SENS:RES:MODE', 'AUTO', 'AUTO'), (':SENS:AVER:TCON', 'REP', 'REP'),
+]
+
+
+@pytest.mark.parametrize('header, sent, answer', ANSWERS)
+def test_what_a_real_instrument_answers_agrees(header, sent, answer):
+    assert RULES[header].agrees(sent, answer)
+
+
+@pytest.mark.parametrize('header, sent, answer', [
+    (':SYST:RSEN', 'ON', '0'),
+    (':SENS:FUNC', "'VOLT:DC'", '"CURR:DC"'),
+    (':SENS:FUNC', "'VOLT:DC'", '"VOLT:DC","CURR:DC"'),
+    (':SOUR:CURR', '0.001', '0.000000E+00'),
+    (':SOUR:CURR', '0.001', '-1.000000E-03'),
+    (':SOUR:CURR', '0.001', '1.010000E-03'),
+    (':SENS:VOLT:PROT', '5.0', '2.100000E+01'),
+    (':SENS:VOLT:RANG', '5.0', '2.10'),            # below what was asked for
+    (':SENS:AVER:COUN', '10', '9'),
+    (':SENS:VOLT:NPLC', '1.0', '0.10'),
+    (':FORM:ELEM', 'VOLT,CURR,STAT', 'VOLT,CURR,RES,TIME,STAT'),
+])
+def test_what_does_not_hold(header, sent, answer):
+    assert not RULES[header].agrees(sent, answer)
+
+
+def test_what_auto_ohms_owns_is_not_asked_for():
+    sent = {':SENS:FUNC': "'RES'", ':SENS:RES:MODE': 'AUTO', ':SOUR:CURR': '0.001',
+            ':SOUR:CURR:RANG': '0.001', ':SENS:VOLT:PROT': '5.0', ':SYST:RSEN': 'ON'}
+    assert headers_to_ask(sent) == [':SENS:FUNC', ':SENS:RES:MODE', ':SYST:RSEN']
+    sent[':SENS:RES:MODE'] = 'MAN'
+    assert set(headers_to_ask(sent)) == set(sent)
+
+
+# ------------------------------------------------------------------ a healthy run
+
+@pytest.mark.parametrize('golden', GOLDENS.values(), ids=GOLDENS)
+def test_every_mode_holds_what_it_sent(run, golden):  # noqa: F811
+    outcome = run(golden['mode'], **golden['measurement'])
+    assert outcome.errors == [] and outcome.ended['ok'] is True
+    record = _read_back(outcome)
+    assert record['settings_read_back'] > 10 and record['at_end'] == 'as sent'
+    assert 'lost' not in record and 'local_key_pressed' not in record
+
+
+@pytest.mark.parametrize('model', ['2400', '2401', '2410', '2425', '2430', '2440'])
+@pytest.mark.parametrize('level', [1e-6, 3.3333333e-5, 0.00069512829, 0.0123456789])
+def test_no_level_is_refused_for_the_resolution_of_its_range(run, fake_rm, model,  # noqa: F811
+                                                             level):
+    fake_rm._idn = f'KEITHLEY INSTRUMENTS INC.,MODEL {model},1,C30'
+    outcome = run('source_i', isource_current=level, isource_voltage_compliance=2.0)
+    assert outcome.errors == [] and outcome.ended['ok'] is True
+
+
+# ------------------------------------------------------------ before the output is on
+
+@pytest.mark.parametrize('mode, settings, header, taken_as, named', [
+    ('four_point', {}, ':SYST:RSEN', 'OFF', 'sense mode'),
+    ('source_v', {}, ':SYST:RSEN', 'ON', 'sense mode'),
+    ('four_point', {}, ':SOUR:CURR', '5e-4', 'source current'),
+    ('four_point', {}, ':SENS:VOLT:PROT', '20', 'voltage limit'),
+    ('four_point', {'fpp_voltage_range_auto': False}, ':SENS:VOLT:RANG', '0.2', 'voltage range'),
+    ('source_v', {}, ':SENS:CURR:PROT', '1', 'current limit'),
+    ('source_v', {}, ':SENS:CURR:NPLC', '1', 'integration time'),
+    ('source_v', {'filter_enabled': True, 'filter_count': 10}, ':SENS:AVER:COUN', '1',
+     'filter count'),
+    ('source_v', {'filter_enabled': True, 'filter_type': 'moving'}, ':SENS:AVER:TCON', 'REP',
+     'filter type'),
+    ('resistance', {'res_auto_range': False, 'res_offset_comp': True}, ':SENS:RES:OCOM', 'OFF',
+     'offset compensation'),
+    ('sweep', SWEEP, ':SOUR:VOLT:STOP', '0.4', 'sweep stop'),
+    ('sweep', SWEEP, ':SOUR:VOLT:STEP', '0.2', 'number of steps'),
+    ('sweep', SWEEP_I, ':SOUR:DEL', '1', 'source delay'),
+    ('vdp', {}, ':SYST:RSEN', 'OFF', 'sense mode'),
+    ('vdp', {}, ':SOUR:FUNC', 'VOLT', 'source'),
+])
+def test_a_setting_that_was_taken_as_another_keeps_the_output_off(
+        run, mode, settings, header, taken_as, named):  # noqa: F811
+    outcome = run(mode, before=lambda dev: dev.coerce(header, taken_as), **settings)
+    assert outcome.sent(':OUTP ON') == 0
+    assert outcome.ended['ok'] is False and outcome.ended['path'] is None
+    assert len(outcome.errors) == 1
+    assert f'the {named} reads ' in outcome.errors[0]
+    assert outcome.errors[0].endswith('The run was not started.')
+
+
+def test_a_model_that_is_not_of_the_series_is_asked_nothing_new(run, fake_rm):  # noqa: F811
+    fake_rm._idn = 'KEITHLEY INSTRUMENTS,MODEL 2450,04420000,1.7.12b'
+    outcome = run('four_point', before=lambda dev: dev.ignore(':SYST:RSEN'))
+    asked = {command for op, command in outcome.dev.command_log if op == 'query'}
+    assert asked == {'*IDN?', ':SYST:LFR?', ':SYST:ERR?', ':READ?', ':OUTP?'}
+    assert _read_back(outcome) == {'settings_read_back': 0}
+
+
+# --------------------------------------------------------------- hands on the instrument
+
+def _local(dev):
+    dev.press_local()
+
+
+def _local_and_two_wire(dev):
+    dev.press_local()
+    dev.state['syst_rsen'] = False
+
+
+@pytest.mark.parametrize('geometry', [0, 1, 3])
+@pytest.mark.parametrize('happened, said', [
+    (_local_and_two_wire, 'the sense mode reads 0, not ON'),
+    (lambda dev: dev.power_cycle(), 'the instrument was switched off and on'),
+])
+def test_at_a_rewiring_prompt_it_is_met_before_the_output_comes_on(
+        run, geometry, happened, said):  # noqa: F811
+    outcome = run('vdp', react=_at_geometry(geometry, happened))
+    assert (outcome.ended['reason'], outcome.ended['ok']) == ('state_mismatch', False)
+    assert len(outcome.errors) == 1 and said in outcome.errors[0]
+    assert f'Geometry {geometry + 1} of 4' in outcome.errors[0]
+    assert outcome.sent(':OUTP ON') == geometry
+    assert outcome.flags == ['OK'] * geometry
+    assert outcome.sink.of_type('vdp_result') == []
+
+
+def test_local_with_nothing_changed_is_recorded_and_the_run_goes_on(run):  # noqa: F811
+    """Only *ESR? knows of it: no bit of the status word moves."""
+    outcome = run('vdp', react=_at_geometry(1, _local))
+    assert outcome.ended['ok'] is True and outcome.flags == ['OK'] * 4
+    assert _read_back(outcome)['local_key_pressed'] == 'at Geometry 2 of 4'
+    assert len(outcome.logged('local_key')) == 1
+
+
+def _pause_after(n, meanwhile):
+    """Pause at the nth sample, do something, and resume."""
+    seen = []
+
+    def react(event, dev, control):
+        if event.type == 'sample':
+            seen.append(event)
+            control.paused = len(seen) == n
+        elif event.type == 'paused':
+            meanwhile(dev)
+            control.paused = False
+    return react
+
+
+def test_a_setting_changed_during_a_pause_is_met_before_the_next_reading(run):  # noqa: F811
+    outcome = run('four_point', react=_pause_after(
+        2, lambda dev: dev.state.update(sour_curr=2e-3)))
+    assert (outcome.ended['reason'], outcome.ended['ok']) == ('state_mismatch', False)
+    assert 'the source current reads 2.000000E-03, not 0.001' in outcome.errors[0]
+    assert 'after a pause' in outcome.errors[0]
+    assert outcome.flags == ['OK', 'OK']
+    assert outcome.dev.state['outp'] is False
+
+
+def test_a_pause_with_nothing_changed_goes_on(run):  # noqa: F811
+    outcome = run('four_point', react=_pause_after(2, lambda dev: None))
+    assert outcome.ended['ok'] is True and outcome.flags == ['OK'] * 6
+
+
+# ------------------------------------------------------------------------- at the end
+
+def test_a_level_that_moved_in_mid_run_fails_the_run_at_its_end(run):  # noqa: F811
+    """No bit of the status word shows a level: the rows look like any other."""
+    outcome = run('four_point', react=_on_sample(3, lambda dev: dev.state.update(sour_curr=2e-3)))
+    assert (outcome.ended['reason'], outcome.ended['ok']) == ('state_mismatch', False)
+    assert 'the source current reads 2.000000E-03, not 0.001 (:SOUR:CURR)' in outcome.errors[0]
+    assert _read_back(outcome)['at_end'] == 'not as sent'
+    assert parse_metadata(outcome.ended['path'])['end_reason'] == 'state_mismatch'
+
+
+def test_no_van_der_pauw_result_from_a_level_that_moved(run):  # noqa: F811
+    outcome = run('vdp', before=lambda dev: _after_command(
+        dev, ':OUTP OFF', 4, lambda dev: dev.state.update(sens_volt_prot=20.0)))
+    assert outcome.ended['reason'] == 'state_mismatch'
+    assert 'voltage limit' in outcome.errors[0]
+    assert outcome.sink.of_type('vdp_result') == []
+
+
+def test_a_link_that_fails_at_the_end_does_not_undo_the_run(run):  # noqa: F811
+    outcome = run('four_point', before=lambda dev: _after_command(
+        dev, ':OUTP OFF', 1, lambda dev: dev.fail_next_query(1)))
+    assert outcome.ended['ok'] is True
+    assert _read_back(outcome)['at_end'].startswith('not read')
+    assert len(outcome.logged('read_back_failed')) == 1
+
+
+# ------------------------------------------------------------- writes after the configure step
+
+def _refuse(dev):
+    dev._queue_error(-222)
+
+
+def test_the_level_the_current_finder_chose(run):  # noqa: F811
+    """100 Ohm at 1 mA: the finder settles on 0.1 mA, which is not obeyed."""
+    outcome = run('four_point', fpp_autoselect_current=True,
+                  before=lambda dev: dev.ignore(':SOUR:CURR 0.0001'))
+    assert (outcome.ended['reason'], outcome.ended['ok']) == ('state_mismatch', False)
+    assert 'the source current reads' in outcome.errors[0]
+    assert 'after the current finder' in outcome.errors[0]
+    assert outcome.ended['path'] is None
+    assert outcome.sent(':OUTP ON') == 1        # the probe's own
+
+
+def test_the_reversed_level_of_a_delta_pair(run):  # noqa: F811
+    outcome = run('four_point', fpp_delta_mode=True,
+                  before=lambda dev: _after_command(dev, ':SOUR:CURR -0.001', 1, _refuse))
+    assert (outcome.ended['reason'], outcome.ended['ok']) == ('state_mismatch', False)
+    assert 'refused the reversed source current: -222' in outcome.errors[0]
+    assert outcome.flags == ['STATE_MISMATCH']
+
+
+def test_a_refusal_later_in_the_run_is_met_at_the_end(run):  # noqa: F811
+    """The event register keeps it, so nothing has to be asked per sample."""
+    outcome = run('four_point', fpp_delta_mode=True,
+                  before=lambda dev: _after_command(dev, ':SOUR:CURR -0.001', 4, _refuse))
+    assert (outcome.ended['reason'], outcome.ended['ok']) == ('state_mismatch', False)
+    assert '-222' in outcome.errors[0]
+
+
+def test_the_reversed_level_of_a_van_der_pauw_geometry(run):  # noqa: F811
+    outcome = run('vdp', before=lambda dev: _after_command(dev, ':SOUR:CURR -0.001', 2, _refuse))
+    assert outcome.ended['reason'] == 'state_mismatch'
+    assert outcome.flags == ['OK', 'STATE_MISMATCH']
+
+
+def test_the_second_leg_of_a_sweep(run):  # noqa: F811
+    outcome = run('sweep', before=lambda dev: dev.ignore(':SOUR:VOLT:START 5.000000E-01'),
+                  **{**SWEEP, 'sweep_direction': 'up_down'})
+    assert (outcome.ended['reason'], outcome.ended['ok']) == ('state_mismatch', False)
+    assert 'the sweep start reads' in outcome.errors[0]
+    assert outcome.flags == ['OK'] * 5 and outcome.sent(':READ?') == 1
+    assert len(outcome.sink.of_type('sweep_segment')) == 1
+
+
+def test_an_unconfirmed_model_is_read_back_like_the_others(run, fake_rm):  # noqa: F811
+    """The answers are plain settings; no bit has to be taken on trust."""
+    fake_rm._idn = OTHER
+    outcome = run('four_point', before=lambda dev: dev.ignore(':SYST:RSEN'))
+    assert outcome.sent(':OUTP ON') == 0 and 'sense mode' in outcome.errors[0]

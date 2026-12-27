@@ -187,7 +187,8 @@ class TestASweepUsesARepeatFilter:
     def test_a_moving_one_that_is_set_is_not_sent_and_the_file_says_so(self, fake_rm, tmp_path):
         settings = _profile(tmp_path, filter_enabled=True, filter_type='moving', filter_count=7)
         path = _run('sweep', settings)
-        filter_sent = [cmd for op, cmd in fake_rm.opened[-1].command_log if ':AVER' in cmd]
+        filter_sent = [cmd for op, cmd in fake_rm.opened[-1].command_log
+                       if op == 'write' and ':AVER' in cmd]
         assert filter_sent == [':SENS:AVER:TCON REP', ':SENS:AVER:COUN 7', ':SENS:AVER ON']
         meta = parse_metadata(path)
         assert (meta['filter.type'], meta['filter.count']) == ('repeat', 7)

@@ -140,6 +140,8 @@ class TestOk:
         probe += [':SOUR:CURR 0.001', ':OUTP OFF']
         hand_over = [':SOUR:CURR:RANG 0.0001', ':SOUR:CURR 0.0001', ':OUTP ON']
         hand_over += [':READ?'] * FPP_AUTOSELECT_DISCARD_READINGS
+        # Between the two the settings are read back; that is test_read_back's.
+        log = [cmd for cmd in log if cmd == ':READ?' or not cmd.endswith('?')]
         start = log.index(':OUTP ON')
         end = start + len(probe) + len(hand_over)
         assert log[start:end] == probe + hand_over

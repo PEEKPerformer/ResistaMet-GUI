@@ -4,6 +4,10 @@ The header's ``effective.*`` block is defined as what the instrument
 reported. A read-back that failed used to be replaced, silently, by the
 request, and the request was then written there as if reported; an overflow
 reply (9.91e37) was taken as the limit, so nothing could ever be flagged.
+
+In manual range the limit is one of the settings a run asks back before its
+output comes on, and one that does not answer or does not hold is a run that
+does not start. In Auto range the instrument picks its own, and the run goes on.
 """
 import threading
 import time
@@ -85,14 +89,19 @@ class TestAReadBackThatFails:
     def test_it_is_said_and_nothing_is_recorded_as_reported(self, fake_rm, tmp_path,
                                                              limit_query, behaviour):
         limit_query.update(behaviour)
-        sink = _run(_settings(tmp_path))
+        sink = _run(_settings(tmp_path, res_auto_range=True))
         assert 'limit_readback_failed' in _warnings(sink)
         assert _effective_lines(sink) == []
 
-    def test_manual_range_still_flags_against_the_request(self, fake_rm, tmp_path, limit_query):
-        limit_query.update({'raises': TIMEOUT})
+    @pytest.mark.parametrize('behaviour', [
+        {'raises': TIMEOUT}, {'reply': 'not a number'}, {'reply': '64'}])
+    def test_in_manual_range_the_run_does_not_start(self, fake_rm, tmp_path, limit_query,
+                                                    behaviour):
+        limit_query.update(behaviour)
         sink = _run(_settings(tmp_path))
-        assert {s.payload['compliance'] for s in sink.of_type('sample')} == {'V_COMP'}
+        ended = sink.of_type('run_ended')[0].payload
+        assert (ended['reason'], ended['ok'], ended['path']) == ('configure_failed', False, None)
+        assert ':OUTP ON' not in [cmd for _op, cmd in fake_rm.opened[0].command_log]
 
     def test_an_error_that_is_not_the_instrument_s_is_not_swallowed(self, fake_rm, tmp_path,
                                                                      limit_query):
@@ -110,17 +119,15 @@ class TestAReadBackThatCannotBeALimit:
     def test_it_is_rejected(self, fake_rm, tmp_path, limit_query, reply):
         """The default simulated model is a 2420, which sources 63 V at most."""
         limit_query.update({'reply': reply})
-        sink = _run(_settings(tmp_path))
+        sink = _run(_settings(tmp_path, res_auto_range=True))
         assert 'limit_readback_rejected' in _warnings(sink)
         assert _effective_lines(sink) == []
-        # The overflow value used to become the limit, and then nothing was flagged.
-        assert {s.payload['compliance'] for s in sink.of_type('sample')} == {'V_COMP'}
 
     def test_the_ceiling_is_the_model_s(self, fake_rm, tmp_path, limit_query):
         from resistamet_gui._simulator import _idn_for_model
         fake_rm._idn = _idn_for_model('2400')       # 200 V: 64 V is a limit it can have
         limit_query.update({'reply': '64'})
-        sink = _run(_settings(tmp_path))
+        sink = _run(_settings(tmp_path, res_auto_range=True))
         assert 'limit_readback_rejected' not in _warnings(sink)
         assert any('64' in line for line in _effective_lines(sink))
 

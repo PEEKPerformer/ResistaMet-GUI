@@ -21,7 +21,7 @@ from resistamet_gui._simulator import DEFAULT_IDN
 from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.data_export import parse_metadata
 from resistamet_gui.instrument import parse_model_from_idn
-from resistamet_gui.session import current_finder
+from resistamet_gui.session import current_finder, read_back
 from resistamet_gui.session.continuous_run import ContinuousRun
 from resistamet_gui.session.control import RunControl
 from resistamet_gui.session.emitter import EventEmitter, ListSink
@@ -44,6 +44,13 @@ SWEEP_I = {**SWEEP, 'sweep_source': 'current', 'sweep_start': 1e-4, 'sweep_stop'
 def _no_waiting(monkeypatch):
     monkeypatch.setattr(time, 'sleep', lambda seconds: None)
     monkeypatch.setattr(current_finder, 'FPP_AUTOSELECT_MIN_SETTLE_S', 0.0)
+
+
+@pytest.fixture(autouse=True)
+def _without_read_back(monkeypatch):
+    """Reading the settings back (test_read_back.py) stops most of these faults
+    before there is a reading. What is tested here is the layer behind it."""
+    monkeypatch.setattr(read_back, 'differences', lambda *args, **kwargs: [])
 
 
 class Outcome:

@@ -351,7 +351,7 @@ Read from the status word that came with each reading, not from the settings. Th
 | Key | Meaning |
 |---|---|
 | `verified` | `true` when every reading's status word was read, and none said that the instrument was doing something else than the run asked for |
-| `not_covered` | What the status word does not say, and is therefore not verified: the source level, the compliance limit, the ranges, the integration time |
+| `not_covered` | What the status word does not say: the source level, the compliance limit, the ranges, the integration time. See [`read_back.*`](#read_back-the-settings-asked-for-back) |
 | `readings_checked` | Readings whose status word was compared with the request. Two a row in four-point delta mode, `2 × readings_per_polarity` a row in van der Pauw |
 | `readings_not_checked` | Readings whose status word could not be read, or not be interpreted |
 | `not_verified_because` | Only on a model whose status word is not confirmed (a 2450, or one the app does not know). The file then has none of the keys below |
@@ -367,6 +367,15 @@ Read from the status word that came with each reading, not from the settings. Th
 | `mismatched_readings` | How many readings had it |
 
 A row or point is counted from 1 in the continuous modes and is the `point` column in a sweep.
+
+### `read_back.*` — the settings, asked for back
+
+| Key | Meaning |
+|---|---|
+| `settings_read_back` | How many settings were queried before the output came on. All of them held, or there is no file. 0 on a model that is not of the 2400 series |
+| `at_end` | `as sent`, `not as sent`, or why they were not read. Absent when a fault ended the run |
+| `lost` | The setting that did not hold later in the run, in words |
+| `local_key_pressed` | When the LOCAL key was pressed and every setting still held |
 
 ### `spot_stats.*` — every four-point run
 

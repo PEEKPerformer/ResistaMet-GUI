@@ -83,6 +83,8 @@ class Acquisition:
     state: Any
     #: Gives every row its flag (``state_check.py``).
     state_check: Any
+    #: Asks for the settings back (``read_back.py``).
+    settings_check: Any
     #: "2400", "2420", ...: which accuracy table applies.
     model: str
     #: When the file starts to count its elapsed seconds, on steady_clock().

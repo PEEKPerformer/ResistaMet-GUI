@@ -224,6 +224,9 @@ class ContinuousRun(RunBase):
                     self._state_check,
                     model_max_current=instrument.spec.max_source_i if instrument.spec else 1.05,
                     settling_time=plan.settling_time_s, prompt_timeout_s=self._prompt_timeout_s)
+                if chosen is not None and not self._settings_check.still_holds(
+                        'after the current finder'):
+                    chosen = None
         except RunStopped:
             pass
         if chosen is None:
@@ -263,7 +266,8 @@ class ContinuousRun(RunBase):
             keithley=self.keithley, control=self._control, events=self._events,
             exporter=self.exporter, results=self._results, mode=self.mode,
             measurement=self.settings['measurement'], state=setup.state,
-            state_check=self._state_check, model=instrument.model, started_at=self._started)
+            state_check=self._state_check, settings_check=self._settings_check,
+            model=instrument.model, started_at=self._started)
         self._state_check.begin_rows()
         # Prevent system sleep during measurement
         self._sleep_inhibitor.inhibit(f"ResistaMet: {self.mode} measurement on {self.sample_name}")

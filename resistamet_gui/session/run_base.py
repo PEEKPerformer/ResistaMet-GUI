@@ -14,6 +14,7 @@ from .bring_up import identify
 from .configure import asked_state, rejected_settings
 from .control import OK_REASONS, RunStopped
 from .instrument_lock import HeldInstrument, InstrumentBusy
+from .read_back import SettingsCheck
 from .run_files import create_base_path, finalize_failure, missing_rows, open_exporter
 from .run_log import local_time
 from .run_state import Instrument
@@ -92,6 +93,8 @@ class RunBase:
         #: Holds every reading against what the run asked for; from the
         #: configure step on.
         self._state_check = None
+        #: Asks for the settings back; from the configure step on.
+        self._settings_check = None
         self._sleep_inhibitor = SleepInhibitor()
         #: When the file was opened, on steady_clock(): what the times within
         #: the run count from. None until there is a file.
@@ -232,8 +235,9 @@ class RunBase:
         return identify(self.keithley, self._events, address)
 
     def _hold_to_the_settings(self, instrument: Instrument) -> None:
-        """End here if the instrument refused one of them. From now on every
-        reading is held against what was asked for."""
+        """End here if the instrument refused one of them, or answers another
+        value than it was sent. From now on every reading is held against what
+        was asked for."""
         measurement = self.settings['measurement']
         refused_settings = rejected_settings(self.keithley)
         if refused_settings:
@@ -246,6 +250,13 @@ class RunBase:
                     "The instrument refused a setting: "
                     + "; ".join(refused_settings)
                     + ". The run was not started.")
+            self._control.fail('configure_failed')
+            raise RunAbandoned()
+        self._settings_check = SettingsCheck(self.keithley, self._control, self._events,
+                                             instrument.spec)
+        not_taken = self._settings_check.before_output()
+        if not_taken is not None:
+            self._events.error('configure_not_taken', 'smu', not_taken)
             self._control.fail('configure_failed')
             raise RunAbandoned()
         self._state_check = StateCheck(self.keithley, self._control, self._events,
@@ -295,6 +306,8 @@ class RunBase:
                 self._events.log('output_off', "Output turned OFF.")
             except Exception as e:
                 self._events.warn('output_off_failed', f"Warning: Could not turn off output - {str(e)}")
+            if self._settings_check:
+                self._settings_check.at_end()
         if self.exporter:
             self._after_file(self._close_file())
 
@@ -323,6 +336,7 @@ class RunBase:
             leftover_marks = self._control.pending_marks()
             if leftover_marks:
                 footer['marks_unwritten'] = "; ".join(leftover_marks)
+            footer['read_back'] = self._settings_check.footer()
             self._add_to_footer(footer)
             self.exporter.finalize(footer)
             # Compression replaces run.csv with run.csv.gz. From here on every

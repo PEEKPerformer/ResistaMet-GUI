@@ -98,6 +98,7 @@ class SweepRun:
         self._results = run.results
         self._state = run.state
         self._state_check = run.state_check
+        self._settings_check = run.settings_check
         self._delay_s = run.measurement.get('sweep_delay', 0.0)
         self._reading_time_s = reading_time_s
         self._stop_at_limit = bool(run.measurement.get('stop_on_compliance', False))
@@ -138,6 +139,8 @@ class SweepRun:
 
         self._events.log('sweep_reverse', "Running reverse sweep...")
         self._exchange_start_and_stop()
+        if not self._settings_check.still_holds('before the reverse leg'):
+            return [forward]
         # Stopped by now: the forward leg is in the file; the reverse is not run.
         output_on(self._keithley, self._control)
         reverse = self._read_leg('reverse', stop, start, first_row=len(forward))

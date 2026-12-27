@@ -236,10 +236,17 @@ class VdpRun(RunBase):
         settling = float(measurement.get('vdp_settling_s', 0.2))
         n_avg = max(1, int(measurement.get('vdp_readings_per_polarity', 1)))
 
+        with self._step('read_error', 'smu', f"Read error at {geom.name}"):
+            # The leads were moved by hand, next to the front panel.
+            if not self._settings_check.still_holds(f'at {geom.name}'):
+                raise RunStopped()
         with self._step('output_on_failed', 'smu', "Error turning on output"):
             output_on(self.keithley, self._control)
         with self._step('read_error', 'smu', f"Read error at {geom.name}"):
             pos, neg = self._read_both_polarities(geom, settling, n_avg)
+        if 'STATE_MISMATCH' not in (pos.flag, neg.flag) and not \
+                self._settings_check.nothing_refused("the source current of one polarity"):
+            neg = neg._replace(flag='STATE_MISMATCH')
 
         reading = self._wirings.read(idx, self.exporter.row_count + 1, pos, neg, self._i_mag)
         if self.exporter.row_count == 0:
@@ -285,7 +292,7 @@ class VdpRun(RunBase):
             raise RunStopped()
 
         problem = self._wirings.record(idx, reading)
-        if self._state_check.ended_run:
+        if reading.flag == 'STATE_MISMATCH' and self._control.stopped():
             raise RunStopped()     # the run has ended, and has said why
 
         self._events.emit('vdp_geometry_complete', {
@@ -352,6 +359,9 @@ class VdpRun(RunBase):
         return Polarity(voltage, most_serious(flags), unusable, len(values))
 
     def _compute_and_emit_result(self, instrument) -> None:
+        # Before the result, which is none if a setting was lost on the way.
+        self._settings_check.at_end()
+        self._stop_if_stopped()
         # 0 is "not given": the result carries R_s and no resistivity.
         thickness = float(self.settings['measurement'].get('vdp_thickness_cm') or 0.0)
         result = calculate_van_der_pauw(self._wirings.voltages(), self._i_mag, thickness)
