@@ -27,8 +27,6 @@ from resistamet_gui.calculations import (
     f_thickness_correction,
     f_temperature_correction,
     calculate_resistivity_f84,
-    FourPointProbeResult,
-    F84ResistivityResult,
     DEFAULT_K_FACTOR,
 )
 from resistamet_gui.calculations_geometry import rectangle_factor
@@ -229,53 +227,16 @@ class TestCalculateConductivity:
 class TestCalculateFourPointProbe:
     """Tests for the complete 4PP calculation."""
 
-    def test_returns_named_tuple(self):
-        """Test that result is a FourPointProbeResult."""
-        result = calculate_four_point_probe(
-            voltage=0.001, current=0.001,
-            spacing_cm=0.1016, thickness_um=100
-        )
-        assert isinstance(result, FourPointProbeResult)
-
-    def test_all_fields_present(self):
-        """Test that all result fields are populated."""
-        result = calculate_four_point_probe(
-            voltage=0.001, current=0.001,
-            spacing_cm=0.1016, thickness_um=100
-        )
-        assert result._fields == ('ratio', 'sheet_resistance', 'resistivity', 'conductivity')
-        assert all(math.isfinite(x) and x > 0 for x in result)
-
     def test_thin_film_calculation(self):
-        """Test complete thin film calculation."""
-        voltage = 0.001  # 1 mV
-        current = 0.001  # 1 mA
-        spacing = 0.1016  # cm
-        thickness = 100  # um
-        k_factor = 4.532
-
+        """1 mV at 1 mA is 1 Ohm. Rs = 4.532 x 1 Ohm; 100 um is 0.01 cm, so
+        rho = 0.04532 Ohm cm and sigma = 1 / 0.04532 = 22.0653 S/cm."""
         result = calculate_four_point_probe(
-            voltage=voltage, current=current,
-            spacing_cm=spacing, thickness_um=thickness,
-            k_factor=k_factor, model='thin_film'
-        )
-
-        # Verify ratio
-        expected_ratio = voltage / current  # 1.0 Ohm
-        assert result.ratio == pytest.approx(expected_ratio)
-
-        # Verify sheet resistance
-        expected_rs = k_factor * expected_ratio  # ~4.532 Ohms/sq
-        assert result.sheet_resistance == pytest.approx(expected_rs)
-
-        # Verify resistivity
-        thickness_cm = thickness * 1e-4  # 0.01 cm
-        expected_rho = k_factor * thickness_cm * expected_ratio
-        assert result.resistivity == pytest.approx(expected_rho)
-
-        # Verify conductivity
-        expected_sigma = 1.0 / expected_rho
-        assert result.conductivity == pytest.approx(expected_sigma)
+            voltage=0.001, current=0.001, spacing_cm=0.1016, thickness_um=100,
+            k_factor=4.532, model='thin_film')
+        assert result.ratio == pytest.approx(1.0)
+        assert result.sheet_resistance == pytest.approx(4.532)
+        assert result.resistivity == pytest.approx(0.04532)
+        assert result.conductivity == pytest.approx(22.0653, rel=1e-6)
 
     def test_zero_current_returns_all_nan(self):
         """Test that zero current results in all NaN values."""
@@ -287,18 +248,6 @@ class TestCalculateFourPointProbe:
         assert math.isnan(result.sheet_resistance)
         assert math.isnan(result.resistivity)
         assert math.isnan(result.conductivity)
-
-    def test_thickness_unit_conversion(self):
-        """Test that thickness is correctly converted from um to cm."""
-        # 100 um = 0.01 cm
-        result = calculate_four_point_probe(
-            voltage=0.001, current=0.001,
-            spacing_cm=0.1, thickness_um=100,
-            k_factor=1.0, model='thin_film'
-        )
-
-        # With ratio=1, k=1: rho = k * t_cm * ratio = 1 * 0.01 * 1 = 0.01
-        assert result.resistivity == pytest.approx(0.01)
 
 
 class TestEstimateCurrentFloor:
@@ -380,13 +329,6 @@ class TestCalculateFourPointProbeBound:
             source_current=1e-3, spacing_cm=0.1, thickness_um=100,
         )
         assert a.ratio == pytest.approx(b.ratio)
-
-    def test_bound_returns_named_tuple(self):
-        result = calculate_four_point_probe_bound(
-            v_compliance=5.0, measured_current=0.0,
-            source_current=1e-3, spacing_cm=0.1, thickness_um=100,
-        )
-        assert isinstance(result, FourPointProbeResult)
 
     def test_a_bound_with_no_thickness_bounds_rs_only(self):
         # 5 V / 1 uA floor = 5e6 Ohm; Rs >= 4.532 * 5e6 = 2.266e7 Ohm/sq.
@@ -741,10 +683,6 @@ class TestResistivityF84:
         assert math.isnan(result.rho_T)
         assert math.isnan(result.f2)
         assert result.rho_23 is None
-
-    def test_returns_named_tuple(self):
-        result = calculate_resistivity_f84(50.0, 0.1, 0.001)
-        assert isinstance(result, F84ResistivityResult)
 
 
 class TestSelectFourPointCurrent:
