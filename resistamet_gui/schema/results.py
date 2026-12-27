@@ -4,9 +4,9 @@
 exports runs by them. The numbers are the ones a run recorded in its file;
 ``session/run_index.py`` reads them. Values are in base units.
 """
-from typing import List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Union
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ResultModel(BaseModel):
@@ -35,6 +35,15 @@ class RunFigure(ResultModel):
     sd: Optional[float] = None
     n: Optional[int] = None
     worked_out: bool = False
+
+
+class RunSetting(ResultModel):
+    """One of the settings that say how a number was got. ``value`` is in
+    base units, or a word."""
+
+    name: str
+    value: Union[float, str]
+    unit: str = ''
 
 
 class RunTestName(ResultModel):
@@ -81,6 +90,7 @@ class RunEntry(ResultModel):
     state: Literal['finished', 'going', 'cut_off', 'unreadable'] = 'finished'
     end_reason: Optional[str] = None
     error: Optional[str] = None
+    settings: List[RunSetting] = []
     figure: Optional[RunFigure] = None
     #: What speaks against the figure, or why there is none, in a few words each.
     doubts: List[str] = []
@@ -98,3 +108,52 @@ class RunList(ResultModel):
     files: int
     unread: int
     missing: List[str]
+
+
+class RunDetail(ResultModel):
+    """One run opened: ``GET /results/run``.
+
+    ``summary`` is what ``GET /results/summary`` gives for its file; a film
+    has none of its own. ``text`` is there for a file the person handed over
+    (``POST /results/given``), which no other route can read again.
+    """
+
+    run: RunEntry
+    summary: Optional[Dict[str, Any]] = None
+    text: Optional[str] = None
+
+
+class SampleValue(ResultModel):
+    """What one sample came out at: the mean of its runs, when there are more."""
+
+    sample: str
+    value: float
+    runs: List[str]
+
+
+class LeftOut(ResultModel):
+    id: str
+    sample: str
+    reason: str
+
+
+class Comparison(ResultModel):
+    """Runs of one kind side by side. ``mean`` and ``sd`` are between samples,
+    each counting once; ``sd`` is null for fewer than two."""
+
+    name: str
+    unit: str
+    quantity: Optional[Literal['r', 'v', 'i']] = None
+    samples: List[SampleValue]
+    n: int
+    mean: Optional[float] = None
+    sd: Optional[float] = None
+    rsd_pct: Optional[float] = None
+    left_out: List[LeftOut]
+    runs: List[RunEntry]
+
+
+class RunsAsked(ResultModel):
+    """Runs by their ids, in the order the client wants them."""
+
+    ids: List[str] = Field(min_length=1, max_length=500)

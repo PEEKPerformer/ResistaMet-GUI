@@ -126,11 +126,12 @@ def tests_schema():
 
 
 def results_schema():
-    """What ``GET /results/runs`` answers with. As it is sent, where every
+    """What the routes of the record answer with. As it is sent, where every
     field is there, not as it is validated, where one with a default need not be."""
-    from resistamet_gui.schema.results import RunList
+    from resistamet_gui.schema.results import Comparison, RunDetail, RunList
 
-    return {'definitions': {'RunList': RunList.model_json_schema(mode='serialization')}}
+    return {'definitions': {model.__name__: model.model_json_schema(mode='serialization')
+                            for model in (RunList, RunDetail, Comparison)}}
 
 
 CONTRACTS = {'settings': settings_schema, 'events': events_schema, 'maps': maps_schema,

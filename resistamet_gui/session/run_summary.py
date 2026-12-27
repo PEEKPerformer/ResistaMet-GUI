@@ -225,6 +225,11 @@ HOMOGENEITY_CRITERION = (
 
 FROM_THE_ROWS = "worked out now from the rows: "
 
+
+def is_recorded(result: Dict[str, Any]) -> bool:
+    """Whether a result's numbers are the ones its run wrote in the file."""
+    return not str(result.get('note', '')).startswith(FROM_THE_ROWS)
+
 #: How a result names a quantity of the statistics, and its unit.
 NAMED = {'i': ('I', 'A'), 'v': ('V', 'V'), 'r': ('R', 'Ω'), 'rs': ('Rs', 'Ω/□'),
          'rho': ('rho', 'Ω·cm'), 'sigma': ('sigma', 'S/cm')}

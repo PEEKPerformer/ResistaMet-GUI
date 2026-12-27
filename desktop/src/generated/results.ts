@@ -3,16 +3,25 @@
 // Do not edit. Regenerate with `npm run gen:types`.
 
 /**
- * One page of the record. ``total`` counts what matches in the files read
- * so far, and ``unread`` the files that have not been read yet: ask again
- * until it is 0. ``missing`` names data folders that are not there.
+ * Runs of one kind side by side. ``mean`` and ``sd`` are between samples,
+ * each counting once; ``sd`` is null for fewer than two.
  */
-export interface RunList {
-  files: number;
-  missing: string[];
+export interface Comparison {
+  left_out: LeftOut[];
+  mean: number | null;
+  n: number;
+  name: string;
+  quantity: ("r" | "v" | "i") | null;
+  rsd_pct: number | null;
   runs: RunEntry[];
-  total: number;
-  unread: number;
+  samples: SampleValue[];
+  sd: number | null;
+  unit: string;
+}
+export interface LeftOut {
+  id: string;
+  reason: string;
+  sample: string;
 }
 /**
  * A run, or the four-point runs of one film (``spots``).
@@ -35,6 +44,7 @@ export interface RunEntry {
   name: string;
   operator: string | null;
   sample: string;
+  settings: RunSetting[];
   size: number;
   spot: RunSpot | null;
   spots: RunEntry[];
@@ -62,6 +72,15 @@ export interface RunFigure {
   worked_out: boolean;
 }
 /**
+ * One of the settings that say how a number was got. ``value`` is in
+ * base units, or a word.
+ */
+export interface RunSetting {
+  name: string;
+  unit: string;
+  value: number | string;
+}
+/**
  * Which placement of a film a four-point run was. ``counted``: it is one
  * of those the film's figure is made of.
  */
@@ -78,4 +97,39 @@ export interface RunTestName {
   id: string;
   name: string;
   version: number | null;
+}
+/**
+ * What one sample came out at: the mean of its runs, when there are more.
+ */
+export interface SampleValue {
+  runs: string[];
+  sample: string;
+  value: number;
+}
+
+/**
+ * One run opened: ``GET /results/run``.
+ *
+ * ``summary`` is what ``GET /results/summary`` gives for its file; a film
+ * has none of its own. ``text`` is there for a file the person handed over
+ * (``POST /results/given``), which no other route can read again.
+ */
+export interface RunDetail {
+  run: RunEntry;
+  summary: {
+    [k: string]: unknown | undefined;
+  } | null;
+  text: string | null;
+}
+/**
+ * One page of the record. ``total`` counts what matches in the files read
+ * so far, and ``unread`` the files that have not been read yet: ask again
+ * until it is 0. ``missing`` names data folders that are not there.
+ */
+export interface RunList {
+  files: number;
+  missing: string[];
+  runs: RunEntry[];
+  total: number;
+  unread: number;
 }

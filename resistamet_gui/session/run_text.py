@@ -41,6 +41,13 @@ class GivenFile:
         self.name = name
         self._data = data
 
+    def __str__(self) -> str:
+        return self.name
+
+    @property
+    def size(self) -> int:
+        return len(self._data)
+
     def open(self, mode: str = 'rb') -> BinaryIO:
         return io.BytesIO(self._data)
 
