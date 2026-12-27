@@ -350,6 +350,19 @@ class TestDerived:
         })
         assert resolved.derived['sweep_points'] == 22
 
+    @pytest.mark.parametrize("changes, seconds", [
+        # One reading: three integrations of 1 / 60 s (auto zero), 6 ms for the
+        # conversion and 6 ms on the bus, 62 ms. Five of them after 0.2 s, twice.
+        ({'filter_enabled': False}, 2 * (0.2 + 5 * 0.062)),
+        # The filter averages ten conversions into a reading, 566 ms, also when
+        # the profile asks for a moving one: a van der Pauw run repeats.
+        ({'filter_enabled': True, 'filter_type': 'moving'}, 2 * (0.2 + 5 * 0.566)),
+    ])
+    def test_how_long_a_van_der_pauw_wiring_takes_to_measure(self, profile, changes, seconds):
+        resolved = resolve_run_settings(profile, 'vdp', {
+            'nplc': 1.0, 'vdp_settling_s': 0.2, 'vdp_readings_per_polarity': 5, **changes})
+        assert resolved.derived['vdp_wiring_s'] == pytest.approx(seconds)
+
     def test_worst_case_power(self, profile):
         resolved = resolve_run_settings(profile, 'four_point', {
             'fpp_current': 1e-3, 'fpp_voltage_compliance': 5.0,

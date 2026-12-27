@@ -434,6 +434,7 @@ def _describe(outline) -> str:
 _TIMING_KEYS = ('nplc', 'auto_zero', 'filter_enabled', 'filter_type', 'filter_count',
                 'res_offset_comp')
 _SWEEP_POINT_KEYS = ('sweep_step', 'sweep_start', 'sweep_stop', 'sweep_direction')
+_VDP_TIME_KEYS = ('vdp_settling_s', 'vdp_readings_per_polarity') + _TIMING_KEYS
 _POWER_KEYS = ('fpp_current', 'fpp_voltage_compliance', 'fpp_power_stop_w')
 _SWEEP_HAZARD_KEYS = ('sweep_source', 'sweep_start', 'sweep_stop')
 
@@ -456,6 +457,14 @@ def _sweep_points(m_cfg: Dict[str, Any]) -> Optional[int]:
     return points * 2 if m_cfg.get('sweep_direction') == 'up_down' else points
 
 
+def _vdp_wiring_s(m_cfg: Dict[str, Any]) -> float:
+    """About how long the output is on at one wiring: at each polarity the
+    settling, then the readings. The filter always repeats there."""
+    reading_s = 1.0 / _max_rate_hz({**m_cfg, 'filter_type': 'repeat'}, 'vdp')
+    return 2 * (float(m_cfg['vdp_settling_s'])
+                + int(m_cfg['vdp_readings_per_polarity']) * reading_s)
+
+
 def _worst_case_power_w(m_cfg: Dict[str, Any]) -> float:
     return four_point_worst_case_power_w(m_cfg.get('fpp_current', 0.0),
                                          m_cfg.get('fpp_voltage_compliance', 0.0))
@@ -472,6 +481,8 @@ def _derive(m_cfg: Dict[str, Any], mode: str, failed: set,
     wanted = [('max_rate_hz', _TIMING_KEYS, lambda m: _max_rate_hz(m, mode))]
     if mode == 'sweep':
         wanted.append(('sweep_points', _SWEEP_POINT_KEYS, _sweep_points))
+    if mode == 'vdp':
+        wanted.append(('vdp_wiring_s', _VDP_TIME_KEYS, _vdp_wiring_s))
     if mode == 'four_point':
         wanted.append(('worst_case_power_w', _POWER_KEYS[:2], _worst_case_power_w))
 
