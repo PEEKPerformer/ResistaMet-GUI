@@ -183,6 +183,10 @@
   font-size: var(--text-sm);
 }
 
+.savedNote[data-tone="warn"] {
+  color: var(--warn);
+}
+
 .refusedNote {
   align-self: center;
   margin-right: auto;

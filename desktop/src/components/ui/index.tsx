@@ -181,6 +181,8 @@ export function Dialog({ title, onClose, footer, size = "md", dismissable = true
     latest.current = { dismissable, onClose };
   });
 
+  const pressedOutside = useRef(false);
+
   // The dialog is modal to the keyboard as well as to the eye: Tab cycles
   // inside it, and a key pressed with focus behind it goes no further, so a
   // view's shortcut (M marks a run) cannot fire through a safety prompt.
@@ -215,7 +217,13 @@ export function Dialog({ title, onClose, footer, size = "md", dismissable = true
     <div
       className={styles.backdrop}
       onMouseDown={(e) => {
-        if (e.target === e.currentTarget && dismissable) onClose?.();
+        pressedOutside.current = e.target === e.currentTarget;
+      }}
+      // On the click, not the press: by then a field that had the cursor has
+      // given up its text. Both have to be outside, or selecting text and
+      // letting go beyond the edge would close the dialog.
+      onClick={(e) => {
+        if (e.target === e.currentTarget && pressedOutside.current && dismissable) onClose?.();
       }}
     >
       <div

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { profilePatch, withMachineLocal } from "./profilePatch.ts";
+import { changesWiring, overlaid, profilePatch, sameWiring, withWiring } from "./profilePatch.ts";
 
 const LOADED = {
   measurement: { nplc: 1, sampling_rate: 10, gpib_address: "GPIB0::24::INSTR", visa_library: "", gpib_interface: "" },
@@ -15,24 +15,33 @@ test("only the keys that changed are sent, and only their sections", () => {
   assert.deepEqual(profilePatch(LOADED, structuredClone(LOADED)), {});
 });
 
-test("the address identified since the profile was loaded is not sent back", () => {
-  // The draft still holds the address from before Identify stored a new one.
-  const draft = structuredClone(LOADED);
-  draft.measurement.sampling_rate = 2;
-  const stored = structuredClone(LOADED);
-  stored.measurement.gpib_address = "GPIB0::5::INSTR";
-  assert.deepEqual(profilePatch(stored, draft), { measurement: { sampling_rate: 2 } });
-});
-
-test("a machine-local key is never sent, even when it is all that differs", () => {
+test("an address is saved like any other edit, whether or not an instrument answers there", () => {
   const draft = structuredClone(LOADED);
   draft.measurement.gpib_address = "GPIB0::9::INSTR";
-  draft.measurement.visa_library = "@py";
-  draft.measurement.gpib_interface = "PRLGX-ASRL::5::INTFC";
-  assert.deepEqual(profilePatch(LOADED, draft), {});
+  const patch = profilePatch(LOADED, draft);
+  assert.deepEqual(patch, { measurement: { gpib_address: "GPIB0::9::INSTR" } });
+  assert.equal(changesWiring(patch), true);
+  assert.equal(changesWiring({ measurement: { nplc: 5 } }), false);
 });
 
-test("allow_agents is sent: machine-local, but stored by Save rather than by Identify", () => {
+test("an address counts as verified only for the wiring the instrument answered on", () => {
+  const answered = { gpib_address: "GPIB0::24::INSTR", visa_library: "", gpib_interface: "" };
+  assert.equal(sameWiring(LOADED, answered), true);
+  assert.equal(sameWiring(LOADED, { ...answered, visa_library: "@py" }), false);
+  assert.equal(sameWiring(LOADED, null), false);
+});
+
+test("edits made while a Save was out stay edits", () => {
+  const sent = structuredClone(LOADED);
+  sent.measurement.nplc = 5;
+  const now = structuredClone(sent);
+  now.measurement.sampling_rate = 2;
+  // The backend stored nplc and rounded nothing else.
+  const draft = overlaid(sent, profilePatch(sent, now));
+  assert.deepEqual(profilePatch(sent, draft), { measurement: { sampling_rate: 2 } });
+});
+
+test("allow_agents is sent", () => {
   const loaded = { ...structuredClone(LOADED), measurement: { ...LOADED.measurement, allow_agents: false } };
   const draft = structuredClone(loaded);
   draft.measurement.allow_agents = true;
@@ -59,7 +68,7 @@ test("after Identify the draft takes the stored address and keeps its edits", ()
   const stored = structuredClone(LOADED);
   stored.measurement.gpib_address = "GPIB0::5::INSTR";
   stored.measurement.visa_library = "@py";
-  const next = withMachineLocal(draft, stored);
+  const next = withWiring(draft, stored);
   assert.equal(next.measurement?.gpib_address, "GPIB0::5::INSTR");
   assert.equal(next.measurement?.visa_library, "@py");
   assert.equal(next.measurement?.nplc, 5);

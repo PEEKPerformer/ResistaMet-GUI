@@ -19,7 +19,8 @@ function labelOnTab(mode: Mode, key: string): string | null {
   return fields.find((f) => f.key === key)?.label ?? null;
 }
 
-function placeInSettings(key: string): string | null {
+/** "Settings ▸ Timing ▸ NPLC", or null for a key the dialog does not have. */
+export function placeInSettings(key: string): string | null {
   for (const { section, keys } of IN_SETTINGS) {
     const field = keys.find((f) => f.key === key);
     if (field) return `Settings ▸ ${SECTIONS.find((s) => s.id === section)!.label} ▸ ${field.label}`;

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { AppProvider } from "./app/AppContext";
 import { Shell } from "./components/shell/Shell";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -50,7 +51,8 @@ function Workspace() {
   useEffect(() => {
     if (running) setDialog((open) => (open === "user" ? null : open));
   }, [running]);
-  // A prompt the run is blocked on outranks anything the operator opened.
+  // A question the run is blocked on goes on top of whatever is open, and
+  // leaves it as it was: a dialog that was closed for it lost its edits.
   const prompt = session.status?.pending_prompt ?? null;
   const View = (VIEWS.find((v) => v.id === ui.view) ?? VIEWS[0]!).component;
 
@@ -63,9 +65,7 @@ function Workspace() {
           <View />
         </ErrorBoundary>
       </Shell>
-      {prompt ? (
-        <PromptDialog prompt={prompt} />
-      ) : dataFolder !== null && shouldAskForDataFolder(dataFolder, folderDismissed) ? (
+      {dataFolder !== null && shouldAskForDataFolder(dataFolder, folderDismissed) ? (
         // An installed app says where the files go before anything is measured.
         <DataFolderDialog
           state={dataFolder}
@@ -81,6 +81,7 @@ function Workspace() {
           <SettingsDialog onClose={() => setDialog(null)} />
         </RefusalScopeContext.Provider>
       ) : null}
+      {prompt ? createPortal(<PromptDialog prompt={prompt} key={prompt.prompt_id} />, document.body) : null}
     </>
   );
 }

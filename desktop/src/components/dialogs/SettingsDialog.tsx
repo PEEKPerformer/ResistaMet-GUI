@@ -2,46 +2,49 @@
 // tab. Save sends PATCH /profiles/{user} the keys that were edited and no
 // others, so the backend's validation is the only validation.
 //
-// The instrument address is machine-local and shown apart from the profile:
-// the same operator's profile on another PC has a different bus. Only the
-// Instrument section stores it; Save never sends it. "Allow AI agents" is
-// machine-local too, but it is a switch rather than wiring, and Save stores it;
-// a line under it says when the access in force is not what is stored.
+// The instrument's address and backend are this computer's, not the profile's:
+// the same operator's profile on another PC has a different bus. They are
+// edited and saved here like the rest; Identify saves them too, once the
+// instrument has answered.
+//
+// Edits are dropped only by Discard. Escape, the X and a click outside close
+// a dialog without edits, and otherwise point at Save and Discard.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../../app/AppContext";
 import { FIELD_META } from "../../generated/settings";
 import { agentAccessNote } from "../../lib/agentAccess";
+import { ApiError, type Issue, type Profile } from "../../lib/api";
+import { reasonText } from "../../lib/apiError";
 import { dataDirectoryHint } from "../../lib/dataFolder";
-import {
-  AGENT_LIMITS,
-  ALLOW_AGENTS,
-  AUX,
-  FILES,
-  OUTPUT,
-  SAFETY,
-  SECTIONS,
-  TIMING,
-  type Section,
-} from "../../lib/profileFields";
+import type { FieldSpec } from "../../lib/fields";
+import { placeInSettings } from "../../lib/issueText";
+import { AGENT_LIMITS, ALLOW_AGENTS, AUX, FILES, OUTPUT, SAFETY, SECTIONS, TIMING, type Section } from "../../lib/profileFields";
 import { patchIssues, type PatchIssue } from "../../lib/patchIssues";
-import { profilePatch, withMachineLocal } from "../../lib/profilePatch";
+import { changesWiring, overlaid, profilePatch, sameWiring, withWiring, type Wiring } from "../../lib/profilePatch";
 import { timedSilenceEnd, UNSILENCED } from "../../lib/safetySilence";
-import type { InstrumentInfo, Issue, Profile, VisaBackend } from "../../lib/api";
-import { ApiError } from "../../lib/api";
 import { useDataFolder } from "../../state/dataFolder";
-import { setIdentifiedInstrument, useSession } from "../../state/session";
 import { profileChanged } from "../../state/profileRevision";
 import { useRefused } from "../../state/refusedText";
+import { useSession } from "../../state/session";
 import { setTheme, useUi } from "../../state/ui";
 import { ErrorBoundary } from "../ErrorBoundary";
 import { FieldRow } from "../forms/SettingsForm";
-import { Button, Dialog, Field, Input, Notice, Select } from "../ui";
+import { Button, Dialog, Field, Notice, Select } from "../ui";
 import { DataFolderDialog } from "./DataFolderDialog";
+import { InstrumentSection } from "./InstrumentSection";
 import styles from "./dialogs.module.css";
 
 interface Props {
   onClose: () => void;
+}
+
+/** The profile being edited, as the sections use it. */
+interface ProfileForm {
+  draft: Profile;
+  set: (section: string, key: string, value: unknown) => void;
+  issueFor: (section: string, key: string) => Issue | undefined;
+  disabled: boolean;
 }
 
 export function SettingsDialog({ onClose }: Props) {
@@ -55,7 +58,12 @@ export function SettingsDialog({ onClose }: Props) {
   /** What the backend refused in the last Save, shown at the fields. */
   const [issues, setIssues] = useState<PatchIssue[]>([]);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  /** What the last Save has to say, until the next edit. */
+  const [note, setNote] = useState<string | null>(null);
+  /** Somebody tried to leave with edits. */
+  const [leaving, setLeaving] = useState(false);
+  /** The wiring an instrument answered on while this dialog was open. */
+  const verified = useRef<Wiring | null>(null);
   /** Whether agent access is in force; null until GET /agents answers, or
    *  when it did not. */
   const [agentsEnabled, setAgentsEnabled] = useState<boolean | null>(null);
@@ -75,7 +83,7 @@ export function SettingsDialog({ onClose }: Props) {
         setProfile(p);
         setDraft(structuredClone(p));
       })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+      .catch((e: unknown) => setError(reasonText(e)));
   }, [api, ui.username]);
 
   // After every load and Save: the stored directory, or the folder under it,
@@ -105,58 +113,64 @@ export function SettingsDialog({ onClose }: Props) {
   useEffect(readAgentAccess, [readAgentAccess]);
 
   const patch = useMemo(() => (profile ? profilePatch(profile, draft) : {}), [draft, profile]);
-  const dirtySections = Object.keys(patch);
+  const edited = Object.keys(patch).length;
   const refused = useRefused("profile");
+  const dirty = edited > 0 || refused.length > 0;
 
-  const set = (sectionName: string, key: string, value: unknown) => {
-    setDraft((d) => ({ ...d, [sectionName]: { ...(d[sectionName] ?? {}), [key]: value } }));
-    setIssues((all) => all.filter((i) => !(i.section === sectionName && i.key === key)));
+  const form: ProfileForm = {
+    draft,
+    disabled: running,
+    set: (sectionName, key, value) => {
+      setDraft((d) => ({ ...d, [sectionName]: { ...(d[sectionName] ?? {}), [key]: value } }));
+      setIssues((all) => all.filter((i) => !(i.section === sectionName && i.key === key)));
+      setNote(null);
+    },
+    issueFor: (sectionName, key) => {
+      const found = issues.find((i) => i.section === sectionName && i.key === key);
+      return found ? { key, message: found.message, severity: "error" } : undefined;
+    },
   };
 
-  const issueFor = (sectionName: string, key: string): Issue | undefined => {
-    const found = issues.find((i) => i.section === sectionName && i.key === key);
-    return found ? { key, message: found.message, severity: "error" } : undefined;
+  /** What was stored is the profile now; edits made since stay edits. */
+  const stored = (updated: Profile, sent: Profile) => {
+    setProfile(updated);
+    setDraft((now) => overlaid(updated, profilePatch(sent, now)));
+    setLeaving(false);
+    profileChanged();
   };
 
   const save = async () => {
     if (!ui.username) return;
+    const sent = draft;
     setSaving(true);
     setError(null);
     setIssues([]);
     try {
       const updated = await api.patchProfile(ui.username, patch);
-      setProfile(updated);
-      setDraft(structuredClone(updated));
-      profileChanged();
+      stored(updated, sent);
       if (patch.measurement && ALLOW_AGENTS.key in patch.measurement) readAgentAccess();
-      setSaved(true);
-      setTimeout(() => setSaved(false), 1500);
+      const unasked = changesWiring(patch) && !sameWiring(updated, verified.current);
+      setNote(unasked ? "Saved. Not verified: no instrument was asked at this address." : "Saved");
     } catch (e) {
-      const refused = e instanceof ApiError ? patchIssues(e.detail) : [];
-      setIssues(refused);
+      const found = e instanceof ApiError ? patchIssues(e.detail) : [];
+      setIssues(found);
       // Nothing was stored. The fields may be in a section that is not open.
-      setError(
-        refused.length > 0
-          ? `Not saved: ${refused.map((i) => i.key).join(", ")}`
-          : e instanceof ApiError
-            ? e.detail
-            : String(e),
-      );
+      setError(found.length > 0 ? `Not saved: ${found.map((i) => placeInSettings(i.key) ?? i.key).join(", ")}` : reasonText(e));
     } finally {
       setSaving(false);
     }
   };
 
-  // Identify stored a new address: the loaded profile and the draft take it,
-  // and edits waiting in other sections stay as they are.
-  const onMachineLocalStored = (stored: Profile) => {
-    setProfile((p) => (p ? withMachineLocal(p, stored) : stored));
-    setDraft((d) => withMachineLocal(d, stored));
+  // Identify stored the wiring: edits waiting in other sections stay as they are.
+  const onIdentified = (updated: Profile, wiring: Wiring) => {
+    verified.current = wiring;
+    setProfile((p) => (p ? withWiring(p, updated) : updated));
+    setDraft((d) => withWiring(d, updated));
+    setNote("Saved");
     profileChanged();
   };
 
   const measurement = draft.measurement ?? {};
-  const meta = (model: string) => FIELD_META[model] ?? {};
   // Under "Data directory": where its value actually lands.
   const directoryOf = (p: Profile | null) => String(p?.file?.["data_directory"] ?? "");
   const directoryHint = dataDirectoryHint(directoryOf(draft), directoryOf(profile), dataRoot, dataFolder?.folder ?? null);
@@ -166,18 +180,21 @@ export function SettingsDialog({ onClose }: Props) {
     <Dialog
       title={`Settings — ${ui.username ?? ""}`}
       size="lg"
-      onClose={onClose}
+      onClose={dirty ? () => setLeaving(true) : onClose}
       footer={
         <>
-          {saved ? <span className={styles.savedNote}>Saved</span> : null}
           {refused.length > 0 ? (
             <span className={styles.refusedNote}>Save is off. {refused.map((r) => `${r.label}: ${r.reason}`).join("; ")}</span>
+          ) : dirty && leaving ? (
+            <span className={styles.refusedNote}>Unsaved edits: save or discard them.</span>
+          ) : note ? (
+            <span className={styles.savedNote} data-tone={note === "Saved" ? undefined : "warn"}>{note}</span>
           ) : null}
           <Button variant="ghost" onClick={onClose}>
-            Close
+            {dirty ? "Discard" : "Close"}
           </Button>
-          <Button variant="primary" disabled={saving || dirtySections.length === 0 || refused.length > 0} onClick={() => void save()}>
-            Save {dirtySections.length > 0 ? `(${dirtySections.length})` : ""}
+          <Button variant="primary" disabled={saving || edited === 0 || refused.length > 0} onClick={() => void save()}>
+            Save {edited > 0 ? `(${edited})` : ""}
           </Button>
         </>
       }
@@ -201,54 +218,22 @@ export function SettingsDialog({ onClose }: Props) {
             {error ? <Notice tone="danger">{error}</Notice> : null}
             {profile === null && !error ? <div className={styles.muted}>Loading…</div> : null}
 
-            {profile && section === "timing"
-              ? TIMING.map((spec) => (
-                  <FieldRow
-                    key={spec.key}
-                    spec={spec}
-                    meta={meta("InstrumentSettings")[spec.key] ?? {}}
-                    value={measurement[spec.key]}
-                    onChange={(v) => set("measurement", spec.key, v)}
-                    issue={issueFor("measurement", spec.key)}
-                    disabled={running}
-                  />
-                ))
-              : null}
+            {profile && section === "timing" ? <Fields form={form} section="measurement" model="InstrumentSettings" specs={TIMING} /> : null}
 
-            {profile && section === "instrument" ? <InstrumentSection running={running} onStored={onMachineLocalStored} /> : null}
+            {profile && section === "instrument" ? (
+              <InstrumentSection measurement={measurement} set={(key, value) => form.set("measurement", key, value)} running={running} onIdentified={onIdentified} />
+            ) : null}
 
-            {profile && section === "aux"
-              ? AUX.map((spec) => (
-                  <FieldRow
-                    key={spec.key}
-                    spec={spec}
-                    meta={meta("AuxSensorSettings")[spec.key] ?? {}}
-                    value={measurement[spec.key]}
-                    onChange={(v) => set("measurement", spec.key, v)}
-                    issue={issueFor("measurement", spec.key)}
-                    disabled={running}
-                  />
-                ))
-              : null}
+            {profile && section === "aux" ? <Fields form={form} section="measurement" model="AuxSensorSettings" specs={AUX} /> : null}
 
             {profile && section === "safety" ? (
               <>
-                {SAFETY.map((spec) => (
-                  <FieldRow
-                    key={spec.key}
-                    spec={spec}
-                    meta={meta("SafetySettings")[spec.key] ?? {}}
-                    value={measurement[spec.key]}
-                    onChange={(v) => set("measurement", spec.key, v)}
-                    issue={issueFor("measurement", spec.key)}
-                    disabled={running}
-                  />
-                ))}
+                <Fields form={form} section="measurement" model="SafetySettings" specs={SAFETY} />
                 <TimedSilence
                   measurement={measurement}
                   disabled={running}
                   onClear={() => {
-                    for (const [key, value] of Object.entries(UNSILENCED)) set("measurement", key, value);
+                    for (const [key, value] of Object.entries(UNSILENCED)) form.set("measurement", key, value);
                   }}
                 />
               </>
@@ -256,27 +241,12 @@ export function SettingsDialog({ onClose }: Props) {
 
             {profile && section === "agents" ? (
               <>
-                <FieldRow
-                  spec={ALLOW_AGENTS}
-                  meta={meta("InstrumentSettings")[ALLOW_AGENTS.key] ?? {}}
-                  value={measurement[ALLOW_AGENTS.key]}
-                  onChange={(v) => set("measurement", ALLOW_AGENTS.key, v)}
-                  issue={issueFor("measurement", ALLOW_AGENTS.key)}
-                  disabled={false}
-                />
+                {/* Not held by a run: a person must be able to turn agents
+                    out while one is running something. */}
+                <Fields form={{ ...form, disabled: false }} section="measurement" model="InstrumentSettings" specs={[ALLOW_AGENTS]} />
                 {agentNote ? <div className={styles.muted}>{agentNote}</div> : null}
                 <div className={styles.subhead}>Limits on agent-started runs</div>
-                {AGENT_LIMITS.map((spec) => (
-                  <FieldRow
-                    key={spec.key}
-                    spec={spec}
-                    meta={meta("AgentLimitSettings")[spec.key] ?? {}}
-                    value={(draft.agent_limits ?? {})[spec.key]}
-                    onChange={(v) => set("agent_limits", spec.key, v)}
-                    issue={issueFor("agent_limits", spec.key)}
-                    disabled={running}
-                  />
-                ))}
+                <Fields form={form} section="agent_limits" model="AgentLimitSettings" specs={AGENT_LIMITS} />
               </>
             ) : null}
 
@@ -286,42 +256,21 @@ export function SettingsDialog({ onClose }: Props) {
                   <Field label="Data folder" stacked>
                     <div className={styles.folderRow}>
                       <span className="mono">{dataFolder.folder}</span>
-                      <Button
-                        disabled={running || dirtySections.length > 0}
-                        title={dirtySections.length > 0 ? "Save the edits first" : undefined}
-                        onClick={() => setChangingFolder(true)}
-                      >
+                      <Button disabled={running || dirty} title={dirty ? "Save the edits first" : undefined} onClick={() => setChangingFolder(true)}>
                         Change…
                       </Button>
                     </div>
                   </Field>
                 ) : null}
-                {changingFolder && dataFolder ? (
-                  <DataFolderDialog state={dataFolder} onClose={() => setChangingFolder(false)} />
-                ) : null}
-                {FILES.map((spec) => (
-                  <FieldRow
-                    key={spec.key}
-                    spec={spec.key === "data_directory" && directoryHint !== null ? { ...spec, hint: directoryHint } : spec}
-                    meta={meta("FileSettings")[spec.key] ?? {}}
-                    value={(draft.file ?? {})[spec.key]}
-                    onChange={(v) => set("file", spec.key, v)}
-                    issue={issueFor("file", spec.key)}
-                    disabled={running}
-                  />
-                ))}
+                {changingFolder && dataFolder ? <DataFolderDialog state={dataFolder} onClose={() => setChangingFolder(false)} /> : null}
+                <Fields
+                  form={form}
+                  section="file"
+                  model="FileSettings"
+                  specs={FILES.map((spec) => (spec.key === "data_directory" && directoryHint !== null ? { ...spec, hint: directoryHint } : spec))}
+                />
                 <div className={styles.subhead}>Output</div>
-                {OUTPUT.map((spec) => (
-                  <FieldRow
-                    key={spec.key}
-                    spec={spec}
-                    meta={meta("OutputSettings")[spec.key] ?? {}}
-                    value={(draft.output ?? {})[spec.key]}
-                    onChange={(v) => set("output", spec.key, v)}
-                    issue={issueFor("output", spec.key)}
-                    disabled={running}
-                  />
-                ))}
+                <Fields form={form} section="output" model="OutputSettings" specs={OUTPUT} />
               </>
             ) : null}
 
@@ -339,6 +288,21 @@ export function SettingsDialog({ onClose }: Props) {
       </div>
     </Dialog>
   );
+}
+
+/** One row per setting of a profile section, described by its model. */
+function Fields({ form, section, model, specs }: { form: ProfileForm; section: string; model: string; specs: FieldSpec[] }) {
+  return specs.map((spec) => (
+    <FieldRow
+      key={spec.key}
+      spec={spec}
+      meta={FIELD_META[model]?.[spec.key] ?? {}}
+      value={form.draft[section]?.[spec.key]}
+      onChange={(value) => form.set(section, spec.key, value)}
+      issue={form.issueFor(section, spec.key)}
+      disabled={form.disabled}
+    />
+  ));
 }
 
 /** A timed silence in force, from a prompt answered "for 7 days". Clear
@@ -360,151 +324,5 @@ function TimedSilence({
         Clear
       </Button>
     </Field>
-  );
-}
-
-/** The VISA implementations the backend understands (visa_backend.py). */
-const VISA_LIBRARIES: { value: string; label: string }[] = [
-  { value: "", label: "Automatic" },
-  { value: "@ivi", label: "Vendor VISA (NI-VISA)" },
-  { value: "@py", label: "pyvisa-py" },
-];
-
-function describeBackend(backend: VisaBackend): string {
-  const name = backend.kind === "ivi" ? "vendor VISA" : backend.kind === "py" ? "pyvisa-py" : "unknown backend";
-  const version = backend.version ? ` ${backend.version}` : "";
-  const library = backend.kind === "ivi" && backend.library ? ` (${backend.library})` : "";
-  return `${name}${version}${library}`;
-}
-
-/** Address and backend are machine-local; identifying touches the bus, so
- *  it is refused while a run holds it and the backend says so. */
-function InstrumentSection({ running, onStored }: { running: boolean; onStored: (stored: Profile) => void }) {
-  const api = useApi();
-  const ui = useUi();
-  const [address, setAddress] = useState("");
-  const [library, setLibrary] = useState("");
-  const [gpibInterface, setGpibInterface] = useState("");
-  const [openInterface, setOpenInterface] = useState<string | null>(null);
-  const [resources, setResources] = useState<string[] | null>(null);
-  const [backend, setBackend] = useState<VisaBackend | null>(null);
-  const [info, setInfo] = useState<InstrumentInfo | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    if (!ui.username) return;
-    api
-      .profile(ui.username)
-      .then((p) => {
-        const measurement = p.measurement ?? {};
-        setAddress(String(measurement.gpib_address ?? ""));
-        setLibrary(String(measurement.visa_library ?? ""));
-        setGpibInterface(String(measurement.gpib_interface ?? ""));
-      })
-      .catch(() => undefined);
-  }, [api, ui.username]);
-
-  const save = async () => {
-    if (!ui.username) return;
-    const stored = await api.patchProfile(ui.username, {
-      measurement: {
-        gpib_address: address.trim(),
-        visa_library: library,
-        gpib_interface: gpibInterface.trim(),
-      },
-    });
-    onStored(stored);
-  };
-
-  const run = async (fn: () => Promise<void>) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await fn();
-    } catch (e) {
-      setError(e instanceof ApiError ? e.detail : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <>
-      <Field
-        label="VISA backend"
-        hint="Automatic takes the vendor library when installed. Choose pyvisa-py for a Prologix adapter, a serial link, or the NI USB adapter on a Mac."
-        stacked
-      >
-        <Select value={library} onChange={(e) => setLibrary(e.target.value)} disabled={running}>
-          {VISA_LIBRARIES.map((choice) => (
-            <option key={choice.value} value={choice.value}>
-              {choice.label}
-            </option>
-          ))}
-        </Select>
-      </Field>
-      <Field
-        label="GPIB interface (Prologix)"
-        hint="pyvisa-py only. PRLGX-ASRL::/dev/cu.usbserial-…::INTFC, PRLGX-ASRL::5::INTFC (COM5), PRLGX-TCPIP::host::INTFC."
-        stacked
-      >
-        <Input
-          className="mono"
-          value={gpibInterface}
-          onChange={(e) => setGpibInterface(e.target.value)}
-          disabled={running}
-        />
-      </Field>
-      <Field label="Address" hint="Machine-local: saved for this PC, not carried with the profile." stacked>
-        <div className={styles.addressRow}>
-          <Input className="mono" value={address} onChange={(e) => setAddress(e.target.value)} disabled={running} list="visa-resources" />
-          <datalist id="visa-resources">{(resources ?? []).map((r) => <option key={r} value={r} />)}</datalist>
-          <Button
-            disabled={busy || running}
-            onClick={() =>
-              void run(async () => {
-                const reply = await api.resources(library, gpibInterface.trim());
-                setResources(reply.resources);
-                setBackend(reply.backend);
-                setOpenInterface(reply.gpib_interface);
-              })
-            }
-          >
-            Scan
-          </Button>
-          <Button
-            disabled={busy || running || address.trim() === ""}
-            onClick={() =>
-              void run(async () => {
-                const identified = await api.identify(address.trim(), library, gpibInterface.trim());
-                setInfo(identified);
-                setIdentifiedInstrument(identified);
-                await save();
-              })
-            }
-          >
-            Identify & save
-          </Button>
-        </div>
-      </Field>
-      {backend ? <div className={styles.muted}>Answered by {describeBackend(backend)}.</div> : null}
-      {openInterface ? <div className={styles.muted}>Interface {openInterface} open; instruments behind it are not listed.</div> : null}
-      {resources !== null && resources.length === 0 ? <div className={styles.muted}>VISA sees no resources.</div> : null}
-      {info ? (
-        <div className={styles.instrumentInfo}>
-          <div>
-            <strong>Keithley {info.model ?? "?"}</strong>
-          </div>
-          <div className="mono">{info.idn}</div>
-          {info.max_source_v !== null ? (
-            <div className={styles.muted}>
-              max {info.max_source_v} V · {info.max_source_i} A · {info.max_power_w} W
-            </div>
-          ) : null}
-        </div>
-      ) : null}
-      {error ? <Notice tone="danger">{error}</Notice> : null}
-    </>
   );
 }
