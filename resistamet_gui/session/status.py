@@ -188,3 +188,30 @@ class SessionStatus(EventModel):
     #: turns it off; ``POST /session/output-checked`` is for a person who
     #: has looked at the front panel.
     output_may_be_on: List[OutputInDoubt] = Field(default_factory=list)
+
+
+class SensorDriver(EventModel):
+    """A kind of auxiliary sensor this program can read (``sensors.py``)."""
+
+    driver: str
+    label: str
+
+
+class ChannelReading(EventModel):
+    key: str
+    label: str
+    unit: str
+    value: Optional[float]
+
+
+class SensorReadout(EventModel):
+    """One reading of an auxiliary sensor, taken to see that it works."""
+
+    driver: str
+    address: str
+    #: When it was read, a Unix time.
+    read_at: float
+    #: The flags the sensor sent with it, as the ``aux_fault`` column has
+    #: them; empty when there are none.
+    fault: str
+    channels: List[ChannelReading]
