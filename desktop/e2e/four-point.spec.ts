@@ -156,10 +156,46 @@ four("the film test is measured on this screen, and what it holds has no field",
   await fp.key("Less").click();
 
   await fp.measure(1);
-  await expect(app.testResult).toContainText("Sheet resistance");
+  // The number is the screen's own; the test says what it does not cover.
+  await expect(fp.result).toContainText("spot 1 on film 3");
+  await expect(app.testResult).toContainText("It does not correct for a probe near an edge.");
   const [run] = await fp.runs();
   expect(run?.header).toMatchObject({ "test.id": "film_sheet_resistance", "params.k_factor": "4.532", "spot.index": "1" });
   expect(run?.rows).toHaveLength(3);
+});
+
+four("a running spot shows what the instrument reports, and Stop ends it as a spot", async ({ app, fp }) => {
+  await app.open(FILM);
+  await fp.readings(0);
+  await fp.start(1).click();
+  await expect(app.main).toContainText(/mean of \d+ readings/);
+  await expect(app.main).toContainText("Leave the probe down");
+  await expect(app.main.locator("li[data-state]").filter({ hasText: "4-wire" })).toHaveAttribute("data-state", "reported");
+  await app.stop();
+  await expect(fp.result).toContainText("spot 1 on film 3");
+  await expect(app.main).toContainText("Output is off. Lift the probe.");
+});
+
+four("a spot stopped by a pressed sense key is measured again in its own place", async ({ app, backend, fp }) => {
+  await app.open(FILM);
+  await fp.film("circle", { Diameter: "50.8" });
+  await fp.readings(0);
+  await fp.enter("x, mm", "5");
+  await fp.enter("y, mm", "0");
+  await fp.start(1).click();
+  await expect(app.main).toContainText(/mean of \d+ readings/);
+  await backend.press("2-wire");
+  const notice = app.main.getByRole("alert");
+  await expect(notice).toContainText("This run asked for 4-wire.");
+  await notice.getByRole("button", { name: "Start film 3 again" }).click();
+  await expect(app.main).toContainText(/Spot 1\s*mean of \d+ readings/);
+  await app.stop();
+  await expect(app.main).toContainText("Output is off. Lift the probe.");
+  // Two files, one place: the later one is the spot.
+  const spots = (await fp.runs()).map(({ header }) => [header["spot.index"], header["spot.x_mm"], header["spot.map_id"]]);
+  expect(spots).toHaveLength(2);
+  expect(spots[1]).toEqual(spots[0]);
+  expect(spots[0]?.slice(0, 2)).toEqual(["1", "5.0"]);
 });
 
 four("a profile with two sizes is asked about before anything is measured", async ({ app, backend, fp }) => {

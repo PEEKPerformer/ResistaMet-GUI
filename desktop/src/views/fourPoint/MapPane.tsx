@@ -7,13 +7,14 @@ import { Drawing } from "../../frame";
 import { Probe } from "../../instrument/circuit/Probe";
 import { typed } from "../../instrument/circuit/probeLayout";
 import { probeSpots } from "../../instrument/circuit/probeSpots";
-import type { CircuitReport } from "../../instrument/circuit/report";
+import { circuitReport } from "../../instrument/circuit/report";
 import { setting } from "../../instrument/plane/planeWords";
 import { QUANTITIES, type Quantity } from "../../lib/map/figure";
 import type { Point, Registration } from "../../lib/map/geometry";
 import type { Pattern } from "../../lib/map/pattern";
 import { edgeEffect } from "../../lib/map/spotPreflight";
 import { touchThreshold } from "../../lib/outputState";
+import { isOwnLimit } from "../../lib/reading";
 import { setRegistration } from "../../state/mapPhoto";
 import { setMapView, useMapView } from "../../state/mapView";
 import { useRunFacts } from "../../state/runFacts";
@@ -21,6 +22,7 @@ import { useSession } from "../../state/session";
 import { setPending } from "../../state/spots";
 import { useReadableSample } from "../../state/samples";
 import { Key, NumberField, Segmented, Select, Switch } from "../../ui";
+import { RunReport } from "../shared/RunReport";
 import { PhotoBar, type PhotoMode } from "./PhotoBar";
 import type { FourPoint } from "./useFourPoint";
 import type { SamplePhoto } from "./useSamplePhoto";
@@ -64,12 +66,8 @@ export function MapPane({ fp, photo, selected, onSelect }: Props) {
 
   const volts = typeof measurement.fpp_voltage_compliance === "number" ? Math.abs(measurement.fpp_voltage_compliance) : null;
   const hazardous = volts !== null && volts >= touchThreshold(measurement);
-  const circuit: CircuitReport = {
-    output: output.state === "unknown" && !output.mayBeOn ? "unread" : output.state,
-    wires: report === null ? null : report.sense === "4-wire" ? 4 : 2,
-    terminals: report?.terminals ?? null,
-    atLimit: run.running && sample?.mode === "four_point" && sample.compliance === "V_COMP",
-  };
+  const unread = output.state === "unconnected" || (output.state === "unknown" && !output.mayBeOn);
+  const atLimit = run.running && sample?.mode === "four_point" && isOwnLimit(sample.compliance);
   const photoTool =
     photo.photo === null || mode === null
       ? null
@@ -127,7 +125,7 @@ export function MapPane({ fp, photo, selected, onSelect }: Props) {
         draw={(area) => area.height < DRAWING_MIN ? null : (
           <Probe
             {...area}
-            report={circuit}
+            report={circuitReport(unread ? "unread" : output.state, report, atLimit)}
             outline={outline}
             spacingMm={spacingMm}
             angleDeg={angleDeg}
@@ -148,6 +146,7 @@ export function MapPane({ fp, photo, selected, onSelect }: Props) {
           />
         )}
       />
+      {run.running ? <RunReport mode="four_point" settings={measurement} /> : null}
     </>
   );
 }

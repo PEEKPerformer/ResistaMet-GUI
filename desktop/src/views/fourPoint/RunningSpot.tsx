@@ -4,7 +4,7 @@
 import { Caption } from "../../frame";
 import { figuresOf } from "../../lib/continuous/figures";
 import { formatEngineering, toSignificant } from "../../lib/format";
-import { flagText } from "../../lib/reading";
+import { flagText, isOwnLimit } from "../../lib/reading";
 import { useRunFacts } from "../../state/runFacts";
 import { useReadableSample } from "../../state/samples";
 import { useSession } from "../../state/session";
@@ -44,7 +44,7 @@ export function RunningSpot({ fp }: { fp: FourPoint }) {
           />
         ) : null}
       </Stats>
-      {flag === "V_COMP" ? (
+      {isOwnLimit(flag) ? (
         <Notice tone="attention" title={`At the ${formatEngineering(Number(measurement.fpp_voltage_compliance), "V", 3)} limit`}>
           A tip is off the film, or the current is too high for it. Readings at the limit do not count.
         </Notice>
