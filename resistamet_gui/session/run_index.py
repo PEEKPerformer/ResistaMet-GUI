@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Tuple
 
 from ..schema.results import RunEntry, RunFigure
+from .named_test import INSTRUMENT_LOG_FOLDER
 from .old_files import from_the_name
 from .run_entry import NotARun, read_run
 from .run_text import Unreadable, read_ends
@@ -190,6 +191,8 @@ def _scan(places: Iterable[Place]) -> Tuple[List[_File], List[str]]:
             with os.scandir(folder) as entries:
                 for entry in entries:
                     if entry.is_dir(follow_symlinks=False):
+                        if entry.name == INSTRUMENT_LOG_FOLDER and folder == root:
+                            continue    # CSVs, and not of a run
                         look_in(folder / entry.name, root)
                     elif entry.name.endswith(RUN_SUFFIXES) and entry.is_file(follow_symlinks=False):
                         path = folder / entry.name
