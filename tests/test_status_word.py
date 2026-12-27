@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from resistamet_gui.session.state_check import BENCH_SEEN, disagreements, firmware
+from resistamet_gui.session.sweep_run import parse_sweep, stepped_as_planned
 from resistamet_gui.status_word import (
     AskedState, ReportedState, is_possible, most_serious, parse_status_word,
 )
@@ -124,6 +125,20 @@ def test_what_stops_a_run_is_what_the_bench_has_seen():
                 instrument.setdefault(field, set()).add(getattr(asked, field))
     assert seen == {instrument: {field: set(values) for field, values in fields.items()}
                     for instrument, fields in BENCH_SEEN.items()}
+
+
+@pytest.mark.parametrize('path', sorted(FIXTURES.glob('scpi_traces*/**/sweep_v_*.json')),
+                         ids=lambda path: path.stem)
+def test_a_real_sweep_answers_the_levels_it_was_to_step_through(path):
+    """What a leg is held to (sweep_run.stepped_as_planned), on the bench's sweeps."""
+    events = json.loads(path.read_text())['events']
+    sent = dict(e['cmd'].split(' ', 1) for e in events if e['op'] == 'write' and ' ' in e['cmd'])
+    reply = next(e['response'] for e in events if e['cmd'] == ':READ?')
+    volts = [v for v, _i, _word in parse_sweep(reply)]
+    plan = (float(sent[':SOUR:VOLT:START']), float(sent[':SOUR:VOLT:STOP']),
+            int(sent[':TRIG:COUN']))
+    assert stepped_as_planned('VOLT', volts, *plan)
+    assert not stepped_as_planned('VOLT', [volts[1]] * len(volts), *plan)
 
 
 def test_outside_the_ohms_function_its_two_bits_mean_nothing():

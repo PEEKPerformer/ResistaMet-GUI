@@ -306,6 +306,44 @@ def test_before_the_reverse_leg_of_a_sweep(run):
     assert not [m for m in outcome.logged('sweep_finished') if 'complete' in m]
 
 
+@pytest.mark.parametrize('settings, leg, flags', [
+    (SWEEP, 'sweep_started', ['STATE_MISMATCH'] * 5),
+    (SWEEP, 'sweep_reverse', ['OK'] * 5 + ['STATE_MISMATCH'] * 5),
+    (SWEEP_I, 'sweep_reverse', ['OK'] * 5 + ['STATE_MISMATCH'] * 5)])
+def test_local_ends_the_sweep_setup_and_the_source_stands_still(run, settings, leg, flags):
+    """Manual 14-3. Five readings at one level: every status word is as asked."""
+    outcome = run('sweep', react=_on_log(leg, lambda dev: dev.press_local()),
+                  **{**settings, 'sweep_direction': 'up_down'})
+    assert outcome.flags == flags
+    assert (outcome.ended['reason'], outcome.ended['ok']) == ('state_mismatch', False)
+    assert 'did not step its source as planned' in outcome.errors[0]
+
+
+@pytest.mark.parametrize('held', [0.0, 3e-4])
+def test_a_current_element_that_does_not_step_is_no_fault_by_itself(run, held):
+    """No recording has a current sweep. The 2420's CURR element, sourced and
+    not measured, crept after a change of level; if it does not move at all in
+    a sweep, a sound one must not be thrown away for it."""
+    def before(dev):
+        real = dev._format_elements
+        dev._format_elements = lambda v, i, r, stat: real(v, held, r, stat)
+    outcome = run('sweep', before=before, **{**SWEEP_I, 'sweep_direction': 'up_down'})
+    assert outcome.ended['ok'] is True and outcome.flags == ['OK'] * 10
+
+
+def test_a_current_element_that_creeps_is_a_source_that_steps(run):
+    """20 % of the way at each reading, as on the bench."""
+    def before(dev):
+        real, at = dev._format_elements, [0.0]
+
+        def lagging(v, i, r, stat):
+            at[0] += 0.2 * (i - at[0])
+            return real(v, at[0], r, stat)
+        dev._format_elements = lagging
+    outcome = run('sweep', before=before, **{**SWEEP_I, 'sweep_direction': 'up_down'})
+    assert outcome.ended['ok'] is True and outcome.flags == ['OK'] * 10
+
+
 def test_no_reverse_leg_after_a_forward_one_in_the_wrong_state(run):
     outcome = run('sweep', before=lambda dev: dev.ignore(':SYST:RSEN'),
                   **{**SWEEP, 'sweep_direction': 'up_down', 'sweep_measurement_type': '4-wire'})
@@ -788,7 +826,7 @@ def test_one_garbled_word_is_one_flagged_row(run):
 
 @pytest.mark.parametrize('mode, settings', [
     ('resistance', {'res_auto_range': False}), ('source_v', {}), ('source_i', {}),
-    ('four_point', {}), ('vdp', {})])
+    ('four_point', {}), ('sweep', SWEEP), ('vdp', {})])
 def test_a_run_that_looks_open_says_where_it_measures(run, mode, settings):
     """*RST selects the front terminals (manual Table 18-5), so REAR pressed
     before a run is undone by it, and a sample wired there is not measured."""
