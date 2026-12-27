@@ -86,9 +86,16 @@ def _safe_path(request: Request, relative: str, user: Optional[str] = None) -> P
 
 @router.get("")
 def list_results(request: Request, user: Optional[str] = Query(default=None),
+                  q: str = Query(default='', max_length=200),
+                  offset: int = Query(default=0, ge=0),
                   limit: int = Query(default=500, ge=1, le=5000),
                   role: str = Depends(require_token)) -> dict:
-    """Newest first. ``user`` narrows to one operator's directory.
+    """Newest first. ``user`` narrows to one operator's directory, ``q`` to
+    file names with every word of it.
+
+    ``files`` is one page; ``total`` counts them all, so a client can tell
+    when there are more. ``missing`` names the directories that are not
+    there, which with an unmounted share is not the same as no runs.
 
     ``user`` on a file is the name of the folder it is in, which is the
     operator's name as ``sanitize_path_component`` wrote it ("Anna Lee" is
@@ -96,6 +103,7 @@ def list_results(request: Request, user: Optional[str] = Query(default=None),
     """
     roots = _data_directories(request, user)
     folder = sanitize_path_component(user) if user else None
+    words = q.lower().split()
     files: List[ResultFile] = []
     seen = set()
     for root in roots:
@@ -109,6 +117,8 @@ def list_results(request: Request, user: Optional[str] = Query(default=None),
                 # both are served by /maps. '.json' is listed for the legacy
                 # CSV+JSON pair, which is how these got in.
                 continue
+            if not all(word in path.name.lower() for word in words):
+                continue
             if path in seen:
                 continue  # one directory inside another
             seen.add(path)
@@ -116,13 +126,19 @@ def list_results(request: Request, user: Optional[str] = Query(default=None),
             owner = relative.parts[0] if len(relative.parts) > 1 else None
             if folder and owner != folder:
                 continue
-            info = path.stat()
+            try:
+                info = path.stat()
+            except OSError:
+                continue  # gone since it was listed
             # Forward slashes on every platform: the path is a key the client
             # hands back, and Path accepts either separator when resolving it.
             files.append(ResultFile(path=relative.as_posix(), name=path.name, user=owner,
                                     size=info.st_size, modified=info.st_mtime))
-    files.sort(key=lambda f: f.modified, reverse=True)
-    return {"root": str(roots[0]), "files": [f.model_dump() for f in files[:limit]]}
+    # The path settles equal times, or a file could be on two pages or none.
+    files.sort(key=lambda f: (-f.modified, f.path))
+    return {"root": str(roots[0]), "total": len(files),
+            "missing": [str(root) for root in roots if not root.exists()],
+            "files": [f.model_dump() for f in files[offset:offset + limit]]}
 
 
 @router.get("/file", response_class=PlainTextResponse)

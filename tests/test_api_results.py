@@ -1,4 +1,6 @@
 """Listing and reading run output, without escaping the data directory."""
+import os
+
 import pytest
 
 pytest.importorskip("fastapi")
@@ -68,6 +70,45 @@ class TestListing:
         with TestClient(create_app(session, token=TOKEN, config=config)) as client:
             client.headers.update({'Authorization': f'Bearer {TOKEN}'})
             assert client.get('/results').json()['files'] == []
+
+
+class TestPaging:
+    """However many files there are, a client can reach every one and knows how many."""
+
+    @pytest.fixture
+    def many(self, data_dir):
+        for i in range(7):
+            path = data_dir / 'alice' / f'{i}_film_R_1.csv'
+            path.write_text("elapsed_s\n0\n")
+            os.utime(path, (1000 + i, 1000 + i))
+        os.utime(data_dir / 'alice' / '100_wafer_R_1.csv', (900, 900))
+
+    def test_the_total_counts_what_the_page_leaves_out(self, client, many):
+        body = client.get('/results', params={'user': 'alice', 'limit': 3}).json()
+        assert len(body['files']) == 3
+        assert body['total'] == 8
+
+    def test_pages_follow_on_newest_first(self, client, many):
+        seen = []
+        for offset in (0, 3, 6):
+            page = client.get('/results', params={'user': 'alice', 'limit': 3, 'offset': offset}).json()
+            seen += [f['name'] for f in page['files']]
+        assert seen == [f'{i}_film_R_1.csv' for i in range(6, -1, -1)] + ['100_wafer_R_1.csv']
+
+    def test_a_search_finds_a_file_past_the_first_page(self, client, many):
+        body = client.get('/results', params={'q': 'WAFER r_1', 'limit': 1}).json()
+        assert [f['name'] for f in body['files']] == ['100_wafer_R_1.csv']
+        assert body['total'] == 1
+
+    def test_a_data_directory_that_is_not_there_is_named(self, tmp_path):
+        """An unmounted share used to look the same as no runs."""
+        gone = tmp_path / 'share'
+        (tmp_path / 'config.json').write_text('{"file": {"data_directory": "%s"}}' % str(gone).replace('\\', '\\\\'))
+        session = MeasurementSession(ListSink())
+        app = create_app(session, token=TOKEN, config=ConfigManager(config_file=str(tmp_path / 'config.json')))
+        with TestClient(app) as client:
+            client.headers.update({'Authorization': f'Bearer {TOKEN}'})
+            assert client.get('/results').json()['missing'] == [str(gone.resolve())]
 
 
 class TestReading:
