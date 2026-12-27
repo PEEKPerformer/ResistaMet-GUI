@@ -27,16 +27,9 @@ from pydantic import BaseModel, ValidationError
 
 from ..calculations import four_point_current_ceiling
 from ..constants import FPP_AUTOSELECT_MIN_CURRENT
-from ..safety import _MODE_VOLTAGE_KEYS
+from ..safety import _MODE_VOLTAGE_KEYS, AUTO_OHMS_MAX_V
 from .settings_common import AgentLimitSettings
 from .settings_modes import MODE_MODELS
-
-#: The largest voltage auto-ohms may put on the device, whatever the request.
-#: Auto-ohms (``res_auto_range``) sets its own voltage limit and moves it with
-#: the ohms range: its top ranges measure up to 20 V (Keithley 2400 user's
-#: manual, Table 4-1; see ``session/configure.py``), and 21 V is that range
-#: with the family's 105 % overrange.
-AUTO_OHMS_MAX_V = 21.0
 
 #: The largest source current of any model (the 2440's ``ModelSpec``), for a
 #: current the instrument's own limit bounds when the model is not known.

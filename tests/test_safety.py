@@ -154,6 +154,34 @@ class TestSweep:
         assert (check.hazardous, check.voltage_v, check.reason) == (True, 60.0, 'Sweep V range')
 
 
+class TestResistanceInAutoRange:
+    """Auto-ohms sets its own limit; the requested compliance is not used.
+
+    2400 user's manual: the compliance cannot be edited in auto ohms (page
+    3-16); no range's test current times its full scale is more than 20 V
+    (Table 4-1), and the 20 V range complies at 21 V (Table 6-1).
+    """
+
+    def _judge(self, **settings):
+        return is_potentially_hazardous(
+            _settings({'res_auto_range': True, **settings}), 'resistance')
+
+    @pytest.mark.parametrize('compliance', [5.0, 60.0, 200.0])
+    def test_it_is_judged_on_the_instruments_21_v(self, compliance):
+        check = self._judge(res_voltage_compliance=compliance)
+        assert (check.hazardous, check.voltage_v) == (False, 21.0)
+
+    def test_a_threshold_below_that_still_warns(self):
+        """Also where the field, which is not used, says 5 V."""
+        check = self._judge(res_voltage_compliance=5.0, safety_voltage_warn_v=20.0)
+        assert (check.hazardous, check.voltage_v, check.reason) == \
+            (True, 21.0, "Auto range limit")
+
+    def test_manual_range_uses_the_compliance(self):
+        check = self._judge(res_auto_range=False, res_voltage_compliance=60.0)
+        assert (check.hazardous, check.voltage_v) == (True, 60.0)
+
+
 class TestThresholdOverride:
     def test_per_profile_threshold(self):
         # User dialled threshold up to 60 V → 50 V compliance no longer warns.

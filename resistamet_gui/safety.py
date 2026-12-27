@@ -42,6 +42,13 @@ from typing import Mapping, Optional
 # else in the family can exceed it.
 DEFAULT_THRESHOLD_V = 30.0
 
+#: The largest voltage auto-ohms may put on the leads, whatever the request.
+#: Auto-ohms (``res_auto_range``) sets its own voltage limit and moves it with
+#: the ohms range; the requested compliance cannot be set there (2400 user's
+#: manual, page 3-16). No range's test current times its full scale is more
+#: than 20 V (Table 4-1), and the 20 V range complies at 21 V (Table 6-1).
+AUTO_OHMS_MAX_V = 21.0
+
 #: The longest a timed silence may run. A year is long enough for anyone who
 #: means "for now"; anyone who means "for ever" has the sticky flag.
 MAX_SILENCE_DAYS = 365.0
@@ -132,6 +139,8 @@ def is_potentially_hazardous(
             reason = 'Sweep V range'
         else:
             value = abs(float(m.get(key, 0.0) or 0.0))
+    elif mode == 'resistance' and m.get('res_auto_range'):
+        value, reason = AUTO_OHMS_MAX_V, 'Auto range limit'
     else:
         try:
             value = abs(float(m.get(key, 0.0) or 0.0))

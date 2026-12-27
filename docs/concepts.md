@@ -114,6 +114,7 @@ Before any run whose gating voltage reaches the threshold, ResistaMet shows a wa
 
 - **Voltage Source mode**: the sourced V (`vsource_voltage`)
 - **Resistance / Current Source / Four-Point / Van der Pauw**: the configured V compliance — an open-circuit current source swings *up to* compliance, so even a 1 mA test current can put 200 V on the leads if compliance is set there
+- **Resistance mode in Auto range**: 21 V, the instrument's own limit, whatever the greyed-out compliance field says. Auto-ohms does not use that field
 - **I-V Sweep**: `max(|sweep_start|, |sweep_stop|)` when sourcing voltage, otherwise the compliance
 
 A run started through the [API](api.md) has no dialog to show, so the run itself stops at a `safety_voltage_ack` prompt before the instrument is opened and waits for a person to acknowledge or cancel; the desktop app presents that prompt as a dialog that cannot be dismissed.
