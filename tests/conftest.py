@@ -8,6 +8,8 @@ or call ``fake_instrument.fail_next_query()`` to exercise edge cases.
 """
 from __future__ import annotations
 
+import itertools
+from pathlib import Path
 from typing import Iterator
 
 import pyvisa
@@ -31,8 +33,27 @@ def _undo_simulation() -> Iterator[None]:
     disable_simulation()
 
 
+@pytest.fixture(scope='session')
+def _numbered_dirs(tmp_path_factory) -> Iterator[Path]:
+    root = tmp_path_factory.mktemp('private')
+    return (root / str(n) for n in itertools.count())
+
+
+@pytest.fixture
+def _private_dir(_numbered_dirs) -> Path:
+    """A directory for the files a test must not share with this machine.
+
+    Not ``tmp_path_factory.mktemp``: that lists every directory made before
+    it, and at one per test the last tests of a run waited longer for it than
+    they took.
+    """
+    directory = next(_numbered_dirs)
+    directory.mkdir()
+    return directory
+
+
 @pytest.fixture(autouse=True)
-def _private_instrument_locks(request, tmp_path_factory, monkeypatch) -> None:
+def _private_instrument_locks(request, _private_dir, monkeypatch) -> None:
     """Every test takes its instrument locks in a directory of its own.
 
     The real location is one per machine on purpose, so that two ResistaMet
@@ -46,8 +67,7 @@ def _private_instrument_locks(request, tmp_path_factory, monkeypatch) -> None:
 
     if request.node.get_closest_marker('shared_lock_dir'):
         return
-    locks = tmp_path_factory.mktemp('locks')
-    monkeypatch.setattr(instrument_lock, 'default_lock_dir', lambda: locks)
+    monkeypatch.setattr(instrument_lock, 'default_lock_dir', lambda: _private_dir / 'locks')
 
 
 @pytest.fixture(autouse=True)
@@ -66,7 +86,7 @@ def _no_sleep_inhibitor(request, monkeypatch) -> None:
 
 
 @pytest.fixture(autouse=True)
-def _private_machine_settings(tmp_path_factory, monkeypatch) -> None:
+def _private_machine_settings(_private_dir, monkeypatch) -> None:
     """No test reads or writes the developer's own machine settings.
 
     The instrument address, VISA library and GPIB interface live in one file
@@ -76,12 +96,11 @@ def _private_machine_settings(tmp_path_factory, monkeypatch) -> None:
     """
     from resistamet_gui import config
 
-    path = tmp_path_factory.mktemp('machine') / 'machine.json'
-    monkeypatch.setattr(config, 'default_machine_file', lambda: str(path))
+    monkeypatch.setattr(config, 'default_machine_file', lambda: str(_private_dir / 'machine.json'))
 
 
 @pytest.fixture(autouse=True)
-def _private_agent_connection_file(tmp_path_factory, monkeypatch) -> None:
+def _private_agent_connection_file(_private_dir, monkeypatch) -> None:
     """No test writes, or deletes, the file a real MCP server looks for.
 
     An API built by a test that turns agent access on would otherwise
@@ -93,8 +112,8 @@ def _private_agent_connection_file(tmp_path_factory, monkeypatch) -> None:
     except ImportError:
         return  # no API extra installed, so nothing here can write the file
 
-    path =tmp_path_factory.mktemp('api') / 'connection.json'
-    monkeypatch.setattr(agent_access, 'default_connection_file', lambda: str(path))
+    monkeypatch.setattr(agent_access, 'default_connection_file',
+                        lambda: str(_private_dir / 'connection.json'))
 
 
 @pytest.fixture
