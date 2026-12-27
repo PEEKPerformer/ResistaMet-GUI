@@ -8,19 +8,12 @@
 // changes when something a panel shows changes.
 
 import { useSyncExternalStore } from "react";
-import type { AnyEvent, LogPayload } from "../generated/events";
+import type { AnyEvent } from "../generated/events";
 import type { Mode } from "../generated/settings";
 import type { InstrumentInfo, SessionStatus } from "../lib/api";
+import { withLine, type LogLine } from "../lib/logLines.ts";
 import { NO_RUNS, contactLost, fileOpened, readRuns, restarted, runEnded, runStarted, statusSeen, type Runs } from "../lib/runRecord.ts";
 import { runGoing } from "../lib/runState.ts";
-
-export interface LogLine {
-  seq: number;
-  t: number;
-  level: LogPayload["level"] | "error";
-  code: string;
-  message: string;
-}
 
 export interface InstrumentState {
   address: string;
@@ -71,8 +64,6 @@ export interface SessionSnapshot {
    *  it chose it for. */
   fppSelectedCurrent: { runId: string | null; currentA: number } | null;
 }
-
-const MAX_LOG_LINES = 500;
 
 /** Kept over a reload, which is how the window comes back after the shell has
  *  restarted a dead backend, and not over a restart of the app. */
@@ -222,12 +213,6 @@ function instrumentState(info: InstrumentInfo): InstrumentState {
   };
 }
 
-function appendLog(line: LogLine): LogLine[] {
-  const log = snapshot.log.length >= MAX_LOG_LINES ? snapshot.log.slice(-MAX_LOG_LINES + 1) : snapshot.log.slice();
-  log.push(line);
-  return log;
-}
-
 /** What a log code says about the instrument output: the run could not
  *  confirm it off, the backend has since turned it off, or nothing. */
 function outputUnverifiedAfter(code: string, current: boolean): boolean {
@@ -245,10 +230,10 @@ export function applyEvent(event: AnyEvent): void {
       if (event.payload.code === "progress") return;
       publish({
         ...snapshot,
-        log: appendLog({
+        log: withLine(snapshot.log, {
           seq: event.seq,
           t: event.t,
-          level: event.payload.level,
+          level: event.payload.level ?? "info",
           code: event.payload.code,
           message: event.payload.message,
         }),
@@ -258,7 +243,7 @@ export function applyEvent(event: AnyEvent): void {
     case "error":
       publish({
         ...snapshot,
-        log: appendLog({
+        log: withLine(snapshot.log, {
           seq: event.seq,
           t: event.t,
           level: "error",

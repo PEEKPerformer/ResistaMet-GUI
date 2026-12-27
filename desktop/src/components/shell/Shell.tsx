@@ -213,7 +213,10 @@ function StatusLog() {
           {log.map((line) => (
             <div key={line.seq + ":" + line.t} className={styles.logLine} data-level={line.level}>
               <span className={styles.logTime}>{formatClock(line.t)}</span>
-              <span>{line.message}</span>
+              <span>
+                {line.message}
+                {line.count > 1 ? <strong title={`Last at ${formatClock(line.lastT)}`}> ×{line.count}</strong> : null}
+              </span>
             </div>
           ))}
         </div>
