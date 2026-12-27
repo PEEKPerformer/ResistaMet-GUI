@@ -596,21 +596,6 @@ F84_TABLE_5 = (
     (1000, 0.00830, 0.00900),
 )
 
-#: Where the module's table is not the printed one: it has 0.00829 at 30
-#: ohm cm n-type, and leaves out nine rows above 100 ohm cm, which only
-#: shows on the p-type side. C_T is off by at most 2.4e-5 per kelvin.
-F84_TABLE_5_DEPARTURES = {(30, 'n')} | {
-    (rho, 'p') for rho in (120, 140, 160, 250, 300, 350, 400, 600, 800)}
-
-
-def _table_5_cases():
-    for rho, n_type, p_type in F84_TABLE_5:
-        for dopant, c_t in (('n', n_type), ('p', p_type)):
-            marks = [pytest.mark.xfail(strict=True, reason='not the printed value')] \
-                if (rho, dopant) in F84_TABLE_5_DEPARTURES else []
-            yield pytest.param(rho, dopant, c_t, marks=marks)
-
-
 class TestTemperatureCorrection:
     """F84 Table 5: F_T = 1 - C_T(T - 23) for silicon."""
 
@@ -619,7 +604,9 @@ class TestTemperatureCorrection:
         assert f_temperature_correction(1.0, 23.0, 'n') == pytest.approx(1.0)
         assert f_temperature_correction(100.0, 23.0, 'p') == pytest.approx(1.0)
 
-    @pytest.mark.parametrize("rho, dopant, c_t", _table_5_cases())
+    @pytest.mark.parametrize("rho, dopant, c_t", [
+        (rho, dopant, c_t) for rho, n_type, p_type in F84_TABLE_5
+        for dopant, c_t in (('n', n_type), ('p', p_type))])
     def test_every_row_of_table_5(self, rho, dopant, c_t):
         # At 24 C, F_T = 1 - C_T. The table prints five decimals.
         assert 1.0 - f_temperature_correction(rho, 24.0, dopant) == pytest.approx(c_t, abs=1e-9)
