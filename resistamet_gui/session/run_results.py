@@ -6,14 +6,51 @@ the data: a failure to work out a result is a warning, never a failed run or a
 file without its footer.
 """
 from dataclasses import asdict
-from typing import Any, Callable, Dict, Sequence
+from typing import Any, Callable, Dict, List, Sequence
 
 from ..calculations_sweep import SweepLeg, analyse_sweep
-from .run_statistics import QUANTITIES, RunStatistics
+from .run_statistics import QUANTITIES, RunStatistics, number
 
 #: The least time between two ``statistics`` events, in seconds of the run:
 #: as often as a person can read changing digits.
 STATISTICS_INTERVAL_S = 0.25
+
+
+#: Changes of the test current that a footer lists; the rest are counted.
+MAX_CHANGES = 20
+
+
+class TestCurrent:
+    """The current a resistance run measured with, from the ``I_meas`` of its rows.
+
+    In auto range the instrument chooses it, by the ohms range, and changes it
+    as the resistance does. Its ranges are decades apart, so a factor of two
+    is a change and no scatter is.
+    """
+
+    def __init__(self, column: int):
+        self._column = column
+        self._rows = 0
+        self._changes: List[str] = []
+        self._first = self._last = None
+
+    def add(self, row: Sequence[Any]) -> None:
+        self._rows += 1
+        amps = number(row[self._column])
+        if not amps:
+            return
+        if self._first is None:
+            self._first = amps
+        elif not 0.5 < amps / self._last < 2:
+            self._changes.append(f"row {self._rows}: {self._last:.3g} to {amps:.3g} A")
+        self._last = amps
+
+    def summary(self) -> Dict[str, Any]:
+        found = {'from': 'the I_meas column', 'first_A': self._first, 'last_A': self._last,
+                 'changes': '; '.join(self._changes[:MAX_CHANGES]) or 'none'}
+        if len(self._changes) > MAX_CHANGES:
+            found['changes_not_listed'] = len(self._changes) - MAX_CHANGES
+        return found
 
 
 class RunResults:
@@ -23,6 +60,8 @@ class RunResults:
         self._mode = mode
         self._events = events
         self._statistics = RunStatistics(mode, columns) if mode in QUANTITIES else None
+        self._test_current = (TestCurrent(columns.index('I_meas')) if mode == 'resistance'
+                              else None)
         #: The columns of a sweep are named for what it sourced.
         self._sourced = 'current' if 'I_source' in columns else 'voltage'
         self._legs: Dict[str, SweepLeg] = {}
@@ -39,6 +78,8 @@ class RunResults:
 
     def _add_row(self, row: Sequence[Any]) -> None:
         self._statistics.add(row)
+        if self._test_current is not None:
+            self._test_current.add(row)
         self._untold = True
         if row[0] - self._told_at >= STATISTICS_INTERVAL_S:
             self._told_at = row[0]
@@ -65,6 +106,8 @@ class RunResults:
                 **self._statistics.summary(), 'end_reason': end_reason}))
         elif self._statistics is not None:
             self._guard(lambda: blocks.update(statistics=self._statistics.summary()))
+        if self._test_current is not None:
+            blocks['current_used'] = self._test_current.summary()
         if self._legs:
             self._guard(lambda: blocks.update(sweep_result=self._sweep_result()))
         return blocks

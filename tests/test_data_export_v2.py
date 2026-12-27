@@ -279,7 +279,7 @@ class TestParseMetadataTextKeys:
 #: Per mode, a column no other mode writes and a param with a value only that
 #: mode records from ``_settings_for``.
 _MODE_MARKERS = {
-    'resistance': ('R_ohm', 'params.test_current_A', 1e-3),
+    'resistance': ('R_ohm', 'params.measurement_type', '2-wire'),
     'source_v': ('V_set', 'params.source_voltage_V', 1.0),
     'source_i': ('I_set', 'params.source_current_A', 2e-3),
     'four_point': ('Rs_ohm_sq', 'params.probe_spacing_cm', 0.1016),

@@ -24,7 +24,7 @@ from dataclasses import asdict
 from itertools import islice
 from typing import Any, Dict, Iterable, Iterator, List, Optional
 
-from ..calculations_sweep import SweepLeg, analyse_sweep
+from ..calculations_sweep import SweepLeg, analyse_sweep, points_one_way
 from ..constants import F76_HOMOGENEITY_TOLERANCE_PCT
 from ..data_export import metadata_from_lines
 from .old_files import OLD_BLOCK, old_metadata, todays_columns
@@ -308,7 +308,7 @@ def _points_one_way(metadata: Dict[str, Any]) -> Optional[int]:
         return None
     try:
         start, stop, step = (float(metadata[f'params.{key}']) for key in ('start', 'stop', 'step'))
-        return round(abs(stop - start) / abs(step)) + 1
+        return points_one_way(start, stop, step)
     except (KeyError, TypeError, ValueError, ZeroDivisionError):
         return None
 

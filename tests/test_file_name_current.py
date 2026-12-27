@@ -27,7 +27,7 @@ class TestTheLabel:
 
 
 @pytest.mark.parametrize("mode, setting, level, ending", [
-    ('resistance', 'res_test_current', 1e-6, '_R_1.00uA'),
+    ('resistance', 'res_test_current', 1e-6, '_R_1.00uA'),      # in a fixed range, below
     ('source_v', 'vsource_voltage', 1e-4, '_VSRC_0.100mV'),
     ('source_i', 'isource_current', 1e-6, '_ISRC_1.00uA'),
     ('four_point', 'fpp_current', 1e-6, '_4PP_1.00uA'),
@@ -39,7 +39,7 @@ def test_every_mode_names_its_file_by_it(fake_rm, tmp_path, mode, setting, level
     settings['file'] = {'auto_save_interval': 60, 'data_directory': str(tmp_path / 'data')}
     settings['measurement'].update({
         'gpib_address': 'GPIB0::24::INSTR', 'sampling_rate': 100.0, 'settling_time': 0.0,
-        setting: level})
+        'res_auto_range': False, setting: level})
     sink = ListSink()
     session = MeasurementSession(sink)
     try:

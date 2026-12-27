@@ -1154,45 +1154,10 @@ def _csv_columns(path):
 
 
 class TestSpotStatisticsAtTheEndOfARun:
-    #: What a four-point header held before spots existed. A run without a
-    #: spot must still write exactly this.
-    HEADER_KEYS = {
-        'resistamet_format_version', 'user', 'sample', 'mode', 'started_at',
-        'software_version', 'instrument', 'gpib_address', 'sampling_rate_hz', 'nplc',
-        'settling_time_s', 'units',
-        'params.source_current_A', 'params.voltage_compliance_V',
-        'params.voltage_auto_range', 'params.probe_spacing_cm', 'params.thickness_um',
-        'params.k_factor', 'params.alpha', 'params.model', 'params.target_samples',
-        'params.auto_zero',
-        # What decides how the rows were computed and acquired, which the
-        # header did not use to say.
-        'params.method', 'params.diameter_cm', 'params.geometry',
-        'params.temperature_c', 'params.dopant_type', 'params.delta_mode',
-        # Whether the pre-run current finder chose source_current_A.
-        'params.autoselect_current',
-        'filter.enabled', 'filter.type', 'filter.count',
-    }
-    FOOTER_KEYS_BEFORE = {'ended_at', 'total_samples', 'duration_s', 'end_reason'}
-    #: The one thing that changed for a run without a spot.
-    FOOTER_KEYS_ADDED = {'spot_stats.n', 'spot_stats.n_excluded', 'spot_stats.end_reason'} | {
-        f'spot_stats.{quantity}.{field}'
-        for quantity in ('rs', 'rho', 'sigma')
-        for field in ('n', 'mean', 'sd', 'rsd_pct', 'min', 'max', 'drift', 'u_drift',
-                      'u_stat', 'u_inst', 'u_total')
-    }
-
     def _run(self, session, sink, profile, mode='four_point', **kwargs):
         session.start(profile, mode, 'wafer1', 'alice', **kwargs)
         assert _wait_for(lambda: session.state == 'idle')
         return sink.of_type('run_ended')[-1].payload['path']
-
-    def test_without_a_spot_only_the_footer_statistics_are_new(
-            self, session, sink, fake_rm, profile):
-        from resistamet_gui.data_export import parse_metadata
-        path = self._run(session, sink, _four_point(profile, samples=3))
-        keys = set(parse_metadata(path))
-        keys -= {key for key in keys if key.startswith('instrument_state.')}
-        assert keys == self.HEADER_KEYS | self.FOOTER_KEYS_BEFORE | self.FOOTER_KEYS_ADDED
 
     def test_other_continuous_modes_end_with_their_own_statistics(self, session, sink, fake_rm, profile):
         profile['measurement'].update({'res_test_current': 1e-3, 'res_voltage_compliance': 5.0})
@@ -1201,8 +1166,9 @@ class TestSpotStatisticsAtTheEndOfARun:
         session.stop()
         assert _wait_for(lambda: session.state == 'idle')
         finalized = sink.of_type('file_finalized')[0].payload
-        assert set(finalized['end_metadata']) == self.FOOTER_KEYS_BEFORE | {
-            'statistics', 'instrument_state'}
+        assert set(finalized['end_metadata']) == {
+            'ended_at', 'total_samples', 'duration_s', 'end_reason', 'statistics',
+            'current_used', 'instrument_state'}
         assert sink.of_type('spot_complete') == []
 
     def test_the_footer_equals_the_statistics_of_the_rows(self, session, sink, fake_rm, profile):

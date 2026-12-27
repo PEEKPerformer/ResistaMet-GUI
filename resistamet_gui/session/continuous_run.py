@@ -24,7 +24,6 @@ import logging
 import math
 import time
 from dataclasses import replace
-from datetime import datetime
 from typing import Dict, Optional
 
 from ..connection import diagnose, wrong_command_set
@@ -45,6 +44,8 @@ from .polling import PollingLoop
 from .reading import estimate_reading_time_s
 from .run_base import RunAbandoned, RunBase
 from .run_files import create_base_path, finalize_failure, missing_rows, open_exporter
+from .run_header import temperature_factor
+from .run_log import local_time
 from .run_results import RunResults
 from .run_state import Acquisition, Instrument, RunPlan, Setup
 from .state_check import StateCheck
@@ -327,6 +328,7 @@ class ContinuousRun(RunBase):
                 on_compress=self._emit_compress_status,
                 on_large_file=self._emit_large_file_status,
                 on_warning=self._events.warn,
+                said=self._events.said,
                 effective=effective_settings(setup.state),
                 spot=self._spot_record.header() if self._spot_record else None,
             )
@@ -420,7 +422,7 @@ class ContinuousRun(RunBase):
         try:
             self._state_check.conclude()       # may be why the run ended
             end_metadata = {
-                'ended_at': datetime.now().isoformat(),
+                'ended_at': local_time(),
                 'total_samples': self.exporter.row_count,
                 'duration_s': steady_clock() - self._started,
                 # Why the run ended. The marker above this block reads
@@ -435,6 +437,10 @@ class ContinuousRun(RunBase):
                 end_metadata['marks_unwritten'] = "; ".join(leftover_marks)
             end_metadata['instrument_state'] = self._state_check.footer()
             end_metadata.update(self._results.footer(end_metadata['end_reason']))
+            if 'spot_stats' in end_metadata:
+                end_metadata.update(temperature_factor(
+                    self.settings['measurement'], end_metadata['spot_stats']))
+            end_metadata.update(self._events.said.take())
             if self._test:
                 end_metadata.update(self._test.footer(end_metadata))
             self.exporter.finalize(end_metadata)

@@ -210,14 +210,13 @@ NOTE_HAZARD = ("At or above the touch-safety threshold: a run an agent starts wa
 #: the window's users chose auto range knowing what it does, and the desktop
 #: app greys the current and limit fields out under it. An agent reads
 #: res_test_current as the current it will source. In the third trial it asked
-#: for 1 mA, the instrument used 100 mA, and the file name and
-#: params.test_current_A still said 1 mA.
+#: for 1 mA and the instrument used 100 mA.
 NOTE_AUTO_RANGE = ("res_auto_range is true: the instrument's auto-ohms chooses the test "
                    "current and the voltage limit itself, per range, so neither "
                    "res_test_current nor res_voltage_compliance is what will be applied "
-                   "(100 mA has been seen for a 1 mA request). The file name and "
-                   "params.test_current_A still give res_test_current; the I_meas column "
-                   "records the current that flowed. To source exactly res_test_current "
+                   "(100 mA has been seen for a 1 mA request). The file has them under "
+                   "not_used, and the current that flowed in the I_meas column and "
+                   "current_used. To source exactly res_test_current "
                    "under res_voltage_compliance, pass res_auto_range false in overrides.")
 
 

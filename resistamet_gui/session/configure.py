@@ -234,7 +234,8 @@ def configure_resistance(keithley, events, measurement_settings, nplc, max_sourc
     # RES, TIME, STAT (regardless of argument order).
     keithley.write(":FORM:ELEM VOLT,CURR,RES,STAT")
 
-    source_value_str = current_label(test_current)
+    # Auto range measures with a current of its own, which no name can have yet.
+    source_value_str = 'auto' if auto_range else current_label(test_current)
 
     return state, source_value_str
 

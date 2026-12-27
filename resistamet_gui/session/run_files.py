@@ -100,7 +100,7 @@ def missing_rows(exporter) -> str:
 def open_exporter(base_path, mode, settings, measurement_settings, username, sample_name,
                    instrument_idn, start_time, aux_columns, aux_units,
                    on_compress=None, on_large_file=None, effective=None, spot=None,
-                   on_warning=None):
+                   on_warning=None, said=None):
     """Build the run's exporter. Returns (exporter, primary filename).
 
     ``effective``: settings the instrument reported back after configuration,
@@ -108,6 +108,8 @@ def open_exporter(base_path, mode, settings, measurement_settings, username, sam
 
     ``spot``: the header block of a four-point run that is one placement of a
     map; None for every other run.
+
+    ``said``: the run's ``events.said``.
 
     ``on_warning``: the run's ``events.warn``, for what the exporter has to
     tell the operator (see ``make_exporter``).
@@ -127,6 +129,7 @@ def open_exporter(base_path, mode, settings, measurement_settings, username, sam
         aux_columns=aux_columns or None,
         effective=effective,
         spot=spot,
+        said=said,
     )
 
     exporter = make_exporter(

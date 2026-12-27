@@ -1095,7 +1095,11 @@ class LegacyDualExporter(_BaseExporter):
             return
         self._csv_file.close()
         self._csv_file.check_in_place()
-        self._write_json(self._document({**self.metadata, **(end_metadata or {})}))
+        # Blocks with a part in each half, as the warnings have, keep both.
+        self._write_json(self._document({**self.metadata, **{
+            key: {**self.metadata[key], **value}
+            if isinstance(value, dict) and isinstance(self.metadata.get(key), dict) else value
+            for key, value in (end_metadata or {}).items()}}))
         self._finalized = True
         _discard(_with_extension(self.base_path, '.json.tmp'))
 

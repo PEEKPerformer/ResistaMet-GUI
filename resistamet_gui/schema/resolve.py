@@ -34,6 +34,7 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, ConfigDict
 
 from ..calculations import four_point_power_level, four_point_worst_case_power_w
+from ..calculations_sweep import points_one_way
 from ..constants import MAX_SWEEP_POINTS, MODE_DISPLAY_NAMES, MODE_TIMING_OVERRIDES
 from ..formatting import CABLE_NULL_IN_4_WIRE, format_power, four_point_power_warning
 from .settings_common import (
@@ -460,8 +461,7 @@ def _points_one_way(m_cfg: Dict[str, Any]) -> Optional[int]:
     step = abs(float(m_cfg.get('sweep_step', 0.0)))
     if not step > 0:
         return None
-    span = abs(float(m_cfg.get('sweep_stop', 0.0)) - float(m_cfg.get('sweep_start', 0.0)))
-    return round(span / step) + 1
+    return points_one_way(float(m_cfg.get('sweep_start', 0.0)), float(m_cfg.get('sweep_stop', 0.0)), step)
 
 
 def _sweep_points(m_cfg: Dict[str, Any]) -> Optional[int]:
