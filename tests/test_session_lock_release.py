@@ -79,7 +79,7 @@ class TestARunThatDiesBeforeItsInstrument:
         sink = ListSink()
         return VdpRun('wafer1', 'alice', profile, RunControl(), EventEmitter(sink)), sink
 
-    @pytest.mark.parametrize('step', ['_safety_prompt_declined', '_spot_refused'])
+    @pytest.mark.parametrize('step', ['_safety_prompt_declined', '_check_spot'])
     def test_a_continuous_run(self, fake_rm, profile, monkeypatch, step):
         run, sink = self._continuous(profile)
         monkeypatch.setattr(run, step, _boom)
