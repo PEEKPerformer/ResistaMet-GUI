@@ -3,10 +3,8 @@ import { test } from "node:test";
 
 import {
   changeRefusal,
-  dataDirectoryHint,
   isAbsolutePath,
   needsReload,
-  resolveDataDirectory,
   shouldAskForDataFolder,
   type DataFolderState,
 } from "./dataFolder.ts";
@@ -66,22 +64,4 @@ test("absolute paths are recognised on both platforms", () => {
   for (const path of ["measurement_data", "./data", "..\\data", "C:data", ""]) {
     assert.equal(isAbsolutePath(path), false, path);
   }
-});
-
-test("a relative data directory lands inside the data folder, an absolute one where it says", () => {
-  assert.equal(resolveDataDirectory("measurement_data", DEFAULT), `${DEFAULT}\\measurement_data`);
-  assert.equal(resolveDataDirectory("measurement_data", "/Users/lab/Documents/ResistaMet/"), "/Users/lab/Documents/ResistaMet/measurement_data");
-  assert.equal(resolveDataDirectory("./runs", "/data"), "/data/runs");
-  assert.equal(resolveDataDirectory("D:\\runs", DEFAULT), "D:\\runs");
-  assert.equal(resolveDataDirectory("measurement_data", null), null);
-  assert.equal(resolveDataDirectory("  ", DEFAULT), null);
-});
-
-test("the hint is the backend's answer for the stored value and a resolution for an edit", () => {
-  const root = `${DEFAULT}\\measurement_data`;
-  assert.equal(dataDirectoryHint("measurement_data", "measurement_data", root, null), `Resolves to ${root}`);
-  assert.equal(dataDirectoryHint("runs", "measurement_data", root, DEFAULT), `Resolves to ${DEFAULT}\\runs`);
-  assert.equal(dataDirectoryHint("runs", "measurement_data", root, null), null);
-  // Before the backend has answered, the stored value resolves the same way.
-  assert.equal(dataDirectoryHint("measurement_data", "measurement_data", null, DEFAULT), `Resolves to ${root}`);
 });

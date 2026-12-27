@@ -316,7 +316,7 @@ class FourPointSettings(SettingsModel):
     fpp_array_angle_deg: float = Field(
         default=_M['fpp_array_angle_deg'], ge=-360.0, le=360.0,
         description="Direction of the probe array, anticlockwise from +x (a rectangle's "
-                    "length); a spot's own angle_deg wins. Position check only.")
+                    "length); a spot's own angle comes first. Position check only.")
     fpp_temperature_c: Optional[float] = Field(
         default=None, ge=-50.0, le=200.0,
         description="Silicon sample temperature for the F84 correction to 23 C, with "

@@ -343,6 +343,7 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
     from .routes_maps import router as maps_router
     from .routes_record import router as record_router
     from .routes_results import router as results_router
+    from .routes_sensors import router as sensors_router
     from .routes_session import router as session_router
     from .routes_settings import router as settings_router
     from .routes_spots import router as spots_router
@@ -366,6 +367,7 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
     app.include_router(session_router)
     app.include_router(settings_router)
     app.include_router(import_router)
+    app.include_router(sensors_router)
     app.include_router(results_router)
     app.include_router(record_router)
     app.include_router(maps_router)

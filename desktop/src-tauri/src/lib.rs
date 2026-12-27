@@ -171,6 +171,40 @@ async fn pick_data_folder(window: tauri::Window, start: Option<String>) -> Resul
     .map_err(|e| format!("the shell stopped waiting for the folder picker: {e}"))?
 }
 
+/// Open the native file picker for a version 1 `config.json`. The picked
+/// path, or null when the picker was cancelled. The backend reads the file;
+/// the shell only names it.
+#[tauri::command]
+async fn pick_settings_file(window: tauri::Window) -> Result<Option<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let picker = window
+            .dialog()
+            .file()
+            .set_title("config.json of version 1")
+            .add_filter("Settings", &["json"])
+            .set_parent(&window);
+        match picker.blocking_pick_file() {
+            Some(picked) => picked
+                .into_path()
+                .map(|path| Some(shown(&path)))
+                .map_err(|e| format!("the picked file is not a path: {e}")),
+            None => Ok(None),
+        }
+    })
+    .await
+    .map_err(|e| format!("the shell stopped waiting for the file picker: {e}"))?
+}
+
+/// Where the backend's logs are; an error in development, where the log is in
+/// the terminal.
+#[tauri::command]
+fn log_folder(app: AppHandle) -> Result<String, String> {
+    if cfg!(debug_assertions) {
+        return Err("The log is in the terminal.".to_string());
+    }
+    app.path().app_log_dir().map(|dir| shown(&dir)).map_err(|e| format!("no app log dir: {e}"))
+}
+
 /// Make `path` the data folder: create it, prove it can be written to, store
 /// the choice, and restart the backend in it when it is not already there.
 ///
@@ -335,7 +369,9 @@ pub fn run() {
             confirm_close,
             data_folder_state,
             pick_data_folder,
-            set_data_folder
+            set_data_folder,
+            pick_settings_file,
+            log_folder
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

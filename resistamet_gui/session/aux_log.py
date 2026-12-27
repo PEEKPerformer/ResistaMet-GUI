@@ -6,7 +6,8 @@ import pyvisa
 
 from ..connection import ConnectFailed
 from ..constants import AUX_READY_TIMEOUT_S
-from ..sensors import aux_column_names, make_sensor, reading_to_columns
+from ..sensors import aux_column_names, format_fault, make_sensor, reading_to_columns
+from .status import ChannelReading, SensorReadout
 
 
 def aux_connection_message(exc: BaseException, address: str) -> str:
@@ -101,3 +102,21 @@ class AuxLog:
                 self._sensor.close()
             finally:
                 self._sensor = None
+
+
+def read_once(driver: str, address: str) -> SensorReadout:
+    """Open the sensor, take its first reading and close it again."""
+    sensor = make_sensor(driver, address)
+    try:
+        sensor.open()
+        if hasattr(sensor, 'wait_ready'):
+            sensor.wait_ready(AUX_READY_TIMEOUT_S)
+        reading, channels = sensor.read_latest(), sensor.channels()
+    finally:
+        sensor.close()
+    return SensorReadout(
+        driver=driver, address=address, read_at=reading.timestamp,
+        fault='' if reading.ok else format_fault(reading.flags),
+        channels=[ChannelReading(key=channel.key, label=channel.label, unit=channel.unit,
+                                 value=reading.values.get(channel.key))
+                  for channel in channels])

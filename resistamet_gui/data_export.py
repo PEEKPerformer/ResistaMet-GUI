@@ -469,6 +469,7 @@ def build_metadata(
     """
     from .calculations import four_point_method
     from .constants import __version__
+    from .simulator import is_simulating
 
     start_time = start_time or datetime.now()
     measurement_settings = settings.get('measurement', {})
@@ -483,6 +484,8 @@ def build_metadata(
         'gpib_address': measurement_settings.get('gpib_address', ''),
         'nplc': measurement_settings.get('nplc', 1.0),
     }
+    if is_simulating():
+        meta['simulated'] = True
     # Only where the run uses them. A sweep is one bulk read with its own
     # step delay and a van der Pauw run has its own settling, so neither has
     # a sampling rate, and their headers used to state one all the same.

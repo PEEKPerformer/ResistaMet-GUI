@@ -3,12 +3,11 @@
 // profile's carries a mark.
 
 import type { ReactNode } from "react";
-import type { FieldMeta, Mode } from "../../generated/settings";
+import { SettingField as Control } from "../../components/forms/SettingField";
+import type { Mode } from "../../generated/settings";
 import type { Resolved } from "../../lib/api";
 import { metaOf, specOf } from "../../lib/fieldOf";
-import type { FieldSpec } from "../../lib/fields";
 import { same, type Overrides } from "../../lib/overridesModel";
-import { NumberField, Segmented, Select, Switch } from "../../ui";
 import styles from "./SettingField.module.css";
 
 export interface Settings {
@@ -61,46 +60,5 @@ export function SettingField({ mode, name, settings, figures, digits }: SettingF
         onChange={(value) => onChange(name, value)}
       />
     </Marked>
-  );
-}
-
-interface ControlProps extends Pick<SettingFieldProps, "figures" | "digits"> {
-  spec: FieldSpec;
-  meta: FieldMeta;
-  value: unknown;
-  invalid: boolean;
-  onChange: (value: unknown) => void;
-}
-
-/** So few choices that all of them can stand in sight. */
-const IN_SIGHT = 3;
-
-function Control({ spec, meta, value, invalid, figures, digits, onChange }: ControlProps) {
-  const { label } = spec;
-  if (meta.enum) {
-    const options = meta.enum.map((option) => ({ value: String(option), label: spec.options?.[String(option)] ?? String(option) }));
-    const chosen = String(value ?? meta.default ?? "");
-    return options.length <= IN_SIGHT ? (
-      <Segmented label={label} options={options} value={chosen} onChange={onChange} />
-    ) : (
-      <Select label={label} options={options} value={chosen} onChange={onChange} />
-    );
-  }
-  if (meta.type === "boolean") return <Switch label={label} checked={value === true} onChange={onChange} />;
-  return (
-    <NumberField
-      label={label}
-      unit={spec.unit}
-      value={typeof value === "number" ? value : null}
-      min={meta.min}
-      max={meta.max}
-      nullable={meta.nullable}
-      integer={meta.type === "integer"}
-      zeroLike={typeof meta.default === "number" ? meta.default : null}
-      figures={figures}
-      digits={digits}
-      invalid={invalid}
-      onChange={onChange}
-    />
   );
 }

@@ -29,7 +29,12 @@ export class Backend {
 
   /** `folder` is the backend's home, its working directory and where it keeps
    *  config.json; it outlives a kill, as a lab PC's disk does. */
-  constructor(private readonly folder: string) {}
+  constructor(
+    private readonly folder: string,
+    /** False only for a spec that puts a practice instrument in place before
+     *  it does anything else: nothing here may reach a real bus. */
+    private readonly simulate = true,
+  ) {}
 
   async start(): Promise<void> {
     await mkdir(this.folder, { recursive: true });
@@ -37,7 +42,7 @@ export class Backend {
     const port = this.url ? new URL(this.url).port : "0";
     const child = spawn(
       python(),
-      ["-m", "resistamet_gui.api", "--simulate", "--port", port, "--token", TOKEN, "--config", join(this.folder, "config.json")],
+      ["-m", "resistamet_gui.api", ...(this.simulate ? ["--simulate"] : []), "--port", port, "--token", TOKEN, "--config", join(this.folder, "config.json")],
       {
         cwd: this.folder,
         env: {
@@ -132,9 +137,10 @@ export class Backend {
 
   // --- what is on disk ------------------------------------------------------
 
-  /** The names of the files an operator's runs have written, oldest first. */
-  async dataFiles(operator: string): Promise<string[]> {
-    const folder = join(this.folder, "measurement_data", operator);
+  /** The names of the files an operator's runs have written, oldest first;
+   *  `under` is a folder of practice runs. */
+  async dataFiles(operator: string, under = ""): Promise<string[]> {
+    const folder = join(this.folder, "measurement_data", under, operator);
     if (!existsSync(folder)) return [];
     return (await readdir(folder, { recursive: true })).filter((name: string) => /\.(csv|h5|json|gz)$/.test(name)).sort();
   }
@@ -144,10 +150,10 @@ export class Backend {
   }
 
   /** The operator's only data file. */
-  async dataFile(operator: string): Promise<DataFile> {
-    const names = await this.dataFiles(operator);
+  async dataFile(operator: string, under = ""): Promise<DataFile> {
+    const names = await this.dataFiles(operator, under);
     if (names.length !== 1) throw new Error(`Expected one data file for ${operator}, found ${names.length}: ${names.join(", ")}`);
-    return parseDataFile(await readFile(join(this.folder, "measurement_data", operator, names[0]!), "utf8"));
+    return parseDataFile(await readFile(join(this.folder, "measurement_data", under, operator, names[0]!), "utf8"));
   }
 
   /** The text of every copy made of a config.json that could not be read. */

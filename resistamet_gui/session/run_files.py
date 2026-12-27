@@ -11,6 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ..data_export import build_metadata, get_column_config, make_exporter
+from ..simulator import is_practising
 
 
 MODE_FILE_TAGS = {
@@ -20,6 +21,21 @@ MODE_FILE_TAGS = {
     'four_point': '4PP',
     'vdp': 'vdP',
 }
+
+
+#: Where practice runs go, beside the operators' folders. No operator's folder
+#: can have the name: :func:`sanitize_path_component` strips the underscore.
+PRACTICE_FOLDER = '_simulated'
+
+
+def data_root(data_directory) -> Path:
+    """The folder that holds the operators' folders, for the instrument in use.
+
+    Practice has one of its own, so that nothing that reads an operator's
+    runs -- the results, a map, today's samples -- can come upon a made-up one.
+    """
+    root = Path(str(data_directory))
+    return root / PRACTICE_FOLDER if is_practising() else root
 
 
 def sanitize_path_component(name: str) -> str:
@@ -45,7 +61,7 @@ def create_base_path(data_directory, username, sample_name, mode, source_value_s
     Username and sample name are sanitized against path traversal and
     cross-platform filename rules; the exporter adds the extension(s).
     """
-    base_dir = Path(data_directory)
+    base_dir = data_root(data_directory)
     base_dir.mkdir(parents=True, exist_ok=True)
 
     user_dir = base_dir / sanitize_path_component(username)
@@ -53,7 +69,10 @@ def create_base_path(data_directory, username, sample_name, mode, source_value_s
 
     stamp = int(time.time()) if timestamp is None else int(timestamp)
     mode_tag = MODE_FILE_TAGS.get(mode, 'DATA')
-    base_name = f"{stamp}_{sanitize_path_component(sample_name)}_{mode_tag}_{source_value_str}"
+    # Said in the name as well: a file gets copied out of its folder.
+    practice = 'SIMULATED_' if is_practising() else ''
+    base_name = (f"{stamp}_{sanitize_path_component(sample_name)}_{practice}{mode_tag}_"
+                 f"{source_value_str}")
     return user_dir / base_name
 
 

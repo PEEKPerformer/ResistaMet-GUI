@@ -159,6 +159,31 @@ export interface VisaBackend {
   version: string | null;
 }
 /**
+ * A kind of auxiliary sensor this program can read (``sensors.py``).
+ */
+export interface SensorDriver {
+  driver: string;
+  label: string;
+}
+
+/**
+ * One reading of an auxiliary sensor, taken to see that it works.
+ */
+export interface SensorReadout {
+  address: string;
+  channels: ChannelReading[];
+  driver: string;
+  fault: string;
+  read_at: number;
+}
+export interface ChannelReading {
+  key: string;
+  label: string;
+  unit: string;
+  value: number | null;
+}
+
+/**
  * One session: its state and the run it is on, or was last on.
  */
 export interface SessionStatus {
@@ -169,7 +194,9 @@ export interface SessionStatus {
   output_may_be_on?: OutputInDoubt[];
   path: string | null;
   pending_prompt: PendingPrompt | null;
+  practice: boolean;
   run_id: string | null;
+  simulated: boolean;
   started_by: string | null;
   state: "idle" | "identifying" | "running" | "paused" | "awaiting_prompt" | "stopping";
   test: TestRef | null;

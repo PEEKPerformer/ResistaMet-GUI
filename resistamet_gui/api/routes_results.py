@@ -22,7 +22,7 @@ from pydantic import BaseModel
 from ..data_export import without_cut_row
 from ..session import run_summary
 from ..session.manager import MeasurementSession
-from ..session.run_files import sanitize_path_component
+from ..session.run_files import PRACTICE_FOLDER, data_root, sanitize_path_component
 from ..session.run_text import TooLarge, Unreadable, read_lines, read_text
 from ..session.spot_map import MAP_IMAGE_SIDECAR_SUFFIX, MAP_SUMMARY_SUFFIX
 from .app import get_session, require_token
@@ -49,7 +49,7 @@ class ResultFile(BaseModel):
 
 
 def _directory_of(section: dict) -> Path:
-    return Path(str(section.get('data_directory', 'measurement_data'))).resolve()
+    return data_root(section.get('data_directory', 'measurement_data')).resolve()
 
 
 def _data_directory(request: Request, user: Optional[str] = None) -> Path:
@@ -131,7 +131,7 @@ def list_results(request: Request, user: Optional[str] = Query(default=None),
             seen.add(path)
             relative = path.relative_to(root)
             owner = relative.parts[0] if len(relative.parts) > 1 else None
-            if folder and owner != folder:
+            if (folder and owner != folder) or owner == PRACTICE_FOLDER:
                 continue
             try:
                 info = path.stat()

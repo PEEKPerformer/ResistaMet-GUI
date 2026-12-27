@@ -138,7 +138,13 @@ export interface DisplaySettings {
  * Where rows are written and how often they are flushed.
  */
 export interface FileSettings {
+  /**
+   * How often a run checks that its file is still where it was opened and, with the legacy JSON, writes that file's checkpoint, in s. Rows are on the disk as they are measured, whatever this says.
+   */
   auto_save_interval?: number;
+  /**
+   * Each operator has a folder in it. One that is not a full path is inside the folder the program runs in.
+   */
   data_directory?: string;
 }
 
@@ -158,7 +164,7 @@ export interface FourPointSettings {
    */
   fpp_alpha?: number;
   /**
-   * Direction of the probe array, anticlockwise from +x (a rectangle's length); a spot's own angle_deg wins. Position check only.
+   * Direction of the probe array, anticlockwise from +x (a rectangle's length); a spot's own angle comes first. Position check only.
    */
   fpp_array_angle_deg?: number;
   /**
@@ -297,6 +303,9 @@ export interface InstrumentSettings {
    */
   auto_zero?: "on" | "once" | "off";
   filter_count?: number;
+  /**
+   * The instrument averages filter_count conversions into each reading.
+   */
   filter_enabled?: boolean;
   /**
    * repeat: each reading averages filter_count new conversions; moving: a running average.
@@ -315,6 +324,9 @@ export interface InstrumentSettings {
    * Readings per second asked for; the timing settings may allow fewer.
    */
   sampling_rate?: number;
+  /**
+   * Wait between turning the output on and the first reading, in s.
+   */
   settling_time?: number;
   /**
    * End the run when the output reaches its compliance limit.
@@ -327,8 +339,17 @@ export interface InstrumentSettings {
  * Exporter selection; consumed by ``data_export.make_exporter``.
  */
 export interface OutputSettings {
+  /**
+   * Gzip a finished CSV, as .csv.gz; Excel and Origin do not open those directly. HDF5 files are always compressed inside.
+   */
   compression?: "never" | "always" | "auto";
+  /**
+   * With compression auto, a CSV larger than this is gzipped, in MB.
+   */
   compression_threshold_mb?: number;
+  /**
+   * hdf5: the run is written as a CSV and converted when it ends, so a crash leaves a readable CSV; csv+legacy_json: a second file, as versions before 2.0 wrote it.
+   */
   format?: "csv" | "hdf5" | "csv+legacy_json";
 }
 
@@ -437,6 +458,9 @@ export interface TestRequest {
 export interface SafetySettings {
   safety_voltage_warn_silenced?: boolean;
   safety_voltage_warn_silenced_until?: number | null;
+  /**
+   * A run that can put this voltage or more on the leads asks before its output turns on; 0 = never.
+   */
   safety_voltage_warn_v?: number;
 }
 
@@ -591,9 +615,11 @@ export interface FieldMeta {
   exclusiveMax?: number;
   default?: unknown;
   required?: boolean;
+  /** Written for a client of the API: it names settings by their keys. */
+  description?: string;
 }
 
-/** Bounds, defaults and enums per model field, from the schema. */
+/** Bounds, defaults, enums and descriptions per model field, from the schema. */
 export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
   "AgentLimitCheck": {
     "ok": {
@@ -610,33 +636,39 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
       "type": "number",
       "nullable": true,
       "exclusiveMin": 0,
-      "default": null
+      "default": null,
+      "description": "Largest |I| an agent's run may source or allow as compliance, in A. None = the instrument's own limit."
     },
     "max_power_w": {
       "type": "number",
       "nullable": true,
       "exclusiveMin": 0,
-      "default": null
+      "default": null,
+      "description": "Largest |V| x |I| an agent's run could deliver, in W. None = the instrument's own limit."
     },
     "max_voltage_v": {
       "type": "number",
       "nullable": true,
       "exclusiveMin": 0,
-      "default": 30
+      "default": 30,
+      "description": "Largest |V| an agent's run may source or allow as compliance, in V. None = the instrument's own limit."
     }
   },
   "AuxSensorSettings": {
     "aux_address": {
       "type": "string",
-      "default": "ASRL6::INSTR"
+      "default": "ASRL6::INSTR",
+      "description": "VISA resource of the sensor, e.g. ASRL6::INSTR (serial port COM6 on Windows). Read when aux_log_enabled."
     },
     "aux_driver": {
       "type": "string",
-      "default": "arduino_thermocouple"
+      "default": "arduino_thermocouple",
+      "description": "Sensor driver: arduino_thermocouple (a K-type thermocouple board streaming DATA lines) or stream_sensor (a device that names its channels in an HDR line). Read when aux_log_enabled."
     },
     "aux_log_enabled": {
       "type": "boolean",
-      "default": false
+      "default": false,
+      "description": "Log an auxiliary sensor's channels beside each reading, as aux_<key> columns and aux_fault; resistance, source_v, source_i and four_point only."
     }
   },
   "ConfigStatus": {
@@ -664,17 +696,20 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
       "type": "number",
       "min": 0,
       "max": 168,
-      "default": 0
+      "default": 0,
+      "description": "0 = until stopped."
     },
     "isource_voltage_compliance": {
       "type": "number",
       "min": 0.1,
       "max": 200,
-      "default": 5
+      "default": 5,
+      "description": "Voltage limit while sourcing isource_current; readings at it are flagged V_COMP."
     },
     "isource_voltage_range_auto": {
       "type": "boolean",
-      "default": true
+      "default": true,
+      "description": "true: the voltage measurement autoranges; false: it stays on the range that holds isource_voltage_compliance."
     }
   },
   "DisplaySettings": {
@@ -715,11 +750,13 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
       "type": "integer",
       "min": 1,
       "max": 3600,
-      "default": 60
+      "default": 60,
+      "description": "How often a run checks that its file is still where it was opened and, with the legacy JSON, writes that file's checkpoint, in s. Rows are on the disk as they are measured, whatever this says."
     },
     "data_directory": {
       "type": "string",
-      "default": "measurement_data"
+      "default": "measurement_data",
+      "description": "Each operator has a folder in it. One that is not a full path is inside the folder the program runs in."
     }
   },
   "FourPointSettings": {
@@ -727,23 +764,27 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
       "type": "number",
       "min": 0,
       "max": 10,
-      "default": 1
+      "default": 1,
+      "description": "Finite-size correction multiplying K (fpp_model thin_film)."
     },
     "fpp_array_angle_deg": {
       "type": "number",
       "min": -360,
       "max": 360,
-      "default": 0
+      "default": 0,
+      "description": "Direction of the probe array, anticlockwise from +x (a rectangle's length); a spot's own angle comes first. Position check only."
     },
     "fpp_autoselect_current": {
       "type": "boolean",
-      "default": false
+      "default": false,
+      "description": "true: before the run the sample is delta-probed at fpp_current and the smallest current that reaches fpp_autoselect_sigfigs is sourced instead, within fpp_power_stop_w, the model's current limit and half the voltage compliance. A sample that cannot reach the target raises the prompt fpp_current_decision (proceed / abort) with the output off. The file header records the current used and the one asked for."
     },
     "fpp_autoselect_sigfigs": {
       "type": "integer",
       "min": 1,
       "max": 6,
-      "default": 4
+      "default": 4,
+      "description": "Significant figures the current finder aims for: the sense voltage is 10**this times the measured scatter of the probe's reversal pairs."
     },
     "fpp_current": {
       "type": "number",
@@ -753,19 +794,22 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
     },
     "fpp_delta_mode": {
       "type": "boolean",
-      "default": false
+      "default": false,
+      "description": "Current reversal: each reading combines +I and -I, cancelling thermal offsets."
     },
     "fpp_delta_settling": {
       "type": "number",
       "min": 0.01,
       "max": 5,
-      "default": 0.1
+      "default": 0.1,
+      "description": "Wait after each reversal, in s."
     },
     "fpp_diameter_cm": {
       "type": "number",
       "min": 0,
       "max": 100,
-      "default": 0
+      "default": 0,
+      "description": "Sample diameter (or width) for the ASTM F84 F2 correction; 0 = infinite. Above 0 the F84 corrections apply."
     },
     "fpp_dopant_type": {
       "type": "string",
@@ -774,13 +818,15 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
         "n",
         "p"
       ],
-      "default": "none"
+      "default": "none",
+      "description": "Silicon dopant type for the F84 temperature correction."
     },
     "fpp_edge_warn_pct": {
       "type": "number",
       "min": 0,
       "max": 100,
-      "default": 1
+      "default": 1,
+      "description": "A spot with a position warns, before its first reading, when the geometry factor there differs by more than this from the one the rows use (from the factor at the sample's centre when they have none)."
     },
     "fpp_geometry": {
       "type": "string",
@@ -791,13 +837,15 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
         "rectangle_3",
         "rectangle_4"
       ],
-      "default": "circle"
+      "default": "circle",
+      "description": "Sample shape for the F2 correction (rectangle_N: length = N x width). Anything but circle applies the F84 corrections."
     },
     "fpp_k_factor": {
       "type": "number",
       "min": 0.1,
       "max": 50,
-      "default": 4.532
+      "default": 4.532,
+      "description": "Geometric factor K: Rs = K x V/I; 4.532 for an infinite thin sheet."
     },
     "fpp_model": {
       "type": "string",
@@ -807,35 +855,44 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
         "finite_thin",
         "finite_alpha"
       ],
-      "default": "thin_film"
+      "default": "thin_film",
+      "description": "By default (thin_film, fpp_k_factor 4.532, fpp_alpha 1, no F84 input) Rs = 4.532 x V/I and rho = Rs x t, with no corrections. thin_film: Rs = K x alpha x V/I; finite_thin: Rs = K x V/I; both rho = Rs x t. semi_infinite: rho = 2 pi s x V/I (bulk, t >> s); finite_alpha: rho = alpha x 2 pi s x V/I; both Rs = K x V/I. Not used when an ASTM F84 input is set (fpp_diameter_cm > 0, fpp_geometry not circle, or fpp_temperature_c with fpp_dopant_type n or p): the F84 corrections apply instead."
     },
     "fpp_position_correction": {
       "type": "string",
-      "default": "warn"
+      "enum": [
+        "warn"
+      ],
+      "default": "warn",
+      "description": "warn: a spot's position effect (the geometry factor where the probe is, against the one the rows use) is reported, and never applied to Rs or rho. The only choice: whether a position correction may be applied is undecided, so every number in a file is the uncorrected K or F84 one."
     },
     "fpp_power_stop_w": {
       "type": "number",
       "min": 0.0001,
       "max": 22,
-      "default": 0.1
+      "default": 0.1,
+      "description": "The run refuses to start when |fpp_current| x fpp_voltage_compliance is above this, and with fpp_stop_on_overpower stops when a measured V x I is."
     },
     "fpp_power_warn_w": {
       "type": "number",
       "min": 0.0001,
       "max": 10,
-      "default": 0.01
+      "default": 0.01,
+      "description": "The run warns when |fpp_current| x fpp_voltage_compliance is above this."
     },
     "fpp_sample_diameter_mm": {
       "type": "number",
       "min": 0,
       "max": 1000,
-      "default": 0
+      "default": 0,
+      "description": "Diameter of a circle outline; 0 = not entered. Read only when fpp_sample_shape is circle."
     },
     "fpp_sample_length_mm": {
       "type": "number",
       "min": 0,
       "max": 1000,
-      "default": 0
+      "default": 0,
+      "description": "Side of a rectangle outline along x, the direction of a 0 deg probe array; 0 = not entered. Read only when fpp_sample_shape is rectangle."
     },
     "fpp_sample_shape": {
       "type": "string",
@@ -844,52 +901,61 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
         "circle",
         "rectangle"
       ],
-      "default": "unbounded"
+      "default": "unbounded",
+      "description": "Sample outline for a spot's position check only; unbounded: fpp_geometry and fpp_diameter_cm describe it. circle needs fpp_sample_diameter_mm, rectangle fpp_sample_width_mm and fpp_sample_length_mm."
     },
     "fpp_sample_width_mm": {
       "type": "number",
       "min": 0,
       "max": 1000,
-      "default": 0
+      "default": 0,
+      "description": "Side of a rectangle outline along y, across a 0 deg probe array; 0 = not entered. Read only when fpp_sample_shape is rectangle."
     },
     "fpp_samples": {
       "type": "integer",
       "min": 0,
       "max": 1000000,
-      "default": 20
+      "default": 20,
+      "description": "Readings to take, then stop; 0 = until stopped."
     },
     "fpp_spacing_cm": {
       "type": "number",
       "min": 0.001,
       "max": 5,
-      "default": 0.1016
+      "default": 0.1016,
+      "description": "Probe tip spacing s (0.1016 cm = 40 mil). Read by semi_infinite and finite_alpha (rho = 2 pi s x V/I), the ASTM F84 corrections and a spot's position check; thin_film and finite_thin do not use it."
     },
     "fpp_stop_on_overpower": {
       "type": "boolean",
-      "default": true
+      "default": true,
+      "description": "true: a reading whose measured |V x I| is above fpp_power_stop_w turns the output off and ends the run (reason overpower). false: such a reading only warns, as one above fpp_power_warn_w does."
     },
     "fpp_temperature_c": {
       "type": "number",
       "nullable": true,
       "min": -50,
       "max": 200,
-      "default": null
+      "default": null,
+      "description": "Silicon sample temperature for the F84 correction to 23 C, with fpp_dopant_type; null = not measured."
     },
     "fpp_thickness_um": {
       "type": "number",
       "min": 0,
       "max": 5000,
-      "default": 0
+      "default": 0,
+      "description": "0 = not given: sheet resistance only, no resistivity or conductivity (fpp_model semi_infinite does not use it). With the ASTM F84 corrections no sheet resistance either: their thickness factor needs it."
     },
     "fpp_voltage_compliance": {
       "type": "number",
       "min": 0.1,
       "max": 200,
-      "default": 5
+      "default": 5,
+      "description": "Voltage limit while sourcing fpp_current. Readings at it are flagged V_COMP and their Rs and rho are lower bounds. |fpp_current| x this is the worst-case probe power, judged against fpp_power_warn_w and fpp_power_stop_w."
     },
     "fpp_voltage_range_auto": {
       "type": "boolean",
-      "default": true
+      "default": true,
+      "description": "true: the voltage measurement autoranges; false: it stays on the range that holds fpp_voltage_compliance."
     }
   },
   "HazardPreview": {
@@ -927,7 +993,8 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
   "InstrumentSettings": {
     "allow_agents": {
       "type": "boolean",
-      "default": false
+      "default": false,
+      "description": "Let AI agents connect to a backend on this machine, through an MCP server, with a token of their own (role 'agent'). Machine-local; only the 'ui' role may change it."
     },
     "auto_zero": {
       "type": "string",
@@ -936,7 +1003,8 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
         "once",
         "off"
       ],
-      "default": "once"
+      "default": "once",
+      "description": "on: re-zero with every reading (slower, no drift); once: zero at the start of the run; off: never."
     },
     "filter_count": {
       "type": "integer",
@@ -946,7 +1014,8 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
     },
     "filter_enabled": {
       "type": "boolean",
-      "default": true
+      "default": true,
+      "description": "The instrument averages filter_count conversions into each reading."
     },
     "filter_type": {
       "type": "string",
@@ -954,7 +1023,8 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
         "repeat",
         "moving"
       ],
-      "default": "repeat"
+      "default": "repeat",
+      "description": "repeat: each reading averages filter_count new conversions; moving: a running average."
     },
     "gpib_address": {
       "type": "string",
@@ -962,29 +1032,34 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
     },
     "gpib_interface": {
       "type": "string",
-      "default": ""
+      "default": "",
+      "description": "Interface resource of a Prologix-style GPIB adapter (Prologix GPIB-USB / GPIB-ETHERNET, AR488), opened before the instrument so that GPIB<board>::<addr>::INSTR resolves; pyvisa-py only. Empty = none. Serial: PRLGX-ASRL[board]::<device>::INTFC, where <device> is the port path on macOS and Linux (PRLGX-ASRL::/dev/cu.usbserial-PX12345::INTFC, PRLGX-ASRL::/dev/ttyUSB0::INTFC) and the COM port number alone on Windows (PRLGX-ASRL::5::INTFC for COM5). Ethernet: PRLGX-TCPIP[board]::<host>[::port]::INTFC, port 1234 by default. [board] defaults to 0 and is the <board> of the instrument address."
     },
     "nplc": {
       "type": "number",
       "min": 0.01,
       "max": 10,
-      "default": 1
+      "default": 1,
+      "description": "Integration time per reading, in power-line cycles."
     },
     "sampling_rate": {
       "type": "number",
       "min": 0.1,
       "max": 100,
-      "default": 10
+      "default": 10,
+      "description": "Readings per second asked for; the timing settings may allow fewer."
     },
     "settling_time": {
       "type": "number",
       "min": 0,
       "max": 10,
-      "default": 0.2
+      "default": 0.2,
+      "description": "Wait between turning the output on and the first reading, in s."
     },
     "stop_on_compliance": {
       "type": "boolean",
-      "default": false
+      "default": false,
+      "description": "End the run when the output reaches its compliance limit."
     },
     "visa_library": {
       "type": "string",
@@ -999,12 +1074,14 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
         "always",
         "auto"
       ],
-      "default": "never"
+      "default": "never",
+      "description": "Gzip a finished CSV, as .csv.gz; Excel and Origin do not open those directly. HDF5 files are always compressed inside."
     },
     "compression_threshold_mb": {
       "type": "number",
       "min": 0,
-      "default": 5
+      "default": 5,
+      "description": "With compression auto, a CSV larger than this is gzipped, in MB."
     },
     "format": {
       "type": "string",
@@ -1013,18 +1090,21 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
         "hdf5",
         "csv+legacy_json"
       ],
-      "default": "csv"
+      "default": "csv",
+      "description": "hdf5: the run is written as a CSV and converted when it ends, so a crash leaves a readable CSV; csv+legacy_json: a second file, as versions before 2.0 wrote it."
     }
   },
   "ResistanceSettings": {
     "res_auto_range": {
       "type": "boolean",
-      "default": true
+      "default": true,
+      "description": "Auto-ohms: the instrument chooses its own test current and voltage limit."
     },
     "res_cable_null": {
       "type": "number",
       "min": 0,
-      "default": 0
+      "default": 0,
+      "description": "Lead resistance subtracted from every reading, in ohms; set by the cable-null procedure."
     },
     "res_measurement_type": {
       "type": "string",
@@ -1032,17 +1112,20 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
         "2-wire",
         "4-wire"
       ],
-      "default": "2-wire"
+      "default": "2-wire",
+      "description": "4-wire senses the voltage at the sample on separate leads (remote sense); 2-wire includes the leads' resistance."
     },
     "res_offset_comp": {
       "type": "boolean",
-      "default": true
+      "default": true,
+      "description": "Offset-compensated ohms: cancels thermal EMFs, halves the reading rate."
     },
     "res_test_current": {
       "type": "number",
       "min": 1e-7,
       "max": 3,
-      "default": 0.001
+      "default": 0.001,
+      "description": "Current sourced, with res_auto_range off. With it on, auto-ohms chooses the current per range (100 mA seen for a 1 mA request) and the Current column records it; the file name (…_R_1.00mA) and params.test_current_A still give this value."
     },
     "res_voltage_compliance": {
       "type": "number",
@@ -1109,7 +1192,8 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
       "type": "number",
       "min": 0,
       "max": 1100,
-      "default": 30
+      "default": 30,
+      "description": "A run that can put this voltage or more on the leads asks before its output turns on; 0 = never."
     }
   },
   "SampleGeometry": {
@@ -1189,13 +1273,15 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
       "type": "number",
       "min": 1e-7,
       "max": 210,
-      "default": 0.1
+      "default": 0.1,
+      "description": "Limit on the measured quantity: a current, at most 3.15 A, when sweep_source is voltage; a voltage, at most 210 V, when it is current."
     },
     "sweep_delay": {
       "type": "number",
       "min": 0,
       "max": 10,
-      "default": 0.01
+      "default": 0.01,
+      "description": "Delay between sourcing and measuring at each point, in s."
     },
     "sweep_direction": {
       "type": "string",
@@ -1212,7 +1298,8 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
         "2-wire",
         "4-wire"
       ],
-      "default": "2-wire"
+      "default": "2-wire",
+      "description": "4-wire senses the voltage at the sample on separate leads (remote sense); 2-wire includes the leads' resistance."
     },
     "sweep_source": {
       "type": "string",
@@ -1226,19 +1313,22 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
       "type": "number",
       "min": -200,
       "max": 200,
-      "default": 0
+      "default": 0,
+      "description": "In the source's unit: V, within +/-200, when sweep_source is voltage; A, within +/-3, when it is current."
     },
     "sweep_step": {
       "type": "number",
       "exclusiveMin": 0,
       "max": 200,
-      "default": 0.05
+      "default": 0.05,
+      "description": "In the source's unit: V, within +/-200, when sweep_source is voltage; A, within +/-3, when it is current."
     },
     "sweep_stop": {
       "type": "number",
       "min": -200,
       "max": 200,
-      "default": 1
+      "default": 1,
+      "description": "In the source's unit: V, within +/-200, when sweep_source is voltage; A, within +/-3, when it is current."
     }
   },
   "VdpSettings": {
@@ -1252,29 +1342,34 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
       "type": "integer",
       "min": 1,
       "max": 100,
-      "default": 5
+      "default": 5,
+      "description": "Readings averaged at each current direction of each wiring."
     },
     "vdp_settling_s": {
       "type": "number",
       "min": 0,
       "max": 10,
-      "default": 0.2
+      "default": 0.2,
+      "description": "Wait after each change of current, in s."
     },
     "vdp_thickness_cm": {
       "type": "number",
       "min": 0,
       "max": 10,
-      "default": 0
+      "default": 0,
+      "description": "0 = not given: sheet resistance and the homogeneity check only, no resistivity."
     },
     "vdp_voltage_compliance": {
       "type": "number",
       "exclusiveMin": 0,
       "max": 200,
-      "default": 5
+      "default": 5,
+      "description": "Voltage limit while sourcing vdp_current at each wiring. The touch-safety check and an agent's voltage limit judge the run by it."
     },
     "vdp_voltage_range_auto": {
       "type": "boolean",
-      "default": true
+      "default": true,
+      "description": "true: the voltage measurement autoranges; false: it stays on the range that holds vdp_voltage_compliance."
     }
   },
   "VoltageSourceSettings": {
@@ -1282,17 +1377,20 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
       "type": "number",
       "min": 1e-7,
       "max": 3,
-      "default": 0.1
+      "default": 0.1,
+      "description": "Current limit while sourcing vsource_voltage; readings at it are flagged I_COMP."
     },
     "vsource_current_range_auto": {
       "type": "boolean",
-      "default": true
+      "default": true,
+      "description": "true: the current measurement autoranges; false: it stays on the range that holds vsource_current_compliance."
     },
     "vsource_duration_hours": {
       "type": "number",
       "min": 0,
       "max": 168,
-      "default": 0
+      "default": 0,
+      "description": "0 = until stopped."
     },
     "vsource_voltage": {
       "type": "number",

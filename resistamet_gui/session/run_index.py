@@ -28,6 +28,7 @@ from ..schema.results import RunEntry, RunFigure
 from .named_test import INSTRUMENT_LOG_FOLDER
 from .old_files import from_the_name
 from .run_entry import NotARun, Record, record_of
+from .run_files import PRACTICE_FOLDER
 from .run_text import Unreadable, read_ends, read_lines
 from .spot_map import RUN_SUFFIXES, inter_spot_statistics, map_summary_path, spots_of
 
@@ -197,8 +198,8 @@ def _scan(places: Iterable[Place]) -> Tuple[List[_File], List[str]]:
             with os.scandir(folder) as entries:
                 for entry in entries:
                     if entry.is_dir(follow_symlinks=False):
-                        if entry.name == INSTRUMENT_LOG_FOLDER and folder == root:
-                            continue    # CSVs, and not of a run
+                        if folder == root and entry.name in (INSTRUMENT_LOG_FOLDER, PRACTICE_FOLDER):
+                            continue    # not runs, and runs of a simulated instrument
                         look_in(folder / entry.name, root)
                     elif entry.name.endswith(RUN_SUFFIXES) and entry.is_file(follow_symlinks=False):
                         path = folder / entry.name

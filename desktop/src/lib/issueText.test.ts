@@ -14,14 +14,14 @@ test("a setting that lives in the profile says where to find it", () => {
   // sweep tab says so.
   assert.equal(
     describeIssue("sweep", issue("aux_log_enabled", "auxiliary co-logging is not available for mode 'sweep'")),
-    "Settings ▸ Aux sensor ▸ Co-log an auxiliary sensor: auxiliary co-logging is not available for mode 'sweep'",
+    "Settings ▸ Aux sensor ▸ Log the aux sensor: auxiliary co-logging is not available for mode 'sweep'",
   );
   // The backend names these with their section.
-  assert.equal(describeIssue("vdp", issue("output.format")), "Settings ▸ Files & output ▸ Format: is wrong");
-  assert.equal(describeIssue("vdp", issue("file.data_directory")), "Settings ▸ Files & output ▸ Data directory: is wrong");
+  assert.equal(describeIssue("vdp", issue("output.format")), "Settings ▸ Files ▸ Format: is wrong");
+  assert.equal(describeIssue("vdp", issue("file.data_directory")), "Settings ▸ Files ▸ Folder: is wrong");
   // On the tab of a resistance run, not of a sweep.
   assert.equal(describeIssue("resistance", issue("sampling_rate")), "Rate: is wrong");
-  assert.equal(describeIssue("sweep", issue("sampling_rate")), "Settings ▸ Timing ▸ Sampling rate: is wrong");
+  assert.equal(describeIssue("sweep", issue("sampling_rate")), "Settings ▸ Timing ▸ Rate: is wrong");
 });
 
 test("a setting no screen has is still said, in words", () => {

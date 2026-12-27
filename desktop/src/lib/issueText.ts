@@ -4,28 +4,19 @@
 import type { Mode } from "../generated/settings";
 import type { Issue } from "./api";
 import { MODE_FIELDS, MODE_TIMING, TIMING_FIELDS } from "./fields.ts";
-import { AGENT_LIMITS, ALLOW_AGENTS, AUX, FILES, OUTPUT, SAFETY, SECTIONS, TIMING, type Section } from "./profileFields.ts";
-
-const IN_SETTINGS: { section: Section; keys: { key: string; label: string }[] }[] = [
-  { section: "timing", keys: TIMING },
-  { section: "aux", keys: AUX },
-  { section: "safety", keys: SAFETY },
-  { section: "agents", keys: [ALLOW_AGENTS, ...AGENT_LIMITS] },
-  { section: "files", keys: [...FILES, ...OUTPUT] },
-];
+import { PROFILE_GROUPS } from "./profileFields.ts";
+import { settingPlace } from "./settingWords.ts";
 
 function labelOnTab(mode: Mode, key: string): string | null {
   const fields = [...MODE_FIELDS[mode].flatMap((group) => group.fields), ...TIMING_FIELDS.filter((f) => MODE_TIMING[mode].includes(f.key))];
   return fields.find((f) => f.key === key)?.label ?? null;
 }
 
-/** "Settings ▸ Timing ▸ NPLC", or null for a key the dialog does not have. */
+/** "Settings ▸ Timing ▸ NPLC", or null for a key Settings does not have. */
 export function placeInSettings(key: string): string | null {
-  for (const { section, keys } of IN_SETTINGS) {
-    const field = keys.find((f) => f.key === key);
-    if (field) return `Settings ▸ ${SECTIONS.find((s) => s.id === section)!.label} ▸ ${field.label}`;
-  }
-  return null;
+  const ofProfile = PROFILE_GROUPS.some(({ specs }) => specs.some((f) => f.key === key));
+  const found = ofProfile ? settingPlace(key) : null;
+  return found && `Settings ▸ ${found.place} ▸ ${found.label}`;
 }
 
 export function describeIssue(mode: Mode, issue: Issue): string {

@@ -9,14 +9,15 @@ import time
 from typing import Annotated, Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import (BaseModel, ConfigDict, Field, StringConstraints, ValidationError,
-                      model_validator)
+from pydantic import (BaseModel, ConfigDict, Field, StrictBool, StringConstraints,
+                      ValidationError, model_validator)
 
 from ..constants import MAX_WAIT_S
 from ..schema.settings_modes import RunRequest
 from ..schema.spots import LABEL_PATTERN
 from ..session.manager import MeasurementSession, SessionBusy
 from ..session.status import SafetyAckFields
+from ..simulator import is_practising
 from .app import (UI_ROLE, agent_limit_verdict, busy_as_conflict, get_session,
                   refuse_unknown_user, refuse_unread_settings, require_token)
 from .routes_tests import named_definition
@@ -231,6 +232,39 @@ def output_checked(body: OutputChecked, session: MeasurementSession = Depends(ge
     return session.status()
 
 
+class Practice(BaseModel):
+    on: StrictBool
+
+
+@router.post("/practice")
+def practice(body: Practice, request: Request,
+              session: MeasurementSession = Depends(get_session),
+              role: str = Depends(require_token)):
+    """Put a simulated instrument in place of the real one, or take it away.
+
+    For a person to try the program on. ``simulated`` in the status says so to
+    every client, the files say it in their header and name and have a folder
+    of their own (``run_files.data_root``), and the end of the program ends
+    it. 409 during a run, and while a real output may still be on. The ``ui``
+    role only: whether a number is real is not a client's to change.
+    """
+    if role != UI_ROLE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                             detail="only the user interface can switch to a simulated instrument")
+    try:
+        session.practise(body.on, _default_measurement(request))
+    except SessionBusy as exc:
+        raise busy_as_conflict(exc)
+    return session.status()
+
+
+def _default_measurement(request: Request) -> Dict[str, Any]:
+    """How the last operator reaches the instrument and the sensor."""
+    api = request.app.state.api
+    config = api.stored_config
+    return api.profile_provider((config.get_last_user() if config else None) or '')['measurement']
+
+
 @router.post("/pause")
 def pause(session: MeasurementSession = Depends(get_session),
            role: str = Depends(require_token)):
@@ -313,7 +347,8 @@ def answer_prompt(body: AnswerRequest, request: Request,
     silence, owner = {}, None
     if body.prompt_id == pending['prompt_id'] and pending['kind'] == 'safety_voltage_ack':
         fields = _safety_fields(body.fields)
-        if body.choice == 'acknowledge':
+        if body.choice == 'acknowledge' and not is_practising():
+            # Agreed to for a made-up voltage, it must not cover a real one.
             silence = fields.profile_change(time.time())
         if silence:
             if request.app.state.api.stored_config is None:

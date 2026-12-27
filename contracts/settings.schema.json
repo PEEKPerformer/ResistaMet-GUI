@@ -341,6 +341,7 @@
       "properties": {
         "auto_save_interval": {
           "default": 60,
+          "description": "How often a run checks that its file is still where it was opened and, with the legacy JSON, writes that file's checkpoint, in s. Rows are on the disk as they are measured, whatever this says.",
           "maximum": 3600,
           "minimum": 1,
           "title": "Auto Save Interval",
@@ -348,6 +349,7 @@
         },
         "data_directory": {
           "default": "measurement_data",
+          "description": "Each operator has a folder in it. One that is not a full path is inside the folder the program runs in.",
           "minLength": 1,
           "title": "Data Directory",
           "type": "string"
@@ -370,7 +372,7 @@
         },
         "fpp_array_angle_deg": {
           "default": 0.0,
-          "description": "Direction of the probe array, anticlockwise from +x (a rectangle's length); a spot's own angle_deg wins. Position check only.",
+          "description": "Direction of the probe array, anticlockwise from +x (a rectangle's length); a spot's own angle comes first. Position check only.",
           "maximum": 360.0,
           "minimum": -360.0,
           "title": "Fpp Array Angle Deg",
@@ -681,6 +683,7 @@
         },
         "filter_enabled": {
           "default": true,
+          "description": "The instrument averages filter_count conversions into each reading.",
           "title": "Filter Enabled",
           "type": "boolean"
         },
@@ -724,6 +727,7 @@
         },
         "settling_time": {
           "default": 0.2,
+          "description": "Wait between turning the output on and the first reading, in s.",
           "maximum": 10.0,
           "minimum": 0.0,
           "title": "Settling Time",
@@ -750,6 +754,7 @@
       "properties": {
         "compression": {
           "default": "never",
+          "description": "Gzip a finished CSV, as .csv.gz; Excel and Origin do not open those directly. HDF5 files are always compressed inside.",
           "enum": [
             "never",
             "always",
@@ -760,12 +765,14 @@
         },
         "compression_threshold_mb": {
           "default": 5,
+          "description": "With compression auto, a CSV larger than this is gzipped, in MB.",
           "minimum": 0.0,
           "title": "Compression Threshold Mb",
           "type": "number"
         },
         "format": {
           "default": "csv",
+          "description": "hdf5: the run is written as a CSV and converted when it ends, so a crash leaves a readable CSV; csv+legacy_json: a second file, as versions before 2.0 wrote it.",
           "enum": [
             "csv",
             "hdf5",
@@ -1066,6 +1073,7 @@
         },
         "safety_voltage_warn_v": {
           "default": 30.0,
+          "description": "A run that can put this voltage or more on the leads asks before its output turns on; 0 = never.",
           "maximum": 1100.0,
           "minimum": 0.0,
           "title": "Safety Voltage Warn V",

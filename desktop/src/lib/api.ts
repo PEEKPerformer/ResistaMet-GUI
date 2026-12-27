@@ -9,9 +9,21 @@
 import type { BackendInfo } from "./backend";
 import type { AgentLimitCheck, ClientInfo, ConfigStatus, Mode, RunRequest, SettingsWarning } from "../generated/settings";
 import type { EventEnvelope } from "../generated/events";
-import type { InstrumentInfo, SessionStatus } from "../generated/session";
+import type {
+  ConnectionDiagnosis,
+  Health,
+  IdentifyReply,
+  ImportChoice,
+  ImportOffer,
+  ImportResult,
+  ScanReply,
+  SensorDriver,
+  SensorReadout,
+  SessionStatus,
+} from "../generated/session";
 import type { Comparison, RunDetail, RunList } from "../generated/results";
 import type { MapImage, MapImageRegistration, SpotMap, SpotPreflight, SpotPreflightRequest } from "../generated/maps";
+import type { Listed, SaveTest, TestList } from "../generated/tests";
 import type { WiringStep } from "../instrument/circuit/vdpMoves";
 import { version as packageVersion } from "../../package.json";
 import { describeDetail } from "./apiDetail";
@@ -73,22 +85,6 @@ export interface ModeSchema {
   override_keys: string[];
   /** van der Pauw only: the four wirings its run asks for, in order. */
   wiring?: WiringStep[];
-}
-
-/** Which VISA implementation answered: a vendor library ("ivi"), pyvisa-py
- *  ("py"), or something that does not say ("unknown"). */
-export interface VisaBackend {
-  requested: string;
-  kind: "ivi" | "py" | "unknown";
-  library: string | null;
-  version: string | null;
-}
-
-export interface ResourceList {
-  resources: string[];
-  backend: VisaBackend;
-  /** The Prologix interface resource that is open, or null. */
-  gpib_interface: string | null;
 }
 
 export interface EventPage {
@@ -274,6 +270,23 @@ export class ApiClient {
     return this.request("POST", "/settings/resolve", { mode, username, overrides, strict });
   }
 
+  // --- tests -------------------------------------------------------------
+
+  /** Every test this operator can choose, their own first. */
+  tests(user: string): Promise<TestList> {
+    return this.request("GET", `/tests?user=${encodeURIComponent(user)}`);
+  }
+
+  /** Keep a changed copy under a title, or the next version of one's own. */
+  saveTest(test: SaveTest): Promise<Listed> {
+    return this.request("POST", "/tests", test);
+  }
+
+  /** Take a saved test off the list. The versions files cite are kept. */
+  async withdrawTest(id: string, user: string, shared: boolean): Promise<void> {
+    await this.send("DELETE", `/tests/${encodeURIComponent(id)}?user=${encodeURIComponent(user)}&shared=${shared}`);
+  }
+
   // --- results -----------------------------------------------------------
 
   /** One page of the record of runs, newest first, each with its result. */
@@ -383,7 +396,7 @@ export class ApiClient {
   // --- instruments -------------------------------------------------------
 
   /** `visaLibrary` / `gpibInterface` undefined = this machine's saved value. */
-  resources(visaLibrary?: string, gpibInterface?: string): Promise<ResourceList> {
+  resources(visaLibrary?: string, gpibInterface?: string): Promise<ScanReply> {
     const params = new URLSearchParams();
     if (visaLibrary !== undefined) params.set("visa_library", visaLibrary);
     if (gpibInterface !== undefined) params.set("gpib_interface", gpibInterface);
@@ -392,7 +405,7 @@ export class ApiClient {
     return this.request("GET", `/instruments/resources${query}`);
   }
 
-  identify(address: string, visaLibrary?: string, gpibInterface?: string): Promise<InstrumentInfo> {
+  identify(address: string, visaLibrary?: string, gpibInterface?: string): Promise<IdentifyReply> {
     const body: { address: string; visa_library?: string; gpib_interface?: string } = { address };
     if (visaLibrary !== undefined) body.visa_library = visaLibrary;
     if (gpibInterface !== undefined) body.gpib_interface = gpibInterface;
@@ -407,6 +420,36 @@ export class ApiClient {
   /** Measure the leads, tips shorted. Turns the output on for a moment. */
   measureCableNull(username: string, testCurrentA: number): Promise<CableNull> {
     return this.request("POST", "/instruments/cable-null", { username, test_current_a: testCurrentA });
+  }
+
+  /** Put a simulated instrument in place of the real one, or take it away. */
+  practice(on: boolean): Promise<SessionStatus> {
+    return this.sessionRequest("POST", "/session/practice", { on });
+  }
+
+  /** The kinds of auxiliary sensor there are. */
+  sensors(): Promise<SensorDriver[]> {
+    return this.request("GET", "/sensors");
+  }
+
+  /** One reading, now. */
+  readSensor(driver: string, address: string): Promise<SensorReadout> {
+    return this.request("POST", "/sensors/read", { driver, address });
+  }
+
+  // --- this install ------------------------------------------------------
+
+  health(): Promise<Health> {
+    return this.request("GET", "/health");
+  }
+
+  /** What a version 1 config.json would bring. Changes nothing. */
+  importPreview(path: string): Promise<ImportOffer> {
+    return this.request("POST", "/settings/import/preview", { path });
+  }
+
+  importSettings(choice: ImportChoice): Promise<ImportResult> {
+    return this.request("POST", "/settings/import", choice);
   }
 
   // --- transport ---------------------------------------------------------
@@ -443,12 +486,15 @@ export class ApiClient {
     }
     if (!response.ok) {
       let detail = response.statusText;
+      let diagnosis: ConnectionDiagnosis | undefined;
       try {
-        detail = describeDetail(((await response.json()) as { detail?: unknown }).detail, detail);
+        const body = (await response.json()) as { detail?: unknown; diagnosis?: ConnectionDiagnosis };
+        detail = describeDetail(body.detail, detail);
+        diagnosis = body.diagnosis;
       } catch {
         // no JSON body; keep the status text
       }
-      throw new ApiError(response.status, detail);
+      throw new ApiError(response.status, detail, diagnosis);
     }
     return response;
   }

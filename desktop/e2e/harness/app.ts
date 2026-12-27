@@ -88,19 +88,23 @@ export class App {
 
   /** Pick a profile in the operator dialog, or make it if it is new. */
   async selectOperator(name: string): Promise<void> {
-    if (!(await this.dialog.isVisible())) await this.rail.getByRole("button", { name: "Change operator" }).click();
+    // Nobody has been chosen: the question comes by itself, once the names
+    // have been read.
+    if (await this.rail.getByText("none", { exact: true }).isVisible()) await expect(this.dialog).toBeVisible();
+    else await this.rail.getByRole("button", { name: "Change operator" }).click();
     const { users } = await this.backend.call("GET", "/users");
     if (users.includes(name)) {
       await this.dialog.getByRole("button", { name, exact: true }).click();
     } else {
-      await this.dialog.getByRole("textbox", { name: /operator$/ }).fill(name);
-      await this.dialog.getByRole("button", { name: "Add" }).click();
+      // The only name asked for on a first launch, later one beside the others.
+      await this.dialog.getByRole("textbox", { name: /^(Name|New operator)$/ }).fill(name);
+      await this.page.keyboard.press("Enter");
     }
     await expect(this.dialog).toBeHidden();
     await expect(this.rail).toContainText(name);
   }
 
-  // --- settings, on a tab or in the dialog ----------------------------------
+  // --- settings, on a view or in Settings -----------------------------------
 
   /** A settings row: its label, control, unit and whatever is said under it. */
   row(label: string, within: Locator = this.main): Locator {
@@ -122,10 +126,29 @@ export class App {
     await field.press("Tab");
   }
 
-  async openSettings(section: string): Promise<Locator> {
-    await this.rail.getByRole("button", { name: "Settings" }).click();
-    await this.dialog.getByRole("button", { name: section, exact: true }).click();
-    return this.dialog;
+  /** The section list in Settings. */
+  get sections(): Locator {
+    return this.page.getByRole("navigation", { name: "Settings" });
+  }
+
+  async openSettings(section: string): Promise<void> {
+    if (!(await this.sections.isVisible())) await this.rail.getByRole("button", { name: "Settings" }).click();
+    await this.sections.getByRole("button", { name: section, exact: true }).click();
+    await expect(this.main.getByRole("heading", { level: 1, name: section })).toBeVisible();
+  }
+
+  /** A text or number box in Settings, by the start of its label. */
+  box(label: string): Locator {
+    return this.main.getByRole("textbox", { name: label });
+  }
+
+  /** Type over what a box holds and go on to the next field. */
+  async enter(label: string, value: string): Promise<void> {
+    const box = this.box(label);
+    await box.click();
+    await box.press("ControlOrMeta+a");
+    await box.pressSequentially(value);
+    await box.press("Tab");
   }
 
   // --- a run ----------------------------------------------------------------

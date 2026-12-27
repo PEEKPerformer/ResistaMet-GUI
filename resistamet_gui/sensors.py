@@ -416,6 +416,7 @@ class ArduinoThermocouple(SerialLineSensor):
     thread resyncs past those non-DATA lines automatically.
     """
 
+    LABEL = "K-type thermocouple (Arduino)"
     CHANNELS = [
         SensorChannel("t_sample", "Sample (K-type)", "°C"),
         SensorChannel("t_coldjunction", "Cold junction", "°C"),
@@ -553,6 +554,8 @@ class StreamSensor(SerialLineSensor):
     exporter / UI build columns from whatever the device reports.
     """
 
+    LABEL = "Serial stream that names its channels"
+
     def __init__(self, resource: str, timeout_ms: int = 3000,
                  clock: Callable[[], float] = time.time, **serial):
         super().__init__(resource, timeout_ms, clock, **serial)
@@ -601,6 +604,11 @@ def register_sensor(name: str, cls: type) -> None:
 def available_sensors() -> tuple[str, ...]:
     """Return the registered driver names."""
     return tuple(_SENSORS)
+
+
+def sensor_label(name: str) -> str:
+    """What to call a driver on a screen: its class's ``LABEL``, or its name."""
+    return getattr(_SENSORS[name], 'LABEL', name)
 
 
 def make_sensor(driver: str, address: str, **opts) -> AuxiliarySensor:

@@ -56,6 +56,13 @@ export function followingProfile(all: AllTabs, user: string, mode: string, keys:
   return withTab(all, user, mode, { values, edited });
 }
 
+/** One value given back to the profile, which has `value`. */
+export function withoutEdit(all: AllTabs, user: string, mode: string, key: string, value: unknown): AllTabs {
+  const tab = tabOf(all, user, mode);
+  if (tab === undefined) return all;
+  return withTab(all, user, mode, { values: { ...tab.values, [key]: value }, edited: (tab.edited ?? []).filter((edited) => edited !== key) });
+}
+
 /** How many values on the tab are not the profile's. */
 export function changedCount(values: Overrides, profile: Overrides): number {
   return Object.keys(values).filter((key) => key in profile && !same(values[key], profile[key])).length;

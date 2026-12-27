@@ -121,7 +121,7 @@ export const FOUR_POINT_FIELDS: FieldGroup<Keys<FourPointSettings>>[] = [
         unit: "A",
         overriddenBy: { key: "fpp_autoselect_current", when: true, hint: "Probe current; the selected one during a run." },
       },
-      { key: "fpp_voltage_compliance", label: "Voltage compliance", unit: "V" },
+      { key: "fpp_voltage_compliance", label: "Voltage limit", unit: "V" },
       { key: "fpp_voltage_range_auto", label: "Auto range" },
       { key: "fpp_samples", label: "Samples per spot", hint: "0 runs until stopped." },
     ],
@@ -180,6 +180,7 @@ export const FOUR_POINT_FIELDS: FieldGroup<Keys<FourPointSettings>>[] = [
       { key: "fpp_sample_width_mm", label: "Width (y)", unit: "mm", showWhen: { key: "fpp_sample_shape", in: ["rectangle"] } },
       { key: "fpp_edge_warn_pct", label: "Edge warning above", unit: "%", hint: "Error in Rs from assuming a centered probe." },
       { key: "fpp_array_angle_deg", label: "Array angle", unit: "°", hint: "Counterclockwise from +x." },
+      { key: "fpp_position_correction", label: "Position effect", options: { warn: "Reported, not applied" } },
     ],
   },
   {
@@ -220,13 +221,13 @@ export const SWEEP_FIELDS: FieldGroup<Keys<SweepSettings>>[] = [
   {
     title: "Limits",
     fields: [
-      { key: "sweep_compliance", label: "Compliance" },
+      { key: "sweep_compliance", label: "Limit" },
       { key: "sweep_delay", label: "Source delay", unit: "s" },
     ],
   },
   {
     title: "Measure",
-    fields: [{ key: "sweep_measurement_type", label: "Wiring" }],
+    fields: [{ key: "sweep_measurement_type", label: "Leads" }],
   },
 ];
 
