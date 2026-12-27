@@ -29,10 +29,11 @@ OLD_CONFIG = {
 }
 
 _PATH_VALUES = {'username': 'alice', 'map_id': 'wafer7'}
-_QUERY = {'user': 'alice', 'path': 'alice/nothing.csv', 'mode': 'resistance'}
+_QUERY = {'user': 'alice', 'path': 'alice/nothing.csv', 'id': 'alice/nothing.csv',
+          'mode': 'resistance'}
 #: The routes whose target, given the values above, does not exist.
-_NOT_FOUND = {'/results/file', '/results/summary', '/results/rows', '/maps/{map_id}',
-              '/maps/{map_id}/image'}
+_NOT_FOUND = {'/results/file', '/results/summary', '/results/rows', '/results/run',
+              '/maps/{map_id}', '/maps/{map_id}/image'}
 
 
 @pytest.fixture
@@ -75,7 +76,7 @@ def test_no_get_route_changes_the_config_it_was_started_beside(beside_a_config, 
     finally:
         session.close(timeout=5.0)
 
-    assert {'/results', '/results/directory', '/users', '/profiles/{username}',
+    assert {'/results', '/results/runs', '/results/directory', '/users', '/profiles/{username}',
             '/maps', '/session'} <= set(called)
     assert (beside_a_config / 'config.json').read_bytes() == before
     assert sorted(p.name for p in beside_a_config.iterdir()) == ['config.json']
@@ -90,6 +91,7 @@ def test_a_listing_with_a_profile_provider_never_opens_the_ambient_config(beside
             client.headers.update({'Authorization': f'Bearer {TOKEN}'})
             assert client.get('/results', params={'user': 'alice'}).status_code == 200
             assert client.get('/results').status_code == 200
+            assert client.get('/results/runs').status_code == 200
             assert client.get('/results/directory').status_code == 200
     finally:
         session.close(timeout=5.0)
