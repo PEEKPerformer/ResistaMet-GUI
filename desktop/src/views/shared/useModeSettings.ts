@@ -8,6 +8,7 @@ import { FIELD_META, MODE_MODEL, type Mode } from "../../generated/settings";
 import type { Resolved } from "../../lib/api";
 import { reasonText } from "../../lib/apiError";
 import { MODE_TIMING } from "../../lib/fields";
+import { asSent } from "../../lib/cableNull";
 import { askAfterRest } from "../../lib/latestAnswer";
 import { changedCount, type Overrides } from "../../lib/overridesModel";
 import { WAITING, type SettingsCheck } from "../../lib/settingsCheck";
@@ -19,7 +20,7 @@ import { useUi } from "../../state/ui";
 const REST_MS = 150;
 
 export interface ModeSettings {
-  /** The tab's values. */
+  /** The tab's values, as a run is started with them. */
   overrides: Overrides;
   /** The operator's stored values, which the tab started from; null until
    *  they are read. */
@@ -43,7 +44,8 @@ export function useModeSettings(mode: Mode): ModeSettings {
   const api = useApi();
   const { username } = useUi();
   const { backendReachable } = useSession();
-  const overrides = useOverrides(mode);
+  const tab = useOverrides(mode);
+  const overrides = useMemo(() => asSent(tab), [tab]);
   const [attempt, setAttempt] = useState(0);
   const revision = useProfileRevision();
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
@@ -104,7 +106,7 @@ export function useModeSettings(mode: Mode): ModeSettings {
     resolved: check.state === "answered" ? check.resolved : null,
     onChange,
     retry,
-    changed: seeded ? changedCount(overrides, profileOf.measurement) : 0,
+    changed: seeded ? changedCount(tab, profileOf.measurement) : 0,
     reset,
     resets,
   };

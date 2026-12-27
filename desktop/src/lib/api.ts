@@ -15,6 +15,7 @@ import type { MapImage, MapImageRegistration, SpotMap, SpotPreflight, SpotPrefli
 import { version as packageVersion } from "../../package.json";
 import { describeDetail } from "./apiDetail";
 import { ApiError } from "./apiError";
+import type { CableNull } from "./cableNull";
 import { ReplyOrder } from "./replyOrder";
 import { isTimeout, timeoutFor, timeoutSignal } from "./requestTimeout";
 
@@ -382,6 +383,16 @@ export class ApiClient {
     if (visaLibrary !== undefined) body.visa_library = visaLibrary;
     if (gpibInterface !== undefined) body.gpib_interface = gpibInterface;
     return this.request("POST", "/instruments/identify", body);
+  }
+
+  /** What was last measured of this PC's leads; null when nothing was. */
+  async cableNull(): Promise<CableNull | null> {
+    return (await this.request<{ cable_null: CableNull | null }>("GET", "/instruments/cable-null")).cable_null;
+  }
+
+  /** Measure the leads, tips shorted. Turns the output on for a moment. */
+  measureCableNull(username: string, testCurrentA: number): Promise<CableNull> {
+    return this.request("POST", "/instruments/cable-null", { username, test_current_a: testCurrentA });
   }
 
   // --- transport ---------------------------------------------------------
