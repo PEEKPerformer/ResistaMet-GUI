@@ -5,8 +5,8 @@ dict whose shape the desktop client copied by hand; as a model it is exported
 with the other contracts (``tools/export_contracts.py``) and the client's type
 is generated from it.
 
-Every field is required, nullable where there may be nothing to report, so
-the reply always has the same keys. No Qt.
+Every field is always in the reply, nullable where there may be nothing to
+report; a list is then empty. No Qt.
 
 ``SafetyAckFields`` is the other half of a pending prompt: what an answer to
 the touch-safety question may carry beside its choice.
@@ -82,6 +82,16 @@ class InstrumentInfo(EventModel):
     max_power_w: Optional[float]
 
 
+class OutputInDoubt(EventModel):
+    """An instrument whose output was turned on and never confirmed off.
+
+    ``since`` is when it was turned on, a Unix time; None when unknown.
+    """
+
+    address: str
+    since: Optional[float]
+
+
 class SessionStatus(EventModel):
     """One session: its state and the run it is on, or was last on."""
 
@@ -102,3 +112,9 @@ class SessionStatus(EventModel):
     #: found, whichever is newer; None until one has happened. A client that
     #: reloads has lost the event that said so, and reads it back here.
     instrument: Optional[InstrumentInfo]
+    #: Outputs that may be on with no run in charge of them: a run lost its
+    #: link, or a program died, this one or another, before a restart or
+    #: since (``output_marker``). The next identify or run at the address
+    #: turns it off; ``POST /session/output-checked`` is for a person who
+    #: has looked at the front panel.
+    output_may_be_on: List[OutputInDoubt] = Field(default_factory=list)

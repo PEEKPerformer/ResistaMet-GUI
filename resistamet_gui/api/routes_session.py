@@ -159,6 +159,30 @@ def abort(session: MeasurementSession = Depends(get_session),
     return session.status()
 
 
+class OutputChecked(BaseModel):
+    address: str = Field(min_length=1)
+
+
+@router.post("/output-checked")
+def output_checked(body: OutputChecked, session: MeasurementSession = Depends(get_session),
+                    role: str = Depends(require_token)):
+    """A person has looked at the front panel: the output is off.
+
+    Ends the report in ``output_may_be_on`` for an instrument that will not
+    answer any more. Not needed otherwise: the next identify or run at the
+    address turns the output off and confirms it. The ``ui`` role only;
+    software cannot have looked. 409 while somebody is using the instrument.
+    """
+    if role != UI_ROLE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                             detail="only a person can say what the front panel shows")
+    try:
+        session.output_checked(body.address)
+    except InstrumentBusy as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+    return session.status()
+
+
 @router.post("/pause")
 def pause(session: MeasurementSession = Depends(get_session),
            role: str = Depends(require_token)):

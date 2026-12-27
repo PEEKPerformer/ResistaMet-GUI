@@ -126,11 +126,18 @@ One sidecar drives one instrument and one run at a time.
   "last_seq": 77,
   "pending_prompt": null,
   "instrument": {"address": "GPIB0::24::INSTR", "idn": "KEITHLEY …", "model": "2420",
-                 "max_source_v": 63.0, "max_source_i": 3.15, "max_power_w": 66.0}
+                 "max_source_v": 63.0, "max_source_i": 3.15, "max_power_w": 66.0},
+  "output_may_be_on": []
 }
 ```
 
-`run_id`, `mode`, `started_by` and `path` describe the current run, or the last one after it ends; all are `null` before the first. `started_by` is the role that [started the run](#who-started-a-run). `instrument` is the instrument the last run connected to or the last identify found (`model` and the limits are `null` when `*IDN?` names a model the limits table does not know). `pending_prompt` has the fields of the `prompt` event. Every key is always present.
+`run_id`, `mode`, `started_by` and `path` describe the current run, or the last one after it ends; all are `null` before the first. `started_by` is the role that [started the run](#who-started-a-run). `instrument` is the instrument the last run connected to or the last identify found (`model` and the limits are `null` when `*IDN?` names a model the limits table does not know). `pending_prompt` has the fields of the `prompt` event. `output_may_be_on` lists outputs that may be on with nobody in charge of them ([below](#an-output-left-on)); it is empty when all is well. Every key is always present.
+
+### An output left on
+
+The driver writes `~/.resistamet/output/<address>.json` before it sends `:OUTP ON` and deletes it when `:OUTP?` has answered 0. A program that crashes or is killed in between, or a run that loses its link, leaves the file, so the next session still knows, whether it is this program started again, the PySide6 window or a script. `output_may_be_on` gives each such `address` and `since`, the time its output was turned on. An address somebody is using, that is whose [instrument lock](#the-instrument-lock) is held, is not listed; a run that starts on such an output lists it until its reset has turned it off.
+
+The next `identify` or run at that address turns the output off. For an instrument that will not answer any more (switched off, moved), the `ui` role can say what the front panel shows with `POST /session/output-checked`. Nothing else removes an entry; it does not expire. Simulated runs keep theirs apart, in `output/simulated`.
 
 ## Routes
 
@@ -148,6 +155,7 @@ Non-finite floats (an unmeasured temperature, an uncertainty that could not be c
 | `POST /session/pause`, `POST /session/resume` | | `SessionStatus` | 409 no run in progress |
 | `POST /session/mark` | `{"label": "MARK"}` (label optional) | `SessionStatus` | 409 no run in progress |
 | `POST /session/prompt` | `{"prompt_id", "choice", "fields": {}}` | `SessionStatus` | 409 no prompt pending; 409 `prompt_id` stale or already answered; 422 `choice` not among the prompt's `options`, or `fields` the prompt does not take ([Prompts](#prompts)); 403 prompt needs a human and the role is not `ui`. Each leaves the prompt pending |
+| `POST /session/output-checked` | `{"address"}` | `SessionStatus`. A person has looked: [that output](#an-output-left-on) is off. | 403 a role other than `ui`; 409 the instrument is in use |
 | `GET /session/events` | query `since_seq` (0), `run_id` (all runs), `limit` (500) | `{"events": [Event…], "gap": bool, "last_seq": int}` | |
 | `POST /session/shutdown` | | `{"status": "stopping"}` | |
 
@@ -296,7 +304,7 @@ log:cleanup, run_ended
 
 `run_ended.reason` values: `completed`, `target_samples`, `duration`, `user_stop` (these four are `ok: true`); `aborted`, `cancelled`, `prompt_timeout`, `spot_refused`, `instrument_busy`, `compliance_stop`, `overpower`, `power_envelope`, `connect_failed`, `configure_failed`, `output_on_failed`, `aux_connect_failed`, `file_create_failed`, `read_error`, `write_error`, `worker_error`.
 
-After a run ended with `output_verified: false`, the session's first connection back to that address turns the output off before anything else (the run's `*RST`, or `:OUTP OFF` right after `*IDN?` in `identify`) and logs `output_off_recovered`; that `log` has no `run_id` when it comes from `identify`.
+After a run ended with `output_verified: false`, or a program died with the output on ([An output left on](#an-output-left-on)), the first connection back to that address turns the output off before anything else (the run's `*RST`, or `:OUTP OFF` right after `*IDN?` in `identify`) and logs `output_off_recovered`; that `log` has no `run_id` when it comes from `identify`.
 
 ## Prompts
 

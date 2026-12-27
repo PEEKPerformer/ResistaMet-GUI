@@ -461,7 +461,7 @@ class TestSaveRobustness:
         def refuse(path, data):
             raise config_module.ConfigSaveError("read-only")
 
-        monkeypatch.setattr(config_module, '_write_json_atomically', refuse)
+        monkeypatch.setattr(config_module, 'write_json_atomically', refuse)
 
         manager = ConfigManager(config_file=str(tmp_path / 'config.json'),
                                 raise_on_save_error=True)

@@ -43,6 +43,7 @@ cd desktop && npm run dev      # then open http://localhost:1420/?backend=http:/
 | The data folder choice | not used | `data-folder.json` in the app's per-user data directory |
 | Backend log | The terminal you started `tauri dev` from | One file per launch, `backend-<milliseconds since 1970>.log`, in the app's log directory; the newest ten are kept |
 | Instrument locks | `~/.resistamet/locks/` | the same |
+| Outputs that may be on ([API → An output left on](api.md#an-output-left-on)) | `~/.resistamet/output/` | the same |
 | Window state (selected operator, sample name, each operator's tab values, theme, current map id) | the webview's local storage | the same |
 
 The app's identifier is `edu.uconn.adamson.resistamet`, and the two directories are wherever Tauri puts per-user data and logs for that identifier. By Tauri's convention that is `~/Library/Application Support/<identifier>` and `~/Library/Logs/<identifier>` on macOS, and `%APPDATA%\<identifier>` and `%LOCALAPPDATA%\<identifier>\logs` on Windows. These paths were not checked on an installed build for this page.

@@ -718,8 +718,10 @@ required on every request (`Authorization: Bearer`) and the WS query.
 4. Only after that grace period does the parent (Tauri, step 3) kill the process tree.
 
 **Accepted residual risk:** a hard kill mid-VISA call (or during a long sweep `:READ?`) leaves the output
-ON. The UI must warn about it. Step 3 adds a startup check: if the previous run's `run_ended` was never
-recorded, the sidecar sends `:OUTP OFF` to that address before accepting commands.
+ON. The UI must warn about it. The driver records on disk that an output may be on before it turns it on
+(`output_marker.py`, 2026-12-27), so the next start knows and reports it as `output_may_be_on` in the
+session status; the first identify or run at that address turns it off. Sending `:OUTP OFF` at startup,
+before anybody asks, is not built: it puts traffic on the bus unasked and needs the bench.
 
 ---
 

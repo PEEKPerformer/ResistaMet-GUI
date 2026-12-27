@@ -153,7 +153,7 @@ def _read_json_object(path: str) -> Dict:
     return loaded
 
 
-def _write_json_atomically(path: str, data: Dict) -> None:
+def write_json_atomically(path: str, data: Dict) -> None:
     """Write ``data`` to ``path`` so a reader sees the old file or the new one.
 
     The temporary file is created with ordinary permissions and then given
@@ -358,7 +358,7 @@ class ConfigManager:
         if self.read_only:
             raise ConfigSaveError(f"'{path}' was opened read-only")
         try:
-            _write_json_atomically(path, data)
+            write_json_atomically(path, data)
         except ConfigSaveError:
             if self.raise_on_save_error:
                 raise
