@@ -7,7 +7,7 @@
 // backend gave rather than one it made up.
 
 import type { BackendInfo } from "./backend";
-import type { AgentLimitCheck, ClientInfo, Mode, RunRequest, SettingsWarning } from "../generated/settings";
+import type { AgentLimitCheck, ClientInfo, ConfigStatus, Mode, RunRequest, SettingsWarning } from "../generated/settings";
 import type { EventEnvelope } from "../generated/events";
 import type { InstrumentInfo, SessionStatus } from "../generated/session";
 import type { RunList } from "../generated/results";
@@ -15,6 +15,8 @@ import type { MapImage, MapImageRegistration, SpotMap, SpotPreflight, SpotPrefli
 import { version as packageVersion } from "../../package.json";
 import { describeDetail } from "./apiDetail";
 import { ApiError } from "./apiError";
+import type { CableNull } from "./cableNull";
+import type { RunSummary } from "./continuous/lastRun";
 import { ReplyOrder } from "./replyOrder";
 import { isTimeout, timeoutFor, timeoutSignal } from "./requestTimeout";
 
@@ -142,6 +144,8 @@ export interface RunQuery {
 export interface ApiHooks {
   /** The status GET /session and every session command answer with. */
   onStatus?: (status: SessionStatus) => void;
+  /** The backend has started this run. */
+  onStarted?: (runId: string, request: StartRequest) => void;
   /** The backend accepted an answer to this prompt. */
   onPromptAnswered?: (promptId: string) => void;
   /** The run the UI believes this prompt belongs to, sent with the answer so
@@ -165,6 +169,7 @@ export class ApiClient {
 
   async start(request: StartRequest): Promise<{ run_id: string }> {
     const reply = await this.request<{ run_id: string }>("POST", "/session/start", { ...request, client: CLIENT });
+    this.hooks.onStarted?.(reply.run_id, request);
     // Start answers with the run id only. Read the status before returning,
     // so the caller's "busy" does not end on a screen that still says idle.
     await this.status().catch(() => undefined);
@@ -211,6 +216,11 @@ export class ApiClient {
     return status;
   }
 
+  /** A person has looked at that instrument: its output is off. */
+  outputChecked(address: string): Promise<SessionStatus> {
+    return this.sessionRequest("POST", "/session/output-checked", { address });
+  }
+
   events(sinceSeq = 0, runId?: string, limit = 500): Promise<EventPage> {
     const params = new URLSearchParams({ since_seq: String(sinceSeq), limit: String(limit) });
     if (runId) params.set("run_id", runId);
@@ -231,6 +241,16 @@ export class ApiClient {
   }
 
   // --- settings ----------------------------------------------------------
+
+  /** Whether the settings files could be read. Asking again is trying again. */
+  configStatus(): Promise<ConfigStatus> {
+    return this.request("GET", "/config");
+  }
+
+  /** Go on with the defaults in place of a file that cannot be read. */
+  goOnWithDefaults(): Promise<ConfigStatus> {
+    return this.request("POST", "/config/acknowledge");
+  }
 
   users(): Promise<{ users: string[]; last_user: string | null }> {
     return this.request("GET", "/users");
@@ -283,6 +303,16 @@ export class ApiClient {
     const params = new URLSearchParams({ q: search, offset: String(offset) });
     if (user) params.set("user", user);
     return this.request("GET", `/results?${params}`);
+  }
+
+  /** Open the run's folder on this PC, with its file selected. */
+  async showRun(id: string): Promise<void> {
+    await this.request("POST", `/results/show?id=${encodeURIComponent(id)}`);
+  }
+
+  /** A run's header, statistics and result, from its file. */
+  runSummary(id: string): Promise<RunSummary> {
+    return this.request("GET", `/results/summary?path=${encodeURIComponent(id)}`);
   }
 
   /** A run's CSV text, also when it is stored as .csv.gz or .h5. */
@@ -364,6 +394,16 @@ export class ApiClient {
     if (visaLibrary !== undefined) body.visa_library = visaLibrary;
     if (gpibInterface !== undefined) body.gpib_interface = gpibInterface;
     return this.request("POST", "/instruments/identify", body);
+  }
+
+  /** What was last measured of this PC's leads; null when nothing was. */
+  async cableNull(): Promise<CableNull | null> {
+    return (await this.request<{ cable_null: CableNull | null }>("GET", "/instruments/cable-null")).cable_null;
+  }
+
+  /** Measure the leads, tips shorted. Turns the output on for a moment. */
+  measureCableNull(username: string, testCurrentA: number): Promise<CableNull> {
+    return this.request("POST", "/instruments/cable-null", { username, test_current_a: testCurrentA });
   }
 
   // --- transport ---------------------------------------------------------

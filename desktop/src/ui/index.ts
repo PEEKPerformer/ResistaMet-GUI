@@ -1,7 +1,6 @@
 // The primitives of the redesigned UI. Props in, events out: none of them
 // knows the session, the settings or the backend.
 
-export { Base } from "./Base/Base";
 export { Dialog, type DialogProps } from "./Dialog/Dialog";
 export { ALWAYS_LIVE, useModal } from "./Dialog/useModal";
 export { Drawer, type DrawerProps } from "./Drawer/Drawer";

@@ -23,14 +23,20 @@ test("a dead backend's run is not shown as still measuring", async ({ app, backe
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.startRun();
   await app.measureMore(1);
+  await expect(app.main.locator('li[data-state="reported"]')).toHaveCount(1);
   await backend.kill();
   await expect(app.runBar).toContainText(/Output, was on \d+:\d\d ago/);
-  await expect(app.badge("Measuring")).toBeHidden();
-  await expect(app.badge("Lost contact")).toBeVisible();
-  await expect(app.badge("not live")).toBeVisible();
+  await expect(app.main).toContainText(/last reading, 0:\d\d ago/);
+  await expect(app.main).toContainText("nothing since readings stopped");
+  // What the instrument had reported is no report any more.
+  await expect(app.main.locator('li[data-state="reported"]')).toHaveCount(0);
   // Stop is still offered, and says that it did not get through.
   await app.stop();
-  await expect(app.main).toContainText("Stop did not get through");
+  await expect(app.runBar.getByRole("alert")).toContainText("Stop did not get through");
+  // That was about a run that is over.
+  await backend.start();
+  await expect(app.main).toContainText("was cut off");
+  await expect(app.runBar).not.toContainText("Stop did not get through");
 });
 
 test("after a restart the operator is told the run was cut off", async ({ app, backend }) => {
@@ -44,6 +50,7 @@ test("after a restart the operator is told the run was cut off", async ({ app, b
   await expect(app.startButton).toBeVisible();
   await expect(app.main).toContainText("The Resistance run on film 3 was cut off");
   await expect(app.main).toContainText(/Rows up to then: \S+\.csv/);
-  await expect(app.main).toContainText("Output may still be on");
-  await expect(app.badge("cut off")).toBeVisible();
+  await expect(app.main).toContainText(/Output of \S+ may still be on/);
+  // Its numbers are gone with it: the display is the next run's.
+  await expect(app.main).not.toContainText(/reading \d/);
 });

@@ -33,13 +33,13 @@ test("only Discard drops an edit: not a click outside, not Escape", async ({ app
 
 test("a saved timing setting reaches a tab that is already open", async ({ app }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
-  await expect(app.field("Sampling rate")).toHaveValue("10.00");
+  await expect(app.field("Rate")).toHaveValue("10.0");
   const dialog = await app.openSettings("Timing");
   await app.setField("Sampling rate", "4", dialog);
   await dialog.getByRole("button", { name: /^Save/ }).click();
   await expect(dialog).toContainText("Saved");
   await dialog.getByRole("button", { name: "Close" }).last().click();
-  await expect(app.field("Sampling rate")).toHaveValue("4.000");
+  await expect(app.field("Rate")).toHaveValue("4.00");
 });
 
 test("a question from a run goes on top of the settings and leaves the edits", async ({ app, backend }) => {

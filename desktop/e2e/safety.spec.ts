@@ -5,7 +5,7 @@ async function startAt40V(app: App): Promise<void> {
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.goTo("Voltage source");
   await app.setField("Voltage", "40");
-  await expect(app.main).toContainText("40 V is at or above the 30 V touch-safety threshold");
+  await expect(app.main).toContainText(/40\sV on the leads, touch threshold 30\sV\. Asks before it turns on\./);
   await app.startRun();
   await expect(app.dialog).toContainText("40 V on the leads and on film 3");
   await expect(app.dialog).toContainText("Output is off");
@@ -34,5 +34,13 @@ test("a run above 30 V measures once it is acknowledged, and asks again next tim
   expect(file.rows.length).toBeGreaterThanOrEqual(2);
 
   await app.startRun();
+  await expect(app.dialog).toContainText("40 V on the leads");
+});
+
+test("a Stop that does not get through is said beside it, with the question open", async ({ app, backend }) => {
+  await startAt40V(app);
+  await backend.kill();
+  await app.stop();
+  await expect(app.runBar.getByRole("alert")).toContainText("Turn the output off at the instrument.");
   await expect(app.dialog).toContainText("40 V on the leads");
 });

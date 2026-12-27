@@ -24,7 +24,7 @@ export interface DataFolderState {
 }
 
 /** Whether the dialog opens by itself: nothing chosen yet, or the choice
- *  could not be used. `dismissed` is this launch's "not now". */
+ *  could not be used. `dismissed`: it has been answered with "not now". */
 export function shouldAskForDataFolder(state: DataFolderState | null, dismissed: boolean): boolean {
   if (state === null || !state.managed || dismissed) return false;
   return !state.chosen || state.unavailable !== null;

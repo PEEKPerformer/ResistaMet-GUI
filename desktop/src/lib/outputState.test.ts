@@ -30,6 +30,7 @@ const RUNNING: OutputFacts = {
   limit: "5 V",
   reading: { volts: 0.1024, at: NOW - 14_000 },
   inDoubt: false,
+  seenOffAt: null,
   offAt: null,
   now: NOW,
 };
@@ -54,6 +55,14 @@ test("without contact nothing is known to be off, whatever the run was doing", (
   assert.equal(edgeOf(outputOf({ ...inState("awaiting_prompt"), lost: true })), "lost");
 });
 
+test("a person who has looked at the front panel ends the alarm, and is not taken for the instrument", () => {
+  const output = outputOf({ ...RUNNING, lost: true, seenOffAt: NOW });
+  assert.equal(edgeOf(output), "unknown");
+  assert.match(lampWords(output).small, /seen off at \d/);
+  // Contact again, and the run is still going: it is on after all.
+  assert.equal(outputOf({ ...RUNNING, seenOffAt: NOW }).state, "on");
+});
+
 test("with no run, off is said only once the instrument has read back off", () => {
   assert.equal(outputOf(IDLE).state, "unknown");
   assert.equal(outputOf({ ...IDLE, offAt: NOW }).state, "off");
@@ -61,6 +70,12 @@ test("with no run, off is said only once the instrument has read back off", () =
   assert.equal(edgeOf(outputOf({ ...IDLE, offAt: NOW, inDoubt: true })), "lost");
   // Nor does a run that has only begun to connect to it.
   assert.equal(edgeOf(outputOf({ ...RUNNING, energized: false, reading: null, inDoubt: true })), "lost");
+});
+
+test("a question asked before the run has reached an output left on does not call it off", () => {
+  // The touch-safety question comes before the instrument is opened, and only
+  // the run's reset turns off what a crash left on.
+  assert.equal(edgeOf(outputOf({ ...inState("awaiting_prompt"), energized: false, reading: null, inDoubt: true })), "lost");
 });
 
 test("the hazard is what the leads can reach, not what they read", () => {

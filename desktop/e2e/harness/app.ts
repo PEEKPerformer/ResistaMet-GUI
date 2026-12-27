@@ -15,10 +15,13 @@ export interface Remembered {
   theme?: "dark" | "light" | "system";
 }
 
+/** "reading 1 260", "mean of 183 readings", "12 samples". */
+const COUNT = /\breading (\d[\d\s]*)|(\d[\d\s]*) (?:readings|samples)/;
+
 export class App {
   constructor(
     readonly page: Page,
-    private readonly backend: Pick<Backend, "url" | "token" | "addOperator">,
+    private readonly backend: Pick<Backend, "url" | "token" | "addOperator" | "call">,
   ) {}
 
   /** Open the app as a first launch, or as one whose operator has already
@@ -78,19 +81,19 @@ export class App {
   }
 
   async goTo(view: Mode | "Results"): Promise<void> {
-    await this.rail.getByRole("button", { name: view }).click();
-    await expect(this.page.getByRole("heading", { name: view }).or(this.main.getByText("Files", { exact: true }))).toBeVisible();
+    const entry = this.rail.getByRole("button", { name: view });
+    await entry.click();
+    await expect(entry).toHaveAttribute("aria-current", "page");
   }
 
   /** Pick a profile in the operator dialog, or make it if it is new. */
   async selectOperator(name: string): Promise<void> {
     if (!(await this.dialog.isVisible())) await this.rail.getByRole("button", { name: "Change operator" }).click();
-    await expect(this.dialog.getByText("Loading…")).toBeHidden();
-    const known = this.dialog.getByRole("button", { name, exact: true });
-    if (await known.isVisible()) {
-      await known.click();
+    const { users } = await this.backend.call("GET", "/users");
+    if (users.includes(name)) {
+      await this.dialog.getByRole("button", { name, exact: true }).click();
     } else {
-      await this.dialog.getByPlaceholder("New profile name").fill(name);
+      await this.dialog.getByRole("textbox", { name: /operator$/ }).fill(name);
       await this.dialog.getByRole("button", { name: "Add" }).click();
     }
     await expect(this.dialog).toBeHidden();
@@ -127,6 +130,11 @@ export class App {
 
   // --- a run ----------------------------------------------------------------
 
+  /** What a finished run came to, on the views that show it as a card. */
+  get result(): Locator {
+    return this.main.getByRole("region", { name: "Result" });
+  }
+
   get startButton(): Locator {
     return this.main.getByRole("button", { name: /^(Start|Run sweep)$/ });
   }
@@ -137,7 +145,7 @@ export class App {
 
   async pause(): Promise<void> {
     await this.runBar.getByRole("button", { name: "Pause" }).click();
-    await expect(this.badge("Paused")).toBeVisible();
+    await expect(this.badge("Paused").or(this.badge("last reading before the pause"))).toBeVisible();
   }
 
   async resume(): Promise<void> {
@@ -174,22 +182,24 @@ export class App {
   }
 
   async expectMeasuring(): Promise<void> {
-    await expect(this.badge("Measuring")).toBeVisible();
+    await expect(this.badge("Measuring").or(this.badge(/^reading /))).toBeVisible();
   }
 
   async expectEnded(reason: string): Promise<void> {
-    await expect(this.badge(`ended: ${reason}`)).toBeVisible();
+    const onCard = reason === "user stop" ? /Stopped after/ : new RegExp(reason);
+    await expect(this.badge(`ended: ${reason}`).or(this.result.getByText(onCard))).toBeVisible();
   }
 
   /** How many readings the screen says it has. */
   async samples(): Promise<number> {
-    const text = await this.main.getByText(/\d+ samples/).textContent();
-    return Number(/(\d+) samples/.exec(text ?? "")?.[1]);
+    const text = (await this.main.getByText(COUNT).first().textContent()) ?? "";
+    const [, before, after] = COUNT.exec(text) ?? [];
+    return Number((before ?? after ?? "").replace(/\s/g, ""));
   }
 
   /** Wait for that many more readings than are on screen now. */
   async measureMore(count: number): Promise<void> {
-    await expect(this.main.getByText(/\d+ samples/)).toBeVisible();
+    await expect(this.main.getByText(COUNT).first()).toBeVisible();
     const target = (await this.samples()) + count;
     await expect.poll(() => this.samples()).toBeGreaterThanOrEqual(target);
   }

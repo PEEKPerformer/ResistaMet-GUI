@@ -378,6 +378,17 @@ class TestCursorAcrossRuns:
         assert gap is True
         assert len(events) == 8
 
+    def test_a_position_past_the_end_is_another_processs(self):
+        """A window that was at event 40 when the backend died resumes against
+        a new one that has sent two: it has seen neither."""
+        hub = EventHub(clock=lambda: 0.0)
+        for seq in (1, 2):
+            hub._deliver(_event('log', seq=seq, run_id=None, level='info',
+                                code='output_off_recovered', message='m'))
+        events, gap = hub.history(since_cursor=40)
+        assert [e.cursor for e in events] == [1, 2] and gap is False
+        assert hub.history(since_cursor=2) == ([], False)
+
     def test_nothing_delivered_is_not_a_gap(self):
         assert EventHub().history(since_cursor=0) == ([], False)
 

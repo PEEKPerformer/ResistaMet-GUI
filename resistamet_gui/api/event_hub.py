@@ -172,6 +172,11 @@ class EventHub:
         """
         with self._history_lock:
             ring = list(self._history)
+            newest = self.cursor
+        if since_cursor is not None and since_cursor > newest:
+            # No position of this process: the client was following one that
+            # died, and has seen nothing of this one.
+            since_cursor = 0
         if since_cursor is not None:
             events = [e for e in ring if e.cursor > since_cursor]
             gap = bool(ring) and ring[0].cursor > since_cursor + 1

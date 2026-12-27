@@ -1,0 +1,62 @@
+/* The page everything stands on: the tokens, the typeface, the ink, the focus
+   ring and the reset. Everything else is styled in its component's module. */
+
+@import "./theme.css";
+
+/* The reset has no specificity, so that any component's rule wins over it. */
+:where(*, *::before, *::after) {
+  box-sizing: border-box;
+}
+
+:where(h1, h2, h3, p, ul, ol, dl, dd, fieldset, table, th, td, button, input, select) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font: inherit;
+}
+
+:where(ul, ol) {
+  list-style: none;
+}
+
+:where(button, input, select) {
+  background: none;
+  font-variant-numeric: inherit;
+  color: inherit;
+  text-align: inherit;
+}
+
+:where(b) {
+  font-weight: 700;
+}
+
+:where(svg) {
+  display: block;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--panel);
+  color: var(--ink);
+  font: 500 var(--type-body) / 1.35 var(--font);
+  font-variant-numeric: tabular-nums lining-nums;
+  -webkit-font-smoothing: antialiased;
+  /* The frame scrolls inside itself, never as a page. */
+  overflow: hidden;
+  user-select: none;
+}
+
+:where(input) {
+  user-select: text;
+}
+
+:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}

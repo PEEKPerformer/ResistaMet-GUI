@@ -25,30 +25,31 @@ export interface PlotPalette {
 }
 
 /** The screen: CSS variables, so a theme change recolours a plot that is
- *  not being redrawn. */
+ *  not being redrawn. What is not a voltage, a current or a resistance has
+ *  no colour of its own. */
 export const SCREEN: PlotPalette = {
   background: "transparent",
-  plot: "var(--bg-panel)",
-  text: "var(--fg)",
-  muted: "var(--axis-text)",
-  grid: "var(--grid-line)",
-  frame: "var(--border-strong)",
-  flag: "var(--danger)",
-  data: { r: "var(--data-r)", v: "var(--data-v)", i: "var(--data-i)", aux: "var(--data-aux)", derived: "var(--data-derived)" },
+  plot: "var(--glass)",
+  text: "var(--ink)",
+  muted: "var(--ink-2)",
+  grid: "var(--glass-line)",
+  frame: "var(--glass-dot)",
+  flag: "var(--hazard-mark)",
+  data: { r: "var(--quantity-r)", v: "var(--quantity-v)", i: "var(--quantity-i)", aux: "var(--ink-2)", derived: "var(--quantity-r)" },
   fontFamily: "inherit",
 };
 
-/** A file: dark on white, whatever the app's theme. The data colours are
- *  those of styles/tokens.css, which a file cannot refer to. */
+/** A file: dark on white, whatever the app's theme. The colours are the light
+ *  theme's in styles/theme.css, which a file cannot refer to. */
 export const PRINT: PlotPalette = {
   background: "#ffffff",
   plot: "#ffffff",
-  text: "#14181f",
-  muted: "#444c58",
-  grid: "#dfe3e8",
-  frame: "#8a94a3",
-  flag: "#c22f35",
-  data: { r: "#d55e00", v: "#0072b2", i: "#009e73", aux: "#cc79a7", derived: "#e69f00" },
+  text: "#14191b",
+  muted: "#414a4c",
+  grid: "#dfe3e0",
+  frame: "#8a948e",
+  flag: "#a06800",
+  data: { r: "#bc4c00", v: "#0064b0", i: "#8e3f7e", aux: "#414a4c", derived: "#bc4c00" },
   fontFamily: "Helvetica, Arial, sans-serif",
 };
 
@@ -87,6 +88,8 @@ export interface PlotSpec {
   width: number;
   height: number;
   palette: PlotPalette;
+  /** The size of the axis text; 11 unless given. */
+  text?: number | undefined;
   /** `ticks` for an axis that is not a quantity: named places along it. */
   x: { label: string; scale: Scale; unit: string | "time"; ticks?: Ticks };
   panels: Panel[];
@@ -97,7 +100,7 @@ export interface PlotSpec {
 }
 
 /** What is the same for every plot: where it is drawn, and in what. */
-export type Frame = Pick<PlotSpec, "id" | "width" | "height" | "palette" | "heading">;
+export type Frame = Pick<PlotSpec, "id" | "width" | "height" | "palette" | "text" | "heading">;
 
 export interface PlacedPanel {
   key: string;
@@ -112,15 +115,24 @@ export interface PlotFigure {
   panels: PlacedPanel[];
 }
 
-const TEXT = 11;
-/** Mean width of a character at that size, for text that must be placed
- *  after other text. Exact widths need a browser. */
-const CHAR = 6.3;
-const RIGHT = 18;
-/** Tick labels and the axis title under the last panel. */
-const FOOT = 34;
-/** The title line over each panel. */
-const PANEL_HEAD = 20;
+/** The lengths that go with a size of text. */
+function lengths(text = 11) {
+  const at = text / 11;
+  return {
+    text,
+    /** Mean width of a character, for text that must be placed after other
+     *  text. Exact widths need a browser. */
+    char: 6.3 * at,
+    right: 18 * at,
+    /** Tick labels and the axis title under the last panel. */
+    foot: 34 * at,
+    /** The title line over each panel. */
+    head: 20 * at,
+    /** From one tick to the next, at the least. */
+    tickX: 90 * at,
+    tickY: 38 * at,
+  };
+}
 const PANEL_MIN = 48;
 const HEADING = 40;
 const LINE_WIDTH = 1.5;
@@ -156,12 +168,14 @@ function pointPath(x: number[], y: number[], r: number, toX: (v: number) => numb
 }
 
 /** How many panels fit in a height and can still be read. */
-export function panelsThatFit(height: number): number {
-  return Math.max(1, Math.floor((height - FOOT) / (PANEL_HEAD + PANEL_MIN)));
+export function panelsThatFit({ height, text }: Pick<Frame, "height" | "text">): number {
+  const { foot, head } = lengths(text);
+  return Math.max(1, Math.floor((height - foot) / (head + PANEL_MIN)));
 }
 
 export function layoutPlot(spec: PlotSpec): PlotFigure {
   const { palette, width, height, x } = spec;
+  const { text: TEXT, char: CHAR, right: RIGHT, foot: FOOT, head: PANEL_HEAD, tickX, tickY } = lengths(spec.text);
   const prims: Prim[] = [];
   const clips: Clip[] = [];
   const head = spec.heading ? HEADING : 0;
@@ -174,7 +188,7 @@ export function layoutPlot(spec: PlotSpec): PlotFigure {
   const placed = spec.panels.map((panel, k) => {
     const top = y + PANEL_HEAD;
     y = top + share * weights[k]!;
-    return { panel, top, bottom: y, ticks: quantityTicks(panel.scale, panel.unit, clamp((y - top) / 38, 2, 8), panel.bars !== undefined) };
+    return { panel, top, bottom: y, ticks: quantityTicks(panel.scale, panel.unit, clamp((y - top) / tickY, 2, 8), panel.bars !== undefined) };
   });
   const widest = Math.max(4, ...placed.flatMap((p) => p.ticks.labels.map((label) => label.length)));
   // In steps, so that a digit more or less does not move the whole plot.
@@ -189,7 +203,7 @@ export function layoutPlot(spec: PlotSpec): PlotFigure {
     );
   }
 
-  const columns = clamp((right - left) / 90, 2, 10);
+  const columns = clamp((right - left) / tickX, 2, 10);
   const xTicks: Ticks = x.ticks ?? (x.unit === "time" ? timeTicks(x.scale, columns) : quantityTicks(x.scale, x.unit, columns));
 
   placed.forEach(({ panel, top, bottom, ticks }, k) => {
@@ -217,9 +231,9 @@ export function layoutPlot(spec: PlotSpec): PlotFigure {
       if (mark.at < x.scale.min || mark.at > x.scale.max) continue;
       const at = toX(mark.at);
       prims.push(vertical(at, top, bottom, { stroke: palette.muted, dash: "4 3" }));
-      if (k > 0 || mark.label.length > MARK_LABEL_MAX) continue;
+      if (k > 0 || mark.label.length > MARK_LABEL_MAX || bottom - top < 3 * TEXT) continue;
       const fits = at + 4 + mark.label.length * CHAR <= right;
-      prims.push({ kind: "text", x: fits ? at + 4 : at - 4, y: top + 14, text: mark.label, size: 10, fill: palette.muted, anchor: fits ? "start" : "end" });
+      prims.push({ kind: "text", x: fits ? at + 4 : at - 4, y: top + TEXT + 3, text: mark.label, size: TEXT - 1, fill: palette.muted, anchor: fits ? "start" : "end" });
     }
 
     if (panel.level !== undefined) prims.push(horizontal(toY(panel.level), left, right, { stroke: palette.muted, dash: "6 4" }));
@@ -253,17 +267,17 @@ export function layoutPlot(spec: PlotSpec): PlotFigure {
       if (to > left) prims.push({ kind: "rect", x: from, y: top, width: to - from, height: 3, fill: palette.flag });
     }
 
-    panelHead(prims, panel, axisTitle(panel.label, ticks.unit), left, top - 7, palette);
+    panelHead(prims, panel, axisTitle(panel.label, ticks.unit), left, top - 0.35 * PANEL_HEAD, palette, TEXT);
   });
 
   xTicks.at.forEach((at, i) => {
     const last = toX(at) > right - 10;
-    prims.push({ kind: "text", x: last ? right + RIGHT - 2 : toX(at), y: bottom + 14, text: xTicks.labels[i]!, size: TEXT, fill: palette.muted, anchor: last ? "end" : "middle" });
+    prims.push({ kind: "text", x: last ? right + RIGHT - 2 : toX(at), y: bottom + 1.3 * TEXT, text: xTicks.labels[i]!, size: TEXT, fill: palette.muted, anchor: last ? "end" : "middle" });
   });
-  prims.push({ kind: "text", x: (left + right) / 2, y: bottom + 29, text: axisTitle(x.label, xTicks.unit), size: TEXT, fill: palette.text, anchor: "middle" });
+  prims.push({ kind: "text", x: (left + right) / 2, y: bottom + 2.65 * TEXT, text: axisTitle(x.label, xTicks.unit), size: TEXT, fill: palette.text, anchor: "middle" });
 
   const said = [...new Set((spec.flags ?? []).map((span) => flagText(span.flag)))].join(", ");
-  if (said) prims.push({ kind: "text", x: right, y: head + PANEL_HEAD - 7, text: `▬ ${said}`, size: TEXT, fill: palette.flag, anchor: "end" });
+  if (said) prims.push({ kind: "text", x: right, y: head + 0.65 * PANEL_HEAD, text: `▬ ${said}`, size: TEXT, fill: palette.flag, anchor: "end" });
 
   return {
     scene: { width, height, fontFamily: palette.fontFamily, background: palette.background, clips, prims },
@@ -273,14 +287,15 @@ export function layoutPlot(spec: PlotSpec): PlotFigure {
 }
 
 /** The panel's axis title, then a key to its curves when it has several. */
-function panelHead(prims: Prim[], panel: Panel, title: string, left: number, y: number, palette: PlotPalette): void {
+function panelHead(prims: Prim[], panel: Panel, title: string, left: number, y: number, palette: PlotPalette, size: number): void {
+  const { char: CHAR } = lengths(size);
   let x = left;
   const swatch = (curve: Curve) => {
     prims.push({ kind: "line", x1: x, y1: y - 4, x2: x + 16, y2: y - 4, stroke: palette.data[curve.color], strokeWidth: 2.5, ...(curve.dashed ? { dash: "5 3" } : {}) });
     x += 21;
   };
   const text = (words: string, fill: string) => {
-    prims.push({ kind: "text", x, y, text: words, size: TEXT, fill });
+    prims.push({ kind: "text", x, y, text: words, size, fill });
     x += words.length * CHAR + 16;
   };
   if (panel.curves.length === 1) swatch(panel.curves[0]!);

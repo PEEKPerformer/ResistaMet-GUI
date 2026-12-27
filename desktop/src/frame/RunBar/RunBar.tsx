@@ -27,6 +27,9 @@ export interface RunBarProps {
   running: boolean;
   /** Stop was asked for and is not done. It can be pressed again. */
   stopping?: boolean | undefined;
+  /** Stop did not get through, and why. It is said here, in place of the
+   *  facts, because a question can cover everything under the bar. */
+  stopFailed?: string | undefined;
   onStop: () => void;
   /** Absent where a run cannot be paused. */
   pause?: { paused: boolean; onToggle: () => void } | undefined;
@@ -38,18 +41,24 @@ export interface RunBarProps {
 }
 
 export function RunBar(props: RunBarProps) {
-  const { output, drawLamp, facts, running, stopping = false, onStop, pause, onMark, outOfReach = false, children } = props;
+  const { output, drawLamp, facts, running, stopping = false, stopFailed, onStop, pause, onMark, outOfReach = false, children } = props;
   return (
     <header className={styles.bar} aria-label="Run" {...ALWAYS_LIVE}>
       <Lamp output={output} draw={drawLamp} />
-      <dl className={styles.facts}>
-        {facts.map(({ label, value, minor = false, plate = false }) => (
-          <div key={label} data-minor={minor} data-plate={plate}>
-            <dt>{label}</dt>
-            <dd>{value}</dd>
-          </div>
-        ))}
-      </dl>
+      {stopFailed === undefined ? (
+        <dl className={styles.facts}>
+          {facts.map(({ label, value, minor = false, plate = false }) => (
+            <div key={label} data-minor={minor} data-plate={plate}>
+              <dt>{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : (
+        <div className={styles.failed} role="alert">
+          <b>Stop did not get through. Turn the output off at the instrument.</b> {stopFailed}
+        </div>
+      )}
       <div className={styles.keys}>
         {children}
         {pause ? (

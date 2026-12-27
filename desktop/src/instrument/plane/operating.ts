@@ -24,6 +24,8 @@ export interface Ask {
   /** Limit on the other quantity, which holds in both directions. Null: the
    *  instrument chooses it. */
   limit: number | null;
+  /** What is set and not used, where the instrument chooses. */
+  unused?: { level: number; limit: number };
 }
 
 /** A point on the plane. */

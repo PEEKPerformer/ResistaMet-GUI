@@ -9,7 +9,6 @@ import {
   Frame,
   HazardPrompt,
   LostContact,
-  Mismatch,
   PlotBar,
   Rail,
   Reported,
@@ -55,11 +54,12 @@ interface ScreenProps {
   over?: ReactNode;
   /** A question is open: a run is going with its output off. */
   asking?: boolean;
+  stopFailed?: string;
   children: ReactNode;
 }
 
 /** The frame around a scene, as a view would put it together. */
-function Screen({ output, facts, mode = "resistance", pane, strip, drawer, over, asking = false, children }: ScreenProps) {
+function Screen({ output, facts, mode = "resistance", pane, strip, drawer, over, asking = false, stopFailed, children }: ScreenProps) {
   const [at, setAt] = useState(mode);
   const running = asking || output.state === "on" || (output.state === "unknown" && output.mayBeOn);
   const going = output.state === "on";
@@ -81,6 +81,7 @@ function Screen({ output, facts, mode = "resistance", pane, strip, drawer, over,
           drawLamp={plane(LAMP[edgeOf(output)])}
           facts={facts}
           running={running}
+          stopFailed={stopFailed}
           onStop={nothing}
           pause={going ? { paused: output.phase === "paused", onToggle: nothing } : undefined}
           onMark={going ? nothing : undefined}
@@ -226,6 +227,7 @@ function Prompt() {
       <HazardPrompt
         volts="60 V"
         sample="PVDF film 7"
+        output="Output is off."
         bounds="Limit 1 mA, up to 60 mW."
         reason="60 V is above the 30 V touch threshold."
         asker="an agent, for Ana"
@@ -254,6 +256,7 @@ function Lost() {
     <Screen
       output={{ state: "unknown", detail: "was on 0:14 ago", mayBeOn: true }}
       facts={runFacts(ELAPSED)}
+      stopFailed="The backend is not answering."
       pane={<RunPane lost show="lost" />}
       strip={<AskedStrip asked={ASKED} file={FILE} onLog={nothing} />}
     >
@@ -270,12 +273,12 @@ function Mismatched() {
     <Screen output={OFF} facts={runFacts({ label: "Ran for", value: "0:02" })} pane={<RunPane wrong show="stopped" />} strip={<Settings />}>
       <Caption title="Resistance" note="not a 4-wire value" />
       <Readout reading={{ value: 102.999, u: 0.062 }} unit="Ω" state="past" />
-      <Mismatch
-        reports="2-wire"
-        asked="4-wire"
-        meaning="The leads and contacts are in the number, so wafer A3 has no result."
-        kept="Output is off; 3 readings are kept, flagged."
-        onAgain={nothing}
+      <Failed
+        what="Stopped: the instrument reports 2-wire"
+        check="This run asked for 4-wire. The voltage was read at the force leads, so lead and contact resistance is in the number."
+        kept="Output is off. 3 rows are in the file."
+        again={{ label: "Start wafer A3 again", onStart: nothing }}
+        onSeen={nothing}
       />
       <Trace />
     </Screen>
@@ -287,7 +290,7 @@ function FailedRun() {
     <Screen output={{ state: "unknown", detail: "not read yet", mayBeOn: false }} facts={IDLE_FACTS} strip={<Settings />} pane={<TodaysSamples title="Resistance" unit="Ω" quantity="r" samples={[]} />}>
       <Caption title="Resistance" note="wafer A3" />
       <Readout reading={{ value: null }} unit="Ω" state="past" />
-      <Failed what="No answer from GPIB 24" check="Check the cable and that the instrument is on." kept="Nothing was measured; no file was made." onAgain={nothing} />
+      <Failed what="No answer from GPIB 24" check="Check the cable and that the instrument is on." kept="Nothing was measured, and no file was made." onSeen={nothing} />
     </Screen>
   );
 }

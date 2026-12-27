@@ -1,0 +1,37 @@
+// What a run warned of that bears on its data and that no other part of the
+// screen says: rows that could not be written, an instrument that reported an
+// error, a model whose accuracy is not known. In the log alone nobody at the
+// bench would see it before the sample is off the probes.
+
+import type { LogEntry } from "./logLines";
+
+/** Said elsewhere, or nothing anybody has to do anything about. */
+const NOT_NEWS: ReadonlySet<string> = new Set([
+  // At the limit: the display and the row flags.
+  "compliance",
+  "vdp_compliance",
+  "vdp_result_invalid",
+  // Before Start, with the settings that cause it.
+  "power_envelope",
+  // How the run ended, or an output left on: notices of their own.
+  "prompt_timeout",
+  "output_unverified",
+  "output_off_failed",
+  "cleanup",
+  // Over by itself, or the run ends with a read error.
+  "retry",
+  "large_file",
+  "filter_type_overridden",
+]);
+
+/** The warnings of one run, each once however often it is repeated. */
+export function withWarning(warnings: readonly LogEntry[], entry: LogEntry, seen: ReadonlySet<string>): readonly LogEntry[] {
+  if (entry.level === "info" || NOT_NEWS.has(entry.code) || seen.has(warningText(entry))) return warnings;
+  if (warnings.some((w) => warningText(w) === warningText(entry))) return warnings;
+  return [...warnings, entry];
+}
+
+/** The backend starts most of them with the word; the notice says so already. */
+export function warningText({ message }: Pick<LogEntry, "message">): string {
+  return message.replace(/^Warning:\s*/, "");
+}

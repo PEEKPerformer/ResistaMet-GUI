@@ -6,7 +6,7 @@
 // dialog body, so a broken section closes with the dialog.
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
-import { Base, Key, Notice } from "../ui";
+import { Key, Notice } from "../ui";
 
 interface Props {
   children: ReactNode;
@@ -36,7 +36,7 @@ export class ErrorBoundary extends Component<Props, State> {
   render(): ReactNode {
     const { error } = this.state;
     if (error === null) return this.props.children;
-    const { scope, onDismiss, around = (message) => <Base>{message}</Base> } = this.props;
+    const { scope, onDismiss, around = (message) => message } = this.props;
     const reload = <Key onClick={() => window.location.reload()}>Reload the window</Key>;
     return around(
       <Notice

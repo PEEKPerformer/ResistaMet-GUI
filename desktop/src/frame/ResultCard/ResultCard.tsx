@@ -16,11 +16,13 @@ export interface ResultCardProps {
   file: { name: string; note: string };
   onOpenFolder?: (() => void) | undefined;
   onCopy?: (() => void) | undefined;
+  /** The value is on the clipboard. */
+  copied?: boolean | undefined;
   /** What qualifies the number: a Notice, a formula. */
   children?: ReactNode;
 }
 
-export function ResultCard({ title, note, reading, unit, stats, file, onOpenFolder, onCopy, children }: ResultCardProps) {
+export function ResultCard({ title, note, reading, unit, stats, file, onOpenFolder, onCopy, copied = false, children }: ResultCardProps) {
   return (
     <section className={styles.card} aria-label="Result">
       <Caption title={title} note={note} />
@@ -43,7 +45,7 @@ export function ResultCard({ title, note, reading, unit, stats, file, onOpenFold
         ) : null}
         {onCopy ? (
           <Key size="small" onClick={onCopy}>
-            Copy value
+            {copied ? "Copied" : "Copy value"}
           </Key>
         ) : null}
       </div>

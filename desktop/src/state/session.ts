@@ -8,12 +8,14 @@
 // changes when something a panel shows changes.
 
 import { useSyncExternalStore } from "react";
-import type { AnyEvent } from "../generated/events";
+import type { AnyEvent, ConnectionDiagnosis } from "../generated/events";
 import type { Mode } from "../generated/settings";
-import type { InstrumentInfo, SessionStatus } from "../lib/api";
-import { withLine, type LogLine } from "../lib/logLines.ts";
-import { NO_RUNS, contactLost, fileOpened, readRuns, restarted, runEnded, runStarted, statusSeen, type Runs } from "../lib/runRecord.ts";
+import type { InstrumentInfo, SessionStatus, StartRequest } from "../lib/api";
+import { withLine, type LogEntry, type LogLine } from "../lib/logLines.ts";
+import { contactLost, fileOpened, readRuns, restarted, runEnded, runStarted, statusSeen, type Runs } from "../lib/runRecord.ts";
+import type { EndedRun } from "../lib/runFailure.ts";
 import { runGoing } from "../lib/runState.ts";
+import { warningText, withWarning } from "../lib/runWarnings.ts";
 
 export interface SessionSnapshot {
   status: SessionStatus | null;
@@ -24,23 +26,20 @@ export interface SessionSnapshot {
   instrument: InstrumentInfo | null;
   /** How the last run ended, kept until the next one starts. Duration and
    *  sample count are null when the backend did not report them. */
-  lastRunEnded: {
-    reason: string;
-    ok: boolean;
-    path: string | null;
-    durationS: number | null;
-    samples: number | null;
-    /** What went wrong, in the backend's words; null when nothing did. */
-    error: string | null;
-  } | null;
+  lastRunEnded: (EndedRun & { runId: string | null; endedAt: number; durationS: number | null }) | null;
   /** The error that is ending the run that is going. */
-  runError: string | null;
+  runError: { message: string; diagnosis: ConnectionDiagnosis | null } | null;
+  /** What the last run warned of and nobody has read yet. */
+  warnings: readonly LogEntry[];
+  /** The failure that has been read (endOf). */
+  failureSeen: string | null;
+  /** The last run this window started, and what it asked for. */
+  lastStart: { runId: string; request: StartRequest } | null;
   log: LogLine[];
   gap: boolean;
-  /** The last run could not confirm the instrument output is off, so the
-   *  source may still be driving the sample. Stays until the operator
-   *  dismisses it or the backend reports the output off or reconnects. */
-  outputUnverified: boolean;
+  /** When the operator saw on the front panel that the output is off, while
+   *  the backend was gone and could not be told (ms). */
+  seenOffAt: number | null;
   /** When the instrument last read back its output off (ms). */
   outputOffAt: number | null;
   /** The run that last connected to the instrument, and the one that has
@@ -63,19 +62,38 @@ export interface SessionSnapshot {
   fppSelectedCurrent: { runId: string | null; currentA: number } | null;
 }
 
-/** Kept over a reload, which is how the window comes back after the shell has
- *  restarted a dead backend, and not over a restart of the app. */
+/** These are kept over a reload, which is how the window comes back after the
+ *  shell has restarted a dead backend, and not over a restart of the app. */
 const RUNS_KEY = "resistamet.runs";
+const FAILURE_KEY = "resistamet.failureSeen";
+const WARNINGS_KEY = "resistamet.warningsSeen";
 
-function loadRuns(): Runs {
+function stored(key: string): string | null {
   try {
-    return readRuns(sessionStorage.getItem(RUNS_KEY));
+    return sessionStorage.getItem(key);
   } catch {
-    return NO_RUNS;
+    return null;
   }
 }
 
-const kept = loadRuns();
+function store(key: string, value: string): void {
+  try {
+    sessionStorage.setItem(key, value);
+  } catch {
+    // storage unavailable: a reload forgets what was read, and which run was going
+  }
+}
+
+function readWarningsSeen(): Set<string> {
+  try {
+    return new Set(JSON.parse(stored(WARNINGS_KEY) ?? "[]") as string[]);
+  } catch {
+    return new Set();
+  }
+}
+
+/** The warnings that have been read in this launch, as they are worded. */
+const warningsSeen = readWarningsSeen();
 
 let snapshot: SessionSnapshot = {
   status: null,
@@ -84,14 +102,17 @@ let snapshot: SessionSnapshot = {
   instrument: null,
   lastRunEnded: null,
   runError: null,
+  warnings: [],
+  failureSeen: stored(FAILURE_KEY),
+  lastStart: null,
   log: [],
   gap: false,
-  outputUnverified: kept.cutOff !== null,
+  seenOffAt: null,
   outputOffAt: null,
   connectedRun: null,
   energizedRun: null,
   runStartedBy: null,
-  runs: kept,
+  runs: readRuns(stored(RUNS_KEY)),
   runSettings: null,
   fppSelectedCurrent: null,
 };
@@ -99,13 +120,8 @@ let snapshot: SessionSnapshot = {
 const listeners = new Set<() => void>();
 
 function publish(next: SessionSnapshot): void {
-  if (next.runs !== snapshot.runs) {
-    try {
-      sessionStorage.setItem(RUNS_KEY, JSON.stringify(next.runs));
-    } catch {
-      // storage unavailable: a run cut off while the page reloads goes unnamed
-    }
-  }
+  if (next.runs !== snapshot.runs) store(RUNS_KEY, JSON.stringify(next.runs));
+  if (next.failureSeen !== snapshot.failureSeen && next.failureSeen !== null) store(FAILURE_KEY, next.failureSeen);
   snapshot = next;
   for (const listener of listeners) listener();
 }
@@ -149,20 +165,31 @@ export function markPromptAnswered(promptId: string): void {
  *  what was remembered about the old one's would be held against them. */
 export function backendRestarted(): void {
   answeredPrompts.clear();
-  const { runs } = snapshot;
-  publish(
-    withRuns(
-      { ...snapshot, lastRunEnded: null, gap: false, runSettings: null, fppSelectedCurrent: null, outputOffAt: null, connectedRun: null, energizedRun: null },
-      restarted(runs),
-    ),
-  );
+  publish({
+    ...snapshot,
+    lastRunEnded: null,
+    gap: false,
+    runSettings: null,
+    fppSelectedCurrent: null,
+    outputOffAt: null,
+    connectedRun: null,
+    energizedRun: null,
+    runs: restarted(snapshot.runs),
+  });
 }
 
-/** A run whose backend died under it did not turn its output off in order. */
-function withRuns(next: SessionSnapshot, runs: Runs): SessionSnapshot {
-  const cutOffNow = runs.cutOff !== null && runs.cutOff !== snapshot.runs.cutOff;
-  return { ...next, runs, outputUnverified: cutOffNow || next.outputUnverified };
+/** This window has started a run. */
+export function noteStart(runId: string, request: StartRequest): void {
+  publish({ ...snapshot, lastStart: { runId, request } });
 }
+
+/** The operator has read how the last run failed. */
+export function dismissFailure(): void {
+  if (snapshot.lastRunEnded !== null) publish({ ...snapshot, failureSeen: endOf(snapshot.lastRunEnded) });
+}
+
+/** Which end of a run. The time too: run ids start again with the backend. */
+export const endOf = ({ runId, endedAt }: NonNullable<SessionSnapshot["lastRunEnded"]>): string => `${runId} ${endedAt}`;
 
 /** The operator has read which run was cut off. */
 export function dismissCutOff(): void {
@@ -181,9 +208,14 @@ export function setStatus(incoming: SessionStatus): void {
   // remembers the last one it saw. Only fills a gap: a live event or an
   // Identify is newer than any status that was in flight.
   const instrument = snapshot.instrument ?? status.instrument;
-  publish(
-    withRuns({ ...snapshot, status, instrument, backendReachable: true, runStartedBy: status.started_by }, statusSeen(snapshot.runs, status)),
-  );
+  publish({
+    ...snapshot,
+    status,
+    instrument,
+    backendReachable: true,
+    runStartedBy: status.started_by,
+    runs: statusSeen(snapshot.runs, status),
+  });
 }
 
 export function setBackendReachable(reachable: boolean): void {
@@ -201,17 +233,13 @@ export function setGap(gap: boolean): void {
 }
 
 /** An Identify from the settings dialog is as good a sighting of the
- *  instrument as a run connecting to it, and the header badge shows either. */
+ *  instrument as a run connecting to it, and the run bar shows either. */
 export function setIdentifiedInstrument(info: InstrumentInfo): void {
   publish({ ...snapshot, instrument: info });
 }
 
-/** What a log code says about the instrument output: the run could not
- *  confirm it off, the backend has since turned it off, or nothing. */
-function outputUnverifiedAfter(code: string, current: boolean): boolean {
-  if (code === "output_unverified") return true;
-  if (code === "output_off_recovered") return false;
-  return current;
+function logged(entry: LogEntry): Pick<SessionSnapshot, "log" | "warnings"> {
+  return { log: withLine(snapshot.log, entry), warnings: withWarning(snapshot.warnings, entry, warningsSeen) };
 }
 
 /** The log codes with which a run says that it is turning its output on: to
@@ -238,29 +266,19 @@ export function applyEvent(event: AnyEvent): void {
       if (event.payload.code === "progress") return;
       publish({
         ...snapshot,
-        log: withLine(snapshot.log, {
-          seq: event.seq,
-          t: event.t,
-          level: event.payload.level ?? "info",
-          code: event.payload.code,
-          message: event.payload.message,
-        }),
-        outputUnverified: outputUnverifiedAfter(event.payload.code, snapshot.outputUnverified),
+        ...logged({ seq: event.seq, t: event.t, level: "info", ...event.payload }),
+        // Identify says this once the instrument has confirmed it.
+        outputOffAt: event.payload.code === "output_off_recovered" ? event.t * 1000 : snapshot.outputOffAt,
       });
       return;
-    case "error":
-      publish({
-        ...snapshot,
-        log: withLine(snapshot.log, {
-          seq: event.seq,
-          t: event.t,
-          level: "error",
-          code: event.payload.code,
-          message: event.payload.message,
-        }),
-        runError: event.payload.fatal === false ? snapshot.runError : event.payload.message,
-      });
+    case "error": {
+      const { code, message, fatal, diagnosis = null } = event.payload;
+      const entry: LogEntry = { seq: event.seq, t: event.t, level: "error", code, message };
+      // One that ends the run is said with the end of the run.
+      if (fatal === false) publish({ ...snapshot, ...logged(entry) });
+      else publish({ ...snapshot, log: withLine(snapshot.log, entry), runError: { message, diagnosis } });
       return;
+    }
     case "file_opened":
       // The status names the file too, up to a poll later; a backend that
       // dies in between would take the name with it.
@@ -271,9 +289,6 @@ export function applyEvent(event: AnyEvent): void {
         ...snapshot,
         instrument: { max_source_v: null, max_source_i: null, max_power_w: null, ...event.payload },
         connectedRun: event.run_id ?? null,
-        // A run that reconnected resets the instrument before it configures
-        // anything, and that reset leaves the output off.
-        outputUnverified: false,
       });
       return;
     case "run_started":
@@ -281,6 +296,7 @@ export function applyEvent(event: AnyEvent): void {
         ...snapshot,
         lastRunEnded: null,
         runError: null,
+        warnings: [],
         gap: false,
         runStartedBy: event.payload.started_by ?? null,
         runSettings: { runId: event.run_id ?? null, settings: event.payload.settings ?? {} },
@@ -297,24 +313,30 @@ export function applyEvent(event: AnyEvent): void {
     case "fpp_current_selected":
       publish({ ...snapshot, fppSelectedCurrent: { runId: event.run_id ?? null, currentA: event.payload.current_a } });
       return;
-    case "run_ended":
+    case "run_ended": {
+      const { output_verified: verified } = event.payload;
+      // A run that never reached the instrument has read nothing back, though
+      // it ends with output_verified true.
+      const readOff = verified !== false && snapshot.connectedRun === (event.run_id ?? null);
       publish({
         ...snapshot,
         lastRunEnded: {
+          runId: event.run_id ?? null,
+          endedAt: event.t,
           reason: event.payload.reason,
           ok: event.payload.ok ?? true,
           path: event.payload.path ?? null,
           durationS: event.payload.duration_s ?? null,
           samples: event.payload.samples ?? null,
-          error: event.payload.ok === false ? snapshot.runError : null,
+          error: event.payload.ok === false ? (snapshot.runError?.message ?? null) : null,
+          diagnosis: event.payload.ok === false ? (snapshot.runError?.diagnosis ?? null) : null,
+          outputOff: readOff,
         },
         runs: runEnded(snapshot.runs, event.run_id ?? null),
-        outputUnverified: event.payload.output_verified === false ? true : snapshot.outputUnverified,
-        // A run that never reached the instrument has read nothing back,
-        // though it ends with output_verified true.
-        outputOffAt: snapshot.connectedRun === (event.run_id ?? null) && event.payload.output_verified !== false ? event.t * 1000 : snapshot.outputOffAt,
+        outputOffAt: readOff ? event.t * 1000 : verified === false ? null : snapshot.outputOffAt,
       });
       return;
+    }
     case "prompt_resolved":
       markPromptAnswered(event.payload.prompt_id);
       return;
@@ -323,13 +345,16 @@ export function applyEvent(event: AnyEvent): void {
   }
 }
 
-export function clearLog(): void {
-  publish({ ...snapshot, log: [] });
+/** The operator has read what the run warned of. */
+export function seeWarnings(): void {
+  for (const entry of snapshot.warnings) warningsSeen.add(warningText(entry));
+  store(WARNINGS_KEY, JSON.stringify([...warningsSeen]));
+  publish({ ...snapshot, warnings: [] });
 }
 
-/** The operator has checked the front panel. */
-export function dismissOutputNotice(): void {
-  if (snapshot.outputUnverified) publish({ ...snapshot, outputUnverified: false });
+/** The operator has checked the front panel while nobody could be told. */
+export function noteSeenOff(at: number | null): void {
+  if (snapshot.seenOffAt !== at) publish({ ...snapshot, seenOffAt: at });
 }
 
 /** The measurement settings of the run going in a mode, whoever started it:

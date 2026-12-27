@@ -8,6 +8,7 @@ import { Key, Reason } from "../../ui";
 import styles from "./SettingsStrip.module.css";
 
 export interface StartReason {
+  /** Empty for one that is usually over before it could be read. */
   text: string;
   /** Takes the operator to what is in the way, or tries again. */
   onGo?: (() => void) | undefined;
@@ -53,7 +54,8 @@ export function SettingsStrip(props: SettingsStripProps) {
       </div>
       <div className={styles.start}>
         <div className={styles.why} id={why}>
-          {off ? <Reason onGo={first.onGo}>{first.text}</Reason> : note ? <p>{note}</p> : null}
+          {off && first.text ? <Reason onGo={first.onGo}>{first.text}</Reason> : null}
+          {!off && note ? <p>{note}</p> : null}
           {others.length > 0 ? <p>and {others.length} more</p> : null}
         </div>
         {/* Not `disabled`: it keeps its place in the tab order, and with it

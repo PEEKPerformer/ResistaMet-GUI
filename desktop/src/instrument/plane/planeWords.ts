@@ -2,6 +2,7 @@
 // says the same as the drawing.
 
 import { formatEngineering, prefixFor } from "../../lib/format.ts";
+import { autoOhms } from "./autoOhms.ts";
 import type { Envelope } from "./envelope.ts";
 import {
   beyondModel,
@@ -67,8 +68,7 @@ export interface LastRun {
 export function askWords(ask: Ask, envelope: Envelope | null, last: LastRun | null): { head: string[]; lines: Line[] } {
   const limit = limitText(ask);
   const head = [sourceText(ask), limit === null ? "limit set by the instrument" : `up\u00a0to\u00a0${limit}`];
-  if (sourceSpan(ask) === null)
-    return { head: ["Auto\u00a0ohms"], lines: [plain("The instrument sets current and limit.")] };
+  if (sourceSpan(ask) === null) return { head: ["Auto\u00a0range"], lines: autoLines(ask, envelope, last) };
 
   const lines: Line[] = [];
   const range = readableRange(ask);
@@ -110,6 +110,23 @@ export function askWords(ask: Ask, envelope: Envelope | null, last: LastRun | nu
   return { head, lines };
 }
 
+/** Auto-ohms takes the current of the range the sample falls in, whatever is
+ *  set beside it, and the lowest ranges take the most. */
+function autoLines(ask: Ask, envelope: Envelope | null, last: LastRun | null): Line[] {
+  const lines = [plain("The instrument picks the current by range.")];
+  if (envelope !== null) {
+    const { lowest, currentFor } = autoOhms(envelope.maxI);
+    const amps = last === null ? null : currentFor(last.ohms);
+    if (last !== null && amps !== null) lines.push(plain(`Like ${last.name}: `, { strong: setting(amps, "A") }, "."));
+    lines.push(notice("Under ", { strong: setting(lowest.ohms, "\u03a9") }, " it sends ", { strong: setting(lowest.amps, "A") }, "."));
+  }
+  const { unused } = ask;
+  if (unused !== undefined && !Number.isNaN(unused.level) && !Number.isNaN(unused.limit)) {
+    lines.push(plain("Not used: ", { strong: `${setting(unused.level, "A")}, ${setting(unused.limit, "V")}` }, "."));
+  }
+  return lines;
+}
+
 const plain = (...text: Line["text"]): Line => ({ text, attention: false });
 const notice = (...text: Line["text"]): Line => ({ text, attention: true });
 
@@ -133,6 +150,12 @@ export function withheld(reading: Reading): string | null {
 export function boundText(ask: Ask): string | null {
   const range = readableRange(ask);
   return range === null ? null : `${range.side === "up to" ? "over" : "under"}\u00a0${setting(range.ohms, "\u03a9")}`;
+}
+
+/** The same on the plane's scale, where there is room for a sign. */
+export function boundMark(ask: Ask): string | null {
+  const range = readableRange(ask);
+  return range === null ? null : `${range.side === "up to" ? "\u2265" : "\u2264"}\u00a0${setting(range.ohms, "\u03a9")}`;
 }
 
 export type Output = "on" | "off" | "unknown";

@@ -3,7 +3,7 @@ import { expect, test } from "./harness/test.ts";
 
 test("a first launch asks who is measuring, then for a sample name", async ({ app, backend }) => {
   await app.open();
-  await expect(app.dialog).toContainText("No profiles yet.");
+  await expect(app.dialog.getByRole("textbox", { name: "First operator" })).toBeFocused();
   // Every file is filed under an operator, so there is no way past this.
   await app.page.keyboard.press("Escape");
   await expect(app.dialog).toBeVisible();

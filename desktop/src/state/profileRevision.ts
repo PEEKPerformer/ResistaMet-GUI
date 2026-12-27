@@ -1,5 +1,5 @@
-// Counts the changes this window made to stored profiles, so that whatever
-// was read from one is read again.
+// Counts the changes to stored profiles, this window's own and those it was
+// told of, so that whatever was read from one is read again.
 
 import { useSyncExternalStore } from "react";
 

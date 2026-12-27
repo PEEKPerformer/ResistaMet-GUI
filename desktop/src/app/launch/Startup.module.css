@@ -6,11 +6,13 @@
   font-size: var(--type-title);
 }
 
+.quiet {
+  color: var(--ink-2);
+}
+
 .reason {
   max-width: 78ch;
-  margin: var(--space-2) 0 0;
-  font: inherit;
-  font-size: var(--type-body);
+  margin-top: var(--space-2);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;

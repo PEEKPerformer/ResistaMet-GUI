@@ -42,6 +42,16 @@ test("a missing reading leaves a gap in the picture, and the strip says why", ()
   assert.equal(readTimePlot(data, TRACES.slice(0, 1), figure, (figure.x.from + figure.x.to) / 2)?.text, "2.00 s   I —   overflow");
 });
 
+test("no axis is made up for a quantity without a single value", () => {
+  const data = run([0.01, 0.01, 0.01], ["I_COMP", "I_COMP", "I_COMP"]);
+  data.values.v_over_i = [NaN, NaN, NaN];
+  const traces: TimeTrace[] = [...TRACES, { key: "v_over_i", label: "R", unit: "Ω", color: "r" }];
+  const shown = (first: TimeTrace[]) => timePlot(data, first, timeView(data.t, 0, null), {}, frame).panels.map((p) => p.key);
+  assert.deepEqual(shown(traces), ["current", "voltage"]);
+  // What the run is for keeps its strip, empty, with the reason over it.
+  assert.deepEqual(shown([traces[2]!, traces[0]!]), ["v_over_i", "current"]);
+});
+
 test("the window follows the run until a zoom holds it", () => {
   const t = Array.from({ length: 100 }, (_, i) => i);
   assert.deepEqual(timeView(t, 30, null), { min: 69, max: 99 });

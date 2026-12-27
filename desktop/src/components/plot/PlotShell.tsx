@@ -38,7 +38,13 @@ interface Props {
     release: { label: string; run: () => void } | null;
   };
   about: PlotAbout;
+  /** The picture in words; its title unless given. */
+  description?: string | undefined;
   tools?: ReactNode;
+  /** The view's own controls, at the two ends of the line over the plot. The
+   *  cursor's reading then stands on the plot, where there is room for it. */
+  lead?: ReactNode;
+  trail?: ReactNode;
 }
 
 /** The size of a saved plot; the PNG has this many pixels to a unit. */
@@ -54,17 +60,18 @@ interface Drag {
   pan: boolean;
 }
 
-export function PlotShell({ draw, read, zoom, about, tools }: Props) {
+export function PlotShell({ draw, read, zoom, about, description, tools, lead, trail }: Props) {
   const id = useId().replace(/\W/g, "");
   const chart = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [size, setSize] = useState({ width: 0, height: 0, text: 11 });
   const [pointer, setPointer] = useState<{ x: number; y: number } | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
     const element = chart.current!;
-    const measure = () => setSize({ width: element.clientWidth, height: element.clientHeight });
+    // The type scale goes by the window's size, and so does the box.
+    const measure = () => setSize({ width: element.clientWidth, height: element.clientHeight, text: parseFloat(getComputedStyle(element).fontSize) });
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     measure();
@@ -120,10 +127,12 @@ export function PlotShell({ draw, read, zoom, about, tools }: Props) {
     }
   };
 
+  const said = saveError ? `Not saved: ${saveError}` : (reading?.text ?? "");
   return (
     <div className={styles.host}>
       <div className={styles.bar}>
-        <span className={`${styles.reading} num`}>{saveError ? `Not saved: ${saveError}` : (reading?.text ?? "")}</span>
+        {lead}
+        <span className={styles.reading}>{lead ? null : said}</span>
         {zoom?.release ? (
           <button type="button" className={styles.release} onClick={zoom.release.run}>
             {zoom.release.label}
@@ -138,6 +147,7 @@ export function PlotShell({ draw, read, zoom, about, tools }: Props) {
             SVG
           </button>
         </span>
+        {trail}
       </div>
       <div className={styles.chart} ref={chart}>
         {picture}
@@ -145,7 +155,7 @@ export function PlotShell({ draw, read, zoom, about, tools }: Props) {
           className={styles.overlay}
           data-zooms={zoom !== undefined}
           role="img"
-          aria-label={plotHeading(about).title}
+          aria-label={description ? `${plotHeading(about).title}. ${description}` : plotHeading(about).title}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -159,6 +169,7 @@ export function PlotShell({ draw, read, zoom, about, tools }: Props) {
           ) : null}
           {reading?.dots.map((dot, i) => <circle key={i} className={styles.dot} cx={dot.x} cy={dot.y} r={4} />)}
         </svg>
+        {lead && said ? <p className={styles.said}>{said}</p> : null}
       </div>
     </div>
   );
@@ -199,7 +210,7 @@ function Selection({ figure, drag, to, axes }: { figure: PlotFigure; drag: Drag;
 }
 
 /** A button that stays down. */
-export function PlotToggle({ on, onChange, disabled, title, children }: { on: boolean; onChange: (on: boolean) => void; disabled?: boolean; title: string; children: ReactNode }) {
+export function PlotToggle({ on, onChange, disabled, title, children }: { on: boolean; onChange: (on: boolean) => void; disabled?: boolean; title?: string; children: ReactNode }) {
   return (
     <button type="button" className={styles.tool} aria-pressed={on} disabled={disabled} title={title} onClick={() => onChange(!on)}>
       {children}

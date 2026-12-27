@@ -2,9 +2,9 @@ import { expect, test } from "./harness/test.ts";
 
 test("a value the backend cannot use is refused at the field and stays out of the run", async ({ app, backend }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
-  await app.setField("Sampling rate", "5000");
-  await expect(app.main).toContainText("Above 100.0 Hz — still 10.00 Hz");
-  await app.setField("Sampling rate", "20");
+  await app.setField("Rate", "5000");
+  await expect(app.main).toContainText("Above 100 Hz — still 10.0 Hz");
+  await app.setField("Rate", "20");
   await app.startRun();
   await app.measureMore(1);
   await app.stop();
@@ -34,8 +34,8 @@ test("tabbing into a field and typing replaces its value", async ({ app }) => {
 test("a run cannot start while a field shows a refused value", async ({ app }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
   await expect(app.startButton).toBeEnabled();
-  await app.setField("Sampling rate", "5000");
-  await expect(app.main).toContainText("Above 100.0 Hz");
+  await app.setField("Rate", "5000");
+  await expect(app.main).toContainText("Above 100 Hz");
   await expect(app.startButton).toBeDisabled();
 });
 

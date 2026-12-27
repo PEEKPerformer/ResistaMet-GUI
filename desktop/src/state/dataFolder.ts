@@ -38,21 +38,24 @@ export function useDataFolder(): DataFolderState | null {
   );
 }
 
-// "Not now" lasts for this launch: session storage survives a reload of the
-// page and not a restart of the app.
+// Whether the question has had its answer. Left at the default it is not asked
+// again; about a chosen folder that is not there it is, once per launch, since
+// the files go somewhere else for as long as that lasts.
+const ASKED_KEY = "resistamet.dataFolderAsked";
 const DISMISSED_KEY = "resistamet.dataFolderDismissed";
 
-export function dataFolderDismissed(): boolean {
+export function dataFolderDismissed(state: DataFolderState): boolean {
   try {
-    return sessionStorage.getItem(DISMISSED_KEY) === "1";
+    return (state.unavailable === null && localStorage.getItem(ASKED_KEY) === "1") || sessionStorage.getItem(DISMISSED_KEY) === "1";
   } catch {
     return false;
   }
 }
 
-export function dismissDataFolder(): void {
+export function dismissDataFolder(state: DataFolderState): void {
   try {
     sessionStorage.setItem(DISMISSED_KEY, "1");
+    if (state.unavailable === null) localStorage.setItem(ASKED_KEY, "1");
   } catch {
     // storage unavailable: the dialog is asked again after a reload
   }

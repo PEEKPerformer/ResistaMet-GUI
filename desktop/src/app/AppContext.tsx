@@ -17,13 +17,17 @@ import {
   backendRestarted,
   getSessionSnapshot,
   markPromptAnswered,
+  noteStart,
   promptRunId,
   setBackendReachable,
   setConnected,
   setGap,
   setStatus,
 } from "../state/session";
+import { applyProfileChanged } from "../state/agentChanges";
 import { applyMarkedRow } from "../state/markOffer";
+import { profileChanged } from "../state/profileRevision";
+import { applyRunFacts } from "../state/runFacts";
 import { applySample, getSeries, resetSamples, type RunOrigin } from "../state/samples";
 import { clearShownRun, operatorChanged } from "../state/shownRun";
 import { applySweepSegment, resetSweep } from "../state/sweep";
@@ -121,7 +125,7 @@ export function AppProvider({ children, fallback }: ProviderProps) {
 
   const services = useMemo<AppServices | null>(() => {
     if (!backend) return null;
-    const api = new ApiClient(backend, { onStatus: setStatus, onPromptAnswered: markPromptAnswered, promptRunId });
+    const api = new ApiClient(backend, { onStatus: setStatus, onStarted: noteStart, onPromptAnswered: markPromptAnswered, promptRunId });
     const stream = new EventStream(api);
     const retryConnection = async () => {
       try {
@@ -157,6 +161,11 @@ export function AppProvider({ children, fallback }: ProviderProps) {
             applySample(message.event);
             applyMarkedRow(message.event);
           }
+          if (message.event.type === "profile_changed") {
+            applyProfileChanged(message.event);
+            profileChanged();
+          }
+          applyRunFacts(message.event);
           if (message.event.type === "sweep_segment") applySweepSegment(message.event);
           if (message.event.type === "vdp_geometry_complete") applyVdpGeometry(message.event);
           if (message.event.type === "vdp_result") applyVdpResult(message.event);

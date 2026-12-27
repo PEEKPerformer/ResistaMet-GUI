@@ -86,7 +86,18 @@ async function openSafetyPrompt(app: App): Promise<void> {
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.goTo("Voltage source");
   await app.setField("Voltage", "40");
-  await expect(app.main).toContainText("touch-safety threshold");
+  await expect(app.main).toContainText("touch threshold");
   await app.startRun();
   await expect(app.dialog).toContainText("40 V on the leads");
 }
+
+test("holding Ctrl shows which digit opens which view, and the digit opens it", async ({ app, page }) => {
+  await app.open({ operator: "Ada", sample: "film 3" });
+  const results = app.rail.getByRole("button", { name: "Results" });
+  await page.keyboard.down("Control");
+  const digit = await results.locator("kbd").textContent();
+  await page.keyboard.press(`Digit${digit}`);
+  await page.keyboard.up("Control");
+  await expect(results).toHaveAttribute("aria-current", "page");
+  await expect(app.rail.locator("kbd")).toHaveCount(0);
+});

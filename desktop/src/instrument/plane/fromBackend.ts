@@ -17,7 +17,12 @@ export function askFor(mode: Mode, settings: Readonly<Record<string, unknown>>):
       case "resistance":
         // Auto-ohms uses neither the current nor the limit that is set.
         return settings["res_auto_range"] === true
-          ? { source: "current", drive: { kind: "level", level: null }, limit: null }
+          ? {
+              source: "current",
+              drive: { kind: "level", level: null },
+              limit: null,
+              unused: { level: number("res_test_current"), limit: number("res_voltage_compliance") },
+            }
           : {
               source: "current",
               drive: { kind: "level", level: number("res_test_current") },
