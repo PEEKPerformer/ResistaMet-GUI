@@ -34,7 +34,9 @@ export function SweepRunning({ clock, now, legs, done, stopsAt = null, children 
             ? "Connecting"
             : stopsAt === null
               ? timeLeftWords(clock, now / 1000)
-              : `about ${formatElapsed(Math.max(0, Math.ceil(stopsAt - now / 1000)))} left of this leg`}
+              : stopsAt - now / 1000 < 1
+                ? "any moment now"
+                : `about ${formatElapsed(Math.ceil(stopsAt - now / 1000))} left of this leg`}
         </p>
         <p className={styles.quiet}>
           {arrive} Stop acts {legs === 1 ? "then too" : "when a leg ends"}: the output stays on until then.

@@ -11,11 +11,13 @@ export function isContinuous(mode: Mode): boolean {
   return mode !== "sweep" && mode !== "vdp";
 }
 
-/** How much longer the reading under way keeps the output on, whatever is
- *  pressed: "56 s". Null when it is as good as over, or there is none. */
-export function readingLeft(status: Pick<SessionStatus, "reading_ends_at"> | null, nowMs: number): string | null {
-  const left = (status?.reading_ends_at ?? 0) - nowMs / 1000;
-  return left < 2 ? null : span(left);
+/** When the reading under way lets go of the output, whatever is pressed: "in
+ *  about 56 s". The end is an estimate, and one that has passed does not end
+ *  the reading. Null while there is none that takes long enough to say. */
+export function readingEnds(status: Pick<SessionStatus, "reading_ends_at"> | null, nowMs: number): string | null {
+  if (status?.reading_ends_at == null) return null;
+  const left = status.reading_ends_at - nowMs / 1000;
+  return left < 1 ? "any moment now" : `in about ${span(left)}`;
 }
 
 /** What that reading is called: a sweep takes a whole leg at once. */

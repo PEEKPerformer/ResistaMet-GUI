@@ -31,7 +31,7 @@ test("a lost output that was on is an alarm, one that was off is not", () => {
 });
 
 test("an output that a reading holds on is not said to be turning off", () => {
-  const { word, small } = lampWords({ ...on, phase: "stopping", offIn: "56 s" });
+  const { word, small } = lampWords({ ...on, phase: "stopping", offWhen: "in about 56 s" });
   assert.equal(word, "On");
   assert.match(small, /^Output, off in about 56 s/);
 });

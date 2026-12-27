@@ -172,6 +172,7 @@ class UnderWay(NamedTuple):
     """A ``:READ?`` that has not been answered yet, on ``steady_clock``. Nothing
     cuts it short, and the output is on until it is over."""
 
+    began: float
     ends: float         # by the timing model
     given_up: float     # when VISA stops waiting for it
 
@@ -191,7 +192,7 @@ class Keithley2400(VisaInstrument):
     def query(self, cmd: str) -> str:
         if cmd == ':READ?':
             now = steady_clock()
-            self.under_way = UnderWay(now + self.reading_time_s, now + self.dev.timeout / 1000)
+            self.under_way = UnderWay(now, now + self.reading_time_s, now + self.dev.timeout / 1000)
         try:
             reply = super().query(cmd)
         finally:

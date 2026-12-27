@@ -9,7 +9,7 @@ import { contactOf } from "../lib/contact";
 import { lastCheck } from "../lib/checkLog";
 import { formatElapsed } from "../lib/format";
 import { touchThreshold } from "../lib/outputState";
-import { isContinuous, readingLeft, readingName, runGoing } from "../lib/runState";
+import { isContinuous, readingEnds, readingName, runGoing } from "../lib/runState";
 import { runTitle } from "../lib/runTitle";
 import { useRunFacts } from "../state/runFacts";
 import { getSeries } from "../state/samples";
@@ -83,9 +83,9 @@ function elapsed(latestS: number | null, now: number): string | null {
 
 function runFacts({ status, runs, runStartedBy }: SessionSnapshot, time: string | null, now: number): Fact[] {
   const waiting = status!.state === "awaiting_prompt";
-  const left = status!.state === "stopping" ? readingLeft(status, now) : null;
+  const ends = status!.state === "stopping" ? readingEnds(status, now) : null;
   return [
-    ...(left ? [{ label: `This ${readingName(status!.mode)} cannot be interrupted`, value: `Output off in about ${left}`, plate: true }] : []),
+    ...(ends ? [{ label: `This ${readingName(status!.mode)} cannot be interrupted`, value: `Output off ${ends}`, plate: true }] : []),
     ...(runStartedBy === "agent" ? [{ label: "Started by", value: "AI agent", plate: true }] : []),
     { label: waiting ? "Waiting for an answer" : runTitle(status!), value: runs.going?.sample ?? "unnamed" },
     ...(runs.going?.user ? [{ label: "Operator", value: runs.going.user, minor: true }] : []),

@@ -2,6 +2,7 @@
 // the session is doing. Kept apart from the component so it can be tested.
 
 import type { SessionStatus } from "../generated/session";
+import { readingEnds, readingName } from "../lib/runState.ts";
 
 export type CloseDecision =
   /** Nothing is running: close without a word. */
@@ -18,4 +19,11 @@ export function decideClose(status: SessionStatus | null): CloseDecision {
   // parked on a prompt, or still on its way down.
   if (status.state === "idle") return { kind: "close" };
   return { kind: "ask", mode: status.mode };
+}
+
+/** What stands between the answer and the output being off: a reading that
+ *  nothing cuts short. Null when there is none. */
+export function heldOn(status: SessionStatus | null, nowMs: number): string | null {
+  const ends = readingEnds(status, nowMs);
+  return ends && `This ${readingName(status!.mode)} cannot be interrupted: the output stays on until it ends, ${ends}. The app closes when it is off.`;
 }
