@@ -1,13 +1,12 @@
 // The session as the UI sees it: status from the backend, plus what the event
-// stream has told us since. One store, read through useSyncExternalStore, so
-// every panel agrees on the run state without prop threading.
+// stream has told us since. One store, so every panel agrees on the run state
+// without prop threading.
 //
 // High-rate data (samples) does not live here. React re-rendering on every
 // sample at 50 Hz is exactly the thing to avoid; the plot keeps its own
 // buffers (see state/samples.ts) and re-renders on a timer. This store only
 // changes when something a panel shows changes.
 
-import { useSyncExternalStore } from "react";
 import type { AnyEvent, ConnectionDiagnosis } from "../generated/events";
 import type { Mode } from "../generated/settings";
 import type { InstrumentInfo, SessionStatus, StartRequest } from "../lib/api";
@@ -16,6 +15,7 @@ import { contactLost, fileOpened, readRuns, restarted, runEnded, runStarted, sta
 import type { EndedRun } from "../lib/runFailure.ts";
 import { runGoing } from "../lib/runState.ts";
 import { warningText, withWarning } from "../lib/runWarnings.ts";
+import { keepStored, newStore, stored, useStore } from "./store.ts";
 
 export interface SessionSnapshot {
   status: SessionStatus | null;
@@ -68,25 +68,9 @@ const RUNS_KEY = "resistamet.runs";
 const FAILURE_KEY = "resistamet.failureSeen";
 const WARNINGS_KEY = "resistamet.warningsSeen";
 
-function stored(key: string): string | null {
-  try {
-    return sessionStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function store(key: string, value: string): void {
-  try {
-    sessionStorage.setItem(key, value);
-  } catch {
-    // storage unavailable: a reload forgets what was read, and which run was going
-  }
-}
-
 function readWarningsSeen(): Set<string> {
   try {
-    return new Set(JSON.parse(stored(WARNINGS_KEY) ?? "[]") as string[]);
+    return new Set(JSON.parse(stored(WARNINGS_KEY, "session") ?? "[]") as string[]);
   } catch {
     return new Set();
   }
@@ -95,7 +79,7 @@ function readWarningsSeen(): Set<string> {
 /** The warnings that have been read in this launch, as they are worded. */
 const warningsSeen = readWarningsSeen();
 
-let snapshot: SessionSnapshot = {
+const session = newStore<SessionSnapshot>({
   status: null,
   connected: false,
   backendReachable: null,
@@ -103,7 +87,7 @@ let snapshot: SessionSnapshot = {
   lastRunEnded: null,
   runError: null,
   warnings: [],
-  failureSeen: stored(FAILURE_KEY),
+  failureSeen: stored(FAILURE_KEY, "session"),
   lastStart: null,
   log: [],
   gap: false,
@@ -112,33 +96,19 @@ let snapshot: SessionSnapshot = {
   connectedRun: null,
   energizedRun: null,
   runStartedBy: null,
-  runs: readRuns(stored(RUNS_KEY)),
+  runs: readRuns(stored(RUNS_KEY, "session")),
   runSettings: null,
   fppSelectedCurrent: null,
-};
+});
+const now = session.get;
+export { now as getSessionSnapshot };
+export const useSession = () => useStore(session);
 
-const listeners = new Set<() => void>();
-
-function publish(next: SessionSnapshot): void {
-  if (next.runs !== snapshot.runs) store(RUNS_KEY, JSON.stringify(next.runs));
-  if (next.failureSeen !== snapshot.failureSeen && next.failureSeen !== null) store(FAILURE_KEY, next.failureSeen);
-  snapshot = next;
-  for (const listener of listeners) listener();
-}
-
-export function getSessionSnapshot(): SessionSnapshot {
-  return snapshot;
-}
-
-export function useSession(): SessionSnapshot {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    getSessionSnapshot,
-    getSessionSnapshot,
-  );
+function change(part: Partial<SessionSnapshot>): void {
+  const { runs, failureSeen } = part;
+  if (runs !== undefined && runs !== now().runs) keepStored(RUNS_KEY, JSON.stringify(runs), "session");
+  if (failureSeen) keepStored(FAILURE_KEY, failureSeen, "session");
+  session.set({ ...now(), ...part });
 }
 
 /** Prompts that have had their answer, by id. A status that still names one
@@ -156,17 +126,15 @@ function withoutAnsweredPrompt(status: SessionStatus): SessionStatus {
 /** The prompt has its answer, from here or from another client. */
 export function markPromptAnswered(promptId: string): void {
   answeredPrompts.add(promptId);
-  if (snapshot.status?.pending_prompt?.prompt_id === promptId) {
-    publish({ ...snapshot, status: withoutAnsweredPrompt(snapshot.status) });
-  }
+  const { status } = now();
+  if (status?.pending_prompt?.prompt_id === promptId) change({ status: withoutAnsweredPrompt(status) });
 }
 
 /** The backend is a new process. Its run and prompt ids start again, so
  *  what was remembered about the old one's would be held against them. */
 export function backendRestarted(): void {
   answeredPrompts.clear();
-  publish({
-    ...snapshot,
+  change({
     lastRunEnded: null,
     gap: false,
     runSettings: null,
@@ -174,18 +142,19 @@ export function backendRestarted(): void {
     outputOffAt: null,
     connectedRun: null,
     energizedRun: null,
-    runs: restarted(snapshot.runs),
+    runs: restarted(now().runs),
   });
 }
 
 /** This window has started a run. */
 export function noteStart(runId: string, request: StartRequest): void {
-  publish({ ...snapshot, lastStart: { runId, request } });
+  change({ lastStart: { runId, request } });
 }
 
 /** The operator has read how the last run failed. */
 export function dismissFailure(): void {
-  if (snapshot.lastRunEnded !== null) publish({ ...snapshot, failureSeen: endOf(snapshot.lastRunEnded) });
+  const { lastRunEnded } = now();
+  if (lastRunEnded !== null) change({ failureSeen: endOf(lastRunEnded) });
 }
 
 /** Which end of a run. The time too: run ids start again with the backend. */
@@ -193,12 +162,13 @@ export const endOf = ({ runId, endedAt }: NonNullable<SessionSnapshot["lastRunEn
 
 /** The operator has read which run was cut off. */
 export function dismissCutOff(): void {
-  if (snapshot.runs.cutOff !== null) publish({ ...snapshot, runs: { ...snapshot.runs, cutOff: null } });
+  const { runs } = now();
+  if (runs.cutOff !== null) change({ runs: { ...runs, cutOff: null } });
 }
 
 /** The run the pending prompt belongs to, for an answer to name. */
 export function promptRunId(promptId: string): string | null {
-  const status = snapshot.status;
+  const { status } = now();
   return status?.pending_prompt?.prompt_id === promptId ? status.run_id : null;
 }
 
@@ -208,41 +178,41 @@ export function setStatus(incoming: SessionStatus): void {
   // remembers the last one it saw. Only fills a gap: a live event or an
   // Identify is newer than any status that was in flight. Unless a simulated
   // one has taken its place or gone: then what was seen is not what is there.
-  const swapped = snapshot.status !== null && snapshot.status.simulated !== status.simulated;
-  const instrument = swapped ? status.instrument : (snapshot.instrument ?? status.instrument);
-  publish({
-    ...snapshot,
+  const was = now().status;
+  const swapped = was !== null && was.simulated !== status.simulated;
+  const instrument = swapped ? status.instrument : (now().instrument ?? status.instrument);
+  change({
     status,
     instrument,
-    outputOffAt: swapped ? null : snapshot.outputOffAt,
+    outputOffAt: swapped ? null : now().outputOffAt,
     backendReachable: true,
     runStartedBy: status.started_by,
-    runs: statusSeen(snapshot.runs, status),
+    runs: statusSeen(now().runs, status),
   });
 }
 
 export function setBackendReachable(reachable: boolean): void {
-  if (snapshot.backendReachable === reachable) return;
-  publish({ ...snapshot, backendReachable: reachable, runs: reachable ? snapshot.runs : contactLost(snapshot.runs) });
+  if (now().backendReachable === reachable) return;
+  change({ backendReachable: reachable, runs: reachable ? now().runs : contactLost(now().runs) });
 }
 
 export function setConnected(connected: boolean): void {
-  if (snapshot.connected === connected) return;
-  publish({ ...snapshot, connected, runs: connected ? snapshot.runs : contactLost(snapshot.runs) });
+  if (now().connected === connected) return;
+  change({ connected, runs: connected ? now().runs : contactLost(now().runs) });
 }
 
 export function setGap(gap: boolean): void {
-  if (snapshot.gap !== gap) publish({ ...snapshot, gap });
+  if (now().gap !== gap) change({ gap });
 }
 
 /** An Identify from the settings dialog is as good a sighting of the
  *  instrument as a run connecting to it, and the run bar shows either. */
 export function setIdentifiedInstrument(info: InstrumentInfo): void {
-  publish({ ...snapshot, instrument: info });
+  change({ instrument: info });
 }
 
 function logged(entry: LogEntry): Pick<SessionSnapshot, "log" | "warnings"> {
-  return { log: withLine(snapshot.log, entry), warnings: withWarning(snapshot.warnings, entry, warningsSeen) };
+  return { log: withLine(now().log, entry), warnings: withWarning(now().warnings, entry, warningsSeen) };
 }
 
 /** The log codes with which a run says that it is turning its output on: to
@@ -260,50 +230,47 @@ function energizedAfter(event: AnyEvent, current: string | null): string | null 
 
 /** Fold one event into the snapshot. Samples are handled elsewhere. */
 export function applyEvent(event: AnyEvent): void {
-  const energizedRun = energizedAfter(event, snapshot.energizedRun);
-  if (energizedRun !== snapshot.energizedRun) publish({ ...snapshot, energizedRun });
+  const energizedRun = energizedAfter(event, now().energizedRun);
+  if (energizedRun !== now().energizedRun) change({ energizedRun });
   switch (event.type) {
     case "log":
       // The per-sample "Running …" line is the readout's job; in the log it
       // is noise that scrolls everything else away.
       if (event.payload.code === "progress") return;
-      publish({
-        ...snapshot,
+      change({
         ...logged({ seq: event.seq, t: event.t, level: "info", ...event.payload }),
         // Identify says this once the instrument has confirmed it.
-        outputOffAt: event.payload.code === "output_off_recovered" ? event.t * 1000 : snapshot.outputOffAt,
+        outputOffAt: event.payload.code === "output_off_recovered" ? event.t * 1000 : now().outputOffAt,
       });
       return;
     case "error": {
       const { code, message, fatal, diagnosis = null } = event.payload;
       const entry: LogEntry = { seq: event.seq, t: event.t, level: "error", code, message };
       // One that ends the run is said with the end of the run.
-      if (fatal === false) publish({ ...snapshot, ...logged(entry) });
-      else publish({ ...snapshot, log: withLine(snapshot.log, entry), runError: { message, diagnosis } });
+      if (fatal === false) change({ ...logged(entry) });
+      else change({ log: withLine(now().log, entry), runError: { message, diagnosis } });
       return;
     }
     case "file_opened":
       // The status names the file too, up to a poll later; a backend that
       // dies in between would take the name with it.
-      publish({ ...snapshot, runs: fileOpened(snapshot.runs, event.run_id ?? null, event.payload.path) });
+      change({ runs: fileOpened(now().runs, event.run_id ?? null, event.payload.path) });
       return;
     case "instrument_connected":
-      publish({
-        ...snapshot,
+      change({
         instrument: { max_source_v: null, max_source_i: null, max_power_w: null, ...event.payload },
         connectedRun: event.run_id ?? null,
       });
       return;
     case "run_started":
-      publish({
-        ...snapshot,
+      change({
         lastRunEnded: null,
         runError: null,
         warnings: [],
         gap: false,
         runStartedBy: event.payload.started_by ?? null,
         runSettings: { runId: event.run_id ?? null, settings: event.payload.settings ?? {} },
-        runs: runStarted(snapshot.runs, {
+        runs: runStarted(now().runs, {
           runId: event.run_id ?? "",
           mode: event.payload.mode as Mode,
           sample: event.payload.sample_name,
@@ -314,15 +281,14 @@ export function applyEvent(event: AnyEvent): void {
       });
       return;
     case "fpp_current_selected":
-      publish({ ...snapshot, fppSelectedCurrent: { runId: event.run_id ?? null, currentA: event.payload.current_a } });
+      change({ fppSelectedCurrent: { runId: event.run_id ?? null, currentA: event.payload.current_a } });
       return;
     case "run_ended": {
       const { output_verified: verified } = event.payload;
       // A run that never reached the instrument has read nothing back, though
       // it ends with output_verified true.
-      const readOff = verified !== false && snapshot.connectedRun === (event.run_id ?? null);
-      publish({
-        ...snapshot,
+      const readOff = verified !== false && now().connectedRun === (event.run_id ?? null);
+      change({
         lastRunEnded: {
           runId: event.run_id ?? null,
           endedAt: event.t,
@@ -331,12 +297,12 @@ export function applyEvent(event: AnyEvent): void {
           path: event.payload.path ?? null,
           durationS: event.payload.duration_s ?? null,
           samples: event.payload.samples ?? null,
-          error: event.payload.ok === false ? (snapshot.runError?.message ?? null) : null,
-          diagnosis: event.payload.ok === false ? (snapshot.runError?.diagnosis ?? null) : null,
+          error: event.payload.ok === false ? (now().runError?.message ?? null) : null,
+          diagnosis: event.payload.ok === false ? (now().runError?.diagnosis ?? null) : null,
           outputOff: readOff,
         },
-        runs: runEnded(snapshot.runs, event.run_id ?? null),
-        outputOffAt: readOff ? event.t * 1000 : verified === false ? null : snapshot.outputOffAt,
+        runs: runEnded(now().runs, event.run_id ?? null),
+        outputOffAt: readOff ? event.t * 1000 : verified === false ? null : now().outputOffAt,
       });
       return;
     }
@@ -350,14 +316,14 @@ export function applyEvent(event: AnyEvent): void {
 
 /** The operator has read what the run warned of. */
 export function seeWarnings(): void {
-  for (const entry of snapshot.warnings) warningsSeen.add(warningText(entry));
-  store(WARNINGS_KEY, JSON.stringify([...warningsSeen]));
-  publish({ ...snapshot, warnings: [] });
+  for (const entry of now().warnings) warningsSeen.add(warningText(entry));
+  keepStored(WARNINGS_KEY, JSON.stringify([...warningsSeen]), "session");
+  change({ warnings: [] });
 }
 
 /** The operator has checked the front panel while nobody could be told. */
 export function noteSeenOff(at: number | null): void {
-  if (snapshot.seenOffAt !== at) publish({ ...snapshot, seenOffAt: at });
+  if (now().seenOffAt !== at) change({ seenOffAt: at });
 }
 
 /** The measurement settings of the run going in a mode, whoever started it:

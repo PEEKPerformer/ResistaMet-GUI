@@ -1,18 +1,14 @@
 // The shell's data folder, read once at start and after each change. Null in
 // a plain browser, where there is no shell, and until the shell has answered.
 
-import { useSyncExternalStore } from "react";
+import { useEffect } from "react";
 import type { DataFolderState } from "../lib/dataFolder";
 import { inTauri, invokeShell } from "../shell/tauri";
+import { keepStored, newStore, stored, useStore } from "./store.ts";
 
-let state: DataFolderState | null = null;
+const folder = newStore<DataFolderState | null>(null);
+export const setDataFolder = (next: DataFolderState): void => folder.set(next);
 let requested = false;
-const listeners = new Set<() => void>();
-
-export function setDataFolder(next: DataFolderState): void {
-  state = next;
-  for (const listener of listeners) listener();
-}
 
 function load(): void {
   if (requested || !inTauri()) return;
@@ -27,15 +23,8 @@ function load(): void {
 }
 
 export function useDataFolder(): DataFolderState | null {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      load();
-      return () => listeners.delete(listener);
-    },
-    () => state,
-    () => state,
-  );
+  useEffect(load, []);
+  return useStore(folder);
 }
 
 // Whether the question has had its answer. Left at the default it is not asked
@@ -44,19 +33,10 @@ export function useDataFolder(): DataFolderState | null {
 const ASKED_KEY = "resistamet.dataFolderAsked";
 const DISMISSED_KEY = "resistamet.dataFolderDismissed";
 
-export function dataFolderDismissed(state: DataFolderState): boolean {
-  try {
-    return (state.unavailable === null && localStorage.getItem(ASKED_KEY) === "1") || sessionStorage.getItem(DISMISSED_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
+export const dataFolderDismissed = (state: DataFolderState): boolean =>
+  (state.unavailable === null && stored(ASKED_KEY) === "1") || stored(DISMISSED_KEY, "session") === "1";
 
 export function dismissDataFolder(state: DataFolderState): void {
-  try {
-    sessionStorage.setItem(DISMISSED_KEY, "1");
-    if (state.unavailable === null) localStorage.setItem(ASKED_KEY, "1");
-  } catch {
-    // storage unavailable: the dialog is asked again after a reload
-  }
+  keepStored(DISMISSED_KEY, "1", "session");
+  if (state.unavailable === null) keepStored(ASKED_KEY, "1");
 }

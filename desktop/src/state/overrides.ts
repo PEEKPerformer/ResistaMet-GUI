@@ -7,8 +7,8 @@
 // pick their name must get their own currents and compliance limits, not the
 // ones left on the tab.
 
-import { useSyncExternalStore } from "react";
 import { followingProfile, readTabs, readUntracked, resetToProfile, tabOf, withEdit, withoutEdit, type AllTabs, type Overrides } from "../lib/overridesModel";
+import { newKeptStore, stored, useStore, useStorePart } from "./store.ts";
 import { getUi, useUi } from "./ui";
 
 const STORAGE_KEY = "resistamet.overrides.v3";
@@ -17,73 +17,36 @@ const STORAGE_KEY = "resistamet.overrides.v3";
  *  read. */
 const UNTRACKED_KEY = "resistamet.overrides.v2";
 
-function load(): AllTabs {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    return stored !== null ? readTabs(stored) : readUntracked(localStorage.getItem(UNTRACKED_KEY));
-  } catch {
-    return {};
-  }
-}
-
-let all: AllTabs = load();
-const listeners = new Set<() => void>();
-
-function publish(next: AllTabs): void {
-  if (next === all) return;
-  all = next;
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // fine
-  }
-  for (const listener of listeners) listener();
-}
+const tabs = newKeptStore<AllTabs>(STORAGE_KEY, (text) => (text !== null ? readTabs(text) : readUntracked(stored(UNTRACKED_KEY))));
 
 const EMPTY: Overrides = {};
 
 /** The selected operator's values on a tab; follows a change of operator. */
 export function useOverrides(tab: string): Overrides {
   const user = useUi().username ?? "";
-  const snapshot = () => tabOf(all, user, tab)?.values ?? EMPTY;
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    snapshot,
-    snapshot,
-  );
+  return useStorePart(tabs, (all) => tabOf(all, user, tab)?.values ?? EMPTY);
 }
 
 /** Every operator's values on every tab, for Settings to name them. */
-export function useAllTabs(): AllTabs {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => all,
-  );
-}
+export const useAllTabs = () => useStore(tabs);
 
 /** Let a tab follow the profile again in one setting, which has `value`. */
 export function giveBack(tab: string, key: string, value: unknown): void {
-  publish(withoutEdit(all, getUi().username ?? "", tab, key, value));
+  tabs.set(withoutEdit(tabs.get(), getUi().username ?? "", tab, key, value));
 }
 
 /** The selected operator changed a value on a tab. */
 export function setOverride(tab: string, key: string, value: unknown): void {
-  publish(withEdit(all, getUi().username ?? "", tab, key, value));
+  tabs.set(withEdit(tabs.get(), getUi().username ?? "", tab, key, value));
 }
 
 /** `username`'s profile was read. The name is whose profile it is, not who is
  *  selected: that may have changed while the request was out. */
 export function followProfile(tab: string, keys: readonly string[], profile: Overrides, username: string): void {
-  publish(followingProfile(all, username, tab, keys, profile));
+  tabs.set(followingProfile(tabs.get(), username, tab, keys, profile));
 }
 
 /** Drop what was dialled in on this tab. */
 export function resetOverrides(tab: string, keys: readonly string[], profile: Overrides, username: string): void {
-  publish(resetToProfile(all, username, tab, keys, profile));
+  tabs.set(resetToProfile(tabs.get(), username, tab, keys, profile));
 }

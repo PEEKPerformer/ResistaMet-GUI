@@ -4,8 +4,8 @@
 // Each belongs to one run. A reader names the run it shows and gets nothing
 // of another.
 
-import { useSyncExternalStore } from "react";
 import type { AnyEvent, AskedState, InstrumentStatePayload, ReportedState, StatisticsPayload, TestResultPayload } from "../generated/events";
+import { newStore, useStorePart } from "./store.ts";
 
 export interface AuxChannel {
   /** Its column in the samples. */
@@ -32,8 +32,7 @@ export interface RunFacts {
 
 const NOTHING: RunFacts = { runId: null, statistics: null, asked: null, report: null, unverified: null, aux: [], testResult: null };
 
-let facts = NOTHING;
-const listeners = new Set<() => void>();
+const facts = newStore(NOTHING);
 
 const stateOf = ({ asked, reported = null, unverified_because: unverified = null }: InstrumentStatePayload): Pick<RunFacts, "asked" | "report" | "unverified"> => ({
   asked,
@@ -60,8 +59,8 @@ export function applyRunFacts(event: AnyEvent): void {
 }
 
 function take(runId: string | null, news: Partial<RunFacts>): void {
-  facts = { ...(facts.runId === runId ? facts : { ...NOTHING, runId }), ...news };
-  for (const listener of listeners) listener();
+  const now = facts.get();
+  facts.set({ ...(now.runId === runId ? now : { ...NOTHING, runId }), ...news });
 }
 
 /** The status has the run's newest state too, for a window that came too late
@@ -72,16 +71,6 @@ export function applyStatusState(runId: string | null, state: InstrumentStatePay
   if (getRunFacts(runId).asked === null) take(runId, stateOf(state));
 }
 
-export function getRunFacts(runId: string | null): RunFacts {
-  return runId !== null && facts.runId === runId ? facts : NOTHING;
-}
-
-export function useRunFacts(runId: string | null): RunFacts {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => getRunFacts(runId),
-  );
-}
+const of = (runId: string | null) => (now: RunFacts): RunFacts => (runId !== null && now.runId === runId ? now : NOTHING);
+export const getRunFacts = (runId: string | null): RunFacts => of(runId)(facts.get());
+export const useRunFacts = (runId: string | null) => useStorePart(facts, of(runId));

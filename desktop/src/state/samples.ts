@@ -11,11 +11,12 @@
 // they came, and older ones are thinned to a min/max envelope, so a run of
 // any length fits in the webview. The backend's file is the full record.
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import type { Event } from "../generated/events";
 import { atMost } from "../lib/atMost.ts";
 import { plottable, sampleFlag } from "../lib/reading.ts";
 import { newThinning, thin, type Thinning } from "../lib/thinSeries.ts";
+import { newStore, useStore } from "./store.ts";
 
 /** Who measured what, and when: what run_started announced. */
 export interface RunOrigin {
@@ -65,15 +66,9 @@ function emptySeries(mode: string | null, runId: string | null, origin = UNKNOWN
 }
 
 let series: SampleSeries = emptySeries(null, null);
-let latest: LatestSample | null = null;
+const latest = newStore<LatestSample | null>(null);
+/** Counts the changes to the series, for plots to see that there is one. */
 let version = 0;
-
-const listeners = new Set<() => void>();
-
-function notify(): void {
-  version += 1;
-  for (const listener of listeners) listener();
-}
 
 /** Plots read this directly; it is mutated in place between renders. */
 export function getSeries(): SampleSeries {
@@ -85,14 +80,12 @@ export function originOf(runId: string | null): RunOrigin {
   return runId !== null && series.runId === runId ? series.origin : UNKNOWN_ORIGIN;
 }
 
-export function getLatest(): LatestSample | null {
-  return latest;
-}
+export const getLatest = latest.get;
 
 export function resetSamples(mode: string | null = null, runId: string | null = null, origin?: RunOrigin): void {
   series = emptySeries(mode, runId, origin);
-  latest = null;
-  notify();
+  version += 1;
+  latest.set(null);
 }
 
 /** The columns the instrument itself answers with. Without one of them the
@@ -139,7 +132,10 @@ export function applySample(event: Event<"sample">): void {
   }
   series.received += 1;
   series.thinning = thin(series, series.thinning);
-  latest = {
+  version += 1;
+  // Panels showing the readout are throttled by their own timers; this is
+  // cheap, and lets them know there is news.
+  latest.set({
     mode: series.mode,
     elapsedS: payload.elapsed_s,
     values,
@@ -148,25 +144,13 @@ export function applySample(event: Event<"sample">): void {
     count: series.received,
     receivedAt: Date.now(),
     thinned: series.thinning.level > 0,
-  };
-  // Panels showing the readout are throttled by their own timers; this
-  // notification is cheap (a counter bump) and lets them know there is news.
-  notify();
+  });
 }
 
 /** Low-rate view for readouts: re-renders when a sample arrives, at most as
  *  often as React schedules. Components that must not render at 50 Hz should
  *  sample this on a timer instead. */
-export function useLatestSample(): LatestSample | null {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => latest,
-    () => latest,
-  );
-}
+export const useLatestSample = () => useStore(latest);
 
 /** Digits that change faster than this cannot be read. */
 const READABLE_MS = 250;
@@ -176,12 +160,11 @@ const READABLE_MS = 250;
 export function useReadableSample(): LatestSample | null {
   const [shown, setShown] = useState(getLatest);
   useEffect(() => {
-    const look = atMost(READABLE_MS, () => setShown(latest));
-    const onNews = () => (latest === null || latest.count === 1 ? look.now() : look.call());
-    listeners.add(onNews);
+    const look = atMost(READABLE_MS, () => setShown(latest.get()));
+    const stop = latest.follow(() => ((latest.get()?.count ?? 1) === 1 ? look.now() : look.call()));
     look.now();
     return () => {
-      listeners.delete(onNews);
+      stop();
       look.stop();
     };
   }, []);

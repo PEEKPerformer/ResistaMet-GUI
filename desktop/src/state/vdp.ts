@@ -2,9 +2,9 @@
 // asked for or being measured, and the F76 result. All of it comes from the
 // run's events, so a window that was reloaded has it again from their history.
 
-import { useSyncExternalStore } from "react";
 import type { AnyEvent, VdpGeometryCompletePayload, VdpResultPayload } from "../generated/events";
 import { askOf, type VdpAsk } from "../lib/vdpAsk.ts";
+import { newStore, useStore } from "./store.ts";
 
 export type VdpReading = VdpGeometryCompletePayload;
 
@@ -62,27 +62,8 @@ export function leadsOn({ readings, asked }: Pick<VdpState, "readings" | "asked"
   return asked > 1 ? null : (readings.at(-1)?.index ?? null);
 }
 
-let state = NO_VDP_RUN;
-const listeners = new Set<() => void>();
-
-function publish(next: VdpState): void {
-  if (next === state) return;
-  state = next;
-  for (const listener of listeners) listener();
-}
-
-export const getVdp = (): VdpState => state;
-
-export function useVdp(): VdpState {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    getVdp,
-    getVdp,
-  );
-}
-
-export const resetVdp = (runId: string | null): void => publish({ ...NO_VDP_RUN, runId });
-export const applyVdp = (event: AnyEvent): void => publish(vdpAfter(state, event));
+const run = newStore(NO_VDP_RUN);
+export const getVdp = run.get;
+export const useVdp = () => useStore(run);
+export const resetVdp = (runId: string | null): void => run.set({ ...NO_VDP_RUN, runId });
+export const applyVdp = (event: AnyEvent): void => run.set(vdpAfter(run.get(), event));
