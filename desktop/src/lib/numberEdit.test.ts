@@ -7,7 +7,7 @@ const VOLTS: NumberField = { unit: "V" };
 
 /** A person clicks into a field showing `value`, replaces its text, leaves. */
 function retype(value: number | null, text: string, field: NumberField) {
-  return left(typed(entered(idle(value, field), value, field), text), value, field);
+  return left(typed(entered(idle(value, field), value), text), value, field);
 }
 
 /** The value a visit stores, or why it was refused. */
@@ -17,7 +17,7 @@ function outcome(value: number | null, text: string, field: NumberField): number
 }
 
 test("the number being edited stays in the unit that was on show", () => {
-  const edit = entered(idle(1e-3, AMPS), 1e-3, AMPS);
+  const edit = entered(idle(1e-3, AMPS), 1e-3);
   assert.equal(edit.text, "1");
   assert.equal(edit.unit, "mA");
   assert.equal(outcome(1e-3, "2", AMPS), 2e-3);
@@ -37,7 +37,7 @@ test("a unit that is typed is the unit that counts", () => {
 });
 
 test("the unit beside the field is hidden once the text names its own", () => {
-  const edit = entered(idle(1e-3, AMPS), 1e-3, AMPS);
+  const edit = entered(idle(1e-3, AMPS), 1e-3);
   assert.equal(typed(edit, "2").unit, "mA");
   assert.equal(typed(edit, "2 A").unit, "");
   assert.equal(typed(edit, "2u").unit, "");
@@ -52,16 +52,40 @@ test("an exponent without a unit beside a prefixed one is refused: 1e-3 is 1 mA 
   assert.equal(outcome(0.1016, "1e-1", { unit: "cm" }), 0.1);
 });
 
-test("a value that crosses a prefix is edited in its new unit the next time", () => {
-  const { edit, commit } = retype(999e-6, "1000", AMPS); // 999.0 µA on show
-  assert.equal(commit, 1e-3);
-  assert.equal(`${edit.text} ${edit.unit}`, "1.000 mA");
-  assert.equal(entered(edit, 1e-3, AMPS).text, "1");
+test("a number stays in the unit it was typed in, and so does the next one", () => {
+  // Visits one after the other, the stored value coming back after each.
+  const visits = (value: number, texts: string[], field: NumberField) =>
+    texts.reduce(
+      ({ edit, value }, text) => {
+        const { edit: next, commit } = left(typed(entered(edit, value), text), value, field);
+        return { edit: followed(next, commit ?? value, field), value: commit ?? value };
+      },
+      { edit: idle(value, field), value },
+    );
+  const show = ({ edit }: { edit: { text: string; unit: string } }) => `${edit.text} ${edit.unit}`;
+  assert.equal(show(visits(1, ["0.5"], VOLTS)), "0.5 V");
+  assert.equal(visits(1, ["0.5", "2"], VOLTS).value, 2);
+  assert.equal(show(visits(1, ["0.0015"], VOLTS)), "0.0015 V");
+  assert.equal(show(visits(999e-6, ["1000"], AMPS)), "1000 µA");
+  assert.equal(visits(999e-6, ["1000", "2"], AMPS).value, 2e-6);
+  // The unit that was typed is the one on show from then on.
+  assert.equal(show(visits(1e-3, ["0.5 A"], AMPS)), "0.5 A");
+  assert.equal(visits(1e-3, ["0.5 A", "2"], AMPS).value, 2);
+  assert.equal(show(visits(1e-3, ["1500u"], AMPS)), "1500 µA");
+  // Looked at, or edited and dropped, it is still the same.
+  const half = visits(1, ["0.5"], VOLTS).edit;
+  assert.equal(show({ edit: left(entered(half, 0.5), 0.5, VOLTS).edit }), "0.5 V");
+  assert.equal(show({ edit: cancelled(typed(entered(half, 0.5), "7"), 0.5, VOLTS) }), "0.5 V");
+  // A value that comes from elsewhere brings its own.
+  assert.equal(show({ edit: followed(half, 2e-3, VOLTS) }), "2.000 mV");
+});
+
+test("what is edited is the value, not its rounding", () => {
   // 0.99996 mA rounds to 1.000 on show; what is edited is the value.
   const near = idle(0.99996e-3, AMPS);
   assert.equal(Number(near.text), 1);
   assert.equal(near.unit, "mA");
-  const editing = entered(near, 0.99996e-3, AMPS);
+  const editing = entered(near, 0.99996e-3);
   assert.equal(`${editing.text} ${editing.unit}`, "0.99996 mA");
 });
 
@@ -69,7 +93,7 @@ test("a field set to zero keeps its unit, so the next number is not a thousand t
   const { edit, commit } = retype(1e-3, "0", AMPS);
   assert.equal(commit, 0);
   assert.equal(`${edit.text} ${edit.unit}`, "0 mA");
-  const again = left(typed(entered(edit, 0, AMPS), "2"), 0, AMPS);
+  const again = left(typed(entered(edit, 0), "2"), 0, AMPS);
   assert.equal(again.commit, 2e-3);
   // Opened at zero, the scale comes from the field it belongs with.
   const start = idle(0, { ...AMPS, zeroLike: 1e-3 });
@@ -85,14 +109,14 @@ test("looking at a field is not editing it, however many digits it hides", () =>
   const value = 1.23456789012e-3;
   const shown = idle(value, AMPS);
   assert.equal(shown.text, "1.235");
-  const open = entered(shown, value, AMPS);
+  const open = entered(shown, value);
   assert.equal(open.text, "1.23456789");
   assert.equal(left(open, value, AMPS).commit, undefined);
 });
 
 test("the text offered for editing reads back as the value", () => {
   for (const value of [1e-4, 3e-7, 2.5e-9, 7e-13, 0.3, 2.999, -1e-6, 0.1 + 0.2, 1.05e-3]) {
-    const open = entered(idle(value, AMPS), value, AMPS);
+    const open = entered(idle(value, AMPS), value);
     // Touched and put back: the same text, but an edit.
     const { commit } = left(typed(typed(open, "x"), `${open.text} ${open.unit}`), value, AMPS);
     assert.equal(commit, Number(value.toPrecision(10)), String(value));
@@ -100,13 +124,13 @@ test("the text offered for editing reads back as the value", () => {
 });
 
 test("a value arriving from outside does not change the unit under a number being typed", () => {
-  const typing = typed(entered(idle(1e-3, AMPS), 1e-3, AMPS), "2");
+  const typing = typed(entered(idle(1e-3, AMPS), 1e-3), "2");
   const after = followed(typing, 10e-6, AMPS);
   assert.equal(after.text, "2");
   assert.equal(after.unit, "mA");
   assert.equal(left(after, 10e-6, AMPS).commit, 2e-3);
   // Nothing typed yet: the field follows.
-  const open = followed(entered(idle(1e-3, AMPS), 1e-3, AMPS), 10e-6, AMPS);
+  const open = followed(entered(idle(1e-3, AMPS), 1e-3), 10e-6, AMPS);
   assert.equal(`${open.text} ${open.unit}`, "10 µA");
 });
 
@@ -115,7 +139,7 @@ test("refused text stays on show in its unit, and a correction is read in the sa
   assert.equal(commit, undefined);
   assert.equal(edit.refused, "Above 3.000 A");
   assert.equal(`${edit.text} ${edit.unit}`, "5000 mA");
-  const back = entered(edit, 1e-3, AMPS);
+  const back = entered(edit, 1e-3);
   assert.equal(back.text, "5000");
   const corrected = left(typed(back, "50"), 1e-3, AMPS);
   assert.equal(corrected.commit, 0.05);
@@ -132,10 +156,10 @@ test("text that is not a number in the field's unit is refused", () => {
 });
 
 test("Escape puts the value back, refused text or not", () => {
-  const typing = typed(entered(idle(1e-3, AMPS), 1e-3, AMPS), "2");
+  const typing = typed(entered(idle(1e-3, AMPS), 1e-3), "2");
   assert.equal(cancelled(typing, 1e-3, AMPS).text, "1.000");
   const refused = retype(1e-3, "abc", AMPS).edit;
-  const after = cancelled(entered(refused, 1e-3, AMPS), 1e-3, AMPS);
+  const after = cancelled(entered(refused, 1e-3), 1e-3, AMPS);
   assert.equal(after.refused, null);
   assert.equal(left(after, 1e-3, AMPS).commit, undefined);
 });
@@ -151,10 +175,10 @@ test("an emptied field means no value where that is allowed, and the old value w
 test("a quantity without a unit has no prefixes: 0.1 power-line cycles is not 100 m", () => {
   const nplc: NumberField = { min: 0.01, max: 10 };
   const shown = idle(0.1, nplc);
-  assert.equal(`${shown.text}${shown.unit}`, "0.1000");
+  assert.equal(`${shown.text}${shown.unit}`, "0.1");
   assert.equal(outcome(0.1, "1", nplc), 1);
   assert.equal(outcome(0.1, "100m", nplc), "Not a number");
-  assert.equal(outcome(0.1, "0.001", nplc), "Below 0.01000");
+  assert.equal(outcome(0.1, "0.001", nplc), "Below 0.01");
 });
 
 test("percent, degrees and hours are typed at face value", () => {
@@ -180,7 +204,7 @@ test("a length may be typed in another metric unit", () => {
 test("a count takes whole numbers only, and can be cleared to type another", () => {
   const count: NumberField = { integer: true, min: 1, max: 100 };
   assert.equal(idle(10, count).text, "10");
-  const cleared = typed(entered(idle(10, count), 10, count), "");
+  const cleared = typed(entered(idle(10, count), 10), "");
   assert.equal(cleared.text, "");
   assert.equal(left(typed(cleared, "25"), 10, count).commit, 25);
   assert.equal(left(cleared, 10, count).edit.text, "10");

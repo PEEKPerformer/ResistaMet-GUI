@@ -28,7 +28,17 @@ test("tabbing into a field and typing replaces its value", async ({ app }) => {
   await app.page.keyboard.press("Tab");
   await app.page.keyboard.type("0.5");
   await app.page.keyboard.press("Tab");
-  await expect(app.field("To")).toHaveValue("500.0");
+  await expect(app.field("To")).toHaveValue("0.5");
+});
+
+test("a number typed after 0.5 V is in volts", async ({ app }) => {
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await app.goTo("Voltage source");
+  await app.setField("Voltage", "0.5");
+  await app.setField("Voltage", "2");
+  await expect(app.row("Voltage")).toContainText(/V$/);
+  await expect(app.field("Voltage")).toHaveValue("2.000");
+  await expect(app.main).toContainText("2 V");
 });
 
 test("a run cannot start while a field shows a refused value", async ({ app }) => {

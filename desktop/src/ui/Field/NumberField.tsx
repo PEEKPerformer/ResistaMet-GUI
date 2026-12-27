@@ -42,7 +42,7 @@ export function NumberField({ label, value, onChange, disabled = false, invalid 
   const { unit, zeroLike } = field;
   useEffect(() => {
     // A field that is switched off has no use for text that was refused.
-    update(disabled ? idle(value, field, latest.current.counted) : followed(latest.current, value, field));
+    update((disabled ? cancelled : followed)(latest.current, value, field));
     // `field` is a fresh object every render; these are what the text depends on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value, unit, zeroLike, disabled]);
@@ -80,7 +80,7 @@ export function NumberField({ label, value, onChange, disabled = false, invalid 
 
   const showRefusal = refused !== null && !open;
   return (
-    <Well label={label} figures={figures}>
+    <Well label={label} figures={open ? figures : Math.max(figures, edit.text.length)}>
       <input
         ref={input}
         className={styles.number}
@@ -98,7 +98,7 @@ export function NumberField({ label, value, onChange, disabled = false, invalid 
           e.preventDefault();
           e.currentTarget.focus();
         }}
-        onFocus={() => update(entered(latest.current, value, field))}
+        onFocus={() => update(entered(latest.current, value))}
         onChange={(e) => update(typed(latest.current, e.target.value))}
         onBlur={(e) => {
           // The window lost the keyboard, not the field: the half-typed
@@ -113,7 +113,7 @@ export function NumberField({ label, value, onChange, disabled = false, invalid 
       {unit !== undefined && edit.unit ? <span className={styles.unit}>{edit.unit}</span> : null}
       {showRefusal ? (
         <span className={styles.refusal} id={errorId}>
-          {refused} — still {describeValue(value, field)}
+          {refused} — still {describeValue(value, field, edit.counted)}
         </span>
       ) : null}
     </Well>
