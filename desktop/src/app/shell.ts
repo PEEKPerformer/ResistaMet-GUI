@@ -1,16 +1,20 @@
 // The run's commands, held once for the whole window: the run bar sends them
 // and says when Stop did not get through; what else came of them is said on
-// the display.
+// the display. And the address the lamp names before the first contact.
 
 import { createContext, useContext, useEffect } from "react";
 import { runGoing } from "../lib/runState";
 import { useSession } from "../state/session";
 import { useRunCommands, type RunCommands } from "./useRunCommands";
+import { useAddress } from "./useAddress";
 import { useStop, type Stop } from "./useStop";
 
 export interface Shell {
   stop: Stop;
   commands: RunCommands;
+  /** Where the next run will look for the instrument; null while the
+   *  operator's settings are not read. */
+  address: string | null;
 }
 
 export const ShellContext = createContext<Shell | null>(null);
@@ -37,5 +41,5 @@ export function useNewShell(): Shell {
       forgetCommands();
     };
   }, [run, forgetStop, forgetCommands]);
-  return { stop, commands };
+  return { stop, commands, address: useAddress() };
 }

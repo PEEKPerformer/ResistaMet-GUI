@@ -276,6 +276,7 @@ export const CASES: Record<string, PlaneProps> = {
   "lamp-on-no-reading": lamp({ reading: null }),
   "lamp-hazard": lamp({ ask: volts(60, 1e-3), reading: reading(60, 12.5e-6) }),
   "lamp-reversal": lamp({ ask: reversal(1e-4, 5), reading: reading(-0.01, -1e-4) }),
+  "lamp-unconnected": lamp({ limits: null, ask: null, output: "unknown", reading: null }),
   "lamp-unknown": lamp({ output: "unknown" }),
   "lamp-2410-off": lamp({ limits: model("2410"), ask: null, output: "off", reading: null }),
   "lamp-small": lamp({ width: 77, height: 42 }),

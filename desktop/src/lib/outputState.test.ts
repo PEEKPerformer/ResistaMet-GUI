@@ -32,6 +32,7 @@ const RUNNING: OutputFacts = {
   inDoubt: false,
   seenOffAt: null,
   offAt: null,
+  address: "GPIB0::24::INSTR",
   now: NOW,
 };
 const IDLE: OutputFacts = { ...RUNNING, status: { state: "idle", mode: "source_i" }, energized: false, reading: null };
@@ -44,15 +45,20 @@ test("a paused run has its output on, and one that is stopping has it on until i
   assert.equal(outputOf(inState("awaiting_prompt")).state, "off");
 });
 
-test("a run that is still connecting has nothing on, and nothing confirmed off", () => {
-  const output = outputOf({ ...RUNNING, energized: false, reading: null });
-  assert.deepEqual(output, { state: "unknown", detail: "connecting", mayBeOn: false });
+test("before anything has reached the instrument there is nothing to doubt: not connected, and where it would be", () => {
+  const morning = outputOf(IDLE);
+  assert.deepEqual(lampWords(morning), { word: "Not connected", volts: null, small: "GPIB0::24::INSTR" });
+  assert.equal(edgeOf(morning), "unconnected");
+  // The first run on its way there; it has turned nothing on yet.
+  assert.equal(lampWords(outputOf({ ...RUNNING, energized: false, reading: null })).word, "Connecting");
+  assert.equal(lampWords(outputOf({ ...IDLE, status: null })).word, "Connecting");
 });
 
 test("without contact nothing is known to be off, whatever the run was doing", () => {
   assert.equal(edgeOf(outputOf({ ...RUNNING, lost: true })), "lost");
   assert.match(lampWords(outputOf({ ...RUNNING, lost: true })).small, /was on 0:14 ago/);
   assert.equal(edgeOf(outputOf({ ...inState("awaiting_prompt"), lost: true })), "lost");
+  assert.equal(outputOf({ ...IDLE, lost: true }).state, "unknown");
 });
 
 test("a person who has looked at the front panel ends the alarm, and is not taken for the instrument", () => {
@@ -64,10 +70,11 @@ test("a person who has looked at the front panel ends the alarm, and is not take
 });
 
 test("with no run, off is said only once the instrument has read back off", () => {
-  assert.equal(outputOf(IDLE).state, "unknown");
+  assert.notEqual(outputOf(IDLE).state, "off");
   assert.equal(outputOf({ ...IDLE, offAt: NOW }).state, "off");
   // An earlier off does not answer for an output that was left in doubt.
   assert.equal(edgeOf(outputOf({ ...IDLE, offAt: NOW, inDoubt: true })), "lost");
+  assert.equal(edgeOf(outputOf({ ...IDLE, inDoubt: true })), "lost");
   // Nor does a run that has only begun to connect to it.
   assert.equal(edgeOf(outputOf({ ...RUNNING, energized: false, reading: null, inDoubt: true })), "lost");
 });

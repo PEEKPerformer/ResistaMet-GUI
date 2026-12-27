@@ -10,6 +10,7 @@ import { outputOf } from "../lib/outputState";
 import { runGoing } from "../lib/runState";
 import { runPanelSettings, useSession } from "../state/session";
 import { useLatestSample, type LatestSample } from "../state/samples";
+import { useShell } from "./shell";
 import { useNow } from "./useNow";
 
 export interface OutputNow {
@@ -22,6 +23,7 @@ export interface OutputNow {
 
 export function useOutput(): OutputNow {
   const session = useSession();
+  const { address } = useShell();
   const sample = useLatestSample();
   const { status, runs, energizedRun, seenOffAt, outputOffAt } = session;
   const going = runGoing(status);
@@ -44,6 +46,7 @@ export function useOutput(): OutputNow {
     inDoubt: (status?.output_may_be_on ?? []).length > 0,
     seenOffAt,
     offAt: outputOffAt,
+    address: typeof measurement?.gpib_address === "string" ? measurement.gpib_address : address,
     now,
   });
   return { output, ask, latest, measurement };
