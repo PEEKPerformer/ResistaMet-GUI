@@ -377,8 +377,8 @@ class MeasurementSession:
         return label
 
     def answer_prompt(self, prompt_id: str, choice: str,
-                       fields: Optional[Dict[str, Any]] = None) -> bool:
-        """Answer the pending prompt. False when the answer was not taken.
+                       fields: Optional[Dict[str, Any]] = None, by: str = 'ui') -> bool:
+        """Answer the pending prompt, as the role ``by``. False when the answer was not taken.
 
         That is a stale id, a second answer, or a choice the prompt did not
         offer. The last is logged here because False is all the caller sees,
@@ -386,7 +386,7 @@ class MeasurementSession:
         """
         control = self._require_control()
         try:
-            return control.answer_prompt(prompt_id, choice, fields)
+            return control.answer_prompt(prompt_id, choice, fields, by)
         except InvalidPromptChoice as exc:
             logger.warning("prompt answer refused: %s", exc)
             return False

@@ -360,7 +360,7 @@ def answer_prompt(body: AnswerRequest, request: Request,
                     detail="this backend has no profile store to save the silence in")
             owner = session.prompt_owner(body.prompt_id)
     try:
-        accepted = session.answer_prompt(body.prompt_id, body.choice, body.fields)
+        accepted = session.answer_prompt(body.prompt_id, body.choice, body.fields, by=role)
     except SessionBusy as exc:
         raise busy_as_conflict(exc)
     except ValueError:

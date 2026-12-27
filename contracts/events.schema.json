@@ -1084,7 +1084,7 @@
     },
     "prompt_resolved": {
       "additionalProperties": false,
-      "description": "How a prompt ended: answered, or released by a stop.",
+      "description": "How a prompt ended: answered, or released by a stop. ``answered_by`` is\nthe role that answered: ``ui``, a person at a window, or ``agent``.",
       "properties": {
         "answered_by": {
           "anyOf": [

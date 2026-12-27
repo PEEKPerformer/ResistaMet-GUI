@@ -28,6 +28,7 @@ from .control import OK_REASONS, RunStopped
 from .events import PAYLOAD_MODELS
 from .instrument_lock import HeldInstrument, InstrumentBusy
 from .open_circuit import OpenCircuitHint
+from .question import ask
 from .reading import volts_and_status
 from .run_files import create_base_path, finalize_failure, missing_rows
 from .samples import is_overflow, measured
@@ -480,7 +481,9 @@ class VdpRun:
 
         geom, problem = GEOMETRIES[idx], self._wirings.problem(idx)
         why = problem.text if problem else ''
-        prompt = self._control.raise_prompt('vdp_geometry', self._wirings.options(idx), detail={
+        message = f"{why} {wiring_message(geom)}".strip()
+        self._events.log('geometry_prompt', message)
+        choice, _fields = ask(self._control, self._events, 'vdp_geometry', self._wirings.options(idx), {
             'index': idx,
             'name': geom.name,
             'source_high': geom.source_high,
@@ -493,24 +496,8 @@ class VdpRun:
             #: Why the reading it has cannot be right, when it is asked for
             #: again for that; '' otherwise.
             'problem': why,
-            'message': f"{why} {wiring_message(geom)}".strip(),
-        })
-        self._events.emit('prompt', {
-            'prompt_id': prompt.prompt_id,
-            'kind': prompt.kind,
-            'options': prompt.options,
-            'requires_human': prompt.requires_human,
-            'detail': prompt.detail,
-        })
-        self._events.log('geometry_prompt', prompt.detail['message'])
-        choice, _fields = self._control.wait_for_prompt(self._rewire_timeout_s)
-        self._events.emit('prompt_resolved', {
-            'prompt_id': prompt.prompt_id, 'choice': choice})
-        if choice is None and not self._control.stopped():
-            self._control.finish('prompt_timeout')
-            self._events.warn('prompt_timeout',
-                               "No answer at this geometry; abandoning the run.")
-            raise _VdpAborted()
+            'message': message,
+        }, self._rewire_timeout_s, "No answer at this geometry; abandoning the run.")
         if not self.running or choice is None:
             raise _VdpAborted()
         return choice

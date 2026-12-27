@@ -317,7 +317,8 @@ export interface PromptPayload {
 }
 
 /**
- * How a prompt ended: answered, or released by a stop.
+ * How a prompt ended: answered, or released by a stop. ``answered_by`` is
+ * the role that answered: ``ui``, a person at a window, or ``agent``.
  */
 export interface PromptResolvedPayload {
   answered_by?: string | null;
