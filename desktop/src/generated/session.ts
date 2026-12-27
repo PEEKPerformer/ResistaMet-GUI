@@ -206,6 +206,7 @@ export interface ChannelReading {
  * One session: its state and the run it is on, or was last on.
  */
 export interface SessionStatus {
+  can_pause?: boolean;
   instrument: InstrumentInfo | null;
   instrument_state: InstrumentStatePayload | null;
   last_seq: number;

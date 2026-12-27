@@ -71,7 +71,7 @@ Applied to the Resistance tab on launch; the tab itself has live widgets that ov
 | **Source Current** | `1 mA` | Accepts negative values |
 | **Voltage Compliance** | `5 V` |  |
 | **Duration (hours)** | `0` (= run until stopped) |  |
-| **Stop on compliance** | `False` | Auto-Stop when compliance is reached. Useful for protecting sensitive samples in source-V too. |
+| **Stop on compliance** | `False` | Auto-Stop when compliance is reached. Useful for protecting sensitive samples in source-V too. A **sweep** leg cannot be cut short: at the limit only the leg back is skipped (the run ends as `compliance_stop`), and a sweep of one leg is measured whole, with a warning. **Van der Pauw** turns the output off after the first current direction that is held, and asks for that wiring again; its reading cannot be kept. |
 
 ### Advanced instrument settings
 

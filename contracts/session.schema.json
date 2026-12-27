@@ -1382,6 +1382,11 @@
       "additionalProperties": false,
       "description": "One session: its state and the run it is on, or was last on.",
       "properties": {
+        "can_pause": {
+          "default": false,
+          "title": "Can Pause",
+          "type": "boolean"
+        },
         "instrument": {
           "anyOf": [
             {

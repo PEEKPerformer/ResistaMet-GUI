@@ -2480,7 +2480,13 @@ class ResistanceMeterApp(QMainWindow):
         if not widget:
             return
         if pause:
-            self.measurement_worker.pause_measurement()
+            if not self.measurement_worker.pause_measurement():
+                # Before the first reading nothing would keep it.
+                widget.pause_button.blockSignals(True)
+                widget.pause_button.setChecked(False)
+                widget.pause_button.blockSignals(False)
+                self.log_status("Not paused: the run has not begun to read yet.", color="orange")
+                return
             widget.pause_button.setText("Resume"); widget.pause_button.setIcon(QIcon.fromTheme("media-playback-start"))
             widget.status_label.setText("Status: Paused"); widget.status_label.setStyleSheet("font-weight: bold; color: blue;")
         else:

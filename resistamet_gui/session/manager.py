@@ -139,12 +139,14 @@ class MeasurementSession:
         with self._lock:
             run_id, mode, run = self._run_id, self._mode, self._run
             started_by, test = self._started_by, self._test
-        prompt = self._control.pending_prompt if self._control else None
+        control = self._control
+        prompt = control.pending_prompt if control else None
         under_way = self._reading_under_way()
         # Built through the model so the reply and its exported contract
         # cannot drift; callers still get the plain dict they always did.
         return SessionStatus(
             state=self.state,
+            can_pause=control is not None and control.running and control.can_pause,
             run_id=run_id,
             mode=mode,
             test=None if test is None else TestRef(
@@ -330,13 +332,7 @@ class MeasurementSession:
 
     def stop(self) -> None:
         """Ask the run to wind down. Safe to call when nothing is running."""
-        control = self._control
-        if control is None:
-            return
-        with self._lock:
-            if self._state in ('running',):
-                self._state = 'stopping'
-        self._run.stop_measurement()
+        self._end_run(lambda run, control: run.stop_measurement())
 
     def abort(self) -> None:
         """Stop now, including out of a prompt the run is parked on.
@@ -346,18 +342,29 @@ class MeasurementSession:
         difference is the reason reported, so an operator-driven stop and a
         client giving up are distinguishable afterwards.
         """
+        self._end_run(lambda run, control: control.finish('aborted'))
+
+    def _end_run(self, end: Callable[[Any, RunControl], None]) -> None:
+        """A stop is for the run that is going when it is asked for. One that
+        waits here while that run ends and another begins leaves the other alone."""
         control = self._control
         if control is None:
             return
         with self._lock:
+            if self._control is not control:
+                return
             if self._state == 'running':
                 self._state = 'stopping'
-        control.finish('aborted')
+            run = self._run
+        end(run, control)
 
     def pause(self) -> None:
+        """Hold the sampling; the output stays on. ``SessionBusy`` where nothing
+        would keep it: in a sweep, a van der Pauw run, and before the first reading."""
         run = self._require_run()
-        if hasattr(run, 'pause_measurement'):
-            run.pause_measurement()
+        if not getattr(run, 'pause_measurement', lambda: False)():
+            raise SessionBusy("this run cannot be paused now; only one that reads on a timer "
+                              "can, once it has begun to")
 
     def resume(self) -> None:
         run = self._require_run()

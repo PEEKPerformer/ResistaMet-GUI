@@ -544,6 +544,7 @@ export interface SweepSegmentPayload {
   compliance?: string[];
   currents?: number[];
   direction?: "forward" | "reverse";
+  points_asked?: number | null;
   voltages?: number[];
 }
 

@@ -33,7 +33,7 @@ from ..instrument import Keithley2400
 from ..timing import steady_clock
 from . import current_finder
 from .aux_log import AuxLog, aux_connection_message
-from .bring_up import identify, line_frequency, reset, turn_filter_on
+from .bring_up import identify, line_frequency, output_on, reset, turn_filter_on
 from .configure import (
     asked_state, configure_four_point, configure_resistance, configure_source_i,
     configure_source_v, configure_sweep, four_point_at_current, rejected_settings,
@@ -372,9 +372,7 @@ class ContinuousRun(RunBase):
         """Output on and settled. False when it could not be, which is reported."""
         self._events.log('starting', "Starting measurement...")
         try:
-            if self._control.stopped():
-                raise RunStopped()
-            self.keithley.write(":OUTP ON")
+            output_on(self.keithley, self._control)
             self._events.log('settling', f"Waiting for settling time ({plan.settling_time_s}s)...")
             self._control.sleep(plan.settling_time_s)
             for _ in range(setup.discard_readings):
@@ -479,10 +477,12 @@ class ContinuousRun(RunBase):
         except Exception as shutdown_error:
             logger.warning(f"shutdown after a worker error failed: {shutdown_error}")
 
-    def pause_measurement(self) -> None:
-        if self._control.running:
-            self._control.paused = True
+    def pause_measurement(self) -> bool:
+        """False where nothing would keep a pause (``RunControl.pause``)."""
+        paused = self._control.pause()
+        if paused:
             self._events.log('paused', f"Measurement ({self._mode_name}) paused")
+        return paused
 
     def resume_measurement(self) -> None:
         if self._control.running:

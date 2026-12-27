@@ -197,6 +197,9 @@ class SessionStatus(EventModel):
     #: effect after it, with the output on until then. A sweep reads a whole
     #: leg at once.
     reading_ends_at: Optional[float] = None
+    #: Whether ``POST /session/pause`` would be taken: the run is reading on a
+    #: timer, or is paused.
+    can_pause: bool = False
     #: The instrument the last run connected to or the last ``identify``
     #: found, whichever is newer; None until one has happened. A client that
     #: reloads has lost the event that said so, and reads it back here.

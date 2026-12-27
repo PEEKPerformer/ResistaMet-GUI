@@ -68,7 +68,8 @@ def _unless(used: Callable[[_Run], bool], why: str) -> Callable[[_Run], str]:
 
 _METHOD = Line('params.method', lambda run: four_point_method(run.m))
 _TIMED = _unless(lambda run: run.mode not in ('sweep', 'vdp'), "this mode has a timing of its own")
-_STOPS = _unless(lambda run: run.mode not in ('sweep', 'vdp'), "this mode goes on at a limit")
+_STOPS = _unless(lambda run: run.mode != 'sweep' or run.m.get('sweep_direction') == 'up_down',
+                 "a sweep leg cannot be cut short")
 _REVERSES = _unless(
     lambda run: str(run.m.get('filter_type')) == effective_filter_type(run.mode, run.m),
     "it would average +I and -I together")

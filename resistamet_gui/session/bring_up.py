@@ -8,7 +8,16 @@ import time
 from ..connection import unsupported_model
 from ..data_export import effective_filter_type
 from ..instrument import limits_of
+from .control import RunStopped
 from .run_state import Instrument
+
+
+def output_on(keithley, control) -> None:
+    """``:OUTP ON``, unless the run has been stopped. Looked at last, because
+    whatever came before it may have taken seconds. Raises RunStopped then."""
+    if control.stopped():
+        raise RunStopped()
+    keithley.write(":OUTP ON")
 
 
 def identify(keithley, events, address: str) -> Instrument:

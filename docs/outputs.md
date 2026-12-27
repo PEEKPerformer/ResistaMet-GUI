@@ -411,6 +411,10 @@ Each has `n`, `mean`, `sd`, `rsd_pct`, `min`, `max`, `drift` and `u_drift`, whic
 
 The current the run measured with, from its own `I_meas` column: `first_A`, `last_A`, and `changes`, each with its data row (`row 41: 0.01 to 0.001 A`, the first 20; `changes_not_listed` counts the rest). In auto range the instrument chooses the current by its ohms range, a decade or more apart, so a change is a factor of two.
 
+### `sweep_incomplete.*` — a sweep that sent too few points
+
+`leg` (`forward`, `reverse`), `points_asked` and `points_received`. Only when the instrument sent fewer points of a leg than it was set up for. The rows it sent are in the file, the leg back was not run, and `end_reason` is `sweep_error`.
+
 ### `sweep_result.*` — every I-V sweep
 
 Written for every sweep that finished at least one leg. The `sweep_result` event carries the same numbers.

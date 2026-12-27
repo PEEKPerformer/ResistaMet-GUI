@@ -137,8 +137,8 @@ class MeasurementWorker(QThread):
     def mark_event(self, name: str = "MARK") -> None:
         self._control.mark_event(name)
 
-    def pause_measurement(self) -> None:
-        self._run.pause_measurement()
+    def pause_measurement(self) -> bool:
+        return self._run.pause_measurement()
 
     def resume_measurement(self) -> None:
         self._run.resume_measurement()
