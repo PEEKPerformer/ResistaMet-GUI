@@ -55,6 +55,8 @@ class ResistanceMeterApp(QMainWindow):
         self.current_user = None
         self.user_settings = None
         self.measurement_running = False
+        #: Asked to close during a run; it does when the run has ended.
+        self._close_after_run = False
         self.active_mode = None
         # Short Keithley model string (e.g. "2400") cached after IDN parse —
         # used by accuracy.py spec lookups when computing per-spot combined
@@ -3412,16 +3414,37 @@ class ResistanceMeterApp(QMainWindow):
             self.statusBar().showMessage("Connection failed", 5000)
 
     def closeEvent(self, event):
-        if self.measurement_running:
-            reply = QMessageBox.question(self, "Exit Confirmation", f"A measurement ({self.active_mode}) is currently running.\nStopping may result in incomplete data.\n\nAre you sure you want to exit?", QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
-            if reply == QMessageBox.Yes:
-                self.log_status("Exit requested during measurement. Stopping worker...", color="orange")
-                if self.measurement_worker:
-                    self.measurement_worker.stop_measurement()
-                    if not self.measurement_worker.wait(2000):
-                        self.log_status("Worker did not stop gracefully. Forcing exit.", color="red")
-                event.accept()
-            else:
-                event.ignore()
-        else:
+        if not self.measurement_running:
             self.log_status("Exiting application."); event.accept()
+            return
+        # A run is stopped between readings, and a sweep leg is one reading: it
+        # can take minutes. Exiting before the worker is done would kill it with
+        # the output on, so the window closes when the run has ended.
+        event.ignore()
+        if self._close_after_run:
+            self._offer_exit_without_waiting(event)
+            return
+        reply = QMessageBox.question(self, "Exit Confirmation", f"A measurement ({self.active_mode}) is currently running.\nStopping may result in incomplete data.\n\nAre you sure you want to exit?", QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if reply != QMessageBox.Yes:
+            return
+        if not self.measurement_running:    # it ended while the question was open
+            event.accept()
+            return
+        self._close_after_run = True
+        self.log_status("Exit requested during measurement. The window closes once the output is off.", color="orange")
+        widget = self.get_widget_for_mode(self.active_mode)
+        widget.status_label.setText("Status: Stopping. The output may still be ON; the window closes once it is off")
+        widget.status_label.setStyleSheet("font-weight: bold; color: orange;")
+        self.measurement_worker.finished.connect(self.close)
+        self.measurement_worker.stop_measurement()
+
+    def _offer_exit_without_waiting(self, event):
+        """The window was closed again while the run is still ending."""
+        reply = QMessageBox.warning(
+            self, "Output May Still Be ON",
+            "The instrument has not finished its reading, and its output may still be ON.\n\n"
+            "Wait, and the window closes by itself once the output is off. If you exit now, "
+            "switch the output off at the front panel.\n\nExit now?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if reply == QMessageBox.Yes or not self.measurement_running:
+            event.accept()
