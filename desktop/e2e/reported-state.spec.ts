@@ -2,11 +2,15 @@ import type { App } from "./harness/app.ts";
 import type { Backend } from "./harness/backend.ts";
 import { expect, test } from "./harness/test.ts";
 
-/** A resistance run that asks for 4-wire. */
-async function fourWireRun(app: App, backend: Backend): Promise<void> {
+async function askForFourWire(app: App, backend: Backend): Promise<void> {
   await backend.addOperator("Ada");
   await backend.call("PATCH", "/profiles/Ada", { measurement: { res_measurement_type: "4-wire" } });
   await app.open({ operator: "Ada", sample: "film 3" });
+}
+
+/** A resistance run that asks for 4-wire. */
+async function fourWireRun(app: App, backend: Backend): Promise<void> {
+  await askForFourWire(app, backend);
   await app.startRun();
   await expect(app.runBar).toContainText(/On\s*[\d.]+ V/);
 }
@@ -44,23 +48,17 @@ test("a sense key pressed during a run stops it, says what that did, and one key
 });
 
 test.describe("with a sense relay that does not follow", () => {
-  // This firmware's word for it has never been held against a bench recording.
+  // A firmware whose word for it has never been held against a bench recording.
   const idn = "KEITHLEY INSTRUMENTS INC.,MODEL 2420,1,C11   Nov  4 1997 13:21:05/A02  /D/H";
   test.use({ instrument: { idn, ignores: ":SYST:RSEN" } });
 
-  test("a report nobody has confirmed on a bench is called that, during the run and at its end", async ({ app, backend }) => {
-    await fourWireRun(app, backend);
-    const said = "Not confirmed: the instrument reports 2-wire.";
-    await expect(app.main.getByRole("status").filter({ hasText: said })).toContainText("the run goes on");
-    await expect(item(app, "Asked 4-wire, reports 2-wire")).toHaveAttribute("data-state", "wrong");
-    await expect(app.runBar).toContainText(/On/);
-
-    await app.stop();
-    const notice = app.main.getByRole("alert").filter({ hasText: said });
-    await expect(notice).toContainText("If it is right,");
-    // Once, and without a key that would only end the same way.
-    await expect(app.main.getByText(said)).toHaveCount(1);
-    await expect(notice.getByRole("button", { name: /again$/ })).toHaveCount(0);
+  test("a setting that did not take is named, and the output never comes on", async ({ app, backend }) => {
+    await askForFourWire(app, backend);
+    await app.startRun();
+    const notice = app.main.getByRole("alert");
+    await expect(notice).toContainText("The instrument did not take a setting: the sense mode reads 0, not ON (:SYST:RSEN).");
+    await expect(notice).toContainText("The run was not started.");
+    expect(await backend.dataFiles("Ada")).toHaveLength(0);
   });
 });
 

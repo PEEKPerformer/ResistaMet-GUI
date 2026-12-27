@@ -86,7 +86,9 @@ export function outputOf(facts: OutputFacts): Output {
     }
     // A run's first question comes before it has touched the instrument: it
     // has turned nothing on, and nothing off that was left on.
-    if (status!.state === "awaiting_prompt" && (energized || !inDoubt)) return { state: "off", readBack: null };
+    // Later ones come once the instrument has confirmed that it is off again.
+    if (status!.state === "awaiting_prompt" && energized) return offAt === null ? { state: "off", readBack: null, asked: true } : { state: "off", readBack: clockTime(offAt) };
+    if (status!.state === "awaiting_prompt" && !inDoubt) return { state: "off", readBack: null };
     if (energized) return on(facts);
     if (!inDoubt) return unconnected(facts, true);
   }

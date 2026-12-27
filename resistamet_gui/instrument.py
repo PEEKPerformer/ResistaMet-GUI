@@ -254,6 +254,10 @@ class Keithley2400(VisaInstrument):
         Raises whatever the link raises: the output is then unknown.
         """
         self.write(":OUTP OFF")
+        return self.output_is_off()
+
+    def output_is_off(self) -> bool:
+        """The instrument's own answer to ``:OUTP?``."""
         return _is_zero(self.query(":OUTP?"))
 
     def detect_model(self) -> Optional[ModelSpec]:

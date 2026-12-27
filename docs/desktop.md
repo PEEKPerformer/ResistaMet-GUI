@@ -122,7 +122,7 @@ The curve has a cursor that reads the measured points, a zoom by dragging a box 
 
 ### van der Pauw
 
-ASTM F76 Method A: four wirings, moved by hand, one sheet resistance. Before a run the display shows the first wiring, what will be measured and about how long each wiring takes. **Start** connects, and the run then asks for each wiring with the output off.
+ASTM F76 Method A: four wirings, moved by hand, one sheet resistance. Before a run the display shows the first wiring, what will be measured and about how long each wiring takes. **Start** connects, and the run then asks for each wiring once the instrument has confirmed that its output is off. If it does not, the run ends there and says not to touch the leads.
 
 At each wiring the display says what to do with the leads ("Move every lead one corner counter-clockwise"), where each of Force HI, Force LO, Sense HI and Sense LO goes from and to, and what the wirings so far have read. **Measure**, or Enter, takes both current polarities. It takes effect once the question has been on screen for a second and a half, so that a double press cannot confirm a wiring nobody has made. A run you started waits for as long as the leads take; you can look at other views and the settings and come back.
 

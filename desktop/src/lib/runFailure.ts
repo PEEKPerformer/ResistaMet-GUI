@@ -50,6 +50,7 @@ const WHAT: Record<string, string> = {
   overpower: "Stopped: too much power at the probe",
   power_envelope: "Not started: too much power for the probe",
   spot_refused: "Not started: the spot is off the sample",
+  output_unverified: "Stopped: the output is not confirmed off",
   model_changed: "Not started: another instrument is at this address",
   prompt_timeout: "Stopped: the question was not answered in time",
   state_unverified: "The instrument's state could not be verified",

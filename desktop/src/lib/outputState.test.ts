@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { clockTime } from "./format.ts";
 import { leadVoltage, outputOf, type OutputFacts } from "./outputState.ts";
 import { edgeOf, lampWords } from "../frame/output.ts";
 
@@ -42,7 +43,11 @@ test("a paused run has its output on, and one that is stopping has it on until i
   assert.equal(outputOf(RUNNING).state, "on");
   assert.equal(outputOf(inState("paused")).state, "on");
   assert.equal(outputOf(inState("stopping")).state, "on");
-  assert.equal(outputOf(inState("awaiting_prompt")).state, "off");
+  // Told to go off, and not confirmed: nobody is to take that for off.
+  assert.deepEqual(outputOf(inState("awaiting_prompt")), { state: "off", readBack: null, asked: true });
+  assert.deepEqual(outputOf({ ...inState("awaiting_prompt"), offAt: NOW - 1000 }), { state: "off", readBack: clockTime(NOW - 1000) });
+  // The question before it has touched the instrument.
+  assert.deepEqual(outputOf({ ...inState("awaiting_prompt"), energized: false }), { state: "off", readBack: null });
 });
 
 test("before anything has reached the instrument there is nothing to doubt: not connected, and where it would be", () => {

@@ -37,7 +37,7 @@ from ..constants import (
 from ..data_export import effective_filter_type
 from ..formatting import format_power, four_point_power_warning
 from ..status_word import COMPLIANCE, most_serious
-from .bring_up import output_on
+from .bring_up import confirm_output_off, output_on
 from .control import RunStopped
 from .question import ask
 from .reading import volts_and_status
@@ -262,8 +262,10 @@ def find_current(keithley, control, events, measurement_settings, state, state_c
                      model_max_current, settling_time)
     detail = describe(finding, requested, target_sig_figs)
     events.log('autoselect', f"Auto-select: {finding.reason}")
-    if finding.verdict != 'ok' and not _proceed(control, events, detail, prompt_timeout_s):
-        return None
+    if finding.verdict != 'ok':
+        confirm_output_off(keithley, control, events)
+        if not _proceed(control, events, detail, prompt_timeout_s):
+            return None
     if control.stopped():
         return None
     chosen = detail['current_a']

@@ -232,7 +232,7 @@ class TestMarginal:
         session.stop()
 
         assert on_while_pending is False
-        assert log[-1] == ':OUTP OFF'
+        assert log[-2:] == [':OUTP OFF', ':OUTP?']
         assert prompt['kind'] == 'fpp_current_decision'
         assert prompt['options'] == ['proceed', 'abort']
         detail = prompt['detail']

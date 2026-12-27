@@ -3,6 +3,7 @@
 ``configure.py`` has what differs from one mode to the next. As there, the order
 is the behaviour, and a change to it is bench work first.
 """
+import logging
 import time
 from typing import Optional
 
@@ -15,6 +16,8 @@ from ..instrument import ModelSpec, limits_of
 from .control import RunStopped
 from .run_state import Instrument
 
+logger = logging.getLogger(__name__)
+
 
 def output_on(keithley, control) -> None:
     """``:OUTP ON``, unless the run has been stopped. Looked at last, because
@@ -22,6 +25,27 @@ def output_on(keithley, control) -> None:
     if control.stopped():
         raise RunStopped()
     keithley.write(":OUTP ON")
+
+
+def confirm_output_off(keithley, control, events) -> None:
+    """``:OUTP?``, before a person is asked something with the leads at hand.
+
+    An :OUTP OFF that was not obeyed says nothing. Unless the instrument says
+    that it is off, the run ends here (RunStopped): nobody is told to go on.
+    """
+    try:
+        off = keithley.output_is_off()
+    except Exception as e:
+        logger.warning("the output could not be read back: %s", e)
+        off = False
+    if off:
+        events.log('output_confirmed_off', "The instrument confirms that its output is off.")
+        return
+    control.fail('output_unverified')
+    events.error('output_unverified', 'smu',
+        "Stopped: the output was told to go off, and the instrument does not confirm that it "
+        "is. Do not touch the leads. Check the front panel.")
+    raise RunStopped()
 
 
 def identify(keithley, events, address: str) -> Instrument:

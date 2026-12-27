@@ -266,3 +266,17 @@ test("an instrument that was simulated is not taken for the one that is back", (
   // Nor has anybody read the real one's output.
   assert.equal(getSessionSnapshot().outputOffAt, null);
 });
+
+test("off is as the instrument last confirmed it, and not past the next time it is turned on", () => {
+  backendRestarted();
+  const event = (type: string, t: number, payload: Record<string, unknown>) => applyEvent({ type, seq: t, t, run_id: "run-1", v: 1, payload } as unknown as AnyEvent);
+  event("log", 10, { level: "info", code: "output_confirmed_off", message: "" });
+  assert.equal(getSessionSnapshot().outputOffAt, 10_000);
+  // An answer alone turns nothing on.
+  event("prompt_resolved", 11, { prompt_id: "p", choice: "proceed" });
+  assert.equal(getSessionSnapshot().outputOffAt, 10_000);
+  event("log", 11, { level: "info", code: "geometry_started", message: "" });
+  assert.equal(getSessionSnapshot().outputOffAt, null);
+  event("log", 12, { level: "info", code: "output_confirmed_off", message: "" });
+  assert.equal(getSessionSnapshot().outputOffAt, 12_000);
+});

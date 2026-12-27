@@ -9,6 +9,9 @@ export type Output =
        *  for an answer, which it does with the output off. Any other output
        *  that is not confirmed off is unknown. */
       readBack: string | null;
+      /** This run has had it on and told it to go off, and the instrument has
+       *  not confirmed that. */
+      asked?: boolean | undefined;
     }
   | {
       state: "on";
@@ -50,6 +53,7 @@ export type Edge = "off" | "on" | "hazard" | "lost" | "unknown" | "unconnected";
 export function edgeOf(output: Output): Edge {
   switch (output.state) {
     case "off":
+      return output.asked ? "unknown" : "off";
     case "unconnected":
       return output.state;
     case "on":
@@ -59,10 +63,11 @@ export function edgeOf(output: Output): Edge {
   }
 }
 
-/** The output as the drawings of the instrument take it: without contact there
- *  is nothing they could show of it. */
-export function drawnOutput({ state }: Output): "on" | "off" | "unknown" {
-  return state === "unconnected" ? "unknown" : state;
+/** The output as the drawings of the instrument take it: without contact, or
+ *  before it has said that it is off, there is nothing they could show of it. */
+export function drawnOutput(output: Output): "on" | "off" | "unknown" {
+  if (output.state === "off") return output.asked ? "unknown" : "off";
+  return output.state === "unconnected" ? "unknown" : output.state;
 }
 
 /** The lamp's words. The big one is the output's own state, so a paused run
@@ -70,6 +75,7 @@ export function drawnOutput({ state }: Output): "on" | "off" | "unknown" {
 export function lampWords(output: Output): { word: string; volts: string | null; small: string } {
   switch (output.state) {
     case "off":
+      if (output.asked) return { word: "Asked off", volts: null, small: "Output, not read back" };
       return { word: "Off", volts: null, small: output.readBack === null ? "Output, until you answer" : `Output, read back ${output.readBack}` };
     case "on": {
       const { volts, limit, phase, offWhen, above } = output;
@@ -89,7 +95,7 @@ export function lampWords(output: Output): { word: string; volts: string | null;
 
 /** Said beside a question, where somebody decides whether to touch the leads. */
 export function besideQuestion(output: Output): string {
-  if (output.state === "off") return "Output is off.";
+  if (output.state === "off") return output.asked ? "The output was told to go off, and has not confirmed it." : "Output is off.";
   if (output.state === "unconnected" || (output.state === "unknown" && !output.mayBeOn)) return "Whether the output is off is not known.";
   return "An output may still be on: check the front panel.";
 }

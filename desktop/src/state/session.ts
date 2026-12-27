@@ -224,22 +224,19 @@ function logged(entry: LogEntry): Pick<SessionSnapshot, "log" | "warnings"> {
 }
 
 /** The log codes with which a run says that it is turning its output on: to
- *  measure, to sweep, and to find a four-point current. */
-const ENERGIZING: ReadonlySet<string> = new Set(["starting", "sweep_started", "autoselect_probing"]);
+ *  measure, to sweep, to find a four-point current, and at a van der Pauw wiring. */
+const ENERGIZING: ReadonlySet<string> = new Set(["starting", "sweep_started", "autoselect_probing", "geometry_started"]);
 
-/** The run that has its output on, after this event. A van der Pauw run turns
- *  it on when a wiring is answered for. */
-function energizedAfter(event: AnyEvent, current: string | null): string | null {
-  const runId = event.run_id ?? null;
-  if (event.type === "log" && ENERGIZING.has(event.payload.code)) return runId;
-  if (event.type === "prompt_resolved" && event.payload.choice === "proceed") return runId;
-  return current;
-}
+/** The log codes with which the backend says that :OUTP? was answered with off:
+ *  by Identify, and by a run before it asks a person something. */
+const READ_OFF: ReadonlySet<string> = new Set(["output_off_recovered", "output_confirmed_off"]);
 
 /** Fold one event into the snapshot. Samples are handled elsewhere. */
 export function applyEvent(event: AnyEvent): void {
-  const energizedRun = energizedAfter(event, now().energizedRun);
-  if (energizedRun !== now().energizedRun) change({ energizedRun });
+  if (event.type === "log" && ENERGIZING.has(event.payload.code)) {
+    // What the instrument answered before that says nothing of it from here on.
+    change({ energizedRun: event.run_id ?? null, outputOffAt: null });
+  }
   switch (event.type) {
     case "log":
       // The per-sample "Running …" line is the readout's job; in the log it
@@ -247,8 +244,7 @@ export function applyEvent(event: AnyEvent): void {
       if (event.payload.code === "progress") return;
       change({
         ...logged({ seq: event.seq, t: event.t, level: "info", ...event.payload }),
-        // Identify says this once the instrument has confirmed it.
-        outputOffAt: event.payload.code === "output_off_recovered" ? event.t * 1000 : now().outputOffAt,
+        outputOffAt: READ_OFF.has(event.payload.code) ? event.t * 1000 : now().outputOffAt,
       });
       return;
     case "error": {

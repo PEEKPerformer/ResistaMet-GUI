@@ -12,7 +12,7 @@ from ..calculations_vdp import calculate_van_der_pauw, vdp_combined_uncertainty
 from ..constants import F76_HOMOGENEITY_TOLERANCE_PCT
 from ..status_word import COMPLIANCE, LIMIT_FLAGS, most_serious
 from ..timing import TimingSettings, steady_clock
-from .bring_up import output_on, turn_filter_on
+from .bring_up import confirm_output_off, output_on, turn_filter_on
 from .configure import current_label
 from .control import RunStopped
 from .events import PAYLOAD_MODELS
@@ -38,6 +38,7 @@ _ENDED_EARLY = {
     'write_error': "vdP measurement ended: a row could not be written to the data file",
     'state_mismatch': "vdP measurement ended: the instrument was not doing what the run asked for",
     'prompt_timeout': "vdP measurement abandoned: no answer at the prompt",
+    'output_unverified': "vdP measurement ended: the output is not confirmed off",
 }
 
 #: A polarity that was not measured, because the run ended before it.
@@ -204,6 +205,7 @@ class VdpRun(RunBase):
         """Ask for a wiring and wait. The answer: 'proceed' when the leads
         are on it, 'keep' to go on with the reading it has, or 'retake_N'."""
         self._stop_if_stopped()
+        confirm_output_off(self.keithley, self._control, self._events)
 
         geom, problem = GEOMETRIES[idx], self._wirings.problem(idx)
         why = problem.text if problem else ''
@@ -239,6 +241,7 @@ class VdpRun(RunBase):
             # The leads were moved by hand, next to the front panel.
             if not self._settings_check.still_holds(f'at {geom.name}'):
                 raise RunStopped()
+        self._events.log('geometry_started', f"Measuring {geom.name}...")
         with self._step('output_on_failed', 'smu', "Error turning on output"):
             output_on(self.keithley, self._control)
         with self._step('read_error', 'smu', f"Read error at {geom.name}"):

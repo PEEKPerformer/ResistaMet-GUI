@@ -302,3 +302,42 @@ class TestALateStop:
         session._lock = lock
         assert waited.is_set() and session.status()['run_id'].endswith('-2')
         assert (session.state, session._control.stopped()) == ('running', False)
+
+
+class TestNobodyIsToldToTouchTheLeadsBefore:
+    """...the instrument has said that its output is off. The window said "Off"
+    beside "Move every lead" when it had only been told to go off."""
+
+    def test_every_wiring_of_a_van_der_pauw_run(self, bench):
+        bench.answers.pop('vdp_geometry')
+        bench.start('vdp', vdp_settling_s=0.0)
+        for count in range(1, 5):
+            assert _wait_for(lambda: len(bench.sink.of_type('prompt')) == count)
+            assert bench.said[-1] == ':OUTP?'
+            prompt = bench.sink.of_type('prompt')[-1]
+            told = [event for event in bench.sink.of_type('log')
+                    if event.payload['code'] == 'output_confirmed_off']
+            assert len(told) == count and told[-1].seq < prompt.seq
+            bench.session.answer_prompt(prompt.payload['prompt_id'], 'proceed')
+        assert _wait_for(lambda: bench.session.state == 'idle')
+        assert bench.ended['ok']
+
+    @pytest.mark.parametrize('mode, settings', [
+        ('vdp', {'vdp_settling_s': 0.0}),
+        # 1e9 ohm: too resistive, which is a question.
+        ('four_point', {**FINDER, 'fpp_voltage_compliance': 5.0})])
+    def test_the_run_ends_when_it_does_not(self, bench, mode, settings):
+        if mode == 'four_point':
+            bench.fake_rm._dut_r = 1e9
+        write = FakeKeithley.write
+
+        def stuck(fake, cmd):
+            return None if cmd == ':OUTP OFF' and fake.state['outp'] else write(fake, cmd)
+        bench.fake_rm.on_open = lambda dev: setattr(dev, 'write', stuck.__get__(dev))
+        ended = bench.run(mode, **settings)
+        assert (ended['reason'], ended['ok'], ended['output_verified']) == (
+            'output_unverified', False, False)
+        said = [event.payload['message'] for event in bench.sink.of_type('error')]
+        assert 'Do not touch the leads' in said[0]
+        # One wiring was measured before that; nobody was asked for the second.
+        assert len(bench.sink.of_type('prompt')) == (1 if mode == 'vdp' else 0)

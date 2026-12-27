@@ -23,11 +23,12 @@ test("four wirings, told as moves of the leads, give a sheet resistance", async 
 
   await expect(step(app)).toHaveText("Move every lead one corner counter-clockwise");
   const leads = app.main.getByRole("listitem").filter({ hasText: /^(Force|Sense) (HI|LO)/ });
+  // Not only told to go off: the instrument has said so.
+  await expect(app.runBar).toContainText(/read back [\d:]+\s*Off/);
   // From F76's V 21,34 to its V 32,41.
   for (const [lead, from, to] of [["Force HI", 2, 3], ["Force LO", 1, 2], ["Sense HI", 3, 4], ["Sense LO", 4, 1]] as const) {
     await expect(leads.filter({ hasText: lead }).getByLabel(`from contact ${from} to contact ${to}`)).toBeVisible();
   }
-  await expect(app.runBar).toContainText("Off");
   const voltages = app.main.getByRole("region", { name: "Voltages" });
   await expect(voltages.getByRole("row").filter({ hasText: "V 21,34" })).toContainText("100.00 mV");
   await expect(voltages.getByRole("row").filter({ hasText: "V 12,34" })).toContainText("−100.00 mV");

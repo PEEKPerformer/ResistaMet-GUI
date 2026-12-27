@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { edgeOf, lampWords, type Output } from "./output.ts";
+import { besideQuestion, drawnOutput, edgeOf, lampWords, type Output } from "./output.ts";
 
 const on: Output = { state: "on", volts: "102.4 mV", limit: "5 V" };
 
@@ -34,4 +34,13 @@ test("an output that a reading holds on is not said to be turning off", () => {
   const { word, small } = lampWords({ ...on, phase: "stopping", offWhen: "in about 56 s" });
   assert.equal(word, "On");
   assert.match(small, /^Output, off in about 56 s/);
+});
+
+test("an output that was only told to go off is not shown as off", () => {
+  const asked: Output = { state: "off", readBack: null, asked: true };
+  assert.equal(lampWords(asked).word, "Asked off");
+  assert.equal(edgeOf(asked), "unknown");
+  assert.equal(drawnOutput(asked), "unknown");
+  assert.doesNotMatch(besideQuestion(asked), /is off/);
+  assert.equal(besideQuestion({ state: "off", readBack: "14:31:52" }), "Output is off.");
 });
