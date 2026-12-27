@@ -167,13 +167,18 @@ export class App {
     await expect(this.dialog).toBeHidden();
   }
 
+  /** van der Pauw: one of the four wirings under the drawing, with what it
+   *  read. */
+  wiring(n: number): Locator {
+    return this.main.getByRole("listitem").filter({ hasText: `Wiring ${n}` });
+  }
+
   /** van der Pauw: the leads are on wiring `n` of 4; measure it, and wait for
-   *  its reading. */
+   *  its reading, or for the end of the run after the last. */
   async measureWiring(n: number): Promise<void> {
-    await this.main.getByRole("button", { name: "Measure" }).click();
-    const readings = this.main.getByRole("table").filter({ hasText: "Geometry" });
-    // One row more than the readings: the headings.
-    await expect(readings.getByRole("row")).toHaveCount(n + 1);
+    await expect(this.main.getByText(`wiring ${n} of 4`)).toBeVisible();
+    await this.main.getByRole("button", { name: /^Measure/ }).click();
+    await expect(n < 4 ? this.wiring(n).getByText("Ω") : this.startButton).toBeVisible();
   }
 
   /** The run's state, beside the view's title. */

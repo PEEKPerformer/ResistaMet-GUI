@@ -234,8 +234,8 @@ export const VDP_FIELDS: FieldGroup<Keys<VdpSettings>>[] = [
   {
     title: "Source",
     fields: [
-      { key: "vdp_current", label: "Source current", unit: "A" },
-      { key: "vdp_voltage_compliance", label: "Voltage compliance", unit: "V" },
+      { key: "vdp_current", label: "Current", unit: "A" },
+      { key: "vdp_voltage_compliance", label: "Voltage limit", unit: "V" },
       { key: "vdp_voltage_range_auto", label: "Auto range" },
     ],
   },
@@ -246,8 +246,8 @@ export const VDP_FIELDS: FieldGroup<Keys<VdpSettings>>[] = [
   {
     title: "Readings",
     fields: [
-      { key: "vdp_settling_s", label: "Settle after flip", unit: "s" },
-      { key: "vdp_readings_per_polarity", label: "Readings per polarity" },
+      { key: "vdp_settling_s", label: "Settling", unit: "s" },
+      { key: "vdp_readings_per_polarity", label: "Readings" },
     ],
   },
 ];

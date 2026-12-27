@@ -111,7 +111,15 @@ Configure, run once, look at the curve: one trace per direction, the point count
 
 ### van der Pauw
 
-A four-step wizard for ASTM F76 Method A. At each geometry the backend stops at a prompt with the output off; the view shows which contact each of Force HI, Force LO, Sense HI and Sense LO goes to on a diagram of the sample, and waits for **Measure**. If another view is open when a geometry prompt arrives (a run an AI agent started, say), a dialog gives the wiring in words and opens the van der Pauw view. Both current polarities are taken automatically. Readings fill a table as they arrive, and the result panel gives sheet resistance and resistivity with combined uncertainties and the f(Q) homogeneity verdict, or, for a result that is not valid (a reading in compliance, inconsistent signs), that it is invalid and why. A reading taken in voltage compliance is marked in the table.
+ASTM F76 Method A: four wirings, moved by hand, one sheet resistance. Before a run the display shows the first wiring, what will be measured and about how long each wiring takes. **Start** connects, and the run then asks for each wiring with the output off.
+
+At each wiring the display says what to do with the leads ("Move every lead one corner counter-clockwise"), where each of Force HI, Force LO, Sense HI and Sense LO goes from and to, and what the wirings so far have read. **Measure**, or Enter, takes both current polarities. It takes effect once the question has been on screen for a second and a half, so that a double press cannot confirm a wiring nobody has made. A run you started waits for as long as the leads take; you can look at other views and the settings and come back.
+
+A reading that cannot be right (an overflow, a voltage at the limit, a zero or negative resistance, or more than 10 % from the wiring with current and voltage contacts exchanged) is asked for again at once, with the reason: **Measure again**, or **Keep it and go on**. **Retake** under a wiring measures it again at any time before the run ends. The first reading stays in the file, and the new row names it ([`replaces_row`](outputs.md#van-der-pauw)). After a retake the leads may be anywhere, so the display gives every contact and no move.
+
+The result is the sheet resistance with its uncertainty, the resistivity if a thickness was given (type it in nm, µm, mm or cm), and how far apart F76's two groups are beside its 10 % limit. The groups are reciprocal wirings: their agreement checks the contacts, the wiring, linearity and drift, not how uniform the film is. A run whose readings cannot be a measurement shows **No result** and why, never a number. **Abort** asks first once a wiring has been measured; **Stop** never does. Both say which wirings are in the file.
+
+**Cables on this bench** (under **More**, and beside the drawing during a run) gives each lead the colour of the cable you use for it. The colours are kept on this PC, for whoever measures.
 
 ### Results
 

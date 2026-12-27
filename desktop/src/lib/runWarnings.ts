@@ -9,8 +9,15 @@ import type { LogEntry } from "./logLines";
 const NOT_NEWS: ReadonlySet<string> = new Set([
   // At the limit: the display and the row flags.
   "compliance",
-  "vdp_compliance",
   "vdp_result_invalid",
+  // The question that asks for the wiring again says why.
+  "vdp_compliance",
+  "vdp_overflow",
+  "vdp_no_status",
+  "vdp_state",
+  "vdp_no_difference",
+  "vdp_negative",
+  "vdp_not_reciprocal",
   // Before Start, with the settings that cause it.
   "power_envelope",
   // How the run ended, or an output left on: notices of their own.
