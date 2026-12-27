@@ -1,0 +1,57 @@
+.cover {
+  position: fixed;
+  inset: var(--frame-bar) 0 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: var(--frame-gutter);
+  background: color-mix(in srgb, var(--panel) 72%, transparent);
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, 100%);
+  max-height: 100%;
+  min-height: 0;
+  border-radius: var(--round-glass);
+  background: var(--panel);
+  box-shadow:
+    0 0 0 1px var(--edge),
+    0 12px 40px rgb(0 0 0 / 40%);
+}
+
+.dialog[data-width="wide"] {
+  width: min(1040px, 100%);
+}
+
+/* It has focus when it opens; the ring is for what can be pressed. */
+.dialog:focus-visible {
+  outline: none;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5) var(--space-3);
+}
+
+.header h2 {
+  font-size: var(--type-title);
+  font-weight: 700;
+}
+
+.body {
+  overflow: auto;
+  padding: 3px var(--space-5) var(--space-5);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-5) var(--space-4);
+  border-top: 1px solid var(--line);
+}

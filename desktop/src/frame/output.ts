@@ -1,0 +1,64 @@
+// The instrument's output as the frame shows it: in the lamp, and in the edge
+// of the display. It says what the instrument last reported, never what a
+// setting asks for.
+
+export type Output =
+  | {
+      state: "off";
+      /** When the instrument confirmed it, "14:31:52". An output that is not
+       *  confirmed off is unknown. */
+      readBack: string;
+    }
+  | {
+      state: "on";
+      /** The voltage at the terminals, "102.4 mV"; null before the first
+       *  reading. */
+      volts: string | null;
+      /** "5 V", or "1 mA" where voltage is sourced. */
+      limit: string;
+      /** Paused, or on its way off. Either way the output is on. */
+      phase?: "paused" | "stopping" | undefined;
+      /** The touch threshold, "30 V", when the output is above it. */
+      above?: string | undefined;
+    }
+  | {
+      state: "unknown";
+      /** "was on 0:14 ago", "not read yet". */
+      detail: string;
+      /** It was on when contact was lost, so it may still be. */
+      mayBeOn: boolean;
+    };
+
+/** The look the lamp and the display's edge share. */
+export type Edge = "off" | "on" | "hazard" | "lost" | "unknown";
+
+export function edgeOf(output: Output): Edge {
+  switch (output.state) {
+    case "off":
+      return "off";
+    case "on":
+      return output.above === undefined ? "on" : "hazard";
+    case "unknown":
+      return output.mayBeOn ? "lost" : "unknown";
+  }
+}
+
+/** The lamp's words. The big one is the output's own state, so a paused run
+ *  still reads "On" from across the room. */
+export function lampWords(output: Output): { word: string; volts: string | null; small: string } {
+  switch (output.state) {
+    case "off":
+      return { word: "Off", volts: null, small: `Output, read back ${output.readBack}` };
+    case "on": {
+      const { volts, limit, phase, above } = output;
+      const small = [phase === "paused" ? "Paused, output on" : "Output", `limit ${limit}`, above && `above ${above}`];
+      return {
+        word: phase === "stopping" ? "Turning off" : "On",
+        volts: phase === "stopping" ? null : volts,
+        small: small.filter(Boolean).join(", "),
+      };
+    }
+    case "unknown":
+      return { word: "Unknown", volts: null, small: `Output, ${output.detail}` };
+  }
+}

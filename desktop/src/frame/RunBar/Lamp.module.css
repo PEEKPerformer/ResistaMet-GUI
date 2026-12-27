@@ -1,0 +1,76 @@
+.lamp {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-4);
+  min-width: calc(var(--type-lamp) * 7.6);
+  margin-top: var(--frame-gutter);
+  padding: 0 var(--space-5) 0 var(--space-3);
+  border-radius: var(--round-glass) var(--round-glass) 0 0;
+}
+
+.plane {
+  display: flex;
+  flex: none;
+  width: calc(var(--type-lamp) * 2.75);
+  height: calc(var(--type-lamp) * 1.5);
+}
+
+.small {
+  font-size: var(--type-label);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.big {
+  display: flex;
+  align-items: baseline;
+  gap: 0.34em;
+  margin-top: 1px;
+  font-size: var(--type-lamp);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.lamp[data-edge="off"] {
+  box-shadow:
+    inset 1px 1px 0 var(--line),
+    inset -1px 0 0 var(--line);
+}
+
+.lamp[data-edge="off"] .small {
+  color: var(--ink-2);
+}
+
+.lamp[data-edge="on"] {
+  background: var(--lit);
+  color: var(--on-lit);
+}
+
+.lamp[data-edge="hazard"] {
+  background: var(--hazard);
+  color: var(--on-hazard);
+}
+
+/* Dashes on three sides; the display's edge is the fourth. */
+.lamp[data-edge="lost"],
+.lamp[data-edge="unknown"] {
+  --dash: var(--edge);
+  background:
+    repeating-linear-gradient(90deg, var(--dash) 0 14px, transparent 14px 22px) 0 0 / 100% 4px no-repeat,
+    repeating-linear-gradient(0deg, var(--dash) 0 14px, transparent 14px 22px) 0 0 / 4px 100% no-repeat,
+    repeating-linear-gradient(0deg, var(--dash) 0 14px, transparent 14px 22px) 100% 0 / 4px 100% no-repeat;
+}
+
+.lamp[data-edge="lost"] {
+  --dash: var(--alarm);
+}
+
+.announced {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

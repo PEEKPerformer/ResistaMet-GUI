@@ -1,0 +1,89 @@
+.rail {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0 0 var(--space-2) var(--frame-gutter);
+}
+
+.groups {
+  flex: 1;
+  min-height: 0;
+  padding-top: var(--space-2);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.heading {
+  padding: 0 10px;
+  color: var(--ink-2);
+  font-size: var(--type-label);
+}
+
+.groups section + section .heading {
+  margin-top: var(--space-4);
+}
+
+.entry {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: clamp(33px, 4.35vh, 46px);
+  padding: 3px var(--space-2) 3px 10px;
+  border-radius: var(--round-key) 0 0 var(--round-key);
+  line-height: 1.12;
+  cursor: pointer;
+}
+
+.entry:hover {
+  background: color-mix(in srgb, var(--key) 60%, transparent);
+}
+
+/* The chosen entry is a piece of the display. */
+.entry[aria-current="page"] {
+  background: var(--glass);
+  font-weight: 700;
+}
+
+.entry:focus-visible {
+  outline-offset: -3px;
+}
+
+.live {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-left: auto;
+  background: var(--lit);
+}
+
+.foot {
+  padding-top: var(--space-2);
+}
+
+.operator {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: 46px;
+  padding: 0 var(--space-3) 0 10px;
+}
+
+.operator div {
+  min-width: 0;
+}
+
+.operator small,
+.operator span {
+  display: block;
+  overflow: hidden;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.operator small {
+  color: var(--ink-2);
+  font-size: var(--type-label);
+}

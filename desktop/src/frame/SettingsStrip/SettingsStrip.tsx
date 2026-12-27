@@ -1,0 +1,68 @@
+// The strip under the display, before a run: the values changed daily, the
+// rest under More, and Start with the reason it is off.
+//
+// It is a form: Enter in the sample's name is Start.
+
+import { useId, type FormEvent, type ReactNode } from "react";
+import { Key, Reason } from "../../ui";
+import styles from "./SettingsStrip.module.css";
+
+export interface StartReason {
+  text: string;
+  /** Takes the operator to what is in the way, or tries again. */
+  onGo?: (() => void) | undefined;
+}
+
+export interface SettingsStripProps {
+  /** Fields. */
+  children: ReactNode;
+  /** The other settings; without them there is no More key. */
+  more?: ReactNode;
+  moreOpen?: boolean | undefined;
+  onMore?: (() => void) | undefined;
+  /** "Start", "Start spot 6", "Measure wiring 2". */
+  startLabel?: string | undefined;
+  /** Why Start is off. Start is on exactly when there is none. */
+  reasons: readonly StartReason[];
+  /** What Start will do, where the plane does not say it: "at 6.0, 16.0 mm". */
+  note?: string | undefined;
+  onStart: () => void;
+}
+
+export function SettingsStrip(props: SettingsStripProps) {
+  const { children, more, moreOpen = false, onMore, startLabel = "Start", reasons, note, onStart } = props;
+  const why = useId();
+  const [first, ...others] = reasons;
+  const off = first !== undefined;
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (off) first.onGo?.();
+    else onStart();
+  };
+
+  return (
+    <form className={styles.strip} aria-label="Settings" autoComplete="off" onSubmit={submit}>
+      <div className={styles.fields}>
+        {children}
+        {more != null ? (
+          <Key aria-expanded={moreOpen} onClick={onMore}>
+            {moreOpen ? "Less" : "More"}
+          </Key>
+        ) : null}
+      </div>
+      <div className={styles.start}>
+        <div className={styles.why} id={why}>
+          {off ? <Reason onGo={first.onGo}>{first.text}</Reason> : note ? <p>{note}</p> : null}
+          {others.length > 0 ? <p>and {others.length} more</p> : null}
+        </div>
+        {/* Not `disabled`: it keeps its place in the tab order, and with it
+            the reason it is off. */}
+        <Key type="submit" kind="primary" size="large" aria-disabled={off || undefined} aria-describedby={why}>
+          {startLabel}
+        </Key>
+      </div>
+      {more != null && moreOpen ? <div className={styles.more}>{more}</div> : null}
+    </form>
+  );
+}

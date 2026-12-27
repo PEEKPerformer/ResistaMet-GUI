@@ -1,0 +1,156 @@
+.today {
+  --track: 42%;
+  --mark: var(--quantity-r);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.today[data-quantity="v"] {
+  --mark: var(--quantity-v);
+}
+
+.today[data-quantity="i"] {
+  --mark: var(--quantity-i);
+}
+
+.title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-4);
+  padding-bottom: var(--space-2);
+}
+
+.title h2 {
+  font-size: var(--type-title);
+  font-weight: 600;
+}
+
+.title span,
+.quiet {
+  color: var(--ink-2);
+}
+
+.rows {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.rows li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--track);
+  align-items: center;
+  gap: var(--space-3);
+  border-top: 1px solid var(--glass-line);
+}
+
+.words {
+  display: block;
+  min-width: 0;
+  padding: 5px 0;
+  line-height: 1.22;
+}
+
+button.words {
+  cursor: pointer;
+}
+
+button.words:hover b {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+button.words:focus-visible {
+  outline-offset: -2px;
+}
+
+.name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name small {
+  color: var(--ink-2);
+  font-size: var(--type-label);
+}
+
+.name b {
+  font-weight: 600;
+}
+
+/* In a narrow pane a note goes on a line of its own. */
+.value {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+  color: var(--ink-2);
+  font-size: var(--type-label);
+  white-space: nowrap;
+}
+
+.value em {
+  color: var(--hazard-ink);
+  font-style: normal;
+}
+
+/* --at, --from and --width are places on the scale, 0 to 1. */
+.track {
+  position: relative;
+  align-self: stretch;
+  margin: 0 7px;
+}
+
+.dot,
+.bar {
+  position: absolute;
+  top: 50%;
+  background: var(--ink-3);
+}
+
+.dot {
+  left: calc(var(--at) * 100%);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.bar {
+  left: calc(var(--from) * 100%);
+  width: calc(var(--width) * 100%);
+  height: 2px;
+  transform: translateY(-50%);
+}
+
+.rows li[data-current="true"] .value {
+  color: var(--ink);
+}
+
+.rows li[data-current="true"] .dot {
+  width: 14px;
+  height: 14px;
+  background: var(--mark);
+}
+
+.rows li[data-current="true"] .bar {
+  background: var(--mark);
+}
+
+.ends {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--track);
+  gap: var(--space-3);
+  padding-top: 3px;
+  border-top: 1px solid var(--glass-line);
+  color: var(--ink-2);
+  font-size: var(--type-axis);
+}
+
+.ends div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
