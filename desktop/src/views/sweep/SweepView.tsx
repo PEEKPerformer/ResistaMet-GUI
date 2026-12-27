@@ -138,6 +138,7 @@ export function SweepView() {
           now={now}
           legs={ran?.sweep_direction === "up_down" ? 2 : 1}
           done={sweep.legs.length}
+          stopsAt={status?.state === "stopping" ? (status.reading_ends_at ?? null) : null}
         >
           {plot}
         </SweepRunning>

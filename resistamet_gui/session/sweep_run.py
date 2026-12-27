@@ -151,9 +151,9 @@ class SweepRun:
         """
         if self._keithley.dev:
             delay_s = max(0.0, float(self._delay_s or 0.0))
-            per_point_s = self._reading_time_s + delay_s
-            self._keithley.dev.timeout = max(
-                10000, int(self._state.points * per_point_s * 1500) + 5000)
+            leg_s = self._state.points * (self._reading_time_s + delay_s)
+            self._keithley.reading_time_s = leg_s
+            self._keithley.dev.timeout = max(10000, int(leg_s * 1500) + 5000)
 
     def _read_leg(self, direction: str, start: float, stop: float, first_row: int) -> SweepLeg:
         """Run the leg the instrument is set up for, write its points and tell them."""

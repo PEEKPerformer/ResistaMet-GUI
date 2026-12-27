@@ -29,3 +29,9 @@ test("a lost output that was on is an alarm, one that was off is not", () => {
   assert.equal(edgeOf({ state: "unknown", detail: "was on 0:14 ago", mayBeOn: true }), "lost");
   assert.equal(edgeOf({ state: "unknown", detail: "no contact", mayBeOn: false }), "unknown");
 });
+
+test("an output that a reading holds on is not said to be turning off", () => {
+  const { word, small } = lampWords({ ...on, phase: "stopping", offIn: "56 s" });
+  assert.equal(word, "On");
+  assert.match(small, /^Output, off in about 56 s/);
+});

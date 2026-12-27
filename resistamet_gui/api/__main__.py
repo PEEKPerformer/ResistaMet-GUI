@@ -7,14 +7,17 @@ rather than to ship a packaged sidecar.
 Three things a parent process needs, and gets here:
 
 * **A handshake.** The port and the token are printed to stdout as one JSON
-  line and nothing else ever goes to stdout, so the parent can read exactly
-  one line and know where to connect. Logs go to stderr.
+  line, so the parent can read exactly one line and know where to connect.
+  Logs go to stderr. The only other thing on stdout is a line on the way out:
+  ``{"exits_within_s": N}``, how long a parent that waits for this process has
+  to give it.
 * **A watchdog.** When the parent dies, our stdin closes; that is the signal to
   shut down. Without it a killed parent leaves a process holding the
   instrument.
 * **An ordered shutdown.** Stop the run, wait for it to turn the output off and
   finalize the file, then exit — with a grace period long enough for a stop to
-  land during a slow VISA operation.
+  land during a slow VISA operation, and never in the middle of a reading: a
+  sweep leg is one, and nothing cuts it short.
 
 The handshake carries the ``ui`` token only. When agents are allowed -- this
 machine's ``allow_agents`` setting, or ``--allow-agents`` for this process --
@@ -46,8 +49,8 @@ from .event_hub import EventHub
 
 logger = logging.getLogger(__name__)
 
-#: Long enough for a stop to land during a slow VISA read and for the run to
-#: turn the output off and finalize; see the stop-latency table in the design.
+#: Long enough for the run to turn the output off and finalize; see the
+#: stop-latency table in the design. A reading under way comes on top of it.
 SHUTDOWN_GRACE_S = 35.0
 
 #: How long the server may wait for open connections once it is told to
@@ -124,6 +127,17 @@ class _RedactToken(logging.Filter):
         if isinstance(record.args, tuple):
             record.args = tuple(self._clean(arg) for arg in record.args)
         return True
+
+
+def _tell_parent(seconds: float) -> None:
+    """How much longer this process may take. A parent that kills it sooner
+    leaves the output on. Straight to the descriptor: with the parent gone,
+    a buffer that cannot be flushed would spoil the exit."""
+    try:
+        os.write(sys.stdout.fileno(),
+                 (json.dumps({'exits_within_s': round(seconds, 1)}) + '\n').encode())
+    except (OSError, ValueError):
+        pass        # nobody is waiting
 
 
 def _is_loopback(host: str) -> bool:
@@ -289,9 +303,9 @@ def main(argv=None):
         agent_access.disable()
         # The run gets its grace period before the process goes away, so the
         # output is off and the file is finalized.
-        session.close(timeout=SHUTDOWN_GRACE_S)
+        session.close(timeout=SHUTDOWN_GRACE_S, waiting=_tell_parent)
         if session.state != 'idle':
-            logger.error("the run did not end within %.0f s of being stopped; exiting "
+            logger.error("the run did not end within %.0f s of its last reading; exiting "
                          "anyway. The source output may still be ON and the data file "
                          "is not finalized -- check the instrument's front panel.",
                          SHUTDOWN_GRACE_S)

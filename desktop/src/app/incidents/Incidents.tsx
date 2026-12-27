@@ -32,9 +32,6 @@ export function Incidents() {
       <FailedRun />
       <RunWarnings />
       {commands.error ? <Notice tone="attention" title={commands.error} /> : null}
-      {status?.mode === "sweep" && status.state === "stopping" ? (
-        <Notice tone="attention" title="The instrument finishes the leg it is on, then turns the output off." />
-      ) : null}
       <AgentChangedSettings />
     </div>
   );

@@ -192,6 +192,11 @@ class SessionStatus(EventModel):
     #: ``seq`` of the newest event, for a client resuming the stream.
     last_seq: int
     pending_prompt: Optional[PendingPrompt]
+    #: When the reading under way should be over, a Unix time by the timing
+    #: model; None between readings. Nothing cuts one short: a stop takes
+    #: effect after it, with the output on until then. A sweep reads a whole
+    #: leg at once.
+    reading_ends_at: Optional[float] = None
     #: The instrument the last run connected to or the last ``identify``
     #: found, whichever is newer; None until one has happened. A client that
     #: reloads has lost the event that said so, and reads it back here.

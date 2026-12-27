@@ -29,7 +29,7 @@ The frozen build is the same program under the name `resistamet-api` (it ships i
 
 ### Handshake
 
-The first and only line the sidecar ever writes to stdout:
+The first line the sidecar writes to stdout, and the only one before it is on [its way out](#shutdown-and-the-watchdog):
 
 ```json
 {"url": "http://127.0.0.1:53124", "token": "kq3…", "pid": 41234}
@@ -146,7 +146,7 @@ One sidecar drives one instrument and one run at a time.
 }
 ```
 
-`run_id`, `mode`, `started_by` and `path` describe the current run, or the last one after it ends; all are `null` before the first. `started_by` is the role that [started the run](#who-started-a-run). `instrument` is the instrument the last run connected to or the last identify found (`model` and the limits are `null` when `*IDN?` names a model the limits table does not know). `instrument_state` is the run's newest [`instrument_state`](#event-types) event, `null` before the first reading. `pending_prompt` has the fields of the `prompt` event. `output_may_be_on` lists outputs that may be on with nobody in charge of them ([below](#an-output-left-on)); it is empty when all is well. `simulated` is true while the readings are made up: the backend was started with `--simulate`, or a person switched to a [practice instrument](#a-practice-instrument), which `practice` tells apart. Every key is always present.
+`run_id`, `mode`, `started_by` and `path` describe the current run, or the last one after it ends; all are `null` before the first. `started_by` is the role that [started the run](#who-started-a-run). `reading_ends_at` is when the reading under way should be over (Unix time, by the timing model), null between readings: nothing cuts one short, so a stop takes effect then, with the output on until it does. A sweep reads a whole leg at once. `instrument` is the instrument the last run connected to or the last identify found (`model` and the limits are `null` when `*IDN?` names a model the limits table does not know). `instrument_state` is the run's newest [`instrument_state`](#event-types) event, `null` before the first reading. `pending_prompt` has the fields of the `prompt` event. `output_may_be_on` lists outputs that may be on with nobody in charge of them ([below](#an-output-left-on)); it is empty when all is well. `simulated` is true while the readings are made up: the backend was started with `--simulate`, or a person switched to a [practice instrument](#a-practice-instrument), which `practice` tells apart. Every key is always present.
 
 ### An output left on
 
@@ -438,9 +438,9 @@ Three things stop the sidecar, all through the same ordered shutdown:
 2. **stdin closes.** Unless `--no-watchdog` was given, the sidecar reads its stdin and treats end-of-file as "the parent is gone". This is how a parent that crashes still gets the instrument released, and on Windows it is the route that covers a closed console window. It is also why a sidecar started with `&` or from a service manager exits at once without `--no-watchdog`.
 3. SIGTERM, SIGINT (Ctrl-C) or, on Windows, Ctrl-Break.
 
-In each case the run is asked to stop and the process waits up to 35 s for it: output off, file finalized with its footer, instrument closed, lock released. The run reports `user_stop`. Open connections get 3 s to close. Then the process exits with status 0. The desktop shell waits 40 s after closing stdin before it kills the process. For this page, SIGTERM in the middle of a simulated run left a file with its footer and all its rows.
+In each case the run is asked to stop and the process waits for it, up to 35 s and, when a reading is under way, 35 s after that is over or VISA has given it up. Nothing cuts a reading short, a sweep takes a whole leg in one, and leaving in the middle of it would leave the output on. Then: output off, file finalized with its footer, instrument closed, lock released. The run reports `user_stop`. Open connections get 3 s to close. Then the process exits with status 0. On its way out it prints one more line on stdout, `{"exits_within_s": 131.0}`, again if that grows: a parent that kills it sooner may leave the output on. The desktop shell waits for that long and 5 s, 40 s at the least. For this page, SIGTERM in the middle of a simulated run left a file with its footer and all its rows.
 
-If the run has not ended when the 35 s are over (a VISA call that does not return), the sidecar logs an error saying that the output may still be on and exits anyway. The same holds, without the log line, for anything that kills the process outright (`kill -9`, power loss): the instrument keeps its last state, which may be output on, and the file has no footer and may lack the rows since the last flush. Check the front panel.
+If the run has not ended when that time is over (a VISA call that does not return), the sidecar logs an error saying that the output may still be on and exits anyway. The same holds, without the log line, for anything that kills the process outright (`kill -9`, power loss): the instrument keeps its last state, which may be output on, and the file has no footer and may lack the rows since the last flush. Check the front panel.
 
 ## Example: ten samples from the simulator
 
@@ -539,7 +539,7 @@ profile = ConfigManager(config_file="config.json").get_user_settings("alice")
 run_id = session.start(profile, "resistance", "sample-1", "alice",
                        overrides={"res_test_current": 1e-3})
 ...
-session.close()                                       # stop, wait up to 35 s
+session.close()                                       # stop, wait for the reading and 35 s
 ```
 
 `start` raises `SessionBusy`, `InstrumentBusy` or `ValueError` where the HTTP route answers 409, 409 and 422. Call `resistamet_gui.simulator.enable_simulation()` first to run without hardware.

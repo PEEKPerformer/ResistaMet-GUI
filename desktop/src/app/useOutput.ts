@@ -28,7 +28,7 @@ export function useOutput(): OutputNow {
   const { status, runs, energizedRun, seenOffAt, outputOffAt } = session;
   const going = runGoing(status);
   const lost = contactOf(session) === "lost";
-  const now = useNow(going && lost);
+  const now = useNow(going && (lost || status!.state === "stopping"));
 
   const mode = going ? status!.mode : null;
   const latest = going && sample !== null && sample.mode === mode ? sample : null;

@@ -20,6 +20,8 @@ export type Output =
       limit: string | null;
       /** Paused, or on its way off. Either way the output is on. */
       phase?: "paused" | "stopping" | undefined;
+      /** Stopping, but a reading that nothing cuts short is under way: "56 s". */
+      offIn?: string | undefined;
       /** The touch threshold, "30 V", when the output is above it. */
       above?: string | undefined;
     }
@@ -69,10 +71,10 @@ export function lampWords(output: Output): { word: string; volts: string | null;
     case "off":
       return { word: "Off", volts: null, small: output.readBack === null ? "Output, until you answer" : `Output, read back ${output.readBack}` };
     case "on": {
-      const { volts, limit, phase, above } = output;
-      const small = [phase === "paused" ? "Paused, output on" : "Output", limit && `limit ${limit}`, above && `above ${above}`];
+      const { volts, limit, phase, offIn, above } = output;
+      const small = [phase === "paused" ? "Paused, output on" : offIn ? `Output, off in about ${offIn}` : "Output", limit && `limit ${limit}`, above && `above ${above}`];
       return {
-        word: phase === "stopping" ? "Turning off" : "On",
+        word: phase === "stopping" && !offIn ? "Turning off" : "On",
         volts: phase === "stopping" ? null : volts,
         small: small.filter(Boolean).join(", "),
       };

@@ -214,6 +214,7 @@ export interface SessionStatus {
   path: string | null;
   pending_prompt: PendingPrompt | null;
   practice: boolean;
+  reading_ends_at?: number | null;
   run_id: string | null;
   simulated: boolean;
   started_by: string | null;

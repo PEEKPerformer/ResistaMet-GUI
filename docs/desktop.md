@@ -67,7 +67,7 @@ Files are laid out under the data directory exactly as the PySide6 app lays them
 
 **Top bar.** The version, the sample name (locked during a run), a chip with the instrument the backend last identified or connected to, a chip with the state of the connection to the backend, the operator (held during a run), and Settings. **Left rail.** The six measurement modes and Results, also on Ctrl+1 to Ctrl+7 (Cmd on a Mac); a dot marks the mode that is running. Only one run exists at a time, whichever view you look at. **Bottom.** The log: the backend's messages, a line repeated in a row shown once with a count, refilled from the backend after a reload.
 
-**Run bar.** Above every view for as long as a run is going: the mode and sample, whether the output is on and the most the leads can carry with the run's settings (left out where the instrument picks its own limit), and the run's commands. **Stop** is there on every view and is never disabled. A pause stops the readings and leaves the output on. The instrument finishes the leg of a sweep it is on before a Stop takes effect.
+**Run bar.** Above every view for as long as a run is going: the mode and sample, whether the output is on and the most the leads can carry with the run's settings (left out where the instrument picks its own limit), and the run's commands. **Stop** is there on every view and is never disabled. A pause stops the readings and leaves the output on. A Stop takes effect after the reading under way, which for a sweep is the whole leg: until then the run bar says that it cannot be interrupted and in how long the output goes off.
 
 If the backend stops answering, the run reads **Lost contact**, readings are tagged **not live**, and a notice says that the output may still be on. When a backend answers again and the run is gone, a notice names the run that was cut off and its file.
 
@@ -169,11 +169,13 @@ With a run in progress, the close button, Alt+F4 and, on macOS, Cmd+Q first ask 
 Exiting does not abandon the instrument:
 
 1. The shell closes the backend's stdin.
-2. The backend stops the run: `:OUTP OFF`, the file finalized with its footer (end reason `user_stop`), the instrument closed, the lock released. It allows itself 35 s for that.
-3. The shell waits up to 40 s for the backend to exit and only then kills it.
+2. The backend stops the run: `:OUTP OFF`, the file finalized with its footer (end reason `user_stop`), the instrument closed, the lock released. It allows itself 35 s for that, after the reading under way: nothing cuts a reading short, and a sweep takes a whole leg in one, which can last minutes. Until it is over the output stays on.
+3. The shell waits up to 40 s for the backend to exit, or as long as the backend says it needs, and only then kills it. The window stays open until then.
+
+The question says so when it applies: *This leg cannot be interrupted: the output stays on for about 56 s more. The app closes when it is off.* To turn the output off sooner, press OUTPUT on the instrument. If the window is closed over that, the backend finishes by itself.
 
 So closing the window mid-run ends the run cleanly and keeps the data. The same ordered shutdown was checked on a 2420 through `POST /session/shutdown` on 2026-09-18, with the output confirmed off afterwards by asking the instrument directly.
 
-What this cannot cover: the backend or the PC being killed outright, or a VISA call that does not return within the 35 s. Then nobody tells the instrument anything, and the output stays as it was. If the backend process dies while the window is open, the app says so in a blocking alert (**The measurement backend has exited**; the output state is unknown, check the front panel) and offers **Restart backend**. If the app's shell dies without closing anything (a crash, a forced quit), the backend notices that its stdin closed and performs step 2 on its own.
+What this cannot cover: the backend or the PC being killed outright, or a VISA call that does not return within 35 s of its timeout. Then nobody tells the instrument anything, and the output stays as it was. If the backend process dies while the window is open, the app says so in a blocking alert (**The measurement backend has exited**; the output state is unknown, check the front panel) and offers **Restart backend**. If the app's shell dies without closing anything (a crash, a forced quit), the backend notices that its stdin closed and performs step 2 on its own.
 
 Reloading the page inside the window (or a crashed webview) does not touch the backend: the run continues, and the view catches up from the backend's status and event history.

@@ -68,12 +68,19 @@ fn cancel_close(gate: State<'_, CloseGate>) {
     gate.keep();
 }
 
-/// Close for real. Exiting runs the ordered shutdown in `run`'s exit handler:
-/// the backend stops the run, turns the output off and finalizes the file.
+/// Close for real: the backend stops the run, turns the output off and
+/// finalizes the file, and then the app ends. The window stays until then and
+/// says how long that is, which in the middle of a sweep leg can be minutes. A
+/// window closed over it ends the shell at once; the backend, whose stdin is
+/// closed by then, does the rest alone.
 #[tauri::command]
-fn confirm_close(app: AppHandle, gate: State<'_, CloseGate>) {
+fn confirm_close(app: AppHandle, gate: State<'_, CloseGate>, supervisor: State<'_, Arc<Supervisor>>) {
     gate.confirm();
-    app.exit(0);
+    let supervisor = Arc::clone(&supervisor);
+    std::thread::spawn(move || {
+        supervisor.shutdown();
+        app.exit(0);
+    });
 }
 
 /// What the webview is told about the data folder. Paths are as the

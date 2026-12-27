@@ -26,11 +26,13 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, get_args
 
 from .. import output_marker, simulator
 from ..connection import ConnectFailed, diagnose
+from ..instrument import UnderWay
 from ..schema.resolve import resolve_run_settings
 from ..schema.settings_modes import ClientInfo
 from ..schema.spots import SpotRequest, check_spot_mode
 from ..testdefs.definition import Definition
 from ..testdefs.resolve import resolve_test_run
+from ..timing import steady_clock
 from . import cable_null
 from .aux_log import aux_connection_message, read_once
 from .cable_null import CableNullRecord
@@ -138,6 +140,7 @@ class MeasurementSession:
             run_id, mode, run = self._run_id, self._mode, self._run
             started_by, test = self._started_by, self._test
         prompt = self._control.pending_prompt if self._control else None
+        under_way = self._reading_under_way()
         # Built through the model so the reply and its exported contract
         # cannot drift; callers still get the plain dict they always did.
         return SessionStatus(
@@ -157,6 +160,8 @@ class MeasurementSession:
                 requires_human=prompt.requires_human,
                 detail=dict(prompt.detail),
             ),
+            reading_ends_at=None if under_way is None else (
+                time.time() + under_way.ends - steady_clock()),
             instrument=self._instrument,
             instrument_state=self._instrument_state,
             output_may_be_on=[OutputInDoubt(**marker._asdict())
@@ -563,12 +568,31 @@ class MeasurementSession:
                 self._say('output_checked',
                           f"A person confirmed that the output at {address} is off.")
 
-    def close(self, timeout: float = 35.0) -> None:
-        """Stop any run and join its thread. Idempotent."""
+    def close(self, timeout: float = 35.0,
+              waiting: Callable[[float], None] = lambda seconds: None) -> None:
+        """Stop any run and join its thread. Idempotent.
+
+        A reading under way is waited for however long it takes, until VISA
+        gives it up; ``timeout`` is for what comes after it, and for a run that
+        is not in one. Leaving in the middle left the output on. ``waiting`` is
+        told how much longer that may be, again whenever it grows.
+        """
         self.stop()
-        thread = self._thread
-        if thread is not None:
-            thread.join(timeout)
+        thread, until, told = self._thread, steady_clock() + timeout, 0.0
+        while thread is not None and thread.is_alive():
+            # Looked at again and again: a reading may just be about to begin.
+            now, under_way = steady_clock(), self._reading_under_way()
+            if under_way is not None:
+                until = max(until, under_way.given_up + timeout)
+            if until > told + 1.0:
+                told = until
+                waiting(until - now)
+            if now >= until:
+                return
+            thread.join(min(0.25, until - now))
+
+    def _reading_under_way(self) -> Optional[UnderWay]:
+        return getattr(getattr(self._run, 'keithley', None), 'under_way', None)
 
     # --- internals --------------------------------------------------------
 
