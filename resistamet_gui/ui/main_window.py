@@ -3713,7 +3713,7 @@ class ResistanceMeterApp(QMainWindow):
         gpib_interface = self.user_settings['measurement'].get('gpib_interface', '')
         try:
             null = cable_null.measure(addr, self.tab_resistance.res_test_current.value(),
-                                      visa_library, gpib_interface)
+                                      self.current_user, visa_library, gpib_interface)
         except InstrumentBusy as e:
             QMessageBox.warning(self, "Busy", str(e))
             return
@@ -3725,10 +3725,10 @@ class ResistanceMeterApp(QMainWindow):
             QMessageBox.critical(self, "Null Failed", f"Error during cable null: {null.error}")
             return
         # Store in settings (software subtraction — 2400 series lacks :SENS:RES:REL)
-        self.user_settings['measurement']['res_cable_null'] = null.resistance
+        self.user_settings['measurement']['res_cable_null'] = null.record.resistance_ohm
         ohm = '\u03a9'
         self._refresh_cable_null_label()
-        self.log_status(f"Cable null set: {format_engineering(null.resistance, ohm)} (software subtraction)", color="darkGreen")
+        self.log_status(f"Cable null set: {format_engineering(null.record.resistance_ohm, ohm)} (software subtraction)", color="darkGreen")
 
     def _clear_cable_null(self):
         """Remove cable null reference."""

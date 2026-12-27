@@ -1,0 +1,26 @@
+# resistamet_format_version: 2.0
+# user: Ana
+# sample: film
+# mode: resistance
+# started_at: 2026-12-27T09:19:46.688924
+# software_version: 1.13.1
+# instrument: KEITHLEY INSTRUMENTS INC.,MODEL 2420,9999999,C30   Mar 17 2006 09:29:29/A02  /SIM
+# gpib_address: GPIB0::24::INSTR
+# sampling_rate_hz: 20.0
+# nplc: 1
+# settling_time_s: 0.0
+# params.test_current_A: 0.001
+# params.voltage_compliance_V: 5.0
+# params.measurement_type: 2-wire
+# params.auto_range: true
+# params.auto_zero: once
+# params.offset_compensated_ohms: true
+# units: s,V,A,Ω,Ω,,
+elapsed_s,V_meas,I_meas,R_ohm,R_unc_ohm,compliance,event
+0.00315428,0.1,0.001,100,0.06,OK,
+0.0570052,0.1,0.001,100,0.06,OK,
+0.112839,0.1,0.001,100,0.06,OK,
+# --- run completed ---
+# ended_at: 2026-12-27T09:19:46.807463
+# total_samples: 3
+# duration_s: 0.11855101585388184

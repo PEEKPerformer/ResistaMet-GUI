@@ -78,9 +78,9 @@ _CORRECTION_PARAMS = {
 
 class SpotSettings(EventModel):
     """What a spot was measured with, from its file's header: the drive, and
-    everything that decided how its rows got Rs and rho. Absent where the
-    header does not say; on ``method`` f84, K, alpha and the model played no
-    part."""
+    everything that decided how its rows got Rs and rho. Absent where it had no
+    part in them (K on ``method`` f84, a size on legacy) or the header does not
+    say."""
 
     source_current_a: Optional[float] = None
     voltage_compliance_v: Optional[float] = None
@@ -395,9 +395,17 @@ def _spot_settings(meta: Dict[str, Any]) -> SpotSettings:
              'nplc': meta.get('nplc'),
              'method': meta.get('params.method')}
     found.update({name: meta.get(f'params.{name}') for name in _CORRECTION_PARAMS})
-    # A temperature that was not measured is written NaN; here it is absent.
-    return SpotSettings(**{name: None if isinstance(value, float) and math.isnan(value) else value
-                           for name, value in found.items()})
+    # Before format 3.0 the header had them all, whether they had a part or not.
+    if found['method'] == 'f84':
+        no_part = ['k_factor', 'alpha', 'model']
+        temperature = found['temperature_c']
+        if found['dopant_type'] not in ('n', 'p') or temperature is None or math.isnan(temperature):
+            no_part += ['temperature_c', 'dopant_type']
+    else:
+        no_part = ['diameter_cm', 'geometry', 'temperature_c', 'dopant_type']
+        if found['model'] in ('semi_infinite', 'finite_thin'):
+            no_part += ['alpha']
+    return SpotSettings(**{**found, **dict.fromkeys(no_part)})
 
 
 def _differing(settings: List[SpotSettings]) -> List[str]:
@@ -405,9 +413,8 @@ def _differing(settings: List[SpotSettings]) -> List[str]:
     if len({s.method for s in settings}) > 1:
         # The rest follow from it: K means nothing to F84, nor a size to K.
         return ['method']
-    unused = ('k_factor', 'alpha', 'model') if settings and settings[0].method == 'f84' else ()
     return [name for name in _CORRECTION_PARAMS
-            if name not in unused and len({getattr(s, name) for s in settings}) > 1]
+            if len({getattr(s, name) for s in settings}) > 1]
 
 
 def _record_at(meta: Dict[str, Any], x_mm: float, y_mm: float) -> SpotRecord:

@@ -654,7 +654,7 @@ class TestCsvDefaultOutput:
         assert not json_files, "csv format should not produce a sidecar .json"
 
         text = csv_files[0].read_text(encoding="utf-8")
-        assert "# resistamet_format_version: 2.0" in text
+        assert "# resistamet_format_version: 3.0" in text
         assert "# user: alice" in text
         assert "# mode: resistance" in text
         # End-block must have been written at finalize.

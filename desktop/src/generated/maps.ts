@@ -169,9 +169,9 @@ export interface SpotExclusion {
 }
 /**
  * What a spot was measured with, from its file's header: the drive, and
- * everything that decided how its rows got Rs and rho. Absent where the
- * header does not say; on ``method`` f84, K, alpha and the model played no
- * part.
+ * everything that decided how its rows got Rs and rho. Absent where it had no
+ * part in them (K on ``method`` f84, a size on legacy) or the header does not
+ * say.
  */
 export interface SpotSettings {
   alpha?: number | null;

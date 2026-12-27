@@ -837,7 +837,7 @@
         },
         "res_test_current": {
           "default": 0.001,
-          "description": "Current sourced, with res_auto_range off. With it on, auto-ohms chooses the current per range (100 mA seen for a 1 mA request) and the Current column records it; the file name (\u2026_R_1.00mA) and params.test_current_A still give this value.",
+          "description": "Current sourced, with res_auto_range off. With it on, auto-ohms chooses the current per range (100 mA seen for a 1 mA request): the file has that one in I_meas and current_used, and this one under not_used.",
           "maximum": 3.0,
           "minimum": 1e-07,
           "title": "Res Test Current",

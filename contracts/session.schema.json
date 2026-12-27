@@ -1,5 +1,63 @@
 {
   "definitions": {
+    "CableNullReply": {
+      "$defs": {
+        "CableNullRecord": {
+          "additionalProperties": false,
+          "description": "The cables of one instrument, as somebody last measured them.",
+          "properties": {
+            "address": {
+              "title": "Address",
+              "type": "string"
+            },
+            "measured_at": {
+              "title": "Measured At",
+              "type": "number"
+            },
+            "measured_by": {
+              "title": "Measured By",
+              "type": "string"
+            },
+            "resistance_ohm": {
+              "title": "Resistance Ohm",
+              "type": "number"
+            },
+            "test_current_a": {
+              "title": "Test Current A",
+              "type": "number"
+            }
+          },
+          "required": [
+            "resistance_ohm",
+            "test_current_a",
+            "measured_at",
+            "measured_by",
+            "address"
+          ],
+          "title": "CableNullRecord",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "What ``GET /instruments/cable-null`` answers; None when none was measured.",
+      "properties": {
+        "cable_null": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CableNullRecord"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "cable_null"
+      ],
+      "title": "CableNullReply",
+      "type": "object"
+    },
     "ConnectionRefusal": {
       "$defs": {
         "ConnectionDiagnosis": {
@@ -25,6 +83,7 @@
                 "timeout",
                 "link_lost",
                 "bad_address",
+                "not_shorted",
                 "unknown"
               ],
               "title": "Code",
@@ -185,6 +244,7 @@
                 "timeout",
                 "link_lost",
                 "bad_address",
+                "not_shorted",
                 "unknown"
               ],
               "title": "Code",
@@ -681,6 +741,7 @@
                 "timeout",
                 "link_lost",
                 "bad_address",
+                "not_shorted",
                 "unknown"
               ],
               "title": "Code",
@@ -1426,6 +1487,7 @@
           "enum": [
             "idle",
             "identifying",
+            "nulling",
             "running",
             "paused",
             "awaiting_prompt",

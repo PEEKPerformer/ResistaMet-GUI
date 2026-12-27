@@ -321,7 +321,8 @@ class TestAnHdf5Run:
             summary = client.get('/results/summary').json()
         assert summary['path'].endswith('.h5')
         [written] = sink.of_type('file_finalized')
-        assert set(summary['end']) == {key for key, _ in _flatten_metadata(written.payload['end_metadata'])}
+        assert summary['unchanged'] is True
+        assert set(summary['end']) - {'sha256'} == {key for key, _ in _flatten_metadata(written.payload['end_metadata'])}
         assert any(key.startswith('test_result.') for key in summary['end'])
         assert 'note' not in summary['result']      # read, not worked out again
 

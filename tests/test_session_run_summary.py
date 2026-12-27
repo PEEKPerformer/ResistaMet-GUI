@@ -369,5 +369,5 @@ class TestResult:
 
     def test_the_result_is_additive(self):
         summary = summarise(RESISTANCE)
-        assert {'metadata', 'end', 'finalized', 'rows', 'columns', 'compliance', 'marks',
+        assert {'metadata', 'end', 'finalized', 'unchanged', 'rows', 'columns', 'compliance', 'marks',
                 'marks_total', 'result'} == set(summary)

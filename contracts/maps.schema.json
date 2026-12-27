@@ -775,7 +775,7 @@
         },
         "SpotSettings": {
           "additionalProperties": false,
-          "description": "What a spot was measured with, from its file's header: the drive, and\neverything that decided how its rows got Rs and rho. Absent where the\nheader does not say; on ``method`` f84, K, alpha and the model played no\npart.",
+          "description": "What a spot was measured with, from its file's header: the drive, and\neverything that decided how its rows got Rs and rho. Absent where it had no\npart in them (K on ``method`` f84, a size on legacy) or the header does not\nsay.",
           "properties": {
             "alpha": {
               "anyOf": [

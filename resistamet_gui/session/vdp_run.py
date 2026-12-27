@@ -9,14 +9,12 @@ import logging
 import math
 import time
 from contextlib import contextmanager
-from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from ..connection import diagnose, wrong_command_set
 from ..constants import F76_HOMOGENEITY_TOLERANCE_PCT
-from ..data_export import (build_metadata, effective_filter_type, get_column_config,
-                           make_exporter)
+from ..data_export import effective_filter_type
 from ..instrument import Keithley2400, limits_of
 from ..schema.connection import ConnectionDiagnosis
 from ..status_word import COMPLIANCE, most_serious
@@ -28,8 +26,10 @@ from .control import OK_REASONS, RunStopped
 from .events import PAYLOAD_MODELS
 from .instrument_lock import HeldInstrument, InstrumentBusy
 from .open_circuit import OpenCircuitHint
+from .question import ask
 from .reading import volts_and_status
-from .run_files import create_base_path, finalize_failure, missing_rows
+from .run_files import create_base_path, finalize_failure, missing_rows, open_exporter
+from .run_log import local_time
 from .samples import is_overflow, measured
 from .state_check import OTHER_LIMITS, StateCheck
 from .vdp_wirings import GEOMETRIES, RETAKE, Polarity, Wirings
@@ -424,32 +424,19 @@ class VdpRun:
             self.sample_name, self.MODE, current_label(self._i_mag),
         )
 
-        columns, units = get_column_config(self.MODE, measurement)
-        export_metadata = build_metadata(
-            user=self.username,
-            sample_name=self.sample_name,
-            mode=self.MODE,
-            settings=self.settings,
-            instrument_idn=self._instrument_idn,
-            start_time=datetime.fromtimestamp(time.time()),
-        )
-        self.exporter = make_exporter(
-            base_path=base_path,
-            metadata=export_metadata,
-            columns=columns,
-            units=units,
-            output_settings=self.settings.get('output'),
-            on_compress=self._emit_compress_status,
-            on_large_file=self._emit_large_file_status,
-            on_warning=self._events.warn,
-        )
-        primary_paths = self.exporter.output_paths
-        self.filename = str(primary_paths[0]) if primary_paths else str(base_path)
+        self.exporter, self.filename = open_exporter(
+            base_path=base_path, mode=self.MODE, settings=self.settings,
+            measurement_settings=measurement, username=self.username,
+            sample_name=self.sample_name, instrument_idn=self._instrument_idn,
+            start_time=time.time(), aux_columns=[], aux_units=[],
+            on_compress=self._emit_compress_status, on_large_file=self._emit_large_file_status,
+            on_warning=self._events.warn, said=self._events.said)
+        columns, units = self.exporter.columns, self.exporter.units
         # The typed event every other mode sends: without it a headless
         # client learned a vdP file's path only from run_ended.
         self._events.emit('file_opened', {
             'path': self.filename, 'columns': list(columns), 'units': list(units)})
-        names = ", ".join(p.name for p in primary_paths)
+        names = ", ".join(p.name for p in self.exporter.output_paths)
         self._events.log('file_opened', f"Data file: {names}")
 
         self._sleep_inhibitor.inhibit(f"ResistaMet: vdP on {self.sample_name}")
@@ -480,7 +467,9 @@ class VdpRun:
 
         geom, problem = GEOMETRIES[idx], self._wirings.problem(idx)
         why = problem.text if problem else ''
-        prompt = self._control.raise_prompt('vdp_geometry', self._wirings.options(idx), detail={
+        message = f"{why} {wiring_message(geom)}".strip()
+        self._events.log('geometry_prompt', message)
+        choice, _fields = ask(self._control, self._events, 'vdp_geometry', self._wirings.options(idx), {
             'index': idx,
             'name': geom.name,
             'source_high': geom.source_high,
@@ -493,24 +482,8 @@ class VdpRun:
             #: Why the reading it has cannot be right, when it is asked for
             #: again for that; '' otherwise.
             'problem': why,
-            'message': f"{why} {wiring_message(geom)}".strip(),
-        })
-        self._events.emit('prompt', {
-            'prompt_id': prompt.prompt_id,
-            'kind': prompt.kind,
-            'options': prompt.options,
-            'requires_human': prompt.requires_human,
-            'detail': prompt.detail,
-        })
-        self._events.log('geometry_prompt', prompt.detail['message'])
-        choice, _fields = self._control.wait_for_prompt(self._rewire_timeout_s)
-        self._events.emit('prompt_resolved', {
-            'prompt_id': prompt.prompt_id, 'choice': choice})
-        if choice is None and not self._control.stopped():
-            self._control.finish('prompt_timeout')
-            self._events.warn('prompt_timeout',
-                               "No answer at this geometry; abandoning the run.")
-            raise _VdpAborted()
+            'message': message,
+        }, self._rewire_timeout_s, "No answer at this geometry; abandoning the run.")
         if not self.running or choice is None:
             raise _VdpAborted()
         return choice
@@ -765,7 +738,7 @@ class VdpRun:
                 stands='STATE_MISMATCH' in self._wirings.flagged())
         try:
             end_metadata = {
-                'ended_at': datetime.now().isoformat(),
+                'ended_at': local_time(),
                 'total_samples': self.exporter.row_count,
                 'duration_s': steady_clock() - self._started,
                 'end_reason': self._control.finish_reason or 'completed',
@@ -781,6 +754,7 @@ class VdpRun:
                 end_metadata['vdp_result'] = result_dict
             if self._test:
                 end_metadata.update(self._test.footer(end_metadata))
+            end_metadata.update(self._events.said.take())
             self.exporter.finalize(end_metadata)
             self._take_final_path()
             self._events.emit('file_finalized', {

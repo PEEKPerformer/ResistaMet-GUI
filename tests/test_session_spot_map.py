@@ -5,10 +5,13 @@ import os
 
 import pytest
 
+from resistamet_gui.calculations import four_point_method
+from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.data_export import CsvExporter, Hdf5Exporter
 from resistamet_gui.schema.spots import MapEditRequest
+from resistamet_gui.session.run_header import build_metadata
 from resistamet_gui.session.spot_map import (
-    assemble_map, edit_map, inter_spot_statistics, list_maps, map_summary_path,
+    _CORRECTION_PARAMS, assemble_map, edit_map, inter_spot_statistics, list_maps, map_summary_path,
     write_map_summary,
 )
 
@@ -103,6 +106,25 @@ class TestSettingsOfTheSpots:
 
     def test_k_is_nothing_to_f84(self, tmp_path):
         assert self._film(tmp_path, self.F84, {**self.F84, 'k_factor': 4.4}).differs == []
+
+    @pytest.mark.parametrize('changed', [
+        {}, {'fpp_diameter_cm': 5.0}, {'fpp_model': 'semi_infinite'}, {'fpp_temperature_c': 30.0},
+        {'fpp_temperature_c': 30.0, 'fpp_dopant_type': 'p'},
+        {'fpp_temperature_c': 0.0, 'fpp_dopant_type': 'n'},
+    ])
+    def test_a_film_begun_before_format_3_goes_on(self, tmp_path, changed):
+        """Until then ``params`` had every setting, also those with no part in
+        Rs or rho; the header written now has them under ``not_used``."""
+        measurement = {**DEFAULT_SETTINGS['measurement'], 'fpp_thickness_um': 0.5, **changed}
+        before = {**{name: measurement[key] for name, key in _CORRECTION_PARAMS.items()},
+                  'method': four_point_method(measurement)}
+        now = build_metadata('alice', 'wafer7', 'four_point', {'measurement': measurement})['params']
+        film = self._film(tmp_path, before, now)
+        assert film.differs == []
+        drive = {'source_current_a', 'voltage_compliance_v', 'delta_mode'}
+        old, new = (spot.settings.model_dump(exclude=drive) for spot in film.spots)
+        assert old == new
+        assert new['temperature_c'] == (changed.get('fpp_temperature_c') if 'fpp_dopant_type' in changed else None)
 
     def test_a_spot_left_out_does_not_count_here_either(self, tmp_path):
         self._film(tmp_path, self.K, self.F84)

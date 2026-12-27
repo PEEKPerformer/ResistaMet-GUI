@@ -518,6 +518,20 @@ def _measure_range(value: float, specs: Sequence[AccuracySpec],
     return _pick_range(value, specs)
 
 
+def range_holding(quantity: str, value: float, model: str = _DEFAULT_MODEL) -> float | None:
+    """Full scale of the lowest range of ``model`` that holds ``value``, which
+    is the one the instrument takes when it is sent the value.
+
+    ``quantity``: 'source V', 'source A', 'measure V', 'measure A' or
+    'measure ohm'. None below 2 ohm, where the table of ohms ranges ends.
+    """
+    tables = {'source V': _V_SOURCE, 'source A': _I_SOURCE, 'measure V': _V_MEASURE,
+              'measure A': _I_MEASURE, 'measure ohm': _R_ENHANCED}[quantity]
+    if quantity == 'measure ohm' and value <= 2.0:
+        return None
+    return _pick_range(value, tables.get(model, tables[_DEFAULT_MODEL]), overrange=1.0).range_max
+
+
 def voltage_uncertainty(voltage: float, model: str = _DEFAULT_MODEL, nplc: float = 1.0,
                         fixed_range: float | None = None) -> float:
     """±σ_V for one voltage measurement (one-sigma equivalent, base unit V).

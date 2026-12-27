@@ -11,6 +11,7 @@ import time
 from typing import Any, Dict, Optional
 
 from ..safety import check_run, silence_note, warning_message, warning_silenced
+from .question import ask
 
 
 def declined(control, events, settings: Dict[str, Any], mode: str, sample_name: str,
@@ -34,7 +35,7 @@ def declined(control, events, settings: Dict[str, Any], mode: str, sample_name: 
         # Stop is already in: there is nobody to ask and nothing to start.
         return True
 
-    prompt = control.raise_prompt('safety_voltage_ack', ['acknowledge', 'cancel'], detail={
+    choice, fields = ask(control, events, 'safety_voltage_ack', ['acknowledge', 'cancel'], {
         'voltage_v': check.voltage_v,
         'asked_v': check.asked_v,
         'threshold_v': check.threshold_v,
@@ -48,18 +49,8 @@ def declined(control, events, settings: Dict[str, Any], mode: str, sample_name: 
         'mode': mode,
         'sample_name': sample_name,
         'username': username,
-    })
-    events.emit('prompt', {
-        'prompt_id': prompt.prompt_id, 'kind': prompt.kind,
-        'options': prompt.options, 'requires_human': prompt.requires_human,
-        'detail': prompt.detail,
-    })
-    choice, fields = control.wait_for_prompt(prompt_timeout_s)
-    events.emit('prompt_resolved', {'prompt_id': prompt.prompt_id, 'choice': choice})
-    if choice is None and not control.stopped():
-        control.finish('prompt_timeout')
-        events.warn('prompt_timeout',
-                    "No answer to the touch-safety warning; abandoning the run.")
+    }, prompt_timeout_s, "No answer to the touch-safety warning; abandoning the run.")
+    if choice is None and control.finish_reason == 'prompt_timeout':
         return True
     if choice == 'acknowledge':
         note = silence_note(fields, check)

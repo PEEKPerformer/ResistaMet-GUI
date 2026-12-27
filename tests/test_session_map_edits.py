@@ -98,14 +98,17 @@ class TestCorrectingASpot:
         assert _edit(film, 'rename', FIRST, label='north').spots[0].label == 'north'
         assert _edit(film, 'rename', FIRST, label='south').spots[0].label == 'south'
 
-    def test_a_new_place_brings_its_own_edge_effect(self, tmp_path):
+    @pytest.mark.parametrize('no_part', [
+        {'k_factor': 4.532, 'alpha': 1.0, 'model': 'thin_film', 'temperature_c': float('nan'),
+         'dopant_type': 'none'},
+        {},     # format 3.0 has them under not_used
+    ])
+    def test_a_new_place_brings_its_own_edge_effect(self, tmp_path, no_part):
         """A 50 mm disc measured with F84: rows' factor 4.516424 by Table 3 at
         s/D = 0.02032. The closed form at x = 18 mm is the reference."""
         meta = {'mode': 'four_point', 'sample': 'wafer7', 'started_at': '2026-09-19T12:00:00',
-                'params': {'probe_spacing_cm': 0.1016, 'thickness_um': 0.5, 'k_factor': 4.532,
-                           'alpha': 1.0, 'model': 'thin_film', 'method': 'f84',
-                           'diameter_cm': 5.0, 'geometry': 'circle',
-                           'temperature_c': float('nan'), 'dopant_type': 'none'},
+                'params': {'probe_spacing_cm': 0.1016, 'thickness_um': 0.5, 'method': 'f84',
+                           'diameter_cm': 5.0, 'geometry': 'circle', **no_part},
                 'spot': {'map_id': 'wafer7', 'index': 1, 'label': 'Spot 1', 'x_mm': 0.0,
                          'y_mm': 0.0, 'angle_deg': 0.0, 'edge_warn_pct': 1.0,
                          'relative_error_rows': 4.6e-05, 'edge_clearance_s': 23.1,

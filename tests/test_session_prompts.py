@@ -12,6 +12,7 @@ import pytest
 from resistamet_gui.session import touch_safety
 from resistamet_gui.session.control import InvalidPromptChoice, RunControl
 from resistamet_gui.session.emitter import EventEmitter, ListSink
+from resistamet_gui.session.question import ask
 from resistamet_gui.session.vdp_run import VdpRun
 
 
@@ -240,3 +241,22 @@ class TestAStopIsNeverSwallowedByAPrompt:
             control, EventEmitter(sink), settings, mode, 'wafer1', 'alice',
             safety_ack='prompt', prompt_timeout_s=None)) is True
         assert sink.of_type('prompt') == [], "nobody is asked a question after Stop"
+
+
+@pytest.mark.parametrize('answer, told', [
+    ({'by': 'agent'}, ('proceed', 'agent')), ({}, ('proceed', 'ui')), (None, (None, None))])
+def test_who_answered_is_told_with_the_answer(answer, told):
+    """None: nobody did, after another prompt of the run was answered."""
+    control, sink = RunControl(), ListSink()
+    first = control.raise_prompt('vdp_geometry', ['proceed'])
+    control.answer_prompt(first.prompt_id, 'proceed', by='agent')
+
+    class Answering(EventEmitter):
+        def emit(self, event_type, payload=None):
+            if event_type == 'prompt' and answer is not None:
+                control.answer_prompt(payload['prompt_id'], 'proceed', **answer)
+            return super().emit(event_type, payload)
+    ask(control, Answering(sink), 'fpp_current_decision', ['proceed', 'abort'], {}, 0.01, 'gone')
+    (resolved,) = sink.of_type('prompt_resolved')
+    assert (resolved.payload['choice'], resolved.payload['answered_by']) == told
+    assert (control.finish_reason == 'prompt_timeout') is (answer is None)

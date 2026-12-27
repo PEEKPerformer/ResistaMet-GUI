@@ -1,9 +1,9 @@
 """Per-mode instrument configuration, and the state each mode decides.
 
 Began as part of ``workers.py``. Each function drives the SCPI setup for
-one mode and returns its frozen state plus the metadata, CSV headers and
-filename fragment the run needs. They take the instrument and an outputs facade
-explicitly, so nothing here needs a worker.
+one mode and returns its frozen state plus the source level as the file name
+has it. They take the instrument and an outputs facade explicitly, so nothing
+here needs a worker.
 
 The SCPI order in these functions is bench-verified; see ``instrument.py`` for
 the 2400-series quirks it works around.
@@ -14,7 +14,7 @@ from typing import Optional
 import pyvisa
 
 from ..calculations import four_point_power_level, four_point_worst_case_power_w
-from ..formatting import format_power, four_point_power_warning
+from ..formatting import CABLE_NULL_IN_4_WIRE, format_power, four_point_power_warning
 from ..safety import FAMILY_MAX_SOURCE_V
 from ..status_word import AskedState
 
@@ -183,7 +183,7 @@ def configure_resistance(keithley, events, measurement_settings, nplc, max_sourc
     ``max_source_v`` is the connected model's, when known; it bounds what is
     accepted as a read-back of the voltage limit.
 
-    Returns (state, metadata, csv_headers, source_value_str).
+    Returns (state, source_value_str).
     """
     test_current = measurement_settings['res_test_current']
     voltage_compliance = measurement_settings['res_voltage_compliance']
@@ -224,6 +224,8 @@ def configure_resistance(keithley, events, measurement_settings, nplc, max_sourc
         voltage_compliance_v=(float('inf') if effective_compliance is None
                               else effective_compliance),
         auto_range=bool(auto_range))
+    if measurement_type == "4-wire" and state.cable_null:
+        events.warn('cable_null_in_4_wire', f"Warning: {CABLE_NULL_IN_4_WIRE}")
     # Pull raw V and I alongside R so accuracy.py can propagate
     # the per-range V and I uncertainties into σ_R. The 2400's
     # ohms function senses V and I internally regardless of
@@ -232,27 +234,15 @@ def configure_resistance(keithley, events, measurement_settings, nplc, max_sourc
     # RES, TIME, STAT (regardless of argument order).
     keithley.write(":FORM:ELEM VOLT,CURR,RES,STAT")
 
-    metadata = {
-        'Mode': 'Resistance Measurement',
-        'Test Current (A)': test_current,
-        'Voltage Compliance (V)': voltage_compliance,
-        # What the instrument will actually enforce. With auto range on this
-        # differs from the request, and auto-ohms also chooses the test
-        # current per range, so the Current column is the record of that.
-        'Effective Voltage Compliance (V)': effective_compliance,
-        'Measurement Type': measurement_type,
-        'Resistance Auto Range': 'ON' if auto_range else 'OFF',
-    }
-    csv_headers = ['Timestamp (Unix)', 'Elapsed Time (s)', 'Voltage (V)', 'Current (A)', 'Resistance (Ohms)', 'Compliance Status', 'Event']
-    source_value_str = current_label(test_current)
+    # Auto range measures with a current of its own, which no name can have yet.
+    source_value_str = 'auto' if auto_range else current_label(test_current)
 
-    return state, metadata, csv_headers, source_value_str
+    return state, source_value_str
 
 def configure_source_v(keithley, events, measurement_settings, nplc):
     """Source V, measure I.
 
-    Returns (state, metadata, csv_headers, source_value_str); this mode
-    keeps no per-run state beyond the settings dict.
+    Returns (state, source_value_str); this mode keeps no per-run state beyond the settings dict.
     """
     state = None
     source_voltage = measurement_settings['vsource_voltage']
@@ -274,22 +264,14 @@ def configure_source_v(keithley, events, measurement_settings, nplc):
     # Include STAT for hardware compliance detection (bit 3)
     keithley.write(":FORM:ELEM VOLT,CURR,STAT")
 
-    metadata = {
-        'Mode': 'Voltage Source',
-        'Source Voltage (V)': source_voltage,
-        'Current Compliance (A)': current_compliance,
-        'Current Auto Range': 'ON' if auto_range_curr else 'OFF',
-    }
-    csv_headers = ['Timestamp (Unix)', 'Elapsed Time (s)', 'Voltage (V)', 'Current (A)', 'Resistance (Ohms)', 'Compliance Status', 'Event']
     source_value_str = voltage_label(source_voltage)
 
-    return state, metadata, csv_headers, source_value_str
+    return state, source_value_str
 
 def configure_source_i(keithley, events, measurement_settings, nplc):
     """Source I, measure V.
 
-    Returns (state, metadata, csv_headers, source_value_str); this mode
-    keeps no per-run state beyond the settings dict.
+    Returns (state, source_value_str); this mode keeps no per-run state beyond the settings dict.
     """
     state = None
     source_current = measurement_settings['isource_current']
@@ -308,21 +290,14 @@ def configure_source_i(keithley, events, measurement_settings, nplc):
     keithley.write(f":SENS:VOLT:NPLC {nplc}")
     keithley.write(":FORM:ELEM VOLT,CURR,STAT")
 
-    metadata = {
-        'Mode': 'Current Source',
-        'Source Current (A)': source_current,
-        'Voltage Compliance (V)': voltage_compliance,
-        'Voltage Auto Range': 'ON' if auto_range_volt else 'OFF',
-    }
-    csv_headers = ['Timestamp (Unix)', 'Elapsed Time (s)', 'Voltage (V)', 'Current (A)', 'Resistance (Ohms)', 'Compliance Status', 'Event']
     source_value_str = current_label(source_current)
 
-    return state, metadata, csv_headers, source_value_str
+    return state, source_value_str
 
 def configure_four_point(keithley, events, measurement_settings, nplc):
     """Four-point probe. Returns None when the pre-flight refuses the power envelope.
 
-    Returns (state, metadata, csv_headers, source_value_str).
+    Returns (state, source_value_str).
     """
     # Use I-source and measure V (like source_i), but compute derived quantities for 4-pt probe
     source_current = measurement_settings.get('fpp_current')
@@ -380,21 +355,9 @@ def configure_four_point(keithley, events, measurement_settings, nplc):
                     four_point_power_warning(worst_case_power, state.power_warn_w,
                                              source_current))
 
-    metadata = {
-        'Mode': 'Four-Point Probe',
-        'Source Current (A)': source_current,
-        'Voltage Compliance (V)': voltage_compliance,
-        'Spacing s (cm)': measurement_settings.get('fpp_spacing_cm'),
-        'Thickness t (µm)': measurement_settings.get('fpp_thickness_um'),
-        'Alpha': measurement_settings.get('fpp_alpha'),
-        'K Factor': measurement_settings.get('fpp_k_factor'),
-        'Model': measurement_settings.get('fpp_model'),
-        'Delta Mode': state.delta_mode,
-    }
-    csv_headers = ['Timestamp (Unix)', 'Elapsed Time (s)', 'Voltage (V)', 'Current (A)', 'V/I (Ohms)', 'Sheet Rs (Ohms/sq)', 'Resistivity (Ohm*cm)', 'Conductivity (S/cm)', 'Compliance Status', 'Event']
     source_value_str = _four_point_fragment(state)
 
-    return state, metadata, csv_headers, source_value_str
+    return state, source_value_str
 
 
 def _four_point_fragment(state: FourPointState) -> str:
@@ -421,7 +384,7 @@ def four_point_at_current(state: FourPointState, source_current: float):
 def configure_sweep(keithley, events, measurement_settings, nplc):
     """Bulk linear sweep, set up on the instrument's own sweep engine.
 
-    Returns (state, metadata, csv_headers, source_value_str).
+    Returns (state, source_value_str).
     """
     sweep_source = measurement_settings.get('sweep_source', 'voltage')
     sweep_start = float(measurement_settings.get('sweep_start', 0.0))
@@ -457,19 +420,6 @@ def configure_sweep(keithley, events, measurement_settings, nplc):
                         direction=sweep_direction, up_down=up_down,
                         start=sweep_start, stop=sweep_stop)
 
-    metadata = {
-        'Mode': 'I-V Sweep',
-        'Source Function': sweep_source,
-        'Start': sweep_start,
-        'Stop': sweep_stop,
-        'Step': sweep_step,
-        'Compliance': sweep_compliance,
-        'Delay (s)': sweep_delay,
-        'Direction': sweep_direction,
-        'Points': state.points,
-        'Measurement Type': measurement_type,
-    }
-    csv_headers = ['Point', 'Voltage (V)', 'Current (A)', 'Compliance Status']
     source_value_str = f"sweep_{sweep_start}to{sweep_stop}"
 
-    return state, metadata, csv_headers, source_value_str
+    return state, source_value_str

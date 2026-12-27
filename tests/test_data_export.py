@@ -16,8 +16,8 @@ from pathlib import Path
 from resistamet_gui.data_export import (
     DualExporter,
     get_column_config,
-    build_metadata,
 )
+from resistamet_gui.session.run_header import build_metadata
 
 
 @pytest.fixture

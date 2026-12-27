@@ -3,6 +3,23 @@
 // Do not edit. Regenerate with `npm run gen:types`.
 
 /**
+ * What ``GET /instruments/cable-null`` answers; None when none was measured.
+ */
+export interface CableNullReply {
+  cable_null: CableNullRecord | null;
+}
+/**
+ * The cables of one instrument, as somebody last measured them.
+ */
+export interface CableNullRecord {
+  address: string;
+  measured_at: number;
+  measured_by: string;
+  resistance_ohm: number;
+  test_current_a: number;
+}
+
+/**
  * The body of a 503, or of a 409 for an address another ResistaMet
  * process holds. ``detail`` is the diagnosis as one line of text.
  */
@@ -28,6 +45,7 @@ export interface ConnectionDiagnosis {
     | "timeout"
     | "link_lost"
     | "bad_address"
+    | "not_shorted"
     | "unknown";
   detail?: string;
   identity?: string | null;
@@ -199,7 +217,7 @@ export interface SessionStatus {
   run_id: string | null;
   simulated: boolean;
   started_by: string | null;
-  state: "idle" | "identifying" | "running" | "paused" | "awaiting_prompt" | "stopping";
+  state: "idle" | "identifying" | "nulling" | "running" | "paused" | "awaiting_prompt" | "stopping";
   test: TestRef | null;
 }
 /**
