@@ -30,12 +30,12 @@ export function SpotActions({ fp, spot, onDone }: { fp: FourPoint; spot: MapSpot
   const [error, setError] = useState<string | null>(null);
   const { owner, mapId, run, state } = fp;
 
-  const change = async (edit: Omit<MapEditRequest, "file">) => {
+  const change = async (edit: Omit<MapEditRequest, "file">, file = spot.file) => {
     if (owner === null || mapId === null) return;
     setBusy(true);
     setError(null);
     try {
-      await editSpot(api, owner.user, mapId, { ...edit, file: spot.file });
+      await editSpot(api, owner.user, mapId, { ...edit, file });
       setDoing(null);
     } catch (e) {
       setError(reasonText(e));
@@ -78,6 +78,11 @@ export function SpotActions({ fp, spot, onDone }: { fp: FourPoint; spot: MapSpot
               Leave out
             </Key>
           )}
+          {spot.superseded?.[0] ? (
+            <Key size="small" disabled={busy} onClick={() => void change({ action: "use" }, spot.superseded![0])}>
+              Use the run before
+            </Key>
+          ) : null}
           <Key size="small" onClick={() => begin("rename", spot.label)}>
             Rename
           </Key>
@@ -125,7 +130,7 @@ function History({ spot }: { spot: MapSpot }) {
   const said = [
     spot.file,
     excluded ? `Left out by ${excluded.by}, ${excluded.at.slice(0, 16).replace("T", " ")}. Its readings stay in its file.` : null,
-    superseded.length > 0 ? `Measured ${superseded.length + 1} times; the newest counts.` : null,
+    superseded.length > 0 ? `Measured ${superseded.length + 1} times; this run counts.` : null,
   ];
   const text = said.filter(Boolean).join(" ");
   return text ? <span className={styles.quiet}>{text}</span> : null;
