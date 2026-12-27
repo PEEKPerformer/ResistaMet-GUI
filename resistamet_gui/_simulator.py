@@ -138,9 +138,12 @@ def _format_keithley(value: float) -> str:
 
 def _number(text: str) -> float:
     try:
-        return float(text)
+        value = float(text)
     except ValueError:
         raise _Refused(-220) from None
+    if not math.isfinite(value):
+        raise _Refused(-222)
+    return value
 
 
 def _one_of(*names: str) -> _Kind:

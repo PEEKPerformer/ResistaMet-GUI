@@ -107,6 +107,14 @@ class TestLevelsAndRanges:
         assert _errors(fake_instrument) == [-222]
         assert fake_instrument.query(':SOUR:VOLT?') == '1.000000E+00'
 
+    @pytest.mark.parametrize('header', [':TRIG:COUN', ':SYST:LFR', ':SOUR:VOLT', ':SOUR:VOLT:STEP'])
+    @pytest.mark.parametrize('argument', ['nan', 'inf'])
+    def test_what_is_not_a_finite_number_is_refused(self, fake_instrument, header, argument):
+        before = fake_instrument.query(header + '?')
+        fake_instrument.write(f'{header} {argument}')
+        assert _errors(fake_instrument) == [-222]
+        assert fake_instrument.query(header + '?') == before
+
     def test_a_step_larger_than_the_sweep_is_a_conflict(self, fake_instrument):
         """Manual 18-88."""
         _send(fake_instrument, ':SOUR:VOLT:STOP 1', ':SOUR:VOLT:STEP 1.5')
