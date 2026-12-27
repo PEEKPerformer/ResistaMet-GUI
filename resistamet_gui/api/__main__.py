@@ -38,6 +38,7 @@ import sys
 import threading
 
 from ..config import ConfigManager
+from ..session.instrument_lock import name_this_process
 from ..session.manager import MeasurementSession
 from .app import create_app
 from .event_hub import EventHub
@@ -233,6 +234,9 @@ def main(argv=None):
 
     import uvicorn
 
+    # Under the watchdog our parent is the desktop app; without it, somebody
+    # started this by hand.
+    name_this_process('ResistaMet backend' if args.no_watchdog else 'ResistaMet desktop app')
     app, session, token = build(args)
 
     # Bind before serving so the handshake can name the real port: with

@@ -140,7 +140,10 @@ def main():
         )
 
     from PySide6.QtWidgets import QApplication
+    from resistamet_gui.session.instrument_lock import name_this_process
     from resistamet_gui.ui.main_window import ResistanceMeterApp
+
+    name_this_process("ResistaMet GUI window")
 
     # HighDPI is always-on in Qt6; the AA_* attributes are no-op
     # DeprecationWarnings here, so they're dropped.

@@ -59,14 +59,18 @@ class TestHeldByAnotherProcess:
         with hold_instrument(ADDRESS):
             main_window._null_cables()
         assert bus.opened == [] and bus.listed == 0
-        assert shown[-1] == ("Busy", f"{ADDRESS} is in use by another ResistaMet process")
+        title, text = shown[-1]
+        assert title == "Busy"
+        assert text.startswith(f"{ADDRESS} is in use by another ResistaMet process")
         assert main_window.user_settings['measurement'].get('res_cable_null', 0.0) == 0.0
 
     def test_the_connection_test_writes_nothing(self, main_window, bus, shown):
         with hold_instrument(ADDRESS):
             main_window.test_instrument_connection()
         assert bus.opened == [] and bus.listed == 0
-        assert shown[-1] == ("Busy", f"{ADDRESS} is in use by another ResistaMet process")
+        title, text = shown[-1]
+        assert title == "Busy"
+        assert text.startswith(f"{ADDRESS} is in use by another ResistaMet process")
 
 
 class TestFree:

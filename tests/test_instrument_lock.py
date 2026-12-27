@@ -96,6 +96,42 @@ def test_second_process_is_refused(tmp_path):
         holder.wait(timeout=5)
 
 
+def _refusal(lock_dir):
+    with pytest.raises(InstrumentBusy) as caught:
+        with hold_instrument('GPIB0::24::INSTR', str(lock_dir), wait_s=0.2):
+            pass
+    return caught.value
+
+
+def test_the_refusal_names_the_program_that_holds_it(tmp_path):
+    script = ("from resistamet_gui.session.instrument_lock import name_this_process\n"
+              "name_this_process('ResistaMet GUI window')\n"
+              + HOLDER.format(address='GPIB0::24::INSTR', lock_dir=str(tmp_path)))
+    holder = subprocess.Popen([sys.executable, '-c', script, '30'],
+                               stdout=subprocess.PIPE, text=True)
+    try:
+        assert holder.stdout.readline().strip() == 'held'
+        busy = _refusal(tmp_path)
+        assert busy.holder == f'ResistaMet GUI window, PID {holder.pid}'
+        assert busy.holder in str(busy)
+    finally:
+        holder.kill()
+        holder.wait(timeout=5)
+
+
+def test_a_holder_that_let_go_is_not_named_for_the_next_one(tmp_path):
+    """An older version takes the lock and leaves no name."""
+    with hold_instrument('GPIB0::24::INSTR', str(tmp_path)):
+        pass
+    path = lock_path('GPIB0::24::INSTR', str(tmp_path))
+    with open(path, 'a+') as unnamed:
+        from resistamet_gui.session import instrument_lock
+        instrument_lock._acquire(unnamed)
+        busy = _refusal(tmp_path)
+    assert busy.holder is None
+    assert str(busy) == 'GPIB0::24::INSTR is in use by another ResistaMet process'
+
+
 def test_a_holder_on_its_way_out_is_waited_for(tmp_path):
     """Start right after Stop: the previous run may still be in cleanup.
 
