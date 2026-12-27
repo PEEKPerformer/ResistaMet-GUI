@@ -360,7 +360,7 @@ Read from the status word that came with each reading, not from the settings. Th
 | `source`, `measure` | `voltage`, `current`; `measure` also `resistance`, and several joined by `+` when more than one function was on |
 | `auto_ohms`, `offset_compensation` | `on`, `off`. Resistance runs only |
 | `filter` | `on`, `off` |
-| `terminals` | `front`, `rear`. A run's own reset selects the front ones |
+| `terminals` | `front`, `rear`, as selected on the instrument before the run |
 | `changes` | What changed during the run and at which row or point, `;`-separated. The first 20; `changes_not_listed` counts the rest |
 | `mismatch`, `mismatch_at` | Why the run ended as `state_mismatch`, in words, and the row or point (or van der Pauw reading) at which it was first met |
 | `mismatch_confirmed` | `false` when it rests on the manual alone, for this model and firmware; `mismatch` then says so. `true` when the run was cut short on it |

@@ -28,7 +28,7 @@ A filter that is not as asked changes the scatter of the readings and not their 
 
 **The settings themselves are asked for back.** Before the output first comes on, every setting the run has sent is queried and held to what was sent: names and switches exactly, levels to the resolution of their range, a range by whether it takes the value. One that does not hold is named and the run does not start. The ones a result depends on (sense, source and level, limit, measured quantity, sweep) are asked for again at each van der Pauw rewiring, after a pause, after the current finder, before the second leg of a sweep and at the end of the run; there the instrument's event register also tells whether its LOCAL key was pressed or it was switched off, and then everything is asked for again. A setting that was lost on the way ends the run as `state_mismatch`. Where a status word disagrees and only the manual says what its bit means, the run asks the instrument for that setting and goes by the answer.
 
-**Every run measures at the front terminals.** Its reset selects them, so pressing FRONT/REAR before a run has no effect. A sample wired to the rear ones reads as an open circuit; when a run's first readings look like one, the log says which terminals it is on.
+**A run measures at the terminals that were selected when it started.** Its reset selects the front ones, so the run asks before it and goes back to the rear ones after it. When its first readings look like an open circuit, the log says which terminals it is on.
 
 ## NPLC (Number of Power Line Cycles)
 

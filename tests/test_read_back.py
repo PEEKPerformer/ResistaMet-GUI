@@ -357,6 +357,26 @@ def test_a_link_that_fails_on_the_question_leaves_the_doubt(run, fake_rm):  # no
     assert (outcome.ended['reason'], outcome.ended['ok']) == ('state_mismatch', False)
 
 
+# ------------------------------------------------------------------------- the terminals
+
+@pytest.mark.parametrize('mode', ['four_point', 'vdp', 'sweep'])
+def test_a_run_measures_where_the_person_selected(run, mode):  # noqa: F811
+    """*RST selects the front terminals; REAR pressed before the run stands."""
+    outcome = run(mode, before=lambda dev: dev.set_terminals('REAR'),
+                  **(SWEEP if mode == 'sweep' else {}))
+    assert outcome.ended['ok'] is True
+    assert outcome.footer['terminals'] == 'rear'
+    commands = [command for _op, command in outcome.dev.command_log]
+    assert commands.index(':ROUT:TERM?') < commands.index('*RST') < \
+        commands.index(':ROUT:TERM REAR') < commands.index(':OUTP ON')
+
+
+def test_the_front_terminals_need_no_command(run):  # noqa: F811
+    outcome = run('four_point')
+    assert outcome.footer['terminals'] == 'front'
+    assert not [c for op, c in outcome.dev.command_log if op == 'write' and 'ROUT' in c]
+
+
 def test_an_unconfirmed_model_is_read_back_like_the_others(run, fake_rm):  # noqa: F811
     """The answers are plain settings; no bit has to be taken on trust."""
     fake_rm._idn = OTHER

@@ -4,11 +4,12 @@
 is the behaviour, and a change to it is bench work first.
 """
 import time
+from typing import Optional
 
 from ..connection import unsupported_model
 from ..data_export import effective_filter_type, why_not_moving
 from ..formatting import repeat_filter_note
-from ..instrument import limits_of
+from ..instrument import ModelSpec, limits_of
 from .control import RunStopped
 from .run_state import Instrument
 
@@ -68,12 +69,18 @@ def line_frequency(keithley, events) -> float:
     return line_hz
 
 
-def reset(keithley, events, auto_zero, output_in_doubt: bool) -> None:
+def reset(keithley, events, auto_zero, output_in_doubt: bool,
+          spec: Optional[ModelSpec] = None) -> None:
     """A known state: *RST, an empty error queue, and what every mode shares.
+
+    The *RST selects the front terminals (manual Table 18-5). On the 2400
+    series, which ``spec`` tells, the ones that were selected stay selected.
 
     ``output_in_doubt``: the last run at this address could not confirm its
     output off. The *RST settles it, and the log says so.
     """
+    rear = (spec is not None and spec.family == '2400'
+            and keithley.query(":ROUT:TERM?").strip().upper().startswith('REAR'))
     keithley.write("*RST"); time.sleep(0.5)
     if output_in_doubt:
         # *RST is the first write of the run and leaves the output off on
@@ -83,6 +90,9 @@ def reset(keithley, events, auto_zero, output_in_doubt: bool) -> None:
         events.log('output_off_recovered',
             "Output turned OFF after the previous run lost its link.")
     keithley.write("*CLS")
+    if rear:
+        keithley.write(":ROUT:TERM REAR")
+        events.log('rear_terminals', "Measuring at the REAR terminals, as selected.")
     # Auto zero: ON (accurate), ONCE (fast), OFF (fastest)
     azer = str(auto_zero).upper()
     if azer == 'ONCE':

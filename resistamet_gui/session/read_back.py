@@ -86,6 +86,7 @@ _VOLTS, _AMPS = level(5e-6), level(500e-12)
 #: Every setting the app writes.
 RULES: Dict[str, Rule] = {
     ':SYST:RSEN':           Rule('sense mode', same, vital=True),
+    ':ROUT:TERM':           Rule('terminals', same, vital=True),
     ':SENS:FUNC':           Rule('measured quantity', same, vital=True),
     ':SENS:FUNC:CONC':      Rule('concurrent measurement', same),
     ':SENS:VOLT:PROT':      Rule('voltage limit', _VOLTS, vital=True),

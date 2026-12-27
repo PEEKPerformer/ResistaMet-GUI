@@ -1,8 +1,8 @@
 """A word for the operator when nothing seems to be connected.
 
-Every run measures at the front terminals: its *RST selects them (2400 manual,
-Table 18-5), whatever was selected before. A sample wired to the rear ones then
-reads as an open circuit, in a state that is exactly the one asked for.
+A run measures at the terminals that were selected when it started. A sample
+wired to the other ones reads as an open circuit, in a state that is exactly the
+one asked for.
 """
 from ..status_word import LIMIT_FLAGS
 
@@ -27,10 +27,11 @@ class OpenCircuitHint:
             self._left = 0
             return
         self._left -= 1
-        if not self._left and self._state_check.terminals != 'rear':
+        if not self._left:
+            at = (self._state_check.terminals or 'selected').upper()
             self._events.warn('looks_open',
-                "Warning: the first readings look like an open circuit. Every run measures at "
-                "the FRONT terminals, whatever was selected on the instrument before it.")
+                f"Warning: the first readings look like an open circuit. This run measures at "
+                f"the {at} terminals.")
 
     def _looks_open(self, volts, amps, flag) -> bool:
         if self._source == 'current':

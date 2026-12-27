@@ -856,8 +856,6 @@ def test_one_garbled_word_is_one_flagged_row(run):
     ('resistance', {'res_auto_range': False}), ('source_v', {}), ('source_i', {}),
     ('four_point', {}), ('sweep', SWEEP), ('vdp', {})])
 def test_a_run_that_looks_open_says_where_it_measures(run, mode, settings):
-    """*RST selects the front terminals (manual Table 18-5), so REAR pressed
-    before a run is undone by it, and a sample wired there is not measured."""
     outcome = run(mode, before=lambda dev: setattr(dev, 'dut_resistance', 1e12), **settings)
     said = outcome.logged('looks_open')
     assert len(said) == 1 and 'FRONT terminals' in said[0]

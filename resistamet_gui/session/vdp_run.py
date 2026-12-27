@@ -145,7 +145,7 @@ class VdpRun(RunBase):
             raise ValueError("vdp_voltage_compliance must be > 0 V")
 
         reset(self.keithley, self._events, measurement.get('auto_zero', 'on'),
-              output_in_doubt=self._recover_output)
+              output_in_doubt=self._recover_output, spec=instrument.spec)
 
         # F76 sec. 7.3.2 requires the voltmeter to draw <0.1 % of the
         # source current. Routing V through the Force terminals (RSEN OFF)

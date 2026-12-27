@@ -134,7 +134,7 @@ class ContinuousRun(RunBase):
             say_the_model(self._events, instrument, self.settings['measurement']['gpib_address'])
             line_hz = line_frequency(self.keithley, self._events)
             reset(self.keithley, self._events, self.settings['measurement'].get('auto_zero', 'on'),
-                  output_in_doubt=self._recover_output)
+                  output_in_doubt=self._recover_output, spec=instrument.spec)
             return instrument, line_hz
 
     def _configure(self, plan: RunPlan, instrument: Instrument, line_hz: float) -> Setup:
