@@ -13,6 +13,7 @@ import { MODE_FIELDS, MODE_LABEL, MODE_TIMING, TIMING_FIELDS } from "../../lib/f
 import { ApiError, type PendingPrompt, type Resolved } from "../../lib/api";
 import { NAME_THE_SAMPLE } from "../../lib/copy";
 import { formatEngineering } from "../../lib/format";
+import { CONTACTS, leads } from "../../lib/vdpContacts";
 import { vdpVerdict } from "../../lib/vdpVerdict";
 import { runPanelSettings, useSession } from "../../state/session";
 import { useVdp } from "../../state/vdp";
@@ -288,51 +289,47 @@ function Stepper({ done, active, running }: { done: number; active: number | nul
   );
 }
 
-/** The sample as a square with contacts 1–4 at the corners. Force leads are
- *  drawn solid, sense leads dashed; the current arrow shows +I direction. */
+/** The sample as a square with its contacts at the corners and the four
+ *  leads by name: force solid and thick, sense thin and dashed. The arrow is
+ *  the direction of +I. */
 function ContactDiagram({ geometry }: { geometry: GeometryDetail | null }) {
-  // Contact numbering runs clockwise from top-left, as in the F76 figure.
-  const corners: Record<number, [number, number]> = { 1: [40, 40], 2: [160, 40], 3: [160, 160], 4: [40, 160] };
-  const dot = (n: number, role: "fh" | "fl" | "sh" | "sl" | null) => {
-    const [x, y] = corners[n]!;
-    return (
-      <g key={n}>
-        <circle cx={x} cy={y} r={11} className={own.contact} data-role={role ?? undefined} />
-        <text x={x} y={y + 4} textAnchor="middle" className={own.contactLabel}>
-          {n}
-        </text>
-      </g>
-    );
-  };
-  const role = (n: number): "fh" | "fl" | "sh" | "sl" | null => {
-    if (!geometry) return null;
-    if (n === geometry.source_high) return "fh";
-    if (n === geometry.source_low) return "fl";
-    if (n === geometry.sense_high) return "sh";
-    if (n === geometry.sense_low) return "sl";
-    return null;
-  };
-  const from = geometry ? corners[geometry.source_high] : undefined;
-  const to = geometry ? corners[geometry.source_low] : undefined;
+  const place = (contact: number) => ({ x: 90 + 120 * CONTACTS[contact]!.x, y: 30 + 120 * CONTACTS[contact]!.y });
+  const wired = geometry ? leads(geometry) : [];
+  const from = geometry ? place(geometry.source_high) : null;
+  const to = geometry ? place(geometry.source_low) : null;
+  const words = wired.length > 0 ? wired.map((lead) => `${lead.name} on contact ${lead.contact}`).join(", ") : "Contacts 1 to 4, counter-clockwise from the top left";
   return (
-    <svg viewBox="0 0 200 200" className={own.diagram} aria-hidden="true">
-      <rect x="40" y="40" width="120" height="120" rx="6" className={own.sample} />
-      {from && to ? (
-        <line x1={from[0]} y1={from[1]} x2={to[0]} y2={to[1]} className={own.currentArrow} markerEnd="url(#vdp-arrow)" />
-      ) : null}
+    <svg viewBox="0 0 300 180" className={own.diagram} role="img" aria-label={words}>
       <defs>
         <marker id="vdp-arrow" markerWidth="8" markerHeight="8" refX="14" refY="4" orient="auto">
           <path d="M0,0 L8,4 L0,8 z" className={own.currentArrowHead} />
         </marker>
       </defs>
-      {[1, 2, 3, 4].map((n) => dot(n, role(n)))}
-      {geometry ? (
-        <>
-          <text x="100" y="192" textAnchor="middle" className={own.legend}>
-            <tspan className={own.legendForce}>● force</tspan> <tspan className={own.legendSense}>● sense</tspan>
-          </text>
-        </>
-      ) : null}
+      <rect x="90" y="30" width="120" height="120" rx="6" className={own.sample} />
+      {from && to ? <line x1={from.x} y1={from.y} x2={to.x} y2={to.y} className={own.currentArrow} markerEnd="url(#vdp-arrow)" /> : null}
+      {wired.map((lead) => {
+        const { x, y } = place(lead.contact);
+        const out = CONTACTS[lead.contact]!.x === 0 ? -1 : 1;
+        return (
+          <g key={lead.name} data-kind={lead.kind} className={own.lead}>
+            <line x1={x} y1={y} x2={x + 30 * out} y2={y} />
+            <text x={x + 34 * out} y={y + 4} textAnchor={out < 0 ? "end" : "start"}>
+              {lead.name}
+            </text>
+          </g>
+        );
+      })}
+      {[1, 2, 3, 4].map((contact) => {
+        const { x, y } = place(contact);
+        return (
+          <g key={contact}>
+            <circle cx={x} cy={y} r={11} className={own.contact} data-kind={wired.find((lead) => lead.contact === contact)?.kind} />
+            <text x={x} y={y + 4} textAnchor="middle" className={own.contactLabel}>
+              {contact}
+            </text>
+          </g>
+        );
+      })}
     </svg>
   );
 }
