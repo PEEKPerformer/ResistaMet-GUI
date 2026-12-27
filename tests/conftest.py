@@ -51,6 +51,16 @@ def _private_instrument_locks(request, tmp_path_factory, monkeypatch) -> None:
 
 
 @pytest.fixture(autouse=True)
+def _private_output_markers(tmp_path_factory, monkeypatch) -> None:
+    """No test reads or clears what is known about a real instrument's output."""
+    from resistamet_gui import output_marker
+
+    markers = tmp_path_factory.mktemp('output')
+    monkeypatch.setattr(output_marker, 'default_marker_dir', lambda: markers)
+    monkeypatch.setattr(output_marker, '_unwritten', {})
+
+
+@pytest.fixture(autouse=True)
 def _private_machine_settings(tmp_path_factory, monkeypatch) -> None:
     """No test reads or writes the developer's own machine settings.
 

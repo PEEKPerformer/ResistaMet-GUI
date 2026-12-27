@@ -21,25 +21,6 @@ def estimate_reading_time_s(measurement_settings, line_freq, mode=None) -> float
         return 1.0
 
 
-def allow_for_reading_time(keithley, reading_time_s: float) -> None:
-    """Give :READ? at least three readings' time before it times out.
-
-    The session's 5 s is ample for most settings and too short for the
-    slow ones a profile may hold (10 PLC averaged ten times with
-    auto-zero on is about 5 s a reading): every read then timed out and
-    the run ended with no rows.
-    """
-    dev = getattr(keithley, 'dev', None)
-    if dev is None:
-        return
-    needed_ms = int(reading_time_s * 3000) + 2000
-    try:
-        if dev.timeout is not None and dev.timeout < needed_ms:
-            dev.timeout = needed_ms
-    except Exception:
-        pass
-
-
 @dataclass(frozen=True)
 class Reading:
     """One answer from the instrument, in ``:FORM:ELEM`` order, and its time."""

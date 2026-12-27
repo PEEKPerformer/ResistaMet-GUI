@@ -45,9 +45,9 @@ def config(tmp_path):
                          'safety_voltage_warn_silenced': False,
                          'vsource_voltage': 60.0, 'vsource_current_compliance': 0.1,
                          'vsource_duration_hours': 0.0},
-        # Above the 30 V default, so an agent's 60 V run reaches its prompt.
-        'agent_limits': {'max_voltage_v': 100.0},
     })
+    # Above the 30 V default, so an agent's 60 V run reaches its prompt.
+    manager.set_agent_limits({'max_voltage_v': 100.0})
     return manager
 
 
@@ -145,6 +145,36 @@ class TestAnAgentsHazardousRunAlwaysAsks:
         _samples_without_a_prompt(sink)
         _end(ui)
 
+    @pytest.mark.parametrize('stored, volts, judged_at', [
+        (0.0, 30.0, 30.0),      # a person turned the warning off for themselves
+        (200.0, 60.0, 30.0),    # or raised it
+        (10.0, 12.0, 10.0),     # a stricter one still counts
+    ])
+    def test_the_threshold_of_a_person_cannot_spare_an_agent(self, agent, ui, fake_rm, sink,
+                                                              stored, volts, judged_at):
+        assert ui.patch('/profiles/alice', json={
+            'measurement': {'safety_voltage_warn_v': stored}}).status_code == 200
+        preview = agent.post('/settings/resolve', json={
+            'mode': 'source_v', 'username': 'alice', 'overrides': {'vsource_voltage': volts}})
+        hazard = preview.json()['hazard']
+        assert (hazard['hazardous'], hazard['voltage_v'], hazard['threshold_v']) == \
+            (True, volts, judged_at)
+
+        assert _start(agent, {'vsource_voltage': volts}).status_code == 202
+        assert _wait_for(lambda: _pending(agent) is not None)
+        assert _pending(agent)['detail']['threshold_v'] == judged_at
+        assert fake_rm.opened == []
+        _end(ui)
+
+    def test_the_window_keeps_the_threshold_its_person_chose(self, ui, fake_rm, sink):
+        ui.patch('/profiles/alice', json={'measurement': {'safety_voltage_warn_v': 0.0}})
+        preview = ui.post('/settings/resolve', json={
+            'mode': 'source_v', 'username': 'alice', 'overrides': {}})
+        assert preview.json()['hazard']['hazardous'] is False
+        assert _start(ui).status_code == 202
+        _samples_without_a_prompt(sink)
+        _end(ui)
+
     def test_a_person_silencing_it_at_an_agents_prompt_does_not_silence_the_next(
             self, agent, ui, fake_rm, sink):
         """The person's answer is theirs to give; the next agent run asks again.
@@ -174,6 +204,142 @@ class TestAnAgentsHazardousRunAlwaysAsks:
         run_id = _start(ui).json()['run_id']
         assert _wait_for(lambda: any(e.run_id == run_id for e in sink.of_type('sample')))
         assert len(sink.of_type('prompt')) == 2
+        _end(ui)
+
+
+class TestThePersonHearsWhatAnAgentChanged:
+    """An agent may edit a profile; the next run on it is somebody's measurement."""
+
+    def _edit(self, client, **measurement):
+        reply = client.patch('/profiles/alice', json={'measurement': measurement})
+        assert reply.status_code == 200
+
+    def test_what_changed_from_what_to_what(self, agent, sink):
+        self._edit(agent, nplc=2.0, settling_time=0.0)  # 0.0 is what it was
+
+        (event,) = sink.of_type('profile_changed')
+        assert event.payload == {
+            'username': 'alice', 'changed_by': 'agent', 'created': False,
+            'changes': [{'section': 'measurement', 'key': 'nplc', 'old': 1, 'new': 2.0}]}
+        assert event.run_id is None
+
+    def test_a_machine_setting_too(self, agent, sink):
+        self._edit(agent, gpib_address='GPIB0::5::INSTR')
+        (event,) = sink.of_type('profile_changed')
+        assert event.payload['changes'] == [
+            {'section': 'measurement', 'key': 'gpib_address',
+             'old': 'GPIB0::24::INSTR', 'new': 'GPIB0::5::INSTR'}]
+
+    def test_nothing_is_said_when_nothing_changed(self, agent, ui, sink):
+        profile = agent.get('/profiles/alice').json()
+        assert agent.patch('/profiles/alice', json=profile).status_code == 200
+        assert agent.patch('/profiles/alice', json={
+            'measurement': {'safety_voltage_warn_v': 500.0}}).status_code == 403
+        self._edit(ui, nplc=3.0)  # the window knows what it did
+        assert sink.of_type('profile_changed') == []
+
+    def test_a_change_that_reached_memory_only_is_said_too(self, agent, config, sink,
+                                                           monkeypatch):
+        """The next run uses it, saved or not."""
+        from resistamet_gui.config import ConfigSaveError
+
+        def disk_full():
+            raise ConfigSaveError('disk full')
+        monkeypatch.setattr(config, 'save_config', disk_full)
+        reply = agent.patch('/profiles/alice', json={'measurement': {'nplc': 2.0}})
+        assert reply.status_code == 500
+        assert [e.payload['changes'][0]['key'] for e in sink.of_type('profile_changed')] \
+            == ['nplc']
+
+    def test_during_a_run_it_joins_the_runs_own_numbering(self, agent, ui, fake_rm, sink):
+        """A client follows a run by its id and seq; a stray event reads as a lost run."""
+        run_id = _start(ui, {'vsource_voltage': 5.0}).json()['run_id']
+        assert _wait_for(lambda: sink.of_type('sample'))
+        self._edit(agent, nplc=2.0)
+        _end(ui)
+        (event,) = sink.of_type('profile_changed')
+        assert event.run_id == run_id
+        seqs = [e.seq for e in sink.events if e.run_id == run_id]
+        assert sorted(seqs) == list(range(1, len(seqs) + 1))
+        assert sink.types()[-1] == 'run_ended'
+
+    def test_a_new_user_is_said_and_does_not_become_the_operator(self, agent, ui, config, sink):
+        config.set_last_user('alice')
+        assert agent.post('/users', json={'username': 'robot'}).status_code == 201
+        assert ui.get('/users').json() == {'users': ['alice', 'robot'], 'last_user': 'alice'}
+        (event,) = sink.of_type('profile_changed')
+        assert event.payload == {'username': 'robot', 'changed_by': 'agent', 'created': True,
+                                 'changes': []}
+        agent.post('/users', json={'username': 'robot'})
+        ui.post('/users', json={'username': 'carol'})
+        assert len(sink.of_type('profile_changed')) == 1
+
+
+class TestThePreviewSaysWhetherStartWillAsk:
+    """The window said "You will be asked" on a profile that had silenced it."""
+
+    def _preview(self, client, volts=60.0):
+        return client.post('/settings/resolve', json={
+            'mode': 'source_v', 'username': 'alice',
+            'overrides': {'vsource_voltage': volts}}).json()['hazard']
+
+    def _is_asked(self, client, ui, sink, volts=60.0):
+        before = len(sink.of_type('prompt'))
+        run_id = _start(client, {'vsource_voltage': volts}).json()['run_id']
+        assert _wait_for(lambda: len(sink.of_type('prompt')) > before
+                         or any(e.run_id == run_id for e in sink.of_type('sample')))
+        _end(ui)
+        return len(sink.of_type('prompt')) > before
+
+    @pytest.mark.parametrize('stored, volts, silence', [
+        ({}, 60.0, None),
+        ({}, 5.0, None),
+        ({'safety_voltage_warn_v': 0.0}, 60.0, None),
+        ({'safety_voltage_warn_silenced': True}, 60.0, 'until_changed'),
+        ({'safety_voltage_warn_silenced_until': 4102444800.0}, 60.0, 'until_time'),  # 2100
+        ({'safety_voltage_warn_silenced_until': 1.0}, 60.0, None),  # long over
+    ])
+    @pytest.mark.parametrize('who', ['ui', 'agent'])
+    def test_as_the_run_then_does(self, request, ui, config, fake_rm, sink, who, stored, volts,
+                                  silence):
+        client = request.getfixturevalue(who)
+        config.merge_user_settings('alice', {'measurement': stored})
+        hazard = self._preview(client, volts)
+
+        assert hazard['will_prompt'] is self._is_asked(client, ui, sink, volts)
+        # A silence is a person's, for their own runs.
+        assert hazard['silenced'] is (silence is not None and who == 'ui')
+        assert hazard['silenced_until'] == \
+            (4102444800.0 if silence == 'until_time' and who == 'ui' else None)
+
+    def test_a_silence_is_told_below_the_threshold_too(self, ui):
+        ui.patch('/profiles/alice', json={
+            'measurement': {'safety_voltage_warn_silenced': True}})
+        hazard = self._preview(ui, volts=5.0)
+        assert (hazard['hazardous'], hazard['silenced'], hazard['will_prompt']) == \
+            (False, True, False)
+
+
+class TestTheQuestionSaysWhoseRunItIs:
+    """The person at the window may not have asked for it, nor know the sample."""
+
+    @pytest.mark.parametrize('who', ['ui', 'agent'])
+    @pytest.mark.parametrize('mode, overrides', [
+        ('source_v', {'vsource_voltage': 60.0}),
+        ('vdp', {'vdp_voltage_compliance': 60.0}),
+    ])
+    def test_in_the_detail_of_both_kinds_of_run(self, request, ui, fake_rm, sink, who, mode,
+                                                overrides):
+        client = request.getfixturevalue(who)
+        assert client.post('/session/start', json={
+            'mode': mode, 'username': 'alice', 'sample_name': 'wafer1',
+            'overrides': overrides}).status_code == 202
+        assert _wait_for(lambda: _pending(ui) is not None)
+
+        detail = _pending(ui)['detail']
+        assert {key: detail[key] for key in ('started_by', 'mode', 'sample_name', 'username')} \
+            == {'started_by': who, 'mode': mode, 'sample_name': 'wafer1', 'username': 'alice'}
+        assert sink.of_type('prompt')[0].payload['detail'] == detail
         _end(ui)
 
 

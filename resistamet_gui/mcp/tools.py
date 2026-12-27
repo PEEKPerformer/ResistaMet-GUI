@@ -55,7 +55,7 @@ VDP_PROMPTS = (
     "its four wirings: the output is off while it waits, the prompt's detail.message "
     "says which contacts take Force HI/LO and Sense HI/LO, and a person rewires the "
     "leads and presses Measure at the ResistaMet window (the answer 'proceed'). If "
-    "vdp_voltage_compliance is at or above the profile's touch-safety threshold, a "
+    "vdp_voltage_compliance is at or above 30 V, or the profile's lower threshold, a "
     "touch-safety prompt (safety_voltage_ack) comes first. Each prompt waits "
     "prompt_timeout_s (900 s by default; start_run sets it), then the run ends. "
     "describe_mode('vdp') gives the four wirings in the words the prompts will use. A "
@@ -118,8 +118,8 @@ def explain(error: BackendError) -> str:
     if error.status == 422:
         message = f"ResistaMet refused the request (HTTP 422): {detail}"
         if isinstance(error.detail, dict) and error.detail.get('violations'):
-            message += (" Agent limits are set per profile and only a person can change "
-                        "them, at the ResistaMet window; change the run to fit, or ask.")
+            message += (" Agent limits hold on this machine whatever user is named; "
+                        "only a person can change them, at the ResistaMet window; change the run to fit, or ask.")
         return message
     if error.status == 404 and error.detail == 'Not Found':
         return ("The ResistaMet that is running does not know this request: it is older than "
@@ -382,8 +382,8 @@ def _register_reads(server: MCPServer, backend: Backend, shown: ShownPrompt) -> 
         "worst_case_power_w), hazard (the touch-safety check, voltage_v against "
         "threshold_v), and agent_limits: whether the limits allow it, and each "
         "violation's limit, keys, value and allowed value. The limits (by default 30 V; "
-        "current and power left to the instrument) are per profile and only a person can "
-        "change them. notes: what these settings mean for the run that is easy to miss, "
+        "current and power left to the instrument) are this machine's, the same for every "
+        "user, and only a person can change them. notes: what these settings mean for the run that is easy to miss, "
         "e.g. a touch-safety prompt, or a resistance run in auto range, where the "
         "instrument chooses the test current and voltage limit itself."))
 
@@ -421,8 +421,8 @@ def _register_runs(server: MCPServer, backend: Backend, shown: ShownPrompt) -> N
         "backend's reasons: 422 for settings that do not resolve (each key and message) "
         "or a run beyond the agent limits (each violation: limit, keys, value, allowed; "
         "only a person can raise a limit), 409 when a run is already going or another "
-        "program holds the instrument. A run at or above the profile's touch-safety "
-        "threshold (30 V by default) first stops at a touch-safety prompt. A van der "
+        "program holds the instrument. A run at or above 30 V, or the profile's "
+        "touch-safety threshold if lower, first stops at a touch-safety prompt. A van der "
         "Pauw run stops at four more, one before each of its four wirings, with the "
         "output off, for a person to rewire the leads: someone must be at the bench for "
         "the whole run (describe_mode('vdp') says more). Only a person at the "

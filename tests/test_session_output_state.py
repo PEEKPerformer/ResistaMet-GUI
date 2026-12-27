@@ -103,6 +103,10 @@ def pull_the_cable_after_the_first_reading(monkeypatch):
     return state
 
 
+def _in_doubt(session):
+    return [marker.address for marker in session.outputs_in_doubt()]
+
+
 def _warnings(sink):
     return [e.payload['code'] for e in sink.of_type('log') if e.payload['level'] == 'warning']
 
@@ -240,13 +244,13 @@ class TestTheSessionRemembers:
     def test_the_flag_is_set_after_a_lost_link_run(self, session, sink, fake_rm, profile,
                                                     monkeypatch):
         _lose_the_link_for_one_run(session, sink, profile, monkeypatch)
-        assert session.output_unknown_at == ADDRESS
+        assert _in_doubt(session) == [ADDRESS]
 
     def test_a_clean_run_does_not_set_it(self, session, sink, fake_rm, profile):
         session.start(profile, 'four_point', 'wafer1', 'alice')
         assert _wait_for(lambda: session.state == 'idle')
         assert _ended(sink)['output_verified'] is True
-        assert session.output_unknown_at is None
+        assert _in_doubt(session) == []
 
     def test_a_run_that_died_sets_it_too(self, session, sink, fake_rm, profile, monkeypatch):
         from resistamet_gui.instrument import Keithley2400
@@ -262,7 +266,7 @@ class TestTheSessionRemembers:
         session.start(profile, 'four_point', 'wafer1', 'alice')
         assert _wait_for(lambda: session.state == 'idle')
         session._thread.join(5.0)
-        assert session.output_unknown_at == ADDRESS
+        assert _in_doubt(session) == [ADDRESS]
 
 
 class TestIdentifyTurnsTheOutputOff:
@@ -277,7 +281,7 @@ class TestIdentifyTurnsTheOutputOff:
         assert _commands(fake)[:3] == [('query', '*IDN?'), ('write', ':OUTP OFF'),
                                        ('query', ':OUTP?')]
         assert fake.state['outp'] is False
-        assert session.output_unknown_at is None
+        assert _in_doubt(session) == []
         (said,) = sink.of_type('log')
         assert said.run_id is None
         assert (said.payload['code'], said.payload['message']) == ('output_off_recovered', RECOVERED)
@@ -307,7 +311,7 @@ class TestIdentifyTurnsTheOutputOff:
 
         session.identify(ADDRESS)
 
-        assert session.output_unknown_at == ADDRESS
+        assert _in_doubt(session) == [ADDRESS]
         assert _warnings(sink) == ['output_unverified']
         assert 'output_off_recovered' not in _codes(sink)
 
@@ -328,7 +332,7 @@ class TestTheNextRunTurnsTheOutputOff:
         _lose_the_link_for_one_run(session, sink, profile, monkeypatch)
 
         session.start(profile, mode, 'wafer1', 'alice')
-        assert _wait_for(lambda: session.output_unknown_at is None)
+        assert _wait_for(lambda: _in_doubt(session) == [])
         if mode == 'vdp':
             # The output is off before the first geometry is asked for.
             assert _wait_for(lambda: session.status()['pending_prompt'] is not None)
@@ -365,4 +369,4 @@ class TestTheNextRunTurnsTheOutputOff:
         session.start(profile, 'four_point', 'wafer1', 'alice')
         assert _wait_for(lambda: session.state == 'idle')
         assert _ended(sink)['reason'] == 'connect_failed'
-        assert session.output_unknown_at == ADDRESS
+        assert _in_doubt(session) == [ADDRESS]

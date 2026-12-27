@@ -170,7 +170,7 @@ See [Data Outputs](outputs.md) for the full format reference; this tab just sele
 
 ## Agent limits
 
-The most a run started by an AI agent may put on the device ([API → Agent limits](api.md#agent-limits)). They are a section of the profile of their own, `agent_limits`, beside `measurement`; the desktop app edits them under Settings → AI agents, and the PySide6 window does not show them. They never apply to a run a person starts.
+The most a run started by an AI agent may put on the device ([API → Agent limits](api.md#agent-limits)). There is one set per PC, stored in `~/.resistamet/machine.json`, so an agent cannot get wider limits by naming another user. Every profile shows it as its `agent_limits` section, and changing it from any profile changes it for all. The desktop app edits it under Settings → AI agents; the PySide6 window does not show it. Limits that an earlier version stored per profile are read as the strictest of them, never wider than the defaults, until somebody sets the PC's own. They never apply to a run a person starts.
 
 | Setting | Default | Notes |
 |---|---|---|
@@ -180,7 +180,7 @@ The most a run started by an AI agent may put on the device ([API → Agent limi
 
 None (an empty field) means no cap beyond the instrument's own limits; a cap is a number greater than 0. Only the window can change them: through the API a role other than `ui` gets 403, and a run request may not send them as overrides.
 
-Raising `max_voltage_v` does not take the person out of the loop. Every agent-started run at or above the profile's touch-safety threshold waits for a person to acknowledge it at the window, even on a profile where the warning was silenced: `safety_voltage_warn_silenced` applies only to runs a person starts ([API → An agent's run always asks](api.md#an-agents-run-always-asks)).
+Raising `max_voltage_v` does not take the person out of the loop. Every agent-started run at or above 30 V, or the profile's touch-safety threshold if that is lower, waits for a person to acknowledge it at the window. Silencing the warning, turning it off or raising its threshold applies only to runs a person starts ([API → An agent's run always asks](api.md#an-agents-run-always-asks)).
 
 ## Configuration storage
 
@@ -192,7 +192,6 @@ Settings are kept in `config.json` in the working directory (gitignored — per-
   "display": {...},
   "file": {...},
   "output": {...},
-  "agent_limits": {...},
   "users": ["alice", "bob"],
   "last_user": "alice",
   "user_settings": {
@@ -202,7 +201,7 @@ Settings are kept in `config.json` in the working directory (gitignored — per-
 }
 ```
 
-When a user is selected, their per-user overrides deep-merge on top of the global defaults, and the current PC's [machine-local](#machine-local-settings) values are filled in from `~/.resistamet/machine.json`. The file is written atomically (temporary file, `fsync`, then rename), so a crash during a save leaves the previous file intact. A save takes an operating-system lock on `config.json.lock`, re-reads the file and applies only what this program changed, so the PySide6 window and a backend on the same PC do not undo each other's edits (two users added from two programs are both kept; the same key changed in both ends with the later value). The lock does not reach across a file-sync service: between two PCs sharing the file that way, the last sync still wins. Editing this file by hand works but is error-prone — prefer the dialog. A `config.json` that cannot be read (a half-synced file, say) is left exactly as found: ResistaMet runs on the defaults in memory, and copies the unreadable file aside before the first deliberate save writes over it. To start over, delete the file and ResistaMet will recreate it from `DEFAULT_SETTINGS` (in [`resistamet_gui/constants.py`](https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/resistamet_gui/constants.py)).
+When a user is selected, their per-user overrides deep-merge on top of the global defaults, and the current PC's [machine-local](#machine-local-settings) values are filled in from `~/.resistamet/machine.json`. The file is written atomically (temporary file, `fsync`, then rename), so a crash during a save leaves the previous file intact. A save takes an operating-system lock on `config.json.lock`, re-reads the file and applies only what this program changed, so the PySide6 window and a backend on the same PC do not undo each other's edits (two users added from two programs are both kept; the same key changed in both ends with the later value). The lock does not reach across a file-sync service: between two PCs sharing the file that way, the last sync still wins. Editing this file by hand works but is error-prone — prefer the dialog. A `config.json` that cannot be read (a half-synced file, say) is left exactly as found: ResistaMet runs on the defaults in memory, and copies the unreadable file aside before the first deliberate save writes over it. A backend starts no run in that state until the file can be read or a person goes on without it ([API → Unreadable settings](api.md#unreadable-settings)). To start over, delete the file and ResistaMet will recreate it from `DEFAULT_SETTINGS` (in [`resistamet_gui/constants.py`](https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/resistamet_gui/constants.py)).
 
 ## Profiles menu
 

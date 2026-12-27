@@ -40,7 +40,7 @@ from .configure import (
 from .control import RunStopped
 from .fpp_spot import SpotReport, check_spot
 from .polling import PollingLoop
-from .reading import allow_for_reading_time, estimate_reading_time_s
+from .reading import estimate_reading_time_s
 from .run_base import RunAbandoned, RunBase
 from .run_files import create_base_path, finalize_failure, open_exporter
 from .run_results import RunResults
@@ -189,7 +189,7 @@ class ContinuousRun(RunBase):
                 self.keithley.write(":SOUR:DEL:AUTO ON")
             self._abandon_if_a_setting_was_refused()
             reading_time_s = estimate_reading_time_s(measurement, line_hz, self.mode)
-            allow_for_reading_time(self.keithley, reading_time_s)
+            self.keithley.allow_reading_time(reading_time_s)
             return Setup(state, source_label, reading_time_s)
         except RunAbandoned:
             raise

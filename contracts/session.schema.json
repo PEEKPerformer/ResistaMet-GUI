@@ -97,6 +97,33 @@
           "title": "InstrumentInfo",
           "type": "object"
         },
+        "OutputInDoubt": {
+          "additionalProperties": false,
+          "description": "An instrument whose output was turned on and never confirmed off.\n\n``since`` is when it was turned on, a Unix time; None when unknown.",
+          "properties": {
+            "address": {
+              "title": "Address",
+              "type": "string"
+            },
+            "since": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          "required": [
+            "address",
+            "since"
+          ],
+          "title": "OutputInDoubt",
+          "type": "object"
+        },
         "PendingPrompt": {
           "additionalProperties": false,
           "description": "The question a run is parked on. Same fields as the ``prompt`` event.",
@@ -178,6 +205,13 @@
             }
           ],
           "title": "Mode"
+        },
+        "output_may_be_on": {
+          "items": {
+            "$ref": "#/$defs/OutputInDoubt"
+          },
+          "title": "Output May Be On",
+          "type": "array"
         },
         "path": {
           "anyOf": [

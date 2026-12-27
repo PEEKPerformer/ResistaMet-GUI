@@ -18,7 +18,7 @@ from ..session.instrument_lock import InstrumentBusy
 from ..session.manager import MeasurementSession, SessionBusy
 from ..session.status import SafetyAckFields
 from .app import (UI_ROLE, agent_limit_verdict, busy_as_conflict, get_session,
-                  require_token)
+                  refuse_unknown_user, refuse_unread_settings, require_token)
 from .waiting import parse_until, wait_for
 
 router = APIRouter(prefix="/session", tags=["session"])
@@ -123,7 +123,8 @@ async def wait(body: WaitRequest, request: Request,
                           ignore_prompt=body.ignore_prompt_id, given_up=given_up)
 
 
-@router.post("/start", status_code=status.HTTP_202_ACCEPTED)
+@router.post("/start", status_code=status.HTTP_202_ACCEPTED,
+             dependencies=[Depends(refuse_unread_settings)])
 def start(body: RunRequest, request: Request,
            session: MeasurementSession = Depends(get_session),
            role: str = Depends(require_token)):
@@ -133,18 +134,21 @@ def start(body: RunRequest, request: Request,
     model, and it forbids unknown fields, so a misspelt one is a 422 naming
     it rather than a run that quietly ignored what the client asked for.
 
-    Every role but ``ui`` is held to the profile's agent limits and the
-    connected model's (``docs/design/mcp_layer.md`` M4), on the settings the
-    session resolved for this run, before anything opens. Beyond them is a
-    422 whose detail lists each violation. The window is never checked.
+    Every role but ``ui`` must name a user who has a profile, and is held to
+    this machine's agent limits and the connected model's
+    (``docs/design/mcp_layer.md`` M4), on the settings the session resolved
+    for this run, before anything opens. Beyond them is a 422 whose detail
+    lists each violation. The window is never checked.
 
     The same roles are asked the touch-safety question on a hazardous run
-    even where the profile silenced it (M5): a person silenced it for the
-    runs they start, not for an agent's.
+    even where the profile silenced it, turned it off or raised its
+    threshold (M5): a person chose that for the runs they start, not for an
+    agent's.
 
     The run records the role that started it (M6), from the token: the body
     cannot say, and a ``started_by`` in it is refused like any unknown field.
     """
+    refuse_unknown_user(request.app.state.api, body.username, role)
     profile = request.app.state.api.profile_provider(body.username)
 
     def within_agent_limits(settings):
@@ -159,7 +163,11 @@ def start(body: RunRequest, request: Request,
                                 spot=body.spot, client=body.client,
                                 check=None if role == UI_ROLE else within_agent_limits,
                                 ignore_safety_silence=role != UI_ROLE,
-                                started_by=role)
+                                started_by=role,
+                                # Unless the request names a time, a person at
+                                # the window rewires for as long as it takes.
+                                wait_for_rewiring=(role == UI_ROLE and 'prompt_timeout_s'
+                                                   not in body.model_fields_set))
     except _BeyondAgentLimits as exc:
         violations = exc.verdict.violations
         raise HTTPException(
@@ -189,6 +197,30 @@ def stop(session: MeasurementSession = Depends(get_session),
 def abort(session: MeasurementSession = Depends(get_session),
            role: str = Depends(require_token)):
     session.abort()
+    return session.status()
+
+
+class OutputChecked(BaseModel):
+    address: str = Field(min_length=1)
+
+
+@router.post("/output-checked")
+def output_checked(body: OutputChecked, session: MeasurementSession = Depends(get_session),
+                    role: str = Depends(require_token)):
+    """A person has looked at the front panel: the output is off.
+
+    Ends the report in ``output_may_be_on`` for an instrument that will not
+    answer any more. Not needed otherwise: the next identify or run at the
+    address turns the output off and confirms it. The ``ui`` role only;
+    software cannot have looked. 409 while somebody is using the instrument.
+    """
+    if role != UI_ROLE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                             detail="only a person can say what the front panel shows")
+    try:
+        session.output_checked(body.address)
+    except InstrumentBusy as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
     return session.status()
 
 

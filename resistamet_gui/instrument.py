@@ -6,7 +6,7 @@ from typing import Optional
 
 import pyvisa
 
-from . import visa_backend
+from . import output_marker, visa_backend
 from .constants import MAX_SWEEP_POINTS
 
 
@@ -217,7 +217,45 @@ class VisaInstrument:
             self.rm = None
 
 
+def _is_zero(reply: str) -> bool:
+    try:
+        return float(reply) == 0
+    except (TypeError, ValueError):
+        return False
+
+
 class Keithley2400(VisaInstrument):
+    def write(self, cmd: str):
+        if output_marker.turns_output_on(cmd):
+            # Before it is sent: a program that dies here must be found to
+            # have left the output on, not the other way round.
+            output_marker.set_on(self.resource_str)
+        return super().write(cmd)
+
+    def query(self, cmd: str) -> str:
+        reply = super().query(cmd)
+        if cmd.strip().upper() == ':OUTP?' and _is_zero(reply):
+            output_marker.clear(self.resource_str)
+        return reply
+
+    def allow_reading_time(self, reading_time_s: float) -> None:
+        """Give ``:READ?`` at least three readings' time before it times out.
+
+        The session's 5 s is ample for most settings and too short for the
+        slow ones a profile may hold: 10 PLC averaged ten times with
+        auto-zero on is about 6 s a reading. A longer timeout stays.
+        """
+        self.dev.timeout = max(self.dev.timeout, int(reading_time_s * 3000) + 2000)
+
+    def turn_output_off(self) -> bool:
+        """``:OUTP OFF``, then ``:OUTP?`` read back.
+
+        True only when the instrument itself answered that its output is off.
+        Raises whatever the link raises: the output is then unknown.
+        """
+        self.write(":OUTP OFF")
+        return _is_zero(self.query(":OUTP?"))
+
     def detect_model(self) -> Optional[ModelSpec]:
         """Identify the connected instrument from its *IDN? response.
 

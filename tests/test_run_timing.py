@@ -7,7 +7,7 @@ import pytest
 
 from resistamet_gui.constants import DEFAULT_SETTINGS, MAX_SWEEP_POINTS
 from resistamet_gui.session import ListSink
-from resistamet_gui.session.reading import allow_for_reading_time, estimate_reading_time_s
+from resistamet_gui.session.reading import estimate_reading_time_s
 
 
 @pytest.fixture(autouse=True)
@@ -43,16 +43,17 @@ class TestReadsAreGivenTheTimeTheyTake:
         assert self._run(nplc=0.01, filter_enabled=False, auto_zero='off') < 0.05
 
     def test_the_timeout_is_raised_to_three_readings(self):
+        from resistamet_gui.instrument import Keithley2400
+
         class Dev:
             timeout = 5000
 
-        class Keithley:
-            dev = Dev()
-
-        allow_for_reading_time(Keithley(), 5.07)
-        assert Keithley.dev.timeout == int(5.07 * 3000) + 2000
-        allow_for_reading_time(Keithley(), 0.01)
-        assert Keithley.dev.timeout == int(5.07 * 3000) + 2000    # never lowered
+        keithley = Keithley2400('GPIB0::24::INSTR')
+        keithley.dev = Dev()
+        keithley.allow_reading_time(5.07)
+        assert keithley.dev.timeout == 3 * 5070 + 2000
+        keithley.allow_reading_time(0.01)
+        assert keithley.dev.timeout == 3 * 5070 + 2000      # never lowered
 
 
 class SteppedClock:

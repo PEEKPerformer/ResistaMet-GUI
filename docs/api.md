@@ -69,14 +69,14 @@ Like the `ui` token, this keeps other local programs, and agents the user did no
 
 ### Agent limits
 
-A run started by any role but `ui` must stay inside the profile's [`agent_limits`](settings.md#agent-limits): by default at most 30 V, with current and power left to the instrument. `POST /session/start` checks the settings the session has resolved for the run, before anything is opened, and refuses with 422 when the worst case of the run goes beyond a limit:
+A run started by any role but `ui` must stay inside this PC's [`agent_limits`](settings.md#agent-limits), whichever user it names: by default at most 30 V, with current and power left to the instrument. `POST /session/start` checks the settings the session has resolved for the run, before anything is opened, and refuses with 422 when the worst case of the run goes beyond a limit:
 
 - **Voltage** is the sourced voltage, or the voltage compliance of a current source (an open circuit drives a current source up to it).
 - **Current** is the sourced current, or the current compliance of a voltage source.
 - **Power** is the largest voltage times the largest current.
 - A **sweep** counts whichever end of its range is further from zero, whatever its direction.
 - **Resistance in auto range**: auto-ohms chooses its own test current and voltage limit, so the voltage counts as at least 21 V and the current is unknown. Such a run cannot be held to a current or power limit and is refused when one is set; turn `res_auto_range` off to choose the current.
-- A four-point probe's `fpp_power_stop_w` does not lower the worst case: it acts on a measured reading.
+- A four-point probe's `fpp_power_stop_w` does not lower the worst case: it acts on a measured reading. With `fpp_autoselect_current` on, the current counts as the most the finder may choose: `fpp_power_stop_w` divided by `fpp_voltage_compliance`, or the model's largest source current if that is less (5.25 A, the largest of the family, while the model is not known).
 
 A value exactly at a limit is allowed. When the backend knows which model is at the run's address, from an earlier identify or run, the model's own `max_source_v`, `max_source_i` and `max_power_w` are checked the same way; until it knows, the instrument enforces them itself. The window is never checked.
 
@@ -93,7 +93,7 @@ The 422 `detail` is an object:
 
 ### An agent's run always asks
 
-A run started by any role but `ui` raises the [`safety_voltage_ack`](#prompts) prompt whenever its gating voltage reaches the profile's threshold, even on a profile where the warning is silenced (`safety_voltage_warn_silenced`, or `safety_voltage_warn_silenced_until` still ahead). The silence is a person's choice for the runs they start. The prompt is `requires_human`, so the run waits for someone at the window. The `ui` role's runs are unchanged: a silenced profile is not asked.
+A run started by any role but `ui` raises the [`safety_voltage_ack`](#prompts) prompt whenever its gating voltage reaches 30 V, or the profile's threshold if that is lower: even on a profile where the warning is silenced (`safety_voltage_warn_silenced`, or `safety_voltage_warn_silenced_until` still ahead), turned off (`safety_voltage_warn_v` 0) or raised above 30 V. Those are a person's choices for the runs they start. `POST /settings/resolve` judges `hazard` the same way for these roles. The prompt is `requires_human`, so the run waits for someone at the window. The `ui` role's runs are unchanged: a silenced profile is not asked.
 
 ### Who started a run
 
@@ -126,11 +126,18 @@ One sidecar drives one instrument and one run at a time.
   "last_seq": 77,
   "pending_prompt": null,
   "instrument": {"address": "GPIB0::24::INSTR", "idn": "KEITHLEY …", "model": "2420",
-                 "max_source_v": 63.0, "max_source_i": 3.15, "max_power_w": 66.0}
+                 "max_source_v": 63.0, "max_source_i": 3.15, "max_power_w": 66.0},
+  "output_may_be_on": []
 }
 ```
 
-`run_id`, `mode`, `started_by` and `path` describe the current run, or the last one after it ends; all are `null` before the first. `started_by` is the role that [started the run](#who-started-a-run). `instrument` is the instrument the last run connected to or the last identify found (`model` and the limits are `null` when `*IDN?` names a model the limits table does not know). `pending_prompt` has the fields of the `prompt` event. Every key is always present.
+`run_id`, `mode`, `started_by` and `path` describe the current run, or the last one after it ends; all are `null` before the first. `started_by` is the role that [started the run](#who-started-a-run). `instrument` is the instrument the last run connected to or the last identify found (`model` and the limits are `null` when `*IDN?` names a model the limits table does not know). `pending_prompt` has the fields of the `prompt` event. `output_may_be_on` lists outputs that may be on with nobody in charge of them ([below](#an-output-left-on)); it is empty when all is well. Every key is always present.
+
+### An output left on
+
+The driver writes `~/.resistamet/output/<address>.json` before it sends `:OUTP ON` and deletes it when `:OUTP?` has answered 0. A program that crashes or is killed in between, or a run that loses its link, leaves the file, so the next session still knows, whether it is this program started again, the PySide6 window or a script. `output_may_be_on` gives each such `address` and `since`, the time its output was turned on. An address somebody is using, that is whose [instrument lock](#the-instrument-lock) is held, is not listed; a run that starts on such an output lists it until its reset has turned it off.
+
+The next `identify` or run at that address turns the output off. For an instrument that will not answer any more (switched off, moved), the `ui` role can say what the front panel shows with `POST /session/output-checked`. Nothing else removes an entry; it does not expire. Simulated runs keep theirs apart, in `output/simulated`.
 
 ## Routes
 
@@ -142,13 +149,14 @@ Non-finite floats (an unmeasured temperature, an uncertainty that could not be c
 |---|---|---|---|
 | `GET /health` | | `{"status": "ok"}`. No token. Liveness only. | |
 | `GET /session` | | `SessionStatus` | |
-| `POST /session/start` | `RunRequest` (below) | **202** `{"run_id": "run-3"}` | 409 session not idle; 409 [instrument held by another process](#the-instrument-lock); 422 request malformed (FastAPI's error list: an unknown field, an unknown mode, a spot on a mode other than four-point) or settings rejected (`detail` is a string of `key: message` pairs); 422 a role other than `ui` asks for a run beyond the [agent limits](#agent-limits) (`detail` is an object with `message` and `violations`) |
+| `POST /session/start` | `RunRequest` (below) | **202** `{"run_id": "run-3"}` | 409 session not idle; 409 [instrument held by another process](#the-instrument-lock); 422 request malformed (FastAPI's error list: an unknown field, an unknown mode, a spot on a mode other than four-point) or settings rejected (`detail` is a string of `key: message` pairs); 422 a role other than `ui` asks for a run beyond the [agent limits](#agent-limits) (`detail` is an object with `message` and `violations`), or names a user who has no profile |
 | `POST /session/stop` | | `SessionStatus` | Never fails; a no-op when idle |
 | `POST /session/abort` | | `SessionStatus` | Never fails |
 | `POST /session/pause`, `POST /session/resume` | | `SessionStatus` | 409 no run in progress |
 | `POST /session/mark` | `{"label": "MARK"}` (label optional) | `SessionStatus` | 409 no run in progress |
 | `POST /session/wait` | `{"until", "timeout_s": 60, "then_stop": false, "ignore_prompt_id"?, "known_prompt_id"?}`; `until` is `run_ended`, `prompt`, `prompt_answered`, `samples:N` or `state:<state>`; at most 120 s | `{"fired", "until", "waited_s", "status"}`, and where they apply `samples`, `prompt_at_start`, `stopped`, `run_ended` | Waits on the current run and answers once: when the condition holds, at a prompt the call does not name, when the run is over, or at the timeout; `fired` says which. `then_stop` stops the run when the condition holds and answers once it has ended. Hanging up ends the wait and stops nothing. 422 for a condition it does not know |
 | `POST /session/prompt` | `{"prompt_id", "choice", "fields": {}}` | `SessionStatus` | 409 no prompt pending; 409 `prompt_id` stale or already answered; 422 `choice` not among the prompt's `options`, or `fields` the prompt does not take ([Prompts](#prompts)); 403 prompt needs a human and the role is not `ui`. Each leaves the prompt pending |
+| `POST /session/output-checked` | `{"address"}` | `SessionStatus`. A person has looked: [that output](#an-output-left-on) is off. | 403 a role other than `ui`; 409 the instrument is in use |
 | `GET /session/events` | query `since_seq` (0), `run_id` (all runs), `limit` (500) | `{"events": [Event…], "gap": bool, "last_seq": int}` | |
 | `POST /session/shutdown` | | `{"status": "stopping"}` | |
 
@@ -159,7 +167,7 @@ Non-finite floats (an unmeasured temperature, an uncertainty that could not be c
 | `mode` | string | `resistance`, `source_v`, `source_i`, `four_point`, `sweep`, `vdp` |
 | `sample_name`, `username` | string, not empty | The profile of `username` supplies every setting not overridden. |
 | `overrides` | object | Flat measurement keys, e.g. `{"res_test_current": 1e-3}`. Allowed keys per mode come from `GET /schema/settings`. Refused with 422: unknown keys, the profile-owned `settling_time`, the machine-local `gpib_address`, `visa_library` and `gpib_interface` (a run uses the instrument and the VISA backend this machine is set up with), the machine's `allow_agents`, the touch-safety keys `safety_voltage_warn_v`, `safety_voltage_warn_silenced` and `safety_voltage_warn_silenced_until` (a run request cannot arrange never to be asked), and the agent limits `max_voltage_v`, `max_current_a` and `max_power_w`. Values are type-checked strictly: `"1e-3"` is not a number and `"false"` is not a boolean. |
-| `prompt_timeout_s` | number > 0, default 900 | How long a prompt may wait before the run is abandoned. |
+| `prompt_timeout_s` | number > 0, default 900 | How long a prompt may wait before the run is abandoned. Left out by the `ui` role, a van der Pauw run's wiring prompts wait without limit: the output is off, and giving up would lose the geometries already measured. |
 | `spot` | object or null | Four-point only (422 for other modes): `{"map_id", "index", "label", "x_mm"?, "y_mm"?, "angle_deg"?}`. See [Concepts → Spots and maps](concepts.md#spots-and-maps). |
 | `client` | object or null | `{"name", "version"}`, each 1–64 characters from letters, digits, space and `. _ + -`. Written to the file header as `client.*`. |
 
@@ -171,19 +179,28 @@ Non-finite floats (an unmeasured temperature, an uncertainty that could not be c
 
 | Method and path | Request | Reply | Errors |
 |---|---|---|---|
+| `GET /config` | | `ConfigStatus`: `{"unreadable": [{"path", "error", "kept_as"}], "acknowledged": bool, "message"}` ([Unreadable settings](#unreadable-settings)) | |
+| `POST /config/acknowledge` | | `ConfigStatus` | 403 a role other than `ui` |
 | `GET /users` | | `{"users": [...], "last_user": ...}` | |
-| `POST /users` | `{"username"}` (1–64 chars) | **201** same shape. Idempotent; selects the user. | 422 empty name |
+| `POST /users` | `{"username"}` (1–64 chars) | **201** same shape. Idempotent; selects the user (`last_user`) when the role is `ui`. | 422 empty name |
 | `GET /profiles/{username}` | | `{"measurement": {...}, "display": {...}, "file": {...}, "output": {...}}` with this PC's [machine-local](settings.md#machine-local-settings) values filled in | |
 | `PATCH /profiles/{username}` | any of the sections (`measurement`, `display`, `file`, `output`, `agent_limits`), each with only the keys to change | The updated profile. Keys not sent keep their stored values. | 404 unknown user; 422 no section given, or the result would not be valid (`detail.issues` lists `section`, `key`, `message`; an old out-of-range value you are not touching does not block the edit); 409 the patch has `gpib_address`, `visa_library` or `gpib_interface` and a run is active; 403 a role other than `ui` changes a touch-safety key, an agent limit, a VISA library path or `allow_agents` (sending one back unchanged is not a change) |
 | `GET /agents` | | `{"enabled": bool}`: whether [agent access](#agent-access) is in force | 403 a role other than `ui` |
 | `GET /schema/settings` | | `{"modes": {mode: {"model", "fields": [...], "override_keys": [...], "keys": {key: {...}}, "fixed": {key: value}}}, "prompt_timeout_s": {"default", "maximum"}}`; `vdp` also has `wiring` | |
-| `POST /settings/resolve` | `{"mode", "username", "overrides": {}, "strict": true}` | `{"settings", "derived", "ok", "issues": [{"key","message","severity"}], "warnings": [{"keys","message"}], "hazard", "agent_limits"}` | 422 unknown mode |
+| `POST /settings/resolve` | `{"mode", "username", "overrides": {}, "strict": true}` | `{"settings", "derived", "ok", "issues": [{"key","message","severity"}], "warnings": [{"keys","message"}], "hazard", "agent_limits"}` | 422 unknown mode; 422 a role other than `ui` names a user who has no profile |
 
-`/settings/resolve` answers "what would this run use, and what is wrong with it" without touching the instrument. `derived` has `max_rate_hz`, plus `sweep_points` for a sweep and `worst_case_power_w` for four-point. `hazard` is `{"hazardous", "voltage_v", "threshold_v", "reason"}`, the touch-safety check on the resolved values. `agent_limits` is `{"ok", "violations"}`, the verdict an agent's start would get ([Agent limits](#agent-limits)), for whichever role asks; it is null when the settings have errors. `ok` is false when any issue has severity `error`; `start` refuses exactly those requests. A value the mode forces (four-point and van der Pauw always run with `auto_zero: on` and a filter count of 10) wins over an override, and the reply carries a warning issue naming the key, the value in force and the one not used. A strict resolve also checks the profile's `file`, `output` and `display` sections; their issues are keyed with the section (`output.format`), and `display` problems are warnings only.
+`/settings/resolve` answers "what would this run use, and what is wrong with it" without touching the instrument. `derived` has `max_rate_hz`, plus `sweep_points` for a sweep and `worst_case_power_w` for four-point. `hazard` (`HazardPreview`) is the touch-safety check on the resolved values, `hazardous`, `voltage_v`, `threshold_v` and `reason`, and what a start by the asking role would do about it: `will_prompt` when it would stop at the question, `silenced` when the profile silenced it for the runs a person starts, with `silenced_until` (Unix time, null for good). It is null when the voltage it reads has an error. `agent_limits` is `{"ok", "violations"}`, the verdict an agent's start would get ([Agent limits](#agent-limits)), for whichever role asks; it is null when the settings have errors. `ok` is false when any issue has severity `error`; `start` refuses exactly those requests. A value the mode forces (four-point and van der Pauw always run with `auto_zero: on` and a filter count of 10) wins over an override, and the reply carries a warning issue naming the key, the value in force and the one not used. A strict resolve also checks the profile's `file`, `output` and `display` sections; their issues are keyed with the section (`output.format`), and `display` problems are warnings only.
 
-`warnings` are what the run will warn about once it is going, said beforehand; they are not issues and never make `ok` false. Two exist: a `sampling_rate` above `derived.max_rate_hz` for a mode that reads on a timer (resistance, source V, source I, four-point), which the run does not refuse but samples as fast as it can; and a four-point worst-case power (`fpp_current` × `fpp_voltage_compliance`) above `fpp_power_warn_w`, which the run logs and goes on. Each names the `keys` its judgement reads, the one to change first, and the run judges with the same functions. The desktop app shows them as they come.
+`warnings` are what the run will warn about once it is going, said beforehand; they are not issues and never make `ok` false. Three exist: a `sampling_rate` above `derived.max_rate_hz` for a mode that reads on a timer (resistance, source V, source I, four-point), which the run does not refuse but samples as fast as it can; and a four-point worst-case power (`fpp_current` × `fpp_voltage_compliance`) above `fpp_power_warn_w`, which the run logs and goes on; and auxiliary logging left on in the profile (`aux_log_enabled`) for a sweep or a van der Pauw run, which has none and goes without (a request that itself asks for it there is refused). Each names the `keys` its judgement reads, the one to change first, and the run judges with the same functions. The desktop app shows them as they come.
 
 `/schema/settings` gives, per mode, the keys a run accepts (`override_keys`), and in `keys` each one's JSON-schema fragment from the settings models: `type`, `enum` for a choice, `minimum` / `maximum` / `exclusiveMinimum` / `exclusiveMaximum`, `default`, `description` where the name does not explain the key, `nullable` where null is allowed, and `unit` where the key's name says it (`…_cm`, `…_hours`, `…_current` in A, `sampling_rate` in Hz). `fixed` holds the values the mode always runs with, whatever the profile or the request says: `auto_zero` `on` and `filter_count` 10 for four-point and van der Pauw. `vdp` has `wiring`, the four wirings its prompts will ask for, in order: `index`, `name`, `force_hi`, `force_lo`, `sense_hi`, `sense_lo` (contacts as `C1`…`C4`) and the `message` each prompt will carry. `prompt_timeout_s` is how long a run's prompts wait when `POST /session/start` does not say, and the most it may say, in s. JSON Schemas of the settings, events, session status and maps are in the repository under `contracts/`.
+
+#### Unreadable settings
+
+When `config.json` or this PC's `machine.json` exists and cannot be read (a sync that has not finished, a hand edit gone wrong), the backend has only the defaults: no users, no profiles, the default instrument address and agent limits. `GET /config` then lists each file with the reason, and `POST /session/start`, `POST /users` and `PATCH /profiles/{username}` answer 503 with its `message` as `detail`, for every role. Two things end that:
+
+- The file can be read again. Every one of those requests, and `GET /config`, looks again, so no restart is needed.
+- The `ui` role sends `POST /config/acknowledge`: go on with the defaults. Each file is copied aside first, byte for byte; `kept_as` is the copy. Later saves write in the original's place.
 
 ### Instruments
 
@@ -271,6 +288,7 @@ log:cleanup, run_ended
 | `instrument_connected` | `address`, `idn`, `model`, `max_source_v`, `max_source_i`, `max_power_w` | `*IDN?` answered. |
 | `line_frequency` | `hz`, `assumed` | Continuous modes and sweep; not van der Pauw. |
 | `aux_connected` | `driver`, `address`, `channels` | An auxiliary sensor opened. |
+| `profile_changed` | `username`, `changed_by` (the role), `created`, `changes` (each `section`, `key`, `old`, `new`) | A role other than `ui` changed a profile, or added a user (`created`, with no changes). It carries the current run's `run_id` while one is going, else null. An edit by the window is not announced. |
 | `file_opened` | `path`, `columns`, `units` | The data file exists and its columns are fixed. |
 | `sample` | `t_unix`, `elapsed_s`, `compliance` (`OK`, `V_COMP`, `I_COMP`), `event_marker`, `values`, `derived`, `delta` | One row. `values` has `voltage`, `current` and per mode `resistance`, `resistance_unc`, `voltage_unc`, `current_unc`, plus auxiliary channels. `derived` (four-point): `ratio`, `rs`, `rho`, `sigma`, `v_unc`, `i_unc`, `method` (`f84` or `legacy`). `delta` (four-point delta mode): `v_plus`, `v_minus`, `r_f`, `r_r`. |
 | `statistics` | `n`, `n_excluded`, and per quantity (`r`; `i`, `r`; `v`, `r`; or `rs`, `rho`, `sigma`, by mode) `n`, `mean`, `sd`, `rsd_pct`, `min`, `max`, `drift`, `u_drift`, `u_inst`, on four-point also `u_stat`, `u_total` | The run's statistics so far, over the rows in its file. At most four a second, and once more after the last row: that one is the [footer](outputs.md#statistics-resistance-and-source-runs). A reconnecting client is replayed the newest only. |
@@ -291,7 +309,7 @@ log:cleanup, run_ended
 
 `run_ended.reason` values: `completed`, `target_samples`, `duration`, `user_stop` (these four are `ok: true`, and mean that the data file was completed too: when its footer cannot be written the reason is `write_error`, whatever stopped the run); `aborted`, `cancelled`, `prompt_timeout`, `spot_refused`, `instrument_busy`, `compliance_stop`, `overpower`, `power_envelope`, `connect_failed`, `configure_failed`, `output_on_failed`, `aux_connect_failed`, `file_create_failed`, `read_error`, `write_error`, `worker_error`.
 
-After a run ended with `output_verified: false`, the session's first connection back to that address turns the output off before anything else (the run's `*RST`, or `:OUTP OFF` right after `*IDN?` in `identify`) and logs `output_off_recovered`; that `log` has no `run_id` when it comes from `identify`.
+After a run ended with `output_verified: false`, or a program died with the output on ([An output left on](#an-output-left-on)), the first connection back to that address turns the output off before anything else (the run's `*RST`, or `:OUTP OFF` right after `*IDN?` in `identify`) and logs `output_off_recovered`; that `log` has no `run_id` when it comes from `identify`.
 
 ## Prompts
 
@@ -299,7 +317,7 @@ A prompt is a decision the run cannot make. The run emits `prompt`, the session 
 
 | `kind` | Raised | `options` | `detail` |
 |---|---|---|---|
-| `safety_voltage_ack` | After `run_started`, before the instrument is opened, when the run's [gating voltage](concepts.md#touch-safety-warning) reaches the profile's threshold and the profile has not silenced the warning; on a run started by a role other than `ui`, [whether or not it has](#an-agents-run-always-asks) | `acknowledge`, `cancel` | `voltage_v`, `threshold_v`, `reason`, `message` |
+| `safety_voltage_ack` | After `run_started`, before the instrument is opened, when the run's [gating voltage](concepts.md#touch-safety-warning) reaches the profile's threshold and the profile has not silenced the warning; on a run started by a role other than `ui`, at 30 V or the profile's lower threshold, [silenced or not](#an-agents-run-always-asks) | `acknowledge`, `cancel` | `voltage_v`, `threshold_v`, `reason`, `message`; and whose run it is: `started_by` (the role, null outside the API), `mode`, `sample_name`, `username` |
 | `vdp_geometry` | Before each of the four van der Pauw geometries, with the output off | `proceed`, `abort` | `index`, `name`, `group`, the four contact numbers `source_high`, `source_low`, `sense_high`, `sense_low`, `label_pos`, `label_neg`, and `message`, the wiring in words (`Geometry 1 of 4: connect Force HI→C2, Force LO→C1, Sense HI→C3, Sense LO→C4, then press Measure.`), as the run's log line says it. Both windows answer `proceed` with a button labelled Measure |
 
 A third kind, `cable_null_shorted`, is declared in the contract; no run raises it at this commit.

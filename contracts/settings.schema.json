@@ -3,7 +3,7 @@
     "AgentLimitCheck": {
       "$defs": {
         "AgentLimitViolation": {
-          "description": "One way a run goes beyond what an agent may start.\n\n``limit`` names the bound: one of the profile's ``agent_limits`` keys\nwhen ``source`` is ``'agent_limits'``, a ``ModelSpec`` field when it is\n``'model'`` (and ``model`` says which). ``keys`` are the run's setting\nkeys that produce ``value``; ``value`` is None when the instrument\nchooses the quantity itself, and ``allowed`` is None when the profile's\nlimit is itself not a valid number.",
+          "description": "One way a run goes beyond what an agent may start.\n\n``limit`` names the bound: one of the ``agent_limits`` keys\nwhen ``source`` is ``'agent_limits'``, a ``ModelSpec`` field when it is\n``'model'`` (and ``model`` says which). ``keys`` are the run's setting\nkeys that produce ``value``; ``value`` is None when the instrument\nchooses the quantity itself, and ``allowed`` is None when the stored\nlimit is itself not a valid number.",
           "properties": {
             "allowed": {
               "anyOf": [
@@ -105,7 +105,7 @@
     },
     "AgentLimitSettings": {
       "additionalProperties": true,
-      "description": "What a run an AI agent starts may put on the device. Its own section.\n\nA section beside ``measurement`` rather than more keys inside it, because\nthese are not settings of a run: the resolver never copies them into one,\nso they cannot reach a data file, and a run request only carries\nmeasurement keys. They bound the ``agent`` role only; a run a person\nstarts is never held to them (``docs/design/mcp_layer.md`` M4).\n\nNone is no cap beyond the instrument's own. A cap is a positive, finite\nnumber: 0 would refuse every run, which is what turning agents off is for.",
+      "description": "What a run an AI agent starts may put on the device. Its own section.\n\nOne set for the machine, shown in every profile (``ConfigManager\n.get_agent_limits``): per profile, an agent chose its limits by naming a\nuser. A section beside ``measurement`` rather than more keys inside it,\nbecause these are not settings of a run: the resolver never copies them\ninto one, so they cannot reach a data file, and a run request only\ncarries measurement keys. They bound the ``agent`` role only; a run a\nperson starts is never held to them (``docs/design/mcp_layer.md`` M4).\n\nNone is no cap beyond the instrument's own. A cap is a positive, finite\nnumber: 0 would refuse every run, which is what turning agents off is for.",
       "properties": {
         "max_current_a": {
           "anyOf": [
@@ -155,7 +155,7 @@
     },
     "AuxSensorSettings": {
       "additionalProperties": true,
-      "description": "Auxiliary-sensor co-logging. Serialized inside ``measurement``.\n\nCo-logging is only wired into the continuous modes\n(``data_export.AUX_LOG_MODES``); the resolver reports an issue when a\nrequest asks for it on a sweep or vdP run.",
+      "description": "Auxiliary-sensor co-logging. Serialized inside ``measurement``.\n\nCo-logging is only wired into the continuous modes\n(``data_export.AUX_LOG_MODES``). A sweep or vdP run goes without when the\nprofile has it on, and is refused when the request itself asks for it.",
       "properties": {
         "aux_address": {
           "default": "ASRL6::INSTR",
@@ -179,6 +179,68 @@
         }
       },
       "title": "AuxSensorSettings",
+      "type": "object"
+    },
+    "ConfigStatus": {
+      "$defs": {
+        "UnreadableFile": {
+          "additionalProperties": false,
+          "description": "A settings file that is there and could not be read when it was opened.\n\n``kept_as`` is the copy made of it, byte for byte, before anything may be\nsaved in its place; None while the file is still as it was found.",
+          "properties": {
+            "error": {
+              "title": "Error",
+              "type": "string"
+            },
+            "kept_as": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kept As"
+            },
+            "path": {
+              "title": "Path",
+              "type": "string"
+            }
+          },
+          "required": [
+            "path",
+            "error",
+            "kept_as"
+          ],
+          "title": "UnreadableFile",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "``unreadable`` is empty when all is well. ``acknowledged``: a person has\nsaid to go on with the defaults. ``message`` is the reason a start is\nrefused, in words for the window; empty when none is.",
+      "properties": {
+        "acknowledged": {
+          "title": "Acknowledged",
+          "type": "boolean"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "unreadable": {
+          "items": {
+            "$ref": "#/$defs/UnreadableFile"
+          },
+          "title": "Unreadable",
+          "type": "array"
+        }
+      },
+      "required": [
+        "unreadable",
+        "acknowledged",
+        "message"
+      ],
+      "title": "ConfigStatus",
       "type": "object"
     },
     "CurrentSourceSettings": {
@@ -528,6 +590,65 @@
         }
       },
       "title": "FourPointSettings",
+      "type": "object"
+    },
+    "HazardPreview": {
+      "additionalProperties": false,
+      "description": "The touch-safety check on a run's settings, for whoever asked.\n\n``will_prompt``: a start now stops at the ``safety_voltage_ack`` question.\n``silenced``: the profile has silenced it for the runs a person starts,\nuntil the time ``silenced_until`` (Unix), or until somebody turns it back\non when that is null. Always false for a role other than ``ui``, whose\nruns ask regardless. ``voltage_v`` is null when the check is off.",
+      "properties": {
+        "hazardous": {
+          "title": "Hazardous",
+          "type": "boolean"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "silenced": {
+          "title": "Silenced",
+          "type": "boolean"
+        },
+        "silenced_until": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Silenced Until"
+        },
+        "threshold_v": {
+          "title": "Threshold V",
+          "type": "number"
+        },
+        "voltage_v": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Voltage V"
+        },
+        "will_prompt": {
+          "title": "Will Prompt",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "hazardous",
+        "voltage_v",
+        "threshold_v",
+        "reason",
+        "will_prompt",
+        "silenced",
+        "silenced_until"
+      ],
+      "title": "HazardPreview",
       "type": "object"
     },
     "InstrumentSettings": {

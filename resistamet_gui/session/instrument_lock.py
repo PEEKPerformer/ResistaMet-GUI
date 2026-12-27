@@ -70,10 +70,14 @@ def canonical_address(address: str) -> str:
     return '::'.join(parts + ['INSTR'])
 
 
+def address_file_stem(address: str) -> str:
+    """The name, without a suffix, of the files kept about one instrument."""
+    return re.sub(r'[^A-Za-z0-9_.-]', '_', canonical_address(address)) or 'unnamed'
+
+
 def lock_path(address: str, lock_dir: Optional[str] = None) -> Path:
     """Where the lock file for ``address`` lives."""
-    safe = re.sub(r'[^A-Za-z0-9_.-]', '_', canonical_address(address)) or 'unnamed'
-    return _lock_dir(lock_dir) / f"{safe}.lock"
+    return _lock_dir(lock_dir) / f"{address_file_stem(address)}.lock"
 
 
 def _acquire(handle) -> None:
@@ -161,3 +165,12 @@ def hold_instrument(address: str, lock_dir: Optional[str] = None,
             _release(handle)
         finally:
             handle.close()
+
+
+def is_held(address: str) -> bool:
+    """Whether some process, this one included, holds ``address`` right now."""
+    try:
+        with hold_instrument(address, wait_s=0):
+            return False
+    except InstrumentBusy:
+        return True

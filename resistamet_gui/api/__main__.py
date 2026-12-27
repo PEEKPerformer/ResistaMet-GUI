@@ -183,6 +183,10 @@ def build(args):
               if args.config else ConfigManager(**options))
     token = args.token or secrets.token_urlsafe(32)
     app = create_app(session, token=token, config=config, hub=hub)
+    for marker in session.outputs_in_doubt():
+        logger.warning("the output at %s may still be ON: it was turned on and never "
+                       "confirmed off. Identify the instrument to turn it off, or check "
+                       "its front panel.", marker.address)
     if args.allow_agents or config.get_allow_agents():
         # The token exists from here; the file that tells an agent about it
         # waits for the URL, which main() learns once the socket is bound.

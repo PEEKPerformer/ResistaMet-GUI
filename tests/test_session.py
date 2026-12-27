@@ -330,6 +330,7 @@ class TestStatus:
         assert session.status() == {
             'state': 'idle', 'run_id': None, 'mode': None, 'started_by': None, 'path': None,
             'last_seq': 0, 'pending_prompt': None, 'instrument': None,
+            'output_may_be_on': [],
         }
 
     def test_a_pending_prompt_is_reported_in_full(self, session, sink, fake_rm, profile):
@@ -381,7 +382,9 @@ class TestStatus:
     def test_the_status_model_has_the_reply_s_keys(self, session):
         from resistamet_gui.session.status import PendingPrompt, SessionStatus
         assert sorted(SessionStatus.model_fields) == sorted(session.status())
-        assert all(field.is_required() for field in SessionStatus.model_fields.values())
+        # A list is always there and may be empty; the rest say "nothing" with null.
+        assert [name for name, field in SessionStatus.model_fields.items()
+                if not field.is_required()] == ['output_may_be_on']
         assert all(field.is_required() for field in PendingPrompt.model_fields.values())
 
     def test_the_instrument_a_run_connected_to_stays_in_the_status(self, session, sink,

@@ -74,10 +74,21 @@ class TestFree:
         main_window._null_cables()
         (instrument,) = bus.opened
         assert ('write', ':OUTP ON') in instrument.command_log
-        assert instrument.command_log[-1] == ('write', ':OUTP OFF')
+        assert instrument.command_log[-2:] == [('write', ':OUTP OFF'), ('query', ':OUTP?')]
         assert main_window.user_settings['measurement']['res_cable_null'] > 0
         with hold_instrument(ADDRESS, wait_s=0):
             pass
+
+    def test_a_cable_null_that_loses_the_instrument_says_the_output_may_be_on(
+            self, main_window, bus, shown, monkeypatch):
+        from resistamet_gui.instrument import Keithley2400
+
+        def lost(driver):
+            raise OSError("connection lost")
+        monkeypatch.setattr(Keithley2400, 'turn_output_off', lost)
+        main_window._null_cables()
+        assert shown[-1] == ("Output Not Confirmed Off",
+                             "Instrument output may still be ON — check the front panel.")
 
     def test_the_connection_test_asks_and_lets_go(self, main_window, bus, shown):
         main_window.test_instrument_connection()

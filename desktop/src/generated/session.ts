@@ -27,6 +27,7 @@ export interface SessionStatus {
   instrument: InstrumentInfo | null;
   last_seq: number;
   mode: ("resistance" | "source_v" | "source_i" | "four_point" | "sweep" | "vdp") | null;
+  output_may_be_on?: OutputInDoubt[];
   path: string | null;
   pending_prompt: PendingPrompt | null;
   run_id: string | null;
@@ -45,6 +46,15 @@ export interface InstrumentInfo {
   max_source_i: number | null;
   max_source_v: number | null;
   model: string | null;
+}
+/**
+ * An instrument whose output was turned on and never confirmed off.
+ *
+ * ``since`` is when it was turned on, a Unix time; None when unknown.
+ */
+export interface OutputInDoubt {
+  address: string;
+  since: number | null;
 }
 /**
  * The question a run is parked on. Same fields as the ``prompt`` event.

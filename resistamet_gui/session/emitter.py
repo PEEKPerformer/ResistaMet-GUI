@@ -43,6 +43,12 @@ class EventEmitter:
         self._seq = 0
         self._closed = False
 
+    @property
+    def last_seq(self) -> int:
+        """``seq`` of the newest event stamped; 0 before the first."""
+        with self._lock:
+            return self._seq
+
     def emit(self, event_type: str, payload: Optional[Dict[str, Any]] = None) -> Optional[Event]:
         """Stamp and deliver one event; returns what was sent.
 

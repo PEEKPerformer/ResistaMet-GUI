@@ -419,6 +419,33 @@ class RunStartedPayload(EventModel):
     started_by: Optional[str] = None
 
 
+class ProfileChange(EventModel):
+    """One stored setting: what it was and what it is now."""
+
+    section: str
+    key: str
+    old: Any = None
+    new: Any = None
+
+
+class ProfileChangedPayload(EventModel):
+    """Somebody other than the window changed a profile, or added a user.
+
+    An agent may edit most of a profile (``docs/design/mcp_layer.md`` M3).
+    The person whose profile it is hears of it here, before the next run
+    uses it. ``changed_by`` is the API role; an edit the window made is not
+    announced, it knows. ``created`` is a new user, with no changes.
+
+    Sent during a run it carries that run's id and joins its numbering;
+    otherwise ``run_id`` is null.
+    """
+
+    username: str
+    changed_by: str
+    created: bool = False
+    changes: List[ProfileChange] = Field(default_factory=list)
+
+
 class AuxConnectedPayload(EventModel):
     """The auxiliary sensor is open and has declared its channels."""
 
@@ -503,6 +530,7 @@ PAYLOAD_MODELS = {
     'prompt_resolved': PromptResolvedPayload,
     'fpp_current_selected': FppCurrentSelectedPayload,
     'run_started': RunStartedPayload,
+    'profile_changed': ProfileChangedPayload,
     'aux_connected': AuxConnectedPayload,
     'file_opened': FileOpenedPayload,
     'file_finalized': FileFinalizedPayload,

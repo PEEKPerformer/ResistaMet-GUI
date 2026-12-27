@@ -18,7 +18,8 @@ from ..data_export import (build_metadata, effective_filter_type, get_column_con
                            make_exporter)
 from ..instrument import Keithley2400, humanize_connection_error
 from ..system_utils import SleepInhibitor
-from ..timing import steady_clock
+from ..timing import TimingSettings, steady_clock
+from . import touch_safety
 from .configure import current_label, rejected_settings
 from .control import OK_REASONS, RunStopped
 from .events import PAYLOAD_MODELS
@@ -126,7 +127,7 @@ class VdpRun:
 
     def __init__(self, sample_name, username, settings, control, events,
                   safety_ack='skip', prompt_timeout_s=None, instrument_lock=None,
-                  recover_output=False):
+                  recover_output=False, wait_for_rewiring=False):
         #: See ContinuousRun: the *RST at connect settles an output the last
         #: run left in doubt, and this makes the run say so.
         self._recover_output = recover_output
@@ -137,6 +138,9 @@ class VdpRun:
         self._safety_ack = safety_ack
         #: None = wait forever (the GUI has an operator at the bench).
         self._prompt_timeout_s = prompt_timeout_s
+        #: For the wiring prompts, which come with the output off: a person
+        #: who is there rewires for as long as it takes.
+        self._rewire_timeout_s = None if wait_for_rewiring else prompt_timeout_s
         #: A HeldInstrument the caller already took, or None to take it here.
         self._instrument_lock = instrument_lock
         self._control = control
@@ -192,71 +196,6 @@ class VdpRun:
             f"Compression is off — enable in Settings -> Output to gzip future runs."
         )
 
-
-    def _safety_prompt_declined(self) -> bool:
-        """Ask before a hazardous voltage reaches the leads. True = cancel.
-
-        The GUI asks in its own modal before starting, so it constructs runs
-        with safety_ack='skip'; a headless client has no dialog, so the run
-        itself must raise the question rather than silently energise leads at
-        60 V.
-
-        safety_ack='always' asks even when the profile has silenced the
-        warning. The silence was a person's choice for runs they start
-        themselves; a run an agent started is not one of them
-        (``docs/design/mcp_layer.md`` M5).
-        """
-        if self._safety_ack not in ('prompt', 'always'):
-            return False
-        from ..safety import (is_potentially_hazardous, silence_note, warning_message,
-                              warning_silenced)
-
-        if self._safety_ack == 'prompt' and warning_silenced(self.settings, time.time()):
-            return False
-        check = is_potentially_hazardous(self.settings, self.MODE)
-        if not check.hazardous:
-            return False
-        if self._control.stopped():
-            # Stop is already in: there is nobody to ask and nothing to start.
-            return True
-
-        prompt = self._control.raise_prompt(
-            'safety_voltage_ack', ['acknowledge', 'cancel'], detail={
-                'voltage_v': check.voltage_v,
-                'threshold_v': check.threshold_v,
-                'reason': check.reason,
-                'message': warning_message(check),
-            })
-        self._events.emit('prompt', {
-            'prompt_id': prompt.prompt_id, 'kind': prompt.kind,
-            'options': prompt.options, 'requires_human': prompt.requires_human,
-            'detail': prompt.detail,
-        })
-        choice, fields = self._control.wait_for_prompt(self._prompt_timeout_s)
-        self._events.emit('prompt_resolved', {
-            'prompt_id': prompt.prompt_id, 'choice': choice})
-        if choice is None and not self._control.stopped():
-            self._control.finish('prompt_timeout')
-            self._events.warn('prompt_timeout',
-                               "No answer to the touch-safety warning; abandoning the run.")
-            return True
-        note = silence_note(fields) if choice == 'acknowledge' else None
-        if note:
-            # Recorded on the event stream; persisting it belongs to whoever
-            # owns the profile file (the API saves it with the answer), not
-            # to a run.
-            self._events.log('safety_silenced', note)
-        if choice != 'acknowledge':
-            # Cancelled, or stopped while the question was open. Without this
-            # line the log's last entry was still the previous run's: nothing
-            # recorded that a run was asked for and refused.
-            self._events.log('safety_declined',
-                              f"Run of '{self.sample_name}' not started: the touch-safety warning "
-                              f"was not acknowledged ({check.reason} = {check.voltage_v:g} V, "
-                              f"threshold {check.threshold_v:g} V).")
-            return True
-        return False
-
     def execute(self) -> None:
         began = self._control.begin()
         # True when the run is turned away, or stopped, before it reaches the
@@ -296,7 +235,9 @@ class VdpRun:
                 refused = True
                 return
 
-            if self._safety_prompt_declined():
+            if touch_safety.declined(self._control, self._events, self.settings, self.MODE,
+                                     self.sample_name, self.username, self._safety_ack,
+                                     self._prompt_timeout_s):
                 refused = True
                 # finish() keeps the first reason, so a timeout reports as one.
                 self._control.finish('cancelled')
@@ -459,6 +400,12 @@ class VdpRun:
         #: the instrument was on, not the one the reading would fit.
         self._v_fixed_range = None if auto_range else v_comp
 
+        # The line frequency is not asked for here; 50 Hz is the slower one.
+        # The filter is always a repeat filter (above), each reading a new
+        # set of conversions.
+        timing = TimingSettings.from_dict({**measurement, 'filter_type': 'repeat'}, self.MODE)
+        self.keithley.allow_reading_time(1.0 / timing.max_rate_hz(50.0))
+
     def _open_output_file(self) -> None:
         self._started = steady_clock()
         measurement = self.settings['measurement']
@@ -527,7 +474,7 @@ class VdpRun:
                 'detail': prompt.detail,
             })
             self._events.log('geometry_prompt', prompt.detail['message'])
-            choice, _fields = self._control.wait_for_prompt(self._prompt_timeout_s)
+            choice, _fields = self._control.wait_for_prompt(self._rewire_timeout_s)
             self._events.emit('prompt_resolved', {
                 'prompt_id': prompt.prompt_id, 'choice': choice})
             if choice is None and not self._control.stopped():
@@ -661,6 +608,8 @@ class VdpRun:
         values: List[float] = []
         stat_or = 0
         for _ in range(n):
+            if self._control.stopped():
+                raise RunStopped()
             raw = self.keithley.query(":READ?").strip()
             parts = [p.strip() for p in raw.split(',')]
             values.append(float(parts[0]))
@@ -809,11 +758,6 @@ class VdpRun:
             except Exception:
                 logger.warning("failed to release the instrument lock", exc_info=True)
 
-    def _output_off_confirmed(self) -> bool:
-        """``:OUTP OFF``, then ``:OUTP?`` read back as 0; see ContinuousRun."""
-        self.keithley.write(":OUTP OFF")
-        return int(float(self.keithley.query(":OUTP?"))) == 0
-
     def _cleanup(self) -> None:
         try:
             self._sleep_inhibitor.uninhibit()
@@ -822,7 +766,7 @@ class VdpRun:
                 # lost link must be said out loud, not left as a cleanup
                 # warning while the source goes on driving the sample.
                 try:
-                    verified = self._output_off_confirmed()
+                    verified = self.keithley.turn_output_off()
                 except Exception as e:
                     verified = False
                     self._events.warn('cleanup', f"Warning: cleanup error: {e}")
