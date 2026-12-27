@@ -29,3 +29,22 @@ test("a run nobody answers says what is wrong and what to check, until it is rea
   await app.startRun();
   await expect(failure).toContainText("Nothing answers at GPIB0::5::INSTR");
 });
+
+test("what a run warns of about its data is on the display, once", async ({ app, backend, page }) => {
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await backend.call("PATCH", "/profiles/Ada", { file: { auto_save_interval: 1 } });
+  await app.startRun();
+  await app.measureMore(2);
+  await backend.renameDataFolder("Ada");
+  const warning = app.main.getByRole("status").filter({ hasText: "Auto-save failed" });
+  await expect(warning).toBeVisible();
+  await expect(app.main.getByText(/Auto-save failed/)).toHaveCount(1);
+  await warning.getByRole("button", { name: "Seen" }).click();
+  // The run goes on saying so every second.
+  await app.measureMore(8);
+  await expect(warning).toBeHidden();
+  await page.reload();
+  await expect(app.runBar).toContainText(/Resistance\s*film 3/);
+  await app.measureMore(8);
+  await expect(warning).toBeHidden();
+});

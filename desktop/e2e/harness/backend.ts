@@ -4,7 +4,7 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { parseDataFile, type DataFile } from "./dataFile.ts";
@@ -121,6 +121,12 @@ export class Backend {
 
   async addOperator(name: string): Promise<void> {
     await this.call("POST", "/users", { username: name });
+  }
+
+  /** Somebody tidies up while a run is going: an operator's folder is renamed. */
+  async renameDataFolder(operator: string): Promise<void> {
+    const folder = join(this.folder, "measurement_data");
+    await rename(join(folder, operator), join(folder, `${operator} old`));
   }
 
   // --- what is on disk ------------------------------------------------------

@@ -14,6 +14,7 @@ import { CutOff } from "./CutOff";
 import { FailedRun } from "./FailedRun";
 import styles from "./Incidents.module.css";
 import { OutputLeftOn } from "./OutputLeftOn";
+import { RunWarnings } from "./RunWarnings";
 
 export function Incidents() {
   const session = useSession();
@@ -34,6 +35,7 @@ export function Incidents() {
       {lost ? null : (status?.output_may_be_on ?? []).map((output) => <OutputLeftOn key={output.address} {...output} />)}
       <CutOff />
       <FailedRun />
+      <RunWarnings />
       {commands.error ? <Notice tone="attention" title={commands.error} /> : null}
       {status?.mode === "sweep" && status.state === "stopping" ? (
         <Notice tone="attention" title="The instrument finishes the leg it is on, then turns the output off." />
