@@ -61,6 +61,42 @@ _TEXT_KEYS = ('spot.map_id', 'spot.label', 'sample', 'started_at', 'spot_stats.e
 
 QUANTITIES = ('rs', 'rho', 'sigma')
 
+#: Header ``params`` -> the setting it recorded, for all that decides how the
+#: rows got Rs and rho.
+_CORRECTION_PARAMS = {
+    'probe_spacing_cm': 'fpp_spacing_cm',
+    'thickness_um': 'fpp_thickness_um',
+    'k_factor': 'fpp_k_factor',
+    'alpha': 'fpp_alpha',
+    'model': 'fpp_model',
+    'diameter_cm': 'fpp_diameter_cm',
+    'geometry': 'fpp_geometry',
+    'temperature_c': 'fpp_temperature_c',
+    'dopant_type': 'fpp_dopant_type',
+}
+
+
+class SpotSettings(EventModel):
+    """What a spot was measured with, from its file's header: the drive, and
+    everything that decided how its rows got Rs and rho. Absent where the
+    header does not say; on ``method`` f84, K, alpha and the model played no
+    part."""
+
+    source_current_a: Optional[float] = None
+    voltage_compliance_v: Optional[float] = None
+    delta_mode: Optional[bool] = None
+    nplc: Optional[float] = None
+    method: Optional[str] = None
+    probe_spacing_cm: Optional[float] = None
+    thickness_um: Optional[float] = None
+    k_factor: Optional[float] = None
+    alpha: Optional[float] = None
+    model: Optional[str] = None
+    diameter_cm: Optional[float] = None
+    geometry: Optional[str] = None
+    temperature_c: Optional[float] = None
+    dopant_type: Optional[str] = None
+
 
 class SpotExclusion(EventModel):
     """Why a spot does not count, who said so and when."""
@@ -95,6 +131,7 @@ class MapSpot(EventModel):
     superseded: List[str] = Field(default_factory=list)
     #: Set for a spot left out of the map's statistics; its readings stay.
     excluded: Optional[SpotExclusion] = None
+    settings: SpotSettings = Field(default_factory=SpotSettings)
     stats: SpotStats
 
 
@@ -122,9 +159,11 @@ class SpotMap(EventModel):
     """A map: its spots in index order and the spread between them.
 
     The spread is over the spots that are not ``excluded``. ``edits`` is every
-    decision people made about them, oldest first. ``edits_unread`` says why
-    those could not be read, and then nothing is left out: do not take the
-    mean for the one somebody settled on.
+    decision people made about them, oldest first. ``differs`` names the
+    settings that decide Rs or rho and were not the same for all of the spots
+    that count, so that their spread is not only the film's. ``edits_unread``
+    says why the decisions could not be read, and then nothing is left out: do
+    not take the mean for the one somebody settled on.
     """
 
     map_id: str
@@ -134,6 +173,7 @@ class SpotMap(EventModel):
     rs: InterSpotStats
     rho: InterSpotStats
     sigma: InterSpotStats
+    differs: List[str] = Field(default_factory=list)
     skipped: List[SkippedRun] = Field(default_factory=list)
     edits: List[MapEdit] = Field(default_factory=list)
     edits_unread: Optional[str] = None
@@ -296,23 +336,31 @@ def _map_spot(path: Path, meta: Dict[str, Any], stats: SpotStats) -> MapSpot:
         sample=None if meta.get('sample') is None else str(meta.get('sample')),
         started_at=None if meta.get('started_at') is None else str(meta.get('started_at')),
         file=path.name,
+        settings=_spot_settings(meta),
         stats=stats,
     )
 
 
-#: Header ``params`` -> the setting it recorded, for all that decides how the
-#: rows got Rs and rho.
-_CORRECTION_PARAMS = {
-    'probe_spacing_cm': 'fpp_spacing_cm',
-    'thickness_um': 'fpp_thickness_um',
-    'k_factor': 'fpp_k_factor',
-    'alpha': 'fpp_alpha',
-    'model': 'fpp_model',
-    'diameter_cm': 'fpp_diameter_cm',
-    'geometry': 'fpp_geometry',
-    'temperature_c': 'fpp_temperature_c',
-    'dopant_type': 'fpp_dopant_type',
-}
+def _spot_settings(meta: Dict[str, Any]) -> SpotSettings:
+    found = {'source_current_a': meta.get('params.source_current_A'),
+             'voltage_compliance_v': meta.get('params.voltage_compliance_V'),
+             'delta_mode': meta.get('params.delta_mode'),
+             'nplc': meta.get('nplc'),
+             'method': meta.get('params.method')}
+    found.update({name: meta.get(f'params.{name}') for name in _CORRECTION_PARAMS})
+    # A temperature that was not measured is written NaN; here it is absent.
+    return SpotSettings(**{name: None if isinstance(value, float) and math.isnan(value) else value
+                           for name, value in found.items()})
+
+
+def _differing(settings: List[SpotSettings]) -> List[str]:
+    """The settings behind Rs and rho that the spots do not share."""
+    if len({s.method for s in settings}) > 1:
+        # The rest follow from it: K means nothing to F84, nor a size to K.
+        return ['method']
+    unused = ('k_factor', 'alpha', 'model') if settings and settings[0].method == 'f84' else ()
+    return [name for name in _CORRECTION_PARAMS
+            if name not in unused and len({getattr(s, name) for s in settings}) > 1]
 
 
 def _record_at(meta: Dict[str, Any], x_mm: float, y_mm: float) -> SpotRecord:
@@ -412,14 +460,15 @@ def assemble_map(directory: Union[str, Path], map_id: str) -> SpotMap:
         # Unreadable, or a place that makes no sense with the run's header.
         edits, edits_unread = [], brief(exc)
         spots, skipped = spots_of(runs)
-    counted = [spot.stats for spot in spots if spot.excluded is None]
+    counted = [spot for spot in spots if spot.excluded is None]
     return SpotMap(
         map_id=map_id,
         image=read_map_image(directory, map_id),
         spots=spots,
-        rs=inter_spot_statistics([stats.rs.mean for stats in counted]),
-        rho=inter_spot_statistics([stats.rho.mean for stats in counted]),
-        sigma=inter_spot_statistics([stats.sigma.mean for stats in counted]),
+        rs=inter_spot_statistics([spot.stats.rs.mean for spot in counted]),
+        rho=inter_spot_statistics([spot.stats.rho.mean for spot in counted]),
+        sigma=inter_spot_statistics([spot.stats.sigma.mean for spot in counted]),
+        differs=_differing([spot.settings for spot in counted]),
         skipped=sorted(unreadable + skipped, key=lambda run: run.file),
         edits=edits,
         edits_unread=edits_unread,

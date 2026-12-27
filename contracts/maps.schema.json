@@ -416,6 +416,9 @@
               "default": null,
               "title": "Sample"
             },
+            "settings": {
+              "$ref": "#/$defs/SpotSettings"
+            },
             "started_at": {
               "anyOf": [
                 {
@@ -652,6 +655,182 @@
           "title": "SpotExclusion",
           "type": "object"
         },
+        "SpotSettings": {
+          "additionalProperties": false,
+          "description": "What a spot was measured with, from its file's header: the drive, and\neverything that decided how its rows got Rs and rho. Absent where the\nheader does not say; on ``method`` f84, K, alpha and the model played no\npart.",
+          "properties": {
+            "alpha": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Alpha"
+            },
+            "delta_mode": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Delta Mode"
+            },
+            "diameter_cm": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Diameter Cm"
+            },
+            "dopant_type": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Dopant Type"
+            },
+            "geometry": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Geometry"
+            },
+            "k_factor": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "K Factor"
+            },
+            "method": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Method"
+            },
+            "model": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Model"
+            },
+            "nplc": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Nplc"
+            },
+            "probe_spacing_cm": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Probe Spacing Cm"
+            },
+            "source_current_a": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Source Current A"
+            },
+            "temperature_c": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Temperature C"
+            },
+            "thickness_um": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Thickness Um"
+            },
+            "voltage_compliance_v": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Voltage Compliance V"
+            }
+          },
+          "title": "SpotSettings",
+          "type": "object"
+        },
         "SpotStats": {
           "additionalProperties": false,
           "description": "The statistics block of a four-point run, as its file footer has it.\n\n``n`` samples entered the statistics; ``n_excluded`` were flagged and left\nout: held by a limit, so that they record a bound rather than a\nmeasurement, or not known to be what the run asked for.",
@@ -743,8 +922,15 @@
         }
       },
       "additionalProperties": false,
-      "description": "A map: its spots in index order and the spread between them.\n\nThe spread is over the spots that are not ``excluded``. ``edits`` is every\ndecision people made about them, oldest first. ``edits_unread`` says why\nthose could not be read, and then nothing is left out: do not take the\nmean for the one somebody settled on.",
+      "description": "A map: its spots in index order and the spread between them.\n\nThe spread is over the spots that are not ``excluded``. ``edits`` is every\ndecision people made about them, oldest first. ``differs`` names the\nsettings that decide Rs or rho and were not the same for all of the spots\nthat count, so that their spread is not only the film's. ``edits_unread``\nsays why the decisions could not be read, and then nothing is left out: do\nnot take the mean for the one somebody settled on.",
       "properties": {
+        "differs": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Differs",
+          "type": "array"
+        },
         "edits": {
           "items": {
             "$ref": "#/$defs/MapEdit"

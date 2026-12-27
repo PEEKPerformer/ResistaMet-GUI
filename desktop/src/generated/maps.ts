@@ -24,11 +24,14 @@ export interface MapEditRequest {
  * A map: its spots in index order and the spread between them.
  *
  * The spread is over the spots that are not ``excluded``. ``edits`` is every
- * decision people made about them, oldest first. ``edits_unread`` says why
- * those could not be read, and then nothing is left out: do not take the
- * mean for the one somebody settled on.
+ * decision people made about them, oldest first. ``differs`` names the
+ * settings that decide Rs or rho and were not the same for all of the spots
+ * that count, so that their spread is not only the film's. ``edits_unread``
+ * says why the decisions could not be read, and then nothing is left out: do
+ * not take the mean for the one somebody settled on.
  */
 export interface SpotMap {
+  differs?: string[];
   edits?: MapEdit[];
   edits_unread?: string | null;
   image?: MapImage | null;
@@ -134,6 +137,7 @@ export interface MapSpot {
   relative_error?: number | null;
   relative_error_rows?: number | null;
   sample?: string | null;
+  settings?: SpotSettings;
   started_at?: string | null;
   stats: SpotStats;
   superseded?: string[];
@@ -147,6 +151,28 @@ export interface SpotExclusion {
   at: string;
   by: string;
   reason: string;
+}
+/**
+ * What a spot was measured with, from its file's header: the drive, and
+ * everything that decided how its rows got Rs and rho. Absent where the
+ * header does not say; on ``method`` f84, K, alpha and the model played no
+ * part.
+ */
+export interface SpotSettings {
+  alpha?: number | null;
+  delta_mode?: boolean | null;
+  diameter_cm?: number | null;
+  dopant_type?: string | null;
+  geometry?: string | null;
+  k_factor?: number | null;
+  method?: string | null;
+  model?: string | null;
+  nplc?: number | null;
+  probe_spacing_cm?: number | null;
+  source_current_a?: number | null;
+  temperature_c?: number | null;
+  thickness_um?: number | null;
+  voltage_compliance_v?: number | null;
 }
 /**
  * The statistics block of a four-point run, as its file footer has it.

@@ -665,8 +665,9 @@ def _register_results(server: MCPServer, backend: Backend) -> None:
         return result(await ask(backend, 'GET', '/maps', params={'user': user}))
 
     server.add_tool(list_maps, annotations=READ, title="List maps", description=(
-        "The four-point map ids a user's runs name. A map is the set of four-point runs "
-        "that share a map_id, one spot each."))
+        "A user's four-point maps, newest first: the ids, and per map (entries) its sample, "
+        "time, number of spots and mean sheet resistance. A map is the set of four-point "
+        "runs that share a map_id, one spot each."))
 
     async def get_map(
             map_id: Annotated[str, Field(description="As list_maps gives it.")],
@@ -679,7 +680,9 @@ def _register_results(server: MCPServer, backend: Backend) -> None:
         "A four-point map assembled from the run files now: each spot's index, label, "
         "position (x_mm, y_mm, angle_deg), data file and statistics (rs in ohm/sq, rho "
         "in ohm cm, sigma in S/cm: mean, sd, u_total), the statistics across spots, runs "
-        "that could not be read (skipped), and the stored sample photo, if any."))
+        "that could not be read (skipped), and the stored sample photo, if any. A spot a "
+        "person left out has excluded, with the reason, and is not in the statistics across "
+        "spots; differs names settings that were not the same for all of them."))
 
 
 def _segment(value: str) -> str:
