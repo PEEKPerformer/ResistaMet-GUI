@@ -12,13 +12,44 @@ from ..accuracy import (
     current_source_uncertainty, current_uncertainty,
     resistance_uncertainty, voltage_source_uncertainty, voltage_uncertainty,
 )
-from ..constants import KEITHLEY_COMPLIANCE_MAGIC_NUMBER
+from ..constants import KEITHLEY_COMPLIANCE_MAGIC_NUMBER, KEITHLEY_STAT_BIT_COMPLIANCE
 from ..data_export import splice_before_tail
 
 
-def _is_overflow(reading) -> bool:
+def is_overflow(reading) -> bool:
     """True for the 2400's overflow value (+9.9E37; 9.91E37 on some paths)."""
     return bool(np.isfinite(reading) and abs(reading) >= KEITHLEY_COMPLIANCE_MAGIC_NUMBER)
+
+
+def measured(reading) -> float:
+    """The reading, or NaN for the overflow value.
+
+    That value says the instrument had nothing to report, and as a number it
+    ruins whatever it enters: a mean, a plot's axis, a V/I. No row, event or
+    calculation gets it. The caller flags the row, which is what is left to
+    tell an overflow from a reply that could not be read.
+    """
+    return float('nan') if is_overflow(reading) else reading
+
+
+def _elements(parts, count):
+    """The first ``count`` elements of a reply, and whether any overflowed.
+
+    An overflow is NaN; so is an element that is missing, and every element
+    of a reply that is not numbers.
+    """
+    try:
+        values = [float(part) for part in parts[:count]]
+    except ValueError:
+        values = []
+    values += [float('nan')] * (count - len(values))
+    return [measured(value) for value in values], any(map(is_overflow, values))
+
+
+def sweep_point(voltage, current, stat):
+    """One sweep point as its row has it: V, I and the compliance flag."""
+    flagged = stat & KEITHLEY_STAT_BIT_COMPLIANCE or is_overflow(voltage) or is_overflow(current)
+    return measured(voltage), measured(current), 'COMP' if flagged else 'OK'
 
 
 def _number(settings, key, default):
@@ -86,12 +117,7 @@ def parse_resistance(parts, stat_word, hw_compliance, measurement_settings, nplc
     data_dict = {}
     # Fixed-order output: VOLT, CURR, RES, [TIME], STAT.
     # We requested VOLT,CURR,RES,STAT so parts is V, I, R, STAT.
-    try:
-        voltage = float(parts[0])
-        current = float(parts[1]) if len(parts) > 1 else float('nan')
-        value = float(parts[2]) if len(parts) > 2 else float('nan')
-    except Exception:
-        voltage = float('nan'); current = float('nan'); value = float('nan')
+    (voltage, current, value), overflowed = _elements(parts, 3)
     compliance_type = 'Voltage'
     # The ohms function does not set the compliance bit (2400 and 2420,
     # bench 2026-09-18), and in manual range it reports the programmed
@@ -107,15 +133,15 @@ def parse_resistance(parts, stat_word, hw_compliance, measurement_settings, nplc
     # status bit and the overflow value the instrument returns once the top
     # range is exceeded.
     if getattr(mode_state, 'auto_range', False):
-        at_limit = _is_overflow(voltage) or _is_overflow(value)
+        at_limit = False
     else:
         comp_limit_v = getattr(mode_state, 'voltage_compliance_v', float('inf'))
         if not np.isfinite(comp_limit_v) or comp_limit_v <= 0:
             comp_limit_v = float(measurement_settings.get('res_voltage_compliance', float('inf')) or float('inf'))
         at_limit = np.isfinite(voltage) and abs(voltage) >= comp_limit_v * 0.99
-    if hw_compliance or at_limit:
+    if hw_compliance or at_limit or overflowed:
         compliance_status = 'V_COMP'
-    if not np.isfinite(value):
+    if not np.isfinite(value) and not overflowed:
         value = float('nan')
         events.warn('invalid_reading', f"Invalid value detected ({reading_str})")
     # Apply software cable null if set (R only — V and I
@@ -147,32 +173,23 @@ def parse_source_v(parts, stat_word, hw_compliance, measurement_settings, nplc,
     # VOLT, CURR, STAT. In source_v mode the VOLT
     # element echoes the source setpoint (V_set), so
     # it's the right input for the source-accuracy spec.
-    try:
-        voltage = float(parts[0])
-        current = float(parts[1]) if len(parts) > 1 else float('nan')
-    except Exception:
-        voltage = float('nan'); current = float('nan')
+    (voltage, current), overflowed = _elements(parts, 2)
     # V_set is the level that was programmed, not the VOLT element.
     voltage = _commanded(measurement_settings, 'vsource_voltage', voltage)
     compliance_type = 'Current'
     comp_limit_i = measurement_settings.get('vsource_current_compliance')
-    if hw_compliance or (np.isfinite(current) and abs(current) >= comp_limit_i * 0.99):
+    if hw_compliance or overflowed or (np.isfinite(current) and abs(current) >= comp_limit_i * 0.99):
         compliance_status = 'I_COMP'
     sigma_v_src = voltage_source_uncertainty(voltage, model=model_name)
-    if _is_overflow(current):
-        # The overflow value is not a current; it has no accuracy.
-        sigma_i_meas = float('nan')
-    else:
-        sigma_i_meas = current_uncertainty(
-            current, model=model_name, nplc=nplc,
-            fixed_range=fixed_range_for(measurement_settings,
-                                        'vsource_current_range_auto',
-                                        'vsource_current_compliance'))
+    sigma_i_meas = current_uncertainty(
+        current, model=model_name, nplc=nplc,
+        fixed_range=fixed_range_for(measurement_settings,
+                                    'vsource_current_range_auto',
+                                    'vsource_current_compliance'))
     # σ on R = V_set / I_meas: RSS of relative uncertainties.
     # NaN-safe — current_unc inherits NaN when current is 0
     # and we already gate that below.
-    if (np.isfinite(voltage) and np.isfinite(current) and current != 0 and voltage != 0
-            and not _is_overflow(current)):
+    if np.isfinite(voltage) and np.isfinite(current) and current != 0 and voltage != 0:
         r_calc = voltage / current
         rel = (sigma_v_src / voltage) ** 2 + (sigma_i_meas / current) ** 2
         sigma_r = abs(r_calc) * np.sqrt(rel)
@@ -198,29 +215,20 @@ def parse_source_i(parts, stat_word, hw_compliance, measurement_settings, nplc,
     data_dict = {}
     # CURR element echoes I_set in source_i mode; VOLT
     # is the sense reading.
-    try:
-        voltage = float(parts[0])
-        current = float(parts[1]) if len(parts) > 1 else float('nan')
-    except Exception:
-        voltage = float('nan'); current = float('nan')
+    (voltage, current), overflowed = _elements(parts, 2)
     # I_set is the level that was programmed, not the CURR element.
     current = _commanded(measurement_settings, 'isource_current', current)
     compliance_type = 'Voltage'
     comp_limit_v = measurement_settings.get('isource_voltage_compliance')
-    if hw_compliance or (np.isfinite(voltage) and abs(voltage) >= comp_limit_v * 0.99):
+    if hw_compliance or overflowed or (np.isfinite(voltage) and abs(voltage) >= comp_limit_v * 0.99):
         compliance_status = 'V_COMP'
-    if _is_overflow(voltage):
-        # The overflow value is not a voltage; it has no accuracy.
-        sigma_v_meas = float('nan')
-    else:
-        sigma_v_meas = voltage_uncertainty(
-            voltage, model=model_name, nplc=nplc,
-            fixed_range=fixed_range_for(measurement_settings,
-                                        'isource_voltage_range_auto',
-                                        'isource_voltage_compliance'))
+    sigma_v_meas = voltage_uncertainty(
+        voltage, model=model_name, nplc=nplc,
+        fixed_range=fixed_range_for(measurement_settings,
+                                    'isource_voltage_range_auto',
+                                    'isource_voltage_compliance'))
     sigma_i_src = current_source_uncertainty(current, model=model_name)
-    if (np.isfinite(voltage) and np.isfinite(current) and current != 0 and voltage != 0
-            and not _is_overflow(voltage)):
+    if np.isfinite(voltage) and np.isfinite(current) and current != 0 and voltage != 0:
         r_calc = voltage / current
         rel = (sigma_v_meas / voltage) ** 2 + (sigma_i_src / current) ** 2
         sigma_r = abs(r_calc) * np.sqrt(rel)
@@ -244,11 +252,7 @@ def parse_four_point(parts, stat_word, hw_compliance, measurement_settings, nplc
     compliance_status = 'OK'
     compliance_type = None
     data_dict = {}
-    try:
-        voltage = float(parts[0])
-        current = float(parts[1]) if len(parts) > 1 else float('nan')
-    except Exception:
-        voltage = float('nan'); current = float('nan')
+    (voltage, current), overflowed = _elements(parts, 2)
     # The current is the one programmed, not the CURR element (see
     # _commanded). A delta-mode reading is synthesized by the run with the
     # programmed magnitude already in that place, so it is left as it is.
@@ -258,7 +262,7 @@ def parse_four_point(parts, stat_word, hw_compliance, measurement_settings, nplc
             current = float(programmed)
     compliance_type = 'Voltage'
     comp_limit_v = measurement_settings.get('fpp_voltage_compliance')
-    if hw_compliance or (np.isfinite(voltage) and abs(voltage) >= comp_limit_v * 0.99):
+    if hw_compliance or overflowed or (np.isfinite(voltage) and abs(voltage) >= comp_limit_v * 0.99):
         compliance_status = 'V_COMP'
     data_dict = {'voltage': voltage, 'current': current}
 
@@ -424,11 +428,7 @@ def build_row(mode, elapsed_time, data_dict, compliance_status, event_marker,
         # source_v or source_i
         v = data_dict.get('voltage', float('nan'))
         i = data_dict.get('current', float('nan'))
-        # An overflow reading (9.9e37) is finite, and V/I of it is a number
-        # of the order 1e40 that looks like a result.
-        usable = (np.isfinite(v) and np.isfinite(i) and i != 0
-                  and not _is_overflow(v) and not _is_overflow(i))
-        r = (v / i) if usable else float('nan')
+        r = (v / i) if np.isfinite(v) and np.isfinite(i) and i != 0 else float('nan')
         r_unc = data_dict.get('resistance_unc', float('nan'))
         if mode == 'source_v':
             i_unc = data_dict.get('current_unc', float('nan'))

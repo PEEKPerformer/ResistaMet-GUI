@@ -286,10 +286,10 @@ class TestEveryRawReadingIsChecked:
         errors = [e.payload['message'] for e in sink.of_type('error')]
         assert any('V_21,34' in m and '1 of 3' in m for m in errors), errors
         assert sink.of_type('vdp_result') == []
-        # The row keeps the instrument's own value, not a mean.
+        # Not a mean of the others either: the geometry has no +I voltage.
         rows = _rows(sink)
         assert len(rows) == 1
-        assert float(rows[0]['V_pos']) == pytest.approx(KEITHLEY_COMPLIANCE_MAGIC_NUMBER)
+        assert math.isnan(float(rows[0]['V_pos']))
         assert float(rows[0]['V_neg']) == pytest.approx(-0.1)
         assert rows[0]['compliance'] == 'V_COMP'
         footer = _footer(sink)

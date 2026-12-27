@@ -13,7 +13,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, Iterator, List, Tuple
 
-from ..constants import KEITHLEY_COMPLIANCE_MAGIC_NUMBER as _OVERFLOW_READING
 from ..constants import KEITHLEY_STAT_BIT_COMPLIANCE as _STAT_BIT_COMPLIANCE
 from ..data_export import (build_metadata, effective_filter_type, get_column_config,
                            make_exporter)
@@ -24,6 +23,7 @@ from .control import OK_REASONS, RunStopped
 from .events import PAYLOAD_MODELS
 from .instrument_lock import HeldInstrument, InstrumentBusy
 from .run_files import create_base_path, finalize_failure
+from .samples import measured
 
 logger = logging.getLogger(__name__)
 
@@ -63,12 +63,12 @@ def _step(reason: str, source: str, doing: str) -> Iterator[None]:
 class _Reading:
     """One polarity of one geometry: N raw ``:READ?`` reduced to a voltage.
 
-    ``voltage`` is the mean of the raw voltages, unless one of them is not
-    a voltage at all (the 9.9e37 overflow value, or not finite): then it is
-    that raw value, so that one overflow among several is not averaged
-    into a number that looks like a measurement. ``unusable`` counts them.
-    ``in_compliance`` is true when any raw reading had the compliance
-    status bit set or was within 1 % of the voltage limit.
+    ``voltage`` is the mean of the raw voltages, or NaN when one of them is
+    not a voltage at all (the 9.9e37 overflow value, or not finite), so that
+    one overflow among several is not averaged into a number that looks like
+    a measurement. ``unusable`` counts them. ``in_compliance`` is true when
+    any raw reading had the compliance status bit set or was within 1 % of
+    the voltage limit, as an overflow always is.
     """
 
     __slots__ = ('voltage', 'in_compliance', 'unusable', 'count')
@@ -606,12 +606,11 @@ class VdpRun:
             for label, reading in ((geom.label_pos, pos), (geom.label_neg, neg)):
                 if reading.unusable:
                     # No result can come of this run, so it ends here rather
-                    # than after the remaining rewirings. The row above
-                    # keeps the raw value for the record.
+                    # than after the remaining rewirings.
                     raise _VdpFailed('read_error', 'smu',
                         f"{label} is not a usable voltage: {reading.unusable} of "
                         f"{reading.count} raw reading(s) at {geom.name} overflowed or "
-                        f"were not a number ({reading.voltage!r}). Check the connections "
+                        f"were not a number. Check the connections "
                         f"and the voltage range for that geometry and measure again.")
 
     def _compute_vdp_combined_uncertainty(self, result):
@@ -665,14 +664,13 @@ class VdpRun:
             parts = [p.strip() for p in raw.split(',')]
             values.append(float(parts[0]))
             stat_or |= int(float(parts[-1]))
-        unusable = [v for v in values
-                    if not math.isfinite(v) or abs(v) >= _OVERFLOW_READING]
+        unusable = sum(not math.isfinite(measured(v)) for v in values)
         at_limit = self._v_comp > 0 and any(
             math.isfinite(v) and abs(v) >= self._v_comp * _COMPLIANCE_FRACTION
             for v in values)
-        voltage = unusable[0] if unusable else sum(values) / n
+        voltage = float('nan') if unusable else sum(values) / n
         return _Reading(voltage, bool(stat_or & _STAT_BIT_COMPLIANCE) or at_limit,
-                        len(unusable), n)
+                        unusable, n)
 
     def _compute_and_emit_result(self) -> None:
         from ..calculations_vdp import calculate_van_der_pauw

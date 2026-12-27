@@ -214,7 +214,7 @@ class TestAnOverflowIsNotAResult:
         assert math.isnan(data['voltage_unc']) and math.isnan(data['resistance_unc'])
         row, _ = build_row('source_i', 0.0, data, status, '', settings, 1.0, False,
                            '2420', None)
-        assert row[1] == OVERFLOW           # the reading itself is kept
+        assert math.isnan(row[1])
         assert math.isnan(row[3])           # 9.9e40 ohm is not written
 
     def test_source_v_overflow_current(self):
@@ -226,4 +226,4 @@ class TestAnOverflowIsNotAResult:
         assert math.isnan(data['current_unc'])
         row, _ = build_row('source_v', 0.0, data, status, '', settings, 1.0, False,
                            '2420', None)
-        assert math.isnan(row[3])
+        assert math.isnan(row[2]) and math.isnan(row[3])

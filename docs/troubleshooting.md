@@ -122,11 +122,11 @@ With NI-VISA on Windows the adapter is driven by NI's software, not by this driv
 
 ## Compliance and reading anomalies
 
-### Compliance hit (readings show `9.91e37`)
+### Compliance hit (readings show `NaN`)
 
-**Symptom:** A V or I reading suddenly shows `9.91e37` (or `9.9e37`), the `compliance` column in the CSV gets flagged, and the status bar reads `Compliance`.
+**Symptom:** A V or I reading is missing (`NaN` in the file; `9.9e37` in files up to 2.0.0rc4), the `compliance` column in the CSV gets flagged, and the status bar reads `Compliance`.
 
-**Cause:** The measured quantity reached the compliance limit and the Keithley clamped it. `9.91e37` is the magic sentinel value the 2400 family returns for an over-range / compliance condition; ResistaMet detects this via the SCPI STAT word's bit 3.
+**Cause:** The measured quantity reached the compliance limit and the Keithley clamped it. For an over-range / compliance condition the 2400 family returns a sentinel, `9.9e37` or `9.91e37`, instead of a reading; ResistaMet flags the row and writes `NaN`.
 
 **Fix:** Raise the compliance setting for that channel, or lower the source level. If you intended to discover the compliance limit (e.g. you're tracing a diode breakdown), this is the expected behavior — just be aware that the rows with the sentinel are not real measurements.
 

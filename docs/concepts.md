@@ -104,7 +104,7 @@ The per-geometry bar chart on the vdP result panel color-codes the four R values
 
 ## Compliance "magic number" (9.91 × 10³⁷)
 
-When a reading exceeds range or hits compliance, the Keithley 2400 family returns `+9.91E+37` for that channel as a sentinel — IEEE 754 "not-a-number"-ish. ResistaMet flags compliance from the status word's bit 3 and from the 99 %-of-limit test described under [Compliance](#compliance); the sentinel itself is what flags a Resistance-mode row in Auto range, where neither of the other two signs is available.
+When a reading exceeds range or hits compliance, the Keithley 2400 family returns `+9.91E+37` for that channel as a sentinel — IEEE 754 "not-a-number"-ish. ResistaMet flags compliance from the status word's bit 3 and from the 99 %-of-limit test described under [Compliance](#compliance); a sentinel flags the row in every mode, and is what does so for a Resistance-mode row in Auto range, where neither of the other two signs is available. It is never recorded as a reading: the file has `NaN` in its place, and the plots a gap.
 
 ## Touch-safety warning
 
