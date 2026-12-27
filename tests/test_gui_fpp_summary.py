@@ -31,7 +31,7 @@ class _Signal:
 class _StubWorker:
     filename = ''
 
-    def __init__(self, mode, sample_name, username, settings):
+    def __init__(self, mode, sample_name, username, settings, known_instrument=None):
         self.settings = settings
 
     def __getattr__(self, name):

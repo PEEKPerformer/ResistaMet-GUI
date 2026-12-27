@@ -128,7 +128,9 @@ Before any run whose gating voltage reaches the threshold, ResistaMet shows a wa
 - **I-V Sweep**: `max(|sweep_start|, |sweep_stop|)` when sourcing voltage, otherwise the compliance
 - **4-wire I-V Sweep that sources voltage**: the largest voltage the connected model has (1100 V, the largest of the family, until it has been identified), however small the sweep. If a sense lead comes off, the instrument senses 0 V and raises its output to make up for it, "to possibly hazardous levels" (2400 user's manual, 2-7). 2-wire sense does not do this
 
-The question about a lost sense lead has a silence of its own. Silencing it, for 7 days or for a year, stops that question for sweeps that stay below the threshold by themselves, and leaves every other warning on.
+The question about a lost sense lead has a silence of its own. Silencing it, for 7 days or for a year, stops that question for sweeps that stay below the threshold by themselves, and leaves every other warning on. It covers no more than the voltage the question named.
+
+The question goes by the instrument last seen at the address. When another one answers there, one that can put more on the leads, the go-ahead was for the wrong voltage: the run asks again, silenced or not, with the new number, before its output comes on. A run an AI agent started is refused there instead, with the reason `model_changed`; started again, it is judged by the instrument that is there.
 
 A run started through the [API](api.md) has no dialog to show, so the run itself stops at a `safety_voltage_ack` prompt before the instrument is opened and waits for a person to acknowledge or cancel; the desktop app presents that prompt as a dialog that cannot be dismissed.
 

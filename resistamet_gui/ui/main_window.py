@@ -2253,6 +2253,11 @@ class ResistanceMeterApp(QMainWindow):
         self._known_instrument = {'address': self._gpib_address(self.user_settings),
                                   **limits_of(_MODELS.get(model_name))}
 
+    def _known_at(self, settings: Dict) -> Optional[Dict]:
+        """The instrument these settings address, if it has said what it is."""
+        known = self._known_instrument
+        return known if known and known['address'] == self._gpib_address(settings) else None
+
     @staticmethod
     def _gpib_address(settings: Optional[Dict]) -> Optional[str]:
         return ((settings or {}).get('measurement') or {}).get('gpib_address')
@@ -2296,10 +2301,7 @@ class ResistanceMeterApp(QMainWindow):
         m = self.user_settings.get('measurement', {})
         # The gathered settings carry the live widget values; the stored
         # profile can be stale by tens of volts.
-        known = self._known_instrument
-        if known and known['address'] != self._gpib_address(settings):
-            known = None        # another instrument, which has not said what it is
-        check = is_potentially_hazardous(settings, mode, instrument=known)
+        check = is_potentially_hazardous(settings, mode, instrument=self._known_at(settings))
         if not check.hazardous or warning_silenced(self.user_settings, time.time(), check):
             return True
 
@@ -2317,6 +2319,7 @@ class ResistanceMeterApp(QMainWindow):
             if lead_only:
                 m['safety_sense_lead_silenced_until'] = (
                     time.time() + MAX_SILENCE_DAYS * SECONDS_PER_DAY)
+                m['safety_sense_lead_silenced_v'] = check.voltage_v
             else:
                 m['safety_voltage_warn_silenced'] = True
             try:
@@ -2407,8 +2410,10 @@ class ResistanceMeterApp(QMainWindow):
                 and getattr(self, 'tab_four_point', None) is not None
                 and hasattr(self.tab_four_point, 'fpp_temp_readout')):
             self.tab_four_point.fpp_temp_readout.setText("Aux: —")
-        self.measurement_worker = MeasurementWorker(mode=mode, sample_name=sample_name, username=self.current_user, settings=current_settings)
+        self.measurement_worker = MeasurementWorker(mode=mode, sample_name=sample_name, username=self.current_user, settings=current_settings,
+                                                    known_instrument=self._known_at(current_settings))
         self.measurement_worker.instrument_identified.connect(self._on_instrument_identified)
+        self.measurement_worker.voltage_question.connect(self.on_voltage_question)
         self._last_fpp_derived = None
         if mode == 'four_point':
             self._fpp_run = {'measurement': dict(current_settings['measurement']), 'method': None}
@@ -3054,7 +3059,7 @@ class ResistanceMeterApp(QMainWindow):
         # Non-blocking: show in status bar instead of modal popup
         self.statusBar().showMessage(f"⚠️ {limit.upper()} — {mode} measurement", 10000)
 
-    def _ask_autoselect_proceed(self, title: str, text: str, informative: str) -> bool:
+    def _ask_proceed(self, title: str, text: str, informative: str) -> bool:
         """Modal Proceed/Abort for the 4PP current finder; True = proceed.
 
         Apart from on_autoselect_decision so that the routing can be tested
@@ -3084,6 +3089,13 @@ class ResistanceMeterApp(QMainWindow):
         if self._fpp_run is not None:
             self._fpp_run['measurement']['fpp_current'] = current
 
+    def on_voltage_question(self, detail: dict):
+        """Another instrument is there than the one asked about; the output is off."""
+        if self.measurement_worker:
+            self.measurement_worker.voltage_respond(self._ask_proceed(
+                "Touch-safety voltage warning", detail['explanation'],
+                "Fix both sense leads and stay clear of the leads. Start the run?"))
+
     def on_autoselect_decision(self, info: dict):
         """The 4PP current finder is waiting on Proceed/Abort; the output is off."""
         if not self.measurement_worker:
@@ -3095,7 +3107,7 @@ class ResistanceMeterApp(QMainWindow):
             'too_conductive': "Sample too conductive",
             'too_resistive': "Sample too resistive",
         }.get(verdict, "Auto-select current")
-        proceed = self._ask_autoselect_proceed(
+        proceed = self._ask_proceed(
             title, info.get('message', ''), f"Run at {abs(current)*1e3:.4g} mA?")
         self.log_status(
             f"Auto-select ({verdict}): {'Proceed' if proceed else 'Abort'}.", color="orange")

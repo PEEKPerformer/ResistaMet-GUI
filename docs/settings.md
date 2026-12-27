@@ -85,6 +85,7 @@ Applied to the Resistance tab on launch; the tab itself has live widgets that ov
 | **Suppress touch-safety warning for this profile** (`safety_voltage_warn_silenced`) | `False` | Equivalent to clicking "Don't show again" on the modal. Checked too while a timed silence is in force, with its end shown; uncheck to re-enable, which also ends a timed silence. |
 | `safety_voltage_warn_silenced_until` | `null` | Unix time; the warning is silenced until then. Set by answering the desktop prompt "Don't ask again for 7 days" (or `silence_for_days`, [API → Prompts](api.md#prompts)); a time in the past is ignored. The desktop app shows it under Settings ▸ Voltage warning while in force, with **Ask again**. Neither silence applies to a run an AI agent started. |
 | `safety_sense_lead_silenced_until` | `null` | The same for one question alone: a 4-wire voltage sweep that would pass the threshold only if a sense lead came off. Set by the answer to that question, for 7 days or a year. |
+| `safety_sense_lead_silenced_v` | `null` | The voltage that answer was given for, V. A sweep that could reach more, on another model, asks all the same. |
 
 ### Four-point sample outline and spot position
 
