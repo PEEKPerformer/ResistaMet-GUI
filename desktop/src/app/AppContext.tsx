@@ -23,7 +23,7 @@ import {
   setGap,
   setStatus,
 } from "../state/session";
-import { applySample, getSeries, resetSamples } from "../state/samples";
+import { applySample, getSeries, resetSamples, type RunOrigin } from "../state/samples";
 import { applySweepSegment, resetSweep } from "../state/sweep";
 import { applyVdpGeometry, applyVdpResult, resetVdp } from "../state/vdp";
 import { applyGeometryWarning, applySpotComplete, applySpotRunEnded, applySpotRunStarted } from "../state/spots";
@@ -63,15 +63,18 @@ const RUN_STATE_EVENTS: ReadonlySet<AnyEvent["type"]> = new Set([
 function beginRunIfNew(event: AnyEvent): void {
   const runId = event.run_id ?? null;
   let mode: string | null;
+  let origin: RunOrigin | undefined;
   if (event.type === "run_started") {
+    const { sample_name, username, started_at } = event.payload;
     mode = event.payload.mode;
+    origin = { sample: sample_name, operator: username, startedAt: new Date(started_at * 1000) };
   } else if (runId !== null && runId !== getSeries().runId) {
     const status = getSessionSnapshot().status;
     mode = status !== null && status.run_id === runId ? status.mode : null;
   } else {
     return;
   }
-  resetSamples(mode, runId);
+  resetSamples(mode, runId, origin);
   resetSweep(runId);
   resetVdp(runId);
   // A gap is about one run's trace. The stream reports a new run's own gap

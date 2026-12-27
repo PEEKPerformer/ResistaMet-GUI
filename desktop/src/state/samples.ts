@@ -16,10 +16,19 @@ import type { Event } from "../generated/events";
 import { plottable, sampleFlag } from "../lib/reading.ts";
 import { newThinning, thin, type Thinning } from "../lib/thinSeries.ts";
 
+/** Who measured what, and when: what run_started announced. */
+export interface RunOrigin {
+  sample: string | null;
+  operator: string | null;
+  startedAt: Date | null;
+}
+
 export interface SampleSeries {
   /** Which mode produced these samples; a view for another mode shows none. */
   mode: string | null;
   runId: string | null;
+  /** All null for a run whose start was not seen. */
+  origin: RunOrigin;
   /** Elapsed seconds since run start, one per row: one per sample in the
    *  tail, fewer in the thinned history before it. */
   t: number[];
@@ -46,8 +55,10 @@ export interface LatestSample {
   thinned: boolean;
 }
 
-function emptySeries(mode: string | null, runId: string | null): SampleSeries {
-  return { mode, runId, t: [], values: {}, flags: [], marks: [], received: 0, thinning: newThinning() };
+const UNKNOWN_ORIGIN: RunOrigin = { sample: null, operator: null, startedAt: null };
+
+function emptySeries(mode: string | null, runId: string | null, origin = UNKNOWN_ORIGIN): SampleSeries {
+  return { mode, runId, origin, t: [], values: {}, flags: [], marks: [], received: 0, thinning: newThinning() };
 }
 
 let series: SampleSeries = emptySeries(null, null);
@@ -66,12 +77,17 @@ export function getSeries(): SampleSeries {
   return series;
 }
 
+/** Where a run's results came from, for the picture made of them. */
+export function originOf(runId: string | null): RunOrigin {
+  return runId !== null && series.runId === runId ? series.origin : UNKNOWN_ORIGIN;
+}
+
 export function getLatest(): LatestSample | null {
   return latest;
 }
 
-export function resetSamples(mode: string | null = null, runId: string | null = null): void {
-  series = emptySeries(mode, runId);
+export function resetSamples(mode: string | null = null, runId: string | null = null, origin?: RunOrigin): void {
+  series = emptySeries(mode, runId, origin);
   latest = null;
   notify();
 }
