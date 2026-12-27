@@ -20,6 +20,13 @@ export interface TodaysSample {
   note?: string | undefined;
 }
 
+/** For a mode whose runs can be drawn over one another. */
+export interface Compare {
+  /** The samples drawn beside the current one. */
+  shown: ReadonlySet<string>;
+  onToggle: (id: string) => void;
+}
+
 export interface TodaysSamplesProps {
   title: string;
   unit: string;
@@ -30,14 +37,15 @@ export interface TodaysSamplesProps {
   onOpen?: ((id: string) => void) | undefined;
   /** Why the list could not be read; what it shows is then not all. */
   problem?: string | undefined;
+  compare?: Compare | undefined;
 }
 
 type Measured = TodaysSample & { value: number };
 
-export function TodaysSamples({ title, unit, quantity, samples, current, onOpen, problem }: TodaysSamplesProps) {
+export function TodaysSamples({ title, unit, quantity, samples, current, onOpen, problem, compare }: TodaysSamplesProps) {
   const scale = sampleScale(samples.filter((s): s is Measured => s.value !== null));
   return (
-    <section className={styles.today} aria-label={`${title}, today's samples`} data-quantity={quantity}>
+    <section className={styles.today} aria-label={`${title}, today's samples`} data-quantity={quantity} data-compare={compare !== undefined}>
       <header className={styles.title}>
         <h2>{title}</h2>
         <span>today</span>
@@ -47,12 +55,29 @@ export function TodaysSamples({ title, unit, quantity, samples, current, onOpen,
       <ol className={styles.rows}>
         {samples.map((sample) => (
           <li key={sample.id} data-current={sample.id === current}>
+            {compare ? <CompareKey sample={sample} current={sample.id === current} compare={compare} /> : null}
             <Row sample={sample} unit={unit} scale={scale} onOpen={onOpen} />
           </li>
         ))}
       </ol>
       {scale ? <Ends scale={scale} unit={unit} /> : null}
     </section>
+  );
+}
+
+/** A piece of the curve as it is drawn: full for the current sample, grey for
+ *  one drawn behind it, a dashed one to press for the others. */
+function CompareKey({ sample, current, compare }: { sample: TodaysSample; current: boolean; compare: Compare }) {
+  const line = (
+    <svg viewBox="0 0 20 16" aria-hidden="true">
+      <path d="M2 13C7 12 13 6 18 3" />
+    </svg>
+  );
+  if (current) return <span className={styles.compare}>{line}</span>;
+  return (
+    <button type="button" className={styles.compare} aria-pressed={compare.shown.has(sample.id)} aria-label={`Draw ${sample.name}, ${sample.time}, behind`} onClick={() => compare.onToggle(sample.id)}>
+      {line}
+    </button>
   );
 }
 

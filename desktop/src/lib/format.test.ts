@@ -31,3 +31,9 @@ test("axis labels carry no more decimals than the ticks need", () => {
   // Binary floating point is not a reason for another digit.
   assert.deepEqual(axisLabels([1.1, 1.2, 1.2 + 0.1], "V"), ["1.1 V", "1.2 V", "1.3 V"]);
 });
+
+test("a tick by itself is written as short as it is", () => {
+  // 1e-5 / 1e-6 is 10.000000000000002 to a computer.
+  assert.deepEqual(axisLabels([1e-5], "Ω"), ["10 µΩ"]);
+  assert.deepEqual(axisLabels([2.5e-3], "V"), ["2.5 mV"]);
+});

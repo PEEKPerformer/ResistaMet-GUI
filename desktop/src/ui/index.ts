@@ -8,7 +8,7 @@ export { FixedField, TextField, type TextFieldProps } from "./Field/Field";
 export { NumberField, type NumberFieldProps } from "./Field/NumberField";
 export { Key, type KeyProps } from "./Key/Key";
 export { Notice, Reason, type NoticeProps } from "./Notice/Notice";
-export { Readout, type ReadoutProps } from "./Readout/Readout";
+export { Readout, readoutLength, type ReadoutProps } from "./Readout/Readout";
 export { Segmented, type SegmentedProps } from "./Segmented/Segmented";
 export { Select, type SelectProps } from "./Select/Select";
 export { Stat, Stats, type StatProps } from "./Stat/Stat";

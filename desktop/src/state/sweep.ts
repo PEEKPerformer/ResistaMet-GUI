@@ -1,35 +1,41 @@
-// The I-V sweep's results: one or two segments of (V, I) the instrument
-// returned in bulk. Small and low-rate, so a plain React-visible store.
+// The I-V sweep on screen: its legs as the instrument returns them, what the
+// backend made of them, and the clock of a sweep that is going. Small and
+// low-rate, so a plain React-visible store.
+//
+// Today a leg arrives whole, in one `sweep_segment`. A sweep that is stepped
+// from here would send its points as they come: they would grow the last of
+// `legs`, and everything that draws one already draws a part of one.
 
 import { useSyncExternalStore } from "react";
-import type { Event } from "../generated/events";
-import { fitSweep, type Sourced, type SweepFit } from "../lib/sweepFit.ts";
+import type { AnyEvent, SweepResultPayload } from "../generated/events";
+import type { Leg } from "../instrument/plane/ivGeometry";
 
-export interface SweepSegment {
-  direction: "forward" | "reverse";
-  voltages: number[];
-  currents: number[];
-  compliance: string[];
-}
-
-export interface SweepResult {
+export interface Sweep {
   runId: string | null;
-  segments: SweepSegment[];
+  legs: readonly Leg[];
+  /** The backend's figures; null until the run has ended, and for one that
+   *  measured nothing. */
+  result: SweepResultPayload | null;
+  /** When the instrument was told to start each leg, Unix seconds. */
+  startedAt: number | null;
+  backAt: number | null;
 }
 
-let result: SweepResult = { runId: null, segments: [] };
+const nothing = (runId: string | null): Sweep => ({ runId, legs: [], result: null, startedAt: null, backAt: null });
+
+let sweep: Sweep = nothing(null);
 const listeners = new Set<() => void>();
 
-function publish(next: SweepResult): void {
-  result = next;
+function publish(next: Sweep): void {
+  sweep = next;
   for (const listener of listeners) listener();
 }
 
-export function getSweep(): SweepResult {
-  return result;
+export function getSweep(): Sweep {
+  return sweep;
 }
 
-export function useSweep(): SweepResult {
+export function useSweep(): Sweep {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
@@ -41,42 +47,23 @@ export function useSweep(): SweepResult {
 }
 
 export function resetSweep(runId: string | null): void {
-  publish({ runId, segments: [] });
+  publish(nothing(runId));
 }
 
-export function applySweepSegment(event: Event<"sweep_segment">): void {
-  const { payload } = event;
-  // A replayed segment from an earlier run must not join this run's curve.
-  if (result.runId !== null && event.run_id && event.run_id !== result.runId) return;
-  publish({
-    runId: event.run_id ?? null,
-    segments: [
-      ...result.segments,
-      {
-        direction: payload.direction ?? "forward",
-        voltages: payload.voltages ?? [],
-        currents: payload.currents ?? [],
-        compliance: payload.compliance ?? [],
-      },
-    ],
-  });
-}
-
-/** The sweep's resistance: each leg fitted on its own, the measured quantity
- *  on the sourced one, points in compliance left out (lib/sweepFit.ts).
- *
- *  `r` and `r2` are the single figure for a view that shows one: the pooled
- *  fit, which exists only when the legs agree. When they do not they are NaN,
- *  and `fit.legs` has the two resistances to show instead. `n` is the number
- *  of points behind `r`.
- *
- *  `sourced` is the run's own source (`sourcedIn`). It decides which way the
- *  regression runs; when it is not known there is no figure to show. */
-export function fitResistance(
-  segments: SweepSegment[],
-  sourced: Sourced | null,
-): { r: number; r2: number; n: number; fit: SweepFit } {
-  const fit = fitSweep(segments, sourced);
-  const pooled = fit.pooled;
-  return { r: pooled?.r ?? NaN, r2: pooled?.r2 ?? NaN, n: pooled?.n ?? 0, fit };
+/** Any event; what is not about a sweep changes nothing. */
+export function applySweep(event: AnyEvent): void {
+  // A replayed event of an earlier run must not join this run's curve.
+  if (sweep.runId !== null && event.run_id && event.run_id !== sweep.runId) return;
+  const now: Sweep = { ...sweep, runId: event.run_id ?? null };
+  switch (event.type) {
+    case "sweep_segment": {
+      const { direction = "forward", voltages = [], currents = [], compliance = [] } = event.payload;
+      return publish({ ...now, legs: [...sweep.legs, { direction, voltages, currents, compliance }] });
+    }
+    case "sweep_result":
+      return publish({ ...now, result: event.payload });
+    case "log":
+      if (event.payload.code === "sweep_started") publish({ ...now, startedAt: event.t });
+      if (event.payload.code === "sweep_reverse") publish({ ...now, backAt: event.t });
+  }
 }

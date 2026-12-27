@@ -212,17 +212,17 @@ export const SWEEP_FIELDS: FieldGroup<Keys<SweepSettings>>[] = [
     title: "Sweep",
     fields: [
       { key: "sweep_source", label: "Source", options: { voltage: "Voltage", current: "Current" } },
-      { key: "sweep_start", label: "Start", zeroLike: "sweep_stop" },
-      { key: "sweep_stop", label: "Stop", zeroLike: "sweep_start" },
+      { key: "sweep_start", label: "From", zeroLike: "sweep_stop" },
+      { key: "sweep_stop", label: "To", zeroLike: "sweep_start" },
       { key: "sweep_step", label: "Step", zeroLike: "sweep_stop" },
-      { key: "sweep_direction", label: "Direction", options: { up: "Up", down: "Down", up_down: "Up then down" } },
+      { key: "sweep_direction", label: "Direction", options: { up: "Up", down: "Down", up_down: "Up and back" } },
     ],
   },
   {
     title: "Limits",
     fields: [
       { key: "sweep_compliance", label: "Limit" },
-      { key: "sweep_delay", label: "Source delay", unit: "s" },
+      { key: "sweep_delay", label: "Delay before each reading", unit: "s" },
     ],
   },
   {

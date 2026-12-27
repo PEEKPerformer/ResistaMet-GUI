@@ -21,6 +21,14 @@ function python(): string {
   return existsSync(path) ? path : "python3";
 }
 
+/** The simulated instrument and what is connected to it. */
+export interface Instrument {
+  /** The sample's resistance; 100 unless given. */
+  ohms?: number;
+  /** Seconds a reading takes. Without it a sweep is over at once. */
+  readingS?: number;
+}
+
 export class Backend {
   url = "";
   readonly token: string = TOKEN;
@@ -31,6 +39,7 @@ export class Backend {
    *  config.json; it outlives a kill, as a lab PC's disk does. */
   constructor(
     private readonly folder: string,
+    private readonly instrument: Instrument = {},
     /** False only for a spec that puts a practice instrument in place before
      *  it does anything else: nothing here may reach a real bus. */
     private readonly simulate = true,
@@ -40,9 +49,11 @@ export class Backend {
     await mkdir(this.folder, { recursive: true });
     // The same port after a restart: a page in a plain browser holds the URL.
     const port = this.url ? new URL(this.url).port : "0";
+    const { ohms, readingS } = this.instrument;
+    const program = readingS === undefined ? ["-m", "resistamet_gui.api"] : [join(import.meta.dirname, "slow_instrument.py")];
     const child = spawn(
       python(),
-      ["-m", "resistamet_gui.api", ...(this.simulate ? ["--simulate"] : []), "--port", port, "--token", TOKEN, "--config", join(this.folder, "config.json")],
+      [...program, ...(this.simulate ? ["--simulate"] : []), ...(ohms === undefined ? [] : ["--sim-resistance", String(ohms)]), "--port", port, "--token", TOKEN, "--config", join(this.folder, "config.json")],
       {
         cwd: this.folder,
         env: {
@@ -52,6 +63,7 @@ export class Backend {
           PYTHONPATH: REPO,
           PYTHONDONTWRITEBYTECODE: "1",
           RESISTAMET_DISABLE_NI_USB: "1",
+          SIM_READING_S: String(readingS ?? 0),
         },
       },
     );

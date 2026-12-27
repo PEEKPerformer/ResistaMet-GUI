@@ -5,12 +5,14 @@
 
 import { test as base } from "@playwright/test";
 import { App } from "./app.ts";
-import { Backend } from "./backend.ts";
+import { Backend, type Instrument } from "./backend.ts";
 import { serveBundle } from "./bundle.ts";
 
 interface Options {
   /** Whether the backend is started on the simulator. */
   simulate: boolean;
+  /** `test.use({ instrument: { ohms: 1e6 } })` */
+  instrument: Instrument;
 }
 
 interface Fixtures {
@@ -20,9 +22,10 @@ interface Fixtures {
 
 export const test = base.extend<Fixtures & Options>({
   simulate: [true, { option: true }],
+  instrument: [{}, { option: true }],
 
-  backend: async ({ simulate }, use, testInfo) => {
-    const backend = new Backend(testInfo.outputPath("backend"), simulate);
+  backend: async ({ simulate, instrument }, use, testInfo) => {
+    const backend = new Backend(testInfo.outputPath("backend"), instrument, simulate);
     await backend.start();
     await use(backend);
     await backend.close();
