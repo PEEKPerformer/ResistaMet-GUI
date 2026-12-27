@@ -1248,20 +1248,19 @@ class TestFourPointDeltaReadRetry:
     """A transient delta read error must retry, not end the run."""
 
     @staticmethod
-    def _fail_first_delta_reads(monkeypatch, worker, failures):
+    def _fail_first_delta_reads(monkeypatch, failures):
         """Make the first ``failures`` delta reads raise, then read normally."""
-        # The run procedure owns the delta read; the worker is the adapter.
-        run = worker._run
-        real_read_delta = run._read_delta
+        from resistamet_gui.session import reading
+        real_read = reading.read_delta_pair
         state = {'calls': 0}
 
-        def flaky():
+        def flaky(*args):
             state['calls'] += 1
             if state['calls'] <= failures:
                 raise OSError(f"simulated delta failure {state['calls']}")
-            return real_read_delta()
+            return real_read(*args)
 
-        monkeypatch.setattr(run, '_read_delta', flaky)
+        monkeypatch.setattr(reading, 'read_delta_pair', flaky)
         # The retries back off through RunControl.sleep, not time.sleep, so
         # there is nothing to patch for speed. Patching time.sleep made the
         # test's own event loop below spin without yielding, which starved
@@ -1271,7 +1270,7 @@ class TestFourPointDeltaReadRetry:
     def test_transient_failure_retries_and_completes(self, qapp, fake_rm, tmp_path, monkeypatch):
         settings = _four_point_settings(tmp_path, samples=2, delta_mode=True)
         worker = MeasurementWorker("four_point", "wafer1", "alice", settings)
-        self._fail_first_delta_reads(monkeypatch, worker, failures=1)
+        self._fail_first_delta_reads(monkeypatch, failures=1)
 
         spies = _drive_worker(qapp, worker, timeout_s=10.0)
 
@@ -1283,7 +1282,7 @@ class TestFourPointDeltaReadRetry:
     def test_persistent_failure_reports_an_error(self, qapp, fake_rm, tmp_path, monkeypatch):
         settings = _four_point_settings(tmp_path, samples=2, delta_mode=True)
         worker = MeasurementWorker("four_point", "wafer1", "alice", settings)
-        self._fail_first_delta_reads(monkeypatch, worker, failures=99)
+        self._fail_first_delta_reads(monkeypatch, failures=99)
 
         spies = _drive_worker(qapp, worker, timeout_s=10.0)
 
@@ -1303,20 +1302,12 @@ class TestEventMarkerQueue:
         worker = self._worker(tmp_path)
         worker.mark_event("PROBE_MOVED")
         worker.mark_event("LIGHT_ON")
-        assert worker.event_marker == "PROBE_MOVED; LIGHT_ON"
-        assert worker.get_and_clear_event_marker() == "PROBE_MOVED; LIGHT_ON"
-
-    def test_queue_empties_after_consumption(self, tmp_path):
-        worker = self._worker(tmp_path)
-        worker.mark_event("A")
-        worker.get_and_clear_event_marker()
-        assert worker.event_marker == ""
-        assert worker.get_and_clear_event_marker() == ""
+        assert worker._control.pending_marks() == ["PROBE_MOVED", "LIGHT_ON"]
 
     def test_default_label(self, tmp_path):
         worker = self._worker(tmp_path)
         worker.mark_event()
-        assert worker.get_and_clear_event_marker() == "MARK"
+        assert worker._control.pending_marks() == ["MARK"]
 
     def test_mark_lands_in_the_csv_row(self, qapp, fake_rm, tmp_path):
         settings = _resistance_settings(tmp_path)
@@ -1348,28 +1339,6 @@ class TestEventMarkerQueue:
         header, body = rows[0], rows[1:]
         events = [row[header.index('event')] for row in body]
         assert [e for e in events if e] == ["ONE; TWO"], events
-
-
-class TestRunControlQueueing:
-    """Marker queue semantics live in RunControl now; the worker delegates."""
-
-    def _worker(self, tmp_path):
-        return MeasurementWorker("resistance", "wafer1", "alice",
-                                 _resistance_settings(tmp_path))
-
-    def test_worker_delegates_to_control(self, tmp_path):
-        worker = self._worker(tmp_path)
-        worker.mark_event("A")
-        assert worker._control.event_marker == "A"
-        assert worker.event_marker == "A"
-
-    def test_running_and_paused_delegate(self, tmp_path):
-        worker = self._worker(tmp_path)
-        worker.running = True
-        worker.paused = True
-        assert (worker._control.running, worker._control.paused) == (True, True)
-        worker._control.paused = False
-        assert worker.paused is False
 
 
 class TestInvalidReadingMessage:

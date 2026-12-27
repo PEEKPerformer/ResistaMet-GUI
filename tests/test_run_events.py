@@ -137,24 +137,18 @@ class TestRunEndedWithInstrument:
         assert max(cleanup) < types.index('run_ended')
 
     def test_write_failure_reports_write_error(self, fake_rm, tmp_path, monkeypatch):
+        from resistamet_gui.data_export import CsvExporter
+
+        def disk_full(self, row):
+            raise OSError("disk full")
+        monkeypatch.setattr(CsvExporter, 'write_row', disk_full)
+
         run, control, sink = _run(tmp_path, mode='four_point', fpp_current=1e-4,
                                    fpp_voltage_compliance=5.0, fpp_voltage_range_auto=True,
                                    fpp_spacing_cm=0.1, fpp_thickness_um=0.0, fpp_alpha=1.0,
                                    fpp_k_factor=4.532, fpp_samples=10, fpp_model='thin_film',
                                    fpp_delta_mode=False, fpp_power_warn_w=1.0,
                                    fpp_power_stop_w=2.0, fpp_stop_on_overpower=True)
-
-        original_open = run._open_output_file
-
-        def failing_open(*args, **kwargs):
-            ok = original_open(*args, **kwargs)
-            if ok:
-                def boom(row):
-                    raise OSError("disk full")
-                run.exporter.write_row = boom
-            return ok
-
-        monkeypatch.setattr(run, '_open_output_file', failing_open)
         run.execute()
 
         assert _reasons(sink) == ['write_error']
