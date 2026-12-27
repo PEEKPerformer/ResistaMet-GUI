@@ -2,7 +2,7 @@
 //
 //   <TodaysSamples title="Resistance" {...useTodaysSamples("resistance")} />
 //
-// `test` narrows it to one named test, by its id. Asked again when a run ends.
+// On a named test's screen, that test's runs. Asked again when a run ends.
 
 import { useEffect, useState } from "react";
 import { useApi } from "../../app/AppContext";
@@ -14,13 +14,15 @@ import { startOfDay, todaysList } from "../../lib/resultsToday";
 import { openInResults } from "../../state/openedRun";
 import { useSession } from "../../state/session";
 import { useUi } from "../../state/ui";
+import { useListedTest } from "./runTest";
 
 export type TodaysFeed = Omit<TodaysSamplesProps, "title">;
 
 /** While the backend is still reading files: it has waited a second itself. */
 const AGAIN_MS = 500;
 
-export function useTodaysSamples(mode: Mode, test: string | null = null): TodaysFeed {
+export function useTodaysSamples(mode: Mode): TodaysFeed {
+  const test = useListedTest()?.definition.id ?? null;
   const api = useApi();
   const { username } = useUi();
   const { lastRunEnded, backendReachable } = useSession();

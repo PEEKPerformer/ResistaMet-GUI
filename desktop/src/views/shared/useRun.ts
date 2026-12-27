@@ -2,7 +2,7 @@
 // run is going, and Start with the reasons it is off. What only one mode has
 // (a spot, a wiring) the view adds.
 
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { useApi } from "../../app/AppContext";
 import type { Mode } from "../../generated/settings";
 import type { Issue, StartRequest } from "../../lib/api";
@@ -16,7 +16,11 @@ import { useModeSettings, type ModeSettings } from "./useModeSettings";
 import { useRunCommands, type RunCommands } from "../../app/useRunCommands";
 
 export interface Run extends ModeSettings {
-  /** A run of this mode is going. */
+  mode: Mode;
+  /** The run the session is on, or was last on, is this screen's: of its mode,
+   *  and of its test or of none. */
+  own: boolean;
+  /** Such a run is going. */
   running: boolean;
   /** Any run is going: the settings are locked. */
   locked: boolean;
@@ -30,19 +34,31 @@ export interface Run extends ModeSettings {
   panel: { values: Overrides | null; issues: Issue[] };
 }
 
+/** The run of the screen that is open. Held over the view (ModeScreen), so that
+ *  Stage has it too and draws a test's parts on a view that knows of none. */
+export const RunContext = createContext<Run | null>(null);
+
+/** `mode` is the view's own, which the screen it is on must be for. */
 export function useRun(mode: Mode): Run {
+  const run = useContext(RunContext);
+  if (run?.mode !== mode) throw new Error(`The ${mode} view is not on a screen of its mode`);
+  return run;
+}
+
+export function useNewRun(mode: Mode): Run {
   const api = useApi();
   const session = useSession();
   const ui = useUi();
   const settings = useModeSettings(mode);
   const commands = useRunCommands();
-  const { overrides, resolved, check, retry } = settings;
+  const { overrides, resolved, check, retry, test } = settings;
   const refused = useRefused("run");
   const [ownRun, setOwnRun] = useState<string | null>(null);
 
   const { status } = session;
   const locked = status !== null && status.state !== "idle";
-  const running = runGoing(status) && status?.mode === mode;
+  const own = status?.mode === mode && (status.test?.id ?? null) === (test?.definition.id ?? null);
+  const running = own && runGoing(status);
 
   const blockers = (own: Blocker[] = []) => [
     ...startBlockers({
@@ -62,7 +78,7 @@ export function useRun(mode: Mode): Run {
     commands.send("start", async () => {
       const { username, sampleName } = ui;
       if (username === null) return;
-      const { run_id } = await api.start({ mode, sample_name: sampleName.trim(), username, overrides, ...(await extra?.()) });
+      const { run_id } = await api.start({ mode, sample_name: sampleName.trim(), username, overrides, test: test?.request ?? null, ...(await extra?.()) });
       setOwnRun(run_id);
     });
 
@@ -73,5 +89,5 @@ export function useRun(mode: Mode): Run {
   const runValues = running ? (runPanelSettings(session, mode) ?? (status?.run_id === ownRun ? overrides : null)) : overrides;
   const panel = { values: runValues, issues: running ? [] : (resolved?.issues ?? []) };
 
-  return { ...settings, running, locked, commands, blockers, start, panel };
+  return { ...settings, mode, own, running, locked, commands, blockers, start, panel };
 }

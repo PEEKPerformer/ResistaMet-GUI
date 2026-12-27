@@ -5,7 +5,7 @@
 // of another.
 
 import { useSyncExternalStore } from "react";
-import type { AnyEvent, ReportedState, StatisticsPayload } from "../generated/events";
+import type { AnyEvent, ReportedState, StatisticsPayload, TestResultPayload } from "../generated/events";
 
 export interface AuxChannel {
   /** Its column in the samples. */
@@ -19,9 +19,11 @@ export interface RunFacts {
   statistics: StatisticsPayload | null;
   report: ReportedState | null;
   aux: AuxChannel[];
+  /** What its test comes to: so far while it goes, then as in the file. */
+  testResult: TestResultPayload | null;
 }
 
-const NOTHING: RunFacts = { runId: null, statistics: null, report: null, aux: [] };
+const NOTHING: RunFacts = { runId: null, statistics: null, report: null, aux: [], testResult: null };
 
 let facts = NOTHING;
 const listeners = new Set<() => void>();
@@ -29,6 +31,7 @@ const listeners = new Set<() => void>();
 function told(event: AnyEvent): Partial<RunFacts> | null {
   if (event.type === "instrument_state") return { report: event.payload.reported ?? null };
   if (event.type === "statistics") return { statistics: event.payload };
+  if (event.type === "test_result") return { testResult: event.payload };
   if (event.type === "aux_connected") {
     const channels = (event.payload.channels ?? []) as { key: string; label: string; unit: string }[];
     return { aux: channels.map(({ key, label, unit }) => ({ column: `aux_${key}`, label, unit })) };
