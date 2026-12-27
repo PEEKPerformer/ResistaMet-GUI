@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from resistamet_gui import data_export
 from resistamet_gui.data_export import (
     CsvExporter,
     Hdf5Exporter,
@@ -127,63 +128,41 @@ class TestCompressionPolicy:
         exp.finalize()
         assert exp.output_paths[0].name.endswith('.csv.gz')
 
-    def test_on_compress_callback_fires(self, base_path, basic_meta):
-        calls = []
-
-        def cb(orig, gz, orig_mb, gz_mb):
-            calls.append((orig.name, gz.name, orig_mb, gz_mb))
-
-        exp = CsvExporter(base_path, basic_meta, ['elapsed_s', 'R_ohm'],
-                          compression='always', on_compress=cb)
+    def test_it_says_that_it_compressed(self, base_path, basic_meta):
+        told = []
+        exp = CsvExporter(base_path, basic_meta, ['elapsed_s', 'R_ohm'], compression='always',
+                          say=lambda *said: told.append(said))
         exp.write_row([0.0, 1.05])
         exp.finalize()
-        assert len(calls) == 1
-        assert calls[0][0].endswith('.csv')
-        assert calls[0][1].endswith('.csv.gz')
+        ((code, message, level),) = told
+        assert (code, level) == ('compress', 'info')
+        assert message.startswith(f"Compressed {base_path.name}.csv -> {base_path.name}.csv.gz (")
 
 
 class TestLargeFileNotification:
-    """The passive nudge that fires when a finalized run leaves a big uncompressed .csv."""
+    """The passive nudge when a finalized run leaves a big uncompressed .csv."""
 
-    def test_fires_when_csv_exceeds_threshold(self, base_path, basic_meta):
-        calls = []
-        exp = CsvExporter(
-            base_path, basic_meta, ['elapsed_s', 'R_ohm'],
-            compression='never',
-            on_large_file=lambda p, mb: calls.append((p.name, mb)),
-            large_file_notify_mb=0.0,  # any non-empty file counts as "large"
-        )
+    def _told(self, base_path, meta, monkeypatch, compression, large_mb):
+        told = []
+        monkeypatch.setattr(data_export, 'LARGE_FILE_NOTIFY_MB', large_mb)
+        exp = CsvExporter(base_path, meta, ['elapsed_s', 'R_ohm'], compression=compression,
+                          say=lambda *said: told.append(said))
         exp.write_row([0.0, 1.05])
         exp.finalize()
-        assert len(calls) == 1
-        assert calls[0][0].endswith('.csv')
-        assert calls[0][1] > 0
+        return told
 
-    def test_silent_below_threshold(self, base_path, basic_meta):
-        calls = []
-        exp = CsvExporter(
-            base_path, basic_meta, ['elapsed_s', 'R_ohm'],
-            compression='never',
-            on_large_file=lambda p, mb: calls.append((p.name, mb)),
-            large_file_notify_mb=100.0,  # well above anything this test writes
-        )
-        exp.write_row([0.0, 1.05])
-        exp.finalize()
-        assert calls == []
+    def test_fires_when_csv_exceeds_threshold(self, base_path, basic_meta, monkeypatch):
+        ((code, message, level),) = self._told(base_path, basic_meta, monkeypatch, 'never', 0.0)
+        assert (code, level) == ('large_file', 'warning')
+        assert f"{base_path.name}.csv" in message
 
-    def test_silent_when_compressed(self, base_path, basic_meta):
-        # Compressed final artifacts already surface via on_compress — the
-        # large-file nudge must stay quiet to avoid double-pinging the user.
-        calls = []
-        exp = CsvExporter(
-            base_path, basic_meta, ['elapsed_s', 'R_ohm'],
-            compression='always',
-            on_large_file=lambda p, mb: calls.append((p.name, mb)),
-            large_file_notify_mb=0.0,
-        )
-        exp.write_row([0.0, 1.05])
-        exp.finalize()
-        assert calls == []
+    def test_silent_below_threshold(self, base_path, basic_meta, monkeypatch):
+        assert self._told(base_path, basic_meta, monkeypatch, 'never', 100.0) == []
+
+    def test_silent_when_compressed(self, base_path, basic_meta, monkeypatch):
+        # A compressed run has said so already: no second message.
+        told = self._told(base_path, basic_meta, monkeypatch, 'always', 0.0)
+        assert [code for code, _message, _level in told] == ['compress']
 
 
 # --------------------------------- parse_metadata ---------------------------

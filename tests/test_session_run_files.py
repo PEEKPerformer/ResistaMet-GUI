@@ -54,7 +54,7 @@ def test_a_file_that_is_not_the_one_asked_for_is_a_warning_in_the_run(tmp_path, 
     if output['format'] == 'hdf5':
         pytest.importorskip('h5py')
     sink = ListSink()
-    exporter, _ = _open(tmp_path, output, on_warning=EventEmitter(sink).warn)
+    exporter, _ = _open(tmp_path, output, say=EventEmitter(sink).log)
     real = os.fsync
     csv_file = exporter.output_paths[0].stat().st_ino
 

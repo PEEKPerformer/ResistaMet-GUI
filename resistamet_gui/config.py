@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from .constants import CONFIG_FILE, DEFAULT_SETTINGS, OUTPUT_RESET_MIGRATION
+from .file_lock import lock, unlock
 
 # Get logger for this module
 logger = logging.getLogger(__name__)
@@ -101,6 +102,14 @@ def merge_changes(base: Dict, ours: Dict, theirs: Dict) -> Dict:
         else:
             result[key] = copy.deepcopy(mine)
     return result
+
+
+def _of_the_profile(section: str, values: Dict) -> Dict:
+    """``values`` of a section without the keys that are this machine's."""
+    if section != 'measurement':
+        return dict(values)
+    return {key: value for key, value in values.items()
+            if key not in _MACHINE_LOCAL_MEASUREMENT_KEYS}
 
 
 def _merge_name_list(was, mine, theirs) -> List:
@@ -248,14 +257,7 @@ def _file_lock(path: str):
         deadline = time.monotonic() + _FILE_LOCK_WAIT_S
         while True:
             try:
-                try:
-                    import fcntl
-                except ImportError:  # Windows
-                    import msvcrt
-                    handle.seek(0)
-                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-                else:
-                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                lock(handle)
                 break
             except OSError:
                 if time.monotonic() >= deadline:
@@ -272,15 +274,9 @@ def _file_lock(path: str):
     finally:
         if handle is not None:
             try:
-                import msvcrt
-            except ImportError:
-                pass  # POSIX: closing the handle drops the flock
-            else:
-                try:
-                    handle.seek(0)
-                    msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-                except OSError:
-                    pass
+                unlock(handle)
+            except OSError:
+                pass
             handle.close()
 
 
@@ -328,11 +324,6 @@ class ConfigManager:
         self._machine_now: Dict = {}
         self._machine_version: Optional[tuple] = None
         self._open()
-
-    @property
-    def load_failed(self) -> bool:
-        """True when config.json exists but could not be read as a config."""
-        return self.config_file in self.unreadable
 
     def _open(self) -> None:
         unreadable: Dict[str, Dict[str, Optional[str]]] = {}
@@ -812,25 +803,11 @@ class ConfigManager:
         and would send back the ones it happened to load.
         """
         with self._lock:
-            if 'user_settings' not in self.config:
-                self.config['user_settings'] = {}
-            if username not in self.config['user_settings']:
-                self.config['user_settings'][username] = {}
-
-            # Route machine-local fields to the per-machine slot, never persist
-            # them under the user profile.
-            if isinstance(settings, dict):
-                self._store_machine_local_from(settings.get('measurement'))
-
-            for section, section_settings in settings.items():
+            self._store_machine_local_from(settings.get('measurement'))
+            stored = self.config.setdefault('user_settings', {}).setdefault(username, {})
+            for section, values in settings.items():
                 if section in _USER_SECTIONS:
-                    if section not in self.config['user_settings'][username]:
-                        self.config['user_settings'][username][section] = {}
-                    stored = dict(section_settings)
-                    if section == 'measurement':
-                        for key in _MACHINE_LOCAL_MEASUREMENT_KEYS:
-                            stored.pop(key, None)
-                    self.config['user_settings'][username][section] = stored
+                    stored[section] = _of_the_profile(section, values)
             self.save_config()
 
     def merge_user_settings(self, username: str, settings: Dict,
@@ -849,20 +826,14 @@ class ConfigManager:
         """
         with self._lock:
             current = self.get_user_settings(username)
-            changes = {}
-            machine_local = {}
-            limits = settings.get(_AGENT_LIMITS)
-            limits = limits if isinstance(limits, dict) else {}
-            for section, incoming in settings.items():
-                if section not in _USER_SECTIONS or not isinstance(incoming, dict):
-                    continue
-                incoming = dict(incoming)
-                if section == 'measurement':
-                    for key in _MACHINE_LOCAL_MEASUREMENT_KEYS:
-                        if key in incoming:
-                            machine_local[key] = incoming.pop(key)
-                if incoming:
-                    changes[section] = incoming
+            sections = {name: values for name, values in settings.items()
+                        if isinstance(values, dict)}
+            limits = sections.get(_AGENT_LIMITS, {})
+            machine_local = {key: value for key, value in sections.get('measurement', {}).items()
+                             if key in _MACHINE_LOCAL_MEASUREMENT_KEYS}
+            changes = {name: _of_the_profile(name, values) for name, values in sections.items()
+                       if name in _USER_SECTIONS}
+            changes = {name: values for name, values in changes.items() if values}
 
             if check is not None:
                 merged = copy.deepcopy(current)
@@ -884,8 +855,7 @@ class ConfigManager:
                     # those values rather than let the first edit swap every
                     # other key for a default.
                     stored[username] = {
-                        section: {key: value for key, value in self.config[section].items()
-                                  if key not in _MACHINE_LOCAL_MEASUREMENT_KEYS}
+                        section: _of_the_profile(section, self.config[section])
                         for section in _USER_SECTIONS
                         if isinstance(self.config.get(section), dict)}
                 for section, incoming in changes.items():
@@ -934,16 +904,10 @@ class ConfigManager:
 
     def update_global_settings(self, settings: Dict) -> None:
         with self._lock:
-            if isinstance(settings, dict):
-                self._store_machine_local_from(settings.get('measurement'))
-
-            for section, section_settings in settings.items():
+            self._store_machine_local_from(settings.get('measurement'))
+            for section, values in settings.items():
                 if section in _USER_SECTIONS and isinstance(self.config.get(section), dict):
-                    incoming = dict(section_settings)
-                    if section == 'measurement':
-                        for key in _MACHINE_LOCAL_MEASUREMENT_KEYS:
-                            incoming.pop(key, None)
-                    self.config[section].update(incoming)
+                    self.config[section].update(_of_the_profile(section, values))
             self.save_config()
 
     def get_users(self) -> List[str]:
@@ -955,10 +919,8 @@ class ConfigManager:
     def add_user(self, username: str) -> None:
         with self._lock:
             username = username.strip()
-            if username and username not in self.config.get('users', []):
-                if 'users' not in self.config:
-                    self.config['users'] = []
-                self.config['users'].append(username)
+            if username and username not in self.get_users():
+                self.config.setdefault('users', []).append(username)
                 self.config['users'].sort()
                 self.save_config()
 

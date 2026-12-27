@@ -95,11 +95,15 @@ def splice_before_tail(row: list, values: list, tail: int = 2) -> list:
     cut = len(row) - tail
     return list(row[:cut]) + list(values) + list(row[cut:])
 
-# Threshold above which CsvExporter fires the large-file notification when
-# the final artifact landed uncompressed. Aggressive on purpose — most
-# overnight runs cross 20 MB, so users discover the compression setting
-# without it ever blocking them.
+_MB = 1024 * 1024
+
+#: A finished run that stays a plain CSV of this size or more says so. Low on
+#: purpose: most overnight runs cross it, so users discover the compression
+#: setting without it ever blocking them.
 LARGE_FILE_NOTIFY_MB = 20.0
+
+#: ``(code, message, level)``, as ``EventEmitter.log`` takes them.
+Say = Callable[[str, str, str], Any]
 
 
 # -------------------------- Metadata serialization --------------------------
@@ -710,14 +714,18 @@ class _BaseExporter:
     #: is not complete, however it ended.
     refused_rows: int = 0
 
-    #: ``(code, message)`` of what the operator should know and the run can go
-    #: on with; ``EventEmitter.warn`` takes the same two.
-    on_warning: Optional[Callable[[str, str], Any]] = None
+    def __init__(self, columns: List[str], units: Optional[List[str]], say: Optional[Say]):
+        self.columns = list(columns)
+        self.units = list(units or [])
+        self._say = say
+        self._row_count = 0
+        self._finalized = False
 
-    def _warn(self, code: str, message: str) -> None:
-        logger.warning(message)
-        if self.on_warning is not None:
-            self.on_warning(code, message)
+    def _tell(self, code: str, message: str, level: str = 'warning') -> None:
+        """What the operator should know and the run can go on with."""
+        logger.log(logging.WARNING if level == 'warning' else logging.INFO, message)
+        if self._say is not None:
+            self._say(code, message, level)
 
     def _start_csv(self, base_path: Union[str, Path], extensions: Tuple[str, ...], head: str) -> None:
         """Create the run's CSV, holding ``head``, under the first free name.
@@ -737,38 +745,34 @@ class _BaseExporter:
             self.csv_path.unlink()
             raise
         if not self._csv_file.fsyncs:
-            self._warn('fsync_unsupported',
+            self._tell('fsync_unsupported',
                        f"The drive with {self.csv_path.parent} does not flush to disk: "
                        f"a power cut can cost the last rows of this run.")
 
     def write_row(self, row: List[Any]) -> None:
-        raise NotImplementedError
+        if self._finalized:
+            raise RuntimeError("Cannot write to finalized exporter")
+        try:
+            self._csv_file.append(_csv_line(row))
+        except Exception:
+            self.refused_rows += 1
+            raise
+        self._row_count += 1
 
-    def flush(self, checkpoint: bool = True) -> None:
-        pass
+    def flush(self) -> None:
+        """Every row is on the disk already: see that they can be found."""
+        self._csv_file.check_in_place()
 
     def finalize(self, end_metadata: Optional[Dict[str, Any]] = None) -> None:
         raise NotImplementedError
 
     @property
     def output_paths(self) -> List[Path]:
-        return []
+        raise NotImplementedError
 
     @property
     def row_count(self) -> int:
-        return 0
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, exc_type, exc_val, exc_tb):
-        try:
-            self.finalize()
-        except Exception:
-            if exc_type is None:
-                raise
-            logger.exception("Could not finalize the export")
-        return False
+        return self._row_count
 
 
 class CsvExporter(_BaseExporter):
@@ -806,10 +810,7 @@ class CsvExporter(_BaseExporter):
 
     Compression: if ``compression == 'always'`` the file is gzipped on
     finalize. ``auto`` only gzips if the file is larger than
-    ``threshold_mb``. ``never`` leaves the .csv alone. ``on_compress`` (if
-    set) is invoked with ``(original_path, compressed_path,
-    original_size_mb, compressed_size_mb)`` so the UI can surface a status-
-    bar message.
+    ``threshold_mb``. ``never`` leaves the .csv alone.
     """
 
     #: Every name the run may end up under. All must be free when it starts:
@@ -824,42 +825,16 @@ class CsvExporter(_BaseExporter):
         units: Optional[List[str]] = None,
         compression: str = "never",
         threshold_mb: float = 5.0,
-        on_compress: Optional[Callable[[Path, Path, float, float], None]] = None,
-        on_large_file: Optional[Callable[[Path, float], None]] = None,
-        large_file_notify_mb: float = LARGE_FILE_NOTIFY_MB,
-        on_warning: Optional[Callable[[str, str], Any]] = None,
+        say: Optional[Say] = None,
     ):
-        self.on_warning = on_warning
-        self.columns = list(columns)
-        self.units = list(units or [])
+        super().__init__(columns, units, say)
         self.compression = compression
         self.threshold_mb = float(threshold_mb)
-        self.on_compress = on_compress
-        self.on_large_file = on_large_file
-        self.large_file_notify_mb = float(large_file_notify_mb)
-
-        self._row_count = 0
-        self._finalized = False
-
         head = _metadata_line('resistamet_format_version', FORMAT_VERSION) + _metadata_block(metadata)
         if self.units:
             head += _metadata_line('units', ','.join(self.units))
         self._start_csv(base_path, self.EXTENSIONS, head + _csv_line(self.columns))
         self._final_path = self.csv_path
-
-    def write_row(self, row: List[Any]) -> None:
-        if self._finalized:
-            raise RuntimeError("Cannot write to finalized exporter")
-        try:
-            self._csv_file.append(_csv_line(row))
-        except Exception:
-            self.refused_rows += 1
-            raise
-        self._row_count += 1
-
-    def flush(self, checkpoint: bool = True) -> None:
-        """Every row is on the disk already: see that they can be found."""
-        self._csv_file.check_in_place()
 
     def finalize(self, end_metadata: Optional[Dict[str, Any]] = None) -> None:
         if self._finalized:
@@ -878,47 +853,28 @@ class CsvExporter(_BaseExporter):
 
         self._final_path = self._archive(end_metadata or {})
         logger.info(f"Export finalized: {self._row_count} rows -> {self._final_path}")
-        # Passive nudge: if the final artifact is an uncompressed .csv that's
-        # crossed the notification threshold, tell the user. Compressed runs
-        # already surface through on_compress, so we skip them here.
-        if (
-            self.on_large_file is not None
-            and self._final_path.suffix == '.csv'
-        ):
-            try:
-                size_mb = self._final_path.stat().st_size / (1024 * 1024)
-            except OSError:
-                size_mb = 0.0
-            if size_mb >= self.large_file_notify_mb:
-                try:
-                    self.on_large_file(self._final_path, size_mb)
-                except Exception as e:
-                    logger.debug(f"on_large_file callback raised (ignored): {e}")
 
     def _archive(self, end_metadata: Dict[str, Any]) -> Path:
         """Turn the finished CSV into the file asked for. Returns its path:
         the CSV's, when it is to stay or could not be replaced."""
-        if self.compression == "never":
-            return self.csv_path
-        try:
-            size_mb = self.csv_path.stat().st_size / (1024 * 1024)
-        except OSError:
-            return self.csv_path
-        if self.compression == "auto" and size_mb < self.threshold_mb:
-            return self.csv_path
-        try:
-            gz_path = self._replace_csv('.csv.gz', self._write_gzip)
-        except Exception as e:
-            self._warn('conversion_failed', f"Could not compress the data file: {e}. "
-                                            f"The run is saved uncompressed: {self.csv_path}")
-            return self.csv_path
-        if self.on_compress:
+        size_mb = self._csv_file.size / _MB
+        if self.compression != "never" and not (self.compression == "auto"
+                                                and size_mb < self.threshold_mb):
             try:
-                gz_size_mb = gz_path.stat().st_size / (1024 * 1024)
-                self.on_compress(self.csv_path, gz_path, size_mb, gz_size_mb)
+                gz_path = self._replace_csv('.csv.gz', self._write_gzip)
             except Exception as e:
-                logger.debug(f"on_compress callback raised (ignored): {e}")
-        return gz_path
+                self._tell('conversion_failed', f"Could not compress the data file: {e}. "
+                                                f"The run is saved uncompressed: {self.csv_path}")
+            else:
+                self._tell('compress', f"Compressed {self.csv_path.name} -> {gz_path.name} "
+                                       f"({size_mb:.1f} MB -> {gz_path.stat().st_size / _MB:.1f} MB)",
+                           level='info')
+                return gz_path
+        if size_mb >= LARGE_FILE_NOTIFY_MB:
+            self._tell('large_file', f"Run wrote {size_mb:.1f} MB to {self.csv_path.name}. "
+                                     "Compression is off — enable in Settings -> Output to gzip "
+                                     "future runs.")
+        return self.csv_path
 
     def _write_gzip(self, path: Path) -> None:
         with open(self.csv_path, 'rb') as src, open(path, 'wb') as raw:
@@ -961,10 +917,6 @@ class CsvExporter(_BaseExporter):
     def output_paths(self) -> List[Path]:
         return [self._final_path]
 
-    @property
-    def row_count(self) -> int:
-        return self._row_count
-
 
 class Hdf5Exporter(CsvExporter):
     """Single ``.h5`` with chunked gzip-compressed dataset and metadata in attrs.
@@ -995,7 +947,7 @@ class Hdf5Exporter(CsvExporter):
         metadata: Dict[str, Any],
         columns: List[str],
         units: Optional[List[str]] = None,
-        on_warning: Optional[Callable[[str, str], Any]] = None,
+        say: Optional[Say] = None,
     ):
         try:
             import h5py
@@ -1006,14 +958,14 @@ class Hdf5Exporter(CsvExporter):
             ) from e
         self._h5py = h5py
         self.metadata = metadata
-        super().__init__(base_path, metadata, columns, units, on_warning=on_warning)
+        super().__init__(base_path, metadata, columns, units, say=say)
         self._rows_start = self._csv_file.size
 
     def _archive(self, end_metadata: Dict[str, Any]) -> Path:
         try:
             return self._replace_csv('.h5', lambda path: self._write_h5(path, end_metadata))
         except Exception as e:
-            self._warn('conversion_failed', f"Could not convert the data file to HDF5: {e}. "
+            self._tell('conversion_failed', f"Could not convert the data file to HDF5: {e}. "
                                             f"The run is saved as a CSV: {self.csv_path}")
             return self.csv_path
 
@@ -1093,14 +1045,11 @@ class LegacyDualExporter(_BaseExporter):
         metadata: Dict[str, Any],
         columns: List[str],
         units: Optional[List[str]] = None,
-        on_warning: Optional[Callable[[str, str], Any]] = None,
+        say: Optional[Say] = None,
     ):
-        self.on_warning = on_warning
+        super().__init__(columns, units, say)
         self.metadata = metadata
-        self.columns = columns
-        self.units = units or []
         self._data_rows: List[List[Any]] = []
-        self._finalized = False
         self._last_checkpoint_count = 0
         # The CSV's name holds the pair: a name whose .json or .json.tmp
         # exists is skipped, and finalize never replaces a .json.
@@ -1108,18 +1057,12 @@ class LegacyDualExporter(_BaseExporter):
         self.json_path = _with_extension(self.base_path, '.json')
 
     def write_row(self, row: List[Any]) -> None:
-        if self._finalized:
-            raise RuntimeError("Cannot write to finalized exporter")
-        try:
-            self._csv_file.append(_csv_line(row))
-        except Exception:
-            self.refused_rows += 1
-            raise
+        super().write_row(row)
         self._data_rows.append(row)
 
-    def flush(self, checkpoint: bool = True) -> None:
-        self._csv_file.check_in_place()
-        if checkpoint and len(self._data_rows) > self._last_checkpoint_count:
+    def flush(self) -> None:
+        super().flush()
+        if len(self._data_rows) > self._last_checkpoint_count:
             self._write_checkpoint()
 
     def _document(self, metadata: Dict[str, Any]) -> Dict[str, Any]:
@@ -1188,41 +1131,6 @@ class LegacyDualExporter(_BaseExporter):
     def output_paths(self) -> List[Path]:
         return [self.csv_path, self.json_path]
 
-    @property
-    def row_count(self) -> int:
-        return len(self._data_rows)
-
-    @staticmethod
-    def recover_from_checkpoint(checkpoint_path: Union[str, Path]) -> Optional[Dict[str, Any]]:
-        checkpoint_path = Path(checkpoint_path)
-        if not checkpoint_path.exists():
-            logger.warning(f"Checkpoint file not found: {checkpoint_path}")
-            return None
-        try:
-            with open(checkpoint_path, 'r', encoding='utf-8') as f:
-                data = json.load(f)
-            if 'meta' in data:
-                data['meta']['_recovered'] = True
-                data['meta']['_recovered_from'] = str(checkpoint_path)
-                data['meta'].pop('_checkpoint', None)
-                data['meta'].pop('_checkpoint_time', None)
-            return data
-        except Exception as e:
-            logger.error(f"Failed to recover from checkpoint: {e}")
-            return None
-
-    @staticmethod
-    def find_checkpoints(directory: Union[str, Path]) -> List[Path]:
-        directory = Path(directory)
-        if not directory.is_dir():
-            return []
-        return list(directory.glob('**/*.json.tmp'))
-
-
-# Back-compat alias for code that imports DualExporter directly.
-# New call sites should use make_exporter() instead.
-DualExporter = LegacyDualExporter
-
 
 # --------------------------------- Factory ---------------------------------
 
@@ -1233,9 +1141,7 @@ def make_exporter(
     columns: List[str],
     units: Optional[List[str]] = None,
     output_settings: Optional[Dict[str, Any]] = None,
-    on_compress: Optional[Callable[[Path, Path, float, float], None]] = None,
-    on_large_file: Optional[Callable[[Path, float], None]] = None,
-    on_warning: Optional[Callable[[str, str], Any]] = None,
+    say: Optional[Say] = None,
 ) -> _BaseExporter:
     """Construct the exporter chosen by ``output_settings['format']``.
 
@@ -1253,9 +1159,10 @@ def make_exporter(
             "compression_threshold_mb": 5,
         }
 
-    ``on_warning(code, message)`` hears what the operator should know: that
-    the file could not be converted to the format above and stays a CSV
-    (``conversion_failed``), or that the drive has no fsync
+    ``say(code, message, level)`` hears what the operator should know: that
+    the file was compressed (``compress``), is large and was not
+    (``large_file``), could not be converted to the format above and stays a
+    CSV (``conversion_failed``), or that the drive has no fsync
     (``fsync_unsupported``).
 
     Unknown formats fall back to ``csv`` with a logged warning.
@@ -1263,9 +1170,9 @@ def make_exporter(
     output_settings = output_settings or {}
     fmt = output_settings.get('format', 'csv')
     if fmt == 'hdf5':
-        return Hdf5Exporter(base_path, metadata, columns, units, on_warning=on_warning)
+        return Hdf5Exporter(base_path, metadata, columns, units, say=say)
     if fmt == 'csv+legacy_json':
-        return LegacyDualExporter(base_path, metadata, columns, units, on_warning=on_warning)
+        return LegacyDualExporter(base_path, metadata, columns, units, say=say)
     if fmt != 'csv':
         logger.warning(f"Unknown output format '{fmt}', falling back to 'csv'")
     return CsvExporter(
@@ -1275,7 +1182,5 @@ def make_exporter(
         units,
         compression=output_settings.get('compression', 'never'),
         threshold_mb=float(output_settings.get('compression_threshold_mb', 5.0)),
-        on_compress=on_compress,
-        on_large_file=on_large_file,
-        on_warning=on_warning,
+        say=say,
     )

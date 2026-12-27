@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Optional
 
 from ..connection import InstrumentBusy
+from ..file_lock import lock, unlock
 
 logger = logging.getLogger(__name__)
 
@@ -77,28 +78,6 @@ def address_file_stem(address: str) -> str:
 def lock_path(address: str, lock_dir: Optional[str] = None) -> Path:
     """Where the lock file for ``address`` lives."""
     return _lock_dir(lock_dir) / f"{address_file_stem(address)}.lock"
-
-
-def _acquire(handle) -> None:
-    """Take an exclusive, non-blocking lock. Raises OSError when held."""
-    try:
-        import fcntl
-    except ImportError:  # Windows
-        import msvcrt
-        msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-    else:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-
-
-def _release(handle) -> None:
-    try:
-        import fcntl
-    except ImportError:  # Windows
-        import msvcrt
-        handle.seek(0)
-        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-    else:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
 #: How long to wait for a holder that is on its way out. A run releases its
@@ -190,7 +169,7 @@ def hold_instrument(address: str, lock_dir: Optional[str] = None,
     deadline = time.monotonic() + max(0.0, wait_s)
     while True:
         try:
-            _acquire(handle)
+            lock(handle)
             break
         except OSError as exc:
             if time.monotonic() >= deadline:
@@ -203,7 +182,7 @@ def hold_instrument(address: str, lock_dir: Optional[str] = None,
     finally:
         try:
             _forget_holder(path)
-            _release(handle)
+            unlock(handle)
         finally:
             handle.close()
 

@@ -2,7 +2,6 @@
 import logging
 import time
 from contextlib import contextmanager
-from pathlib import Path
 from typing import Any, Dict, Iterator, Optional
 
 from ..connection import diagnose, wrong_command_set
@@ -264,29 +263,12 @@ class RunBase:
             base_path=base_path, mode=self.mode, settings=self.settings,
             username=self.username, sample_name=self.sample_name,
             instrument_idn=instrument.idn, start_time=start_time,
-            on_compress=self._emit_compress_status,
-            on_large_file=self._emit_large_file_status,
-            on_warning=self._events.warn, said=self._events.said, **recorded)
+            say=self._events.log, said=self._events.said, **recorded)
         self._events.emit('file_opened', {
             'path': self.filename, 'columns': list(self.exporter.columns),
             'units': list(self.exporter.units)})
         names = ", ".join(p.name for p in self.exporter.output_paths)
         self._events.log('file_opened', f"Data file: {names}")
-
-    def _emit_compress_status(self, orig_path: Path, gz_path: Path,
-                              orig_mb: float, gz_mb: float) -> None:
-        """Status callback fired by CsvExporter after gzip finalize."""
-        self._events.log('compress', 
-            f"Compressed {orig_path.name} -> {gz_path.name} "
-            f"({orig_mb:.1f} MB -> {gz_mb:.1f} MB)"
-        )
-
-    def _emit_large_file_status(self, path: Path, size_mb: float) -> None:
-        """Status callback fired by CsvExporter when an uncompressed run is large."""
-        self._events.warn('large_file', 
-            f"Run wrote {size_mb:.1f} MB to {path.name}. "
-            f"Compression is off — enable in Settings -> Output to gzip future runs."
-        )
 
     # --- the way out
 

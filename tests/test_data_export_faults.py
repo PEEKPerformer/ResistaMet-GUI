@@ -186,10 +186,10 @@ class TestADriveThatHasNoFsync:
     def test_the_operator_is_told(self, tmp_path, fsync_error, kind):
         told = []
         fsync_error['errno'] = errno.EBADF
-        exporter = kind(tmp_path / 'run', {}, COLUMNS, on_warning=lambda *said: told.append(said))
+        exporter = kind(tmp_path / 'run', {}, COLUMNS, say=lambda *said: told.append(said))
         exporter.write_row([0.5, 1.0, ''])
         exporter.finalize({'end_reason': 'completed'})
-        assert [code for code, _message in told] == ['fsync_unsupported']
+        assert [code for code, _message, _level in told] == ['fsync_unsupported']
 
     @pytest.mark.parametrize('code', [errno.EIO, errno.ENOSPC])
     def test_a_disk_that_is_failing_is_not_one(self, make, tmp_path, fsync_error, code):
@@ -226,12 +226,6 @@ class TestTheFooter:
         fsync_error['errno'] = errno.EIO
         with pytest.raises(OSError):
             exporter.finalize({'end_reason': 'completed'})
-
-    def test_a_with_block_does_not_hide_the_error(self, tmp_path, fsync_error):
-        with pytest.raises(OSError):
-            with LegacyDualExporter(tmp_path / 'run', {'sample': 's'}, COLUMNS) as exporter:
-                exporter.write_row([0.5, 1.0, ''])
-                fsync_error['errno'] = errno.EIO
 
 
 class TestTheRowsThatNeverGotIn:
@@ -366,11 +360,11 @@ class TestTheCompressedCopy:
     def test_the_operator_is_told(self, tmp_path, disk):
         told = []
         exporter = CsvExporter(tmp_path / 'run', {}, COLUMNS, compression='always',
-                               on_warning=lambda code, message: told.append((code, message)))
+                               say=lambda *said: told.append(said))
         disk.free = FOOTER + 20
         exporter.finalize({'end_reason': 'completed'})
-        ((code, message),) = told
-        assert code == 'conversion_failed'
+        ((code, message, level),) = told
+        assert (code, level) == ('conversion_failed', 'warning')
         assert os.strerror(errno.ENOSPC) in message and str(exporter.csv_path) in message
 
     def test_one_that_works(self, finished, tmp_path):

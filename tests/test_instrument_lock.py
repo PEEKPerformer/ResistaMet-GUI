@@ -125,8 +125,8 @@ def test_a_holder_that_let_go_is_not_named_for_the_next_one(tmp_path):
         pass
     path = lock_path('GPIB0::24::INSTR', str(tmp_path))
     with open(path, 'a+') as unnamed:
-        from resistamet_gui.session import instrument_lock
-        instrument_lock._acquire(unnamed)
+        from resistamet_gui import file_lock
+        file_lock.lock(unnamed)
         busy = _refusal(tmp_path)
     assert busy.holder is None
     assert str(busy) == 'GPIB0::24::INSTR is in use by another ResistaMet process'
