@@ -31,6 +31,9 @@ const LENGTH_EXPONENT: Record<string, number> = { cm: -2, mm: -3, um: -6, "µm":
 
 const NUMBER = /^([-+]?)(\d+\.?\d*|\.\d+)(?:[eE]([-+]?\d+))?\s*(\S*)$/;
 
+/** Copied from a readout, a minus is the typographic one. */
+const match = (text: string) => NUMBER.exec(text.trim().replaceAll("−", "-"));
+
 interface EngineeringGrammar {
   /** The field's unit. When given it is the only unit that may be typed;
    *  without one no unit may be typed at all. */
@@ -70,7 +73,7 @@ function suffixExponent(suffix: string, grammar: EngineeringGrammar): number | n
 /** What follows the number in `text`: "" for a bare number, null when it does
  *  not begin with one. */
 export function typedSuffix(text: string): string | null {
-  return NUMBER.exec(text.trim())?.[4] ?? null;
+  return match(text)?.[4] ?? null;
 }
 
 /** The number typed, in the field's base unit, or null when the text is not
@@ -80,9 +83,8 @@ export function typedSuffix(text: string): string | null {
  *  once, so "100u" is 1e-4 and not the 9.999999999999999e-05 that
  *  100 * 1e-6 gives. */
 export function parseEngineering(text: string, grammar: EngineeringGrammar = {}): number | null {
-  const match = NUMBER.exec(text.trim());
-  if (!match) return null;
-  const [, sign = "", digits = "", exponent = "0", suffix = ""] = match;
+  const [, sign = "", digits, exponent = "0", suffix = ""] = match(text) ?? [];
+  if (digits === undefined) return null;
   const scale = suffixExponent(suffix, grammar);
   if (scale === null) return null;
   const typedExponent = Number.parseInt(exponent, 10);

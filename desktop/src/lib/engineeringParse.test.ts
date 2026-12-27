@@ -80,7 +80,7 @@ test("a suffix that reads two ways is refused", () => {
 test("anything that is not wholly a number is refused", () => {
   for (const wrong of [
     "", " ", "abc", "12abc", "1,5", "1,000", "0x10", "1e", "e3", "1e3.5", "--1", "1 000", "1..2", ".",
-    "1 e3", "1m A", "1mm", "−1", "Infinity", "NaN", "1e999", "1_000", "١٢",
+    "1 e3", "1m A", "1mm", "Infinity", "NaN", "1e999", "1_000", "١٢",
   ]) {
     assert.equal(parseEngineering(wrong), null, JSON.stringify(wrong));
   }

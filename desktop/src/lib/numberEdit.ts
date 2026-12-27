@@ -168,7 +168,11 @@ function read(text: string, field: NumberField, counted: Counted): number | stri
   // and the unit beside it says otherwise. A thousandfold is too much to guess.
   if (bare && prefix !== "" && /e/i.test(text)) return `Add the unit: ${text} ${base} or ${text} ${prefix}${base}`;
   const value = parseEngineering(bare ? `${text} ${prefix}${base}` : text, { unit: base || undefined, prefixes: takesPrefix(field) });
-  if (value === null) return base ? `Not a number in ${base}` : "Not a number";
+  if (value === null) {
+    const pointed = text.replace(",", ".");
+    if (parseEngineering(pointed, { unit: base || undefined, prefixes: takesPrefix(field) }) !== null) return `Use a point: ${pointed}`;
+    return base ? `Not a number in ${base}` : "Not a number";
+  }
   if (field.integer && !Number.isInteger(value)) return "Whole numbers only";
   switch (outOfBounds(value, field.min, field.max)) {
     case "above":

@@ -149,10 +149,20 @@ test("refused text stays on show in its unit, and a correction is read in the sa
 });
 
 test("text that is not a number in the field's unit is refused", () => {
-  for (const wrong of ["abc", "1,5", "2 V", "2 mV", "2 a", "2U", "--2", "2 3"]) {
+  for (const wrong of ["abc", "1,234.5", "2 V", "2 mV", "2 a", "2U", "--2", "2 3"]) {
     assert.equal(outcome(1e-3, wrong, AMPS), "Not a number in A", wrong);
   }
   assert.equal(outcome(1, "abc", {}), "Not a number");
+});
+
+test("a decimal comma is named, in the unit it was typed in", () => {
+  assert.equal(outcome(1e-3, "0,001", AMPS), "Use a point: 0.001");
+  assert.equal(outcome(1e-3, "1,5 A", AMPS), "Use a point: 1.5 A");
+});
+
+test("a minus copied from a readout is a minus", () => {
+  assert.equal(outcome(1e-3, "−2", AMPS), -2e-3);
+  assert.equal(outcome(1, "−2e−3", AMPS), -2e-3);
 });
 
 test("Escape puts the value back, refused text or not", () => {
