@@ -15,6 +15,8 @@ import type { MapImage, MapImageRegistration, SpotMap, SpotPreflight, SpotPrefli
 import { version as packageVersion } from "../../package.json";
 import { describeDetail } from "./apiDetail";
 import { ApiError } from "./apiError";
+import type { CableNull } from "./cableNull";
+import type { RunSummary } from "./continuous/lastRun";
 import { ReplyOrder } from "./replyOrder";
 import { isTimeout, timeoutFor, timeoutSignal } from "./requestTimeout";
 
@@ -303,6 +305,16 @@ export class ApiClient {
     return this.request("GET", `/results?${params}`);
   }
 
+  /** Open the run's folder on this PC, with its file selected. */
+  async showRun(id: string): Promise<void> {
+    await this.request("POST", `/results/show?id=${encodeURIComponent(id)}`);
+  }
+
+  /** A run's header, statistics and result, from its file. */
+  runSummary(id: string): Promise<RunSummary> {
+    return this.request("GET", `/results/summary?path=${encodeURIComponent(id)}`);
+  }
+
   /** A run's CSV text, also when it is stored as .csv.gz or .h5. */
   async resultFile(path: string): Promise<string> {
     const response = await fetch(`${this.backend.url}/results/file?path=${encodeURIComponent(path)}`, {
@@ -382,6 +394,16 @@ export class ApiClient {
     if (visaLibrary !== undefined) body.visa_library = visaLibrary;
     if (gpibInterface !== undefined) body.gpib_interface = gpibInterface;
     return this.request("POST", "/instruments/identify", body);
+  }
+
+  /** What was last measured of this PC's leads; null when nothing was. */
+  async cableNull(): Promise<CableNull | null> {
+    return (await this.request<{ cable_null: CableNull | null }>("GET", "/instruments/cable-null")).cable_null;
+  }
+
+  /** Measure the leads, tips shorted. Turns the output on for a moment. */
+  measureCableNull(username: string, testCurrentA: number): Promise<CableNull> {
+    return this.request("POST", "/instruments/cable-null", { username, test_current_a: testCurrentA });
   }
 
   // --- transport ---------------------------------------------------------

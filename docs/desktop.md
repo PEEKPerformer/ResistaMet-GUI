@@ -3,7 +3,7 @@
 A second front end for the same measurements: a Tauri shell with a React user interface, talking to the Python measurement backend over the [API](api.md). It starts the backend itself, and the backend does all the measuring and writes all the [files](outputs.md). The instrument code and the file formats are the ones the PySide6 window uses.
 
 !!! warning "In development"
-    The PySide6 window (`resistamet-gui`) is the released application. The desktop app lives on the development branch and changes daily; this page describes it as of 2026-09-19. It was driven against a Keithley 2420 on a lab PC on 2026-09-18, every mode and dialog; the defects found then were fixed and re-checked against the simulator (and compliance detection on a 2400), not yet again on that PC. There is no cable null in it yet.
+    The PySide6 window (`resistamet-gui`) is the released application. The desktop app lives on the development branch and changes daily; this page describes it as of 2026-09-19. It was driven against a Keithley 2420 on a lab PC on 2026-09-18, every mode and dialog; the defects found then were fixed and re-checked against the simulator (and compliance detection on a 2400), not yet again on that PC.
 
 ## Running it
 
@@ -79,9 +79,17 @@ A number typed into a field is in the unit beside it: a field showing `1.000 mA`
 
 ### Resistance, Voltage source, Current source
 
-Live plot with a time window (30 s, 5 min, 1 h, all), a large readout and Start; Pause and **Mark** are in the run bar. Mark (or the `M` key when the focus is not in a field) writes `MARK` on the next data row and on the plot. It can be labelled afterwards (`L` goes to the label): the label is written on a later row as `tip lifted (mark at 12.346 s)`, the time being the `elapsed_s` of the row with the mark. Notices above the plot say why Start is off, state a voltage at or above the touch-safety threshold and whether the run will ask about it or the warning is silenced, and warn when the requested rate exceeds what the timing settings can deliver.
+**Before a run** the display is the instrument's V–I plane with what is asked drawn on it: the source and its limit as a dashed box, the resistances that can be read before the limit, and where a sample like the last one would sit. It says so when the source is a hundred times the last run's or more. Beside it are today's samples of the mode. The strip under it has the sample, source, limit, leads and rate, and for the sources **Stop after**; the rest is under **More**. A small square marks a value that is not the profile's; More names them with the profile's values and has **Reset to profile**. A voltage at or above the touch threshold is named beside Start, with whether the run will ask, and so is a rate the settings cannot reach.
 
-In Resistance mode with **Auto range** on, the instrument's auto-ohms function chooses its own test current and voltage limit, so the fields for them are disabled; the current that flowed is in the file's `I_meas` column.
+With **Range** on Auto in Resistance, the instrument's auto-ohms function picks the test current by range (manual, table 4-1: 1 A below 2 Ω on the 3 A models, 100 mA below 20 Ω on the 1 A models). The display says which current a sample like the last one would get, and that the current and limit that are set are not used; the current that flowed is in the file's `I_meas` column.
+
+**During a run** the number is large, with ± the instrument's accuracy (k = 1, as in the file); the digits that accuracy does not support are dimmed. It is renewed four times a second. Under it stand the mean, SD, extremes and drift of the rows in the file, all from the backend, and the trace, with voltage and current in strips of their own. A reading with the source at its limit is shown as a bound (`≥ 5.00 kΩ`), never as a value, and is left out of the statistics. Beside them the small plane magnifies the scatter of the last readings; **Circuit** shows the wiring instead. The list under it is filled where the instrument has reported an item and dashed where it was only asked for. A run set to an hour or more, or slower than one reading in two seconds, opens with the trace over the full width; **Instrument** brings the rest back. An auxiliary sensor that is logged has its value there and a strip of its own.
+
+**After a run** its result stays until a setting is changed: the mean, the statistics and the file, with **Open folder** and **Copy value**. The next sample's name is filled in and selected, so typing replaces it and Enter starts.
+
+**Cable null** (Resistance, 2-wire, under More): short the two tips together, then **Measure the leads**. The value is taken off every 2-wire reading from then on and stands in the strip with who measured it and when, until **Clear**; the running number and the result say `less … cable null`, and the file records it as `params.cable_null_ohm`. A 4-wire run is sent none, and the strip says so. It needs a backend that offers `/instruments/cable-null`.
+
+**Mark** (or the `M` key when the focus is not in a field) writes `MARK` on the next data row and on the plot. It can be labelled afterwards (`L` goes to the label): the label is written on a later row as `tip lifted (mark at 12.346 s)`, the time being the `elapsed_s` of the row with the mark.
 
 ### Four-point probe
 

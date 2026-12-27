@@ -4,7 +4,7 @@
 import { exitPoint, type Envelope } from "./envelope.ts";
 import { isReversal, loadLineVerdict, operatingPoint, readableRange, type Ask, type Reading } from "./operating.ts";
 import { CHARACTER, LABEL_SIZE, labelBox, scaleLabel, type Frame, type Label, type Rect } from "./planeGeometry.ts";
-import { boundText, figure, type LastRun, type Output } from "./planeWords.ts";
+import { boundMark, figure, type LastRun, type Output } from "./planeWords.ts";
 
 export interface Landing {
   ohms: number;
@@ -59,7 +59,7 @@ export function landingOf(state: {
         ? null
         : {
             ohms: range.ohms,
-            text: boundText(ask) ?? "",
+            text: boundMark(ask) ?? "",
             sub: "",
             sure: false,
             volts: reading.v,

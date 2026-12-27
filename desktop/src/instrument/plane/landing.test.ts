@@ -43,11 +43,11 @@ test("at the limit the line is only a bound", () => {
     reading: reading({ v: 5, ohms: 5000, atLimit: true }),
     last,
   });
-  assert.deepEqual([plain(current?.text), current?.ohms, current?.sure], ["over 5 k\u03a9", 5000, false]);
+  assert.deepEqual([plain(current?.text), current?.ohms, current?.sure], ["≥ 5 k\u03a9", 5000, false]);
   const voltage: Ask = { source: "voltage", drive: { kind: "level", level: 10 }, limit: 1e-3 };
   assert.equal(
     plain(landingOf({ ask: voltage, output: "on", reading: reading({ v: 10, atLimit: true }), last })?.text),
-    "under 10 k\u03a9",
+    "≤ 10 k\u03a9",
   );
 });
 

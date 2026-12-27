@@ -1,0 +1,22 @@
+.marked {
+  position: relative;
+  min-width: 0;
+}
+
+.marked[data-on="true"]::before {
+  content: "";
+  position: absolute;
+  top: 5px;
+  right: 1px;
+  width: 8px;
+  height: 8px;
+  background: var(--ink);
+}
+
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

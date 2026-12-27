@@ -3,6 +3,7 @@
 // here; bounds and defaults come from FIELD_META, never from this file.
 
 import type {
+  AuxSensorSettings,
   CurrentSourceSettings,
   FourPointSettings,
   InstrumentSettings,
@@ -51,13 +52,13 @@ export const RESISTANCE_FIELDS: FieldGroup<Keys<ResistanceSettings>>[] = [
       // what it chose. Bench, 2026-09-18.
       {
         key: "res_test_current",
-        label: "Test current",
+        label: "Current",
         unit: "A",
         overriddenBy: { key: "res_auto_range", when: true, hint: "Chosen by the instrument per range while Auto range is on." },
       },
       {
         key: "res_voltage_compliance",
-        label: "Voltage compliance",
+        label: "Voltage limit",
         unit: "V",
         overriddenBy: { key: "res_auto_range", when: true, hint: "Set by the instrument while Auto range is on; the file records the value in force." },
       },
@@ -66,9 +67,10 @@ export const RESISTANCE_FIELDS: FieldGroup<Keys<ResistanceSettings>>[] = [
   {
     title: "Measure",
     fields: [
-      { key: "res_measurement_type", label: "Wiring" },
+      { key: "res_measurement_type", label: "Leads" },
       { key: "res_auto_range", label: "Auto range" },
       { key: "res_offset_comp", label: "Offset compensation", hint: "Halves throughput; tightens σR." },
+      { key: "res_cable_null", label: "Cable null", unit: "Ω", hint: "Subtracted from every reading. 0 = none." },
     ],
   },
 ];
@@ -78,14 +80,14 @@ export const VOLTAGE_SOURCE_FIELDS: FieldGroup<Keys<VoltageSourceSettings>>[] = 
     title: "Source",
     fields: [
       { key: "vsource_voltage", label: "Voltage", unit: "V" },
-      { key: "vsource_current_compliance", label: "Current compliance", unit: "A" },
+      { key: "vsource_current_compliance", label: "Current limit", unit: "A" },
     ],
   },
   {
     title: "Measure",
     fields: [
       { key: "vsource_current_range_auto", label: "Auto range" },
-      { key: "vsource_duration_hours", label: "Duration", unit: "h", hint: "0 runs until stopped." },
+      { key: "vsource_duration_hours", label: "Stop after", unit: "h", hint: "0 runs until stopped." },
     ],
   },
 ];
@@ -95,14 +97,14 @@ export const CURRENT_SOURCE_FIELDS: FieldGroup<Keys<CurrentSourceSettings>>[] = 
     title: "Source",
     fields: [
       { key: "isource_current", label: "Current", unit: "A" },
-      { key: "isource_voltage_compliance", label: "Voltage compliance", unit: "V" },
+      { key: "isource_voltage_compliance", label: "Voltage limit", unit: "V" },
     ],
   },
   {
     title: "Measure",
     fields: [
       { key: "isource_voltage_range_auto", label: "Auto range" },
-      { key: "isource_duration_hours", label: "Duration", unit: "h", hint: "0 runs until stopped." },
+      { key: "isource_duration_hours", label: "Stop after", unit: "h", hint: "0 runs until stopped." },
     ],
   },
 ];
@@ -251,10 +253,27 @@ export const VDP_FIELDS: FieldGroup<Keys<VdpSettings>>[] = [
 ];
 
 /** Instrument-wide knobs the tab exposes (the rest live in the profile). */
-export const TIMING_FIELDS: FieldSpec<Keys<InstrumentSettings>>[] = [
+export const TIMING_FIELDS: FieldSpec<Keys<InstrumentSettings> | Keys<AuxSensorSettings>>[] = [
   { key: "nplc", label: "NPLC", hint: "Integration time, power-line cycles." },
-  { key: "sampling_rate", label: "Sampling rate", unit: "Hz" },
+  { key: "sampling_rate", label: "Rate", unit: "Hz" },
   { key: "auto_zero", label: "Auto zero", options: { on: "On", once: "Once", off: "Off" } },
+  { key: "filter_enabled", label: "Filter" },
+  { key: "filter_type", label: "Filter type", options: { repeat: "Repeat", moving: "Moving" }, showWhen: { key: "filter_enabled", in: [true] } },
+  { key: "filter_count", label: "Filter count", showWhen: { key: "filter_enabled", in: [true] } },
+  { key: "stop_on_compliance", label: "Stop at the limit" },
+  { key: "aux_log_enabled", label: "Log the aux sensor" },
+];
+
+/** Everything about how a reading on a timer is taken. */
+const TIMED: (Keys<InstrumentSettings> | Keys<AuxSensorSettings>)[] = [
+  "sampling_rate",
+  "nplc",
+  "auto_zero",
+  "filter_enabled",
+  "filter_type",
+  "filter_count",
+  "stop_on_compliance",
+  "aux_log_enabled",
 ];
 
 export const MODE_FIELDS: Record<Mode, FieldGroup[]> = {
@@ -275,11 +294,12 @@ export const MODE_LABEL: Record<Mode, string> = {
   vdp: "van der Pauw",
 };
 
-/** Which timing knobs each mode's tab shows (mirrors the PySide6 tabs). */
-export const MODE_TIMING: Record<Mode, Keys<InstrumentSettings>[]> = {
-  resistance: ["sampling_rate", "auto_zero"],
-  source_v: ["sampling_rate", "auto_zero"],
-  source_i: ["sampling_rate", "auto_zero"],
+/** The instrument-wide settings each mode's screen has: a run is started with
+ *  them, and what is not changed there follows the profile. */
+export const MODE_TIMING: Record<Mode, string[]> = {
+  resistance: TIMED,
+  source_v: TIMED,
+  source_i: TIMED,
   four_point: ["nplc", "sampling_rate"],
   sweep: ["nplc"],
   vdp: ["nplc"],

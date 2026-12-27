@@ -43,11 +43,16 @@
 
 .reported li[data-state="wrong"] {
   grid-column: 1 / 3;
+}
+
+.reported li[data-state="wrong"],
+.reported li[data-state="held"] {
   color: var(--hazard-ink);
   font-weight: 700;
 }
 
-.reported li[data-state="wrong"]::before {
+.reported li[data-state="wrong"]::before,
+.reported li[data-state="held"]::before {
   background: var(--hazard-mark);
 }
 
