@@ -6,12 +6,14 @@ import { RunBar, type Draw, type Fact } from "../frame";
 import { Plane } from "../instrument/plane/Plane";
 import { readingFrom } from "../instrument/plane/fromBackend";
 import { contactOf } from "../lib/contact";
+import { lastCheck } from "../lib/checkLog";
 import { formatElapsed } from "../lib/format";
 import { touchThreshold } from "../lib/outputState";
 import { isContinuous, runGoing } from "../lib/runState";
 import { runTitle } from "../lib/runTitle";
 import { getSeries } from "../state/samples";
 import { useSession, type SessionSnapshot } from "../state/session";
+import { useTests, type TestsState } from "../state/tests";
 import { useApi } from "./AppContext";
 import { useMarking } from "./MarkLabel";
 import { useNow } from "./useNow";
@@ -24,6 +26,7 @@ export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommand
   const session = useSession();
   const { output, ask, latest, measurement } = useOutput();
   const { status, instrument } = session;
+  const { checks } = useTests();
   const going = runGoing(status);
   const lost = contactOf(session) === "lost";
   const now = useNow(going);
@@ -49,7 +52,7 @@ export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommand
     <RunBar
       output={output}
       drawLamp={drawLamp}
-      facts={going ? runFacts(session, elapsed(latest?.elapsedS ?? null, now)) : idleFacts(session)}
+      facts={going ? runFacts(session, elapsed(latest?.elapsedS ?? null, now)) : idleFacts(session, checks)}
       running={going || (output.state === "unknown" && output.mayBeOn)}
       stopping={stop.asked || status?.state === "stopping"}
       stopFailed={stop.error ?? undefined}
@@ -85,10 +88,12 @@ function runFacts({ status, runs, runStartedBy }: SessionSnapshot, time: string 
 }
 
 /** Which instrument the next run would be on, as last seen. */
-function idleFacts({ instrument }: SessionSnapshot): Fact[] {
+function idleFacts({ instrument }: SessionSnapshot, checks: TestsState["checks"]): Fact[] {
   if (instrument === null) return [{ label: "Instrument", value: "not seen yet" }];
+  const checked = lastCheck(checks, instrument.idn);
   return [
     { label: "Instrument", value: instrument.model === null ? "unknown model" : `Keithley ${instrument.model}` },
     { label: "Address", value: instrument.address, minor: true },
+    ...(checked ? [{ label: `Checked ${checked.on}`, value: checked.how, minor: true }] : []),
   ];
 }
