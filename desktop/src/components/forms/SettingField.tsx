@@ -18,12 +18,15 @@ export interface SettingFieldProps {
   disabled?: boolean | undefined;
   /** The value of the field `spec.zeroLike` names. */
   zeroLike?: number | undefined;
+  /** How many figures a number's field is wide, and how many it shows. */
+  figures?: number | undefined;
+  digits?: number | undefined;
 }
 
 /** As many as fit beside each other; more go in a list. */
 const IN_SIGHT = 3;
 
-export function SettingField({ spec, meta, value, onChange, invalid, disabled, zeroLike }: SettingFieldProps): ReactNode {
+export function SettingField({ spec, meta, value, onChange, invalid, disabled, zeroLike, figures = 6, digits }: SettingFieldProps): ReactNode {
   const { label } = spec;
   if (meta.enum) {
     const options = meta.enum.map((option) => ({ value: String(option), label: spec.options?.[String(option)] ?? String(option) }));
@@ -40,7 +43,8 @@ export function SettingField({ spec, meta, value, onChange, invalid, disabled, z
   return (
     <NumberField
       label={label}
-      figures={6}
+      figures={figures}
+      digits={digits}
       value={typeof value === "number" && Number.isFinite(value) ? value : meta.nullable ? null : (byDefault ?? 0)}
       min={meta.exclusiveMin !== undefined ? meta.exclusiveMin + Number.EPSILON : meta.min}
       max={meta.max}

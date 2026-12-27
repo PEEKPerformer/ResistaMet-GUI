@@ -3,7 +3,6 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { TextField, type TextFieldProps } from "../../ui";
-import styles from "./forms.module.css";
 
 export function CommitField({ value, onChange, ...field }: TextFieldProps) {
   const [text, setText] = useState(value);
@@ -29,7 +28,7 @@ export function CommitField({ value, onChange, ...field }: TextFieldProps) {
     if (next !== value) onChange(next);
   };
   return (
-    <div className={styles.commit} onKeyDown={onKeyDown} onBlur={commit}>
+    <div onKeyDown={onKeyDown} onBlur={commit}>
       <TextField {...field} value={text} onChange={type} />
     </div>
   );

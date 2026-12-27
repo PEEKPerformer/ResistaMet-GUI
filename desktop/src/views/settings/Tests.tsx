@@ -6,10 +6,9 @@ import { useCallback, useEffect, useState } from "react";
 import { useApi } from "../../app/AppContext";
 import { CommitField } from "../../components/forms/CommitField";
 import { SettingField } from "../../components/forms/SettingField";
-import { FIELD_META, MODE_MODEL } from "../../generated/settings";
 import type { Input, Listed, TestList } from "../../generated/tests";
+import { metaOf } from "../../lib/fieldOf";
 import { MODE_LABEL } from "../../lib/fields";
-import { PROFILE_GROUPS } from "../../lib/profileFields";
 import { settingName, settingSpec, settingValue } from "../../lib/settingWords";
 import { FixedField, Key, NumberField, Reason, Select, TextField } from "../../ui";
 import { useForm, useKept } from "./form";
@@ -115,7 +114,7 @@ function One({ test: { definition, scope }, changes, onChange, busy, onKeep, onW
               const value = key in changes.settings ? changes.settings[key] : byProfile ? valueOf("measurement", key) : suggested;
               return (
                 <div key={key} className={styles.field}>
-                  <SettingField spec={spec} meta={metaOf(key, definition.mode)} value={value} onChange={(next) => onChange({ ...changes, settings: { ...changes.settings, [key]: next } })} disabled={busy} />
+                  <SettingField spec={spec} meta={metaOf(definition.mode, key)} value={value} onChange={(next) => onChange({ ...changes, settings: { ...changes.settings, [key]: next } })} disabled={busy} />
                   <div className={styles.notes}>
                     {key in changes.settings ? <p>{byProfile ? "The default" : settingValue(key, suggested)} until this is kept.</p> : byProfile ? <p>{state.username}'s default.</p> : null}
                     {note ? <p>{note}</p> : null}
@@ -172,10 +171,4 @@ function InputField({ input, value, onChange }: { input: Input; value: unknown; 
       onChange={onChange}
     />
   );
-}
-
-/** Bounds and choices, from the mode's model or the one all modes share. */
-function metaOf(key: string, mode: Listed["definition"]["mode"]) {
-  const shared = PROFILE_GROUPS.find(({ specs }) => specs.some((spec) => spec.key === key));
-  return FIELD_META[MODE_MODEL[mode]]?.[key] ?? FIELD_META[shared?.model ?? ""]?.[key] ?? {};
 }
