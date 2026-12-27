@@ -73,7 +73,8 @@
     padding: 0 10px;
   }
 
+  /* Over Start here. On one line a long note left the fields a single column. */
   .why {
-    max-width: none;
+    max-width: 22em;
   }
 }
