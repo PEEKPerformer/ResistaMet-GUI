@@ -35,11 +35,11 @@ from .configure import (
     configure_source_v, configure_sweep, four_point_at_current, rejected_settings,
 )
 from .run_files import create_base_path, open_exporter
+from .run_results import RunResults
 from .spot_map import write_map_summary
 from .spot_record import spot_record_from_settings
-from .spot_stats import SpotSamples, spot_statistics
 from .samples import (
-    build_row, fixed_range_for, parse_four_point, parse_resistance, parse_source_i, parse_source_v,
+    build_row, parse_four_point, parse_resistance, parse_source_i, parse_source_v,
 )
 
 logger = logging.getLogger(__name__)
@@ -110,10 +110,8 @@ class ContinuousRun:
         # Set before anything is opened: this run's spot resolved against the
         # sample outline, or None for a run that carries no spot.
         self._spot_record = None
-        # The values behind the end-of-run statistics. Four-point only: no
-        # other mode has a per-spot result.
-        self._spot_samples = SpotSamples() if mode == 'four_point' else None
-        self._spot_sample_warned = False  # debounce: say it once per run
+        #: What the run measured, for the footer. Set when the file opens.
+        self._results = None
         self._shut_down_started = False   # _shut_down runs once per run
         # Set when a spot's file is finalized; its map summary is written
         # once the instrument has been let go.
@@ -259,12 +257,10 @@ class ContinuousRun:
                 effective=self._effective_settings(),
                 spot=self._spot_record.header() if self._spot_record else None,
             )
-            # Hdf5Exporter does not expose them; the schema is still known
-            # to the caller, so an empty list means "ask get_column_config".
-            columns = getattr(self.exporter, 'columns', [])
-            units = getattr(self.exporter, 'units', [])
+            columns, units = list(self.exporter.columns), list(self.exporter.units)
+            self._results = RunResults(self.mode, columns, self._events)
             self._events.emit('file_opened', {
-                'path': self.filename, 'columns': list(columns), 'units': list(units)})
+                'path': self.filename, 'columns': columns, 'units': units})
             names = ", ".join(p.name for p in self.exporter.output_paths)
             self._events.log('file_opened', f"Data file: {names}")
         except Exception as e:
@@ -1182,6 +1178,7 @@ class ContinuousRun:
                         self.exporter.write_row(row_data)
                         self._csv_error_count = 0  # Reset error count on success
                         self._control.consume_marks(len(pending_marks))
+                        self._results.add_row(row_data)
                     except Exception as e:
                         self._csv_error_count += 1
                         error_msg = f"Error writing data ({self._csv_error_count}/{self._max_csv_errors}): {str(e)}"
@@ -1195,8 +1192,6 @@ class ContinuousRun:
                             )
                             self._control.finish('write_error')
                             break
-
-                    self._keep_for_statistics(data_dict, derived, compliance_status)
 
                     sample_payload = {
                         't_unix': now,
@@ -1338,18 +1333,16 @@ class ContinuousRun:
                 leftover_marks = self._control.pending_marks()
                 if leftover_marks:
                     end_metadata['marks_unwritten'] = "; ".join(leftover_marks)
-                spot_stats = self._spot_statistics(nplc)
-                if spot_stats is not None:
-                    end_metadata['spot_stats'] = spot_stats
+                end_metadata.update(self._results.footer(end_metadata['end_reason']))
                 self.exporter.finalize(end_metadata)
                 self._take_final_path()
                 self._events.emit('file_finalized', {
                     'path': self.filename, 'end_metadata': end_metadata})
             except Exception as e:
-                spot_stats = None
                 self._events.warn('finalize_failed', f"Warning: Error finalizing export - {str(e)}")
-            if spot_stats is not None:
-                self._announce_spot(spot_stats)
+            else:
+                if 'spot_stats' in end_metadata:
+                    self._announce_spot(end_metadata['spot_stats'])
             final_message = f"Measurement ({self._mode_name}) completed! Data saved to: {self.filename}"
         self._events.log('completed', final_message)
         self._events.emit('acquisition_finished', {'mode': self.mode})
@@ -1392,48 +1385,6 @@ class ContinuousRun:
                 f"Warning: four-point V/I is negative (V = {voltage:.4g} V at "
                 f"I = {current:.4g} A). The sense leads are probably open or swapped."
             )
-
-    def _keep_for_statistics(self, data_dict, derived, compliance_status):
-        """Keep a written four-point row's values for the end-of-run statistics.
-
-        Its own guard, outside the one around the file write: a failure here
-        is not a write failure and must not count towards the three that stop
-        a run. The write's error count is zero exactly when this sample's row
-        reached the file, so the statistics cover the rows the file holds.
-        """
-        if self._spot_samples is None or self._csv_error_count != 0:
-            return
-        try:
-            self._spot_samples.add(data_dict.get('voltage'), data_dict.get('current'),
-                                   derived, compliance_status)
-        except Exception as e:
-            if not self._spot_sample_warned:
-                self._spot_sample_warned = True
-                self._events.warn('spot_sample_failed',
-                    f"Warning: A sample could not be kept for the spot statistics - {str(e)}")
-
-    def _spot_statistics(self, nplc):
-        """The four-point statistics for the file footer; None for other modes.
-
-        A failure here is reported and swallowed: the rows are the data, and
-        the file must still be finalized when its summary cannot be computed.
-        """
-        if self._spot_samples is None:
-            return None
-        try:
-            stats = spot_statistics(
-                self._spot_samples, model=self._model_name, nplc=nplc,
-                v_fixed_range=fixed_range_for(
-                    self.settings.get('measurement', {}),
-                    'fpp_voltage_range_auto', 'fpp_voltage_compliance'))
-            # The same expression run_ended uses. It lets a map tell a spot
-            # that was stopped early from one that ran its course; what a map
-            # should do about it is not decided here.
-            stats['end_reason'] = self._control.finish_reason or 'completed'
-            return stats
-        except Exception as e:
-            self._events.warn('spot_stats_failed', f"Warning: Could not compute spot statistics - {str(e)}")
-            return None
 
     def _announce_spot(self, spot_stats):
         """Emit spot_complete for a file that has just been finalized.

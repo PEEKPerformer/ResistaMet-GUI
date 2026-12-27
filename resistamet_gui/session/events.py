@@ -178,17 +178,23 @@ class GeometryWarningPayload(EventModel):
 
 
 class QuantityStats(EventModel):
-    """One derived quantity over a spot's samples (``session.spot_stats``).
+    """One quantity over a run's readings (``session.run_statistics``).
 
     ``n`` counts the finite values. Every other field is null on the wire when
     it does not exist: all of them with no finite value, ``sd`` and
-    ``rsd_pct`` with fewer than two.
+    ``rsd_pct`` with fewer than two, ``drift`` with fewer than three.
+    ``drift`` is the change from the first reading to the last along the
+    least-squares line against time, ``u_drift`` its standard error.
     """
 
     n: int
     mean: Optional[float] = None
     sd: Optional[float] = None
     rsd_pct: Optional[float] = None
+    min: Optional[float] = None
+    max: Optional[float] = None
+    drift: Optional[float] = None
+    u_drift: Optional[float] = None
     u_stat: Optional[float] = None
     u_inst: Optional[float] = None
     u_total: Optional[float] = None

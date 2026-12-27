@@ -113,17 +113,23 @@ export interface SpotStats {
   sigma: QuantityStats;
 }
 /**
- * One derived quantity over a spot's samples (``session.spot_stats``).
+ * One quantity over a run's readings (``session.run_statistics``).
  *
  * ``n`` counts the finite values. Every other field is null on the wire when
  * it does not exist: all of them with no finite value, ``sd`` and
- * ``rsd_pct`` with fewer than two.
+ * ``rsd_pct`` with fewer than two, ``drift`` with fewer than three.
+ * ``drift`` is the change from the first reading to the last along the
+ * least-squares line against time, ``u_drift`` its standard error.
  */
 export interface QuantityStats {
+  drift?: number | null;
+  max?: number | null;
   mean?: number | null;
+  min?: number | null;
   n: number;
   rsd_pct?: number | null;
   sd?: number | null;
+  u_drift?: number | null;
   u_inst?: number | null;
   u_stat?: number | null;
   u_total?: number | null;

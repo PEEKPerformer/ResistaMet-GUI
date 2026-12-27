@@ -239,7 +239,7 @@ Written for every four-point run whose file is finalized, with or without a `spo
 | `spot_stats.n_excluded` | Rows left out because `compliance` was not `OK`. A row in compliance records a bound, not a measurement. |
 | `spot_stats.end_reason` | Why the run ended, as in the `run_ended` event: `target_samples` for a spot that ran its course, `user_stop`, `duration`, `compliance_stop`, `overpower`, `read_error`, `write_error`, `worker_error`, … Lets a reader tell a short spot from a whole one. Absent in files written before it was recorded. |
 
-Then one group per derived quantity, `spot_stats.rs.*` (Ω/□), `spot_stats.rho.*` (Ω·cm) and `spot_stats.sigma.*` (S/cm), computed by `quantity_statistics` in `resistamet_gui/session/spot_stats.py`:
+Then one group per derived quantity, `spot_stats.rs.*` (Ω/□), `spot_stats.rho.*` (Ω·cm) and `spot_stats.sigma.*` (S/cm), computed by `resistamet_gui/session/run_statistics.py` from the rows as they are written:
 
 | Field | Meaning |
 |---|---|
@@ -247,6 +247,8 @@ Then one group per derived quantity, `spot_stats.rs.*` (Ω/□), `spot_stats.rho
 | `mean` | Arithmetic mean |
 | `sd` | Sample standard deviation (n − 1). `NaN` for a single value. |
 | `rsd_pct` | `sd / |mean| × 100` |
+| `min`, `max` | The smallest and the largest value |
+| `drift`, `u_drift` | The change from the first row to the last along the least-squares line of the value against `elapsed_s`, and that change's standard error from the scatter about the line. `sd / √n` is the uncertainty of the mean only for readings that scatter about one value: a `drift` of several `u_drift` says they do not. `NaN` below three rows. Absent in files written before they were recorded. |
 | `u_stat` | Standard uncertainty of the mean, `sd / √n`; 0 for a single value. Falls as samples are added. |
 | `u_inst` | Instrument floor: `|mean|` times the mean over the rows of σ_R/R, where σ_R/R is the RSS of the row's σ_V/V and σ_I/I: the voltage-measurement accuracy at the run's NPLC (of the pinned range when auto range was off) and the current-**source** accuracy, for the detected model. These are the two the rows' `V_unc_V` and `I_unc_A` columns carry. The same relative floor serves all three quantities. Does not fall with more samples. |
 | `u_total` | `√(u_stat² + u_inst²)`, GUM §5.1.2 |

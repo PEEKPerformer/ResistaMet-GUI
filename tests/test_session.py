@@ -1178,7 +1178,8 @@ class TestSpotStatisticsAtTheEndOfARun:
     FOOTER_KEYS_ADDED = {'spot_stats.n', 'spot_stats.n_excluded', 'spot_stats.end_reason'} | {
         f'spot_stats.{quantity}.{field}'
         for quantity in ('rs', 'rho', 'sigma')
-        for field in ('n', 'mean', 'sd', 'rsd_pct', 'u_stat', 'u_inst', 'u_total')
+        for field in ('n', 'mean', 'sd', 'rsd_pct', 'min', 'max', 'drift', 'u_drift',
+                      'u_stat', 'u_inst', 'u_total')
     }
 
     def _run(self, session, sink, profile, mode='four_point', **kwargs):
@@ -1378,11 +1379,11 @@ class TestASpotCheckThatRaises:
 class TestKeepingSamplesForStatisticsCannotHurtTheRun:
     def test_a_failure_is_not_a_write_failure(self, session, sink, fake_rm, profile, monkeypatch):
         """Three write failures stop a run; this is not one of them."""
-        from resistamet_gui.session import spot_stats
+        from resistamet_gui.session import run_statistics
 
         def explode(self, *args, **kwargs):
             raise RuntimeError("statistics are broken")
-        monkeypatch.setattr(spot_stats.SpotSamples, 'add', explode)
+        monkeypatch.setattr(run_statistics.RunStatistics, 'add', explode)
 
         session.start(_four_point(profile, samples=5), 'four_point', 'wafer1', 'alice')
         assert _wait_for(lambda: session.state == 'idle')
@@ -1390,7 +1391,7 @@ class TestKeepingSamplesForStatisticsCannotHurtTheRun:
         ended = sink.of_type('run_ended')[0].payload
         assert (ended['reason'], ended['ok'], ended['samples']) == ('target_samples', True, 5)
         codes = [e.payload['code'] for e in sink.of_type('log')]
-        assert codes.count('spot_sample_failed') == 1          # said once, not per sample
+        assert codes.count('results_failed') == 1          # said once, not per sample
         assert 'write_failed' not in codes
         assert sink.of_type('error') == []
         # The file is whole; its statistics are empty rather than wrong.

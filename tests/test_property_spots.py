@@ -1,11 +1,11 @@
 """Properties of a spot's statistics and of a map assembled from run files.
 
-``test_session_spot_stats.py`` and ``test_session_spot_map.py`` work through
+``test_session_run_statistics.py`` and ``test_session_spot_map.py`` work through
 cases by hand. Here the series and the directories are drawn:
 
 * the statistics of a spot equal numpy's over the samples that count --
   taken outside compliance, finite -- whatever else was recorded beside
-  them, and do not depend on the order of the samples;
+  them, and only the drift depends on the order of the samples;
 * a map does not depend on the order its files were written in or on what
   the sample was called; the newest run of an index stands for the spot, by
   the stamp in its name and then by the ``-N`` the exporter adds, and asking
@@ -28,10 +28,12 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from resistamet_gui.data_export import CsvExporter
+from resistamet_gui.data_export import CsvExporter, get_column_config
 from resistamet_gui.session.run_files import MODE_FILE_TAGS
-from resistamet_gui.session.spot_map import SpotMap, assemble_map, inter_spot_statistics, list_map_ids
-from resistamet_gui.session.spot_stats import QUANTITIES, SpotSamples, spot_statistics
+from resistamet_gui.session.run_statistics import RunStatistics
+from resistamet_gui.session.spot_map import (
+    QUANTITIES, SpotMap, assemble_map, inter_spot_statistics, list_map_ids,
+)
 
 # No deadline: the map examples write files, and file-system latency on a
 # shared CI runner is not the property. tmp_path is function-scoped, which
@@ -70,55 +72,58 @@ def _close(actual, expected) -> bool:
     return actual == pytest.approx(expected, rel=1e-9, abs=1e-300)
 
 
+def _spot(rows):
+    """The statistics of ``(v, i, rs, rho, sigma, compliance)`` samples, as rows."""
+    statistics = RunStatistics("four_point", get_column_config("four_point")[0])
+    for t, (v, i, rs, rho, sigma, compliance) in enumerate(rows):
+        statistics.add([float(t), v, i, None, rs, rho, sigma, 1e-6, 1e-7, compliance, ""])
+    return statistics.summary()
+
+
 class TestSpotStatistics:
     @PROPERTY
     @given(sample_rows, st.randoms(use_true_random=False))
     def test_equal_numpy_over_the_samples_that_count(self, rows, rnd):
-        samples = SpotSamples()
-        for v, i, rs, rho, sigma, compliance in rows:
-            samples.add(v, i, {"rs": rs, "rho": rho, "sigma": sigma}, compliance)
-        stats = spot_statistics(samples)
+        stats = _spot(rows)
         kept = [row for row in rows if row[5] == "OK"]
-        assert stats["n"] == len(kept) == len(samples)
+        assert stats["n"] == len(kept)
         assert stats["n_excluded"] == len(rows) - len(kept)
-        assert len({len(getattr(samples, column)) for column in ("voltage", "current") + QUANTITIES}) == 1
 
         for position, name in enumerate(QUANTITIES, start=2):
             values = np.array([row[position] for row in kept if _finite(row[position])], dtype=float)
             got = stats[name]
             assert got["n"] == len(values)
             if len(values) == 0:
-                assert all(math.isnan(got[key]) for key in ("mean", "sd", "rsd_pct", "u_stat", "u_inst", "u_total"))
+                assert all(math.isnan(value) for key, value in got.items() if key != "n")
                 continue
             mean = float(np.mean(values))
+            # Of a spread that is only rounding, no two methods agree.
+            rounding = 1e-12 * float(np.max(np.abs(values)))
             sd = float(np.std(values, ddof=1)) if len(values) > 1 else float("nan")
             assert _close(got["mean"], mean)
-            assert _close(got["sd"], sd)
-            assert _close(got["rsd_pct"], sd / abs(mean) * 100.0)
-            assert _close(got["u_stat"], sd / math.sqrt(len(values)) if len(values) > 1 else 0.0)
+            assert (got["min"], got["max"]) == (np.min(values), np.max(values))
+            assert got["sd"] == pytest.approx(sd, rel=1e-9, abs=rounding, nan_ok=True)
+            assert _close(got["rsd_pct"], got["sd"] / abs(got["mean"]) * 100.0)
+            assert _close(got["u_stat"], got["sd"] / math.sqrt(len(values)) if len(values) > 1 else 0.0)
             assert got["u_inst"] > 0
             assert _close(got["u_total"], math.hypot(got["u_stat"], got["u_inst"]))
 
-        # The order the samples arrived in is not information.
-        shuffled = SpotSamples()
+        # The order the samples arrived in is information only for the drift.
         order = list(rows)
         rnd.shuffle(order)
-        for v, i, rs, rho, sigma, compliance in order:
-            shuffled.add(v, i, {"rs": rs, "rho": rho, "sigma": sigma}, compliance)
-        again = spot_statistics(shuffled)
+        again = _spot(order)
         for name in QUANTITIES:
-            for key, value in stats[name].items():
-                assert _close(float(again[name][key]), float(value))
+            largest = max((abs(row[QUANTITIES.index(name) + 2]) for row in kept
+                           if _finite(row[QUANTITIES.index(name) + 2])), default=0.0)
+            for key in ("n", "mean", "sd", "min", "max", "u_stat", "u_inst"):
+                assert again[name][key] == pytest.approx(
+                    stats[name][key], rel=1e-9, abs=1e-12 * largest, nan_ok=True)
 
     @PROPERTY
-    @given(st.lists(st.tuples(not_numbers, not_numbers,
-                              st.one_of(not_numbers, st.dictionaries(st.sampled_from(QUANTITIES), not_numbers)),
+    @given(st.lists(st.tuples(not_numbers, not_numbers, not_numbers, not_numbers, not_numbers,
                               st.sampled_from(["OK", "Voltage", "", None])), max_size=8))
     def test_anything_can_be_recorded_and_nothing_raises(self, rows):
-        samples = SpotSamples()
-        for v, i, derived, compliance in rows:
-            samples.add(v, i, derived, compliance)
-        stats = spot_statistics(samples)
+        stats = _spot(rows)
         assert stats["n"] + stats["n_excluded"] == len(rows)
         assert all(stats[name]["n"] == 0 for name in QUANTITIES)
 
