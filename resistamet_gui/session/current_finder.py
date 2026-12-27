@@ -37,6 +37,7 @@ from ..constants import (
 from ..data_export import effective_filter_type
 from ..formatting import format_power, four_point_power_warning
 from ..status_word import COMPLIANCE, most_serious
+from .bring_up import output_on
 from .control import RunStopped
 from .question import ask
 from .reading import volts_and_status
@@ -169,7 +170,7 @@ def assess(keithley, control, measurement_settings, state, state_check,
     sig_figs = float(measurement_settings.get('fpp_autoselect_sigfigs') or 4)
 
     try:
-        keithley.write(":OUTP ON")
+        output_on(keithley, control)
         control.sleep(settling_time)
         probe = probe_delta(keithley, control, state_check, seed, state.delta_settling)
         if probe.in_compliance and seed > FPP_AUTOSELECT_MIN_CURRENT:

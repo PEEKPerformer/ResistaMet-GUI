@@ -21,6 +21,7 @@ from ..status_word import COMPLIANCE, most_serious
 from ..system_utils import SleepInhibitor
 from ..timing import TimingSettings, steady_clock
 from . import touch_safety
+from .bring_up import output_on
 from .configure import asked_state, current_label, rejected_settings
 from .control import OK_REASONS, RunStopped
 from .events import PAYLOAD_MODELS
@@ -496,7 +497,7 @@ class VdpRun:
         n_avg = max(1, int(measurement.get('vdp_readings_per_polarity', 1)))
 
         with _step('output_on_failed', 'smu', "Error turning on output"):
-            self.keithley.write(":OUTP ON")
+            output_on(self.keithley, self._control)
         with _step('read_error', 'smu', f"Read error at {geom.name}"):
             pos, neg = self._read_both_polarities(geom, settling, n_avg)
 

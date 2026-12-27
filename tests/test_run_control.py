@@ -1,0 +1,151 @@
+"""Stop, pause and the limit mean what they say, in every mode.
+
+Each of these was found by driving a run and looking at what the instrument was
+told: an output turned on after a Stop, a pause that nothing kept, a limit that
+stopped nothing, half a sweep reported as a whole one.
+"""
+import copy
+import threading
+import time
+
+import pytest
+
+from resistamet_gui._simulator import FakeKeithley
+from resistamet_gui.constants import DEFAULT_SETTINGS
+from resistamet_gui.data_export import parse_metadata
+from resistamet_gui.schema.resolve import resolve_run_settings
+from resistamet_gui.session import current_finder
+from resistamet_gui.session.emitter import ListSink
+from resistamet_gui.session.manager import MeasurementSession, SessionBusy
+
+SWEEP = {'sweep_start': 0.0, 'sweep_stop': 5.0, 'sweep_step': 0.5, 'sweep_compliance': 0.1,
+         'sweep_delay': 0.0}
+UP_DOWN = {**SWEEP, 'sweep_direction': 'up_down'}
+FINDER = {'fpp_autoselect_current': True, 'fpp_samples': 2}
+MODES = {
+    'resistance': ('resistance', {}),
+    'source V': ('source_v', {}),
+    'source I': ('source_i', {}),
+    'four-point': ('four_point', {'fpp_samples': 2}),
+    'current finder': ('four_point', FINDER),
+    'current finder, moving filter': ('four_point', {
+        **FINDER, 'filter_enabled': True, 'filter_type': 'moving', 'filter_count': 3}),
+    'sweep, up and down': ('sweep', UP_DOWN),
+    'van der Pauw': ('vdp', {'vdp_settling_s': 0.0}),
+}
+
+
+def _wait_for(predicate, timeout=10.0):
+    deadline = time.time() + timeout
+    while time.time() < deadline and not predicate():
+        time.sleep(0.005)
+    return predicate()
+
+
+class Bench:
+    """A session on the simulator, with everything the instrument was told."""
+
+    def __init__(self, fake_rm, tmp_path):
+        self.sink = ListSink()
+        self.session = MeasurementSession(self._took)
+        self.fake_rm, self.said, self.after = fake_rm, [], {}
+        self.answers = {'vdp_geometry': 'proceed', 'fpp_current_decision': 'proceed',
+                        'safety_voltage_ack': 'acknowledge'}
+        self.profile = copy.deepcopy(DEFAULT_SETTINGS)
+        self.profile['measurement'].update(settling_time=0.0, nplc=0.1, sampling_rate=50.0,
+                                           filter_enabled=False)
+        self.profile['file']['data_directory'] = str(tmp_path)
+
+    def _took(self, event):
+        self.sink(event)
+        if event.type == 'prompt' and self.answers.get(event.payload['kind']):
+            self.session.answer_prompt(event.payload['prompt_id'],
+                                       self.answers[event.payload['kind']])
+
+    def heard(self, cmd):
+        """Called with each command once the instrument has it."""
+        self.said.append(cmd)
+        then = self.after.pop(len(self.said) - 1, None)
+        if then:
+            then()
+
+    def start(self, mode, **settings):
+        self.said.clear()
+        return self.session.start(self.profile, mode, 'film', 'ana', overrides=settings)
+
+    def run(self, mode, **settings):
+        self.start(mode, **settings)
+        if mode not in ('four_point', 'sweep', 'vdp'):
+            _wait_for(lambda: self.sink.of_type('sample') or self.session.state == 'idle')
+            self.session.stop()
+        assert _wait_for(lambda: self.session.state == 'idle')
+        return self.ended
+
+    @property
+    def ended(self):
+        return self.sink.of_type('run_ended')[-1].payload
+
+    @property
+    def times_on(self):
+        return self.said.count(':OUTP ON')
+
+
+@pytest.fixture
+def bench(fake_rm, tmp_path, monkeypatch):
+    monkeypatch.setattr(current_finder, 'FPP_AUTOSELECT_MIN_SETTLE_S', 0.0)
+    made = Bench(fake_rm, tmp_path)
+    for name in ('write', 'query'):
+        def told(fake, cmd, real=getattr(FakeKeithley, name)):
+            answer = real(fake, cmd)
+            made.heard(cmd)
+            return answer
+        monkeypatch.setattr(FakeKeithley, name, told)
+    yield made
+    made.answers.clear()
+    made.session.close(timeout=10.0)
+
+
+class TestStopKeepsTheOutputOff:
+    @pytest.mark.parametrize('name', MODES)
+    def test_every_time_it_would_come_on(self, bench, name):
+        """A Stop while the last command before each :OUTP ON was on its way."""
+        mode, settings = MODES[name]
+        bench.run(mode, **settings)
+        before = [at - 1 for at, cmd in enumerate(bench.said) if cmd == ':OUTP ON']
+        assert before
+        for count, at in enumerate(before):
+            bench.after = {at: bench.session.stop}
+            bench.run(mode, **settings)
+            assert bench.times_on == count, f"on after a stop that followed {bench.said[at]}"
+            assert bench.ended['reason'] == 'user_stop'
+
+
+class TestALateStop:
+    @pytest.mark.parametrize('command', ['stop', 'abort'])
+    def test_it_does_not_reach_the_next_run(self, bench, command):
+        """Asked for run A, it waited while A ended and B began. B then measured
+        on in the state 'stopping', with nobody having stopped it."""
+        session = bench.session
+        bench.start('source_v')
+        assert _wait_for(lambda: bench.sink.of_type('sample'))
+        lock, waited = session._lock, threading.Event()
+
+        class Slow:
+            def __enter__(self):
+                if threading.current_thread().name == 'late' and not waited.is_set():
+                    waited.set()
+                    session.stop()
+                    _wait_for(lambda: session.state == 'idle')
+                    bench.start('source_v', vsource_voltage=2.0)
+                    _wait_for(lambda: bench.session.state == 'running')
+                return lock.__enter__()
+
+            def __exit__(self, *args):
+                return lock.__exit__(*args)
+        session._lock = Slow()
+        late = threading.Thread(target=getattr(session, command), name='late')
+        late.start()
+        late.join(10)
+        session._lock = lock
+        assert waited.is_set() and session.status()['run_id'] == 'run-2'
+        assert (session.state, session._control.stopped()) == ('running', False)

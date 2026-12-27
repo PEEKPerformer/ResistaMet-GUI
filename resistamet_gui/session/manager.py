@@ -330,13 +330,7 @@ class MeasurementSession:
 
     def stop(self) -> None:
         """Ask the run to wind down. Safe to call when nothing is running."""
-        control = self._control
-        if control is None:
-            return
-        with self._lock:
-            if self._state in ('running',):
-                self._state = 'stopping'
-        self._run.stop_measurement()
+        self._end_run(lambda run, control: run.stop_measurement())
 
     def abort(self) -> None:
         """Stop now, including out of a prompt the run is parked on.
@@ -348,11 +342,19 @@ class MeasurementSession:
         """
         control = self._control
         if control is None:
+        self._end_run(lambda run, control: control.finish('aborted'))
+
+    def _end_run(self, end: Callable[[Any, RunControl], None]) -> None:
+        """A stop is for the run that is going when it is asked for. One that
+        waits here while that run ends and another begins leaves the other alone."""
             return
         with self._lock:
             if self._state == 'running':
                 self._state = 'stopping'
-        control.finish('aborted')
+            if self._control is not control:
+                return
+            run = self._run
+        end(run, control)
 
     def pause(self) -> None:
         run = self._require_run()
