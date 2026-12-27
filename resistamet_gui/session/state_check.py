@@ -216,16 +216,16 @@ class StateCheck:
         self.ended_run = False
         self._mismatch: Optional[str] = None
         self._mismatch_at = ''
-        self._mismatched = 0
         self.begin_rows()
 
     def begin_rows(self) -> None:
-        """What the footer describes starts here: at the first row's reading,
-        not at the current finder's probe before it."""
+        """What the footer describes and counts starts here: at the first row's
+        reading, not at the current finder's probe before it."""
         self._checked = 0
         self._unreadable = 0
         self._first: Optional[ReportedState] = None
         self._first_word: Optional[int] = None
+        self._mismatched = 0
         self._changes: List[str] = []
         self._changes_unlisted = 0
 
