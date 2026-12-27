@@ -11,6 +11,7 @@ import {
   selectedSourceCurrent,
   setBackendReachable,
   setConnected,
+  setIdentifiedInstrument,
   setStatus,
 } from "./session.ts";
 import type { SessionStatus } from "../generated/session.ts";
@@ -246,4 +247,22 @@ test("off is known from a run that reached the instrument, not from one that nev
   applyEvent(connected);
   applyEvent(ended("run-2", { output_verified: true }));
   assert.equal(getSessionSnapshot().outputOffAt, 1_700_000);
+});
+
+test("an instrument that was simulated is not taken for the one that is back", () => {
+  const simulated = { address: "GPIB0::24::INSTR", idn: "KEITHLEY INSTRUMENTS INC.,MODEL 2420,SIMULATED,C30", model: "2420", max_source_v: 63, max_source_i: 3.15, max_power_w: 66 };
+  const idle = { ...runningStatus("run-1", "ui", "idle"), simulated: true, practice: true };
+  setStatus(idle);
+  setIdentifiedInstrument(simulated);
+  assert.equal(getSessionSnapshot().instrument?.model, "2420");
+  applyEvent({ type: "log", seq: 1, t: 0, run_id: null, v: 1, payload: { level: "info", code: "output_off_recovered", message: "Output turned OFF" } } as unknown as AnyEvent);
+  assert.notEqual(getSessionSnapshot().outputOffAt, null);
+  // An answer already on its way says nothing new.
+  setStatus(idle);
+  assert.equal(getSessionSnapshot().instrument?.model, "2420");
+
+  setStatus({ ...idle, simulated: false, practice: false });
+  assert.equal(getSessionSnapshot().instrument, null);
+  // Nor has anybody read the real one's output.
+  assert.equal(getSessionSnapshot().outputOffAt, null);
 });

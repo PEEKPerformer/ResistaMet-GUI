@@ -271,6 +271,15 @@ test.describe("without an instrument", () => {
     expect(await backend.dataFiles("Ada")).toEqual([]);
     await expect.poll(async () => (await backend.dataFile("Ada", "_simulated")).header.simulated).toBe("true");
 
+    // Back on the real one, nothing has answered: what was simulated is gone.
+    await app.openSettings("Instrument");
+    await app.main.getByRole("button", { name: "Back to the real instrument" }).click();
+    await expect(badge).toBeHidden();
+    await expect(app.main).toContainText("Not asked yet");
+    await expect(app.main).not.toContainText("Keithley 2420");
+
+    await app.main.getByRole("button", { name: "Practise without an instrument" }).click();
+    await expect(badge).toBeVisible();
     await backend.restart();
     await expect(badge).toBeHidden({ timeout: 15_000 });
   });
