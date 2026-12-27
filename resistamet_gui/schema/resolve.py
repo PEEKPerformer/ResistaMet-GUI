@@ -445,7 +445,6 @@ _TIMING_KEYS = ('nplc', 'auto_zero', 'filter_enabled', 'filter_type', 'filter_co
 _SWEEP_POINT_KEYS = ('sweep_step', 'sweep_start', 'sweep_stop', 'sweep_direction')
 _VDP_TIME_KEYS = ('vdp_settling_s', 'vdp_readings_per_polarity') + _TIMING_KEYS
 _POWER_KEYS = ('fpp_current', 'fpp_voltage_compliance', 'fpp_power_stop_w')
-_SWEEP_HAZARD_KEYS = ('sweep_source', 'sweep_start', 'sweep_stop', 'sweep_measurement_type')
 
 #: What arithmetic on a settings value can raise.
 _ARITHMETIC_ERRORS = (TypeError, ValueError, ArithmeticError)
@@ -585,9 +584,9 @@ def _hazard(settings: Dict[str, Any], mode: str, failed: set, issues: List[Issue
     in strict mode that run is refused anyway, and no answer is better than
     one computed from a value that is not a voltage. Never raises.
     """
-    from ..safety import _MODE_VOLTAGE_KEYS, is_potentially_hazardous
+    from ..safety import HAZARD_KEYS, is_potentially_hazardous
 
-    keys = (_MODE_VOLTAGE_KEYS[mode][0],) + (_SWEEP_HAZARD_KEYS if mode == 'sweep' else ())
+    keys = HAZARD_KEYS[mode]
     if failed.intersection(keys):
         return None
     try:

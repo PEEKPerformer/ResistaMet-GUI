@@ -15,6 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from .. import connection, visa_backend
+from ..safety import HAZARD_KEYS, may_go_unasked
 from ..schema.describe import fixed_values, key_descriptions
 from ..schema.hazard import preview as hazard_preview
 from ..schema.profile import SECTION_MODELS, section_issues
@@ -200,17 +201,44 @@ def _profile_sections(settings: Dict[str, Any]) -> Dict[str, Any]:
     return {section: settings[section] for section in SECTION_MODELS if section in settings}
 
 
+#: What only the window may change in a profile, a key or a whole section, and why.
+A_PERSONS = {
+    **dict.fromkeys(SAFETY_KEYS, "it decides whether a person is asked about a voltage"),
+    'allow_agents': "a person decides whether agents may connect",
+    'agent_limits': "a person decides how far an agent may go",
+    'res_cable_null': "it is taken off every resistance this person measures",
+    'data_directory': "it is where this person's runs are kept",
+    'output': "it decides how this person's files are written",
+}
+
+
+def _refuse_an_agent(before: Dict[str, Any], after: Dict[str, Any]) -> None:
+    """403 for a change that is a person's to make, naming each key and why.
+
+    ``A_PERSONS``, a VISA library path, and, while the profile lets some
+    voltage go unasked, whatever that voltage is worked out from: the silence
+    was given for what the person had set. A value sent back as it was is no
+    change. (``docs/design/mcp_layer.md`` M3 to M5.)
+    """
+    voltages = set().union(*HAZARD_KEYS.values()) if may_go_unasked(before, time.time()) else ()
+    refused = []
+    for change in _profile_changes(before, after):
+        key = change['key']
+        why = A_PERSONS.get(key) or A_PERSONS.get(change['section'])
+        if key == 'visa_library' and change['new'] not in NAMED_VISA_LIBRARIES:
+            why = "a library path is loaded into the backend as code"
+        elif key in voltages:
+            why = ("this person has arranged not to be asked about a voltage, "
+                   "and has not seen this one")
+        if why:
+            refused.append(f"{key}: {why}")
+    if refused:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                             detail='; '.join(refused) + ". Only the window can change that.")
+
+
 def _refuse_a_worse_profile(sections: Dict[str, Any], role: str):
     """The check a profile edit has to pass before it is stored.
-
-    The touch-safety keys decide whether the hazardous-voltage prompt is ever
-    asked, and only a person at the bench may answer that prompt (design
-    decision D4). A role that may not answer it may not raise its threshold
-    or silence it here either. ``allow_agents`` is the same kind of key: it
-    decides who may drive the instrument at all. So is the ``agent_limits``
-    section: it decides how far an agent may drive it
-    (``docs/design/mcp_layer.md`` M4). Each is refused only when the edit
-    would change it, so a client may send a value back as it was given.
 
     An issue blocks the edit when it is on a key the edit changes, or when the
     profile did not have it before. One that was already there and is not
@@ -218,37 +246,15 @@ def _refuse_a_worse_profile(sections: Dict[str, Any], role: str):
     still be editable, one key at a time.
     """
     def check(current: Dict[str, Any], merged: Dict[str, Any]) -> None:
-        if role != UI_ROLE and any(
-                current['measurement'].get(key) != merged['measurement'].get(key)
-                for key in SAFETY_KEYS):
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
-                                 detail="the touch-safety settings can only be changed "
-                                        "from the user interface")
-        if role != UI_ROLE and (current['measurement'].get('allow_agents')
-                                != merged['measurement'].get('allow_agents')):
-            # An agent must not be able to let agents in, nor any other
-            # client that is not the person at the window.
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
-                                 detail="agent access can only be changed from the "
-                                        "user interface")
-        if role != UI_ROLE and current.get('agent_limits') != merged.get('agent_limits'):
-            # The envelope an agent's run is held to: an agent must not
-            # widen it, and no client that is not the window may either.
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
-                                 detail="the agent limits can only be changed from the "
-                                        "user interface")
+        if role != UI_ROLE:
+            _refuse_an_agent(current, merged)
         blocking = []
         library = merged['measurement'].get('visa_library', '')
         if library != current['measurement'].get('visa_library', '') \
-                and library not in NAMED_VISA_LIBRARIES:
+                and library not in NAMED_VISA_LIBRARIES and not os.path.isfile(str(library)):
             # A path is loaded into this process the next time the bus opens.
-            if role != UI_ROLE:
-                raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
-                                     detail="a VISA library path can only be set from "
-                                            "the user interface")
-            if not os.path.isfile(str(library)):
-                blocking.append({'section': 'measurement', 'key': 'visa_library',
-                                 'message': f"no such file: {library}"})
+            blocking.append({'section': 'measurement', 'key': 'visa_library',
+                             'message': f"no such file: {library}"})
         for section, sent in sections.items():
             before = current.get(section, {})
             changed = {key for key, value in sent.items()

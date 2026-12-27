@@ -6,10 +6,12 @@ import pytest
 
 from resistamet_gui.safety import (
     DEFAULT_THRESHOLD_V,
+    HAZARD_KEYS,
     HazardCheck,
     is_potentially_hazardous,
     warning_message,
     agent_threshold_v,
+    voltage_on_leads,
     warning_silenced,
 )
 
@@ -228,6 +230,22 @@ class TestEdgeCases:
         # Should not raise; treats as not-hazardous.
         check = is_potentially_hazardous(s, 'resistance')
         assert not check.hazardous
+
+
+def test_the_hazard_keys_are_the_settings_the_check_reads():
+    """Two rules go by this table: what an agent may not change under a silence,
+    and which errors leave a preview without a verdict."""
+    class Noting(dict):
+        def get(self, key, default=None):
+            read.add(key)
+            return super().get(key, default)
+
+    for mode, keys in HAZARD_KEYS.items():
+        read = set()
+        for given in ({}, {'sweep_source': 'current'}, {'sweep_measurement_type': '4-wire'},
+                      {'res_auto_range': True}):
+            voltage_on_leads(Noting(given), mode)
+        assert read == set(keys), mode
 
 
 class TestWarningMessage:

@@ -132,6 +132,11 @@ _MODE_VOLTAGE_KEYS = {
     'sweep':      ('sweep_compliance',        'V compliance'),
 }
 
+#: Every setting :func:`voltage_on_leads` reads, by mode, the voltage first.
+HAZARD_KEYS = {mode: (key,) for mode, (key, _reason) in _MODE_VOLTAGE_KEYS.items()}
+HAZARD_KEYS['resistance'] += ('res_auto_range',)
+HAZARD_KEYS['sweep'] += ('sweep_source', 'sweep_start', 'sweep_stop', 'sweep_measurement_type')
+
 
 def sweep_range(m: Mapping) -> Tuple[float, Tuple[str, ...]]:
     """The largest value a sweep sources, and which end of it that is.
@@ -292,6 +297,17 @@ def silenced_until(settings: Mapping, check: Optional[HazardCheck] = None) -> Op
         ends.append(m.get('safety_sense_lead_silenced_until'))
     return max((float(end) for end in ends if isinstance(end, (int, float))
                 and not isinstance(end, bool) and math.isfinite(end)), default=None)
+
+
+def may_go_unasked(settings: Mapping, now: float) -> bool:
+    """Whether a person has arranged that some voltage of 30 V or more goes
+    unasked in the runs they start: by either silence, or by a threshold that
+    is off or higher. It was arranged for the voltages that person sets."""
+    m = settings['measurement']
+    lead_silence = m.get('safety_sense_lead_silenced_until')
+    return (warning_silenced(settings, now)
+            or isinstance(lead_silence, (int, float)) and lead_silence > now
+            or m.get('safety_voltage_warn_v', DEFAULT_THRESHOLD_V) != agent_threshold_v(settings))
 
 
 def _lead_silence_v(m: Mapping) -> float:
