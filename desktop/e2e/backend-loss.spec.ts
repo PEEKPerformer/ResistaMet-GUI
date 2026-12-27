@@ -30,11 +30,11 @@ test("a dead backend's run is not shown as still measuring", async ({ app, backe
   await expect(app.badge("not live")).toBeVisible();
   // Stop is still offered, and says that it did not get through.
   await app.stop();
-  await expect(app.main).toContainText("Stop did not get through");
+  await expect(app.runBar.getByRole("alert")).toContainText("Stop did not get through");
   // That was about a run that is over.
   await backend.start();
   await expect(app.main).toContainText("was cut off");
-  await expect(app.main).not.toContainText("Stop did not get through");
+  await expect(app.runBar).not.toContainText("Stop did not get through");
 });
 
 test("after a restart the operator is told the run was cut off", async ({ app, backend }) => {

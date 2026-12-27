@@ -18,17 +18,12 @@ import { RunWarnings } from "./RunWarnings";
 
 export function Incidents() {
   const session = useSession();
-  const { stop, commands } = useShell();
+  const { commands } = useShell();
   const { status } = session;
   const contact = contactOf(session);
   const lost = contact === "lost";
   return (
     <div className={styles.incidents}>
-      {stop.error ? (
-        <Notice tone="alarm" title="Stop did not get through. Turn the output off at the instrument.">
-          {stop.error}
-        </Notice>
-      ) : null}
       {lost && runGoing(status) ? <RunOutOfReach /> : null}
       {lost && !runGoing(status) ? <BackendGone /> : null}
       {contact === "stream-down" && runGoing(status) ? <ReadingsStopped /> : null}

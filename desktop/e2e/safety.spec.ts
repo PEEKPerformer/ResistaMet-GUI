@@ -36,3 +36,11 @@ test("a run above 30 V measures once it is acknowledged, and asks again next tim
   await app.startRun();
   await expect(app.dialog).toContainText("40 V on the leads");
 });
+
+test("a Stop that does not get through is said beside it, with the question open", async ({ app, backend }) => {
+  await startAt40V(app);
+  await backend.kill();
+  await app.stop();
+  await expect(app.runBar.getByRole("alert")).toContainText("Turn the output off at the instrument.");
+  await expect(app.dialog).toContainText("40 V on the leads");
+});

@@ -1,5 +1,6 @@
-// The run's commands, held once for the whole window: the run bar sends them,
-// and what came of them is said on the display.
+// The run's commands, held once for the whole window: the run bar sends them
+// and says when Stop did not get through; what else came of them is said on
+// the display.
 
 import { createContext, useContext, useEffect } from "react";
 import { runGoing } from "../lib/runState";

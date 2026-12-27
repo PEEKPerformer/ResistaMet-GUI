@@ -52,6 +52,7 @@ export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommand
       facts={going ? runFacts(session, elapsed(latest?.elapsedS ?? null, now)) : idleFacts(session)}
       running={going || (output.state === "unknown" && output.mayBeOn)}
       stopping={stop.asked || status?.state === "stopping"}
+      stopFailed={stop.error ?? undefined}
       onStop={stop.send}
       pause={
         reads
