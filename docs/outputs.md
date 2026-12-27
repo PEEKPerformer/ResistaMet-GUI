@@ -131,7 +131,7 @@ How this file was made (2026-11-16, development branch): the in-package simulato
 
 Two metadata blocks: one at the top (everything known when the file is opened) and one at the bottom (written at finalize), delimited by `# --- run completed ---`. Nested values are flattened with dots. Comments use the `# ` prefix; the column header row is the first non-comment line. The `units:` line is parallel-indexed to the column header.
 
-Value encoding in both blocks: booleans are `true` / `false`, a missing value is an empty string (`spot.sample.width_mm` above: a circle has no width), non-finite floats are `NaN`, `Infinity`, `-Infinity`. Floats in data rows are written with ten significant figures (`%.10g`), in CSV as in HDF5. Up to 1.12.3 the CSV had six, which dropped the last digit of the seven the instrument returns and wrote an elapsed time past 100 000 s to the whole second.
+Value encoding in both blocks: booleans are `true` / `false`, a missing value is an empty string (`spot.sample.width_mm` above: a circle has no width), non-finite floats are `NaN`, `Infinity`, `-Infinity`. A line break in a text value or a mark's label is written as the two characters `\n`, so every line of the file is a line of ours. Floats in data rows are written with ten significant figures (`%.10g`), in CSV as in HDF5. Up to 1.12.3 the CSV had six, which dropped the last digit of the seven the instrument returns and wrote an elapsed time past 100 000 s to the whole second.
 
 A reading the instrument could not make, which it reports as `9.9e37` or `9.91e37`, is `NaN` in the file, and its row is flagged in `compliance`. Files up to 2.0.0rc4 have the number itself.
 

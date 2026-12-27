@@ -50,10 +50,18 @@ def _csv_line(cells: Iterable[Any]) -> str:
     It was six. The instrument returns seven, so the last one was dropped
     from every reading, and an elapsed time past 100 000 s (28 h) was written
     to the whole second, several rows to a timestamp.
+
+    One line is one line: a mark's label is any text, and a line break in it,
+    quoted as CSV allows, would start a line of the file that the label
+    chooses. On the last row that line reads as part of the footer.
     """
+    def text(cell: Any) -> Any:
+        if isinstance(cell, float):
+            return f"{cell:.10g}"
+        return _one_line(cell) if isinstance(cell, str) else cell
+
     line = io.StringIO()
-    csv.writer(line).writerow(
-        [f"{cell:.10g}" if isinstance(cell, float) else cell for cell in cells])
+    csv.writer(line).writerow([text(cell) for cell in cells])
     return line.getvalue()
 
 # Continuous polling modes that support auxiliary-sensor co-logging. Sweep
