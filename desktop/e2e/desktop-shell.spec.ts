@@ -93,13 +93,14 @@ test("the touch-safety question is not under a dialog that was opened from anoth
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.openSettings("Files & output");
   await app.dialog.getByText("Change…", { exact: true }).click();
-  await expect(app.dialog.filter({ hasText: FOLDER.folder }).last()).toBeVisible();
+  const folder = page.getByRole("dialog", { name: "Data folder" });
+  await expect(folder).toBeVisible();
   await backend.call("POST", "/session/start", { mode: "source_v", sample_name: "other", username: "Ada", overrides: { vsource_voltage: 40 } });
   const question = page.getByRole("alertdialog", { name: /40 V on the leads/ });
   await expect(question).toBeVisible();
   await expect(app.dialog).toHaveCount(1);
   await question.getByRole("button", { name: "Do not start" }).click();
-  await expect(app.dialog.filter({ hasText: FOLDER.folder }).last()).toBeVisible();
+  await expect(folder).toBeVisible();
 });
 
 test("a simulated instrument is called so on every view", async ({ app, backend, page }) => {
