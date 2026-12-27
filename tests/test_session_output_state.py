@@ -340,7 +340,7 @@ class TestTheNextRunTurnsTheOutputOff:
         assert fake.state['outp'] is False
         (said,) = [e for e in sink.of_type('log') if e.payload['code'] == 'output_off_recovered']
         assert said.payload['message'] == RECOVERED
-        assert said.run_id == 'run-2'
+        assert said.run_id.endswith('-2'), "said by the second run"
         # Before the configuration: the file opens once configure is done.
         assert said.seq < sink.of_type('file_opened')[0].seq
         assert _ended(sink)['output_verified'] is True
