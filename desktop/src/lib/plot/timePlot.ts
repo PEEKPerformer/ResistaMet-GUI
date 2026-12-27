@@ -40,11 +40,14 @@ export function timeView(t: number[], windowS: number, zoom: Range | null): Rang
 export function timePlot(data: TimeData, traces: TimeTrace[], view: Range, options: RangeOptions, frame: Frame): PlotFigure {
   const log = options.log ?? false;
   const columns = Math.max(1, Math.round(frame.width));
-  // A quantity this run never sent has no strip; before the first sample
-  // every strip is shown empty. In a low window the first ones are kept.
-  const shown = traces
-    .filter((trace) => trace.weight !== 0 && (data.t.length === 0 || trace.key in data.values))
-    .slice(0, panelsThatFit(frame.height));
+  // A quantity this run has no value of has no strip: an axis would be made
+  // up for it. The first one stays, to say why it is empty, and before the
+  // first sample every strip is shown. In a low window the first are kept.
+  const hasValue = (trace: TimeTrace) => data.values[trace.key]?.some(Number.isFinite) ?? false;
+  const sent = traces.filter((trace) => trace.weight !== 0 && (data.t.length === 0 || trace.key in data.values));
+  const shown = sent
+    .filter((trace, i) => i === 0 || data.t.length === 0 || hasValue(trace))
+    .slice(0, panelsThatFit(frame));
   return layoutPlot({
     ...frame,
     x: { label: "t", scale: { ...view, log: false }, unit: "time" },

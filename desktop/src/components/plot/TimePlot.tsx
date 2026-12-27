@@ -1,7 +1,7 @@
 // A run against elapsed time, in stacked strips (lib/plot/timePlot.ts): the
 // live run, and a data file read back.
 
-import { useCallback, useState } from "react";
+import { useCallback, useState, type ReactNode } from "react";
 import type { PlotAbout } from "../../lib/plot/about";
 import type { Range } from "../../lib/plot/axis";
 import { readTimePlot, timePlot, timeView, type TimeData, type TimeTrace } from "../../lib/plot/timePlot";
@@ -24,9 +24,11 @@ interface Props {
   about: PlotAbout;
   /** Names the plot whose axis switches are remembered. */
   optionsKey: string;
+  lead?: ReactNode;
+  trail?: ReactNode;
 }
 
-export function TimePlot({ data, version = 0, traces, windowS = 0, scope, releaseLabel, about, optionsKey }: Props) {
+export function TimePlot({ data, version = 0, traces, windowS = 0, scope, releaseLabel, about, optionsKey, lead, trail }: Props) {
   const [axis, setAxis] = useRemembered(optionsKey, { log: false, zero: false });
   const [held, setHeld] = useState<{ scope: string; view: Range } | null>(null);
   // Choosing another window is asking to see that window.
@@ -53,6 +55,8 @@ export function TimePlot({ data, version = 0, traces, windowS = 0, scope, releas
         release: zoom ? { label: releaseLabel, run: () => setHeld(null) } : null,
       }}
       about={about}
+      lead={lead}
+      trail={trail}
       tools={
         <>
           <PlotToggle on={zero} disabled={log} onChange={(on) => setAxis({ zero: on })} title="Keep zero on the axis">
