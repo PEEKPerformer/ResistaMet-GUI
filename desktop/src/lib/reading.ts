@@ -26,7 +26,7 @@ export type SampleFlag = NonNullable<SamplePayload["compliance"]> | "OVERFLOW" |
 
 /** Only the operator's own limit is called compliance. */
 const FLAG_TEXT: Record<Exclude<SampleFlag, "OK">, string> = {
-  STATE_MISMATCH: "not measured as asked",
+  STATE_MISMATCH: "reported state not as asked",
   V_COMP: "voltage compliance",
   I_COMP: "current compliance",
   COMP: "compliance",

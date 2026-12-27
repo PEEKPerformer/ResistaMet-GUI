@@ -69,7 +69,7 @@ class TestBarChartWithMissingValues:
 
 @pytest.mark.parametrize('flag, says', [
     ('V_COMP', 'VOLTAGE COMPLIANCE HIT'), ('RANGE_COMP', 'HELD BY THE MEASUREMENT RANGE'),
-    ('OVP', 'HELD BY OVERVOLTAGE PROTECTION'), ('STATE_MISMATCH', 'NOT MEASURED AS ASKED')])
+    ('OVP', 'HELD BY OVERVOLTAGE PROTECTION'), ('STATE_MISMATCH', 'REPORTED STATE IS NOT THE ONE ASKED FOR')])
 def test_the_banner_names_what_flagged_the_last_row(app, flag, says):
     from resistamet_gui.ui.canvas import PgLiveCanvas
     plot = PgLiveCanvas()

@@ -238,7 +238,7 @@ class TestFitSweep:
         assert (fit['intercept']['unit'], fit['intercept']['meaning']) == ('V', 'V at I = 0')
         assert fit['intercept']['value'] == pytest.approx(0.01)
         assert fit['r2'] == pytest.approx(1.0)
-        assert '1 point in compliance left out' in fit['headline']
+        assert '1 flagged point left out' in fit['headline']
 
     def test_two_points_give_no_standard_error(self):
         fit = fit_sweep([(0.0, 0.0, 'OK'), (1.0, 0.01, 'OK')], 'voltage')
@@ -270,8 +270,8 @@ class TestResult:
         assert result['R'] == {'unit': 'Ω', 'mean': 102.0, 'sd': pytest.approx(2.0), 'n': 3,
                                'u_inst_per_reading': pytest.approx(0.06)}
         assert result['excluded_in_compliance'] == 1
-        assert result['headline'] == ("R = 102 ± 2 Ω (mean ± SD of 3 readings; 1 row in "
-                                      "compliance left out)")
+        assert result['headline'] == ("R = 102 ± 2 Ω (mean ± SD of 3 readings; 1 flagged "
+                                      "row left out)")
         assert 'k = 1' in result['uncertainty']
 
     def test_source_v_gives_the_current_and_the_resistance(self):
@@ -315,7 +315,7 @@ class TestResult:
         assert 'rho' not in result and 'sigma' not in result
         assert result['excluded_in_compliance'] == 2
         assert result['headline'] == ("Rs = 56.31 ± 1.3585 Ω/□ (mean ± u_total, n = 10; "
-                                      "2 samples in compliance left out)")
+                                      "2 flagged samples left out)")
         assert 'u_inst' in result['uncertainty'] and 'k = 1' in result['uncertainty']
 
     def test_a_four_point_run_still_going_is_summarised_from_its_rows(self):

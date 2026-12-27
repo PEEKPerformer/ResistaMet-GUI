@@ -1431,14 +1431,14 @@ class ResistanceMeterApp(QMainWindow):
         widget.vdp_readings_table.item(2 * idx, 2).setBackground(QBrush(QColor("#e8f5e9")))
         widget.vdp_readings_table.item(2 * idx + 1, 2).setText(f"{readings['v_neg']:.6e}")
         widget.vdp_readings_table.item(2 * idx + 1, 2).setBackground(QBrush(QColor("#e8f5e9")))
-        # A reading taken in voltage compliance is the limit, not the
-        # sample: marked as the file's compliance column marks its row.
+        # A reading held by a limit is the limit, not the sample: marked with
+        # the flag its row has in the file.
         in_compliance = readings.get('compliance') or ()
         for row, label in ((2 * idx, readings.get('label_pos')),
                            (2 * idx + 1, readings.get('label_neg'))):
             if label in in_compliance:
                 item = widget.vdp_readings_table.item(row, 2)
-                item.setText(f"{item.text()}  V_COMP")
+                item.setText(f"{item.text()}  {readings.get('flag', 'V_COMP')}")
                 item.setBackground(QBrush(QColor("#ffcdd2")))
         widget.vdp_filmstrip.mark_completed(idx)
 
@@ -2951,7 +2951,7 @@ class ResistanceMeterApp(QMainWindow):
 
         # Update live readout with summary
         comp_count = sum(1 for c in comp_list if c != 'OK')
-        w.live_readout.setText(f"{n} points | {comp_count} in compliance" if comp_count else f"{n} points acquired")
+        w.live_readout.setText(f"{n} points | {comp_count} flagged" if comp_count else f"{n} points acquired")
         self.log_status(f"Sweep trace plotted: {n} points", color="darkGreen")
 
     def on_measurement_complete(self, mode: str):
@@ -3254,7 +3254,7 @@ class ResistanceMeterApp(QMainWindow):
                 w.writerow(["User", self.current_user or "-"])
                 w.writerows(self._fpp_run_header(run))
                 w.writerow(["Samples", stats['n']])
-                w.writerow(["Excluded (compliance)", stats['n_excluded']])
+                w.writerow(["Excluded (flagged)", stats['n_excluded']])
                 w.writerow([])
                 w.writerow(["Metric", "Mean", "StdDev"])
                 for label, name in (("Sheet Resistance (Ω/□)", 'rs'),
@@ -3269,7 +3269,7 @@ class ResistanceMeterApp(QMainWindow):
                     w.writerow(["Per-Spot Results"])
                     w.writerow(["Spot", "N", "Rs Mean (Ω/□)", "Rs Std", "Rs RSD%",
                                 "ρ Mean (Ω·cm)", "ρ Std", "σ Mean (S/cm)", "σ Std",
-                                "Excluded (compliance)"])
+                                "Excluded (flagged)"])
                     for sp in spots:
                         w.writerow([sp['name'], sp['n'],
                                     safe_format(sp['rs_mean']), safe_format(sp['rs_std']),

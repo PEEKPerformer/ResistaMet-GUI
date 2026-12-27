@@ -307,7 +307,8 @@ def _continuous_result(run: RunFile, quantities) -> Dict[str, Any]:
 def _left_out(count: int, what: str) -> str:
     if not count:
         return ''
-    return f"; {count} {what}{'s' if count != 1 else ''} in compliance left out"
+    # Flagged for whatever reason: the compliance counts say which.
+    return f"; {count} flagged {what}{'s' if count != 1 else ''} left out"
 
 
 #: A four-point quantity: the name in a result, in spot_stats, and its column.
