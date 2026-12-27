@@ -18,10 +18,8 @@ on:
   push:
     tags:
       - 'desktop-v*'
-    # The migration branch builds on every push so packaging problems surface
-    # while the work is fresh, not at the first tag.
-    branches:
-      - 'phase0/**'
+    # A merge that breaks the packaging shows here, not at the next tag.
+    branches: [main]
     paths:
       - 'desktop/**'
       - 'resistamet_gui/**'
@@ -31,10 +29,15 @@ on:
       - 'contracts/**'
       - '.github/workflows/desktop.yml'
   pull_request:
+    # The backend is frozen into the app, so a change to it can break the
+    # bundle as well.
     paths:
       - 'desktop/**'
+      - 'resistamet_gui/**'
       - 'resistamet-api.spec'
       - 'resistamet-api.py'
+      - 'requirements.txt'
+      - 'contracts/**'
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
 

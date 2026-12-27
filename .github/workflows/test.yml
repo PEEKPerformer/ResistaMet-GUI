@@ -2,7 +2,7 @@ name: tests
 
 on:
   push:
-    branches: [main, 'phase0/**']
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -82,24 +82,6 @@ jobs:
         # passing silently, which would hide the layer the sidecar depends on.
         run: pytest tests/test_session.py tests/test_session_e2e.py tests/test_api_session.py tests/test_api_settings.py tests/test_api_events.py tests/test_api_sidecar.py tests/test_mcp_tools.py -v -rs
 
-      - name: Desktop contract types are current
-        # The TypeScript types are generated from contracts/*.schema.json; a
-        # backend model change must regenerate them in the same PR.
-        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: desktop/package-lock.json
-
-      - name: Desktop typecheck and build
-        if: matrix.os == 'ubuntu-latest' && matrix.python-version == '3.12'
-        working-directory: desktop
-        run: |
-          npm ci --no-audit --no-fund
-          npm run check:types
-          npm run build
-
       - name: Smoke-test the screenshot generator
         # Catches "generator broke" early — e.g. if format_readout_html
         # or accuracy.py changes shape, the generator's import or call
@@ -111,3 +93,68 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: python tools/generate_screenshots.py --out /tmp/screenshots-smoke
+
+  desktop:
+    name: Desktop UI (unit, Chromium, WebKit)
+    # The built UI against a real simulated backend, in the engines of the two
+    # webviews it ships in. Linux only: the engines are the same everywhere,
+    # and desktop.yml builds the app on the platforms that ship.
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install the backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Install UI dependencies
+        working-directory: desktop
+        run: npm ci --no-audit --no-fund
+
+      - name: Contract types are current
+        # The TypeScript types are generated from contracts/*.schema.json; a
+        # backend model change must regenerate them in the same PR.
+        working-directory: desktop
+        run: npm run check:types
+
+      - name: Typecheck
+        working-directory: desktop
+        run: npm run typecheck
+
+      - name: Unit tests
+        working-directory: desktop
+        run: npm test
+
+      - name: Install the browsers
+        working-directory: desktop
+        run: npx playwright install --with-deps chromium webkit
+
+      - name: Behaviour tests
+        working-directory: desktop
+        env:
+          RESISTAMET_PYTHON: python
+        run: npm run e2e
+
+      - name: Upload the report and traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-ui-report
+          path: |
+            desktop/playwright-report
+            desktop/test-results

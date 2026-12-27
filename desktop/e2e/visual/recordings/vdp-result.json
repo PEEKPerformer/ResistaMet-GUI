@@ -1,0 +1,893 @@
+{
+ "GET /profiles/Ada": {
+  "measurement": {
+   "res_test_current": 0.001,
+   "res_voltage_compliance": 5,
+   "res_measurement_type": "2-wire",
+   "res_auto_range": true,
+   "vsource_voltage": 1,
+   "vsource_current_compliance": 0.1,
+   "vsource_current_range_auto": true,
+   "vsource_duration_hours": 0,
+   "isource_current": 0.001,
+   "isource_voltage_compliance": 5,
+   "isource_voltage_range_auto": true,
+   "isource_duration_hours": 0,
+   "sampling_rate": 10,
+   "nplc": 1,
+   "settling_time": 0.2,
+   "gpib_address": "GPIB0::24::INSTR",
+   "visa_library": "",
+   "gpib_interface": "",
+   "allow_agents": false,
+   "stop_on_compliance": false,
+   "auto_zero": "once",
+   "filter_enabled": true,
+   "filter_type": "repeat",
+   "filter_count": 5,
+   "res_offset_comp": true,
+   "res_cable_null": 0,
+   "fpp_current": 0.0001,
+   "fpp_voltage_compliance": 5,
+   "fpp_voltage_range_auto": true,
+   "fpp_spacing_cm": 0.1016,
+   "fpp_thickness_um": 0,
+   "fpp_alpha": 1,
+   "fpp_k_factor": 4.532,
+   "fpp_samples": 20,
+   "fpp_model": "thin_film",
+   "fpp_diameter_cm": 0,
+   "fpp_geometry": "circle",
+   "fpp_temperature_c": null,
+   "fpp_dopant_type": "none",
+   "fpp_sample_shape": "unbounded",
+   "fpp_sample_diameter_mm": 0,
+   "fpp_sample_width_mm": 0,
+   "fpp_sample_length_mm": 0,
+   "fpp_position_correction": "warn",
+   "fpp_edge_warn_pct": 1,
+   "fpp_array_angle_deg": 0,
+   "fpp_delta_mode": false,
+   "fpp_delta_settling": 0.1,
+   "fpp_power_warn_w": 0.01,
+   "fpp_power_stop_w": 0.1,
+   "fpp_stop_on_overpower": true,
+   "fpp_autoselect_current": false,
+   "fpp_autoselect_sigfigs": 4,
+   "aux_log_enabled": false,
+   "aux_driver": "arduino_thermocouple",
+   "aux_address": "ASRL6::INSTR",
+   "vdp_current": 0.001,
+   "vdp_voltage_compliance": 5,
+   "vdp_voltage_range_auto": true,
+   "vdp_thickness_cm": 0,
+   "vdp_settling_s": 0.2,
+   "vdp_readings_per_polarity": 5,
+   "sweep_source": "voltage",
+   "sweep_start": 0,
+   "sweep_stop": 1,
+   "sweep_step": 0.05,
+   "sweep_compliance": 0.1,
+   "sweep_delay": 0.01,
+   "sweep_direction": "up",
+   "sweep_measurement_type": "2-wire",
+   "safety_voltage_warn_v": 30,
+   "safety_voltage_warn_silenced": false,
+   "safety_voltage_warn_silenced_until": null
+  },
+  "display": {
+   "enable_plot": true,
+   "plot_update_interval": 16,
+   "plot_color_r": "#D55E00",
+   "plot_color_v": "#0072B2",
+   "plot_color_i": "#009E73",
+   "plot_figsize": [
+    8,
+    5
+   ],
+   "buffer_size": 0
+  },
+  "file": {
+   "auto_save_interval": 60,
+   "data_directory": "measurement_data"
+  },
+  "output": {
+   "format": "csv",
+   "compression": "never",
+   "compression_threshold_mb": 5
+  },
+  "agent_limits": {
+   "max_voltage_v": 30,
+   "max_current_a": null,
+   "max_power_w": null
+  }
+ },
+ "GET /session": {
+  "state": "idle",
+  "run_id": "run-1",
+  "mode": "vdp",
+  "started_by": "ui",
+  "path": "measurement_data/Ada/1798352619_film_3_vdP_1.00mA.csv",
+  "last_seq": 28,
+  "pending_prompt": null,
+  "instrument": {
+   "address": "GPIB0::24::INSTR",
+   "idn": "KEITHLEY INSTRUMENTS INC.,MODEL 2420,9999999,C30   Mar 17 2006 09:29:29/A02  /SIM",
+   "model": "2420",
+   "max_source_v": 63,
+   "max_source_i": 3.15,
+   "max_power_w": 66
+  }
+ },
+ "GET /session/events": {
+  "events": [
+   {
+    "v": 1,
+    "type": "run_started",
+    "run_id": "run-1",
+    "seq": 1,
+    "t": 1798352619.323884,
+    "payload": {
+     "mode": "vdp",
+     "sample_name": "film 3",
+     "username": "Ada",
+     "settings": {
+      "measurement": {
+       "res_test_current": 0.001,
+       "res_voltage_compliance": 5,
+       "res_measurement_type": "2-wire",
+       "res_auto_range": true,
+       "vsource_voltage": 1,
+       "vsource_current_compliance": 0.1,
+       "vsource_current_range_auto": true,
+       "vsource_duration_hours": 0,
+       "isource_current": 0.001,
+       "isource_voltage_compliance": 5,
+       "isource_voltage_range_auto": true,
+       "isource_duration_hours": 0,
+       "sampling_rate": 10,
+       "nplc": 1,
+       "settling_time": 0.2,
+       "gpib_address": "GPIB0::24::INSTR",
+       "visa_library": "",
+       "gpib_interface": "",
+       "stop_on_compliance": false,
+       "auto_zero": "on",
+       "filter_enabled": true,
+       "filter_type": "repeat",
+       "filter_count": 10,
+       "res_offset_comp": true,
+       "res_cable_null": 0,
+       "fpp_current": 0.0001,
+       "fpp_voltage_compliance": 5,
+       "fpp_voltage_range_auto": true,
+       "fpp_spacing_cm": 0.1016,
+       "fpp_thickness_um": 0,
+       "fpp_alpha": 1,
+       "fpp_k_factor": 4.532,
+       "fpp_samples": 20,
+       "fpp_model": "thin_film",
+       "fpp_diameter_cm": 0,
+       "fpp_geometry": "circle",
+       "fpp_temperature_c": null,
+       "fpp_dopant_type": "none",
+       "fpp_sample_shape": "unbounded",
+       "fpp_sample_diameter_mm": 0,
+       "fpp_sample_width_mm": 0,
+       "fpp_sample_length_mm": 0,
+       "fpp_position_correction": "warn",
+       "fpp_edge_warn_pct": 1,
+       "fpp_array_angle_deg": 0,
+       "fpp_delta_mode": false,
+       "fpp_delta_settling": 0.1,
+       "fpp_power_warn_w": 0.01,
+       "fpp_power_stop_w": 0.1,
+       "fpp_stop_on_overpower": true,
+       "fpp_autoselect_current": false,
+       "fpp_autoselect_sigfigs": 4,
+       "aux_log_enabled": false,
+       "aux_driver": "arduino_thermocouple",
+       "aux_address": "ASRL6::INSTR",
+       "vdp_current": 0.001,
+       "vdp_voltage_compliance": 5,
+       "vdp_voltage_range_auto": true,
+       "vdp_thickness_cm": 0,
+       "vdp_settling_s": 0.2,
+       "vdp_readings_per_polarity": 5,
+       "sweep_source": "voltage",
+       "sweep_start": 0,
+       "sweep_stop": 1,
+       "sweep_step": 0.05,
+       "sweep_compliance": 0.1,
+       "sweep_delay": 0.01,
+       "sweep_direction": "up",
+       "sweep_measurement_type": "2-wire",
+       "safety_voltage_warn_v": 30,
+       "safety_voltage_warn_silenced": false,
+       "safety_voltage_warn_silenced_until": null
+      },
+      "display": {
+       "enable_plot": true,
+       "plot_update_interval": 16,
+       "plot_color_r": "#D55E00",
+       "plot_color_v": "#0072B2",
+       "plot_color_i": "#009E73",
+       "plot_figsize": [
+        8,
+        5
+       ],
+       "buffer_size": 0
+      },
+      "file": {
+       "auto_save_interval": 60,
+       "data_directory": "measurement_data"
+      },
+      "output": {
+       "format": "csv",
+       "compression": "never",
+       "compression_threshold_mb": 5
+      },
+      "client": {
+       "name": "resistamet-desktop",
+       "version": "2.0.0-4"
+      },
+      "started_by": "ui"
+     },
+     "started_at": 1798352619.323759,
+     "started_by": "ui"
+    },
+    "cursor": 1
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 2,
+    "t": 1798352619.330317,
+    "payload": {
+     "level": "info",
+     "code": "connecting",
+     "message": "Connecting to instrument at GPIB0::24::INSTR..."
+    },
+    "cursor": 2
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 3,
+    "t": 1798352619.330522,
+    "payload": {
+     "level": "info",
+     "code": "connected",
+     "message": "Connected to: KEITHLEY INSTRUMENTS INC.,MODEL 2420,9999999,C30   Mar 17 2006 09:29:29/A02  /SIM"
+    },
+    "cursor": 3
+   },
+   {
+    "v": 1,
+    "type": "instrument_connected",
+    "run_id": "run-1",
+    "seq": 4,
+    "t": 1798352619.330555,
+    "payload": {
+     "address": "GPIB0::24::INSTR",
+     "idn": "KEITHLEY INSTRUMENTS INC.,MODEL 2420,9999999,C30   Mar 17 2006 09:29:29/A02  /SIM",
+     "model": "2420",
+     "max_source_v": 63,
+     "max_source_i": 3.15,
+     "max_power_w": 66
+    },
+    "cursor": 4
+   },
+   {
+    "v": 1,
+    "type": "file_opened",
+    "run_id": "run-1",
+    "seq": 5,
+    "t": 1798352619.837139,
+    "payload": {
+     "path": "measurement_data/Ada/1798352619_film_3_vdP_1.00mA.csv",
+     "columns": [
+      "elapsed_s",
+      "geometry",
+      "group",
+      "source_high",
+      "source_low",
+      "sense_high",
+      "sense_low",
+      "label_pos",
+      "V_pos",
+      "label_neg",
+      "V_neg",
+      "current_A",
+      "compliance"
+     ],
+     "units": [
+      "s",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "V",
+      "",
+      "V",
+      "A",
+      ""
+     ]
+    },
+    "cursor": 5
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 6,
+    "t": 1798352619.8371782,
+    "payload": {
+     "level": "info",
+     "code": "file_opened",
+     "message": "Data file: 1798352619_film_3_vdP_1.00mA.csv"
+    },
+    "cursor": 6
+   },
+   {
+    "v": 1,
+    "type": "prompt",
+    "run_id": "run-1",
+    "seq": 7,
+    "t": 1798352619.848614,
+    "payload": {
+     "prompt_id": "run-1:vdp_geometry-1",
+     "kind": "vdp_geometry",
+     "options": [
+      "proceed",
+      "abort"
+     ],
+     "requires_human": true,
+     "detail": {
+      "index": 0,
+      "name": "Geometry 1 of 4",
+      "source_high": 2,
+      "source_low": 1,
+      "sense_high": 3,
+      "sense_low": 4,
+      "label_pos": "V_21,34",
+      "label_neg": "V_12,34",
+      "group": "A",
+      "message": "Geometry 1 of 4: connect Force HI→C2, Force LO→C1, Sense HI→C3, Sense LO→C4, then press Measure."
+     }
+    },
+    "cursor": 7
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 8,
+    "t": 1798352619.8487868,
+    "payload": {
+     "level": "info",
+     "code": "geometry_prompt",
+     "message": "Geometry 1 of 4: connect Force HI→C2, Force LO→C1, Sense HI→C3, Sense LO→C4, then press Measure."
+    },
+    "cursor": 8
+   },
+   {
+    "v": 1,
+    "type": "prompt_resolved",
+    "run_id": "run-1",
+    "seq": 9,
+    "t": 1798352620.151114,
+    "payload": {
+     "prompt_id": "run-1:vdp_geometry-1",
+     "choice": "proceed",
+     "answered_by": null
+    },
+    "cursor": 9
+   },
+   {
+    "v": 1,
+    "type": "vdp_geometry_complete",
+    "run_id": "run-1",
+    "seq": 10,
+    "t": 1798352620.5618272,
+    "payload": {
+     "index": 0,
+     "name": "Geometry 1 of 4",
+     "group": "A",
+     "label_pos": "V_21,34",
+     "v_pos": 0.1,
+     "label_neg": "V_12,34",
+     "v_neg": -0.1,
+     "current_a": 0.001,
+     "compliance": []
+    },
+    "cursor": 10
+   },
+   {
+    "v": 1,
+    "type": "prompt",
+    "run_id": "run-1",
+    "seq": 11,
+    "t": 1798352620.561881,
+    "payload": {
+     "prompt_id": "run-1:vdp_geometry-2",
+     "kind": "vdp_geometry",
+     "options": [
+      "proceed",
+      "abort"
+     ],
+     "requires_human": true,
+     "detail": {
+      "index": 1,
+      "name": "Geometry 2 of 4",
+      "source_high": 3,
+      "source_low": 2,
+      "sense_high": 4,
+      "sense_low": 1,
+      "label_pos": "V_32,41",
+      "label_neg": "V_23,41",
+      "group": "A",
+      "message": "Geometry 2 of 4: connect Force HI→C3, Force LO→C2, Sense HI→C4, Sense LO→C1, then press Measure."
+     }
+    },
+    "cursor": 11
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 12,
+    "t": 1798352620.5619001,
+    "payload": {
+     "level": "info",
+     "code": "geometry_prompt",
+     "message": "Geometry 2 of 4: connect Force HI→C3, Force LO→C2, Sense HI→C4, Sense LO→C1, then press Measure."
+    },
+    "cursor": 12
+   },
+   {
+    "v": 1,
+    "type": "prompt_resolved",
+    "run_id": "run-1",
+    "seq": 13,
+    "t": 1798352620.9823942,
+    "payload": {
+     "prompt_id": "run-1:vdp_geometry-2",
+     "choice": "proceed",
+     "answered_by": null
+    },
+    "cursor": 13
+   },
+   {
+    "v": 1,
+    "type": "vdp_geometry_complete",
+    "run_id": "run-1",
+    "seq": 14,
+    "t": 1798352621.4026082,
+    "payload": {
+     "index": 1,
+     "name": "Geometry 2 of 4",
+     "group": "A",
+     "label_pos": "V_32,41",
+     "v_pos": 0.1,
+     "label_neg": "V_23,41",
+     "v_neg": -0.1,
+     "current_a": 0.001,
+     "compliance": []
+    },
+    "cursor": 14
+   },
+   {
+    "v": 1,
+    "type": "prompt",
+    "run_id": "run-1",
+    "seq": 15,
+    "t": 1798352621.402657,
+    "payload": {
+     "prompt_id": "run-1:vdp_geometry-3",
+     "kind": "vdp_geometry",
+     "options": [
+      "proceed",
+      "abort"
+     ],
+     "requires_human": true,
+     "detail": {
+      "index": 2,
+      "name": "Geometry 3 of 4",
+      "source_high": 4,
+      "source_low": 3,
+      "sense_high": 1,
+      "sense_low": 2,
+      "label_pos": "V_43,12",
+      "label_neg": "V_34,12",
+      "group": "B",
+      "message": "Geometry 3 of 4: connect Force HI→C4, Force LO→C3, Sense HI→C1, Sense LO→C2, then press Measure."
+     }
+    },
+    "cursor": 15
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 16,
+    "t": 1798352621.402675,
+    "payload": {
+     "level": "info",
+     "code": "geometry_prompt",
+     "message": "Geometry 3 of 4: connect Force HI→C4, Force LO→C3, Sense HI→C1, Sense LO→C2, then press Measure."
+    },
+    "cursor": 16
+   },
+   {
+    "v": 1,
+    "type": "prompt_resolved",
+    "run_id": "run-1",
+    "seq": 17,
+    "t": 1798352621.8321579,
+    "payload": {
+     "prompt_id": "run-1:vdp_geometry-3",
+     "choice": "proceed",
+     "answered_by": null
+    },
+    "cursor": 17
+   },
+   {
+    "v": 1,
+    "type": "vdp_geometry_complete",
+    "run_id": "run-1",
+    "seq": 18,
+    "t": 1798352622.242603,
+    "payload": {
+     "index": 2,
+     "name": "Geometry 3 of 4",
+     "group": "B",
+     "label_pos": "V_43,12",
+     "v_pos": 0.1,
+     "label_neg": "V_34,12",
+     "v_neg": -0.1,
+     "current_a": 0.001,
+     "compliance": []
+    },
+    "cursor": 18
+   },
+   {
+    "v": 1,
+    "type": "prompt",
+    "run_id": "run-1",
+    "seq": 19,
+    "t": 1798352622.2426639,
+    "payload": {
+     "prompt_id": "run-1:vdp_geometry-4",
+     "kind": "vdp_geometry",
+     "options": [
+      "proceed",
+      "abort"
+     ],
+     "requires_human": true,
+     "detail": {
+      "index": 3,
+      "name": "Geometry 4 of 4",
+      "source_high": 1,
+      "source_low": 4,
+      "sense_high": 2,
+      "sense_low": 3,
+      "label_pos": "V_14,23",
+      "label_neg": "V_41,23",
+      "group": "B",
+      "message": "Geometry 4 of 4: connect Force HI→C1, Force LO→C4, Sense HI→C2, Sense LO→C3, then press Measure."
+     }
+    },
+    "cursor": 19
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 20,
+    "t": 1798352622.242684,
+    "payload": {
+     "level": "info",
+     "code": "geometry_prompt",
+     "message": "Geometry 4 of 4: connect Force HI→C1, Force LO→C4, Sense HI→C2, Sense LO→C3, then press Measure."
+    },
+    "cursor": 20
+   },
+   {
+    "v": 1,
+    "type": "prompt_resolved",
+    "run_id": "run-1",
+    "seq": 21,
+    "t": 1798352622.697737,
+    "payload": {
+     "prompt_id": "run-1:vdp_geometry-4",
+     "choice": "proceed",
+     "answered_by": null
+    },
+    "cursor": 21
+   },
+   {
+    "v": 1,
+    "type": "vdp_geometry_complete",
+    "run_id": "run-1",
+    "seq": 22,
+    "t": 1798352623.108016,
+    "payload": {
+     "index": 3,
+     "name": "Geometry 4 of 4",
+     "group": "B",
+     "label_pos": "V_14,23",
+     "v_pos": 0.1,
+     "label_neg": "V_41,23",
+     "v_neg": -0.1,
+     "current_a": 0.001,
+     "compliance": []
+    },
+    "cursor": 22
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 23,
+    "t": 1798352623.1081889,
+    "payload": {
+     "level": "info",
+     "code": "output_off",
+     "message": "Output turned OFF."
+    },
+    "cursor": 23
+   },
+   {
+    "v": 1,
+    "type": "file_finalized",
+    "run_id": "run-1",
+    "seq": 24,
+    "t": 1798352623.108905,
+    "payload": {
+     "path": "measurement_data/Ada/1798352619_film_3_vdP_1.00mA.csv",
+     "end_metadata": {
+      "ended_at": "2026-12-27T01:23:43.108204",
+      "total_samples": 4,
+      "duration_s": 3.259874105453491,
+      "end_reason": "completed",
+      "vdp_result": {
+       "rho_a": null,
+       "rho_b": null,
+       "rho_avg": null,
+       "sheet_resistance": 453.2360141827194,
+       "q_a": 1,
+       "q_b": 1,
+       "f_a": 1,
+       "f_b": 1,
+       "homogeneous": true,
+       "asymmetry_pct": 0,
+       "voltages": {
+        "V_21,34": 0.1,
+        "V_12,34": -0.1,
+        "V_32,41": 0.1,
+        "V_23,41": -0.1,
+        "V_43,12": 0.1,
+        "V_34,12": -0.1,
+        "V_14,23": 0.1,
+        "V_41,23": -0.1
+       },
+       "current_a": 0.001,
+       "thickness_cm": 0,
+       "sheet_resistance_uncertainty": 0.9999171284124768,
+       "rho_avg_uncertainty": null,
+       "valid": true,
+       "invalid_reason": "",
+       "compliance": false,
+       "compliance_readings": ""
+      }
+     }
+    },
+    "cursor": 24
+   },
+   {
+    "v": 1,
+    "type": "vdp_result",
+    "run_id": "run-1",
+    "seq": 25,
+    "t": 1798352623.109041,
+    "payload": {
+     "rho_a": null,
+     "rho_b": null,
+     "rho_avg": null,
+     "sheet_resistance": 453.2360141827194,
+     "q_a": 1,
+     "q_b": 1,
+     "f_a": 1,
+     "f_b": 1,
+     "homogeneous": true,
+     "asymmetry_pct": 0,
+     "voltages": {
+      "V_21,34": 0.1,
+      "V_12,34": -0.1,
+      "V_32,41": 0.1,
+      "V_23,41": -0.1,
+      "V_43,12": 0.1,
+      "V_34,12": -0.1,
+      "V_14,23": 0.1,
+      "V_41,23": -0.1
+     },
+     "current_a": 0.001,
+     "thickness_cm": 0,
+     "sheet_resistance_uncertainty": 0.9999171284124768,
+     "rho_avg_uncertainty": null,
+     "valid": true,
+     "invalid_reason": "",
+     "compliance": false,
+     "compliance_readings": ""
+    },
+    "cursor": 25
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 26,
+    "t": 1798352623.1090791,
+    "payload": {
+     "level": "info",
+     "code": "completed",
+     "message": "vdP done: Rs=453.2 Ω/sq, no thickness, no rho, asym=0.00% (homogeneous)"
+    },
+    "cursor": 26
+   },
+   {
+    "v": 1,
+    "type": "log",
+    "run_id": "run-1",
+    "seq": 27,
+    "t": 1798352623.1104262,
+    "payload": {
+     "level": "info",
+     "code": "cleanup",
+     "message": "Instrument disconnected."
+    },
+    "cursor": 27
+   },
+   {
+    "v": 1,
+    "type": "run_ended",
+    "run_id": "run-1",
+    "seq": 28,
+    "t": 1798352623.1105652,
+    "payload": {
+     "reason": "completed",
+     "ok": true,
+     "samples": 4,
+     "duration_s": 3.262190103530884,
+     "path": "measurement_data/Ada/1798352619_film_3_vdP_1.00mA.csv",
+     "output_verified": true
+    },
+    "cursor": 28
+   }
+  ],
+  "gap": false,
+  "last_seq": 28,
+  "cursor": 28
+ },
+ "POST /settings/resolve": {
+  "agent_limits": {
+   "ok": true,
+   "violations": []
+  },
+  "settings": {
+   "measurement": {
+    "res_test_current": 0.001,
+    "res_voltage_compliance": 5,
+    "res_measurement_type": "2-wire",
+    "res_auto_range": true,
+    "vsource_voltage": 1,
+    "vsource_current_compliance": 0.1,
+    "vsource_current_range_auto": true,
+    "vsource_duration_hours": 0,
+    "isource_current": 0.001,
+    "isource_voltage_compliance": 5,
+    "isource_voltage_range_auto": true,
+    "isource_duration_hours": 0,
+    "sampling_rate": 10,
+    "nplc": 1,
+    "settling_time": 0.2,
+    "gpib_address": "GPIB0::24::INSTR",
+    "visa_library": "",
+    "gpib_interface": "",
+    "stop_on_compliance": false,
+    "auto_zero": "on",
+    "filter_enabled": true,
+    "filter_type": "repeat",
+    "filter_count": 10,
+    "res_offset_comp": true,
+    "res_cable_null": 0,
+    "fpp_current": 0.0001,
+    "fpp_voltage_compliance": 5,
+    "fpp_voltage_range_auto": true,
+    "fpp_spacing_cm": 0.1016,
+    "fpp_thickness_um": 0,
+    "fpp_alpha": 1,
+    "fpp_k_factor": 4.532,
+    "fpp_samples": 20,
+    "fpp_model": "thin_film",
+    "fpp_diameter_cm": 0,
+    "fpp_geometry": "circle",
+    "fpp_temperature_c": null,
+    "fpp_dopant_type": "none",
+    "fpp_sample_shape": "unbounded",
+    "fpp_sample_diameter_mm": 0,
+    "fpp_sample_width_mm": 0,
+    "fpp_sample_length_mm": 0,
+    "fpp_position_correction": "warn",
+    "fpp_edge_warn_pct": 1,
+    "fpp_array_angle_deg": 0,
+    "fpp_delta_mode": false,
+    "fpp_delta_settling": 0.1,
+    "fpp_power_warn_w": 0.01,
+    "fpp_power_stop_w": 0.1,
+    "fpp_stop_on_overpower": true,
+    "fpp_autoselect_current": false,
+    "fpp_autoselect_sigfigs": 4,
+    "aux_log_enabled": false,
+    "aux_driver": "arduino_thermocouple",
+    "aux_address": "ASRL6::INSTR",
+    "vdp_current": 0.001,
+    "vdp_voltage_compliance": 5,
+    "vdp_voltage_range_auto": true,
+    "vdp_thickness_cm": 0,
+    "vdp_settling_s": 0.2,
+    "vdp_readings_per_polarity": 5,
+    "sweep_source": "voltage",
+    "sweep_start": 0,
+    "sweep_stop": 1,
+    "sweep_step": 0.05,
+    "sweep_compliance": 0.1,
+    "sweep_delay": 0.01,
+    "sweep_direction": "up",
+    "sweep_measurement_type": "2-wire",
+    "safety_voltage_warn_v": 30,
+    "safety_voltage_warn_silenced": false,
+    "safety_voltage_warn_silenced_until": null
+   },
+   "display": {
+    "enable_plot": true,
+    "plot_update_interval": 16,
+    "plot_color_r": "#D55E00",
+    "plot_color_v": "#0072B2",
+    "plot_color_i": "#009E73",
+    "plot_figsize": [
+     8,
+     5
+    ],
+    "buffer_size": 0
+   },
+   "file": {
+    "auto_save_interval": 60,
+    "data_directory": "measurement_data"
+   },
+   "output": {
+    "format": "csv",
+    "compression": "never",
+    "compression_threshold_mb": 5
+   }
+  },
+  "derived": {
+   "max_rate_hz": 1.7667844522968197
+  },
+  "ok": true,
+  "issues": [],
+  "warnings": [],
+  "hazard": {
+   "hazardous": false,
+   "voltage_v": 5,
+   "threshold_v": 30,
+   "reason": "V compliance"
+  }
+ }
+}

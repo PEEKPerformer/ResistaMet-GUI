@@ -1,13 +1,12 @@
 """How long a run gives the instrument, and when it asks for the next reading.
 """
 import copy
-import csv
 import time
 
 import pytest
 
 from resistamet_gui.constants import DEFAULT_SETTINGS, MAX_SWEEP_POINTS
-from resistamet_gui.session import ListSink, MeasurementSession
+from resistamet_gui.session import ListSink
 
 
 @pytest.fixture(autouse=True)
@@ -62,47 +61,61 @@ class TestReadsAreGivenTheTimeTheyTake:
         assert Keithley.dev.timeout == int(5.07 * 3000) + 2000    # never lowered
 
 
+class SteppedClock:
+    """time.time and time.sleep for a run on this thread: only a sleep or a
+    read moves it, so what is measured is the schedule and not the machine."""
+
+    def __init__(self):
+        self.now = 1_000_000.0
+
+    def time(self):
+        return self.now
+
+    def sleep(self, seconds):
+        self.now += seconds
+
+
 class TestTheSamplingRateIsTheOneAskedFor:
     """The next reading was scheduled from when the last one came back, so the
     read time was added to every period: 10 Hz with a 50 ms read ran at 6 Hz
     under a header that said 10."""
 
+    INTERVAL_S = 0.1    # 10 Hz
+    READ_S = 0.05
+
     def test_period_does_not_include_the_read_time(self, fake_rm, tmp_path, monkeypatch):
         from resistamet_gui._simulator import FakeKeithley
-        real = FakeKeithley._compute_read
-
-        def slow(self):
-            time.sleep(0.05)
-            return real(self)
-        monkeypatch.setattr(FakeKeithley, '_compute_read', slow)
+        from resistamet_gui.session.continuous_run import ContinuousRun
+        from resistamet_gui.session.control import RunControl
+        from resistamet_gui.session.emitter import EventEmitter
 
         profile = copy.deepcopy({k: DEFAULT_SETTINGS[k] for k in ('measurement', 'display')})
         profile['file'] = {'auto_save_interval': 60, 'data_directory': str(tmp_path / 'data')}
         profile['measurement'].update({
-            'gpib_address': 'GPIB0::24::INSTR', 'sampling_rate': 10.0, 'settling_time': 0.0,
-            'isource_current': 1e-3, 'isource_voltage_compliance': 5.0,
+            'gpib_address': 'GPIB0::24::INSTR', 'sampling_rate': 1.0 / self.INTERVAL_S,
+            'settling_time': 0.0, 'isource_current': 1e-3, 'isource_voltage_compliance': 5.0,
             'isource_duration_hours': 0.0})
-        sink = ListSink()
-        session = MeasurementSession(sink)
-        try:
-            session.start(profile, 'source_i', 'wafer', 'alice')
-            deadline = time.time() + 10.0
-            while len(sink.of_type('sample')) < 9 and time.time() < deadline:
-                time.sleep(0.01)
-            session.stop()
-            deadline = time.time() + 5.0
-            while session.state != 'idle' and time.time() < deadline:
-                time.sleep(0.02)
-            path = sink.of_type('run_ended')[-1].payload['path']
-        finally:
-            session.close(timeout=5.0)
-        with open(path) as handle:
-            rows = [r for r in csv.reader(handle) if r and not r[0].startswith('#')]
-        elapsed = [float(r[0]) for r in rows[1:9]]
-        periods = [b - a for a, b in zip(elapsed, elapsed[1:])]
-        # The median: one slow first period on a busy runner (0.32 s was seen
-        # on Windows) put the mean over the line with every other period right.
-        typical = sorted(periods)[len(periods) // 2]
-        # 0.100 s asked for; 0.15 s and more with the read time added. The
-        # loop polls every tenth of the interval, hence the allowance.
-        assert typical < 0.135, periods
+        control = RunControl()
+        clock = SteppedClock()
+        asked_at = []
+        real = FakeKeithley._compute_read
+
+        def slow(keithley):
+            asked_at.append(clock.now)
+            if len(asked_at) == 9:
+                control.finish('user_stop')
+            clock.sleep(self.READ_S)
+            return real(keithley)
+        monkeypatch.setattr(FakeKeithley, '_compute_read', slow)
+        monkeypatch.setattr(time, 'time', clock.time)
+        monkeypatch.setattr(time, 'monotonic', clock.time)
+        monkeypatch.setattr(time, 'sleep', clock.sleep)
+
+        ContinuousRun('source_i', 'wafer', 'alice', profile, control, EventEmitter(ListSink())).execute()
+
+        assert len(asked_at) == 9
+        periods = [b - a for a, b in zip(asked_at, asked_at[1:])]
+        # The loop looks at the clock every tenth of the interval, so a
+        # reading may be asked for that much late and never early.
+        for period in periods:
+            assert self.INTERVAL_S - 1e-6 <= period <= 1.1 * self.INTERVAL_S + 1e-6, periods
