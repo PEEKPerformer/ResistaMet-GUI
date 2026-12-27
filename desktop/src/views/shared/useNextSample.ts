@@ -14,18 +14,19 @@ let counted: string | null = null;
 /** The finished run whose next name is in the field, by its file: what
  *  SampleField takes as `after`. Not before the name is there, or it would
  *  select the old one and typing would add to the new. `taken`: names today's
- *  samples have already. */
-export function useNextSample(taken: readonly string[]): string | null {
+ *  samples have already. `measured` false: the run took readings but has no
+ *  result, and its sample is measured again under its own name. */
+export function useNextSample(taken: readonly string[], measured = true): string | null {
   const { status, lastRunEnded } = useSession();
   const { sampleName } = useUi();
   const [named, setNamed] = useState(counted);
-  const measured = lastRunEnded?.ok && (lastRunEnded.samples ?? 0) > 0 ? lastRunEnded.path : null;
-  const name = measured === null ? null : originOf(status?.run_id ?? null).sample;
+  const finished = measured && lastRunEnded?.ok && (lastRunEnded.samples ?? 0) > 0 ? lastRunEnded.path : null;
+  const name = finished === null ? null : originOf(status?.run_id ?? null).sample;
   useEffect(() => {
-    if (measured === null || counted === measured) return;
-    counted = measured;
+    if (finished === null || counted === finished) return;
+    counted = finished;
     if (name !== null && sampleName.trim() === name) setSampleName(nextSample(name, taken));
-    setNamed(measured);
-  }, [measured, name, sampleName, taken]);
-  return measured !== null && named === measured ? measured : null;
+    setNamed(finished);
+  }, [finished, name, sampleName, taken]);
+  return finished !== null && named === finished ? finished : null;
 }

@@ -12,6 +12,7 @@ import type { EventEnvelope } from "../generated/events";
 import type { InstrumentInfo, SessionStatus } from "../generated/session";
 import type { Comparison, RunDetail, RunList } from "../generated/results";
 import type { MapImage, MapImageRegistration, SpotMap, SpotPreflight, SpotPreflightRequest } from "../generated/maps";
+import type { WiringStep } from "../instrument/circuit/vdpMoves";
 import { version as packageVersion } from "../../package.json";
 import { describeDetail } from "./apiDetail";
 import { ApiError } from "./apiError";
@@ -70,6 +71,8 @@ export interface ModeSchema {
   model: string;
   fields: string[];
   override_keys: string[];
+  /** van der Pauw only: the four wirings its run asks for, in order. */
+  wiring?: WiringStep[];
 }
 
 /** Which VISA implementation answered: a vendor library ("ivi"), pyvisa-py
