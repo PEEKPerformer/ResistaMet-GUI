@@ -273,10 +273,12 @@ test.describe("without an instrument", () => {
 
     // Back on the real one, nothing has answered: what was simulated is gone.
     await app.openSettings("Instrument");
+    await expect(app.main).toContainText("2-wire, front terminals");
     await app.main.getByRole("button", { name: "Back to the real instrument" }).click();
     await expect(badge).toBeHidden();
     await expect(app.main).toContainText("Not asked yet");
     await expect(app.main).not.toContainText("Keithley 2420");
+    await expect(app.main).not.toContainText("front terminals");
 
     await app.main.getByRole("button", { name: "Practise without an instrument" }).click();
     await expect(badge).toBeVisible();

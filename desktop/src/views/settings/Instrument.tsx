@@ -42,6 +42,8 @@ export function Instrument() {
   const free = status?.state === "idle";
   const held = busy !== null || !free;
   const answered = instrument !== null && instrument.address === stored.gpib_address;
+  // From the status word that comes with a reading, never from the settings.
+  const reported = status?.instrument_state?.reported;
 
   const type = (key: keyof Wiring, value: string) => setTyped({ ...typed, [key]: value });
   const keep = (next: Wiring) => {
@@ -102,6 +104,9 @@ export function Instrument() {
                   label="Reaches"
                   value={[formatEngineering(instrument.max_source_v, "V"), formatEngineering(instrument.max_source_i, "A"), ...(instrument.max_power_w === null ? [] : [formatEngineering(instrument.max_power_w, "W")])].join(", ")}
                 />
+              ) : null}
+              {reported ? (
+                <Fact label="Reported in the last run" value={`${reported.sense}, ${reported.terminals} terminals, filter ${reported.filter ? "on" : "off"}`} />
               ) : null}
             </>
           ) : (
