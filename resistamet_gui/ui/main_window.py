@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QAction, QBrush, QColor, QFont, QIcon, QShortcut
 from matplotlib.backends.backend_qtagg import NavigationToolbar2QT as NavigationToolbar
 
-from .. import connection
+from .. import connection, output_marker
 from ..buffers import EnhancedDataBuffer
 from ..config import ConfigManager
 from ..resources import app_icon
@@ -115,7 +115,33 @@ class ResistanceMeterApp(QMainWindow):
         self.setMinimumSize(720, 560)
         self.setWindowIcon(app_icon())
         self.init_ui()
+        self._warn_at_startup()
         self.select_user()
+
+    def _warn_at_startup(self):
+        """Say what is wrong before a user is asked for: the list may be empty
+        because the settings could not be read."""
+        warnings = []
+        unreadable = self.config_manager.unreadable.values()
+        if unreadable:
+            files = "\n".join(f"{found['path']} ({found['error']})" for found in unreadable)
+            warnings.append(("Settings Not Read",
+                             f"These settings could not be read:\n{files}\n\n"
+                             "ResistaMet is running on the defaults instead. To get the "
+                             "settings back, close it and restore the file. A copy is kept "
+                             "before anything is saved over it."))
+        left_on = output_marker.left_on()
+        if left_on:
+            outputs = "\n".join(
+                marker.address if marker.since is None else
+                f"{marker.address}, since {datetime.fromtimestamp(marker.since):%Y-%m-%d %H:%M}"
+                for marker in left_on)
+            warnings.append(("Output Not Confirmed Off",
+                             f"Instrument output may still be ON:\n{outputs}\n\n"
+                             "Check the front panel. The next run at that address turns it off."))
+        for title, message in warnings:
+            self.log_status(message.replace("\n", " "), color="red")
+            QMessageBox.warning(self, title, message)
 
     def init_ui(self):
         central_widget = QWidget(); self.setCentralWidget(central_widget)

@@ -157,13 +157,17 @@ class Backend:
 
     async def _send(self, method: str, path: str, *, params, json_body,
                     timeout: float) -> httpx2.Response:
-        """Send once; on no answer or a 401, re-read the file and send once more."""
+        """Send once; on no answer or a 401, re-read the file and send once more.
+
+        The connection in hand is given up only for one that works. An agent
+        turned off during its own run finds no file, and its old token is
+        still good for reading that run and stopping it: another request that
+        was refused must not cost it the stop.
+        """
         for attempt in (1, 2):
-            if self._connection is None or attempt == 2:
-                self._connection = None
+            connection = self._connection
+            if connection is None or attempt == 2:
                 connection = read_connection_file(self.connection_file)
-            else:
-                connection = self._connection
             request = self._http.build_request(
                 method, connection.url + path, params=params, json=json_body, timeout=timeout,
                 headers={'Authorization': f'Bearer {connection.token}'})
@@ -179,7 +183,7 @@ class Backend:
                     continue
                 raise BackendUnavailable(f"the backend at {connection.url} refuses the agent "
                                          "token: agent access was turned off")
-            if self._connection is None:
+            if self._connection != connection:
                 logger.info("talking to the backend at %s (pid %s)", connection.url,
                             connection.pid)
             self._connection = connection
