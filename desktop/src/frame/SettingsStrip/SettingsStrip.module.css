@@ -1,0 +1,75 @@
+.strip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 var(--space-5);
+  align-items: end;
+  /* At the foot, room for the line a refused number leaves under its field. */
+  padding: var(--space-3) var(--frame-gutter) max(var(--frame-gutter), 1.4 * var(--type-label)) 0;
+}
+
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+
+.start {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.start button[type="submit"] {
+  min-width: 8.4em;
+}
+
+.why {
+  max-width: 16.5em;
+  color: var(--ink-2);
+  line-height: 1.22;
+  text-align: right;
+}
+
+.why button {
+  text-align: right;
+}
+
+.more {
+  display: flex;
+  grid-column: 1 / 3;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-4);
+  max-height: 38vh;
+  margin-top: calc(1.4 * var(--type-label));
+  padding-top: var(--space-3);
+  overflow: auto;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 1199px) {
+  .strip {
+    column-gap: var(--space-2);
+  }
+
+  .fields {
+    gap: 6px var(--space-2);
+  }
+
+  .start {
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+
+  .start button[type="submit"] {
+    min-width: 7.6em;
+    min-height: 44px;
+    padding: 0 10px;
+  }
+
+  .why {
+    max-width: none;
+  }
+}

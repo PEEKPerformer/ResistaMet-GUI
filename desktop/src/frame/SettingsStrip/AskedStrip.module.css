@@ -1,0 +1,50 @@
+.strip {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  padding: var(--space-3) var(--frame-gutter) var(--frame-gutter) 0;
+  white-space: nowrap;
+}
+
+.quiet {
+  color: var(--ink-2);
+}
+
+.asked {
+  display: flex;
+  gap: var(--space-5);
+}
+
+/* Dashed: asked, whatever the instrument has made of it. */
+.asked li::before {
+  content: "";
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: var(--space-2);
+  border: 1.5px dashed var(--ink-2);
+  vertical-align: -1px;
+}
+
+.file {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+}
+
+.file b {
+  font-weight: 600;
+}
+
+.strip > button {
+  margin-left: auto;
+}
+
+@media (max-width: 1199px) {
+  .strip,
+  .asked {
+    gap: var(--space-4);
+  }
+}
