@@ -62,6 +62,8 @@ class NamedTest:
         self._state_seen = False
         #: The smallest and largest of what was measured or sourced, usable rows only.
         self._actual: Dict[str, float] = {}
+        #: The reading that counts of each van der Pauw wiring, by its index.
+        self._wirings: Dict[int, Dict[str, Any]] = {}
         self._broken = ''
         self._result: Optional[Dict[str, Any]] = None
         self._so_far_due = 0.0
@@ -166,8 +168,12 @@ class NamedTest:
                 self._note_actual([v], [i])
 
     def _saw_vdp_geometry_complete(self, payload: Dict[str, Any]) -> None:
-        self._note_actual([payload['v_pos'], payload['v_neg']],
-                          [payload['current_a'], -payload['current_a']])
+        # A wiring measured again takes the place of its earlier reading.
+        self._wirings[payload['index']] = payload
+        self._actual = {}
+        for reading in self._wirings.values():
+            self._note_actual([reading['v_pos'], reading['v_neg']],
+                              [reading['current_a'], -reading['current_a']])
 
     def _note_actual(self, volts, amps) -> None:
         for name, unit, found in (('voltage', 'V', volts), ('current', 'A', amps)):

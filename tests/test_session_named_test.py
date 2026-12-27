@@ -38,6 +38,7 @@ class Bench:
         self._fake_rm = fake_rm
         self.sink = ListSink()
         self.after_row = {}       # row number -> what to do once it is written
+        self.after_wiring = {}    # the same, for the wirings of a van der Pauw run
         self.session = MeasurementSession(self._on_event)
         self._answers = {}
 
@@ -47,8 +48,14 @@ class Bench:
             action = self.after_row.get(len(self.sink.of_type('sample')))
             if action:
                 action()
+        if event.type == 'vdp_geometry_complete':
+            action = self.after_wiring.get(len(self.sink.of_type('vdp_geometry_complete')))
+            if action:
+                action()
         if event.type == 'prompt':
             choice = self._answers.get(event.payload['kind'], 'proceed')
+            if isinstance(choice, list):
+                choice = choice.pop(0) if choice else 'proceed'
             self.session.answer_prompt(event.payload['prompt_id'], choice)
 
     @property
@@ -216,6 +223,18 @@ class TestResultsTheRunAlreadyHas:
         # Every wiring reads 100 ohm: Rs = pi/ln 2 x 100 (F76, f = 1).
         assert footer['test_result.value'] == pytest.approx(100 * math.pi / math.log(2), rel=1e-4)
         assert footer['test_result.reciprocity_difference_pct'] == pytest.approx(0, abs=1e-3)
+
+    def test_the_extremes_are_of_the_wirings_that_count(self, bench, profile):
+        """Wiring 2 is read with a bad contact, 500 ohm, and measured again."""
+        bench.after_wiring = {1: bench.set_sample(500.0), 2: bench.set_sample(100.0)}
+        path = bench.run(profile, VAN_DER_PAUW,
+                         answers={'vdp_geometry': ['proceed', 'proceed', 'retake_2']})
+        wirings = [event.payload for event in bench.sink.of_type('vdp_geometry_complete')]
+        assert [one['index'] for one in wirings] == [0, 1, 1, 2, 3]
+        assert wirings[1]['v_pos'] == pytest.approx(5 * wirings[0]['v_pos'], rel=1e-4)
+        footer = parse_metadata(path)
+        assert footer['test_result.voltage_max_V'] == pytest.approx(wirings[0]['v_pos'], rel=1e-4)
+        assert footer['test_result.voltage_min_V'] == pytest.approx(wirings[0]['v_neg'], rel=1e-4)
 
     def test_the_iv_check(self, bench, profile):
         footer = parse_metadata(bench.run(profile, IV_CONTACT_CHECK))
