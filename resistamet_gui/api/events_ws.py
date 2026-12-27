@@ -17,20 +17,33 @@ import logging
 from typing import Optional
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
+from fastapi.concurrency import run_in_threadpool
 
+from .app import UI_ROLE
 from .event_hub import OVERFLOW_CLOSE_CODE
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+#: WebSocket close code for a token that is good for nothing, or no longer.
+UNAUTHORIZED = 4401
+
 #: How long closing an overflowed client's socket may take.
 CLOSE_TIMEOUT_S = 5.0
 
 
-async def _forward_events(websocket: WebSocket, stream) -> None:
+async def _forward_events(websocket: WebSocket, stream, state, token: str) -> None:
+    """Returns once the token has been withdrawn, with the event unsent.
+
+    The window's never is. An agent's is looked at in a thread, before each
+    event: agents may have been turned off in another window, which is read
+    from a file."""
+    may_go = state.role_for(token) != UI_ROLE
     while True:
         event = await stream.get()
+        if may_go and await run_in_threadpool(state.role_for, token) is None:
+            return
         await websocket.send_text(event.model_dump_json())
 
 
@@ -50,7 +63,7 @@ async def stream_events(websocket: WebSocket, token: str = Query(default=""),
                          since_cursor: Optional[int] = Query(default=None, ge=0)):
     state = websocket.app.state.api
     if state.role_for(token) is None:
-        await websocket.close(code=4401)  # application-level "unauthorized"
+        await websocket.close(code=UNAUTHORIZED)
         return
 
     await websocket.accept()
@@ -75,7 +88,8 @@ async def stream_events(websocket: WebSocket, token: str = Query(default=""),
                 await websocket.send_text(event.model_dump_json())
 
         overflow = asyncio.create_task(stream.overflow.wait())
-        tasks = [asyncio.create_task(_forward_events(websocket, stream)),
+        forward = asyncio.create_task(_forward_events(websocket, stream, state, token))
+        tasks = [forward,
                   asyncio.create_task(_watch_for_disconnect(websocket)),
                   overflow]
         try:
@@ -85,7 +99,9 @@ async def stream_events(websocket: WebSocket, token: str = Query(default=""),
         finally:
             for task in tasks:
                 task.cancel()
-        if overflow in done:
+        if forward in done and forward.exception() is None:
+            await websocket.close(code=UNAUTHORIZED)
+        elif overflow in done:
             # The stream has a hole the client cannot see. Hang up, so it
             # reconnects and resumes from its cursor. Bounded: the reason it
             # overflowed may be that it is not reading at all.

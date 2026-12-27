@@ -22,6 +22,7 @@ from fastapi.testclient import TestClient
 
 from resistamet_gui.api import create_app
 from resistamet_gui.api.app import AGENT_ROLE, UI_ROLE
+from resistamet_gui.api.event_hub import EventHub
 from resistamet_gui.config import ConfigManager
 from resistamet_gui.session.emitter import ListSink
 from resistamet_gui.session.manager import MeasurementSession
@@ -128,6 +129,25 @@ class TestTokenRoles:
                     with client.websocket_connect(f'/session/events/ws?token={token}'):
                         pass
                 assert closed.value.code == 4401
+
+    def test_a_stream_that_was_open_ends_when_agents_are_turned_off(self, config):
+        from starlette.websockets import WebSocketDisconnect
+
+        hub = EventHub()
+        session = MeasurementSession(hub.publish)
+        app = create_app(session, token=UI_TOKEN, config=config, hub=hub)
+        state = app.state.api
+        with TestClient(app) as client:
+            state.agent_access.enable()
+            url = '/session/events/ws?token='
+            with client.websocket_connect(url + state.agent_access._token) as theirs, \
+                    client.websocket_connect(url + UI_TOKEN) as window:
+                state.turn_agents_out()
+                session.announce('log', {'level': 'info', 'code': 'x', 'message': 'later'})
+                with pytest.raises(WebSocketDisconnect) as closed:
+                    theirs.receive_json()
+                assert closed.value.code == 4401
+                assert window.receive_json()['payload']['code'] == 'agents_turned_off'
 
 
 class TestTheAgentIsRefusedWhereAPersonIsRequired:

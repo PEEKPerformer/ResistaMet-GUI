@@ -149,11 +149,12 @@ class ApiState:
         going = self._agents_run() is not None
         self.agent_access.disable()
         logger.info("agent access was turned off")
-        if going:
-            self.session.announce('log', {
-                'level': 'warning', 'code': 'agents_turned_off',
-                'message': "AI agents were turned off. The run one of them started goes on "
-                           "until it is stopped here, or by that agent."})
+        # The event is also what an agent's open stream ends on (events_ws).
+        self.session.announce('log', {
+            'level': 'warning' if going else 'info', 'code': 'agents_turned_off',
+            'message': "AI agents were turned off." + (
+                " The run one of them started goes on until it is stopped here, or by that agent."
+                if going else "")})
 
     def heed_the_switch(self) -> None:
         """Turn agents out if a person has done so in another window on this PC.
