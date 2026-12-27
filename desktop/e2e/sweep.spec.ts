@@ -142,6 +142,10 @@ test.describe("with a sample that lets too much through", () => {
     await expect(result(app)).toContainText(/At the limit\s*8 of 21/);
     await expect(result(app)).toContainText("50.000 Ω");
     await expect(curve(app)).toHaveAccessibleName(/\b8 at the limit/);
+    // The record draws it from its file with the same plot.
+    await app.goTo("Results");
+    await app.main.getByRole("button", { name: "contact 7", exact: true }).click();
+    await expect(curve(app)).toHaveAccessibleName(/Voltage sweep 0\sto\s1\sV, limit\s12\.6\smA\. 21 points, .* 8 at the limit/);
   });
 
   test("a sweep that never leaves the limit has no resistance and says why", async ({ app }) => {

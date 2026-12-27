@@ -7,6 +7,7 @@ import { useRemembered } from "../../components/plot/useRemembered";
 import type { Compare, TodaysSample } from "../../frame";
 import type { Ghost } from "../../instrument/plane/ivFigure";
 import type { Ask } from "../../instrument/plane/operating";
+import { parseResistametCsv } from "../../lib/csv";
 import { shownBehind, sweepInFile, type SweepInFile } from "../../lib/sweep/compare";
 
 /** By file. A finished run's file does not change. */
@@ -34,7 +35,7 @@ export function useEarlierSweeps(samples: readonly TodaysSample[], current: stri
       // One that cannot be read is in the list still, and has no curve.
       api.resultFile(id).then(
         (text) => {
-          read.set(id, sweepInFile(text));
+          read.set(id, sweepInFile(parseResistametCsv(text)));
           if (mounted) setLoaded((n) => n + 1);
         },
         () => undefined,

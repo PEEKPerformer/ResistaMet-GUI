@@ -13,10 +13,10 @@ export interface XYCurve {
   label: string;
   color: DataColor;
   dashed?: boolean;
-  x: number[];
-  y: number[];
+  x: readonly number[];
+  y: readonly number[];
   /** Per point: "OK", or the flag of its row (lib/reading.ts). */
-  compliance?: string[];
+  compliance?: readonly string[];
   /** Read by the cursor, and not in the key. */
   unlisted?: boolean;
 }

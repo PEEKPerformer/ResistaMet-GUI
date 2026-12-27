@@ -14,10 +14,10 @@ import { download } from "../../lib/map/exportFigure";
 import { IV_AXES } from "../../lib/plot/curvePlot";
 import type { Range } from "../../lib/plot/axis";
 import type { Frame, PlotFigure } from "../../lib/plot/figure";
-import { fileCurves } from "../../lib/resultFile";
 import { OVERLAY_MAX, overlayCurves, overlayPlot, overlayRun, readOverlay, wholeTime, type OverlayRun } from "../../lib/results/overlay";
 import { dayAndTime } from "../../lib/results/rows";
 import { counted, figureWords, isoDay, spreadText, valueText } from "../../lib/results/words";
+import { sweepInFile } from "../../lib/sweep/compare";
 import { toSignificant } from "../../lib/format";
 import { tick } from "../../state/record";
 import { useUi } from "../../state/ui";
@@ -183,8 +183,8 @@ function Overlay({ runs, lit }: { runs: readonly RunEntry[]; lit: string | null 
     () =>
       drawn.flatMap(({ id, sample }) => {
         const parsed = rows.get(id);
-        const curves = parsed === undefined || typeof parsed === "string" ? null : fileCurves(parsed);
-        return curves ? [{ id, sample, curves }] : [];
+        const sweep = parsed === undefined || typeof parsed === "string" ? null : sweepInFile(parsed);
+        return sweep ? [{ id, sample, legs: sweep.legs }] : [];
       }),
     [rows, runs], // eslint-disable-line react-hooks/exhaustive-deps
   );

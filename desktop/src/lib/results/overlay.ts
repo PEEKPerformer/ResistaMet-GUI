@@ -6,10 +6,12 @@
 import { formatEngineering } from "../format.ts";
 import { autoRange, clockTime, project, type Range, type RangeOptions } from "../plot/axis.ts";
 import type { XYCurve } from "../plot/curvePlot.ts";
-import { layoutPlot, magnitudeLabel, type DataColor, type Frame, type PlotFigure } from "../plot/figure.ts";
+import { layoutPlot, magnitudeLabel, type Frame, type PlotFigure } from "../plot/figure.ts";
 import type { TimeData, TimeTrace } from "../plot/timePlot.ts";
 import { extent, nearestInTime, timeRuns } from "../plot/trace.ts";
-import { fileCurves, fileTimeData, openingTraces } from "../resultFile.ts";
+import { fileTimeData, openingTraces } from "../resultFile.ts";
+import { sweepInFile } from "../sweep/compare.ts";
+import type { Leg } from "../../instrument/plane/ivGeometry.ts";
 import type { ParsedCsv } from "../csv.ts";
 
 /** As many as can be told apart, and read from a slow drive while one waits. */
@@ -26,7 +28,7 @@ export interface OverlayRun {
 export function overlayRun(id: string, sample: string, parsed: ParsedCsv): OverlayRun | null {
   const data = fileTimeData(parsed);
   const trace = openingTraces(parsed)[0];
-  return data && trace && !fileCurves(parsed) ? { id, sample, data, trace } : null;
+  return data && trace && !sweepInFile(parsed) ? { id, sample, data, trace } : null;
 }
 
 export function wholeTime(runs: readonly OverlayRun[]): Range {
@@ -82,10 +84,14 @@ export function readOverlay(runs: readonly OverlayRun[], lit: string | null, fig
 
 /** The curves of several sweeps, the lit one last and in the colour of what
  *  it measured. A sweep's way back stays dashed. */
-export function overlayCurves(sweeps: readonly { id: string; sample: string; curves: XYCurve[] }[], lit: string | null, color: DataColor = "r"): XYCurve[] {
+export function overlayCurves(sweeps: readonly { id: string; sample: string; legs: readonly Leg[] }[], lit: string | null): XYCurve[] {
   const inOrder = [...sweeps.filter(({ id }) => id !== lit), ...sweeps.filter(({ id }) => id === lit)];
-  return inOrder.flatMap(({ id, sample, curves }) =>
-    curves.map((curve) => ({ ...curve, unlisted: id !== lit, color: id === lit ? color : ("rest" as const), label: curves.length > 1 ? `${sample}, ${curve.label.toLowerCase()}` : sample })),
+  return inOrder.flatMap(({ id, sample, legs }) =>
+    legs.map(({ direction, voltages: x, currents: y, compliance }) => ({
+      ...{ x, y, compliance, unlisted: id !== lit, dashed: direction === "reverse" },
+      color: id === lit ? ("r" as const) : ("rest" as const),
+      label: legs.length > 1 ? `${sample}, ${direction}` : sample,
+    })),
   );
 }
 
