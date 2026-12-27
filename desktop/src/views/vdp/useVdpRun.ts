@@ -17,6 +17,8 @@ export function useWiringSteps(): WiringStep[] | null {
   const { backendReachable } = useSession();
   const [steps, setSteps] = useState(known);
   useEffect(() => {
+    // Another view may have got them since this one was drawn without.
+    setSteps(known);
     if (known !== null || backendReachable === false) return;
     let current = true;
     api.schema().then(
