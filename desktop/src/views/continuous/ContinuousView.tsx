@@ -79,7 +79,7 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
   const ui = useUi();
   const run = useRun(mode);
   const { overrides, resolved, onChange, locked, running: thisModeRunning } = run;
-  const { busy, error, send } = run.commands;
+  const { waiting, error, send } = run.commands;
   const { warning: spotWarning, pending: pendingSpot } = useSpots();
   const [windowS, setWindowS] = useState(300);
 
@@ -98,11 +98,11 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
     const onKey = (e: KeyboardEvent) => {
       const targetTag = (e.target as HTMLElement | null)?.tagName ?? null;
       const { key, metaKey, ctrlKey, altKey, repeat } = e;
-      if (isMarkKey({ key, metaKey, ctrlKey, altKey, repeat, targetTag })) void api.mark();
+      if (isMarkKey({ key, metaKey, ctrlKey, altKey, repeat, targetTag })) void send("mark", () => api.mark());
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [api, thisModeRunning]);
+  }, [api, send, thisModeRunning]);
 
   // The backend refuses a spot with a tip off the sample; the same test here
   // saves the round trip. How much a spot near an edge costs is the backend's.
@@ -112,7 +112,7 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
   const blockers = run.blockers(
     spotOffSample ? [{ text: `The spot is off the sample: ${describeClearance(spotPreflight!)}. Move it or clear its position.` }] : [],
   );
-  const canStart = blockers.length === 0 && !busy;
+  const canStart = blockers.length === 0 && !waiting("start");
   // A four-point run is a spot of a map, and says which.
   const start = () => run.start(owner ? async () => ({ spot: await prepareSpot(api, owner) }) : undefined);
 
@@ -140,19 +140,16 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
             ) : (
               <>
                 {session.status?.state === "paused" ? (
-                  <Button size="lg" disabled={busy} onClick={() => void send(() => api.resume())}>
+                  <Button size="lg" disabled={waiting("resume")} onClick={() => void send("resume", () => api.resume())}>
                     <Icons.play /> Resume
                   </Button>
                 ) : (
-                  <Button size="lg" disabled={busy} onClick={() => void send(() => api.pause())}>
+                  <Button size="lg" disabled={waiting("pause")} onClick={() => void send("pause", () => api.pause())}>
                     <Icons.pause /> Pause
                   </Button>
                 )}
-                <Button size="lg" disabled={busy} onClick={() => void send(() => api.mark())} title="Mark this moment in the data (M)">
+                <Button size="lg" onClick={() => void send("mark", () => api.mark())} title="Mark this moment in the data (M)">
                   <Icons.flag /> Mark
-                </Button>
-                <Button variant="danger" size="lg" disabled={busy} onClick={() => void send(() => api.stop())}>
-                  <Icons.stop /> Stop
                 </Button>
               </>
             )}

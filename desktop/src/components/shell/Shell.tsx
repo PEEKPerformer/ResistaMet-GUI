@@ -6,6 +6,7 @@ import type { ViewEntry } from "../../views/registry";
 import { Icons } from "../icons";
 import { useSession, clearLog } from "../../state/session";
 import { useUi, setView, setLogOpen, setSampleName } from "../../state/ui";
+import { RunBar } from "./RunBar";
 import styles from "./Shell.module.css";
 
 const SECTIONS: ViewEntry["section"][] = ["Measure", "Review"];
@@ -23,7 +24,10 @@ export function Shell({ views, children, onOpenSettings, onOpenUser }: ShellProp
     <div className={styles.shell} data-log-closed={!ui.logOpen}>
       <TopBar onOpenSettings={onOpenSettings} onOpenUser={onOpenUser} />
       <NavRail views={views} />
-      <main className={styles.main}>{children}</main>
+      <main className={styles.main}>
+        <RunBar />
+        {children}
+      </main>
       <StatusLog />
     </div>
   );

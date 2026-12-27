@@ -264,6 +264,23 @@
   min-height: 0;
   overflow: hidden;
   display: flex;
+  flex-direction: column;
+}
+
+.runBar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+
+.runBarText {
+  flex: 1;
+  min-width: 0;
+  font-weight: 600;
 }
 
 /* --- log ---------------------------------------------------------------- */

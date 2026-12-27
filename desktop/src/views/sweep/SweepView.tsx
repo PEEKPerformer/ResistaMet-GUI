@@ -6,7 +6,6 @@
 // resistance across all points as a quick sanity check on an ohmic sample.
 
 import { useCallback, useMemo, useState } from "react";
-import { useApi } from "../../app/AppContext";
 import type { Mode } from "../../generated/settings";
 import { MODE_FIELDS, MODE_LABEL } from "../../lib/fields";
 import { formatEngineering } from "../../lib/format";
@@ -38,11 +37,10 @@ const SWEEP_FOR_VOLTAGE = { sweep_start: 0.0, sweep_stop: 1.0, sweep_step: 0.05,
 const SWEEP_FOR_CURRENT = { sweep_start: 0.0, sweep_stop: 1e-3, sweep_step: 50e-6, sweep_compliance: 2.0 };
 
 export function SweepView() {
-  const api = useApi();
   const session = useSession();
   const run = useRun(MODE);
   const { overrides, resolved, onChange: setValue, locked: running, running: thisRunning } = run;
-  const { busy, error, send } = run.commands;
+  const { waiting, error } = run.commands;
   const sweep = useSweep();
 
   // The start, stop, step and compliance numbers are in volts or amps
@@ -110,12 +108,8 @@ export function SweepView() {
             {thisRunning ? <Badge tone="ok">Sweeping</Badge> : sweep.segments.length > 0 ? <Badge>Done</Badge> : <Badge>Idle</Badge>}
           </div>
           <div className={styles.buttons}>
-            {thisRunning ? (
-              <Button variant="danger" size="lg" disabled={busy} onClick={() => void send(() => api.stop())}>
-                <Icons.stop /> Stop
-              </Button>
-            ) : (
-              <Button variant="primary" size="lg" disabled={blockers.length > 0 || busy} onClick={() => void run.start()}>
+            {thisRunning ? null : (
+              <Button variant="primary" size="lg" disabled={blockers.length > 0 || waiting("start")} onClick={() => void run.start()}>
                 <Icons.play /> Run sweep
               </Button>
             )}

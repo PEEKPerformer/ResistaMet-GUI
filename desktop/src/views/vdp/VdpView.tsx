@@ -48,7 +48,7 @@ export function VdpView() {
   const session = useSession();
   const run = useRun(MODE);
   const { resolved, onChange, locked: running, running: thisRunning } = run;
-  const { busy, error, send } = run.commands;
+  const { waiting, error, send } = run.commands;
   const vdp = useVdp();
 
   const status = session.status;
@@ -57,7 +57,7 @@ export function VdpView() {
   const geometry = geometryPrompt ? (geometryPrompt.detail as unknown as GeometryDetail) : null;
 
   const blockers = run.blockers();
-  const measure = (p: PendingPrompt) => send(() => api.answerPrompt(p.prompt_id, "proceed"));
+  const measure = (p: PendingPrompt) => send("answer", () => api.answerPrompt(p.prompt_id, "proceed"));
 
   // What the store holds is only this run's if the run ids agree: between
   // pressing Start and the run_started event, and after a replay, the store
@@ -82,12 +82,8 @@ export function VdpView() {
             )}
           </div>
           <div className={styles.buttons}>
-            {thisRunning ? (
-              <Button variant="danger" size="lg" disabled={busy} onClick={() => void send(() => api.stop())}>
-                <Icons.stop /> Abort
-              </Button>
-            ) : (
-              <Button variant="primary" size="lg" disabled={blockers.length > 0 || busy} onClick={() => void run.start()}>
+            {thisRunning ? null : (
+              <Button variant="primary" size="lg" disabled={blockers.length > 0 || waiting("start")} onClick={() => void run.start()}>
                 <Icons.play /> Start
               </Button>
             )}
@@ -131,7 +127,7 @@ export function VdpView() {
                       </tr>
                     </tbody>
                   </table>
-                  <Button variant="primary" size="lg" disabled={busy} onClick={() => void measure(geometryPrompt!)}>
+                  <Button variant="primary" size="lg" disabled={waiting("answer")} onClick={() => void measure(geometryPrompt!)}>
                     <Icons.check /> Measure
                   </Button>
                   {/* True at every wiring, not only the first: the run turns the

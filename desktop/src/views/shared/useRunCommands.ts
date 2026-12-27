@@ -1,30 +1,29 @@
 // What a view's run buttons do: send the command, and keep the backend's
-// refusal for the view to show.
+// refusal for the view to show. Stop is not among them: it is the run bar's,
+// on every view (components/shell/RunBar.tsx).
 
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { reasonText } from "../../lib/apiError";
+import { NO_COMMANDS, answered, refused, sent, type Command } from "../../lib/commands";
 
 export interface RunCommands {
-  /** A command is out and not yet answered. */
-  busy: boolean;
+  /** This command is out and not yet answered. */
+  waiting: (command: Command) => boolean;
   /** Why the last command was refused. */
   error: string | null;
-  send: (command: () => Promise<unknown>) => Promise<void>;
+  send: (command: Command, request: () => Promise<unknown>) => Promise<void>;
 }
 
 export function useRunCommands(): RunCommands {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const send = async (command: () => Promise<unknown>) => {
-    setBusy(true);
-    setError(null);
+  const [state, setState] = useState(NO_COMMANDS);
+  const send = useCallback(async (command: Command, request: () => Promise<unknown>) => {
+    setState((s) => sent(s, command));
     try {
-      await command();
+      await request();
+      setState((s) => answered(s, command));
     } catch (e) {
-      setError(reasonText(e));
-    } finally {
-      setBusy(false);
+      setState((s) => refused(s, command, reasonText(e)));
     }
-  };
-  return { busy, error, send };
+  }, []);
+  return { waiting: (command) => state.pending.includes(command), error: state.error, send };
 }

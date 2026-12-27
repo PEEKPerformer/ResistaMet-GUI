@@ -55,7 +55,7 @@ export function useRun(mode: Mode): Run {
   ];
 
   const start = (extra?: () => Promise<Partial<StartRequest>>) =>
-    commands.send(async () => {
+    commands.send("start", async () => {
       const { username, sampleName } = ui;
       if (username === null) return;
       await api.start({ mode, sample_name: sampleName.trim(), username, overrides, ...(await extra?.()) });
