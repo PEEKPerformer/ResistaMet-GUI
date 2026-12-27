@@ -176,6 +176,14 @@ class TestAFourPointSpot:
     def test_a_reading_of_zero_volts_has_no_relative_uncertainty(self):
         assert four_point([100.0], v=0.0).summary()['rs']['u_inst'] == 0.0
 
+    def test_rows_that_do_not_state_their_uncertainty_leave_it_unknown(self):
+        # A file from before the columns were there. Zero would be a claim.
+        statistics = RunStatistics('four_point', ['elapsed_s', 'V', 'I', 'Rs_ohm_sq', 'compliance'])
+        statistics.add([0.0, 1e-2, 1e-3, 45.32, 'OK'])
+        got = statistics.summary()['rs']
+        assert got['mean'] == 45.32
+        assert math.isnan(got['u_inst']) and math.isnan(got['u_total'])
+
     def test_it_is_what_the_pyside_panel_shows_of_the_same_run(self):
         """The panel works from V and I with the accuracy tables; the file's rows
         carry those uncertainties already."""

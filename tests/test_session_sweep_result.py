@@ -11,6 +11,7 @@ from resistamet_gui.data_export import parse_metadata
 from resistamet_gui.session.continuous_run import ContinuousRun
 from resistamet_gui.session.control import RunControl
 from resistamet_gui.session.emitter import EventEmitter, ListSink
+from resistamet_gui.session.run_summary import summarise
 
 from .test_session_sweep_failures import _no_sleep_inhibitor, _settings  # noqa: F401 (fixture)
 
@@ -100,6 +101,27 @@ def test_a_stop_between_the_legs_keeps_the_leg_that_was_measured(sweep):
                  on_read=lambda control: control.finish('user_stop'))
     assert footer(sink)['pooled.r'] == pytest.approx(100.0, rel=1e-5)
     assert sink.of_type('sweep_result')[0].payload['reverse'] is None
+
+
+@pytest.mark.parametrize('r_back', [100.0, 104.0])
+def test_a_summary_reads_the_result_or_works_out_the_same_one(sweep, r_back):
+    """An older file, here one with its result lines taken out, is not read differently."""
+    sink = sweep(ohmic(100.0, UP), ohmic(r_back, UP[::-1]), sweep_direction='up_down')
+    with open(sink.of_type('run_ended')[0].payload['path'], encoding='utf-8') as handle:
+        lines = handle.readlines()
+    recorded = summarise(lines)['result']
+    worked_out = summarise([line for line in lines if 'sweep_result.' not in line])['result']
+    assert 'note' not in recorded and 'records no result' in worked_out.pop('note')
+    assert flat(worked_out) == pytest.approx(flat(recorded), rel=1e-5, abs=1e-9)
+    assert recorded['legs_agree'] is (r_back == 100.0)
+
+
+def flat(value, name=''):
+    """The numbers of a nested block, by path."""
+    if isinstance(value, dict):
+        return {path: number for key, item in value.items()
+                for path, number in flat(item, f'{name}.{key}').items()}
+    return {name: value} if isinstance(value, (int, float)) and not isinstance(value, bool) else {}
 
 
 def test_what_cannot_be_known_is_null_on_the_wire(sweep):

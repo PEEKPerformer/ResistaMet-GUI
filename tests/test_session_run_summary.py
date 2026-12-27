@@ -1,11 +1,20 @@
 """Run files as statistics, from literal file text with hand-computed answers."""
+import io
 import math
 
 import pytest
 
-from resistamet_gui.session.run_summary import (
-    MAX_ROWS, column_stats, fit_sweep, read_slice, summarise,
-)
+from resistamet_gui.session import run_summary
+from resistamet_gui.session.run_summary import MAX_ROWS
+
+
+def summarise(text, first_rows=None):
+    return run_summary.summarise(io.StringIO(text, newline=None), first_rows)
+
+
+def read_slice(text, **asked):
+    return run_summary.read_slice(io.StringIO(text, newline=None), **asked)
+
 
 RESISTANCE = """\
 # resistamet_format_version: 2.0
@@ -39,28 +48,32 @@ elapsed_s,geometry,group,source_high,source_low,sense_high,sense_low,label_pos,V
 """
 
 
-class TestColumnStats:
+class TestColumns:
+    def column(self, *cells):
+        """What a summary says of one column holding ``cells``; None if it is words."""
+        text = 'x,y\n' + ''.join(f'{cell},0\n' for cell in cells)
+        return summarise(text)['columns'].get('x')
+
     def test_hand_computed(self):
         # mean 101; squared deviations 1 + 1 + 9 + 9 = 20; sd = sqrt(20 / 3).
-        stats = column_stats(['100', '102', '98', '104'])
-        assert stats['count'] == 4
-        assert stats['mean'] == 101.0
+        stats = self.column('100', '102', '98', '104')
+        assert (stats['count'], stats['mean']) == (4, 101.0)
         assert stats['sd'] == pytest.approx(math.sqrt(20 / 3))
         assert (stats['min'], stats['max'], stats['last']) == (98.0, 104.0, 104.0)
 
     def test_one_value_has_no_sd(self):
-        assert column_stats(['5'])['sd'] is None
+        assert self.column('5')['sd'] is None
 
-    def test_non_finite_and_empty_cells_are_left_out(self):
-        stats = column_stats(['1', 'nan', '', '3', 'inf'])
+    def test_cells_that_hold_no_reading_are_left_out(self):
+        stats = self.column('1', 'nan', '', '3', 'inf', '9.9e+37')
         assert (stats['count'], stats['mean'], stats['last']) == (2, 2.0, 3.0)
 
     def test_a_column_of_words_is_not_numeric(self):
-        assert column_stats(['1', 'R_21_34']) is None
+        assert self.column('1', 'R_21_34') is None
 
     def test_an_empty_column_counts_nothing(self):
-        assert column_stats(['', '']) == {'count': 0, 'mean': None, 'sd': None,
-                                          'min': None, 'max': None, 'last': None}
+        assert self.column('', '') == {'unit': None, 'count': 0, 'mean': None, 'sd': None,
+                                       'min': None, 'max': None, 'last': None}
 
 
 class TestSummarise:
@@ -179,63 +192,67 @@ class TestReadSlice:
         assert read_slice('a,b\nnan,x\n')['rows'] == [[None, 'x']]
 
 
-class TestFitSweep:
-    """Least squares by hand, on four points."""
-
-    def test_a_voltage_sweep_fits_i_on_v(self):
-        # x = V: 0..3, mean 1.5, Sxx = 5. y = I (mA): 1, 10, 21, 30, mean 15.5;
-        # Sxy = 49e-3, so the slope is 9.8 mA/V and R = 1 / 9.8e-3.
-        # Syy = 481e-6; residual 481e-6 - 9.8e-3 * 49e-3 = 0.8e-6 on 2 degrees
-        # of freedom: s^2 = 0.4e-6, u(slope) = sqrt(0.4e-6 / 5).
-        points = [(0.0, 1e-3, 'OK'), (1.0, 10e-3, 'OK'), (2.0, 21e-3, 'OK'),
-                  (3.0, 30e-3, 'OK')]
-        fit = fit_sweep(points, 'voltage')
-        assert (fit['sourced'], fit['fit'], fit['n']) == ('voltage', 'I on V', 4)
-        assert fit['R']['unit'] == 'Ω'
-        assert fit['R']['value'] == pytest.approx(1 / 9.8e-3)
-        u_slope = math.sqrt(0.4e-6 / 5)
-        assert fit['R']['standard_error'] == pytest.approx(u_slope / 9.8e-3 ** 2)
-        # Intercept 15.5e-3 - 9.8e-3 * 1.5 = 0.8 mA, the current at 0 V;
-        # u = sqrt(s^2 (1/4 + 1.5^2 / 5)).
-        assert fit['intercept']['unit'] == 'A'
-        assert fit['intercept']['value'] == pytest.approx(0.8e-3)
-        assert fit['intercept']['standard_error'] == pytest.approx(math.sqrt(0.4e-6 * 0.7))
-        assert fit['r2'] == pytest.approx(49e-3 ** 2 / (5 * 481e-6))
-        assert (fit['excluded_in_compliance'], fit['excluded_not_a_number']) == (0, 0)
-
-    def test_a_current_sweep_fits_v_on_i_and_leaves_compliance_out(self):
-        # V = 0.01 + 100 I exactly; the last point is the 5 V limit.
-        points = [(0.01, 0.0, 'OK'), (0.11, 1e-3, 'OK'), (0.21, 2e-3, 'OK'),
-                  (0.31, 3e-3, 'OK'), (5.0, 4e-3, 'COMP')]
-        fit = fit_sweep(points, 'current')
-        assert (fit['fit'], fit['n'], fit['excluded_in_compliance']) == ('V on I', 4, 1)
-        assert fit['R']['value'] == pytest.approx(100.0)
-        assert fit['R']['standard_error'] == pytest.approx(0.0, abs=1e-9)
-        assert (fit['intercept']['unit'], fit['intercept']['meaning']) == ('V', 'V at I = 0')
-        assert fit['intercept']['value'] == pytest.approx(0.01)
-        assert fit['r2'] == pytest.approx(1.0)
-        assert '1 point in compliance left out' in fit['headline']
-
-    def test_two_points_give_no_standard_error(self):
-        fit = fit_sweep([(0.0, 0.0, 'OK'), (1.0, 0.01, 'OK')], 'voltage')
-        assert fit['R']['value'] == pytest.approx(100.0)
-        assert fit['R']['standard_error'] is None
-
-    def test_too_few_points_or_one_sourced_value_is_no_fit(self):
-        assert fit_sweep([(1.0, 0.01, 'OK')], 'voltage')['R']['value'] is None
-        same = fit_sweep([(1.0, 0.01, 'OK'), (1.0, 0.011, 'OK')], 'voltage')
-        assert same['R']['value'] is None and 'one sourced value' in same['headline']
-
-    def test_a_point_that_is_not_a_number_is_counted_out(self):
-        fit = fit_sweep([(0.0, 0.0, 'OK'), (1.0, None, 'OK'), (2.0, 0.02, 'OK'),
-                         (3.0, float('nan'), 'OK')], 'voltage')
-        assert (fit['n'], fit['excluded_not_a_number']) == (2, 2)
-
-
 def _sweep_file(header, source_function):
     return (f"# mode: sweep\n# params.source_function: {source_function}\n"
             f"# units: ,V,A,\n{header}\n"
             "0,0.0,0.0,OK\n1,0.1,0.001,OK\n2,0.2,0.002,OK\n3,5.0,0.003,COMP\n")
+
+
+def _picked(block, *keys):
+    return tuple(block[key] for key in keys)
+
+
+#: Points of a 100 ohm resistor up, and of 104 ohm coming back.
+WARMED_UP = [(v, v / 100) for v in (0.0, 0.1, 0.2)] + [(v, v / 104) for v in (0.2, 0.1, 0.0)]
+
+
+class TestRecordedAndWorkedOut:
+    """The run's own numbers where it left any; the same arithmetic where not."""
+
+    RECORDED = RESISTANCE + ('# statistics.n: 3\n# statistics.n_excluded: 1\n'
+                             '# statistics.r.n: 3\n# statistics.r.mean: 123.0\n'
+                             '# statistics.r.sd: 4.5\n# statistics.r.u_inst: 0.07\n')
+
+    def test_a_recorded_result_is_read_not_worked_out_again(self):
+        # 123 is not the mean of the rows: it can only have come from the footer.
+        result = summarise(self.RECORDED)['result']
+        assert _picked(result['R'], 'mean', 'sd', 'n') == (123.0, 4.5, 3)
+        assert 'note' not in result
+
+    def test_the_first_rows_are_not_what_was_recorded(self):
+        result = summarise(self.RECORDED, first_rows=2)['result']
+        assert _picked(result['R'], 'mean', 'n') == (101.0, 2)
+        assert 'only some of them' in result['note']
+
+    def test_a_file_that_records_none_says_where_its_result_is_from(self):
+        assert 'records no result' in summarise(RESISTANCE)['result']['note']
+        still_going = RESISTANCE.split('# --- run completed ---')[0]
+        assert 'has not finished' in summarise(still_going)['result']['note']
+
+    def test_a_row_cut_short_is_not_a_reading(self):
+        # The run is writing it now: 104.2 so far of 104.25.
+        assert summarise(RESISTANCE.split('# ---')[0] + '0.5,0.1,0.001,1')['rows'] == 4
+
+    @pytest.mark.parametrize('direction, forward, reverse', [
+        ('up_down', 100.0, 104.0),
+        ('up', None, None)])            # one leg, whatever its points do
+    def test_an_older_sweep_is_cut_into_the_legs_its_header_describes(self, direction, forward,
+                                                                      reverse):
+        text = (f"# mode: sweep\n# params.source_function: voltage\n# params.start: 0.0\n"
+                f"# params.stop: 0.2\n# params.step: 0.1\n# params.direction: {direction}\n"
+                "point,V_source,I_meas,compliance\n"
+                + ''.join(f'{k},{v},{i},OK\n' for k, (v, i) in enumerate(WARMED_UP))
+                + '# --- run completed ---\n# total_samples: 6\n')
+        result = summarise(text)['result']
+        assert 'records no result' in result['note']
+        if forward is None:
+            assert result['n'] == 6 and 'legs' not in result
+            return
+        assert result['legs']['forward']['R']['value'] == pytest.approx(forward)
+        assert result['legs']['reverse']['R']['value'] == pytest.approx(reverse)
+        assert result['legs_agree'] is False and result['R']['value'] is None
+        assert result['headline'].startswith(
+            "the legs differ, so there is no one R: forward R = 100 ±")
 
 
 class TestResult:
@@ -243,8 +260,9 @@ class TestResult:
         # 100, 102 and 104; 98 was in compliance.
         result = summarise(RESISTANCE)['result']
         assert result['mode'] == 'resistance'
-        assert result['R'] == {'unit': 'Ω', 'mean': 102.0, 'sd': pytest.approx(2.0), 'n': 3,
-                               'u_inst_per_reading': pytest.approx(0.06)}
+        assert _picked(result['R'], 'unit', 'mean', 'sd', 'n', 'min', 'max') == \
+            ('Ω', 102.0, pytest.approx(2.0), 3, 100.0, 104.0)
+        assert result['R']['u_inst_per_reading'] == pytest.approx(0.06)
         assert result['excluded_in_compliance'] == 1
         assert result['headline'] == ("R = 102 ± 2 Ω (mean ± SD of 3 readings; 1 row in "
                                       "compliance left out)")
@@ -300,8 +318,8 @@ class TestResult:
                 "compliance,event\n"
                 "0.1,0,0,0,50,0.5,2,0,0,OK,\n0.2,0,0,0,52,0.52,1.9,0,0,OK,\n")
         result = summarise(text)['result']
-        assert result['Rs'] == {'unit': 'Ω/□', 'mean': 51.0, 'sd': pytest.approx(math.sqrt(2)),
-                                'n': 2}
+        assert _picked(result['Rs'], 'unit', 'mean', 'sd', 'n') == \
+            ('Ω/□', 51.0, pytest.approx(math.sqrt(2)), 2)
         assert result['rho']['unit'] == 'Ω·cm'
         assert 'has not finished' in result['note']
 

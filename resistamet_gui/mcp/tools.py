@@ -586,7 +586,7 @@ def _register_results(server: MCPServer, backend: Backend) -> None:
         "column its unit, count, mean, sample SD, min, max and last value (over all rows, "
         "compliance rows included); rows in compliance, by kind; marks; the header "
         "(settings, instrument, started_by) and, once the run is over, the end block "
-        "(total_samples, duration, a four-point run's spot_stats, a van der Pauw result). "
+        "(total_samples, duration, the recorded statistics or result). "
         "finalized false: the run is still writing. Works during a run, too. "
         "result: the run's headline, a unit on every number, rows in compliance left "
         "out: resistance/source modes the main quantity's mean and SD; four_point Rs "
@@ -594,8 +594,9 @@ def _register_results(server: MCPServer, backend: Backend) -> None:
         "uncertainty and the F76 homogeneity verdict, criterion and threshold, or valid "
         "false and invalid_reason when the numbers are not a measurement (readings in "
         "compliance, inconsistent signs); sweep a "
-        "least-squares R with its standard error, intercept, n and r2. Its headline says "
-        "it in one line, and its uncertainty says what the uncertainties are (standard, "
+        "least-squares R with its standard error, intercept, n, r2 and nonlinearity, and "
+        "for an up-down sweep each leg's own line: R is null when the legs differ. Its "
+        "headline says it in one line, and its uncertainty says what the uncertainties are (standard, "
         "k = 1). first_rows=N: statistics, compliance and marks over the first N rows "
         "only (rows_total says how many the file has). .csv and .csv.gz files only."))
 

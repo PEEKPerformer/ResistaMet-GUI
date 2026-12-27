@@ -108,6 +108,7 @@ class RunStatistics:
                             for key, (column, uncertainty) in QUANTITIES[mode].items()}
         self._ratio_columns = [at.get(name) for name in ('V', 'V_unc_V', 'I', 'I_unc_A')]
         #: sigma_R / R of each reading: the instrument's floor, as a fraction.
+        #: Unknown, not zero, in a file whose rows do not state it.
         self._floor = Running()
         #: Rows that counted, and rows left out for being in compliance.
         self.n = self.n_excluded = 0
@@ -161,7 +162,8 @@ class RunStatistics:
         if values.n == 0:
             return {**block, 'u_stat': _NAN, 'u_inst': _NAN, 'u_total': _NAN}
         u_stat = values.sd / math.sqrt(values.n) if values.n > 1 else 0.0
-        u_inst = abs(values.mean) * (self._floor.mean if self._floor.n else 0.0)
+        no_floor = _NAN if None in self._ratio_columns else 0.0
+        u_inst = abs(values.mean) * (self._floor.mean if self._floor.n else no_floor)
         return {**block, 'u_stat': u_stat, 'u_inst': u_inst,
                 'u_total': math.hypot(u_stat, u_inst)}
 

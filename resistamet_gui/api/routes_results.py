@@ -183,10 +183,9 @@ def _run_file(request: Request, session: MeasurementSession, path: Optional[str]
     return run_id, str(target), target
 
 
-def _text(target: Path) -> str:
+def _open(target: Path):
     opener = gzip.open if target.name.endswith('.gz') else open
-    with opener(target, 'rt', encoding='utf-8', errors='replace') as handle:
-        return handle.read()
+    return opener(target, 'rt', encoding='utf-8', errors='replace')
 
 
 @router.get("/summary")
@@ -202,7 +201,8 @@ def summarise_result(request: Request, path: Optional[str] = Query(default=None,
     or last run. ``first_rows``: over the first N data rows only.
     """
     run_id, name, target = _run_file(request, session, path, run_id, user)
-    return {'run_id': run_id, 'path': name, **run_summary.summarise(_text(target), first_rows)}
+    with _open(target) as lines:
+        return {'run_id': run_id, 'path': name, **run_summary.summarise(lines, first_rows)}
 
 
 @router.get("/rows")
@@ -215,7 +215,8 @@ def read_rows(request: Request, path: str = Query(min_length=1),
     """The header, the end block and some rows. A negative ``offset`` counts
     from the end."""
     _, name, target = _run_file(request, session, path, None, user)
-    return {'path': name, **run_summary.read_slice(_text(target), offset, rows)}
+    with _open(target) as lines:
+        return {'path': name, **run_summary.read_slice(lines, offset, rows)}
 
 
 @router.get("/directory")
