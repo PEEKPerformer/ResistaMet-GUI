@@ -1,14 +1,15 @@
 // Closing the window ends the app, and the app ending stops the run. The
 // shell holds the window open and asks here; this asks the backend whether a
-// run is active and, if one is, asks the operator — as the PySide6 app does,
-// with staying open as the default.
+// run is active and, if one is, asks the operator. Neither Enter nor Escape
+// answers.
 
 import { useEffect, useRef, useState } from "react";
 import { ApiClient } from "../lib/api";
 import type { BackendInfo } from "../lib/backend";
 import type { SessionStatus } from "../generated/session";
+import { MODE_LABEL } from "../lib/fields";
+import { Dialog, Key } from "../ui";
 import { decideClose, type CloseDecision } from "./closeDecision";
-import { ShellAlert, ShellButton } from "./ShellAlert";
 import { CLOSE_REQUESTED, invokeShell, onShellEvent } from "./tauri";
 
 /** How long the backend gets to say what the session is doing. */
@@ -60,31 +61,25 @@ export function CloseGuard() {
     void invokeShell("confirm_close");
   };
 
+  const run = question.kind === "ask" ? `${question.mode ? `${MODE_LABEL[question.mode]} ` : ""}run` : null;
   return (
-    <ShellAlert
-      title="Exit confirmation"
+    <Dialog
+      title={run ? `Stop the ${run} and exit?` : "Exit without knowing whether a run is going?"}
       actions={
         <>
-          <ShellButton variant="danger" disabled={closing} onClick={close}>
-            {closing ? "Stopping…" : "Stop and exit"}
-          </ShellButton>
-          <ShellButton variant="primary" isDefault disabled={closing} onClick={keep}>
+          <Key disabled={closing} onClick={close}>
+            {closing ? "Stopping" : "Stop and exit"}
+          </Key>
+          <Key kind="primary" disabled={closing} onClick={keep}>
             Keep running
-          </ShellButton>
+          </Key>
         </>
       }
     >
-      {question.kind === "ask" ? (
-        <>
-          <p>A measurement{question.mode ? ` (${question.mode})` : ""} is currently running.</p>
-          <p>Stopping may result in incomplete data.</p>
-        </>
-      ) : (
-        <>
-          <p>The measurement backend is not answering, so a running measurement cannot be ruled out.</p>
-          <p>Exiting stops any run in progress.</p>
-        </>
-      )}
-    </ShellAlert>
+      <p>
+        {run ? "" : "The measurement backend is not answering. "}
+        Exiting stops {run ? "it" : "any run"}, turns the output off and closes the data file.
+      </p>
+    </Dialog>
   );
 }

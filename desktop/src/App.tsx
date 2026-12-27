@@ -50,13 +50,7 @@ function Workspace() {
       <Frame
         rail={<AppRail onChangeOperator={() => setChangingOperator(true)} />}
         bar={<AppRunBar stop={shell.stop} commands={shell.commands} />}
-        // Not over a question a run waits on: that one comes first, and what
-        // is open here is as it was left when it has its answer.
-        over={
-          <div hidden={status?.pending_prompt != null}>
-            <Launch changingOperator={changingOperator} onOperator={() => setChangingOperator(false)} />
-          </div>
-        }
+        over={<Launch changingOperator={changingOperator} onOperator={() => setChangingOperator(false)} />}
       >
         {/* Around the view only: when one breaks, the run bar with Stop, the
             rail and a question from a run stay. Leaving the view clears it. */}

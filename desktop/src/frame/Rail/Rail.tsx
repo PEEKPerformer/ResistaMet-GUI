@@ -29,6 +29,10 @@ export interface RailProps<Id extends string> {
   /** The entry whose run is on. */
   live?: Id | null | undefined;
   onGo: (id: Id) => void;
+  /** Show the digit that opens an entry, for the first nine. */
+  digits?: boolean | undefined;
+  /** The instrument is simulated. */
+  simulated?: boolean | undefined;
   operator: {
     name: string | null;
     /** Absent during a run, which keeps the operator it was started by. */
@@ -36,19 +40,25 @@ export interface RailProps<Id extends string> {
   };
 }
 
-export function Rail<Id extends string>({ groups, foot = [], log, current, live = null, onGo, operator }: RailProps<Id>) {
+export function Rail<Id extends string>({ groups, foot = [], log, current, live = null, onGo, digits = false, simulated = false, operator }: RailProps<Id>) {
+  const order = [...groups.flatMap(({ entries }) => entries), ...foot].map(({ id }) => id);
   const entry = ({ id, label, icon }: RailEntry<Id>, test = false) => (
     <li key={id}>
       <button type="button" className={styles.entry} aria-current={id === current ? "page" : undefined} onClick={() => onGo(id)}>
         <ModeIcon name={icon} test={test} />
         <span>{label}</span>
         {id === live ? <i className={styles.live} role="img" aria-label="running" /> : null}
+        {digits && order.indexOf(id) < 9 ? (
+          <kbd className={styles.digit} aria-hidden="true">
+            {order.indexOf(id) + 1}
+          </kbd>
+        ) : null}
       </button>
     </li>
   );
   return (
     <nav className={styles.rail} aria-label="Measurements">
-      <Brand />
+      <Brand simulated={simulated} />
       <div className={styles.groups}>
         {groups.map((group) => (
           <section key={group.label} aria-label={group.label}>

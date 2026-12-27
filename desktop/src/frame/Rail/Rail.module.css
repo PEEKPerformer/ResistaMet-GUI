@@ -24,6 +24,7 @@
 }
 
 .entry {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -59,6 +60,20 @@
   height: 9px;
   margin-left: auto;
   background: var(--lit);
+}
+
+/* Over the end of the entry, so that nothing moves when it appears. */
+.digit {
+  position: absolute;
+  right: var(--space-1);
+  min-width: 1.7em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--panel);
+  font: inherit;
+  font-weight: 700;
+  text-align: center;
 }
 
 .foot {

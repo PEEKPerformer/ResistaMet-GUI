@@ -4,9 +4,8 @@
 // until a new backend is up: the old URL and token lead nowhere.
 
 import { useEffect, useState } from "react";
-import { ShellAlert, ShellButton } from "./ShellAlert";
+import { Dialog, Key, Notice } from "../ui";
 import { BACKEND_EXITED, invokeShell, onShellEvent, type BackendExited } from "./tauri";
-import styles from "./shell.module.css";
 
 export function BackendExitAlert() {
   const [exited, setExited] = useState<BackendExited | null>(null);
@@ -32,21 +31,19 @@ export function BackendExitAlert() {
   };
 
   return (
-    <ShellAlert
-      title="The measurement backend has exited"
-      tone="danger"
+    <Dialog
+      title="The measurement backend has stopped"
       actions={
-        <ShellButton variant="primary" isDefault disabled={restarting} onClick={() => void restart()}>
-          {restarting ? "Restarting…" : "Restart backend"}
-        </ShellButton>
+        <Key kind="primary" disabled={restarting} onClick={() => void restart()}>
+          {restarting ? "Starting it" : "Start it again"}
+        </Key>
       }
     >
-      <p>The instrument's output state is unknown. Check the front panel.</p>
-      <p className={styles.detail}>
-        {exited.code === null ? "The process was killed." : `Exit code ${exited.code}.`} Any run in progress has
-        stopped.
-      </p>
-      {error !== null && <p className={styles.error}>{error}</p>}
-    </ShellAlert>
+      <Notice tone="alarm" title="An output may still be on: check the front panel.">
+        {exited.code === null ? "The process was killed." : `The process ended with code ${exited.code}.`} A run that was going has ended; its rows up
+        to then are in its file.
+      </Notice>
+      {error === null ? null : <Notice tone="alarm" title={error} />}
+    </Dialog>
   );
 }

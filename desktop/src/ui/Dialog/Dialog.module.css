@@ -8,6 +8,13 @@
   background: color-mix(in srgb, var(--panel) 72%, transparent);
 }
 
+/* Under another dialog, or a question that fills the display: one thing is
+   asked at a time. It is as it was left when that one is answered. */
+.cover[inert],
+:global([inert]) .cover {
+  visibility: hidden;
+}
+
 .dialog {
   display: flex;
   flex-direction: column;
