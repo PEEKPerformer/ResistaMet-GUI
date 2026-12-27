@@ -45,4 +45,5 @@ test("after a restart the operator is told the run was cut off", async ({ app, b
   await expect(app.main).toContainText("The Resistance run on film 3 was cut off");
   await expect(app.main).toContainText(/Rows up to then: \S+\.csv/);
   await expect(app.main).toContainText("output may still be ON");
+  await expect(app.badge("cut off")).toBeVisible();
 });

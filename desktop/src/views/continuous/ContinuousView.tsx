@@ -15,7 +15,8 @@ import { MODE_LABEL } from "../../lib/fields";
 import type { Blocker } from "../../lib/startBlockers";
 import { contactOf } from "../../lib/contact";
 import { formatEngineering } from "../../lib/format";
-import { selectedSourceCurrent, useSession } from "../../state/session";
+import { showsCutOff } from "../../lib/runRecord";
+import { selectedSourceCurrent, useSession, type SessionSnapshot } from "../../state/session";
 import { useLatestSample } from "../../state/samples";
 import { useUi } from "../../state/ui";
 import { mapUnread, prepareSpot } from "../../state/spotMap";
@@ -140,7 +141,7 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
         {locked ? null : <HazardNotice resolved={resolved} />}
         {locked ? null : <Warnings mode={mode} resolved={resolved} />}
 
-        <Readout mode={mode} stale={!thisModeRunning ? "final" : contactOf(session) === "live" ? null : "not live"} />
+        <Readout mode={mode} stale={staleness(session, mode, thisModeRunning)} />
 
         <Panel
           className={styles.plotPanel}
@@ -204,9 +205,16 @@ function ThinnedBadge({ mode }: { mode: Mode }) {
   );
 }
 
+type Staleness = "final" | "not live" | "last received";
+
+function staleness(session: SessionSnapshot, mode: Mode, running: boolean): Staleness | null {
+  if (running) return contactOf(session) === "live" ? null : "not live";
+  return showsCutOff(session.runs, mode, session.lastRunEnded !== null) ? "last received" : "final";
+}
+
 /** `stale`: why what is shown is not what the instrument reads now -- the run
  *  is over, or nothing has arrived since contact was lost. Dimmed and tagged. */
-function Readout({ mode, stale: why }: { mode: ContinuousMode; stale: "final" | "not live" | null }) {
+function Readout({ mode, stale: why }: { mode: ContinuousMode; stale: Staleness | null }) {
   const sample = useLatestSample();
   // Another mode's samples are not this view's numbers.
   const latest = sample && sample.mode === mode ? sample : null;

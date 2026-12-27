@@ -5,6 +5,7 @@ import type { Mode } from "../../generated/settings";
 import { contactOf } from "../../lib/contact";
 import { formatElapsed } from "../../lib/format";
 import { endLabel } from "../../lib/runEnd";
+import { showsCutOff } from "../../lib/runRecord";
 import { isContinuous, runGoing } from "../../lib/runState";
 import { useLatestSample } from "../../state/samples";
 import { useSession } from "../../state/session";
@@ -55,5 +56,6 @@ export function RunStateBadge({ mode }: { mode: Mode }) {
       </span>
     );
   }
+  if (showsCutOff(session.runs, mode, lastRunEnded !== null)) return <Badge tone="danger">cut off</Badge>;
   return <Badge>Idle</Badge>;
 }

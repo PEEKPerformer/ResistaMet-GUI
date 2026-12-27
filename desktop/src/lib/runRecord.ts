@@ -36,6 +36,12 @@ export function runName({ mode, sample }: Pick<RunRecord, "mode" | "sample">): s
   return `${MODE_LABEL[mode]} run${sample ? ` on ${sample}` : ""}`;
 }
 
+/** What a mode's view still shows is of the run that was cut off: no later
+ *  run of it has ended or begun. */
+export function showsCutOff(runs: Runs, mode: Mode, laterRunEnded: boolean): boolean {
+  return runs.cutOff?.mode === mode && runs.going === null && !laterRunEnded;
+}
+
 /** Run ids count up within a backend process: "run-12". */
 const count = (runId: string | null): number => Number(/(\d+)$/.exec(runId ?? "")?.[1] ?? 0);
 
