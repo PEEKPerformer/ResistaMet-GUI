@@ -227,7 +227,7 @@ The closed forms are in `resistamet_gui/calculations_geometry.py`. At the center
 | `duration_s` | s | From file open to finalize |
 | `end_reason` | | Why the run ended, as in the `run_ended` event: `completed`, `target_samples`, `user_stop`, `duration`, `compliance_stop`, `overpower`, `read_error`, `write_error`, `worker_error`, … |
 
-A van der Pauw file that measured all four geometries also has `vdp_result.*`; see [Van der Pauw](#van-der-pauw).
+A van der Pauw file that measured all four geometries also has `vdp_result.*`; see [Van der Pauw](#van-der-pauw). A sweep has [`sweep_result.*`](#sweep_result-every-i-v-sweep).
 
 ### `spot_stats.*` — every four-point run
 
@@ -256,6 +256,35 @@ Then one group per derived quantity, `spot_stats.rs.*` (Ω/□), `spot_stats.rho
 `u_stat`, `u_inst` and `u_total` are the values `calculations.four_point_combined_uncertainty` returns, the function the PySide6 result panel has always used, evaluated over the rows that are not in compliance. All are in the unit of their quantity. With no finite value every field but `n` is `NaN`.
 
 In the example, `u_inst` (1.36 Ω/□) dwarfs `u_stat` (0.037 Ω/□) because 12.5 mV on the 200 mV range is dominated by the range's offset specification. That is the simulated setup, not a property of the format.
+
+### `sweep_result.*` — every I-V sweep
+
+Written for every sweep that finished at least one leg. The `sweep_result` event carries the same numbers.
+
+| Key | Meaning |
+|---|---|
+| `sweep_result.sourced` | `voltage` or `current` |
+| `sweep_result.forward.*`, `sweep_result.reverse.*` | A straight line through one leg's points. No `reverse` for a sweep of one leg |
+| `sweep_result.pooled.*` | One line through every leg's points: the sweep's result. Absent when the legs differ |
+| `sweep_result.legs_agree` | Whether the two legs give one resistance: they differ by no more than twice their combined standard error, `2·√(u_r₁² + u_r₂²)`. A sample that heats or charges gives two different lines, and one line through both describes neither |
+| `sweep_result.hysteresis_pct` | The largest difference between the legs at the same step, in percent of the span of the readings. A maximum, so scatter alone gives a few standard deviations of it |
+| `sweep_result.hysteresis_at` | The sourced value (V or A) at that step |
+
+Each line has:
+
+| Field | Meaning |
+|---|---|
+| `n` | Points the line was fitted to |
+| `in_compliance`, `not_a_number` | Points left out: taken in compliance (the limit, not the sample), or not a reading |
+| `r` | Resistance, Ω. The measured quantity is regressed on the sourced one: I on V in a voltage sweep, R = 1/slope; V on I in a current sweep, R = slope |
+| `u_r` | Its standard error (k = 1), from the scatter about the line alone; the instrument's accuracy is not in it. `NaN` for two points |
+| `offset`, `u_offset` | The measured quantity where the sourced one is zero: A in a voltage sweep, V in a current sweep |
+| `r2` | Coefficient of determination |
+| `nonlinearity_pct` | A cubic is fitted beside the line. Its largest departure from the line, in percent of the span of the readings. `NaN` below five points |
+| `nonlinearity_p` | The probability that scatter alone gives a departure at least this large (extra-sum-of-squares F test of the quadratic and the cubic term, n − 4 degrees of freedom) |
+| `curved` | `nonlinearity_p` is below 0.01. It says the curvature can be told from the scatter, not that it matters: read it with `nonlinearity_pct` |
+
+The arithmetic is in `resistamet_gui/calculations_sweep.py`.
 
 ## Map summary
 

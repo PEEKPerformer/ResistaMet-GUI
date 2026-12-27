@@ -341,6 +341,44 @@ export interface QuantityStats {
 /**
  * Paused, resumed or stopping, as observed by the acquisition thread.
  */
+export interface SweepResultPayload {
+  forward: SweepFit;
+  hysteresis_at: number | null;
+  hysteresis_pct: number | null;
+  legs_agree: boolean | null;
+  pooled: SweepFit | null;
+  reverse: SweepFit | null;
+  sourced: "voltage" | "current";
+}
+/**
+ * A straight line through points of a sweep (``calculations_sweep``).
+ *
+ * ``n`` points entered the fit; ``in_compliance`` and ``not_a_number`` were
+ * left out. ``r`` is in ohms and ``u_r`` its standard error (k = 1), from the
+ * scatter alone. ``offset`` is the measured quantity where the sourced one is
+ * zero, in A or V. ``nonlinearity_pct`` is how far a cubic through the points
+ * departs from the line at most, in percent of the readings' span,
+ * ``nonlinearity_p`` the probability that scatter alone gives such a
+ * departure, and ``curved`` whether that is below 1 %. Null where there are
+ * too few points.
+ */
+export interface SweepFit {
+  curved: boolean | null;
+  in_compliance: number;
+  n: number;
+  nonlinearity_p: number | null;
+  nonlinearity_pct: number | null;
+  not_a_number: number;
+  offset: number | null;
+  r: number | null;
+  r2: number | null;
+  u_offset: number | null;
+  u_r: number | null;
+}
+
+/**
+ * One completed sweep direction, returned by the instrument in bulk.
+ */
 export interface SweepSegmentPayload {
   compliance?: string[];
   currents?: number[];
@@ -431,6 +469,7 @@ export interface EventPayloadMap {
   sample: SamplePayload;
   spot_complete: SpotCompletePayload;
   stopping: RunStatePayload;
+  sweep_result: SweepResultPayload;
   sweep_segment: SweepSegmentPayload;
   vdp_geometry_complete: VdpGeometryCompletePayload;
   vdp_result: VdpResultPayload;

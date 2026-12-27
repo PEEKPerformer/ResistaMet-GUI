@@ -313,6 +313,8 @@ class ContinuousRun:
                     # Write each point to export
                     self._write_sweep_row([i // 3, v, c, comp_status])
 
+                self._results.add_leg('forward', voltages, currents, comp_list)
+
                 # What the closing log line reports: every point in the file,
                 # both legs of an up-then-down sweep. It used to give the
                 # forward leg's count alone ("41 points" for 82 rows).
@@ -353,6 +355,7 @@ class ContinuousRun:
                         comp_status = 'COMP' if (stat & _STAT_BIT_COMPLIANCE) else 'OK'
                         rev_comp.append(comp_status)
                         self._write_sweep_row([len(voltages) + i // 3, v, c, comp_status])
+                    self._results.add_leg('reverse', rev_v, rev_i, rev_comp)
                     points_summary = (f"{len(voltages) + len(rev_v)} points acquired "
                                       f"({len(voltages)} forward, {len(rev_v)} reverse)")
                     # Report both directions

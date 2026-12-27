@@ -1294,6 +1294,210 @@
       "title": "RunStatePayload",
       "type": "object"
     },
+    "sweep_result": {
+      "$defs": {
+        "SweepFit": {
+          "additionalProperties": false,
+          "description": "A straight line through points of a sweep (``calculations_sweep``).\n\n``n`` points entered the fit; ``in_compliance`` and ``not_a_number`` were\nleft out. ``r`` is in ohms and ``u_r`` its standard error (k = 1), from the\nscatter alone. ``offset`` is the measured quantity where the sourced one is\nzero, in A or V. ``nonlinearity_pct`` is how far a cubic through the points\ndeparts from the line at most, in percent of the readings' span,\n``nonlinearity_p`` the probability that scatter alone gives such a\ndeparture, and ``curved`` whether that is below 1 %. Null where there are\ntoo few points.",
+          "properties": {
+            "curved": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Curved"
+            },
+            "in_compliance": {
+              "title": "In Compliance",
+              "type": "integer"
+            },
+            "n": {
+              "title": "N",
+              "type": "integer"
+            },
+            "nonlinearity_p": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Nonlinearity P"
+            },
+            "nonlinearity_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Nonlinearity Pct"
+            },
+            "not_a_number": {
+              "title": "Not A Number",
+              "type": "integer"
+            },
+            "offset": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Offset"
+            },
+            "r": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "R"
+            },
+            "r2": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "R2"
+            },
+            "u_offset": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "U Offset"
+            },
+            "u_r": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "U R"
+            }
+          },
+          "required": [
+            "n",
+            "in_compliance",
+            "not_a_number",
+            "r",
+            "u_r",
+            "offset",
+            "u_offset",
+            "r2",
+            "nonlinearity_pct",
+            "nonlinearity_p",
+            "curved"
+          ],
+          "title": "SweepFit",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "What a sweep measured, as its file's ``sweep_result`` footer has it.\n\n``pooled`` is the result: one line through every leg. It is null when the\nlegs do not agree within their combined standard error at k = 2, and each\nleg's own line is then all there is. ``reverse`` and ``legs_agree`` are null\nfor a sweep of one leg. ``hysteresis_pct`` is the largest difference between\nthe legs at one step, in percent of the readings' span; ``hysteresis_at`` is\nthe sourced value there.",
+      "properties": {
+        "forward": {
+          "$ref": "#/$defs/SweepFit"
+        },
+        "hysteresis_at": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hysteresis At"
+        },
+        "hysteresis_pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Hysteresis Pct"
+        },
+        "legs_agree": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Legs Agree"
+        },
+        "pooled": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SweepFit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "reverse": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SweepFit"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sourced": {
+          "enum": [
+            "voltage",
+            "current"
+          ],
+          "title": "Sourced",
+          "type": "string"
+        }
+      },
+      "required": [
+        "sourced",
+        "forward",
+        "reverse",
+        "pooled",
+        "legs_agree",
+        "hysteresis_pct",
+        "hysteresis_at"
+      ],
+      "title": "SweepResultPayload",
+      "type": "object"
+    },
     "sweep_segment": {
       "additionalProperties": false,
       "description": "One completed sweep direction, returned by the instrument in bulk.",

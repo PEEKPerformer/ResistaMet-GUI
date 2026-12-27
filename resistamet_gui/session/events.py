@@ -145,6 +145,52 @@ class SweepSegmentPayload(EventModel):
     compliance: List[str] = Field(default_factory=list)
 
 
+class SweepFit(EventModel):
+    """A straight line through points of a sweep (``calculations_sweep``).
+
+    ``n`` points entered the fit; ``in_compliance`` and ``not_a_number`` were
+    left out. ``r`` is in ohms and ``u_r`` its standard error (k = 1), from the
+    scatter alone. ``offset`` is the measured quantity where the sourced one is
+    zero, in A or V. ``nonlinearity_pct`` is how far a cubic through the points
+    departs from the line at most, in percent of the readings' span,
+    ``nonlinearity_p`` the probability that scatter alone gives such a
+    departure, and ``curved`` whether that is below 1 %. Null where there are
+    too few points.
+    """
+
+    n: int
+    in_compliance: int
+    not_a_number: int
+    r: Optional[float]
+    u_r: Optional[float]
+    offset: Optional[float]
+    u_offset: Optional[float]
+    r2: Optional[float]
+    nonlinearity_pct: Optional[float]
+    nonlinearity_p: Optional[float]
+    curved: Optional[bool]
+
+
+class SweepResultPayload(EventModel):
+    """What a sweep measured, as its file's ``sweep_result`` footer has it.
+
+    ``pooled`` is the result: one line through every leg. It is null when the
+    legs do not agree within their combined standard error at k = 2, and each
+    leg's own line is then all there is. ``reverse`` and ``legs_agree`` are null
+    for a sweep of one leg. ``hysteresis_pct`` is the largest difference between
+    the legs at one step, in percent of the readings' span; ``hysteresis_at`` is
+    the sourced value there.
+    """
+
+    sourced: Literal['voltage', 'current']
+    forward: SweepFit
+    reverse: Optional[SweepFit]
+    pooled: Optional[SweepFit]
+    legs_agree: Optional[bool]
+    hysteresis_pct: Optional[float]
+    hysteresis_at: Optional[float]
+
+
 class GeometryWarningPayload(EventModel):
     """A four-point spot's position is a problem, said before the first sample.
 
@@ -423,6 +469,7 @@ PAYLOAD_MODELS = {
     'compliance': CompliancePayload,
     'overpower_trip': OverpowerPayload,
     'sweep_segment': SweepSegmentPayload,
+    'sweep_result': SweepResultPayload,
     'geometry_warning': GeometryWarningPayload,
     'spot_complete': SpotCompletePayload,
     'acquisition_finished': AcquisitionFinishedPayload,
