@@ -13,6 +13,7 @@ import { ApiError, type Resolved } from "../../lib/api";
 import { NAME_THE_SAMPLE } from "../../lib/copy";
 import { formatEngineering } from "../../lib/format";
 import { runPanelSettings, useSession } from "../../state/session";
+import { sourcedIn } from "../../lib/sweepFit";
 import { fitResistance, useSweep } from "../../state/sweep";
 import { useUi } from "../../state/ui";
 import { seedOverrides, setOverride, useOverrides } from "../../state/overrides";
@@ -135,9 +136,7 @@ export function SweepView() {
       })),
     [sweep.segments],
   );
-  // A segment does not say which quantity was sourced; the run's settings do.
-  // During a run the window did not start, those are the run's, not the tab's.
-  const sourced = panelValues.sweep_source === "current" ? "current" : "voltage";
+  const sourced = sourcedIn(session.runSettings, sweep.runId);
   const fit = useMemo(() => fitResistance(sweep.segments, sourced), [sweep.segments, sourced]);
   const totalPoints = sweep.segments.reduce((n, s) => n + s.voltages.length, 0);
   const inCompliance = sweep.segments.reduce((n, s) => n + s.compliance.filter((c) => c !== "OK").length, 0);
