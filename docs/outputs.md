@@ -227,7 +227,7 @@ The closed forms are in `resistamet_gui/calculations_geometry.py`. At the center
 | `duration_s` | s | From file open to finalize |
 | `end_reason` | | Why the run ended, as in the `run_ended` event: `completed`, `target_samples`, `user_stop`, `duration`, `compliance_stop`, `overpower`, `read_error`, `write_error`, `worker_error`, … |
 
-A van der Pauw file that measured all four geometries also has `vdp_result.*`; see [Van der Pauw](#van-der-pauw). A sweep has [`sweep_result.*`](#sweep_result-every-i-v-sweep).
+A van der Pauw file that measured all four geometries also has `vdp_result.*`; see [Van der Pauw](#van-der-pauw). A sweep has [`sweep_result.*`](#sweep_result-every-i-v-sweep), and a resistance or source run [`statistics.*`](#statistics-resistance-and-source-runs).
 
 ### `spot_stats.*` — every four-point run
 
@@ -256,6 +256,19 @@ Then one group per derived quantity, `spot_stats.rs.*` (Ω/□), `spot_stats.rho
 `u_stat`, `u_inst` and `u_total` are the values `calculations.four_point_combined_uncertainty` returns, the function the PySide6 result panel has always used, evaluated over the rows that are not in compliance. All are in the unit of their quantity. With no finite value every field but `n` is `NaN`.
 
 In the example, `u_inst` (1.36 Ω/□) dwarfs `u_stat` (0.037 Ω/□) because 12.5 mV on the 200 mV range is dominated by the range's offset specification. That is the simulated setup, not a property of the format.
+
+### `statistics.*` — resistance and source runs
+
+The statistics of the quantity the run was for, over the rows that are not in compliance. The [`statistics` event](api.md#events) carries the same block a few times a second while the run goes, and ends on the numbers recorded here.
+
+| Key | Meaning |
+|---|---|
+| `statistics.n`, `statistics.n_excluded` | Rows that entered, and rows left out for being in compliance |
+| `statistics.r.*` | Resistance, Ω (`R_ohm` or `R_calc`) |
+| `statistics.i.*` | Measured current, A: voltage-source runs |
+| `statistics.v.*` | Measured voltage, V: current-source runs |
+
+Each has `n`, `mean`, `sd`, `rsd_pct`, `min`, `max`, `drift` and `u_drift`, which mean what they do for [`spot_stats`](#spot_stats-every-four-point-run), and `u_inst`, the mean of the rows' own instrument uncertainty (`R_unc_ohm`, `R_calc_unc_ohm`, `I_unc_A`, `V_unc_V`). No combined uncertainty is stated: a run of these modes may be following a change, and then its scatter is not an uncertainty of its mean.
 
 ### `sweep_result.*` — every I-V sweep
 

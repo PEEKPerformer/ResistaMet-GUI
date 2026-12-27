@@ -1274,6 +1274,229 @@
       "title": "SpotCompletePayload",
       "type": "object"
     },
+    "statistics": {
+      "$defs": {
+        "QuantityStats": {
+          "additionalProperties": false,
+          "description": "One quantity over a run's readings (``session.run_statistics``).\n\n``n`` counts the finite values. Every other field is null on the wire when\nit does not exist: all of them with no finite value, ``sd`` and\n``rsd_pct`` with fewer than two, ``drift`` with fewer than three.\n``drift`` is the change from the first reading to the last along the\nleast-squares line against time, ``u_drift`` its standard error.",
+          "properties": {
+            "drift": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Drift"
+            },
+            "max": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Max"
+            },
+            "mean": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Mean"
+            },
+            "min": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Min"
+            },
+            "n": {
+              "title": "N",
+              "type": "integer"
+            },
+            "rsd_pct": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Rsd Pct"
+            },
+            "sd": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Sd"
+            },
+            "u_drift": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "U Drift"
+            },
+            "u_inst": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "U Inst"
+            },
+            "u_stat": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "U Stat"
+            },
+            "u_total": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "U Total"
+            }
+          },
+          "required": [
+            "n"
+          ],
+          "title": "QuantityStats",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "The run's statistics up to now, over the rows its file holds.\n\nSent a few times a second at most, and once more after the last row, so the\nlast one is what the footer records. ``n`` rows counted; ``n_excluded``\nwere in compliance and are in none of the quantities. Which quantities\nthere are depends on the mode: ``r`` in resistance; ``i`` and ``r``\nsourcing voltage; ``v`` and ``r`` sourcing current; ``rs``, ``rho`` and\n``sigma`` on the four-point probe, the only ones with ``u_stat`` and\n``u_total``. ``u_inst`` of the others is the mean of the readings' own\ninstrument uncertainty.",
+      "properties": {
+        "i": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuantityStats"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "n": {
+          "title": "N",
+          "type": "integer"
+        },
+        "n_excluded": {
+          "title": "N Excluded",
+          "type": "integer"
+        },
+        "r": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuantityStats"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "rho": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuantityStats"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "rs": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuantityStats"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "sigma": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuantityStats"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "v": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/QuantityStats"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "n",
+        "n_excluded"
+      ],
+      "title": "StatisticsPayload",
+      "type": "object"
+    },
     "stopping": {
       "additionalProperties": false,
       "description": "Paused, resumed or stopping, as observed by the acquisition thread.",

@@ -339,7 +339,35 @@ export interface QuantityStats {
 }
 
 /**
- * Paused, resumed or stopping, as observed by the acquisition thread.
+ * The run's statistics up to now, over the rows its file holds.
+ *
+ * Sent a few times a second at most, and once more after the last row, so the
+ * last one is what the footer records. ``n`` rows counted; ``n_excluded``
+ * were in compliance and are in none of the quantities. Which quantities
+ * there are depends on the mode: ``r`` in resistance; ``i`` and ``r``
+ * sourcing voltage; ``v`` and ``r`` sourcing current; ``rs``, ``rho`` and
+ * ``sigma`` on the four-point probe, the only ones with ``u_stat`` and
+ * ``u_total``. ``u_inst`` of the others is the mean of the readings' own
+ * instrument uncertainty.
+ */
+export interface StatisticsPayload {
+  i?: QuantityStats | null;
+  n: number;
+  n_excluded: number;
+  r?: QuantityStats | null;
+  rho?: QuantityStats | null;
+  rs?: QuantityStats | null;
+  sigma?: QuantityStats | null;
+  v?: QuantityStats | null;
+}
+/**
+ * One quantity over a run's readings (``session.run_statistics``).
+ *
+ * ``n`` counts the finite values. Every other field is null on the wire when
+ * it does not exist: all of them with no finite value, ``sd`` and
+ * ``rsd_pct`` with fewer than two, ``drift`` with fewer than three.
+ * ``drift`` is the change from the first reading to the last along the
+ * least-squares line against time, ``u_drift`` its standard error.
  */
 export interface SweepResultPayload {
   forward: SweepFit;
@@ -468,6 +496,7 @@ export interface EventPayloadMap {
   run_started: RunStartedPayload;
   sample: SamplePayload;
   spot_complete: SpotCompletePayload;
+  statistics: StatisticsPayload;
   stopping: RunStatePayload;
   sweep_result: SweepResultPayload;
   sweep_segment: SweepSegmentPayload;

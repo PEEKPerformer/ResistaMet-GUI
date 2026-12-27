@@ -246,6 +246,29 @@ class QuantityStats(EventModel):
     u_total: Optional[float] = None
 
 
+class StatisticsPayload(EventModel):
+    """The run's statistics up to now, over the rows its file holds.
+
+    Sent a few times a second at most, and once more after the last row, so the
+    last one is what the footer records. ``n`` rows counted; ``n_excluded``
+    were in compliance and are in none of the quantities. Which quantities
+    there are depends on the mode: ``r`` in resistance; ``i`` and ``r``
+    sourcing voltage; ``v`` and ``r`` sourcing current; ``rs``, ``rho`` and
+    ``sigma`` on the four-point probe, the only ones with ``u_stat`` and
+    ``u_total``. ``u_inst`` of the others is the mean of the readings' own
+    instrument uncertainty.
+    """
+
+    n: int
+    n_excluded: int
+    r: Optional[QuantityStats] = None
+    i: Optional[QuantityStats] = None
+    v: Optional[QuantityStats] = None
+    rs: Optional[QuantityStats] = None
+    rho: Optional[QuantityStats] = None
+    sigma: Optional[QuantityStats] = None
+
+
 class SpotStats(EventModel):
     """The statistics block of a four-point run, as its file footer has it.
 
@@ -466,6 +489,7 @@ PAYLOAD_MODELS = {
     'instrument_connected': InstrumentConnectedPayload,
     'line_frequency': LineFrequencyPayload,
     'sample': SamplePayload,
+    'statistics': StatisticsPayload,
     'compliance': CompliancePayload,
     'overpower_trip': OverpowerPayload,
     'sweep_segment': SweepSegmentPayload,

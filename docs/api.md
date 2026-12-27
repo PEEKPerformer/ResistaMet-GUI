@@ -240,7 +240,7 @@ ws://127.0.0.1:<port>/session/events/ws?token=<token>[&run_id=run-3&since_seq=12
 
 **What is forwarded.** Two filters apply before an event reaches history or any client: `compliance` events are sent only when the compliance state changes (each `sample` still carries its own `compliance`), and `log` events with code `progress` are limited to one per 0.5 s.
 
-**Drop policy.** The acquisition thread never waits for a client. Each client has a queue of 2000 events. Above 1900 queued, `sample` and `log` events for that client are dropped; they are recoverable from the file. Everything else (lifecycle, errors, prompts, `run_ended`) uses the reserved room, and a client that cannot take even one of those is disconnected rather than sent a stream with a hole in it. Reconnect with your cursor.
+**Drop policy.** The acquisition thread never waits for a client. Each client has a queue of 2000 events. Above 1900 queued, `sample`, `statistics` and `log` events for that client are dropped; they are recoverable from the file. Everything else (lifecycle, errors, prompts, `run_ended`) uses the reserved room, and a client that cannot take even one of those is disconnected rather than sent a stream with a hole in it. Reconnect with your cursor.
 
 **Polling.** `GET /session/events?run_id=run-3&since_seq=120` returns the same events from the same history, for clients that cannot hold a socket. Continue from the reply's `last_seq`.
 
@@ -270,6 +270,7 @@ log:cleanup, run_ended
 | `aux_connected` | `driver`, `address`, `channels` | An auxiliary sensor opened. |
 | `file_opened` | `path`, `columns`, `units` | The data file exists and its columns are fixed. |
 | `sample` | `t_unix`, `elapsed_s`, `compliance` (`OK`, `V_COMP`, `I_COMP`), `event_marker`, `values`, `derived`, `delta` | One row. `values` has `voltage`, `current` and per mode `resistance`, `resistance_unc`, `voltage_unc`, `current_unc`, plus auxiliary channels. `derived` (four-point): `ratio`, `rs`, `rho`, `sigma`, `v_unc`, `i_unc`, `method` (`f84` or `legacy`). `delta` (four-point delta mode): `v_plus`, `v_minus`, `r_f`, `r_r`. |
+| `statistics` | `n`, `n_excluded`, and per quantity (`r`; `i`, `r`; `v`, `r`; or `rs`, `rho`, `sigma`, by mode) `n`, `mean`, `sd`, `rsd_pct`, `min`, `max`, `drift`, `u_drift`, `u_inst`, on four-point also `u_stat`, `u_total` | The run's statistics so far, over the rows in its file. At most four a second, and once more after the last row: that one is the [footer](outputs.md#statistics-resistance-and-source-runs). A reconnecting client is replayed the newest only. |
 | `compliance` | `kind` (`Voltage`, `Current`), `stop_on_compliance` | The source is in compliance (transitions only on the wire). |
 | `overpower_trip` | `measured_w`, `stop_w` | Four-point probe-safety hard stop. |
 | `sweep_segment` | `direction` (`forward`, `reverse`), `voltages`, `currents`, `compliance` (`OK` / `COMP` per point) | One sweep direction, in bulk. An up-down sweep sends two. |
