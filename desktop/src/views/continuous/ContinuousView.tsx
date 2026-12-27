@@ -15,7 +15,7 @@ import { MODE_FIELDS, MODE_LABEL, MODE_TIMING, TIMING_FIELDS } from "../../lib/f
 import type { Resolved } from "../../lib/api";
 import { ApiError } from "../../lib/api";
 import { NAME_THE_SAMPLE } from "../../lib/copy";
-import { formatElapsed, formatEngineering } from "../../lib/format";
+import { formatEngineering } from "../../lib/format";
 import { runPanelSettings, selectedSourceCurrent, useSession } from "../../state/session";
 import { useLatestSample } from "../../state/samples";
 import { useUi } from "../../state/ui";
@@ -32,7 +32,10 @@ import { FieldRow, SettingsForm } from "../../components/forms/SettingsForm";
 import { FourPointPanel } from "./FourPointPanel";
 import { describeClearance, preflightFor, prepareSpot, useMapSync } from "./fourPointSpot";
 import { MapPanel } from "./MapPanel";
-import styles from "./ContinuousView.module.css";
+import { HazardNotice } from "../shared/HazardNotice";
+import { RunStateBadge } from "../shared/RunStateBadge";
+import styles from "../shared/runView.module.css";
+import own from "./ContinuousView.module.css";
 
 type ContinuousMode = Exclude<Mode, "sweep" | "vdp">;
 
@@ -62,14 +65,6 @@ const READOUTS: Record<ContinuousMode, ReadoutSpec[]> = {
     { key: "voltage", label: "V", unit: "V", primary: true, color: "var(--data-v)" },
     { key: "current", label: "I", unit: "A", color: "var(--data-i)" },
   ],
-};
-
-export const STATE_LABEL: Record<string, string> = {
-  running: "Measuring",
-  paused: "Paused",
-  awaiting_prompt: "Waiting for you",
-  stopping: "Stopping",
-  identifying: "Identifying",
 };
 
 const WINDOWS: { label: string; seconds: number }[] = [
@@ -188,7 +183,6 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
   };
 
   const errors = resolved?.issues.filter((i) => i.severity === "error") ?? [];
-  const hazard = resolved?.hazard?.hazardous ? resolved.hazard : null;
   const maxRate = typeof resolved?.derived.max_rate_hz === "number" ? resolved.derived.max_rate_hz : null;
   // What the run will warn about is the backend's judgement, the one an agent
   // previewing the same settings is given.
@@ -210,7 +204,7 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
         <header className={styles.controls}>
           <div className={styles.title}>
             <h1 title={MODE_LABEL[mode]}>{MODE_LABEL[mode]}</h1>
-            <RunState mode={mode} />
+            <RunStateBadge mode={mode} />
           </div>
           <div className={styles.buttons}>
             {!thisModeRunning ? (
@@ -251,12 +245,7 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
           <Notice tone="info">A {MODE_LABEL[status!.mode!]} run is in progress. Stop it before starting another.</Notice>
         ) : null}
         {ui.sampleName.trim() === "" && !locked ? <Notice tone="info">{NAME_THE_SAMPLE}</Notice> : null}
-        {hazard && !locked ? (
-          <Notice tone="warn">
-            {hazard.reason} = {hazard.voltage_v} V is at or above the {hazard.threshold_v} V touch-safety threshold. You will be asked to
-            acknowledge before the output turns on.
-          </Notice>
-        ) : null}
+        {locked ? null : <HazardNotice hazard={resolved?.hazard} />}
         {warnings.map((w) => (
           <Notice key={w.keys.join(",")} tone="warn">
             {w.message}
@@ -274,7 +263,7 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
               {/* The stream lost part of this run; the backend's file did not. */}
               {session.gap && status?.mode === mode ? <Badge tone="warn">Plot partial — file is complete</Badge> : null}
               <ThinnedBadge mode={mode} />
-              <div className={styles.windowPicker} role="group" aria-label="Time window">
+              <div className={own.windowPicker} role="group" aria-label="Time window">
                 {WINDOWS.map((w) => (
                   <button
                     key={w.seconds}
@@ -358,43 +347,6 @@ function ThinnedBadge({ mode }: { mode: Mode }) {
   );
 }
 
-function RunState({ mode }: { mode: Mode }) {
-  const { status, lastRunEnded, gap } = useSession();
-  const sample = useLatestSample();
-  const latest = sample && sample.mode === mode ? sample : null;
-  if (status && status.state !== "idle" && status.mode === mode) {
-    const tone = status.state === "running" ? "ok" : "warn";
-    return (
-      <span className={styles.runState}>
-        <Badge tone={tone}>{STATE_LABEL[status.state] ?? status.state}</Badge>
-        {latest ? (
-          <span className={`${styles.runMeta} num`}>
-            {/* With a gap the local count is only what reached this screen. */}
-            {formatElapsed(latest.elapsedS)} · {gap ? "≥ " : ""}{latest.count} samples
-          </span>
-        ) : null}
-      </span>
-    );
-  }
-  if (lastRunEnded && status?.mode === mode) {
-    // The run's totals stay on screen until the next Start: the backend's
-    // own figures when it sent them, the last sample's otherwise.
-    const durationS = lastRunEnded.durationS ?? latest?.elapsedS ?? null;
-    const samples = lastRunEnded.samples ?? latest?.count ?? null;
-    return (
-      <span className={styles.runState}>
-        <Badge tone={lastRunEnded.ok ? undefined : "danger"}>ended: {lastRunEnded.reason.replace(/_/g, " ")}</Badge>
-        {durationS !== null && samples !== null ? (
-          <span className={`${styles.runMeta} num`}>
-            {formatElapsed(durationS)} · {samples} samples
-          </span>
-        ) : null}
-      </span>
-    );
-  }
-  return <Badge>Idle</Badge>;
-}
-
 /** `final`: no run of this mode is going, so whatever is shown is the last
  *  run's closing reading, not a live one — dimmed and tagged to say so. */
 function Readout({ mode, final }: { mode: ContinuousMode; final: boolean }) {
@@ -405,16 +357,16 @@ function Readout({ mode, final }: { mode: ContinuousMode; final: boolean }) {
   const specs = READOUTS[mode];
   const derived = mode === "four_point" ? latest?.derived : null;
   return (
-    <div className={styles.readout} data-final={stale || undefined}>
+    <div className={own.readout} data-final={stale || undefined}>
       {specs.map((spec) => {
         const raw = latest?.values[spec.key];
         const value = typeof raw === "number" ? raw : NaN;
         return (
-          <div key={spec.key} className={styles.readoutCell} data-primary={spec.primary}>
-            <span className={styles.readoutLabel} style={{ color: spec.color }}>
+          <div key={spec.key} className={own.readoutCell} data-primary={spec.primary}>
+            <span className={own.readoutLabel} style={{ color: spec.color }}>
               {spec.label}
             </span>
-            <span className={`${styles.readoutValue} num`}>{formatEngineering(value, spec.unit, spec.primary ? 5 : 4)}</span>
+            <span className={`${own.readoutValue} num`}>{formatEngineering(value, spec.unit, spec.primary ? 5 : 4)}</span>
           </div>
         );
       })}
@@ -426,12 +378,12 @@ function Readout({ mode, final }: { mode: ContinuousMode; final: boolean }) {
         </>
       ) : null}
       {latest && latest.compliance !== "OK" ? (
-        <div className={styles.readoutCell}>
+        <div className={own.readoutCell}>
           <Badge tone="danger">{latest.compliance === "V_COMP" ? "Voltage compliance" : "Current compliance"}</Badge>
         </div>
       ) : null}
       {stale ? (
-        <div className={styles.readoutFinal}>
+        <div className={own.readoutFinal}>
           <Badge>final</Badge>
         </div>
       ) : null}
@@ -442,11 +394,11 @@ function Readout({ mode, final }: { mode: ContinuousMode; final: boolean }) {
 function DerivedCell({ label, value, unit }: { label: string; value: unknown; unit: string }) {
   const n = typeof value === "number" ? value : NaN;
   return (
-    <div className={styles.readoutCell}>
-      <span className={styles.readoutLabel} style={{ color: "var(--data-derived)" }}>
+    <div className={own.readoutCell}>
+      <span className={own.readoutLabel} style={{ color: "var(--data-derived)" }}>
         {label}
       </span>
-      <span className={`${styles.readoutValue} num`}>{formatEngineering(n, unit)}</span>
+      <span className={`${own.readoutValue} num`}>{formatEngineering(n, unit)}</span>
     </div>
   );
 }

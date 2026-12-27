@@ -25,8 +25,9 @@ import { OutputNotice } from "../../components/OutputNotice";
 import { AgentRunNotice } from "../../components/AgentRunNotice";
 import { Icons } from "../../components/icons";
 import { FieldRow, SettingsForm } from "../../components/forms/SettingsForm";
-import { STATE_LABEL } from "../continuous/ContinuousView";
-import styles from "../continuous/ContinuousView.module.css";
+import { HazardNotice } from "../shared/HazardNotice";
+import { STATE_LABEL } from "../shared/RunStateBadge";
+import styles from "../shared/runView.module.css";
 import own from "./VdpView.module.css";
 
 const MODE: Mode = "vdp";
@@ -59,10 +60,6 @@ export function VdpView() {
   const prompt = status?.pending_prompt ?? null;
   const geometryPrompt = prompt && prompt.kind === "vdp_geometry" ? prompt : null;
   const geometry = geometryPrompt ? (geometryPrompt.detail as unknown as GeometryDetail) : null;
-
-  // Said before Start, as the other modes do: the compliance voltage reaches
-  // contacts the operator rewires by hand.
-  const hazard = resolved?.hazard?.hazardous ? resolved.hazard : null;
 
   // A run an agent started shows its own values, read-only; the tab's wait
   // underneath, untouched, for when it ends.
@@ -157,12 +154,9 @@ export function VdpView() {
         {error ? <Notice tone="danger">{error}</Notice> : null}
         {running && !thisRunning ? <Notice tone="info">Another run is in progress.</Notice> : null}
         {ui.sampleName.trim() === "" && !running ? <Notice tone="info">{NAME_THE_SAMPLE}</Notice> : null}
-        {hazard && !running ? (
-          <Notice tone="warn">
-            {hazard.reason} = {hazard.voltage_v} V is at or above the {hazard.threshold_v} V touch-safety threshold. You will be asked to
-            acknowledge before the output turns on.
-          </Notice>
-        ) : null}
+        {/* Said before Start, as in the other modes: the compliance voltage
+            reaches contacts the operator rewires by hand. */}
+        {running ? null : <HazardNotice hazard={resolved?.hazard} />}
 
         <div className={own.body}>
           <Panel className={own.wizard} bodyClassName={own.wizardBody} title={<Stepper done={done} active={geometry?.index ?? null} running={thisRunning} />}>

@@ -26,7 +26,8 @@ import { XYPlot } from "../../components/plot/XYPlot";
 import { IV_AXES, type XYCurve } from "../../lib/plot/curvePlot";
 import { originOf } from "../../state/samples";
 import { FieldRow, SettingsForm } from "../../components/forms/SettingsForm";
-import styles from "../continuous/ContinuousView.module.css";
+import { HazardNotice } from "../shared/HazardNotice";
+import styles from "../shared/runView.module.css";
 import own from "./SweepView.module.css";
 
 const MODE: Mode = "sweep";
@@ -169,12 +170,7 @@ export function SweepView() {
         {reset ? <Notice tone="info">{reset}</Notice> : null}
         {running && !thisRunning ? <Notice tone="info">Another run is in progress.</Notice> : null}
         {ui.sampleName.trim() === "" && !running ? <Notice tone="info">{NAME_THE_SAMPLE}</Notice> : null}
-        {resolved?.hazard?.hazardous && !running ? (
-          <Notice tone="warn">
-            {resolved.hazard.reason} = {resolved.hazard.voltage_v} V is at or above the {resolved.hazard.threshold_v} V touch-safety
-            threshold. You will be asked to acknowledge before the output turns on.
-          </Notice>
-        ) : null}
+        {running ? null : <HazardNotice hazard={resolved?.hazard} />}
 
         <div className={own.summary}>
           <div className={own.stat}>
