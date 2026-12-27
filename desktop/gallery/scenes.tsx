@@ -2,30 +2,26 @@ import { useState, type ComponentType, type ReactNode } from "react";
 import {
   AskedStrip,
   Caption,
-  Display,
   Drawing,
-  edgeOf,
   Failed,
-  Frame,
   HazardPrompt,
   LostContact,
   PlotBar,
-  Rail,
   Reported,
   ResultCard,
-  RunBar,
   SettingsStrip,
   TodaysSamples,
-  Work,
   type Fact,
   type Output,
   type StartReason,
 } from "../src/frame";
 import { Dialog, Drawer, Key, Readout, Segmented, Stat, Stats } from "../src/ui";
-import { ASKED, FILE, IDLE_FACTS, LAST_REPORTED, MIXED, RAIL, RAIL_FOOT, REPORTED, runFacts, STATS, WAFERS } from "./data";
+import { ASKED, FILE, IDLE_FACTS, LAST_REPORTED, MIXED, REPORTED, runFacts, STATS, WAFERS } from "./data";
 import { MoreFields, StripFields } from "./fields";
 import { Parts } from "./Parts";
 import { askedPlane, plane, trace } from "./drawings";
+import { Screen } from "./Screen";
+import { SWEEP_SCENES } from "./sweep/scenes";
 
 const nothing = () => undefined;
 
@@ -41,62 +37,6 @@ const OFF: Output = { state: "off", readBack: "14:31:52" };
 const ON = { state: "on", volts: "102.4 mV", limit: "5 V" } as const;
 const ELAPSED: Fact = { label: "Elapsed", value: "4:11" };
 const OHMS = { value: 102.4081, u: 0.0614 };
-
-const LAMP = { off: "lamp-off", on: "lamp-on", hazard: "lamp-hazard", lost: "lamp-unknown", unknown: "lamp-off" };
-
-interface ScreenProps {
-  output: Output;
-  facts: readonly Fact[];
-  mode?: string;
-  pane?: ReactNode;
-  strip?: ReactNode;
-  drawer?: ReactNode;
-  over?: ReactNode;
-  /** A question is open: a run is going with its output off. */
-  asking?: boolean;
-  stopFailed?: string;
-  children: ReactNode;
-}
-
-/** The frame around a scene, as a view would put it together. */
-function Screen({ output, facts, mode = "resistance", pane, strip, drawer, over, asking = false, stopFailed, children }: ScreenProps) {
-  const [at, setAt] = useState(mode);
-  const running = asking || output.state === "on" || (output.state === "unknown" && output.mayBeOn);
-  const going = output.state === "on";
-  return (
-    <Frame
-      rail={
-        <Rail
-          groups={RAIL}
-          foot={RAIL_FOOT}
-          current={at}
-          live={running ? mode : null}
-          onGo={setAt}
-          operator={{ name: "Ana", onChange: running ? undefined : nothing }}
-        />
-      }
-      bar={
-        <RunBar
-          output={output}
-          drawLamp={plane(LAMP[edgeOf(output)])}
-          facts={facts}
-          running={running}
-          stopFailed={stopFailed}
-          onStop={nothing}
-          pause={going ? { paused: output.phase === "paused", onToggle: nothing } : undefined}
-          onMark={going ? nothing : undefined}
-        />
-      }
-      over={over}
-    >
-      <Work strip={strip} drawer={drawer}>
-        <Display edge={edgeOf(output)} pane={pane} flush={asking}>
-          {children}
-        </Display>
-      </Work>
-    </Frame>
-  );
-}
 
 function Ready({ start, samples = WAFERS }: { start?: ReactNode; samples?: typeof WAFERS }) {
   return (
@@ -421,4 +361,5 @@ export const SCENES: Record<string, ComponentType> = {
   question: Question,
   stacked: Stacked,
   drawer: OpenDrawer,
+  ...SWEEP_SCENES,
 };
