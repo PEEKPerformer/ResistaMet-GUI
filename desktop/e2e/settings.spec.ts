@@ -24,7 +24,7 @@ test("a setting that is closed without Save is not stored", async ({ app, backen
   expect(await backend.call("GET", "/profiles/Ada")).toEqual(before);
 });
 
-test.fail("E8: a saved timing setting reaches a tab that is already open", async ({ app }) => {
+test("a saved timing setting reaches a tab that is already open", async ({ app }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
   await expect(app.field("Sampling rate")).toHaveValue("10.00");
   const dialog = await app.openSettings("Timing");

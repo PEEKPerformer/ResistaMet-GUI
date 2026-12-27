@@ -3,8 +3,8 @@ import { expect, test } from "./harness/test.ts";
 test("an I-V sweep of a resistor gives its resistance on screen and every point on disk", async ({ app, backend }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.goTo("I-V sweep");
-  await app.setField("Stop", "0.5");
-  await app.setField("Step", "0.05");
+  await app.setField("Stop", "0.5 V");
+  await app.setField("Step", "50 mV");
   await app.startRun();
   await expect(app.badge("Done")).toBeVisible();
 
