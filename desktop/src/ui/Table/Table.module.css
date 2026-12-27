@@ -1,0 +1,60 @@
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th {
+  position: sticky;
+  top: 0;
+  padding: 2px var(--space-2) 4px;
+  background: var(--glass);
+  color: var(--ink-2);
+  font-size: var(--type-label);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table td {
+  height: clamp(33px, 5.2vh, 52px);
+  padding: 0 var(--space-2);
+  border-top: 1px solid var(--glass-line);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table [data-text="true"] {
+  text-align: left;
+}
+
+.table td button {
+  height: 100%;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.table[data-selectable="true"] tbody tr {
+  cursor: pointer;
+}
+
+.table tr[data-selected="true"] td {
+  background: var(--inside);
+}
+
+.table tr[data-selected="true"] td:first-child {
+  box-shadow: inset 4px 0 0 var(--ink);
+}
+
+.table tr[data-excluded="true"] td {
+  color: var(--ink-3);
+}
+
+/* The figures are struck out; the reason beside them is not. */
+.table tr[data-excluded="true"] td:not([data-text="true"]) {
+  text-decoration: line-through;
+}
+
+@media (max-width: 1199px), (max-height: 720px) {
+  .table [data-minor="true"] {
+    display: none;
+  }
+}

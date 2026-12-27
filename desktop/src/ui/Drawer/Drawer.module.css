@@ -1,0 +1,32 @@
+.drawer {
+  position: absolute;
+  right: calc(2 * var(--frame-gutter));
+  bottom: var(--frame-gutter);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: min(620px, 70%);
+  max-height: 70%;
+  border-radius: var(--round-glass);
+  background: var(--panel);
+  box-shadow:
+    0 0 0 1px var(--edge),
+    0 12px 40px rgb(0 0 0 / 40%);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-4) var(--space-2);
+}
+
+.header h2 {
+  font-size: var(--type-title);
+  font-weight: 700;
+}
+
+.body {
+  overflow: auto;
+  padding: 0 var(--space-4) var(--space-4);
+}
