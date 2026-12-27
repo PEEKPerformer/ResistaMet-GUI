@@ -1,0 +1,232 @@
+.wiring {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  font-family: var(--font);
+  font-size: var(--text);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.step {
+  margin: 0;
+  font-size: var(--heading);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.005em;
+  text-wrap: balance;
+}
+
+.alarm {
+  color: var(--alarm);
+}
+
+.sub {
+  margin: 4px 0 0;
+  color: var(--ink-2);
+}
+
+.body {
+  display: grid;
+  align-content: center;
+  align-items: center;
+  min-height: 0;
+}
+
+.body[data-list="beside"] {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
+/* --- the square ------------------------------------------------------------- */
+
+svg .contact {
+  fill: var(--edge);
+}
+
+.tag {
+  fill: var(--glass);
+  stroke: var(--ink);
+  stroke-width: 1.75;
+}
+
+.swatch,
+.chip {
+  stroke: var(--ink);
+  stroke-width: 1;
+}
+
+.result {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.bow {
+  fill: none;
+  stroke: var(--ink);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The lead goes from the corner it was on to the one it goes to, once. */
+.travel {
+  animation: travel var(--time-lead) var(--motion) backwards;
+}
+
+@keyframes travel {
+  from {
+    transform: translate(var(--dx), var(--dy));
+  }
+}
+
+/* --- the leads, one by one ------------------------------------------------------ */
+
+.moves {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--glass-line);
+}
+
+.moves li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: calc(var(--text) * 2.5);
+  border-bottom: 1px solid var(--glass-line);
+}
+
+.chip {
+  flex: none;
+  width: 0.7em;
+  height: 1.5em;
+  border: 1px solid var(--ink);
+}
+
+.lead {
+  font-weight: 650;
+}
+
+.cable {
+  color: var(--ink-2);
+}
+
+.contacts {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  font-size: 1.45em;
+}
+
+.was {
+  color: var(--ink-3);
+}
+
+.arrow {
+  width: 1.05em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* --- the four wirings ------------------------------------------------------------- */
+
+.strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--glass-line);
+}
+
+.cell {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-auto-rows: min-content;
+  column-gap: 10px;
+  align-content: start;
+  padding: 10px 8px 0;
+  height: var(--strip);
+  line-height: 1.25;
+  border-top: 3px solid transparent;
+  border-left: 1px solid var(--glass-line);
+}
+
+.cell:first-child {
+  border-left: 0;
+}
+
+.cell[aria-current] {
+  border-top-color: var(--ink);
+}
+
+.small {
+  grid-row: span 3;
+  width: calc(var(--text) * 2.6);
+  fill: none;
+}
+
+.smallSquare {
+  stroke: var(--ink-3);
+}
+
+.value {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.caption {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 0.7em;
+  color: var(--ink-2);
+}
+
+.f76 {
+  color: var(--ink-3);
+}
+
+/* The picture above, the words below it. */
+.narrow .cell {
+  grid-template-columns: minmax(0, 1fr);
+  padding-inline: 6px;
+}
+
+.narrow .small {
+  grid-row: auto;
+  width: calc(var(--text) * 1.9);
+}
+
+.narrow .value {
+  font-size: 0.93em;
+}
+
+.narrow .f76 {
+  display: none;
+}
+
+.narrow .retake {
+  grid-column: 1;
+}
+
+.retake {
+  justify-self: start;
+  grid-column: 2;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.retake:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
