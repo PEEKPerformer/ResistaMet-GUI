@@ -38,7 +38,7 @@ test("every control in every view and settings section has a name", async ({ app
   }
 });
 
-test.fail("E19: the mode buttons keep their names in the narrowest window", async ({ app, page }) => {
+test("the mode buttons keep their names in the narrowest window", async ({ app, page }) => {
   await page.setViewportSize({ width: 1024, height: 640 });
   await app.open({ operator: "Ada", sample: "film 3" });
   await expect(app.startButton).toBeEnabled();
@@ -56,23 +56,20 @@ async function expectFocusStaysIn(dialog: Locator, page: Page): Promise<void> {
   }
 }
 
-// Safari on a Mac tabs past buttons unless told otherwise in System Settings,
-// so the last stop the dialog knows of is never reached and Tab walks out.
-const TAB_SKIPS_BUTTONS = process.platform === "darwin";
-const LEAKS = "the dialog's focus trap leaks where Tab skips buttons";
-
-test("focus stays in the settings dialog and goes back where it was", async ({ app, page, browserName }) => {
-  test.fail(browserName === "webkit" && TAB_SKIPS_BUTTONS, LEAKS);
+test("focus stays in the settings dialog and goes back where it was", async ({ app, page }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
-  await expectFocusStaysIn(await app.openSettings("Timing"), page);
+  // Opened from the keyboard: Safari gives a clicked button no focus to return.
+  await page.getByRole("button", { name: "Settings" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(app.dialog.getByText("Loading…")).toBeHidden();
+  await expectFocusStaysIn(app.dialog, page);
   await page.keyboard.press("Escape");
   await expect(app.dialog).toBeHidden();
   await page.keyboard.press("Enter");
   await expect(app.dialog).toBeVisible();
 });
 
-test("focus stays in the 30 V prompt, and Enter does not energize", async ({ app, page, browserName }) => {
-  test.fail(browserName === "webkit" && TAB_SKIPS_BUTTONS, LEAKS);
+test("focus stays in the 30 V prompt, and Enter does not energize", async ({ app, page }) => {
   await openSafetyPrompt(app);
   await page.keyboard.press("Enter");
   await expect(app.dialog).toContainText("Output is off");

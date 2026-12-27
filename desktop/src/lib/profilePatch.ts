@@ -2,10 +2,28 @@
 
 type Sections = Record<string, Record<string, unknown>>;
 
-/** Keys of `measurement` that describe this computer, not the operator. The
- *  Instrument section stores them itself, after the instrument has answered;
- *  a profile Save never carries them. */
-export const MACHINE_LOCAL_KEYS: readonly string[] = ["gpib_address", "visa_library", "gpib_interface"];
+/** How this computer reaches its instrument: keys of `measurement` that
+ *  describe the machine, not the operator. */
+export interface Wiring {
+  gpib_address: string;
+  visa_library: string;
+  gpib_interface: string;
+}
+
+const WIRING_KEYS: readonly (keyof Wiring)[] = ["gpib_address", "visa_library", "gpib_interface"];
+
+export function wiringOf(measurement: Record<string, unknown> | undefined): Wiring {
+  const text = (key: keyof Wiring) => String(measurement?.[key] ?? "").trim();
+  return { gpib_address: text("gpib_address"), visa_library: text("visa_library"), gpib_interface: text("gpib_interface") };
+}
+
+export function changesWiring(patch: Sections): boolean {
+  return WIRING_KEYS.some((key) => key in (patch.measurement ?? {}));
+}
+
+export function sameWiring(profile: Sections, wiring: Wiring | null): boolean {
+  return wiring !== null && same(wiringOf(profile.measurement), wiring);
+}
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -19,7 +37,6 @@ export function profilePatch(loaded: Sections, draft: Sections): Sections {
     const before = loaded[section] ?? {};
     const changed: Record<string, unknown> = {};
     for (const [key, value] of Object.entries(values)) {
-      if (section === "measurement" && MACHINE_LOCAL_KEYS.includes(key)) continue;
       if (!(key in before) || !same(before[key], value)) changed[key] = value;
     }
     if (Object.keys(changed).length > 0) patch[section] = changed;
@@ -27,13 +44,15 @@ export function profilePatch(loaded: Sections, draft: Sections): Sections {
   return patch;
 }
 
-/** The draft with this computer's keys taken from `stored`, for after the
- *  Instrument section has saved them: unsaved edits elsewhere are kept. */
-export function withMachineLocal(draft: Sections, stored: Sections): Sections {
-  const measurement = { ...(draft.measurement ?? {}) };
-  for (const key of MACHINE_LOCAL_KEYS) {
-    const value = stored.measurement?.[key];
-    if (value !== undefined) measurement[key] = value;
-  }
-  return { ...draft, measurement };
+/** `profile` with the values of `patch` in it. */
+export function overlaid(profile: Sections, patch: Sections): Sections {
+  const next = structuredClone(profile);
+  for (const [section, values] of Object.entries(patch)) next[section] = { ...(next[section] ?? {}), ...values };
+  return next;
+}
+
+/** The draft with the wiring of `stored`, for after Identify has saved it:
+ *  unsaved edits elsewhere are kept. */
+export function withWiring(draft: Sections, stored: Sections): Sections {
+  return overlaid(draft, { measurement: { ...wiringOf(stored.measurement) } });
 }

@@ -2,13 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CONTAINER, trappedTabStop } from "./focusTrap.ts";
 
-test("Tab wraps at both ends and is left alone in between", () => {
-  assert.equal(trappedTabStop(3, 2, false), 0);
-  assert.equal(trappedTabStop(3, 0, true), 2);
-  assert.equal(trappedTabStop(3, 0, false), null);
-  assert.equal(trappedTabStop(3, 1, false), null);
-  assert.equal(trappedTabStop(3, 1, true), null);
-  assert.equal(trappedTabStop(3, 2, true), null);
+test("Tab goes round the dialog's stops, either way, and never out", () => {
+  const round = (backwards: boolean) => {
+    const visited = [0];
+    for (let i = 0; i < 3; i += 1) visited.push(trappedTabStop(3, visited.at(-1)!, backwards));
+    return visited;
+  };
+  assert.deepEqual(round(false), [0, 1, 2, 0]);
+  assert.deepEqual(round(true), [0, 2, 1, 0]);
 });
 
 test("from the dialog itself or from behind it, Tab enters at an end", () => {

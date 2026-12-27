@@ -43,7 +43,7 @@ cd desktop && npm run dev      # then open http://localhost:1420/?backend=http:/
 | The data folder choice | not used | `data-folder.json` in the app's per-user data directory |
 | Backend log | The terminal you started `tauri dev` from | One file per launch, `backend-<milliseconds since 1970>.log`, in the app's log directory; the newest ten are kept |
 | Instrument locks | `~/.resistamet/locks/` | the same |
-| Window state (selected operator, sample name, each operator's tab values, theme, current map id) | the webview's local storage | the same |
+| Window state (the last operator, each operator's tab values, theme, current map id; the selected operator and the sample name last for one launch) | the webview's local storage | the same |
 
 The app's identifier is `edu.uconn.adamson.resistamet`, and the two directories are wherever Tauri puts per-user data and logs for that identifier. By Tauri's convention that is `~/Library/Application Support/<identifier>` and `~/Library/Logs/<identifier>` on macOS, and `%APPDATA%\<identifier>` and `%LOCALAPPDATA%\<identifier>\logs` on Windows. These paths were not checked on an installed build for this page.
 
@@ -64,15 +64,21 @@ Files are laid out under the data directory exactly as the PySide6 app lays them
 
 ## The window
 
-**Top bar.** The sample name (locked during a run), a chip with the instrument the backend last identified or connected to, a chip with the state of the connection to the backend, the operator, and Settings. **Left rail.** The six measurement modes and Results; a dot marks the mode that is running. Only one run exists at a time, whichever view you look at. **Bottom.** The log: the backend's messages in the operator's words, refilled from the backend after a reload.
+**Top bar.** The version, the sample name (locked during a run), a chip with the instrument the backend last identified or connected to, a chip with the state of the connection to the backend, the operator (held during a run), and Settings. **Left rail.** The six measurement modes and Results, also on Ctrl+1 to Ctrl+7 (Cmd on a Mac); a dot marks the mode that is running. Only one run exists at a time, whichever view you look at. **Bottom.** The log: the backend's messages, a line repeated in a row shown once with a count, refilled from the backend after a reload.
 
-An **operator** must be chosen before anything else; the picker opens by itself and creates profiles. In an installed app that has no [data folder](#the-data-folder) chosen yet, the Data folder dialog comes first. Every file is stored under the operator's name, and the operator's profile supplies the settings.
+**Run bar.** Above every view for as long as a run is going: the mode and sample, whether the output is on and the most the leads can carry with the run's settings (left out where the instrument picks its own limit), and the run's commands. **Stop** is there on every view and is never disabled. A pause stops the readings and leaves the output on. The instrument finishes the leg of a sweep it is on before a Stop takes effect.
 
-Each measurement view has its settings panel on the right. Values you type there are this tab's values on top of the profile, kept per operator; they are sent to the backend as you type, and the backend answers with what the run would actually use, any issues, the achievable sampling rate and the touch-safety check. **Start** is enabled only when the backend is reachable, an operator and a sample name exist, no run is active and the backend accepts the settings. Numeric fields take engineering input (`100u`, `1e-4`, `0.1 mA`); the prefix is case-sensitive (`m` is milli, `M` is mega), and text that is not wholly a number is refused, not guessed at.
+If the backend stops answering, the run reads **Lost contact**, readings are tagged **not live**, and a notice says that the output may still be on. When a backend answers again and the run is gone, a notice names the run that was cut off and its file.
+
+An **operator** must be chosen at every launch; the picker opens by itself with the last one selected (Enter confirms) and creates profiles. The sample name starts empty, and is cleared when the operator changes. In an installed app that has no [data folder](#the-data-folder) chosen yet, the Data folder dialog comes first. Every file is stored under the operator's name, and the operator's profile supplies the settings.
+
+Each measurement view has its settings panel on the right. A value you change there is this tab's, kept per operator, until **Reset to profile**; the others follow the profile, also when it is saved while the tab is open. During a run the panel shows the run's own settings, whoever started it. The values are sent to the backend as you type, and the backend answers with what the run would actually use, any issues, the achievable sampling rate and the touch-safety check. While **Start** is off, the reasons are listed beside it.
+
+A number typed into a field is in the unit beside it: a field showing `1.000 mA` is edited as `1` with mA still beside it, and `2` means 2 mA. Text that names a unit means what it says (`2 A`, `100u`, `1e-3 A`), and a length may be typed in nm, µm, mm or cm. The prefix is case-sensitive (`m` is milli, `M` is mega). A number with an exponent and no unit is refused beside a prefixed unit (`1e-3` beside mA), as is text that is not wholly a number; refused text stays on show and keeps Start off.
 
 ### Resistance, Voltage source, Current source
 
-Live plot with a time window (30 s, 5 min, 1 h, all), a large readout, Start / Pause / Stop / **Mark**. Mark (or the `M` key when the focus is not in a field) puts a label on the next data row and on the plot. Notices above the plot say why Start is unavailable, warn that a voltage at or above the touch-safety threshold will be asked about, and warn when the requested rate exceeds what the timing settings can deliver.
+Live plot with a time window (30 s, 5 min, 1 h, all), a large readout and Start; Pause and **Mark** are in the run bar. Mark (or the `M` key when the focus is not in a field) writes `MARK` on the next data row and on the plot. It can be labelled afterwards (`L` goes to the label): the label is written on a later row as `tip lifted (mark at 12.346 s)`, the time being the `elapsed_s` of the row with the mark. Notices above the plot say why Start is off, state a voltage at or above the touch-safety threshold and whether the run will ask about it or the warning is silenced, and warn when the requested rate exceeds what the timing settings can deliver.
 
 In Resistance mode with **Auto range** on, the instrument's auto-ohms function chooses its own test current and voltage limit, so the fields for them are disabled; the current that flowed is in the file's `I_meas` column.
 
@@ -104,7 +110,7 @@ The operator's files, newest first, and a preview of one: the metadata header an
 
 ### Settings
 
-Profile settings that do not belong to one tab, in six sections: **Timing** (NPLC, sampling rate, settling time, auto zero, hardware filter, stop on compliance), **Instrument**, **Aux sensor**, **Safety**, **Files & output** (with, in an installed app, the [data folder](#the-data-folder) and **Change…**), and **Display** (the theme, stored on this computer, not in the profile). Instrument holds the three [machine-local](settings.md#machine-local-settings) values: VISA backend, GPIB interface (Prologix) and address. **Scan** and **Identify** use the backend and interface as typed, before they are saved, and report which VISA implementation answered. They are refused while a run is active.
+Profile settings that do not belong to one tab, in six sections: **Timing** (NPLC, sampling rate, settling time, auto zero, hardware filter, stop on compliance), **Instrument**, **Aux sensor**, **Safety**, **Files & output** (with, in an installed app, the [data folder](#the-data-folder) and **Change…**), and **Display** (the theme, stored on this computer, not in the profile). Instrument holds the three [machine-local](settings.md#machine-local-settings) values: VISA backend, GPIB interface (Prologix) and address. **Scan** and **Identify** use the backend and interface as typed, before they are saved, and report which VISA implementation answered. They are refused while a run is active. **Identify & save** stores the three once an instrument has answered; **Save** stores them unasked, for an instrument that is off, and says that they are not verified. Edits in this dialog are dropped only by **Discard**: a click outside or Escape leaves them, and a question from a run goes on top.
 
 ### Prompts
 

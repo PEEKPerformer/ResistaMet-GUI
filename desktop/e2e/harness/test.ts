@@ -29,7 +29,11 @@ export const test = base.extend<Fixtures>({
     const faults: string[] = [];
     page.on("pageerror", (error) => {
       // WebKit's word for "the plot was resized twice in one frame".
-      if (!String(error).includes("ResizeObserver loop")) faults.push(String(error));
+      if (String(error).includes("ResizeObserver loop")) return;
+      // And for a command sent to a backend that is gone. Were the backend
+      // refusing the page, the app would never have connected.
+      if (browserName === "webkit" && String(error).includes("due to access control checks")) return;
+      faults.push(String(error));
     });
     page.on("console", (message) => {
       // Not in WebKit, which holds its own <select> internals to the policy.

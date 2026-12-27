@@ -500,7 +500,7 @@ export function MapPanel({ owner, measurement, running, start }: Props) {
               {scalePoints.length === 2 ? (
                 <>
                   <span className={styles.coordinate}>
-                    <EngineeringInput value={scaleDistance} unit="mm" nullable min={0} placeholder="distance" onChange={setScaleDistance} />
+                    <EngineeringInput label="Distance between the points" value={scaleDistance} unit="mm" nullable min={0} placeholder="distance" onChange={setScaleDistance} />
                   </span>
                   <Button size="sm" variant="primary" disabled={scaleDistance === null || !(scaleDistance > 0)} onClick={applyScale}>
                     Apply
@@ -536,6 +536,7 @@ export function MapPanel({ owner, measurement, running, start }: Props) {
               <span className={styles.positionLabel}>Next spot</span>
               <span className={styles.coordinate}>
               <EngineeringInput
+                label="Next spot, x"
                 value={pending?.x_mm ?? null}
                 unit="mm"
                 nullable
@@ -546,6 +547,7 @@ export function MapPanel({ owner, measurement, running, start }: Props) {
               </span>
               <span className={styles.coordinate}>
               <EngineeringInput
+                label="Next spot, y"
                 value={pending?.y_mm ?? null}
                 unit="mm"
                 nullable

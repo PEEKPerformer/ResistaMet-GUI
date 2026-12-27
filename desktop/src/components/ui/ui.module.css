@@ -52,6 +52,8 @@
 }
 
 .button[data-variant="danger"]:hover:not(:disabled) {
+  background: var(--danger);
+  border-color: transparent;
   filter: brightness(1.08);
 }
 

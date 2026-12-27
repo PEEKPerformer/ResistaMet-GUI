@@ -6,27 +6,26 @@
 // and fills in the readings as they land. The result panel appears with the
 // f(Q) homogeneity check, because a van der Pauw number without it is not one.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useApi } from "../../app/AppContext";
-import { FIELD_META, type Mode } from "../../generated/settings";
-import { MODE_FIELDS, MODE_LABEL, MODE_TIMING, TIMING_FIELDS } from "../../lib/fields";
-import { ApiError, type PendingPrompt, type Resolved } from "../../lib/api";
-import { NAME_THE_SAMPLE } from "../../lib/copy";
+import type { Mode } from "../../generated/settings";
+import { MODE_LABEL } from "../../lib/fields";
+import type { PendingPrompt } from "../../lib/api";
 import { formatEngineering } from "../../lib/format";
 import { CONTACTS, leads } from "../../lib/vdpContacts";
 import { vdpVerdict } from "../../lib/vdpVerdict";
-import { runPanelSettings, useSession } from "../../state/session";
+import { useSession } from "../../state/session";
 import { useVdp } from "../../state/vdp";
-import { useUi } from "../../state/ui";
-import { seedOverrides, setOverride, useOverrides } from "../../state/overrides";
 import { Badge, Button, Notice, Panel } from "../../components/ui";
-import { BackendNotice } from "../../components/BackendNotice";
-import { OutputNotice } from "../../components/OutputNotice";
 import { AgentRunNotice } from "../../components/AgentRunNotice";
 import { Icons } from "../../components/icons";
-import { FieldRow, SettingsForm } from "../../components/forms/SettingsForm";
-import { STATE_LABEL } from "../continuous/ContinuousView";
-import styles from "../continuous/ContinuousView.module.css";
+import { HazardNotice } from "../shared/HazardNotice";
+import { Warnings } from "../shared/Warnings";
+import { RunOutcome } from "../shared/RunOutcome";
+import { RunStateBadge } from "../shared/RunStateBadge";
+import { SettingsPanel } from "../shared/SettingsPanel";
+import { StartBlockers } from "../shared/StartBlockers";
+import { useRun } from "../shared/useRun";
+import styles from "../shared/runView.module.css";
 import own from "./VdpView.module.css";
 
 const MODE: Mode = "vdp";
@@ -46,75 +45,18 @@ interface GeometryDetail {
 export function VdpView() {
   const api = useApi();
   const session = useSession();
-  const ui = useUi();
-  const overrides = useOverrides(MODE);
+  const run = useRun(MODE);
+  const { resolved, locked: running, running: thisRunning } = run;
+  const { waiting, error, send } = run.commands;
   const vdp = useVdp();
-  const [resolved, setResolved] = useState<Resolved | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
 
   const status = session.status;
-  const running = status !== null && status.state !== "idle";
-  const thisRunning = running && status.mode === MODE;
   const prompt = status?.pending_prompt ?? null;
   const geometryPrompt = prompt && prompt.kind === "vdp_geometry" ? prompt : null;
   const geometry = geometryPrompt ? (geometryPrompt.detail as unknown as GeometryDetail) : null;
 
-  // Said before Start, as the other modes do: the compliance voltage reaches
-  // contacts the operator rewires by hand.
-  const hazard = resolved?.hazard?.hazardous ? resolved.hazard : null;
-
-  // A run an agent started shows its own values, read-only; the tab's wait
-  // underneath, untouched, for when it ends.
-  const runValues = runPanelSettings(session, MODE);
-  const panelValues = runValues ?? overrides;
-  const panelIssues = runValues ? [] : (resolved?.issues ?? []);
-
-  const fieldKeys = useMemo(() => [...Object.keys(FIELD_META.VdpSettings ?? {}), ...MODE_TIMING.vdp], []);
-  useEffect(() => {
-    if (!ui.username) return;
-    // The reply may arrive after the operator has changed: seed the tab of
-    // the operator the profile was fetched for.
-    const username = ui.username;
-    api
-      .profile(username)
-      .then((profile) => seedOverrides(MODE, fieldKeys, profile.measurement ?? {}, username))
-      .catch(() => undefined);
-  }, [api, ui.username, fieldKeys]);
-
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    if (!ui.username) return;
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      api
-        .resolve(MODE, ui.username!, overrides, true)
-        .then(setResolved)
-        .catch(() => setResolved(null));
-    }, 150);
-    return () => {
-      if (timer.current) clearTimeout(timer.current);
-    };
-  }, [api, ui.username, overrides]);
-
-  const onChange = useCallback((key: string, value: unknown) => setOverride(MODE, key, value), []);
-
-  const run = async (fn: () => Promise<unknown>) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await fn();
-    } catch (e) {
-      setError(e instanceof ApiError ? e.detail : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const canStart = session.backendReachable === true && !running && ui.username !== null && ui.sampleName.trim() !== "" && resolved?.ok === true && !busy;
-  const start = () =>
-    run(() => api.start({ mode: MODE, sample_name: ui.sampleName.trim(), username: ui.username!, overrides }));
-  const measure = (p: PendingPrompt) => run(() => api.answerPrompt(p.prompt_id, "proceed"));
+  const blockers = run.blockers();
+  const measure = (p: PendingPrompt) => send("answer", () => api.answerPrompt(p.prompt_id, "proceed"));
 
   // What the store holds is only this run's if the run ids agree: between
   // pressing Start and the run_started event, and after a replay, the store
@@ -130,39 +72,25 @@ export function VdpView() {
         <header className={styles.controls}>
           <div className={styles.title}>
             <h1>{MODE_LABEL.vdp}</h1>
-            {thisRunning ? (
-              <Badge tone={status.state === "awaiting_prompt" ? "accent" : "ok"}>{STATE_LABEL[status.state] ?? status.state}</Badge>
-            ) : result ? (
-              <Badge>Done</Badge>
-            ) : (
-              <Badge>Idle</Badge>
-            )}
+            <RunStateBadge mode={MODE} />
           </div>
           <div className={styles.buttons}>
-            {thisRunning ? (
-              <Button variant="danger" size="lg" disabled={busy} onClick={() => void run(() => api.stop())}>
-                <Icons.stop /> Abort
-              </Button>
-            ) : (
-              <Button variant="primary" size="lg" disabled={!canStart} onClick={() => void start()}>
+            {thisRunning ? null : (
+              <Button variant="primary" size="lg" disabled={blockers.length > 0 || waiting("start")} onClick={() => void run.start()}>
                 <Icons.play /> Start
               </Button>
             )}
           </div>
         </header>
 
-        <BackendNotice />
-        <OutputNotice />
         <AgentRunNotice mode={MODE} />
         {error ? <Notice tone="danger">{error}</Notice> : null}
-        {running && !thisRunning ? <Notice tone="info">Another run is in progress.</Notice> : null}
-        {ui.sampleName.trim() === "" && !running ? <Notice tone="info">{NAME_THE_SAMPLE}</Notice> : null}
-        {hazard && !running ? (
-          <Notice tone="warn">
-            {hazard.reason} = {hazard.voltage_v} V is at or above the {hazard.threshold_v} V touch-safety threshold. You will be asked to
-            acknowledge before the output turns on.
-          </Notice>
-        ) : null}
+        <RunOutcome mode={MODE} />
+        {thisRunning ? null : <StartBlockers blockers={blockers} />}
+        {/* Said before Start, as in the other modes: the compliance voltage
+            reaches contacts the operator rewires by hand. */}
+        {running ? null : <HazardNotice resolved={resolved} />}
+        {running ? null : <Warnings mode={MODE} resolved={resolved} />}
 
         <div className={own.body}>
           <Panel className={own.wizard} bodyClassName={own.wizardBody} title={<Stepper done={done} active={geometry?.index ?? null} running={thisRunning} />}>
@@ -191,7 +119,7 @@ export function VdpView() {
                       </tr>
                     </tbody>
                   </table>
-                  <Button variant="primary" size="lg" disabled={busy} onClick={() => void measure(geometryPrompt!)}>
+                  <Button variant="primary" size="lg" disabled={waiting("answer")} onClick={() => void measure(geometryPrompt!)}>
                     <Icons.check /> Measure
                   </Button>
                   {/* True at every wiring, not only the first: the run turns the
@@ -199,9 +127,9 @@ export function VdpView() {
                   <div className={own.muted}>Output off</div>
                 </div>
               </div>
-            ) : thisRunning ? (
+            ) : thisRunning && status ? (
               <div className={own.centered}>
-                <div className={own.muted}>{status.state === "running" ? "Measuring…" : STATE_LABEL[status.state] ?? status.state}</div>
+                <div className={own.muted}>{status.state === "running" ? "Measuring…" : "Waiting…"}</div>
               </div>
             ) : result ? (
               <ResultPanel result={result} />
@@ -250,23 +178,7 @@ export function VdpView() {
         </div>
       </div>
 
-      <aside className={styles.settings}>
-        <Panel title="Settings" bodyClassName={styles.settingsBody}>
-          <SettingsForm mode={MODE} groups={MODE_FIELDS.vdp} values={panelValues} onChange={onChange} issues={panelIssues} disabled={running} />
-          <div className={styles.sectionTitle}>Timing</div>
-          {TIMING_FIELDS.filter((f) => MODE_TIMING.vdp.includes(f.key)).map((spec) => (
-            <FieldRow
-              key={spec.key}
-              spec={spec}
-              meta={FIELD_META.InstrumentSettings?.[spec.key] ?? {}}
-              value={panelValues[spec.key]}
-              onChange={(v) => onChange(spec.key, v)}
-              issue={panelIssues.find((i) => i.key === spec.key)}
-              disabled={running}
-            />
-          ))}
-        </Panel>
-      </aside>
+      <SettingsPanel mode={MODE} run={run} values={run.panel.values} issues={run.panel.issues} />
     </div>
   );
 }

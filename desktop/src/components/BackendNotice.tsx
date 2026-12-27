@@ -1,14 +1,15 @@
-// Why Start is dead when the backend has stopped answering, said in the view
-// the operator is looking at rather than only by a chip in the header, with a
-// way to try again without waiting for the next poll.
+// The backend has stopped answering: said on every view, with what is known
+// of the run it was doing and a way to try again without waiting for the next
+// poll.
 
 import { useState } from "react";
 import { useServices } from "../app/AppContext";
+import { runName } from "../lib/runRecord";
 import { useSession } from "../state/session";
 import { Button, Notice } from "./ui";
 
 export function BackendNotice() {
-  const { backendReachable } = useSession();
+  const { backendReachable, runs } = useSession();
   const { retryConnection } = useServices();
   const [busy, setBusy] = useState(false);
 
@@ -32,7 +33,10 @@ export function BackendNotice() {
         </Button>
       }
     >
-      The measurement backend is not answering. Runs cannot start until it does.
+      The measurement backend is not answering.{" "}
+      {runs.going
+        ? `Output may still be ON: check the front panel. What is shown of the ${runName(runs.going)} is the last that was received.`
+        : "Runs cannot start until it does."}
     </Notice>
   );
 }

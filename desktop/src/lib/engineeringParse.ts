@@ -1,7 +1,8 @@
 // What an operator typed into a numeric field, read strictly.
 //
 // The whole string has to be a number, optionally followed by an SI prefix
-// and the field's own unit: "100u", "1e-4", "0.1 mA", "3 µA". Anything else
+// and the field's own unit: "100u", "1e-4", "0.1 mA", "3 µA"; a length may be
+// in another metric unit. Anything else
 // is refused with null rather than read as far as it makes sense — a current
 // field that takes "100U" for 100 A or "1,5" for 1 A is worse than one that
 // says no.
@@ -22,6 +23,11 @@ const PREFIX_EXPONENT: Record<string, number> = {
 };
 
 const MICRO = ["u", "µ", "μ"];
+
+/** Metric lengths, as powers of ten of a metre. A length field takes any of
+ *  them: a film is known in nm and asked for in cm. No bare "m": after a
+ *  number it is as likely meant for milli. */
+const LENGTH_EXPONENT: Record<string, number> = { cm: -2, mm: -3, um: -6, "µm": -6, "μm": -6, nm: -9 };
 
 const NUMBER = /^([-+]?)(\d+\.?\d*|\.\d+)(?:[eE]([-+]?\d+))?\s*(\S*)$/;
 
@@ -48,6 +54,9 @@ function suffixExponent(suffix: string, grammar: EngineeringGrammar): number | n
   const units = grammar.unit ? unitSpellings(grammar.unit) : [];
   const readings = new Set<number>();
   if (units.includes(suffix)) readings.add(0);
+  const own = LENGTH_EXPONENT[grammar.unit ?? ""];
+  const typed = LENGTH_EXPONENT[suffix];
+  if (own !== undefined && typed !== undefined) readings.add(typed - own);
   if (grammar.prefixes !== false) {
     const prefix = suffix.charAt(0);
     const exponent = PREFIX_EXPONENT[prefix];
@@ -56,6 +65,12 @@ function suffixExponent(suffix: string, grammar: EngineeringGrammar): number | n
   }
   if (readings.size !== 1) return null;
   return [...readings][0]!;
+}
+
+/** What follows the number in `text`: "" for a bare number, null when it does
+ *  not begin with one. */
+export function typedSuffix(text: string): string | null {
+  return NUMBER.exec(text.trim())?.[4] ?? null;
 }
 
 /** The number typed, in the field's base unit, or null when the text is not

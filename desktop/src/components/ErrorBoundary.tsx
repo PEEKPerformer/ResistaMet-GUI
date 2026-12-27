@@ -1,9 +1,9 @@
 // A render error must never leave an operator looking at a blank window with
 // an instrument running. The measurement lives in the backend process and is
 // unaffected; what the operator needs is to know that, to see what broke, and
-// a way back to the Stop button. Two boundaries use this: one around the whole
-// app, one around the settings dialog body so a broken section closes with the
-// dialog instead of taking the measurement view with it.
+// a way back to the Stop button. Boundaries sit around the whole app, around
+// each view, so that the run bar outlives a broken one, and around the settings
+// dialog body, so a broken section closes with the dialog.
 
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Button, Notice } from "./ui";

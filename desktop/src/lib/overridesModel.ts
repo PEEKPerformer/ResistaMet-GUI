@@ -1,64 +1,104 @@
-// The tab values as data: what each operator has dialled in for each mode, on
-// top of their profile. state/overrides.ts holds one of these and persists it.
+// The tab values as data: per operator and mode, what is on the tab and which
+// of it the operator put there. Everything else on a tab is the profile's and
+// follows it. state/overrides.ts holds one of these and persists it.
 
 export type Overrides = Record<string, unknown>;
 
-/** Operator, then mode. One operator's test current is not another's. */
-export type AllOverrides = Record<string, Record<string, Overrides>>;
+export interface Tab {
+  /** Every value on the tab, as a run started from it would send them. */
+  values: Overrides;
+  /** The keys the operator changed here. Null when not known: a tab stored
+   *  before this was kept, settled by the next profile read. */
+  edited: readonly string[] | null;
+}
 
-export function overridesOf(all: AllOverrides, user: string, mode: string): Overrides | undefined {
+/** Operator, then mode. One operator's test current is not another's. */
+export type AllTabs = Record<string, Record<string, Tab>>;
+
+export function tabOf(all: AllTabs, user: string, mode: string): Tab | undefined {
   return all[user]?.[mode];
 }
 
-function withMode(all: AllOverrides, user: string, mode: string, values: Overrides): AllOverrides {
-  return { ...all, [user]: { ...(all[user] ?? {}), [mode]: values } };
+function withTab(all: AllTabs, user: string, mode: string, tab: Tab): AllTabs {
+  return { ...all, [user]: { ...(all[user] ?? {}), [mode]: tab } };
 }
 
-/** One value changed. The same object back when it already had that value. */
-export function withOverride(all: AllOverrides, user: string, mode: string, key: string, value: unknown): AllOverrides {
-  const current = overridesOf(all, user, mode) ?? {};
-  if (key in current && current[key] === value) return all;
-  return withMode(all, user, mode, { ...current, [key]: value });
+/** The operator set one value. It is theirs from now on, also when it equals
+ *  the profile's: they said this number, and a later edit of the profile
+ *  must not change it under them. */
+export function withEdit(all: AllTabs, user: string, mode: string, key: string, value: unknown): AllTabs {
+  const tab = tabOf(all, user, mode) ?? { values: {}, edited: [] };
+  if (tab.values[key] === value && tab.edited?.includes(key)) return all;
+  return withTab(all, user, mode, {
+    values: { ...tab.values, [key]: value },
+    edited: tab.edited === null || tab.edited.includes(key) ? tab.edited : [...tab.edited, key],
+  });
 }
 
-/** Keys the tab does not have yet, filled from the operator's profile. What
- *  was dialled in stays. The same object back when nothing was missing. */
-export function seeded(all: AllOverrides, user: string, mode: string, keys: string[], profile: Overrides): AllOverrides {
-  const current = overridesOf(all, user, mode) ?? {};
-  const missing = keys.filter((key) => !(key in current) && key in profile);
-  if (missing.length === 0) return all;
-  const next = { ...current };
-  for (const key of missing) next[key] = profile[key];
-  return withMode(all, user, mode, next);
-}
+export const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** The tab put back to the operator's profile: everything dialled in for
- *  this mode is dropped and the profile's values take its place. */
-export function resetToProfile(all: AllOverrides, user: string, mode: string, keys: string[], profile: Overrides): AllOverrides {
+/** The profile was read: everything the operator did not change takes its
+ *  value. `keys` are the settings the tab has; anything else stored for it is
+ *  from another version, and the backend would refuse it. The same object
+ *  back when nothing changes. */
+export function followingProfile(all: AllTabs, user: string, mode: string, keys: readonly string[], profile: Overrides): AllTabs {
+  const tab = tabOf(all, user, mode) ?? { values: {}, edited: [] };
+  const known = keys.filter((key) => key in profile);
+  // Not known which values were typed: any that differ from the profile may
+  // have been, and none is changed.
+  const edited = tab.edited ?? known.filter((key) => key in tab.values && !same(tab.values[key], profile[key]));
   const values: Overrides = {};
-  for (const key of keys) if (key in profile) values[key] = profile[key];
-  return withMode(all, user, mode, values);
+  for (const key of keys) {
+    if (key in profile && !edited.includes(key)) values[key] = profile[key];
+    else if (key in tab.values) values[key] = tab.values[key];
+  }
+  if (tab.edited !== null && same(values, tab.values) && tabOf(all, user, mode)) return all;
+  return withTab(all, user, mode, { values, edited });
 }
 
-/** What was read from storage, kept only if it has the operator-then-mode
- *  shape. Anything else, such as the older store keyed by mode alone whose
- *  values belong to nobody in particular, is dropped. */
-export function readStored(text: string | null): AllOverrides {
-  if (!text) return {};
-  let parsed: unknown;
+/** How many values on the tab are not the profile's. */
+export function changedCount(values: Overrides, profile: Overrides): number {
+  return Object.keys(values).filter((key) => key in profile && !same(values[key], profile[key])).length;
+}
+
+/** The tab put back to the operator's profile. */
+export function resetToProfile(all: AllTabs, user: string, mode: string, keys: readonly string[], profile: Overrides): AllTabs {
+  return followingProfile(withTab(all, user, mode, { values: {}, edited: [] }), user, mode, keys, profile);
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** What was read from storage. `readTab` makes a tab of one stored entry, or
+ *  drops it with null. */
+function readAll(text: string | null, readTab: (entry: Record<string, unknown>) => Tab | null): AllTabs {
+  let parsed: unknown = null;
   try {
-    parsed = JSON.parse(text);
+    parsed = text ? JSON.parse(text) : null;
   } catch {
-    return {};
+    // unreadable: as if nothing was stored
   }
-  const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-  if (!isRecord(parsed)) return {};
-  const all: AllOverrides = {};
+  const all: AllTabs = {};
+  if (!isRecord(parsed)) return all;
   for (const [user, modes] of Object.entries(parsed)) {
     if (!isRecord(modes)) continue;
-    const kept: Record<string, Overrides> = {};
-    for (const [mode, values] of Object.entries(modes)) if (isRecord(values)) kept[mode] = values;
+    const kept: Record<string, Tab> = {};
+    for (const [mode, entry] of Object.entries(modes)) {
+      const tab = isRecord(entry) ? readTab(entry) : null;
+      if (tab !== null) kept[mode] = tab;
+    }
     all[user] = kept;
   }
   return all;
+}
+
+export function readTabs(text: string | null): AllTabs {
+  return readAll(text, ({ values, edited }) => {
+    if (!isRecord(values)) return null;
+    return { values, edited: Array.isArray(edited) ? edited.filter((key) => typeof key === "string") : null };
+  });
+}
+
+/** The store before edits were tracked: the values alone. */
+export function readUntracked(text: string | null): AllTabs {
+  return readAll(text, (values) => ({ values, edited: null }));
 }
