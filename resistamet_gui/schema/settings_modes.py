@@ -357,15 +357,6 @@ class FourPointSettings(SettingsModel):
         description="Significant figures the current finder aims for: the sense voltage "
                     "is 10**this times the measured scatter of the probe's reversal pairs.")
 
-    def worst_case_power_w(self) -> float:
-        """|I| x |V_compliance|: the most the probe can dissipate.
-
-        The same product the worker's pre-flight refuses to start above
-        (``workers.py``), computed here so a client can see it before asking
-        for a run.
-        """
-        return abs(self.fpp_current) * abs(self.fpp_voltage_compliance)
-
 
 #: Mode name -> the model describing that mode's measurement keys.
 MODE_MODELS = {
