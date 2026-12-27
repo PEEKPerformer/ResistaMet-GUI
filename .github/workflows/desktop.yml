@@ -287,6 +287,12 @@ jobs:
           name: cargo-lock-${{ matrix.os }}
           path: desktop/src-tauri/Cargo.lock
 
+      - name: The Mac app's signature holds
+        # It names nobody ("-"), but macOS calls a downloaded app damaged
+        # when the signature does not match what is in the bundle.
+        if: runner.os == 'macOS'
+        run: codesign --verify --deep --strict --verbose=2 desktop/src-tauri/target/release/bundle/macos/ResistaMet.app
+
       - name: Upload bundles
         uses: actions/upload-artifact@v4
         with:

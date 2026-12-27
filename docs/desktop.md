@@ -34,6 +34,8 @@ cd desktop && npm run dev      # then open http://localhost:1420/?backend=http:/
 
 `.github/workflows/desktop.yml` builds Windows installers (msi and NSIS) and a macOS dmg for `desktop-v<version>` tags, with the backend frozen by PyInstaller inside the bundle, and uploads them to the release of that tag once someone has created it. No release carries them yet. A machine running an installer build needs no Python. It still needs a way to reach the instrument: NI-VISA with NI-488.2 on Windows; on a Mac the bundled backend includes libusb for the [built-in NI GPIB-USB driver](gpib.md#ni-gpib-usb-hs-on-macos-and-linux).
 
+**The Mac app names no developer.** It is signed without an Apple account and is not notarized, so macOS blocks a downloaded copy the first time. Open it once, then choose **Open Anyway** under System Settings ▸ Privacy & Security. An app built on the same Mac opens without that.
+
 ## Where things are
 
 | | Source checkout | Installed app |

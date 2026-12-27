@@ -96,6 +96,7 @@ Development branch `phase0/reviewable-baseline`. The measuring code is separated
 - **The backend has its own version: `2.0.0rc5`.** It was held equal to `CITATION.cff`, which names the last archived release, so development builds of 2.0 stamped files `software_version: 1.12.3`, a version a different program had written. The code's version is now the one in `constants.py` and `pyproject.toml`; the desktop app carries the same build as `2.0.0-5`; `CITATION.cff` stays at the newest released version.
 
 ### Fixed
+- **The Mac app's signature did not match the app**, which macOS calls damaged in a downloaded copy. It is now signed as a whole, without an Apple account; how to open it the first time is in [`docs/desktop.md`](docs/desktop.md#installers).
 - **The silicon temperature coefficient follows every row of ASTM F84-02 Table 5.** At 30 Ω·cm n-type it was 0.00829 where the standard prints 0.00828, and nine rows above 100 Ω·cm were interpolated. ρ corrected to 23 °C changes only for n-type between 25 and 35 Ω·cm and for p-type above 100 Ω·cm, by at most 0.012 % at 18 or 28 °C.
 - **The edge warning without a thickness.** With a sample size and no thickness, a spot near an edge was compared with the centre of the outline instead of with what the rows applied.
 - **Exports of a map that never arrived.** On a Mac the desktop app said a figure was in the downloads folder when the shell had dropped it. Exports are now written by the backend, beside the runs.
