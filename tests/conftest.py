@@ -183,6 +183,20 @@ def app(qapp):
     return qapp
 
 
+def _discard(window) -> None:
+    """Close a window and delete it, with everything it owns.
+
+    A closed window lives on, some 70 top-level widgets with it, and what was
+    posted to them waits for the next event loop. After three files of window
+    tests that turn took 3 s, charged to whichever test came next.
+    """
+    from PySide6.QtCore import QCoreApplication, QEvent
+
+    window.close()
+    window.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+
 @pytest.fixture
 def main_window(app, tmp_path, monkeypatch):
     """A ResistanceMeterApp on a temp config, with no instrument involved.
@@ -223,7 +237,7 @@ def main_window(app, tmp_path, monkeypatch):
 
     yield window
 
-    window.close()
+    _discard(window)
 
 
 @pytest.fixture
@@ -278,7 +292,7 @@ def sim_window_factory(app, tmp_path, monkeypatch):
             window.stop_current_measurement()
             wait_until(lambda: not window.measurement_running, timeout=3.0, app=app)
         window._stop_aux_preview()
-        window.close()
+        _discard(window)
 
 
 @pytest.fixture
