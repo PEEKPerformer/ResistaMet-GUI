@@ -44,9 +44,14 @@ _PRLGX_INTFC = re.compile(r'^(?i:PRLGX-(?:ASRL|TCPIP))\d*::.+::INTFC$')
 
 
 class SettingsModel(BaseModel):
-    """Base for every settings group: unknown keys pass through."""
+    """Base for every settings group: unknown keys pass through.
 
-    model_config = ConfigDict(extra='allow', validate_assignment=True)
+    No setting may be infinite or NaN. A bound on one side only does not say
+    so: ``ge=0`` let through a cable null of infinity, and every resistance
+    of the run was minus infinity.
+    """
+
+    model_config = ConfigDict(extra='allow', validate_assignment=True, allow_inf_nan=False)
 
 
 class InstrumentSettings(SettingsModel):
