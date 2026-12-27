@@ -60,7 +60,7 @@ export function SweepView() {
     return sweep.legs.length > 0 ? unfinished(sweep.legs) : null;
   }, [run.own, sweep.result, sweep.legs, ranAsk]);
   const shown = run.running || finding !== null;
-  const after = useNextSample(useMemo(() => feed.samples.map(({ name }) => name), [feed.samples]));
+  const after = useNextSample(feed);
   const file = useResultFile(ended?.path ?? null);
   const current = run.running ? undefined : feed.current;
   const { compare, ghosts, askOf } = useEarlierSweeps(feed.samples, current);

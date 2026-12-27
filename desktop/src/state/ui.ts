@@ -2,7 +2,7 @@
 // is called, whether the log is open. What of it outlives a launch is decided
 // in lib/uiState.ts.
 
-import { asStored, restoreUi, withOperator, type UiState, type View } from "../lib/uiState";
+import { asStored, restoreUi, withNextSample, withOperator, withSample, withStart, withView, type UiState, type View } from "../lib/uiState";
 import { keepStored, newStore, stored, useStore } from "./store.ts";
 
 export type { UiState, View };
@@ -22,8 +22,10 @@ function set<K extends keyof UiState>(key: K, value: UiState[K]): void {
   if (ui.get()[key] !== value) ui.set({ ...ui.get(), [key]: value });
 }
 
-export const setView = (view: View): void => set("view", view);
-export const setSampleName = (sampleName: string): void => set("sampleName", sampleName);
+export const setView = (view: View): void => ui.set(withView(ui.get(), view));
+export const setSampleName = (name: string): void => ui.set(withSample(ui.get(), name));
+export const noteSampleStarted = (on: View, sample: string): void => ui.set(withStart(ui.get(), on, sample));
+export const countUpSample = (next: string): void => ui.set(withNextSample(ui.get(), next));
 export const setLogOpen = (logOpen: boolean): void => set("logOpen", logOpen);
 export const setTheme = (theme: UiState["theme"]): void => set("theme", theme);
 

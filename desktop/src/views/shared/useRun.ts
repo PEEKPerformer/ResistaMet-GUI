@@ -11,7 +11,7 @@ import { runGoing } from "../../lib/runState";
 import { startBlockers, type Blocker } from "../../lib/startBlockers";
 import { runPanelSettings, useSession } from "../../state/session";
 import { useRefused } from "../../state/refusedText";
-import { useUi } from "../../state/ui";
+import { noteSampleStarted, useUi } from "../../state/ui";
 import { useModeSettings, type ModeSettings } from "./useModeSettings";
 import { useRunCommands, type RunCommands } from "../../app/useRunCommands";
 
@@ -84,6 +84,8 @@ export function useNewRun(mode: Mode): Run {
       if (username === null) return;
       const { run_id } = await api.start({ mode, sample_name: sampleName.trim(), username, overrides, test: test?.request ?? null, ...(await extra?.()) });
       setOwnRun(run_id);
+      // Not at the press: the last run's result is still there then.
+      noteSampleStarted(settings.tab, sampleName);
     });
 
   // During a run the panel is the run's, read-only; the tab's values wait
