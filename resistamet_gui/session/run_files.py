@@ -98,8 +98,8 @@ def missing_rows(exporter) -> str:
 
 
 def open_exporter(base_path, mode, settings, username, sample_name, instrument_idn, start_time,
-                   aux_columns=None, aux_units=None, on_compress=None, on_large_file=None, effective=None, spot=None,
-                   on_warning=None, said=None):
+                   aux_columns=None, aux_units=None, effective=None, spot=None, say=None,
+                   said=None):
     """Build the run's exporter. Returns (exporter, primary filename).
 
     ``effective``: settings the instrument reported back after configuration,
@@ -110,8 +110,8 @@ def open_exporter(base_path, mode, settings, username, sample_name, instrument_i
 
     ``said``: the run's ``events.said``.
 
-    ``on_warning``: the run's ``events.warn``, for what the exporter has to
-    tell the operator (see ``make_exporter``).
+    ``say``: the run's ``events.log``, for what the exporter has to tell the
+    operator (see ``make_exporter``).
     """
     columns, units = get_column_config(mode, settings['measurement'],
                                        aux_columns=aux_columns, aux_units=aux_units)
@@ -134,9 +134,7 @@ def open_exporter(base_path, mode, settings, username, sample_name, instrument_i
         columns=columns,
         units=units,
         output_settings=settings.get('output'),
-        on_compress=on_compress,
-        on_large_file=on_large_file,
-        on_warning=on_warning,
+        say=say,
     )
     try:
         primary_paths = exporter.output_paths
