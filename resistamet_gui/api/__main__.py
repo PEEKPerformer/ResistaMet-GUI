@@ -201,18 +201,16 @@ def check_visa(args) -> int:
     """
     from .. import visa_backend
 
+    # Read-only: a diagnostic must not create the config it is asked about,
+    # nor run the migrations that rewrite profiles.
+    config = (ConfigManager(config_file=args.config, read_only=True)
+              if args.config else ConfigManager(read_only=True))
     library, interface = args.visa_library, args.gpib_interface
-    if library is None or interface is None:
-        # Read-only: a diagnostic must not create the config it is asked
-        # about, nor run the migrations that rewrite profiles.
-        config = (ConfigManager(config_file=args.config, read_only=True)
-                  if args.config else ConfigManager(read_only=True))
-        if library is None:
-            library = config.get_visa_library()
-        if interface is None:
-            interface = config.get_gpib_interface()
-    report = visa_backend.report(library, probe_bus=(args.check_visa == 'bus'),
-                                 gpib_interface=interface)
+    report = visa_backend.report(
+        config.get_visa_library() if library is None else library,
+        probe_bus=(args.check_visa == 'bus'),
+        gpib_interface=config.get_gpib_interface() if interface is None else interface,
+        address=config.get_gpib_address())
     print(json.dumps(report), flush=True)
     return 0 if report.get('ok') else 1
 
