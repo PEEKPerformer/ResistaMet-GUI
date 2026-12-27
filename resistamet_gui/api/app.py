@@ -187,6 +187,22 @@ def agent_limit_verdict(session: MeasurementSession, profile: dict, mode: str,
     return check_agent_limits(settings, mode, profile.get('agent_limits'), instrument)
 
 
+def refuse_unknown_user(state: ApiState, username: str, role: str) -> None:
+    """422 when a role other than ``ui`` names a user who has no profile here.
+
+    The run's file and settings belong to that person. A misspelt name would
+    file the run under somebody who does not exist, on the default settings,
+    and nobody at the window would have chosen either. A backend that was
+    given its profiles without a config has no list to check against.
+    """
+    config = state.stored_config
+    if role == UI_ROLE or config is None or username in config.get_users():
+        return
+    known = ', '.join(config.get_users()) or 'none yet'
+    raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                         detail=f"there is no user '{username}'; the users are: {known}")
+
+
 def busy_as_conflict(exc: SessionBusy) -> HTTPException:
     return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
 

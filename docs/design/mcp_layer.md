@@ -151,6 +151,9 @@ agent_limits:
   members' included, and any new user would put it back to 30 V. Limits
   already stored in profiles are read as the strictest of them until a person
   sets the machine's own.
+- **A run needs a real user.** An agent's start, or dry run, for a name that
+  has no profile is refused: nobody chose that name's settings, and its file
+  would sit under a person who does not exist.
 - **What is checked.** The check runs on the resolved settings, the same
   values the hazard check sees. For each mode it takes the worst case of what
   the run could put on the device. A sweep takes its whole range. A current

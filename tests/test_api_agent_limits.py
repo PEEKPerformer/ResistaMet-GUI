@@ -271,6 +271,35 @@ class TestStartAsAnAgent:
         assert 'vsource_voltage' in reply.json()['detail']
 
 
+class TestTheUserAnAgentNames:
+    """An agent's run belongs to a person who has a profile here."""
+
+    BODY = {'mode': 'source_v', 'sample_name': 's', 'overrides': {'vsource_voltage': 5.0}}
+
+    @pytest.mark.parametrize('username', ['mallory', 'Alice', 'alice2'])
+    def test_an_unknown_one_is_refused_before_anything_opens(self, agent, ui, fake_rm,
+                                                             username):
+        reply = agent.post('/session/start', json={**self.BODY, 'username': username})
+        assert reply.status_code == 422
+        assert username in reply.json()['detail'] and 'alice' in reply.json()['detail']
+        assert fake_rm.opened == []
+        assert ui.get('/session').json()['run_id'] is None
+
+    def test_the_dry_run_refuses_it_too(self, agent):
+        body = {'mode': 'source_v', 'overrides': {}}
+        refused = agent.post('/settings/resolve', json={**body, 'username': 'mallory'})
+        assert refused.status_code == 422
+        assert 'mallory' in refused.json()['detail']
+        assert agent.post('/settings/resolve',
+                          json={**body, 'username': 'alice'}).status_code == 200
+
+    def test_the_window_is_not_held_to_it(self, ui, fake_rm, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)  # the default data directory is relative
+        assert ui.post('/session/start',
+                       json={**self.BODY, 'username': 'mallory'}).status_code == 202
+        _end(ui)
+
+
 class TestTheConnectedModel:
     """The fake instrument answers *IDN? as a 2420: 63 V, 3.15 A, 66 W."""
 

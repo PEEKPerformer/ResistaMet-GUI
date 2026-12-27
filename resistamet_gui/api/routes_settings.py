@@ -24,7 +24,7 @@ from ..schema.settings_modes import MODE_MODELS, PROMPT_TIMEOUT_MAX_S, RunReques
 from ..session.manager import MeasurementSession, SessionBusy
 from ..session.vdp_run import wiring_protocol
 from .app import (UI_ROLE, agent_limit_verdict, busy_as_conflict, get_session,
-                  require_token)
+                  refuse_unknown_user, require_token)
 
 router = APIRouter(tags=["settings"])
 
@@ -336,6 +336,7 @@ def resolve(body: ResolveRequest, request: Request,
     if body.mode not in MODE_MODELS:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                              detail=f"unknown mode '{body.mode}'")
+    refuse_unknown_user(request.app.state.api, body.username, role)
     profile = _config(request).get_user_settings(body.username)
     resolved = resolve_run_settings(profile, body.mode, body.overrides, strict=body.strict)
     hazard = resolved.hazard

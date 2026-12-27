@@ -17,7 +17,7 @@ from ..session.instrument_lock import InstrumentBusy
 from ..session.manager import MeasurementSession, SessionBusy
 from ..session.status import SafetyAckFields
 from .app import (UI_ROLE, agent_limit_verdict, busy_as_conflict, get_session,
-                  require_token)
+                  refuse_unknown_user, require_token)
 
 router = APIRouter(prefix="/session", tags=["session"])
 
@@ -96,10 +96,11 @@ def start(body: RunRequest, request: Request,
     model, and it forbids unknown fields, so a misspelt one is a 422 naming
     it rather than a run that quietly ignored what the client asked for.
 
-    Every role but ``ui`` is held to this machine's agent limits and the
-    connected model's (``docs/design/mcp_layer.md`` M4), on the settings the
-    session resolved for this run, before anything opens. Beyond them is a
-    422 whose detail lists each violation. The window is never checked.
+    Every role but ``ui`` must name a user who has a profile, and is held to
+    this machine's agent limits and the connected model's
+    (``docs/design/mcp_layer.md`` M4), on the settings the session resolved
+    for this run, before anything opens. Beyond them is a 422 whose detail
+    lists each violation. The window is never checked.
 
     The same roles are asked the touch-safety question on a hazardous run
     even where the profile silenced it (M5): a person silenced it for the
@@ -108,6 +109,7 @@ def start(body: RunRequest, request: Request,
     The run records the role that started it (M6), from the token: the body
     cannot say, and a ``started_by`` in it is refused like any unknown field.
     """
+    refuse_unknown_user(request.app.state.api, body.username, role)
     profile = request.app.state.api.profile_provider(body.username)
 
     def within_agent_limits(settings):
