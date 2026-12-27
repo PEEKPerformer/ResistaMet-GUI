@@ -98,10 +98,11 @@ def rows_lateral_factor(measurement: Dict[str, Any]) -> Optional[float]:
     On the F84 path the rows' Rs also carries the thickness term F(w/S). That
     term is divided out, because the factors this is compared with are
     thin-sheet, lateral-only values and F84 keeps thickness as a separate
-    multiplicative correction; for w/S < 0.4 it is 1 and nothing changes.
+    multiplicative correction; for w/S < 0.4 it is 1 and nothing changes, and
+    with no thickness entered the rows apply none.
 
-    None when the rows have no finite Rs to speak of (the F84 path with no
-    thickness entered).
+    None when the rows have no finite Rs: the probe does not fit on a sample
+    of the size entered.
     """
     reading = {'voltage': 1e-3, 'current': 1e-3}          # V/I = 1 ohm
     # Model and NPLC only feed the uncertainty columns, not Rs.
@@ -111,8 +112,8 @@ def rows_lateral_factor(measurement: Dict[str, Any]) -> Optional[float]:
     if not (_is_finite(rs) and _is_finite(ratio)) or ratio == 0:
         return None
     factor = rs / ratio
-    if derived.get('method') == 'f84':
-        thickness_cm = float(measurement.get('fpp_thickness_um') or 0.0) * 1e-4
+    thickness_cm = float(measurement.get('fpp_thickness_um') or 0.0) * 1e-4
+    if derived.get('method') == 'f84' and thickness_cm > 0:
         spacing_cm = float(measurement.get('fpp_spacing_cm') or _DEFAULT_SPACING_CM)
         thickness_term = f_thickness_correction(thickness_cm, spacing_cm)
         if not _is_finite(thickness_term) or thickness_term == 0:

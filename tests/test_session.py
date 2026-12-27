@@ -1466,10 +1466,15 @@ class TestTheWarningIsAboutTheFactorTheRowsUse:
         assert sink.of_type('run_ended')[0].payload['ok'] is True
 
     def test_without_a_rows_factor_the_message_says_centre(self, session, sink, fake_rm, profile):
-        # The F84 path with no thickness has no Rs, so nothing to compare.
+        # The size for the correction is one the probe does not fit on, so the
+        # rows have no Rs to compare. (A missing thickness is no such case: Rs
+        # needs none.)
         spot = {'map_id': 'wafer7', 'index': 2, 'label': 'rim', 'x_mm': 20.0, 'y_mm': 0.0,
                 'angle_deg': 90.0}
-        session.start(_on_a_wafer(profile), 'four_point', 'wafer1', 'alice', spot=spot)
+        settings = _on_a_wafer(profile)
+        settings['measurement'].update(fpp_sample_shape='circle', fpp_sample_diameter_mm=50.8,
+                                       fpp_diameter_cm=0.2)
+        session.start(settings, 'four_point', 'wafer1', 'alice', spot=spot)
         assert _wait_for(lambda: session.state == 'idle')
         warning = sink.of_type('geometry_warning')[0].payload
         assert warning['compared_with'] == 'centre'
