@@ -9,13 +9,18 @@ import { Backend } from "./backend.ts";
 import { serveBundle } from "./bundle.ts";
 
 interface Fixtures {
+  /** What the simulated instrument measures, as the backend's own arguments:
+   *  ["--sim-resistance", "1e8"]. */
+  simulator: string[];
   backend: Backend;
   app: App;
 }
 
 export const test = base.extend<Fixtures>({
-  backend: async ({}, use, testInfo) => {
-    const backend = new Backend(testInfo.outputPath("backend"));
+  simulator: [[], { option: true }],
+
+  backend: async ({ simulator }, use, testInfo) => {
+    const backend = new Backend(testInfo.outputPath("backend"), simulator);
     await backend.start();
     await use(backend);
     await backend.close();

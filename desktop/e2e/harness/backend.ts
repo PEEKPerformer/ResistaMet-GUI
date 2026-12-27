@@ -29,7 +29,10 @@ export class Backend {
 
   /** `folder` is the backend's home, its working directory and where it keeps
    *  config.json; it outlives a kill, as a lab PC's disk does. */
-  constructor(private readonly folder: string) {}
+  constructor(
+    private readonly folder: string,
+    private readonly simulator: readonly string[] = [],
+  ) {}
 
   async start(): Promise<void> {
     await mkdir(this.folder, { recursive: true });
@@ -37,7 +40,7 @@ export class Backend {
     const port = this.url ? new URL(this.url).port : "0";
     const child = spawn(
       python(),
-      ["-m", "resistamet_gui.api", "--simulate", "--port", port, "--token", TOKEN, "--config", join(this.folder, "config.json")],
+      ["-m", "resistamet_gui.api", "--simulate", "--port", port, "--token", TOKEN, "--config", join(this.folder, "config.json"), ...this.simulator],
       {
         cwd: this.folder,
         env: {
@@ -131,6 +134,11 @@ export class Backend {
   }
 
   // --- what is on disk ------------------------------------------------------
+
+  /** Where something of this backend's is on disk. */
+  path(...parts: string[]): string {
+    return join(this.folder, ...parts);
+  }
 
   /** The names of the files an operator's runs have written, oldest first. */
   async dataFiles(operator: string): Promise<string[]> {
