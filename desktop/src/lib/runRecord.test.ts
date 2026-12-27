@@ -6,7 +6,7 @@ import { NO_RUNS, contactLost, fileOpened, readRuns, restarted, runEnded, runSta
 const FILE = "/data/ada/1799_film-3.csv";
 
 function status(over: Partial<SessionStatus> = {}): SessionStatus {
-  return { state: "running", run_id: "run-3", mode: "source_v", path: FILE, instrument: null, last_seq: 0, pending_prompt: null, started_by: "ui", ...over };
+  return { state: "running", run_id: "run-3", mode: "source_v", path: FILE, instrument: null, instrument_state: null, last_seq: 0, pending_prompt: null, started_by: "ui", ...over };
 }
 
 /** A process that has just started: nothing run yet. */

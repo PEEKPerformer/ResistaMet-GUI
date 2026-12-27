@@ -28,6 +28,7 @@ from ..schema.spots import SpotRequest, check_spot_mode
 from .continuous_run import ContinuousRun
 from .control import InvalidPromptChoice, RunControl
 from .emitter import EventEmitter
+from .events import InstrumentStatePayload
 from .instrument_lock import HeldInstrument, InstrumentBusy, hold_instrument
 from .status import InstrumentInfo, PendingPrompt, SessionStatus
 from .vdp_run import VdpRun
@@ -60,6 +61,8 @@ class MeasurementSession:
         self._last_event_seq = 0
         #: The instrument as last seen by a run or by identify(); see status().
         self._instrument: Optional[InstrumentInfo] = None
+        #: What it last reported in the current (or last) run; see status().
+        self._instrument_state: Optional[InstrumentStatePayload] = None
         self._mode: Optional[str] = None
         #: Who started the current (or last) run, as start() was told.
         self._started_by: Optional[str] = None
@@ -114,6 +117,7 @@ class MeasurementSession:
                 detail=dict(prompt.detail),
             ),
             instrument=self._instrument,
+            instrument_state=self._instrument_state,
         ).model_dump()
 
     # --- commands ---------------------------------------------------------
@@ -411,6 +415,10 @@ class MeasurementSession:
             # Kept for status(): the event itself is gone for a client that
             # connects, or reloads, after it was sent.
             self._instrument = InstrumentInfo(**event.payload)
+        if event.type == 'run_started':
+            self._instrument_state = None
+        if event.type == 'instrument_state':
+            self._instrument_state = InstrumentStatePayload(**event.payload)
         self._sink(event)
 
     def _require_run(self):

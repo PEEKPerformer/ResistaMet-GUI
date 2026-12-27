@@ -11,6 +11,7 @@ A run is executed on the test's own thread and driven from its event stream.
 import copy
 import csv
 import math
+import threading
 import time
 
 import pytest
@@ -640,3 +641,27 @@ def test_asked_and_reported_are_kept_apart(run):
     outcome = run('four_point', before=lambda dev: dev.ignore(':SYST:RSEN'))
     state = outcome.sink.of_type('instrument_state')[0].payload
     assert (state['asked']['sense'], state['reported']['sense']) == ('4-wire', '2-wire')
+
+
+def test_a_client_that_reloads_reads_it_from_the_status(fake_rm, tmp_path):
+    """The event is one of thousands by then and may be out of the history."""
+    from resistamet_gui.session.manager import MeasurementSession
+    seen, ended = [], threading.Event()
+
+    def sink(event):
+        if event.type in ('run_started', 'sample'):
+            seen.append(session.status()['instrument_state'])
+        elif event.type == 'run_ended':
+            ended.set()
+    session = MeasurementSession(sink)
+    profile = copy.deepcopy(DEFAULT_SETTINGS)
+    profile['measurement'].update({**FAST, 'fpp_voltage_compliance': 5.0,
+                                   'fpp_samples': 1})
+    profile['file']['data_directory'] = str(tmp_path)
+    for _ in range(2):      # the second run starts with nothing reported again
+        ended.clear()
+        session.start(profile, 'four_point', 'wafer', 'alice')
+        assert ended.wait(10.0)
+        session.close(timeout=10.0)
+    assert [state and state['reported']['sense'] for state in seen] == \
+        [None, '4-wire', None, '4-wire']

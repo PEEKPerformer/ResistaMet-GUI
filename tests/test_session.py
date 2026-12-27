@@ -330,6 +330,7 @@ class TestStatus:
         assert session.status() == {
             'state': 'idle', 'run_id': None, 'mode': None, 'started_by': None, 'path': None,
             'last_seq': 0, 'pending_prompt': None, 'instrument': None,
+            'instrument_state': None,
         }
 
     def test_a_pending_prompt_is_reported_in_full(self, session, sink, fake_rm, profile):

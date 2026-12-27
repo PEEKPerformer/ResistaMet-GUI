@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Literal, Optional
 from pydantic import Field, StrictBool, model_validator
 
 from ..safety import MAX_SILENCE_DAYS, SECONDS_PER_DAY
-from .events import EventModel
+from .events import EventModel, InstrumentStatePayload
 
 #: ``idle``; ``identifying`` while ``identify`` holds the bus; the rest belong
 #: to a run. ``awaiting_prompt`` and ``paused`` are read off the run's control.
@@ -102,3 +102,6 @@ class SessionStatus(EventModel):
     #: found, whichever is newer; None until one has happened. A client that
     #: reloads has lost the event that said so, and reads it back here.
     instrument: Optional[InstrumentInfo]
+    #: The run's newest ``instrument_state`` event, for the same reason. None
+    #: before the first reading: until then nothing has been reported.
+    instrument_state: Optional[InstrumentStatePayload]
