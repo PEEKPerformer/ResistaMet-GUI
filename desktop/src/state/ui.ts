@@ -2,7 +2,7 @@
 // is called, whether the log is open. What of it outlives a launch is decided
 // in lib/uiState.ts.
 
-import { asStored, restoreUi, withNextSample, withOperator, withSample, withStart, withView, type UiState, type View } from "../lib/uiState";
+import { asStored, nameOn, restoreUi, withListed, withOperator, withResult, withSample, withStart, type UiState, type View } from "../lib/uiState.ts";
 import { keepStored, newStore, stored, useStore } from "./store.ts";
 
 export type { UiState, View };
@@ -16,16 +16,21 @@ const ui = newStore(restoreUi(stored(LASTING_KEY), stored(LAUNCH_KEY, "session")
   keepStored(LAUNCH_KEY, launch, "session");
 });
 export const getUi = ui.get;
-export const useUi = () => useStore(ui);
+/** `sampleName`: what stands in the field of the screen that is open. */
+export const useUi = () => {
+  const state = useStore(ui);
+  return { ...state, sampleName: nameOn(state, state.view) };
+};
 
 function set<K extends keyof UiState>(key: K, value: UiState[K]): void {
   if (ui.get()[key] !== value) ui.set({ ...ui.get(), [key]: value });
 }
 
-export const setView = (view: View): void => ui.set(withView(ui.get(), view));
+export const setView = (view: View): void => set("view", view);
 export const setSampleName = (name: string): void => ui.set(withSample(ui.get(), name));
-export const noteSampleStarted = (on: View, sample: string): void => ui.set(withStart(ui.get(), on, sample));
-export const countUpSample = (next: string): void => ui.set(withNextSample(ui.get(), next));
+export const noteSampleStarted = (runId: string, on: View, sample: string): void => ui.set(withStart(ui.get(), runId, on, sample));
+export const noteSampleMeasured = (runId: string | null, sample: string | null): void => ui.set(withResult(ui.get(), runId, sample));
+export const passOver = (names: readonly string[]): void => ui.set(withListed(ui.get(), names));
 export const setLogOpen = (logOpen: boolean): void => set("logOpen", logOpen);
 export const setTheme = (theme: UiState["theme"]): void => set("theme", theme);
 

@@ -90,8 +90,9 @@ export function useNewRun(mode: Mode): Run {
       if (username === null) return;
       const { run_id } = await api.start({ mode, sample_name: sampleName.trim(), username, overrides, test: test?.request ?? null, ...(await extra?.()) });
       setOwnRun(run_id);
-      // Not at the press: the last run's result is still there then.
-      noteSampleStarted(settings.tab, sampleName);
+      // A film has one name for its spots, and an instrument is checked with
+      // the same resistor the next time: these do not count up.
+      if (mode !== "four_point" && !test?.definition.instrument_log) noteSampleStarted(run_id, settings.tab, sampleName);
     });
 
   // During a run the panel is the run's, read-only; the tab's values wait
