@@ -122,6 +122,20 @@ class ConnectionRefusal(EventModel):
     diagnosis: ConnectionDiagnosis
 
 
+class Health(EventModel):
+    """What ``GET /health`` answers: the backend is up, and which one it is."""
+
+    status: Literal['ok']
+    version: str
+    #: The commit the running code came from, or ``unknown`` (``build_info``).
+    commit: str
+    #: Whether that code had been changed since the commit; None when unknown.
+    dirty: Optional[bool]
+    #: The asking program's name and version, as it gave them.
+    client: Optional[str]
+    client_version: Optional[str]
+
+
 class SessionStatus(EventModel):
     """One session: its state and the run it is on, or was last on."""
 

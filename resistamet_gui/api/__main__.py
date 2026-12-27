@@ -37,6 +37,7 @@ import socket
 import sys
 import threading
 
+from ..build_info import build_info
 from ..config import ConfigManager
 from ..session.instrument_lock import name_this_process
 from ..session.manager import MeasurementSession
@@ -236,6 +237,7 @@ def main(argv=None):
     # started this by hand.
     name_this_process('ResistaMet backend' if args.no_watchdog else 'ResistaMet desktop app')
     app, session, token = build(args)
+    logger.info("ResistaMet backend %s", build_info())
 
     # Bind before serving so the handshake can name the real port: with
     # --port 0 the OS picks it, and the parent cannot connect to a port we

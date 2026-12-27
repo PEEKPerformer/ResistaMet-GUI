@@ -98,6 +98,68 @@
       "title": "ConnectionRefusal",
       "type": "object"
     },
+    "Health": {
+      "additionalProperties": false,
+      "description": "What ``GET /health`` answers: the backend is up, and which one it is.",
+      "properties": {
+        "client": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client"
+        },
+        "client_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Version"
+        },
+        "commit": {
+          "title": "Commit",
+          "type": "string"
+        },
+        "dirty": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Dirty"
+        },
+        "status": {
+          "const": "ok",
+          "title": "Status",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "version",
+        "commit",
+        "dirty",
+        "client",
+        "client_version"
+      ],
+      "title": "Health",
+      "type": "object"
+    },
     "IdentifyReply": {
       "$defs": {
         "ConnectionDiagnosis": {

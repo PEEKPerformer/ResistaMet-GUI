@@ -26,18 +26,20 @@ from typing import Callable, Dict, Iterable, Optional
 import json
 import math
 
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from ..build_info import build_info
 from ..config import ConfigSaveError
 from ..connection import ConnectFailed, InstrumentBusy, diagnose
 from ..schema.agent_limits import AgentLimitCheck, check_agent_limits
+from ..schema.settings_modes import CLIENT_TEXT_PATTERN
 from ..session.manager import MeasurementSession, SessionBusy
-from ..session.status import ConnectionRefusal
+from ..session.status import ConnectionRefusal, Health
 from .agent_access import AgentAccess
 
 logger = logging.getLogger(__name__)
@@ -291,9 +293,18 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
 
         app.state.api.hub.bind(asyncio.get_running_loop())
 
+    # Now, not at the first request: what git says later may not be what runs.
+    build = build_info()
+
     @app.get("/health")
-    def health():
-        """Unauthenticated: liveness only, nothing about the instrument."""
-        return {"status": "ok"}
+    def health(client: Optional[str] = Query(default=None, pattern=CLIENT_TEXT_PATTERN),
+               client_version: Optional[str] = Query(default=None, pattern=CLIENT_TEXT_PATTERN)):
+        """Unauthenticated: alive, and which build. Nothing about the instrument.
+
+        A client that names itself and its version gets them back, so that
+        the two halves of an install can be read off one reply.
+        """
+        return Health(status='ok', version=build.version, commit=build.commit, dirty=build.dirty,
+                      client=client, client_version=client_version).model_dump()
 
     return app

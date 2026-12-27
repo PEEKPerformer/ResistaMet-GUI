@@ -36,6 +36,18 @@ export interface ConnectionDiagnosis {
 }
 
 /**
+ * What ``GET /health`` answers: the backend is up, and which one it is.
+ */
+export interface Health {
+  client: string | null;
+  client_version: string | null;
+  commit: string;
+  dirty: boolean | null;
+  status: "ok";
+  version: string;
+}
+
+/**
  * What ``POST /instruments/identify`` answers when something did.
  *
  * ``diagnosis`` is set when that something is not a supported model.

@@ -140,7 +140,7 @@ Non-finite floats (an unmeasured temperature, an uncertainty that could not be c
 
 | Method and path | Request | Reply | Errors |
 |---|---|---|---|
-| `GET /health` | | `{"status": "ok"}`. No token. Liveness only. | |
+| `GET /health` | query `client`, `client_version` (optional) | `{"status": "ok", "version", "commit", "dirty", "client", "client_version"}`. No token. `commit` is the commit the backend was built or run from, `dirty` whether the code had been changed since; `"unknown"` and null for an install that does not say. `client` and `client_version` are the caller's own, handed back. | 422 a name or version that is not a short plain token |
 | `GET /session` | | `SessionStatus` | |
 | `POST /session/start` | `RunRequest` (below) | **202** `{"run_id": "run-3"}` | 409 session not idle; 409 [instrument held by another process](#the-instrument-lock); 422 request malformed (FastAPI's error list: an unknown field, an unknown mode, a spot on a mode other than four-point) or settings rejected (`detail` is a string of `key: message` pairs); 422 a role other than `ui` asks for a run beyond the [agent limits](#agent-limits) (`detail` is an object with `message` and `violations`) |
 | `POST /session/stop` | | `SessionStatus` | Never fails; a no-op when idle |
