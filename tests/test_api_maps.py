@@ -1,5 +1,6 @@
 """The map routes: assembled from the operator's run files, read-only."""
 import copy
+import json
 
 import pytest
 
@@ -144,3 +145,47 @@ class TestARunShowsUpInItsMap:
         body = client.get('/maps/wafer9?user=alice').json()
         assert [spot['label'] for spot in body['spots']] == ['centre']
         assert body['spots'][0]['stats']['n'] == 3
+
+
+class TestChanging:
+    SLIPPED = {'action': 'exclude', 'file': '1003_wafer7_4PP_1mA.csv', 'reason': 'probe slipped'}
+
+    def test_a_spot_left_out_is_out_of_the_map_and_of_its_file(self, client, data_root):
+        changed = client.patch('/maps/wafer7?user=alice', json=self.SLIPPED)
+        assert changed.status_code == 200, changed.text
+        assert changed.json()['rs']['mean'] == 100.0
+        assert client.get('/maps/wafer7?user=alice').json() == changed.json()
+        stored = json.loads((data_root / 'alice' / 'wafer7_map.json').read_text())
+        assert stored['spots'][1]['excluded']['reason'] == 'probe slipped'
+        assert stored['rs']['mean'] == 100.0
+
+    def test_an_agent_may_not(self, app, client):
+        app.state.api.add_token('agent-token', 'agent')
+        reply = client.patch('/maps/wafer7?user=alice', json=self.SLIPPED,
+                             headers={'Authorization': 'Bearer agent-token'})
+        assert reply.status_code == 403
+        assert client.get('/maps/wafer7?user=alice').json()['rs']['n'] == 2
+
+    def test_a_run_that_was_measured_again_is_a_conflict(self, client):
+        reply = client.patch('/maps/wafer7?user=alice',
+                             json={**self.SLIPPED, 'file': '1002_wafer7_4PP_1mA.csv'})
+        assert reply.status_code == 409
+
+    def test_no_reason_no_exclusion(self, client):
+        without = {key: value for key, value in self.SLIPPED.items() if key != 'reason'}
+        assert client.patch('/maps/wafer7?user=alice', json=without).status_code == 422
+
+    def test_a_folder_that_takes_no_file_is_said(self, client, monkeypatch):
+        from resistamet_gui.session import map_edits
+
+        def full(target, data):
+            raise OSError(28, 'No space left on device')
+        monkeypatch.setattr(map_edits, 'write_atomically', full)
+        reply = client.patch('/maps/wafer7?user=alice', json=self.SLIPPED)
+        assert reply.status_code == 500
+        assert 'No space left' in reply.json()['detail']
+
+    def test_the_list_of_decisions_is_not_a_run(self, client):
+        client.patch('/maps/wafer7?user=alice', json=self.SLIPPED)
+        names = [file['name'] for file in client.get('/results?user=alice').json()['files']]
+        assert len(names) == 4 and all('_4PP_' in name for name in names)

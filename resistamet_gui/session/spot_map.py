@@ -6,6 +6,10 @@ holds a map together, so it is rebuilt from the files whenever it is asked
 for: read the headers and footers, keep the newest run of each spot index,
 and take the spread between the spots' means.
 
+What people decided about a spot afterwards -- to leave it out, its right name
+or place -- is read from ``<map_id>_map_edits.json`` (``map_edits.py``) and laid
+over what the run files say.
+
 The summary is also written beside the runs as ``<map_id>_map.json`` so the
 archive holds the map and not only whichever UI happened to be open. The
 summary is derived data and is replaced whole; the run files are only ever
@@ -22,17 +26,19 @@ import math
 import re
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 from pydantic import Field
 
 from ..data_export import parse_metadata
-from ..schema.spots import MAP_ID_PATTERN
+from ..schema.spots import MAP_ID_PATTERN, MapEditRequest
 from .events import EventModel, SpotStats
+from .map_edits import MapEdit, read_map_edits, record_map_edit
 from .map_files import brief, check_map_id, write_atomically
 from .map_image import MapImage, read_map_image
 from .run_files import MODE_FILE_TAGS
+from .spot_record import SpotRecord, position_message, spot_record_from_settings
 
 logger = logging.getLogger(__name__)
 
@@ -56,8 +62,20 @@ _TEXT_KEYS = ('spot.map_id', 'spot.label', 'sample', 'started_at', 'spot_stats.e
 QUANTITIES = ('rs', 'rho', 'sigma')
 
 
+class SpotExclusion(EventModel):
+    """Why a spot does not count, who said so and when."""
+
+    reason: str
+    by: str
+    at: str
+
+
 class MapSpot(EventModel):
-    """One spot of a map: the newest run with that index."""
+    """One spot of a map: the newest run with that index.
+
+    ``label``, the position and what it costs are with any later correction;
+    the run's file keeps what was entered when it was measured.
+    """
 
     index: int
     label: str
@@ -75,6 +93,8 @@ class MapSpot(EventModel):
     file: str
     #: Older runs of the same index, newest first. Kept on disk, not used.
     superseded: List[str] = Field(default_factory=list)
+    #: Set for a spot left out of the map's statistics; its readings stay.
+    excluded: Optional[SpotExclusion] = None
     stats: SpotStats
 
 
@@ -99,7 +119,13 @@ class SkippedRun(EventModel):
 
 
 class SpotMap(EventModel):
-    """A map: its spots in index order and the spread between them."""
+    """A map: its spots in index order and the spread between them.
+
+    The spread is over the spots that are not ``excluded``. ``edits`` is every
+    decision people made about them, oldest first. ``edits_unread`` says why
+    those could not be read, and then nothing is left out: do not take the
+    mean for the one somebody settled on.
+    """
 
     map_id: str
     #: None when no photograph was stored for the map.
@@ -109,6 +135,8 @@ class SpotMap(EventModel):
     rho: InterSpotStats
     sigma: InterSpotStats
     skipped: List[SkippedRun] = Field(default_factory=list)
+    edits: List[MapEdit] = Field(default_factory=list)
+    edits_unread: Optional[str] = None
 
 
 def inter_spot_statistics(means: List[Optional[float]]) -> InterSpotStats:
@@ -272,31 +300,62 @@ def _map_spot(path: Path, meta: Dict[str, Any], stats: SpotStats) -> MapSpot:
     )
 
 
-def assemble_map(directory: Union[str, Path], map_id: str) -> SpotMap:
-    """The map ``map_id`` as the run files in ``directory`` describe it.
-
-    The newest run of each spot index stands for the spot; older ones are
-    listed as superseded. A run that cannot stand for a spot -- it has no
-    footer because it never finished, or no sample outside compliance -- is
-    listed under ``skipped`` and does not displace a good earlier run.
-    """
-    check_map_id(map_id)
-    runs, unreadable = _map_runs(Path(directory))
-    spots, skipped = spots_of([run for run in runs if str(run[1]['spot.map_id']) == map_id])
-    return SpotMap(
-        map_id=map_id,
-        image=read_map_image(directory, map_id),
-        spots=spots,
-        rs=inter_spot_statistics([spot.stats.rs.mean for spot in spots]),
-        rho=inter_spot_statistics([spot.stats.rho.mean for spot in spots]),
-        sigma=inter_spot_statistics([spot.stats.sigma.mean for spot in spots]),
-        skipped=sorted(unreadable + skipped, key=lambda run: run.file),
-    )
+#: Header ``params`` -> the setting it recorded, for all that decides how the
+#: rows got Rs and rho.
+_CORRECTION_PARAMS = {
+    'probe_spacing_cm': 'fpp_spacing_cm',
+    'thickness_um': 'fpp_thickness_um',
+    'k_factor': 'fpp_k_factor',
+    'alpha': 'fpp_alpha',
+    'model': 'fpp_model',
+    'diameter_cm': 'fpp_diameter_cm',
+    'geometry': 'fpp_geometry',
+    'temperature_c': 'fpp_temperature_c',
+    'dopant_type': 'fpp_dopant_type',
+}
 
 
-def spots_of(runs: List[Tuple[Path, Dict[str, Any]]]) -> Tuple[List[MapSpot], List[SkippedRun]]:
+def _record_at(meta: Dict[str, Any], x_mm: float, y_mm: float) -> SpotRecord:
+    """The run's spot as it would have been recorded at another place."""
+    measurement = {setting: meta.get(f'params.{name}')
+                   for name, setting in _CORRECTION_PARAMS.items()}
+    measurement['fpp_sample_shape'] = meta.get('spot.sample.shape')
+    for name in ('diameter_mm', 'width_mm', 'length_mm'):
+        measurement[f'fpp_sample_{name}'] = meta.get(f'spot.sample.{name}')
+    warn_pct = meta.get('spot.edge_warn_pct')
+    measurement['fpp_edge_warn_pct'] = 1.0 if warn_pct is None else warn_pct
+    return spot_record_from_settings({'measurement': measurement, 'spot': {
+        'map_id': str(meta['spot.map_id']), 'index': int(meta['spot.index']),
+        'label': str(meta.get('spot.label') or f"Spot {meta['spot.index']}"),
+        'x_mm': x_mm, 'y_mm': y_mm, 'angle_deg': meta.get('spot.angle_deg')}})
+
+
+def _with_edits(spot: MapSpot, meta: Dict[str, Any], edits: List[MapEdit]) -> MapSpot:
+    """The spot after everything that was decided about its run, in order."""
+    for edit in edits:
+        if edit.action == 'exclude':
+            changes = {'excluded': SpotExclusion(reason=edit.reason or '', by=edit.by, at=edit.at)}
+        elif edit.action == 'restore':
+            changes = {'excluded': None}
+        elif edit.action == 'rename':
+            changes = {'label': edit.label}
+        else:
+            record = _record_at(meta, edit.x_mm, edit.y_mm)
+            position = record.position
+            changes = {
+                'x_mm': edit.x_mm, 'y_mm': edit.y_mm,
+                'relative_error': None if position is None else position.relative_error,
+                'relative_error_rows': record.relative_error_rows,
+                'edge_clearance_s': None if position is None else position.edge_clearance_s}
+        spot = spot.model_copy(update=changes)
+    return spot
+
+
+def spots_of(runs: List[Tuple[Path, Dict[str, Any]]], edits: Sequence[MapEdit] = ()) -> Tuple[
+        List[MapSpot], List[SkippedRun]]:
     """The runs of one map, each with its flat metadata, as spots in index
-    order, and the runs that cannot stand for one."""
+    order, and the runs that cannot stand for one. The spots are with what
+    people decided about them; without ``edits``, as measured."""
     candidates: Dict[int, List[Tuple[Tuple, MapSpot]]] = {}
     skipped = []
     for path, meta in runs:
@@ -317,13 +376,79 @@ def spots_of(runs: List[Tuple[Path, Dict[str, Any]]]) -> Tuple[List[MapSpot], Li
         else:
             candidates.setdefault(spot.index, []).append((_newest_first_key(path, meta), spot))
 
+    about = {path.name: meta for path, meta in runs}
     spots = []
     for index in sorted(candidates):
         ordered = [spot for _, spot in sorted(candidates[index], key=lambda run: run[0],
                                               reverse=True)]
-        spots.append(ordered[0].model_copy(
-            update={'superseded': [older.file for older in ordered[1:]]}))
+        newest = ordered[0].model_copy(update={'superseded': [old.file for old in ordered[1:]]})
+        spots.append(_with_edits(newest, about[newest.file],
+                                 [edit for edit in edits if edit.file == newest.file]))
     return spots, skipped
+
+
+def _runs_of(directory: Path, map_id: str) -> Tuple[List[Tuple[Path, Dict[str, Any]]],
+                                                    List[SkippedRun]]:
+    runs, unreadable = _map_runs(directory)
+    return [run for run in runs if str(run[1]['spot.map_id']) == map_id], unreadable
+
+
+def assemble_map(directory: Union[str, Path], map_id: str) -> SpotMap:
+    """The map ``map_id`` as the run files in ``directory`` describe it.
+
+    The newest run of each spot index stands for the spot; older ones are
+    listed as superseded. A run that cannot stand for a spot -- it has no
+    footer because it never finished, or no sample outside compliance -- is
+    listed under ``skipped`` and does not displace a good earlier run.
+    """
+    check_map_id(map_id)
+    directory = Path(directory)
+    runs, unreadable = _runs_of(directory, map_id)
+    edits_unread = None
+    try:
+        edits = read_map_edits(directory, map_id)
+        spots, skipped = spots_of(runs, edits)
+    except (ValueError, TypeError) as exc:
+        # Unreadable, or a place that makes no sense with the run's header.
+        edits, edits_unread = [], brief(exc)
+        spots, skipped = spots_of(runs)
+    counted = [spot.stats for spot in spots if spot.excluded is None]
+    return SpotMap(
+        map_id=map_id,
+        image=read_map_image(directory, map_id),
+        spots=spots,
+        rs=inter_spot_statistics([stats.rs.mean for stats in counted]),
+        rho=inter_spot_statistics([stats.rho.mean for stats in counted]),
+        sigma=inter_spot_statistics([stats.sigma.mean for stats in counted]),
+        skipped=sorted(unreadable + skipped, key=lambda run: run.file),
+        edits=edits,
+        edits_unread=edits_unread,
+    )
+
+
+class NotTheSpotsRun(Exception):
+    """The run an edit names does not stand for a spot of the map."""
+
+
+def edit_map(directory: Union[str, Path], map_id: str, request: MapEditRequest,
+             by: str) -> SpotMap:
+    """Record a decision about a spot and return the map with it.
+
+    Raises ``NotTheSpotsRun`` when the run does not stand for a spot (now),
+    ``ValueError`` for a place that is off the sample, and ``EditsUnreadable``.
+    """
+    check_map_id(map_id)
+    directory = Path(directory)
+    runs, _ = _runs_of(directory, map_id)
+    if request.file not in {spot.file for spot in spots_of(runs)[0]}:
+        raise NotTheSpotsRun(f"'{request.file}' does not stand for a spot of map '{map_id}'")
+    if request.action == 'move':
+        meta = next(meta for path, meta in runs if path.name == request.file)
+        record = _record_at(meta, request.x_mm, request.y_mm)
+        if record.off_sample:
+            raise ValueError(position_message(record))
+    record_map_edit(directory, map_id, request, by)
+    return assemble_map(directory, map_id)
 
 
 def map_summary_path(directory: Union[str, Path], map_id: str) -> Path:

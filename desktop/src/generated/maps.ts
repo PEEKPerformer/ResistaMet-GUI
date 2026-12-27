@@ -3,9 +3,34 @@
 // Do not edit. Regenerate with `npm run gen:types`.
 
 /**
+ * A decision about a spot that has been measured (``PATCH /maps/{id}``).
+ *
+ * ``file`` is the run that stands for the spot, as the map names it, so a
+ * client that has not heard of a newer run cannot decide about that one.
+ * ``exclude`` leaves the spot out of the map's mean and needs a reason;
+ * ``restore`` takes that back. ``rename`` and ``move`` correct what was
+ * entered; the readings and Rs stay as they are in every case.
+ */
+export interface MapEditRequest {
+  action: "exclude" | "restore" | "rename" | "move";
+  file: string;
+  label?: string | null;
+  reason?: string | null;
+  x_mm?: number | null;
+  y_mm?: number | null;
+}
+
+/**
  * A map: its spots in index order and the spread between them.
+ *
+ * The spread is over the spots that are not ``excluded``. ``edits`` is every
+ * decision people made about them, oldest first. ``edits_unread`` says why
+ * those could not be read, and then nothing is left out: do not take the
+ * mean for the one somebody settled on.
  */
 export interface SpotMap {
+  edits?: MapEdit[];
+  edits_unread?: string | null;
   image?: MapImage | null;
   map_id: string;
   rho: InterSpotStats;
@@ -13,6 +38,19 @@ export interface SpotMap {
   sigma: InterSpotStats;
   skipped?: SkippedRun[];
   spots?: MapSpot[];
+}
+/**
+ * One decision about a spot, as it was made.
+ */
+export interface MapEdit {
+  action: "exclude" | "restore" | "rename" | "move";
+  at: string;
+  by: string;
+  file: string;
+  label?: string | null;
+  reason?: string | null;
+  x_mm?: number | null;
+  y_mm?: number | null;
 }
 /**
  * The photograph kept beside a map's runs.
@@ -82,10 +120,14 @@ export interface SkippedRun {
 }
 /**
  * One spot of a map: the newest run with that index.
+ *
+ * ``label``, the position and what it costs are with any later correction;
+ * the run's file keeps what was entered when it was measured.
  */
 export interface MapSpot {
   angle_deg?: number | null;
   edge_clearance_s?: number | null;
+  excluded?: SpotExclusion | null;
   file: string;
   index: number;
   label: string;
@@ -97,6 +139,14 @@ export interface MapSpot {
   superseded?: string[];
   x_mm?: number | null;
   y_mm?: number | null;
+}
+/**
+ * Why a spot does not count, who said so and when.
+ */
+export interface SpotExclusion {
+  at: string;
+  by: string;
+  reason: string;
 }
 /**
  * The statistics block of a four-point run, as its file footer has it.

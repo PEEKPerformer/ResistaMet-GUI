@@ -2,14 +2,17 @@
 
 A map is the set of four-point runs that share a ``map_id``; nothing stores
 it, so these routes assemble it from the operator's run files each time
-(``session/spot_map.py``). The spots are read-only: a map changes by
-measuring a spot, not by calling this.
+(``session/spot_map.py``). The readings are read-only: a map gets a spot by
+measuring one, not by calling this.
 
-The one thing a client puts here is the photograph of the sample and where it
-sits on it (``PUT .../image``, ``PUT .../registration``): the picture is data,
-so it is kept beside the runs and not in whichever browser was open. A
-different image never takes an image's place unasked, and a replaced image is
-renamed, not deleted.
+A person may say something about a spot afterwards (``PATCH``): leave it out of
+the mean and why, take that back, correct its name or its place. That is added
+to a list beside the runs, with who and when; no run file is touched.
+
+The photograph of the sample and where it sits on it (``PUT .../image``,
+``PUT .../registration``) is data, so it is kept beside the runs and not in
+whichever browser was open. A different image never takes an image's place
+unasked, and a replaced image is renamed, not deleted.
 
 The directory is the one a run by that operator writes into --
 ``<data_directory>/<username>`` from the operator's own profile -- so a map is
@@ -25,7 +28,8 @@ from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Res
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 
-from ..schema.spots import MAP_ID_PATTERN, MapImageRegistration
+from ..schema.spots import MAP_ID_PATTERN, MapEditRequest, MapImageRegistration
+from ..session.map_edits import EditsUnreadable
 from ..session.map_image import (
     IMAGE_EXTENSIONS,
     MAX_IMAGE_BYTES,
@@ -38,8 +42,9 @@ from ..session.map_image import (
     store_map_registration,
 )
 from ..session.run_files import sanitize_path_component
-from ..session.spot_map import assemble_map, list_map_ids, write_map_summary
-from .app import require_token
+from ..session.spot_map import (NotTheSpotsRun, assemble_map, edit_map, list_map_ids,
+                                write_map_summary)
+from .app import UI_ROLE, require_token
 
 logger = logging.getLogger(__name__)
 
@@ -76,10 +81,39 @@ def read_map(request: Request, map_id: str = Path(pattern=MAP_ID_PATTERN),
     return found.model_dump()
 
 
-def _refresh_summary(directory: FilePath, map_id: str) -> None:
-    """``<map_id>_map.json`` names the image, so it follows a change to it.
+@router.patch("/{map_id}")
+def change_map(body: MapEditRequest, request: Request, map_id: str = Path(pattern=MAP_ID_PATTERN),
+                user: str = Query(min_length=1),
+                role: str = Depends(require_token)) -> dict:
+    """Record a decision about a spot; returns the ``SpotMap`` with it.
 
-    The image is stored by then; a summary that could not be rewritten is
+    A person's only: which reading to leave out of a result is a judgement
+    somebody has to answer for by name. 409 when the run named does not stand
+    for a spot now, or the earlier decisions cannot be read; 422 when a spot
+    would be moved off the sample.
+    """
+    if role != UI_ROLE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                             detail="only a person may change what a map counts")
+    directory = _operator_directory(request, user)
+    try:
+        changed = edit_map(directory, map_id, body, by=user)
+    except (NotTheSpotsRun, EditsUnreadable) as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+    except OSError as exc:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                             detail=f"the change was not saved: {exc}")
+    _refresh_summary(directory, map_id)
+    return changed.model_dump()
+
+
+def _refresh_summary(directory: FilePath, map_id: str) -> None:
+    """``<map_id>_map.json`` holds the image and the edits, so it follows a
+    change to either.
+
+    That change is stored by then; a summary that could not be rewritten is
     rebuilt when the next spot completes, and is not a reason to fail.
     """
     try:

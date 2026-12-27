@@ -1,5 +1,87 @@
 {
   "definitions": {
+    "MapEditRequest": {
+      "additionalProperties": false,
+      "description": "A decision about a spot that has been measured (``PATCH /maps/{id}``).\n\n``file`` is the run that stands for the spot, as the map names it, so a\nclient that has not heard of a newer run cannot decide about that one.\n``exclude`` leaves the spot out of the map's mean and needs a reason;\n``restore`` takes that back. ``rename`` and ``move`` correct what was\nentered; the readings and Rs stay as they are in every case.",
+      "properties": {
+        "action": {
+          "enum": [
+            "exclude",
+            "restore",
+            "rename",
+            "move"
+          ],
+          "title": "Action",
+          "type": "string"
+        },
+        "file": {
+          "maxLength": 255,
+          "minLength": 1,
+          "title": "File",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 80,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 200,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "x_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "X Mm"
+        },
+        "y_mm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Y Mm"
+        }
+      },
+      "required": [
+        "action",
+        "file"
+      ],
+      "title": "MapEditRequest",
+      "type": "object"
+    },
     "SpotMap": {
       "$defs": {
         "InterSpotStats": {
@@ -51,6 +133,90 @@
             "n"
           ],
           "title": "InterSpotStats",
+          "type": "object"
+        },
+        "MapEdit": {
+          "additionalProperties": false,
+          "description": "One decision about a spot, as it was made.",
+          "properties": {
+            "action": {
+              "enum": [
+                "exclude",
+                "restore",
+                "rename",
+                "move"
+              ],
+              "title": "Action",
+              "type": "string"
+            },
+            "at": {
+              "title": "At",
+              "type": "string"
+            },
+            "by": {
+              "title": "By",
+              "type": "string"
+            },
+            "file": {
+              "title": "File",
+              "type": "string"
+            },
+            "label": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Label"
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Reason"
+            },
+            "x_mm": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "X Mm"
+            },
+            "y_mm": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Y Mm"
+            }
+          },
+          "required": [
+            "at",
+            "by",
+            "file",
+            "action"
+          ],
+          "title": "MapEdit",
           "type": "object"
         },
         "MapImage": {
@@ -165,7 +331,7 @@
         },
         "MapSpot": {
           "additionalProperties": false,
-          "description": "One spot of a map: the newest run with that index.",
+          "description": "One spot of a map: the newest run with that index.\n\n``label``, the position and what it costs are with any later correction;\nthe run's file keeps what was entered when it was measured.",
           "properties": {
             "angle_deg": {
               "anyOf": [
@@ -190,6 +356,17 @@
               ],
               "default": null,
               "title": "Edge Clearance S"
+            },
+            "excluded": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SpotExclusion"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
             },
             "file": {
               "title": "File",
@@ -450,6 +627,31 @@
           "title": "SkippedRun",
           "type": "object"
         },
+        "SpotExclusion": {
+          "additionalProperties": false,
+          "description": "Why a spot does not count, who said so and when.",
+          "properties": {
+            "at": {
+              "title": "At",
+              "type": "string"
+            },
+            "by": {
+              "title": "By",
+              "type": "string"
+            },
+            "reason": {
+              "title": "Reason",
+              "type": "string"
+            }
+          },
+          "required": [
+            "reason",
+            "by",
+            "at"
+          ],
+          "title": "SpotExclusion",
+          "type": "object"
+        },
         "SpotStats": {
           "additionalProperties": false,
           "description": "The statistics block of a four-point run, as its file footer has it.\n\n``n`` samples entered the statistics; ``n_excluded`` were flagged and left\nout: held by a limit, so that they record a bound rather than a\nmeasurement, or not known to be what the run asked for.",
@@ -541,8 +743,27 @@
         }
       },
       "additionalProperties": false,
-      "description": "A map: its spots in index order and the spread between them.",
+      "description": "A map: its spots in index order and the spread between them.\n\nThe spread is over the spots that are not ``excluded``. ``edits`` is every\ndecision people made about them, oldest first. ``edits_unread`` says why\nthose could not be read, and then nothing is left out: do not take the\nmean for the one somebody settled on.",
       "properties": {
+        "edits": {
+          "items": {
+            "$ref": "#/$defs/MapEdit"
+          },
+          "title": "Edits",
+          "type": "array"
+        },
+        "edits_unread": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Edits Unread"
+        },
         "image": {
           "anyOf": [
             {
