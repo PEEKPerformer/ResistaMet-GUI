@@ -101,7 +101,15 @@ four("five places on a wafer, one after the other, by Enter", async ({ app, fp, 
   await expect(fp.start(6)).toBeEnabled();
   await expect(fp.spots.getByRole("row")).toHaveCount(6);
   await expect(fp.result).toContainText("mean of 5 spots on film 3");
-  await expect(fp.result).toContainText("451.7 Ω/sq");
+  // The number is the file's, with its ±, and what that leaves out is said once.
+  const { rs } = JSON.parse([...(await fp.files())].find(([name]) => name.endsWith("_map.json"))![1]);
+  expect(rs.mean).toBeCloseTo(451.7, 1);
+  const [, mean, u] = /(\d+) ± (\d+) Ω\/sq/.exec((await fp.result.locator(".spoken").first().textContent())!)!;
+  expect([Number(mean), Number(u)]).toEqual([Math.round(rs.mean), Math.round(rs.u)]);
+  await expect(app.main.getByText("Not in it: probe spacing, thickness, position.")).toHaveCount(1);
+  await page.getByRole("radio", { name: "Maps" }).click();
+  await expect(app.main.getByRole("table", { name: "Maps" })).toContainText(`${mean} ± ${u} Ω/sq`);
+  await page.getByRole("radio", { name: "Table" }).click();
 
   const runs = await fp.runs();
   // Half the 25.4 mm radius along each axis, to 0.1 mm.

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { SpotPreflight } from "../../generated/maps";
-import { cautions, correctionWords, differsWords, askedOfSpot } from "./correctionWords.ts";
+import { askedOfSpot, cautions, correctionWords, differsWords, uncertaintyWords } from "./correctionWords.ts";
 import type { SampleSize } from "./sampleSize.ts";
 
 // Answers of POST /spots/preflight, cut down to what is read here.
@@ -61,4 +61,12 @@ test("what a run was asked for", () => {
   assert.deepEqual(askedOfSpot(settings, null), ["100.0 µA", "limit 5.00 V", "+I and −I", "20 readings", "10 Hz"]);
   assert.equal(askedOfSpot({ ...settings, fpp_samples: 0 }, 0.02)[0], "20.00 mA, found");
   assert.ok(askedOfSpot({ ...settings, fpp_samples: 0 }, null).includes("until stopped"));
+});
+
+test("what is in the ± of a film is said once, or why it has none", () => {
+  const without = "Not in it: probe spacing, thickness, position.";
+  assert.equal(uncertaintyWords(5, 14), `±: spread of the spots and instrument, k = 1. ${without}`);
+  assert.equal(uncertaintyWords(1, 14), `±: scatter and instrument, k = 1. ${without}`);
+  assert.equal(uncertaintyWords(5, null), "No ±: a spot has no instrument uncertainty in its file.");
+  assert.equal(uncertaintyWords(0, null), null);
 });

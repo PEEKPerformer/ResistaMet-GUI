@@ -5,6 +5,7 @@ import { Caption } from "../../frame";
 import { figuresOf } from "../../lib/continuous/figures";
 import { formatEngineering, toSignificant } from "../../lib/format";
 import { flagText, isOwnLimit } from "../../lib/reading";
+import { readout } from "../../lib/readout";
 import { useRunFacts } from "../../state/runFacts";
 import { useReadableSample } from "../../state/samples";
 import { useSession } from "../../state/session";
@@ -39,7 +40,7 @@ export function RunningSpot({ fp }: { fp: FourPoint }) {
         {spots !== null && typeof spots.mean === "number" ? (
           <Stat
             label={spots.n === 1 ? "The spot before" : `Mean of ${spots.n} spots`}
-            value={formatEngineering(spots.mean, "Ω/sq")}
+            value={readout({ value: spots.mean, u: spots.u }, "Ω/sq", 4).text}
             note={typeof spots.rsd_pct === "number" ? `SD ${toSignificant(spots.rsd_pct, 2)} %` : undefined}
           />
         ) : null}
