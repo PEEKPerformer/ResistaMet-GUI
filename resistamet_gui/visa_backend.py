@@ -24,6 +24,7 @@ the adapter's own resource (``PRLGX-ASRL<n>::<device>::INTFC`` or
 """
 import logging
 import os
+import re
 import threading
 from typing import Any, Callable, Dict, List, Optional
 
@@ -234,6 +235,40 @@ def _kind(rm: Any) -> str:
     if isinstance(path, str) and path:
         return 'ivi'
     return 'unknown'
+
+
+def gpib_boards(rm: Any) -> Optional[List[int]]:
+    """The GPIB boards this computer has through ``rm``; None when it cannot say.
+
+    What tells "no adapter" from "nobody at that address" once a listing has
+    come back without the instrument. Sends nothing to an instrument. A vendor
+    library is asked for its board resources; pyvisa-py is not, because it
+    walks the whole bus whatever pattern it is given, so there the USB devices
+    and linux-gpib are asked instead.
+    """
+    kind = _kind(rm)
+    try:
+        if kind == 'ivi':
+            names = rm.list_resources('GPIB?*INTFC')
+            return sorted(int(re.match(r'GPIB(\d*)', name).group(1) or 0) for name in names)
+        if kind == 'py':
+            held = _PRLGX_INTFC.match(held_gpib_interface(rm) or '')
+            prologix = [int(held.group(1) or 0)] if held else []
+            return sorted({*prologix, *_user_space_gpib_boards()})
+    except Exception as exc:
+        logger.debug("could not list the GPIB boards: %s", exc)
+    return None
+
+
+def _user_space_gpib_boards() -> List[int]:
+    """Boards pyvisa-py can reach: linux-gpib's, then NI adapters on USB."""
+    from .gpib_usb import boards
+    names = list(range(boards._linux_gpib_board_count()))
+    if os.environ.get(DISABLE_NI_USB_ENV, '') != '1':
+        from .gpib_usb.visa_session import registry
+        registry().refresh()
+        names += [int(name) for name in registry().board_names()]
+    return names
 
 
 def describe(rm: Any, requested: str = AUTO) -> Dict[str, Optional[str]]:

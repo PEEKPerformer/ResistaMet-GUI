@@ -22,6 +22,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, Optional
 
+from ..connection import ConnectFailed, diagnose
 from ..schema.resolve import resolve_run_settings
 from ..schema.settings_modes import ClientInfo
 from ..schema.spots import SpotRequest, check_spot_mode
@@ -300,7 +301,11 @@ class MeasurementSession:
 
     def identify(self, address: str, visa_library: str = '',
                  gpib_interface: str = '') -> Dict[str, Any]:
-        """Ask what is at an address. Refused while a run owns the bus."""
+        """Ask what is at an address. Refused while a run owns the bus.
+
+        Raises ``SessionBusy``, ``InstrumentBusy`` when another process holds
+        the address, and ``ConnectFailed`` with the diagnosis otherwise.
+        """
         from ..instrument import Keithley2400
 
         with self._lock:
@@ -310,9 +315,10 @@ class MeasurementSession:
         try:
             with hold_instrument(address):
                 instrument = Keithley2400(address, visa_library=visa_library,
-                                          gpib_interface=gpib_interface).connect()
+                                          gpib_interface=gpib_interface)
                 try:
-                    idn = instrument.query("*IDN?").strip()
+                    instrument.connect()
+                    idn = instrument.idn()
                     if address == self._output_unknown_at:
                         # Identify sends no *RST, so the output the last run
                         # left in doubt is turned off here, first thing after
@@ -327,6 +333,8 @@ class MeasurementSession:
                                       "Instrument output may still be ON — check the front panel.",
                                       level='warning')
                     spec = instrument.detect_model()
+                except Exception as exc:
+                    raise ConnectFailed(diagnose(exc, address, instrument)) from exc
                 finally:
                     instrument.close()
             found = {

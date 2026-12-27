@@ -6,6 +6,7 @@ import pyvisa
 import pytest
 
 from resistamet_gui import visa_backend
+from resistamet_gui.connection import ConnectFailed
 from resistamet_gui.instrument import Keithley2400
 from tests.fakes.fake_prologix import IDN, FakePrologix
 
@@ -513,7 +514,7 @@ class TestInstrumentUsesTheChoice:
 
     def test_an_interface_that_will_not_open_is_what_connect_reports(self, one_rm):
         one_rm(_InterfaceRM(error=OSError('could not open port')))
-        with pytest.raises(visa_backend.GpibInterfaceError, match='PRLGX-ASRL'):
+        with pytest.raises(ConnectFailed, match='PRLGX-ASRL'):
             Keithley2400('GPIB0::24::INSTR', visa_library='@py', gpib_interface=PRLGX).connect()
 
     @pytest.mark.xfail(strict=True, raises=RuntimeError, reason=(

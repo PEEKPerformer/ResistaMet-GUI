@@ -129,12 +129,102 @@
       "type": "object"
     },
     "error": {
+      "$defs": {
+        "ConnectionDiagnosis": {
+          "additionalProperties": false,
+          "description": "What is wrong, what to check next, and what was found on the way.",
+          "properties": {
+            "address": {
+              "default": "",
+              "title": "Address",
+              "type": "string"
+            },
+            "code": {
+              "enum": [
+                "no_visa_library",
+                "no_adapter",
+                "adapter_fault",
+                "no_answer",
+                "unsupported_model",
+                "wrong_command_set",
+                "busy_resistamet",
+                "busy_other_program",
+                "permission_denied",
+                "timeout",
+                "link_lost",
+                "bad_address",
+                "unknown"
+              ],
+              "title": "Code",
+              "type": "string"
+            },
+            "detail": {
+              "default": "",
+              "title": "Detail",
+              "type": "string"
+            },
+            "identity": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Identity"
+            },
+            "next_step": {
+              "title": "Next Step",
+              "type": "string"
+            },
+            "on_bus": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "On Bus"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "title",
+            "next_step"
+          ],
+          "title": "ConnectionDiagnosis",
+          "type": "object"
+        }
+      },
       "additionalProperties": false,
-      "description": "Something failed. ``source`` says which subsystem.\n\n``source`` replaces the substring matching the UI does today to decide\nwhether an error came from the instrument, the aux sensor or the file.\n``fatal`` marks the errors that end the run.",
+      "description": "Something failed. ``source`` says which subsystem.\n\n``source`` replaces the substring matching the UI does today to decide\nwhether an error came from the instrument, the aux sensor or the file.\n``fatal`` marks the errors that end the run. ``diagnosis`` comes with the\nerrors that say the instrument could not be reached or understood.",
       "properties": {
         "code": {
           "title": "Code",
           "type": "string"
+        },
+        "diagnosis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConnectionDiagnosis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "fatal": {
           "default": true,

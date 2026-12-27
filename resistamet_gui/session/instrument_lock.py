@@ -26,16 +26,9 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 
+from ..connection import InstrumentBusy
+
 logger = logging.getLogger(__name__)
-
-
-class InstrumentBusy(RuntimeError):
-    """Another ResistaMet process holds this instrument; ``holder`` says which."""
-
-    def __init__(self, address: str, holder: Optional[str] = None):
-        self.address, self.holder = address, holder
-        named = f": {holder}" if holder else ''
-        super().__init__(f"{address} is in use by another ResistaMet process{named}")
 
 
 def default_lock_dir() -> Path:

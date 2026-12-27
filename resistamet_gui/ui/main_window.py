@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QAction, QBrush, QColor, QFont, QIcon, QShortcut
 from matplotlib.backends.backend_qtagg import NavigationToolbar2QT as NavigationToolbar
 
+from .. import connection
 from ..buffers import EnhancedDataBuffer
 from ..config import ConfigManager
 from ..resources import app_icon
@@ -36,7 +37,7 @@ from ..workers import MeasurementWorker, VdpMeasurementWorker
 from .canvas import HistogramCanvas, IVCanvas, PgLiveCanvas
 from .widgets import EngineeringSpinBox, NoScrollSpinBox, NoScrollIntSpinBox, VdpSampleDiagram, VdpProtocolFilmstrip, VdpPerGeometryBarChart, format_engineering, format_readout_html, format_with_uncertainty, precision_for_nplc
 from .dialogs import SettingsDialog, UserSelectionDialog
-from .visa_helpers import configured_resource_manager, query_idn
+from .visa_helpers import query_idn
 
 
 def _is_finite(value) -> bool:
@@ -2976,11 +2977,8 @@ class ResistanceMeterApp(QMainWindow):
 
     @staticmethod
     def _is_address_error(error_message: str) -> bool:
-        """True when the error text from humanize_connection_error reads
-        like the user picked the wrong GPIB address or the instrument isn't
-        responding at the configured one. The check is substring-based on
-        purpose: keeping it loose means new humanize phrasings still light
-        up the selector without an extra wiring change.
+        """True when the error says nobody answers at the configured address
+        (``connection.diagnose``), so that another one is worth offering.
 
         Auxiliary-sensor failures are explicitly excluded: the worker
         prefixes them 'Auxiliary sensor:', and offering the SMU's GPIB
@@ -2989,12 +2987,7 @@ class ResistanceMeterApp(QMainWindow):
         low = error_message.lower()
         if 'auxiliary sensor' in low:
             return False
-        return any(needle in low for needle in (
-            "not found",
-            "not detected",
-            "no instrument responded",
-            "no visa instruments",
-        ))
+        return "nothing answers at" in low or "there is no adapter gpib" in low
 
     def on_compliance_hit(self, compliance_type: str):
         mode = self.active_mode; widget = self.get_widget_for_mode(mode)
@@ -3507,13 +3500,15 @@ class ResistanceMeterApp(QMainWindow):
 
     def prompt_gpib_selection(self, current_addr: str):
         try:
-            rm = configured_resource_manager(self.config_manager)
-            resources = rm.list_resources()
-        except Exception as e:
-            QMessageBox.information(self, "GPIB Detection", f"Failed to list VISA resources: {e}")
+            _, resources, problem = connection.scan(
+                current_addr, self.config_manager.get_visa_library(),
+                self.config_manager.get_gpib_interface())
+        except connection.ConnectFailed as e:
+            QMessageBox.information(self, "GPIB Detection", str(e))
             return
         if not resources:
-            QMessageBox.information(self, "GPIB Detection", "No VISA instruments detected.")
+            QMessageBox.information(self, "GPIB Detection", problem.message if problem
+                                    else "No VISA instruments detected.")
             return
         # Simple selection dialog
         dialog = QDialog(self)
@@ -3744,18 +3739,7 @@ class ResistanceMeterApp(QMainWindow):
         addr = self.user_settings['measurement']['gpib_address']
         self.statusBar().showMessage(f"Testing connection to {addr}...")
         try:
-            idn, resources = query_idn(self.config_manager, addr)
-            if idn is None:
-                available = ', '.join(resources) if resources else 'none'
-                QMessageBox.warning(
-                    self, "Connection Failed",
-                    f"No instrument responded at {addr}.\n\n"
-                    f"Check that the Keithley is powered on, the GPIB/USB "
-                    f"cable is firmly seated, and the address matches the "
-                    f"instrument's front-panel setting.\n\nDetected addresses: {available}"
-                )
-                self.statusBar().showMessage("Connection failed", 5000)
-                return
+            idn = query_idn(self.config_manager, addr)
             QMessageBox.information(self, "Connection OK", f"Connected to:\n{idn}")
             self.log_status(f"Connection test OK: {idn}", color="darkGreen")
             self.statusBar().showMessage(f"Connected: {idn}", 5000)
@@ -3763,8 +3747,7 @@ class ResistanceMeterApp(QMainWindow):
             QMessageBox.warning(self, "Busy", str(e))
             self.statusBar().showMessage("Connection failed", 5000)
         except Exception as e:
-            from ..instrument import humanize_connection_error
-            QMessageBox.critical(self, "Connection Failed", humanize_connection_error(e, addr))
+            QMessageBox.critical(self, "Connection Failed", str(e))
             self.statusBar().showMessage("Connection failed", 5000)
 
     def closeEvent(self, event):

@@ -26,6 +26,7 @@ import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
 
+from ..schema.connection import ConnectionDiagnosis
 from .events import Event, PAYLOAD_MODELS
 
 logger = logging.getLogger(__name__)
@@ -81,6 +82,11 @@ class EventEmitter:
     def error(self, code: str, source: str, message: str, fatal: bool = True) -> Optional[Event]:
         return self.emit('error', {'code': code, 'source': source,
                                     'message': message, 'fatal': fatal})
+
+    def connection_error(self, code: str, diagnosis: ConnectionDiagnosis) -> Optional[Event]:
+        """An error that ends the run because of the instrument's connection."""
+        return self.emit('error', {'code': code, 'source': 'smu',
+                                    'message': diagnosis.message, 'diagnosis': diagnosis})
 
 
 class ListSink:

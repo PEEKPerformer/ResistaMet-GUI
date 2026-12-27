@@ -48,13 +48,39 @@ export interface CompliancePayload {
  *
  * ``source`` replaces the substring matching the UI does today to decide
  * whether an error came from the instrument, the aux sensor or the file.
- * ``fatal`` marks the errors that end the run.
+ * ``fatal`` marks the errors that end the run. ``diagnosis`` comes with the
+ * errors that say the instrument could not be reached or understood.
  */
 export interface ErrorPayload {
   code: string;
+  diagnosis?: ConnectionDiagnosis | null;
   fatal?: boolean;
   message: string;
   source: "smu" | "aux" | "file" | "run";
+}
+/**
+ * What is wrong, what to check next, and what was found on the way.
+ */
+export interface ConnectionDiagnosis {
+  address?: string;
+  code:
+    | "no_visa_library"
+    | "no_adapter"
+    | "adapter_fault"
+    | "no_answer"
+    | "unsupported_model"
+    | "wrong_command_set"
+    | "busy_resistamet"
+    | "busy_other_program"
+    | "permission_denied"
+    | "timeout"
+    | "link_lost"
+    | "bad_address"
+    | "unknown";
+  detail?: string;
+  identity?: string | null;
+  next_step: string;
+  on_bus?: string[] | null;
 }
 
 /**

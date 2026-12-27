@@ -16,7 +16,8 @@ from ..constants import KEITHLEY_COMPLIANCE_MAGIC_NUMBER as _OVERFLOW_READING
 from ..constants import KEITHLEY_STAT_BIT_COMPLIANCE as _STAT_BIT_COMPLIANCE
 from ..data_export import (build_metadata, effective_filter_type, get_column_config,
                            make_exporter)
-from ..instrument import Keithley2400, humanize_connection_error
+from ..connection import ConnectFailed, diagnose, wrong_command_set
+from ..instrument import Keithley2400
 from ..system_utils import SleepInhibitor
 from .configure import rejected_settings
 from .control import RunStopped
@@ -265,7 +266,7 @@ class VdpRun:
             except InstrumentBusy as exc:
                 refused = True
                 self._control.finish('instrument_busy')
-                self._events.error('instrument_busy', 'smu', str(exc))
+                self._events.connection_error('instrument_busy', diagnose(exc, address))
                 return
             if self._control.stopped():
                 # The wait for the lock can take seconds.
@@ -295,6 +296,9 @@ class VdpRun:
                 self._events.log('aborted', "vdP measurement abandoned: no answer at the prompt")
             else:
                 self._events.log('aborted', "vdP measurement aborted by user")
+        except ConnectFailed as e:
+            self._control.finish('connect_failed')
+            self._events.connection_error('connect_failed', e.diagnosis)
         except Exception as e:
             self._control.finish('worker_error')
             logger.exception("vdP measurement failed")
@@ -331,13 +335,11 @@ class VdpRun:
         try:
             self.keithley = Keithley2400(gpib, visa_library=visa_library,
                                          gpib_interface=gpib_interface).connect()
+            self._instrument_idn = self.keithley.query("*IDN?").strip()
+            self._events.log('connected', f"Connected to: {self._instrument_idn}")
+            spec = self.keithley.detect_model()
         except Exception as e:
-            # Re-raise so the run() catch still fires, but with a message
-            # the user can actually act on.
-            raise RuntimeError(humanize_connection_error(e, gpib)) from e
-        self._instrument_idn = self.keithley.query("*IDN?").strip()
-        self._events.log('connected', f"Connected to: {self._instrument_idn}")
-        spec = self.keithley.detect_model()
+            raise ConnectFailed(diagnose(e, gpib, self.keithley)) from e
         self._model_name = spec.model if spec else "2400"
         try:
             self._events.emit('instrument_connected', {
@@ -414,6 +416,9 @@ class VdpRun:
 
         refused_settings = rejected_settings(self.keithley)
         if refused_settings:
+            language = wrong_command_set(gpib, spec, refused_settings)
+            if language:
+                raise ConnectFailed(language)
             raise RuntimeError("The instrument refused a setting: "
                                + "; ".join(refused_settings) + ". The run was not started.")
 

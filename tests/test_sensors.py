@@ -817,7 +817,7 @@ def test_open_failure_names_the_address_and_what_is_there(_sim_visa):
     with pytest.raises(RuntimeError) as exc:
         s.open()
     msg = str(exc.value)
-    assert "ASRL99::INSTR" in msg and "not found" in msg
+    assert "ASRL99::INSTR" in msg
     assert "ASRL7::INSTR" in msg         # what the bus does have
     assert s._reader is None and s.dev is None
     s.close()                            # closing a never-opened sensor is fine

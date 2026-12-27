@@ -40,7 +40,7 @@ _A = DEFAULT_SETTINGS['agent_limits']
 #: ``PRLGX-TCPIP[board]::host address[::port]::INTFC``. The middle part is
 #: left to pyvisa; this only catches a name that cannot be one at all.
 #: pyvisa reads the prefix in any case but wants ``INTFC`` in capitals.
-_PRLGX_INTFC = re.compile(r'^(?i:PRLGX-(?:ASRL|TCPIP))\d*::.+::INTFC$')
+_PRLGX_INTFC = re.compile(r'^(?i:PRLGX-(?:ASRL|TCPIP))(\d*)::.+::INTFC$')
 
 
 class SettingsModel(BaseModel):

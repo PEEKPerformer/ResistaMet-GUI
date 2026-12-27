@@ -23,7 +23,8 @@ from ..constants import (
 )
 from ..data_export import AUX_LOG_MODES, effective_filter_type, splice_before_tail
 from ..formatting import format_power
-from ..instrument import Keithley2400, humanize_connection_error
+from ..connection import ConnectFailed, diagnose, unsupported_model, wrong_command_set
+from ..instrument import Keithley2400
 from ..sensors import aux_column_names, make_sensor, reading_to_columns
 from ..system_utils import SleepInhibitor
 from ..timing import TimingSettings
@@ -48,10 +49,12 @@ logger = logging.getLogger(__name__)
 def _aux_connection_message(exc: BaseException, address: str) -> str:
     """Why the auxiliary sensor did not open, in the sensor's own terms.
 
-    ``humanize_connection_error`` is written for the SMU: it says to power on
-    the Keithley and to pick another GPIB address, neither of which helps
-    with a thermocouple board on a serial port.
+    ``connection.diagnose`` is written for the SMU: it says to look at the
+    Keithley's front panel, which does not help with a thermocouple board on
+    a serial port.
     """
+    if isinstance(exc, ConnectFailed):
+        exc = exc.__cause__ or exc
     where = address or 'the configured port'
     text = str(exc)
     lowered = text.lower()
@@ -675,7 +678,7 @@ class ContinuousRun:
             except InstrumentBusy as exc:
                 refused = True
                 self._control.finish('instrument_busy')
-                self._events.error('instrument_busy', 'smu', str(exc))
+                self._events.connection_error('instrument_busy', diagnose(exc, address))
                 return
             if self._control.stopped():
                 # The wait for the lock can take seconds.
@@ -744,8 +747,10 @@ class ContinuousRun:
                         f"{spec.max_power_w:g}W"
                     )
                 else:
-                    self._events.warn('model_unknown', 
-                        "Warning: instrument model not in known table — proceeding with defaults"
+                    unknown = unsupported_model(gpib_address, self._instrument_idn)
+                    self._events.warn('model_unknown',
+                        f"{unknown.message if unknown else 'The model could not be read.'} "
+                        "Going on with the 2400's accuracy figures."
                     )
                 try:
                     line_freq = float(self.keithley.query(":SYST:LFR?"))
@@ -774,7 +779,8 @@ class ContinuousRun:
                 self.keithley.write(":OUTP:SMOD HIMP")
                 instrument_ready = True
             except Exception as e:
-                self._events.error('connect_failed', 'smu', humanize_connection_error(e, gpib_address))
+                self._events.connection_error('connect_failed',
+                                              diagnose(e, gpib_address, self.keithley))
                 self._control.finish('connect_failed')
                 return
 
@@ -830,10 +836,14 @@ class ContinuousRun:
                     self.keithley.write(":SOUR:DEL:AUTO ON")
                 refused_settings = rejected_settings(self.keithley)
                 if refused_settings:
-                    self._events.error('configure_rejected', 'smu',
-                        "The instrument refused a setting: "
-                        + "; ".join(refused_settings)
-                        + ". The run was not started.")
+                    language = wrong_command_set(gpib_address, self._model_spec, refused_settings)
+                    if language:
+                        self._events.connection_error('configure_rejected', language)
+                    else:
+                        self._events.error('configure_rejected', 'smu',
+                            "The instrument refused a setting: "
+                            + "; ".join(refused_settings)
+                            + ". The run was not started.")
                     self._control.finish('configure_failed')
                     return
                 self._reading_time_s = self._estimate_reading_time_s(

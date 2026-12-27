@@ -116,16 +116,17 @@ def test_disable_stops_preview_and_releases_port(sim_window, app):
 # ---------------------------------------------------------------------------
 
 def test_is_address_error_ignores_aux_failures():
+    import pyvisa
+    from resistamet_gui.connection import NotListed, diagnose
     from resistamet_gui.ui.main_window import ResistanceMeterApp
 
     is_addr = ResistanceMeterApp._is_address_error
     # SMU failures still light up the selector...
-    assert is_addr("Instrument at GPIB0::24::INSTR was not detected. Check...")
-    assert is_addr("No instrument responded at GPIB0::24::INSTR.")
-    # ...but the worker prefixes aux failures, which must be excluded even
-    # though the humanized text contains the same trigger substrings.
-    assert not is_addr(
-        "Auxiliary sensor: Instrument at ASRL6::INSTR was not detected. "
-        "Check that it's powered on..."
-    )
-    assert not is_addr("AUXILIARY SENSOR: no instrument responded at ASRL6::INSTR")
+    not_there = NotListed("GPIB0::24::INSTR")
+    assert is_addr(diagnose(not_there, "GPIB0::24::INSTR").message)
+    # ...a fault that another address would not cure does not...
+    busy = pyvisa.errors.VisaIOError(pyvisa.constants.StatusCode.error_resource_busy)
+    assert not is_addr(diagnose(busy, "GPIB0::24::INSTR").message)
+    # ...and the worker prefixes aux failures, which must be excluded even
+    # though the text can contain the same words.
+    assert not is_addr("Auxiliary sensor: " + diagnose(not_there, "GPIB0::6::INSTR").message)
