@@ -159,9 +159,7 @@
   scroll-margin: 4em 0 2em;
   display: block;
   max-width: 100%;
-  overflow: hidden;
   font-weight: 600;
-  text-overflow: ellipsis;
   cursor: pointer;
 }
 

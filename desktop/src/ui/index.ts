@@ -13,6 +13,7 @@ export { Notice, Reason, type NoticeProps } from "./Notice/Notice";
 export { Readout, readoutLength, type ReadoutProps } from "./Readout/Readout";
 export { Segmented, type SegmentedProps } from "./Segmented/Segmented";
 export { Select, type SelectProps } from "./Select/Select";
+export { Shortened } from "./Shortened/Shortened";
 export { Stat, Stats, type StatProps } from "./Stat/Stat";
 export { Switch, type SwitchProps } from "./Switch/Switch";
 export { Table, type Column, type TableProps } from "./Table/Table";

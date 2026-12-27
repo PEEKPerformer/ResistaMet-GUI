@@ -27,14 +27,8 @@
 }
 
 .file {
-  flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-align: right;
-  text-overflow: ellipsis;
-}
-
-.file b {
+  margin-left: auto;
   font-weight: 600;
 }
 

@@ -1,0 +1,25 @@
+/* Too narrow even for the ending, it loses that from the left. */
+.name {
+  display: flex;
+  justify-content: flex-end;
+  width: fit-content;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: pre;
+}
+
+.whole,
+.name > :first-child {
+  min-width: 1.4em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.whole {
+  display: block;
+  white-space: nowrap;
+}
+
+.name > :last-child {
+  flex: none;
+}
