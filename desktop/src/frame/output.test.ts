@@ -1,0 +1,31 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { edgeOf, lampWords, type Output } from "./output.ts";
+
+const on: Output = { state: "on", volts: "102.4 mV", limit: "5 V" };
+
+test("a paused run's lamp still says the output is on", () => {
+  const words = lampWords({ ...on, phase: "paused" });
+  assert.equal(words.word, "On");
+  assert.equal(words.volts, "102.4 mV");
+  assert.match(words.small, /^Paused, output on/);
+  assert.equal(edgeOf({ ...on, phase: "paused" }), "on");
+});
+
+test("an output being turned off is shown as on until it is read back", () => {
+  assert.equal(edgeOf({ ...on, phase: "stopping" }), "on");
+  assert.notEqual(lampWords({ ...on, phase: "stopping" }).word, "Off");
+});
+
+test("a dangerous voltage stays a hazard through a pause and the way off", () => {
+  for (const phase of [undefined, "paused", "stopping"] as const) {
+    const output: Output = { state: "on", volts: "60 V", limit: "1 mA", above: "30 V", phase };
+    assert.equal(edgeOf(output), "hazard");
+    assert.match(lampWords(output).small, /above 30 V/);
+  }
+});
+
+test("a lost output that was on is an alarm, one never read is not", () => {
+  assert.equal(edgeOf({ state: "unknown", detail: "was on 0:14 ago", mayBeOn: true }), "lost");
+  assert.equal(edgeOf({ state: "unknown", detail: "not read yet", mayBeOn: false }), "unknown");
+});

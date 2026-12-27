@@ -1,0 +1,12 @@
+.box {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* Out of the flow, so that a drawing never holds its own box open. */
+.drawing {
+  position: absolute;
+  inset: 0;
+}
