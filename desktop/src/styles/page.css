@@ -26,6 +26,14 @@
   text-align: inherit;
 }
 
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
 :where(b) {
   font-weight: 700;
 }
