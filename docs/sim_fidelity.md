@@ -67,7 +67,7 @@ only a page has **not been confirmed on an instrument**.
 | The compliance bit stays clear in the ohms function, even with the source at its limit | 2400 and 2420, 2026-09-18. Range compliance is assumed to go the same way |
 | Range compliance (16): a *fixed* measurement range lower than the compliance setting holds the source at that range's full scale instead. Never on auto range | p. 6-2 to 6-5, Table 6-2 |
 | Overvoltage protection reached (4): `:SOUR:VOLT:PROT` holds the voltage at the output connectors, sourcing V or I, leads included. With no limit set it reads back the model's maximum, which the manual calls NONE | p. 18-80, 18-81. Which bits a real instrument shows when more than one limit applies is not known |
-| A quantity that is only sourced reads as programmed, also in compliance; the measured one reads as clamped | Traces |
+| In compliance the measured quantity reads as clamped, and the sourced one still as programmed | Traces |
 | A quantity that is measured as well as sourced reads as measured; one that is neither reads 9.91E37 | p. 18-49, 18-50 |
 | `:FORM:ELEM` keeps the instrument's order of elements, whatever order was asked for | Traces |
 | Auto-ohms picks the ohms range, and with it the test current and the voltage limit: 10 mA for 100 Ω; 10 µA and 21 V for 1 MΩ on a 2420 | Lab runs of 2026-09-21 and 09-23; the other ranges from Table 4-1 |
@@ -128,6 +128,10 @@ the 100 Ω traces add about 0.15 Ω.
 - **Noise**: readings are exact unless `--sim-noise-rsd` is given. The trace
   comparison allows 5 % on V and I, because the resistors on the bench were
   not exactly 100 Ω, 10 kΩ and 1 MΩ.
+- **The sourced element lagging**: here it is the programmed level from the
+  first reading. On the lab's 2420 the CURR element, only sourced, approached a
+  changed level over tens of readings: 20 % of it on the first, 99.99 % by the
+  fiftieth. The run layer records the level it sent for that reason.
 - **Time**: `:READ?` answers at once, whatever the NPLC, filter count or
   source delay. A test can give a reading a duration; it is then compared with
   the VISA timeout. After a timeout a real instrument is still measuring, and
@@ -137,6 +141,9 @@ the 100 Ω traces add about 0.15 Ω.
 - **Limits that depend on the measurement range**: a compliance below 0.1 % of
   the range (p. 18-68) and a measurement range above the compliance range
   (p. 18-62) are accepted.
+- **A measurement range for the sourced quantity**: accepted, where p. 18-62
+  says it cannot be selected. Whether a 2400 refuses it, and with what, or only
+  ignores it is not known.
 - **Coupled V and I limits**: a 2420 cannot source 3 A at 60 V. The simulator
   checks each limit alone.
 - **Lead resistance in 4-wire mode**: a real source has to drive the leads too

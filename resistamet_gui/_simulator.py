@@ -56,7 +56,8 @@ class _Range(NamedTuple):
     resolution: float    # of a programmed source level
 
 
-# "Programming resolution" in each model's specifications (docs/_refs).
+# "Programming resolution" in Keithley's specification sheets: 2400/2401, 2410
+# Rev. D, 2420 Rev. D, 2425 Rev. C, 2430 Rev. C, 2440 Rev. C.
 _VOLTS = [_Range(0.21, 5e-6), _Range(2.1, 50e-6), _Range(21.0, 500e-6)]
 _AMPS = [_Range(1.05e-6, 50e-12), _Range(10.5e-6, 500e-12), _Range(105e-6, 5e-9),
          _Range(1.05e-3, 50e-9), _Range(10.5e-3, 500e-9), _Range(105e-3, 5e-6),
