@@ -12,7 +12,6 @@ import { useEffect, useMemo, useState } from "react";
 import { useApi } from "../../app/AppContext";
 import type { Mode } from "../../generated/settings";
 import { MODE_LABEL } from "../../lib/fields";
-import { ApiError } from "../../lib/api";
 import { NAME_THE_SAMPLE } from "../../lib/copy";
 import { formatEngineering } from "../../lib/format";
 import { runPanelSettings, selectedSourceCurrent, useSession } from "../../state/session";
@@ -32,6 +31,7 @@ import { MapPanel } from "./MapPanel";
 import { HazardNotice } from "../shared/HazardNotice";
 import { SettingsPanel } from "../shared/SettingsPanel";
 import { useModeSettings } from "../shared/useModeSettings";
+import { useRunCommands } from "../shared/useRunCommands";
 import { RunStateBadge } from "../shared/RunStateBadge";
 import styles from "../shared/runView.module.css";
 import own from "./ContinuousView.module.css";
@@ -79,9 +79,8 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
   const ui = useUi();
   const { overrides, resolved, onChange } = useModeSettings(mode);
   const { warning: spotWarning, pending: pendingSpot } = useSpots();
-  const [startError, setStartError] = useState<string | null>(null);
+  const { busy, error, send } = useRunCommands();
   const [windowS, setWindowS] = useState(300);
-  const [busy, setBusy] = useState(false);
 
   const status = session.status;
   const thisModeRunning = status !== null && status.state !== "idle" && status.mode === mode;
@@ -118,31 +117,12 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
     !spotOffSample &&
     session.backendReachable === true && !locked && ui.username !== null && ui.sampleName.trim() !== "" && resolved !== null && resolved.ok && !busy;
 
-  const start = async () => {
-    if (!ui.username) return;
-    setBusy(true);
-    setStartError(null);
-    try {
-      const request = { mode, sample_name: ui.sampleName.trim(), username: ui.username, overrides };
+  const start = () =>
+    send(async () => {
+      const request = { mode, sample_name: ui.sampleName.trim(), username: ui.username!, overrides };
       // A four-point run is a spot of a map, and says which.
       await api.start(owner ? { ...request, spot: await prepareSpot(api, owner) } : request);
-    } catch (e) {
-      setStartError(e instanceof ApiError ? e.detail : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const command = async (fn: () => Promise<unknown>) => {
-    setBusy(true);
-    try {
-      await fn();
-    } catch (e) {
-      setStartError(e instanceof ApiError ? e.detail : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
 
   const errors = resolved?.issues.filter((i) => i.severity === "error") ?? [];
   const maxRate = typeof resolved?.derived.max_rate_hz === "number" ? resolved.derived.max_rate_hz : null;
@@ -176,18 +156,18 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
             ) : (
               <>
                 {status?.state === "paused" ? (
-                  <Button size="lg" disabled={busy} onClick={() => void command(() => api.resume())}>
+                  <Button size="lg" disabled={busy} onClick={() => void send(() => api.resume())}>
                     <Icons.play /> Resume
                   </Button>
                 ) : (
-                  <Button size="lg" disabled={busy} onClick={() => void command(() => api.pause())}>
+                  <Button size="lg" disabled={busy} onClick={() => void send(() => api.pause())}>
                     <Icons.pause /> Pause
                   </Button>
                 )}
-                <Button size="lg" disabled={busy} onClick={() => void command(() => api.mark())} title="Mark this moment in the data (M)">
+                <Button size="lg" disabled={busy} onClick={() => void send(() => api.mark())} title="Mark this moment in the data (M)">
                   <Icons.flag /> Mark
                 </Button>
-                <Button variant="danger" size="lg" disabled={busy} onClick={() => void command(() => api.stop())}>
+                <Button variant="danger" size="lg" disabled={busy} onClick={() => void send(() => api.stop())}>
                   <Icons.stop /> Stop
                 </Button>
               </>
@@ -198,7 +178,7 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
         <BackendNotice />
         <OutputNotice />
         <AgentRunNotice mode={mode} />
-        {startError ? <Notice tone="danger">{startError}</Notice> : null}
+        {error ? <Notice tone="danger">{error}</Notice> : null}
         {spotOffSample && !locked ? (
           <Notice tone="warn">The spot is off the sample: {describeClearance(spotPreflight!)}. Move it or clear its position.</Notice>
         ) : null}

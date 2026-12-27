@@ -9,7 +9,6 @@ import { useCallback, useMemo, useState } from "react";
 import { useApi } from "../../app/AppContext";
 import type { Mode } from "../../generated/settings";
 import { MODE_FIELDS, MODE_LABEL } from "../../lib/fields";
-import { ApiError } from "../../lib/api";
 import { NAME_THE_SAMPLE } from "../../lib/copy";
 import { formatEngineering } from "../../lib/format";
 import { runPanelSettings, useSession } from "../../state/session";
@@ -27,6 +26,7 @@ import { originOf } from "../../state/samples";
 import { HazardNotice } from "../shared/HazardNotice";
 import { SettingsPanel } from "../shared/SettingsPanel";
 import { useModeSettings } from "../shared/useModeSettings";
+import { useRunCommands } from "../shared/useRunCommands";
 import styles from "../shared/runView.module.css";
 import own from "./SweepView.module.css";
 
@@ -44,8 +44,7 @@ export function SweepView() {
   const ui = useUi();
   const { overrides, resolved, onChange: setValue } = useModeSettings(MODE);
   const sweep = useSweep();
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, error, send } = useRunCommands();
 
   const status = session.status;
   const running = status !== null && status.state !== "idle";
@@ -94,18 +93,8 @@ export function SweepView() {
 
   const canStart = session.backendReachable === true && !running && ui.username !== null && ui.sampleName.trim() !== "" && resolved?.ok === true && !busy;
 
-  const start = async () => {
-    if (!ui.username) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await api.start({ mode: MODE, sample_name: ui.sampleName.trim(), username: ui.username, overrides });
-    } catch (e) {
-      setError(e instanceof ApiError ? e.detail : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+  const start = () =>
+    send(() => api.start({ mode: MODE, sample_name: ui.sampleName.trim(), username: ui.username!, overrides }));
 
   const curve: XYCurve[] = useMemo(
     () =>
@@ -134,7 +123,7 @@ export function SweepView() {
           </div>
           <div className={styles.buttons}>
             {thisRunning ? (
-              <Button variant="danger" size="lg" disabled={busy} onClick={() => void api.stop()}>
+              <Button variant="danger" size="lg" disabled={busy} onClick={() => void send(() => api.stop())}>
                 <Icons.stop /> Stop
               </Button>
             ) : (

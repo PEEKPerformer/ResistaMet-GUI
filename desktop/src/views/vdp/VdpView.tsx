@@ -6,11 +6,10 @@
 // and fills in the readings as they land. The result panel appears with the
 // f(Q) homogeneity check, because a van der Pauw number without it is not one.
 
-import { useState } from "react";
 import { useApi } from "../../app/AppContext";
 import type { Mode } from "../../generated/settings";
 import { MODE_LABEL } from "../../lib/fields";
-import { ApiError, type PendingPrompt } from "../../lib/api";
+import type { PendingPrompt } from "../../lib/api";
 import { NAME_THE_SAMPLE } from "../../lib/copy";
 import { formatEngineering } from "../../lib/format";
 import { CONTACTS, leads } from "../../lib/vdpContacts";
@@ -27,6 +26,7 @@ import { HazardNotice } from "../shared/HazardNotice";
 import { STATE_LABEL } from "../shared/RunStateBadge";
 import { SettingsPanel } from "../shared/SettingsPanel";
 import { useModeSettings } from "../shared/useModeSettings";
+import { useRunCommands } from "../shared/useRunCommands";
 import styles from "../shared/runView.module.css";
 import own from "./VdpView.module.css";
 
@@ -50,8 +50,7 @@ export function VdpView() {
   const ui = useUi();
   const { overrides, resolved, onChange } = useModeSettings(MODE);
   const vdp = useVdp();
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { busy, error, send } = useRunCommands();
 
   const status = session.status;
   const running = status !== null && status.state !== "idle";
@@ -66,22 +65,10 @@ export function VdpView() {
   const panelValues = runValues ?? overrides;
   const panelIssues = runValues ? [] : (resolved?.issues ?? []);
 
-  const run = async (fn: () => Promise<unknown>) => {
-    setBusy(true);
-    setError(null);
-    try {
-      await fn();
-    } catch (e) {
-      setError(e instanceof ApiError ? e.detail : String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   const canStart = session.backendReachable === true && !running && ui.username !== null && ui.sampleName.trim() !== "" && resolved?.ok === true && !busy;
   const start = () =>
-    run(() => api.start({ mode: MODE, sample_name: ui.sampleName.trim(), username: ui.username!, overrides }));
-  const measure = (p: PendingPrompt) => run(() => api.answerPrompt(p.prompt_id, "proceed"));
+    send(() => api.start({ mode: MODE, sample_name: ui.sampleName.trim(), username: ui.username!, overrides }));
+  const measure = (p: PendingPrompt) => send(() => api.answerPrompt(p.prompt_id, "proceed"));
 
   // What the store holds is only this run's if the run ids agree: between
   // pressing Start and the run_started event, and after a replay, the store
@@ -107,7 +94,7 @@ export function VdpView() {
           </div>
           <div className={styles.buttons}>
             {thisRunning ? (
-              <Button variant="danger" size="lg" disabled={busy} onClick={() => void run(() => api.stop())}>
+              <Button variant="danger" size="lg" disabled={busy} onClick={() => void send(() => api.stop())}>
                 <Icons.stop /> Abort
               </Button>
             ) : (
