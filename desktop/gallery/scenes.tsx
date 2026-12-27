@@ -17,6 +17,7 @@ import {
   RunBar,
   SettingsStrip,
   TodaysSamples,
+  Work,
   type Fact,
   type Output,
   type StartReason,
@@ -85,13 +86,13 @@ function Screen({ output, facts, mode = "resistance", pane, strip, drawer, over,
           onMark={going ? nothing : undefined}
         />
       }
-      strip={strip}
-      drawer={drawer}
       over={over}
     >
-      <Display edge={edgeOf(output)} pane={pane} flush={asking}>
-        {children}
-      </Display>
+      <Work strip={strip} drawer={drawer}>
+        <Display edge={edgeOf(output)} pane={pane} flush={asking}>
+          {children}
+        </Display>
+      </Work>
     </Frame>
   );
 }
