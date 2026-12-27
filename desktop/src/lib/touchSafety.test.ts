@@ -24,9 +24,19 @@ test("only a run somebody else started names who asked", () => {
 test("a question with nothing in it is still a question about a dangerous voltage", () => {
   assert.deepEqual(touchSafety({}, null), {
     volts: "A dangerous voltage",
+    asked: undefined,
+    leadOnly: false,
     sample: "the sample",
     reason: "A dangerous voltage, above the touch threshold.",
     bounds: undefined,
     asker: undefined,
   });
+});
+
+test("what a lost sense lead does is not said to be what goes on", () => {
+  const lost = { ...detail, voltage_v: 63, asked_v: 1, reason: "Sense lead off", explanation: "If a sense lead comes off, up to 63 V.", only_if_sense_lead_off: true };
+  const said = touchSafety(lost, VOLTS);
+  assert.deepEqual([said.volts, said.asked, said.leadOnly, said.reason], ["63 V", "1 V", true, "If a sense lead comes off, up to 63\u00a0V."]);
+  const plain = touchSafety({ ...detail, asked_v: 40, explanation: "Source V = 40 V" }, VOLTS);
+  assert.deepEqual([plain.asked, plain.leadOnly, plain.reason], [undefined, false, "40 V is above the 30 V touch threshold."]);
 });

@@ -14,7 +14,10 @@ export function Voltage() {
   const { valueOf, set, state } = useForm();
   const threshold = Number(valueOf("measurement", "safety_voltage_warn_v"));
   const always = valueOf("measurement", "safety_voltage_warn_silenced") === true;
-  const until = timedSilenceEnd(state.stored?.measurement ?? {}, Date.now());
+  const stored = state.stored?.measurement ?? {};
+  const until = timedSilenceEnd(stored, Date.now());
+  const leads = timedSilenceEnd(stored, Date.now(), "safety_sense_lead_silenced_until");
+  const time = (end: Date) => end.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
   const askAgain = () => set(Object.entries(UNSILENCED).map(([key, value]) => ({ section: "measurement", key, value })));
   const at = `${threshold} V`;
   return (
@@ -30,10 +33,18 @@ export function Voltage() {
       {always || until ? (
         <Notice
           tone="attention"
-          title={always ? `${state.username} is not asked` : `${state.username} is not asked until ${until!.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`}
+          title={always ? `${state.username} is not asked` : `${state.username} is not asked until ${time(until!)}`}
           action={<Key kind="primary" onClick={askAgain}>Ask again</Key>}
         >
           <p>Chosen at the question before a run.</p>
+        </Notice>
+      ) : leads ? (
+        <Notice
+          tone="attention"
+          title={`${state.username} is not asked about sense leads until ${time(leads)}`}
+          action={<Key kind="primary" onClick={askAgain}>Ask again</Key>}
+        >
+          <p>A 4-wire voltage sweep starts without the question.</p>
         </Notice>
       ) : null}
       {/* What it will be once they are asked again, too. */}

@@ -1,0 +1,209 @@
+"""A 4-wire voltage sweep whose sense lead comes off.
+
+The instrument then senses 0 V and raises its output to make up for it (user's
+manual, 2-7), so a 0 to 1 V sweep can put the model's whole range on the
+leads. One function says how much (``safety.voltage_on_leads``); the question
+before the run, the preview and an agent's limits all have to go by it.
+"""
+import time
+
+import pytest
+
+pytest.importorskip("fastapi")
+pytest.importorskip("httpx")
+
+from fastapi.testclient import TestClient
+
+from resistamet_gui.api import create_app
+from resistamet_gui.api.app import AGENT_ROLE
+from resistamet_gui.config import ConfigManager
+from resistamet_gui.instrument import _MODELS, limits_of
+from resistamet_gui.safety import (
+    FAMILY_MAX_SOURCE_V, is_potentially_hazardous, warning_message, warning_silenced)
+from resistamet_gui.schema.agent_limits import check_agent_limits, worst_case
+from resistamet_gui.session.emitter import ListSink
+from resistamet_gui.session.manager import MeasurementSession
+
+SWEEP = {'sweep_source': 'voltage', 'sweep_start': 0.0, 'sweep_stop': 1.0, 'sweep_step': 0.5,
+         'sweep_compliance': 0.01, 'sweep_measurement_type': '4-wire'}
+#: 210 V, and what is known of it stays that way when others get a protection.
+K2450 = {'model': '2450', **limits_of(_MODELS['2450'])}
+
+
+def _run(**changes):
+    return {'measurement': {**SWEEP, **changes}}
+
+
+def _check(instrument=K2450, **changes):
+    return is_potentially_hazardous(_run(**changes), 'sweep', instrument=instrument)
+
+
+class TestTheNumber:
+    def test_it_is_what_the_model_can_reach(self):
+        check = _check()
+        assert (check.hazardous, check.voltage_v, check.asked_v) == (True, 210.0, 1.0)
+
+    @pytest.mark.parametrize('changes', [
+        {'sweep_measurement_type': '2-wire'},
+        # By its voltage limit, as before. The manual does not say where that is
+        # sensed in 4-wire, only that OVP can be used there too (6-24).
+        {'sweep_source': 'current', 'sweep_stop': 1e-3, 'sweep_compliance': 5.0}])
+    def test_nothing_else_is_judged_by_it(self, changes):
+        check = _check(**changes)
+        assert not check.hazardous and check.voltage_v == check.asked_v <= 5.0
+
+    def test_a_model_that_stays_below_the_threshold_does_not_ask(self):
+        assert not _check(limits_of(_MODELS['2401'])).hazardous       # 21 V
+
+    def test_an_unknown_model_is_taken_for_the_largest(self):
+        assert _check(None).voltage_v == _check(limits_of(None)).voltage_v == FAMILY_MAX_SOURCE_V
+        assert FAMILY_MAX_SOURCE_V == max(spec.max_source_v for spec in _MODELS.values())
+
+    def test_more_than_the_model_has_is_still_more(self):
+        assert _check(sweep_stop=300.0).voltage_v == 300.0
+
+
+class TestTheWords:
+    def test_they_say_what_happens_and_what_was_asked(self):
+        said = warning_message(_check())
+        assert 'If a sense lead comes off' in said and '210 V' in said
+        assert 'The sweep itself stays within 1 V' in said
+        assert 'largest model' not in said
+
+    def test_they_say_when_the_model_is_not_known(self):
+        assert 'largest model' in warning_message(_check(None))
+
+
+class TestTheSilence:
+    """Its own: who runs a 1 V sweep thirty times a day must be able to stop
+    this question without giving up the one about 60 V."""
+
+    NOW = 1000.0
+    LATER = {'safety_sense_lead_silenced_until': 2000.0}
+
+    def test_it_covers_a_sweep_that_is_harmless_in_itself(self):
+        settings = _run(**self.LATER)
+        assert warning_silenced(settings, self.NOW, _check())
+        assert not warning_silenced(settings, 2000.0, _check())
+
+    def test_it_covers_nothing_else(self):
+        settings = _run(**self.LATER)
+        assert not warning_silenced(settings, self.NOW)
+        assert not warning_silenced(settings, self.NOW, _check(sweep_stop=40.0))
+        assert not warning_silenced(settings, self.NOW, is_potentially_hazardous(
+            {'measurement': {'vsource_voltage': 60.0}}, 'source_v'))
+
+    def test_the_general_silence_covers_it_too(self):
+        assert warning_silenced(_run(safety_voltage_warn_silenced=True), self.NOW, _check())
+
+
+class TestAnAgentsLimits:
+    def test_the_voltage_is_the_same_number(self):
+        case = worst_case(_run(), 'sweep', K2450)
+        assert case.voltage_v == _check().voltage_v
+        assert case.voltage_keys == ('sweep_measurement_type',)
+
+    def test_it_may_not_start_one(self):
+        verdict = check_agent_limits(_run(), 'sweep', {}, K2450)
+        (violation,) = verdict.violations
+        assert (violation.limit, violation.value, violation.allowed) == ('max_voltage_v', 210.0, 30.0)
+        assert 'if a sense lead comes off' in violation.message
+        assert check_agent_limits(_run(sweep_measurement_type='2-wire'), 'sweep', {}, K2450).ok
+
+    def test_the_power_is_no_more_than_the_model_gives(self):
+        """210 V at 1 A is not a corner a 2450 has: nobody asked it for that."""
+        uncapped = {'max_voltage_v': None, 'max_current_a': None, 'max_power_w': None}
+        run = _run(sweep_compliance=1.0)
+        assert worst_case(run, 'sweep', K2450).power_w == K2450['max_power_w']
+        assert check_agent_limits(run, 'sweep', uncapped, K2450).ok
+
+
+UI, AGENT = {'Authorization': 'Bearer ui'}, {'Authorization': 'Bearer agent'}
+
+
+@pytest.fixture
+def config(tmp_path):
+    manager = ConfigManager(config_file=str(tmp_path / 'config.json'))
+    manager.add_user('alice')
+    manager.update_user_settings('alice', {
+        'file': {'data_directory': str(tmp_path / 'data')},
+        'measurement': {'settling_time': 0.0, 'nplc': 0.1, **SWEEP}})
+    return manager
+
+
+@pytest.fixture
+def client(config, fake_rm):
+    fake_rm._idn = 'KEITHLEY INSTRUMENTS,MODEL 2450,04420000,1.7.12b'
+    session = MeasurementSession(ListSink())
+    app = create_app(session, token='ui', config=config)
+    app.state.api.add_token('agent', AGENT_ROLE)
+    with TestClient(app) as made:
+        yield made
+    session.close(timeout=5.0)
+
+
+def _wait_for(predicate, timeout=10.0):
+    deadline = time.time() + timeout
+    while time.time() < deadline and not predicate():
+        time.sleep(0.01)
+    return predicate()
+
+
+def _start(client, headers=UI):
+    return client.post('/session/start', headers=headers, json={
+        'mode': 'sweep', 'sample_name': 'film', 'username': 'alice'})
+
+
+def _pending(client):
+    return client.get('/session', headers=UI).json()['pending_prompt']
+
+
+def _resolve(client, headers=UI):
+    return client.post('/settings/resolve', headers=headers, json={
+        'mode': 'sweep', 'username': 'alice'}).json()
+
+
+def _answer(client, **fields):
+    prompt = _wait_for(lambda: _pending(client))
+    assert client.post('/session/prompt', headers=UI, json={
+        'prompt_id': prompt['prompt_id'], 'choice': 'acknowledge',
+        'fields': fields}).status_code == 200
+    assert _wait_for(lambda: client.get('/session', headers=UI).json()['state'] == 'idle')
+
+
+class TestThroughTheApi:
+    def test_every_place_has_the_same_number(self, client):
+        """Not known, then known from the first run: 1100 V, then 210 V."""
+        for volts in (1100.0, 210.0):
+            preview = _resolve(client)
+            assert preview['hazard']['voltage_v'] == volts and preview['hazard']['will_prompt']
+            assert preview['agent_limits']['violations'][0]['value'] == volts
+            refused = _start(client, AGENT)
+            assert refused.status_code == 422
+            assert refused.json()['detail']['violations'][0]['value'] == volts
+            assert _start(client).status_code == 202
+            detail = _wait_for(lambda: _pending(client))['detail']
+            assert (detail['voltage_v'], detail['asked_v']) == (volts, 1.0)
+            assert detail['explanation'] == preview['hazard']['explanation']
+            _answer(client)
+
+    def test_a_silence_asked_for_here_is_only_for_this(self, client, config):
+        _start(client)
+        _answer(client, silence_for_days=7)
+        kept = config.get_user_settings('alice')['measurement']
+        assert kept['safety_voltage_warn_silenced_until'] is None
+        assert kept['safety_sense_lead_silenced_until'] == pytest.approx(
+            time.time() + 7 * 86400, abs=60)
+        hazard = _resolve(client)['hazard']
+        assert hazard['hazardous'] and hazard['silenced'] and not hazard['will_prompt']
+        assert hazard['silenced_until'] == kept['safety_sense_lead_silenced_until']
+        assert _start(client).status_code == 202
+        assert _wait_for(lambda: client.get('/session', headers=UI).json()['state'] == 'idle')
+        # The question about a voltage that was asked for is still there.
+        config.update_user_settings('alice', {'measurement': {'sweep_stop': 40.0}})
+        assert _resolve(client)['hazard']['will_prompt']
+
+    def test_an_agent_may_not_silence_it(self, client):
+        reply = client.patch('/profiles/alice', headers=AGENT, json={
+            'measurement': {'safety_sense_lead_silenced_until': 4e9}})
+        assert reply.status_code == 403

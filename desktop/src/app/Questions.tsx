@@ -13,7 +13,7 @@ import { reasonText } from "../lib/apiError";
 import { fppCurrentDecision, type FppCurrentDetail } from "../lib/fppCurrentDecision";
 import { touchThreshold } from "../lib/outputState";
 import { plainDetail, words, type DetailLine } from "../lib/promptDetail";
-import { SILENCE_CHOICES, silenceFields, type SilenceChoice } from "../lib/safetySilence";
+import { LEAD_SILENCE_CHOICES, SILENCE_CHOICES, silenceFields, type SilenceChoice } from "../lib/safetySilence";
 import { touchSafety } from "../lib/touchSafety";
 import { profileChanged } from "../state/profileRevision";
 import { useSession } from "../state/session";
@@ -65,7 +65,7 @@ function TouchSafety({ prompt }: { prompt: PendingPrompt }) {
   const { instrument, runStartedBy } = useSession();
   const { output, ask, measurement } = useOutput();
   const [silence, setSilence] = useState<SilenceChoice>("ask");
-  const { volts, sample, reason, bounds, asker } = touchSafety({ started_by: runStartedBy, ...prompt.detail }, ask);
+  const { volts, asked, leadOnly, sample, reason, bounds, asker } = touchSafety({ started_by: runStartedBy, ...prompt.detail }, ask);
   const draw: Draw = (size) => (
     <Plane
       face="small"
@@ -82,6 +82,7 @@ function TouchSafety({ prompt }: { prompt: PendingPrompt }) {
   return (
     <HazardPrompt
       volts={volts}
+      asked={asked}
       sample={sample}
       output={besideQuestion(output)}
       bounds={bounds}
@@ -91,7 +92,7 @@ function TouchSafety({ prompt }: { prompt: PendingPrompt }) {
       silence={
         // It would spare the runs a person starts, never an agent's.
         asker ? undefined : (
-          <Segmented look="quiet" label="Next time" options={SILENCE_CHOICES} value={silence} onChange={setSilence} disabled={busy} />
+          <Segmented look="quiet" label="Next time" options={leadOnly ? LEAD_SILENCE_CHOICES : SILENCE_CHOICES} value={silence} onChange={setSilence} disabled={busy} />
         )
       }
       busy={busy}

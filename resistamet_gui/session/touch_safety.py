@@ -14,7 +14,8 @@ from ..safety import check_run, silence_note, warning_message, warning_silenced
 
 
 def declined(control, events, settings: Dict[str, Any], mode: str, sample_name: str,
-             username: str, safety_ack: str, prompt_timeout_s: Optional[float]) -> bool:
+             username: str, safety_ack: str, prompt_timeout_s: Optional[float],
+             instrument: Optional[Dict[str, Any]] = None) -> bool:
     """Ask, if this run has to. True = do not start it.
 
     ``safety_ack`` is ``'skip'`` (never ask), ``'prompt'`` (ask unless the
@@ -26,10 +27,8 @@ def declined(control, events, settings: Dict[str, Any], mode: str, sample_name: 
     if safety_ack not in ('prompt', 'always'):
         return False
     by_a_person = safety_ack == 'prompt'
-    if by_a_person and warning_silenced(settings, time.time()):
-        return False
-    check = check_run(settings, mode, by_a_person)
-    if not check.hazardous:
+    check = check_run(settings, mode, by_a_person, instrument)
+    if not check.hazardous or by_a_person and warning_silenced(settings, time.time(), check):
         return False
     if control.stopped():
         # Stop is already in: there is nobody to ask and nothing to start.
@@ -37,8 +36,11 @@ def declined(control, events, settings: Dict[str, Any], mode: str, sample_name: 
 
     prompt = control.raise_prompt('safety_voltage_ack', ['acknowledge', 'cancel'], detail={
         'voltage_v': check.voltage_v,
+        'asked_v': check.asked_v,
         'threshold_v': check.threshold_v,
         'reason': check.reason,
+        'explanation': check.explanation,
+        'only_if_sense_lead_off': check.only_if_sense_lead_off,
         'message': warning_message(check),
         # Whose run this is. Whoever is at the window answers for it, and an
         # agent, or a colleague, may be the one who asked for it.
@@ -60,7 +62,7 @@ def declined(control, events, settings: Dict[str, Any], mode: str, sample_name: 
                     "No answer to the touch-safety warning; abandoning the run.")
         return True
     if choice == 'acknowledge':
-        note = silence_note(fields)
+        note = silence_note(fields, check)
         if note:
             # Recorded on the event stream; persisting it belongs to whoever
             # owns the profile file (the API saves it with the answer), not

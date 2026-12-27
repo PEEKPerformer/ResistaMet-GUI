@@ -8,6 +8,11 @@ import { limitText, sourceText } from "../instrument/plane/planeWords.ts";
 export interface TouchSafety {
   /** "40 V". */
   volts: string;
+  /** "1 V", when that is what the run asks for and `volts` is what a lost
+   *  sense lead makes of it. */
+  asked: string | undefined;
+  /** Nothing but a lost sense lead takes this run past the threshold. */
+  leadOnly: boolean;
   sample: string;
   /** Where that voltage comes from, against the threshold. */
   reason: string;
@@ -18,13 +23,16 @@ export interface TouchSafety {
 }
 
 export function touchSafety(detail: Readonly<Record<string, unknown>>, ask: Ask | null): TouchSafety {
-  const { voltage_v: v, threshold_v: threshold, reason, sample_name: sample, username, started_by: by } = detail;
+  const { voltage_v: v, asked_v: asked, threshold_v: threshold, reason, sample_name: sample, username, started_by: by } = detail;
   const volts = typeof v === "number" ? `${v} V` : "A dangerous voltage";
   const against = typeof threshold === "number" ? `${v === threshold ? "at" : "above"} the ${threshold} V touch threshold.` : "above the touch threshold.";
+  const lost = typeof asked === "number" && typeof v === "number" && asked < v;
   return {
     volts,
+    asked: lost ? `${asked} V` : undefined,
+    leadOnly: detail.only_if_sense_lead_off === true,
     sample: typeof sample === "string" && sample !== "" ? sample : "the sample",
-    reason: why(reason, volts, against),
+    reason: lost && typeof detail.explanation === "string" ? detail.explanation.replaceAll(" V", "\u00a0V") : why(reason, volts, against),
     bounds: ask === null ? undefined : ask.source === "voltage" ? bound("Limit", limitText(ask)) : bound("Source", sourceText(ask)),
     asker: by === "agent" ? `an AI agent${typeof username === "string" ? `, for ${username}` : ""}` : undefined,
   };

@@ -15,6 +15,7 @@ import pyvisa
 
 from ..calculations import four_point_power_level, four_point_worst_case_power_w
 from ..formatting import format_power, four_point_power_warning
+from ..safety import FAMILY_MAX_SOURCE_V
 from ..status_word import AskedState
 
 
@@ -71,11 +72,6 @@ class ResistanceState:
     auto_range: bool = False
 
 
-#: The highest source voltage in the 2400 family (the 2410), for bounding a
-#: read-back when the model is not known.
-_FAMILY_MAX_SOURCE_V = 1100.0
-
-
 def _read_back_voltage_limit(keithley, events, max_source_v: Optional[float]) -> Optional[float]:
     """Ask the instrument what its voltage limit became. None if it will not say.
 
@@ -96,7 +92,7 @@ def _read_back_voltage_limit(keithley, events, max_source_v: Optional[float]) ->
                     f"Warning: Could not read back the voltage limit ({exc}). "
                     f"The file will not record an effective limit.")
         return None
-    ceiling = max_source_v or _FAMILY_MAX_SOURCE_V
+    ceiling = max_source_v or FAMILY_MAX_SOURCE_V
     if not 0.0 < value <= ceiling:
         events.warn('limit_readback_rejected',
                     f"Warning: The instrument reported a voltage limit of {value:g} V, "

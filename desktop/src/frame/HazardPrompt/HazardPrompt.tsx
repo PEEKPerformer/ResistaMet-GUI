@@ -14,6 +14,8 @@ import styles from "./HazardPrompt.module.css";
 export interface HazardPromptProps {
   /** "60 V". */
   volts: string;
+  /** "1 V": what goes on, when `volts` takes a lost sense lead. */
+  asked?: string | undefined;
   sample: string;
   /** "Output is off.", or what is known instead. */
   output: string;
@@ -36,7 +38,7 @@ export interface HazardPromptProps {
 }
 
 export function HazardPrompt(props: HazardPromptProps) {
-  const { volts, sample, output, bounds, reason, asker, draw, silence, busy = false, error, onCancel, onConfirm } = props;
+  const { volts, asked, sample, output, bounds, reason, asker, draw, silence, busy = false, error, onCancel, onConfirm } = props;
   const ref = useRef<HTMLDivElement>(null);
   const title = useId();
   const text = useId();
@@ -58,6 +60,13 @@ export function HazardPrompt(props: HazardPromptProps) {
         <span>
           on the leads <br />
           and on {sample}
+          {asked === undefined ? null : (
+            <>
+              {" "}
+              <br />
+              if a sense lead comes off
+            </>
+          )}
         </span>
       </h1>
       <div className={styles.question}>
@@ -74,7 +83,7 @@ export function HazardPrompt(props: HazardPromptProps) {
             Do not start
           </Key>
           <Key size="large" kind="hazard" disabled={busy} onClick={onConfirm}>
-            Turn on {volts}
+            Turn on {asked ?? volts}
           </Key>
         </div>
         {error ? (

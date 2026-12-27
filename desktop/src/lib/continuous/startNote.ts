@@ -21,9 +21,10 @@ export function rateNote(resolved: Pick<Resolved, "derived" | "warnings"> | null
 export function hazardNote(resolved: Pick<Resolved, "hazard" | "settings"> | null, nowMs: number): string | null {
   const hazard = resolved?.hazard ?? null;
   if (resolved === null || hazard === null || !hazard.hazardous) return null;
-  const volts = `${hazard.voltage_v}\u00a0V on the leads, touch threshold ${hazard.threshold_v}\u00a0V.`;
+  const lost = typeof hazard.asked_v === "number" && typeof hazard.voltage_v === "number" && hazard.asked_v < hazard.voltage_v;
+  const volts = `${lost ? "Up to " : ""}${hazard.voltage_v}\u00a0V on the leads${lost ? " if a sense lead comes off" : ""}, touch threshold ${hazard.threshold_v}\u00a0V.`;
   const measurement = resolved.settings.measurement ?? {};
-  const until = timedSilenceEnd(measurement, nowMs);
+  const until = hazard.silenced_until ? new Date(hazard.silenced_until * 1000) : timedSilenceEnd(measurement, nowMs);
   if (hazard.will_prompt ?? !(until !== null || measurement.safety_voltage_warn_silenced === true)) return `${volts} Asks before it turns on.`;
   return `${volts} Will not ask${until ? ` until ${until.toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}: silenced for this profile.`;
 }
