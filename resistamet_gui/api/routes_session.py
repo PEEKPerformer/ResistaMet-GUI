@@ -30,9 +30,8 @@ class AnswerRequest(BaseModel):
     prompt_id: str
     choice: str
     fields: Dict[str, Any] = Field(default_factory=dict)
-    # Prompt ids repeat from run to run ("safety_voltage_ack-1"). A client
-    # that says which run it is answering cannot have a dialog left over from
-    # the last run answer this one's question.
+    # The prompt id begins with it. Sent as well, an answer for another run is
+    # refused in those words.
     run_id: Optional[str] = None
 
 

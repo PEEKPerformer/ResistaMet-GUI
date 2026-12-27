@@ -84,7 +84,7 @@ Each tool maps onto one or two API routes. Values are SI (V, A, Ω, s, Hz). Resu
 | `list_results(user?, sample?)`, `read_result(path, offset?, rows ≤ 500)` | Data files; one file's header and a slice of its rows | `GET /results`, `GET /results/rows` |
 | `list_maps(user)`, `get_map(map_id, user)` | Four-point maps | `GET /maps`, `GET /maps/{map_id}` |
 
-There is deliberately no tool to answer a prompt (every prompt today needs a person), to send SCPI, to shut the backend down (it belongs to the window), or to edit a profile. The API lets an agent edit profile keys other than the protected ones; a tool for it may follow.
+There is deliberately no tool to answer a prompt (all but one need a person, and that one, [the current finder's](settings.md#four-point-current-finder), only on a run the agent itself started), to send SCPI, to shut the backend down (it belongs to the window), or to edit a profile. The API lets an agent edit profile keys other than the protected ones; a tool for it may follow.
 
 The backend works the summaries out, from `.csv`, `.csv.gz` and `.h5` files alike.
 
@@ -126,7 +126,7 @@ The backend applies these to the agent's token whatever the MCP server does ([AP
 
 - **Agent limits.** A run an agent starts must stay within the PC's [`agent_limits`](settings.md#agent-limits), the same for every user: 30 V by default, with current and power left to the instrument, and the connected model's own limits once the backend knows the model. A 4-wire voltage sweep counts as the model's largest voltage, which a lost sense lead can lead to, so by default an agent sweeps voltage 2-wire. When the instrument that answers turns out to be a model that can put more on the leads than the run was judged by, the run ends as `model_changed` before its output comes on; start it again. Beyond them `start_run` is refused with each violation (the limit, the settings that give the value, the value, the limit's value); `check_settings` gives the same verdict first. Only the window can change the limits.
 - **Prompts.** A run at or above 30 V, or the profile's touch-safety threshold if that is lower, asks for acknowledgement at the window, even on a profile that silenced the warning or turned it off, and a van der Pauw run asks before each of its four wirings, with the output off, so a person must be at the bench for the whole of it (`describe_mode("vdp")` says so). Both are `requires_human`: `wait_for` and `get_status` report them with "a person must answer this at the ResistaMet window", and the run waits for that person, or until `prompt_timeout_s` (900 s by default) and then ends.
-- **Protected settings.** The touch-safety keys, the agent limits, `allow_agents` and a VISA library path can be changed by the window only.
+- **Protected settings.** The touch-safety keys, the agent limits, `allow_agents`, a VISA library path, the cable null, the data folder and the output settings can be changed by the window only. So can any setting a run's voltage comes from, while the profile lets some voltage of 30 V or more go unasked.
 - **Provenance.** Every run an agent starts has `started_by: agent` in its data file header, set by the backend from the token, and `client.name: resistamet-mcp`. The desktop app marks such a run.
 
 Stopping is never restricted: the agent can stop any run, and so can the person.
@@ -138,10 +138,10 @@ The MCP server writes one JSON line per tool call to `~/.resistamet/logs/mcp/<UT
 ```json
 {"time": "2026-10-07T19:31:11.279+00:00", "client": {"name": "claude-code", "version": "2.1.0"},
  "tool": "start_run", "arguments": {"user": "alice", "mode": "resistance", "sample_name": "s1"},
- "outcome": "ok", "http_status": 202, "run_id": "run-1",
- "result": {"run_id": "run-1", "status": {"state": "running", "...": "..."}}}
+ "outcome": "ok", "http_status": 202, "run_id": "run-3f9a1c04-1",
+ "result": {"run_id": "run-3f9a1c04-1", "status": {"state": "running", "...": "..."}}}
 ```
 
-`client` is what the MCP client said about itself when it connected. `http_status` is the highest status the backend answered during the call. A result or argument set longer than 4000 characters of JSON is cut and marked (`{"truncated": true, "chars": …, "head": …}`). Tokens are never written. Run ids restart with each backend, so read `run_id` together with the time.
+`client` is what the MCP client said about itself when it connected. `http_status` is the highest status the backend answered during the call. A result or argument set longer than 4000 characters of JSON is cut and marked (`{"truncated": true, "chars": …, "head": …}`). Tokens are never written.
 
 The data file records the run; the audit log records what the agent asked for and was told. The agent's reasoning is in neither: it lives in the MCP client's transcript. For a paper's data statement keep all three. Claude Code keeps each session as a JSONL file under `~/.claude/projects/` and deletes old ones after a while, so copy the session's file next to the data, or export the conversation with `/export`. In Claude Desktop, export the conversation from the app.

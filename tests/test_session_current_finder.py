@@ -232,7 +232,6 @@ class TestMarginal:
         assert log[-1] == ':OUTP OFF'
         assert prompt['kind'] == 'fpp_current_decision'
         assert prompt['options'] == ['proceed', 'abort']
-        assert prompt['requires_human'] is False
         detail = prompt['detail']
         assert detail['verdict'] == 'marginal'
         assert detail['current_a'] == pytest.approx(0.02)

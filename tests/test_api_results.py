@@ -271,9 +271,10 @@ class TestARunsOwnFile:
 
     def test_the_last_run_by_default_and_an_earlier_one_by_its_id(self, runs):
         client, _ = runs
+        first_id, last_id = client.app.state.api.session._records
         last = client.get('/results/summary').json()
-        assert last['run_id'] == 'run-2' and '_second_' in last['path']
-        first = client.get('/results/summary', params={'run_id': 'run-1'}).json()
+        assert last['run_id'] == last_id and '_second_' in last['path']
+        first = client.get('/results/summary', params={'run_id': first_id}).json()
         assert first['path'].startswith('alice/') and '_first_' in first['path']
         assert first['metadata']['sample'] == 'first'
 

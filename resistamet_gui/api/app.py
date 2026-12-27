@@ -20,18 +20,21 @@ token of any other role is refused wherever a person is required. Agent
 access is this PC's, not one backend's: turned off in any window, it is off
 at every backend from an agent's next request (``ApiState.heed_the_switch``).
 """
+import errno
+import json
 import logging
+import math
+import re
 import secrets
+import sys
 import threading
 from typing import Callable, Dict, Iterable, Optional
-
-import json
-import math
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.requests import HTTPConnection
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -149,11 +152,12 @@ class ApiState:
         going = self._agents_run() is not None
         self.agent_access.disable()
         logger.info("agent access was turned off")
-        if going:
-            self.session.announce('log', {
-                'level': 'warning', 'code': 'agents_turned_off',
-                'message': "AI agents were turned off. The run one of them started goes on "
-                           "until it is stopped here, or by that agent."})
+        # The event is also what an agent's open stream ends on (events_ws).
+        self.session.announce('log', {
+            'level': 'warning' if going else 'info', 'code': 'agents_turned_off',
+            'message': "AI agents were turned off." + (
+                " The run one of them started goes on until it is stopped here, or by that agent."
+                if going else "")})
 
     def heed_the_switch(self) -> None:
         """Turn agents out if a person has done so in another window on this PC.
@@ -299,6 +303,35 @@ def refuse_unread_settings(request: Request, role: str = Depends(require_token))
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=message)
 
 
+#: A null character and half a surrogate pair: text no path or file can hold.
+_NOT_TEXT = re.compile('[\x00\ud800-\udfff]')
+
+
+async def refuse_the_unusable(connection: HTTPConnection) -> None:
+    """422 for text and integers that nothing behind any route could take,
+    wherever in a request they are. A dependency of the whole app."""
+    if not isinstance(connection, Request):
+        return      # a WebSocket, which sends nothing but its place
+    todo = [*connection.path_params.values(), *connection.query_params.values()]
+    if connection.headers.get('content-type', '').startswith('application/json'):
+        try:
+            todo.append(await connection.json())
+        except (ValueError, RecursionError):
+            pass    # no body, or no JSON: for the route to say
+    while todo:
+        value, problem = todo.pop(), None
+        if isinstance(value, dict):
+            todo += [*value, *value.values()]
+        elif isinstance(value, list):
+            todo += value
+        elif isinstance(value, str) and _NOT_TEXT.search(value):
+            problem = "there is a null or a broken character in a text"
+        elif isinstance(value, int) and abs(value) > sys.float_info.max:
+            problem = "a whole number is too large"
+        if problem:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=problem)
+
+
 def busy_as_conflict(exc: SessionBusy) -> HTTPException:
     return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
 
@@ -347,7 +380,8 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
     from .routes_tests import router as tests_router
 
     app = FastAPI(title="ResistaMet", version="2.0-dev",
-                   default_response_class=NullNanJSONResponse)
+                   default_response_class=NullNanJSONResponse,
+                   dependencies=[Depends(refuse_the_unusable)])
     # The webview is a different origin from the backend — tauri://localhost in
     # the packaged app, the Vite dev server during UI work — so the browser
     # needs to be told the cross-origin call is expected. The list is closed:
@@ -392,6 +426,14 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
             status_code=(status.HTTP_409_CONFLICT if found.code == 'busy_resistamet'
                          else status.HTTP_503_SERVICE_UNAVAILABLE),
             content=ConnectionRefusal(detail=found.message, diagnosis=found).model_dump())
+
+    @app.exception_handler(OSError)
+    async def _name_too_long(request: Request, exc: OSError):
+        # How long a name may be is the drive's to say, so it is asked.
+        if exc.errno != errno.ENAMETOOLONG:
+            raise exc
+        return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            content={"detail": "a name is too long for this PC's drive"})
 
     @app.exception_handler(ConfigSaveError)
     async def _settings_not_saved(request: Request, exc: ConfigSaveError):

@@ -22,6 +22,7 @@ from fastapi.testclient import TestClient
 
 from resistamet_gui.api import create_app
 from resistamet_gui.api.app import AGENT_ROLE, UI_ROLE
+from resistamet_gui.api.event_hub import EventHub
 from resistamet_gui.config import ConfigManager
 from resistamet_gui.session.emitter import ListSink
 from resistamet_gui.session.manager import MeasurementSession
@@ -129,6 +130,25 @@ class TestTokenRoles:
                         pass
                 assert closed.value.code == 4401
 
+    def test_a_stream_that_was_open_ends_when_agents_are_turned_off(self, config):
+        from starlette.websockets import WebSocketDisconnect
+
+        hub = EventHub()
+        session = MeasurementSession(hub.publish)
+        app = create_app(session, token=UI_TOKEN, config=config, hub=hub)
+        state = app.state.api
+        with TestClient(app) as client:
+            state.agent_access.enable()
+            url = '/session/events/ws?token='
+            with client.websocket_connect(url + state.agent_access._token) as theirs, \
+                    client.websocket_connect(url + UI_TOKEN) as window:
+                state.turn_agents_out()
+                session.announce('log', {'level': 'info', 'code': 'x', 'message': 'later'})
+                with pytest.raises(WebSocketDisconnect) as closed:
+                    theirs.receive_json()
+                assert closed.value.code == 4401
+                assert window.receive_json()['payload']['code'] == 'agents_turned_off'
+
 
 class TestTheAgentIsRefusedWhereAPersonIsRequired:
     def test_answering_a_human_prompt(self, agent, ui, fake_rm):
@@ -159,6 +179,43 @@ class TestTheAgentIsRefusedWhereAPersonIsRequired:
         assert stored['safety_voltage_warn_v'] == 30.0
         assert stored['safety_voltage_warn_silenced'] is False
         assert stored['safety_voltage_warn_silenced_until'] is None
+
+    @pytest.mark.parametrize('section,key,value', [
+        ('measurement', 'res_cable_null', 3.0), ('file', 'data_directory', 'elsewhere'),
+        ('output', 'format', 'csv+legacy_json'), ('output', 'compression', 'always')])
+    def test_changing_what_a_persons_files_say_or_where_they_are(
+            self, agent, config, section, key, value):
+        before = config.get_user_settings('alice')[section][key]
+        response = agent.patch('/profiles/alice', json={section: {key: value}})
+        assert response.status_code == 403
+        assert response.json()['detail'].startswith(f'{key}: ')
+        assert config.get_user_settings('alice')[section][key] == before
+
+    @pytest.mark.parametrize('arranged', [
+        {'safety_voltage_warn_silenced': True},
+        {'safety_voltage_warn_silenced_until': 4102444800.0},
+        {'safety_sense_lead_silenced_until': 4102444800.0, 'safety_sense_lead_silenced_v': 63.0},
+        {'safety_voltage_warn_v': 0.0}, {'safety_voltage_warn_v': 100.0}])
+    @pytest.mark.parametrize('key,value', [
+        ('vsource_voltage', 90.0), ('sweep_measurement_type', '4-wire'), ('res_auto_range', False)])
+    def test_a_voltage_the_person_would_not_be_asked_about(self, ui, agent, config, arranged,
+                                                           key, value):
+        """The silence was for what the person had set, not for what an agent puts there."""
+        assert ui.patch('/profiles/alice', json={'measurement': arranged}).status_code == 200
+        before = config.get_user_settings('alice')['measurement'][key]
+
+        response = agent.patch('/profiles/alice', json={'measurement': {key: value}})
+
+        assert response.status_code == 403
+        assert response.json()['detail'].startswith(f'{key}: ')
+        assert config.get_user_settings('alice')['measurement'][key] == before != value
+        # Nothing else is closed to it, and nothing to the person.
+        assert agent.patch('/profiles/alice', json={'measurement': {'nplc': 2.0}}).status_code == 200
+        assert ui.patch('/profiles/alice', json={'measurement': {key: value}}).status_code == 200
+
+    def test_but_a_voltage_the_person_is_asked_about_is_open_to_it(self, agent):
+        response = agent.patch('/profiles/alice', json={'measurement': {'vsource_voltage': 90.0}})
+        assert response.status_code == 200
 
     def test_setting_a_visa_library_path(self, agent, config, tmp_path):
         library = tmp_path / 'libvisa.so'

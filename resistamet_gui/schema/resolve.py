@@ -308,7 +308,7 @@ def resolve_run_settings(profile: Dict[str, Any], mode: str,
     )
 
 
-def _model_issues(model, values: Dict[str, Any], *, strict: bool = False) -> List[Issue]:
+def model_issues(model, values: Dict[str, Any], *, strict: bool = False) -> List[Issue]:
     """Validate one group, reporting rather than raising.
 
     Lenient validation coerces a copy and leaves ``values`` alone: a stored
@@ -348,13 +348,13 @@ def value_issues(mode: str, values: Dict[str, Any]) -> List[Issue]:
     ``values`` as the ``1.0`` a run would use.
     """
     return [issue for model in (MODE_MODELS[mode], InstrumentSettings, AuxSensorSettings)
-            for issue in _model_issues(model, values, strict=True)]
+            for issue in model_issues(model, values, strict=True)]
 
 
 def _validate(m_cfg: Dict[str, Any], mode: str, *, strict: bool) -> List[Issue]:
     issues: List[Issue] = []
     for model in (MODE_MODELS[mode], InstrumentSettings, AuxSensorSettings, SafetySettings):
-        issues.extend(_model_issues(model, m_cfg, strict=strict))
+        issues.extend(model_issues(model, m_cfg, strict=strict))
     if mode == 'four_point':
         issues.extend(_sample_geometry_issues(m_cfg))
     if not strict:
@@ -397,7 +397,7 @@ def _section_issues(settings: Dict[str, Any]) -> List[Issue]:
     """
     issues: List[Issue] = []
     for section, model, severity in SECTION_MODELS:
-        for issue in _model_issues(model, settings[section], strict=True):
+        for issue in model_issues(model, settings[section], strict=True):
             issues.append(Issue(f"{section}.{issue.key}", issue.message, severity))
     return issues
 
@@ -445,7 +445,6 @@ _TIMING_KEYS = ('nplc', 'auto_zero', 'filter_enabled', 'filter_type', 'filter_co
 _SWEEP_POINT_KEYS = ('sweep_step', 'sweep_start', 'sweep_stop', 'sweep_direction')
 _VDP_TIME_KEYS = ('vdp_settling_s', 'vdp_readings_per_polarity') + _TIMING_KEYS
 _POWER_KEYS = ('fpp_current', 'fpp_voltage_compliance', 'fpp_power_stop_w')
-_SWEEP_HAZARD_KEYS = ('sweep_source', 'sweep_start', 'sweep_stop', 'sweep_measurement_type')
 
 #: What arithmetic on a settings value can raise.
 _ARITHMETIC_ERRORS = (TypeError, ValueError, ArithmeticError)
@@ -585,9 +584,9 @@ def _hazard(settings: Dict[str, Any], mode: str, failed: set, issues: List[Issue
     in strict mode that run is refused anyway, and no answer is better than
     one computed from a value that is not a voltage. Never raises.
     """
-    from ..safety import _MODE_VOLTAGE_KEYS, is_potentially_hazardous
+    from ..safety import HAZARD_KEYS, is_potentially_hazardous
 
-    keys = (_MODE_VOLTAGE_KEYS[mode][0],) + (_SWEEP_HAZARD_KEYS if mode == 'sweep' else ())
+    keys = HAZARD_KEYS[mode]
     if failed.intersection(keys):
         return None
     try:

@@ -43,7 +43,7 @@ Every HTTP route except `GET /health` needs `Authorization: Bearer <token>`. A w
 
 The token keeps other local processes from driving the instrument. It is not an authentication system.
 
-A token carries a role. The handshake's token is the `ui` role. A second token, role `agent`, exists only while [agent access](#agent-access) is on. Only the `ui` role may answer a prompt marked `requires_human`, change the touch-safety settings of a profile, change its [agent limits](#agent-limits), set a VISA library path, change `allow_agents`, or read `GET /agents`; any other role gets 403 there. Every role but `ui` is held to the agent limits when it starts a run, and is [always asked about touch safety](#an-agents-run-always-asks). Every run started through the API records the role that started it ([Who started a run](#who-started-a-run)).
+A token carries a role. The handshake's token is the `ui` role. A second token, role `agent`, exists only while [agent access](#agent-access) is on. Only the `ui` role may answer a prompt marked `requires_human`, change the touch-safety settings, the cable null, the data folder or the output section of a profile, change its [agent limits](#agent-limits), set a VISA library path, change `allow_agents`, or read `GET /agents`; any other role gets 403 there. While a profile lets some voltage of 30 V or more go unasked (a silence in force, a threshold that is off or above 30 V), the settings a run's gating voltage comes from are the `ui` role's too: that was arranged for the voltages the person set. Every role but `ui` is held to the agent limits when it starts a run, and is [always asked about touch safety](#an-agents-run-always-asks). Every run started through the API records the role that started it ([Who started a run](#who-started-a-run)).
 
 ### Agent access
 
@@ -61,9 +61,9 @@ While it is on, the sidecar writes the agent token to a connection file, which i
 
 - The file is created readable by this user only (mode 0600, in a 0700 directory). On Windows the mode bits do nothing; the user's profile directory is what keeps other accounts out.
 - It is written once the port is bound, and removed when the sidecar exits or access is turned off. The agent token never appears on stdout or in the log.
-- The `ui` role turns access on or off at once by changing `allow_agents` with `PATCH /profiles/{username}`. Off withdraws the token: an agent holding it gets 401 on its next request. Each time access is turned on, the token is new.
+- The `ui` role turns access on or off at once by changing `allow_agents` with `PATCH /profiles/{username}`. Off withdraws the token: an agent holding it gets 401 on its next request, and its open event stream is closed (4401) at the next event, unsent. Each time access is turned on, the token is new.
 - Off is for the PC. Turned off in any window, it is off at every backend from its agent's next request, also one started with `--allow-agents`. Turning it on lets agents in only at the backend that was asked.
-- A run an agent started is not stopped by turning agents off. The backend logs `agents_turned_off` for the person at the window, and until that run ends the agent may still read (`GET`), wait on the run (`POST /session/wait`) and end it (`POST /session/stop` or `/session/abort`). Everything else is 401, and so is everything once the run is over.
+- A run an agent started is not stopped by turning agents off. The backend logs `agents_turned_off` as a warning for the person at the window, and until that run ends the agent may still read (`GET`), wait on the run (`POST /session/wait`) and end it (`POST /session/stop` or `/session/abort`). Everything else is 401, and so is everything once the run is over.
 - One file serves one backend. If the file names a process that is still running, another backend is serving agents: this one leaves the file alone, runs without agent access and logs an error saying so. A file whose process is gone is stale and is replaced.
 - `GET /agents` tells the `ui` role whether access is in force (`{"enabled": true}`), which is not always the stored setting: `--allow-agents` turns it on without the setting, and another backend holding the file keeps it off.
 
@@ -123,7 +123,7 @@ One sidecar drives one instrument and one run at a time.
 ```json
 {
   "state": "paused",
-  "run_id": "run-1",
+  "run_id": "run-3f9a1c04-1",
   "mode": "resistance",
   "started_by": "ui",
   "path": "measurement_data/alice/1789858920_lock-demo_R_auto.csv",
@@ -158,7 +158,7 @@ The next `identify` or run at that address turns the output off. For an instrume
 
 ## Routes
 
-Non-finite floats (an unmeasured temperature, an uncertainty that could not be computed) are `null` in every reply and event. Validation failures of a request body are FastAPI's standard 422.
+Non-finite floats (an unmeasured temperature, an uncertainty that could not be computed) are `null` in every reply and event. Validation failures of a request body are FastAPI's standard 422. A null character in any text, an integer no float holds and a name longer than the drive takes are a 422 on every route, with a sentence as `detail`.
 
 ### Session
 
@@ -166,7 +166,7 @@ Non-finite floats (an unmeasured temperature, an uncertainty that could not be c
 |---|---|---|---|
 | `GET /health` | query `client`, `client_version` (optional) | `{"status": "ok", "version", "commit", "dirty", "client", "client_version"}`. No token. `commit` is the commit the backend was built or run from, `dirty` whether the code had been changed since; `"unknown"` and null for an install that does not say. `client` and `client_version` are the caller's own, handed back. | 422 a name or version that is not a short plain token |
 | `GET /session` | | `SessionStatus` | |
-| `POST /session/start` | `RunRequest` (below) | **202** `{"run_id": "run-3"}` | 409 session not idle; 409 [instrument held by another process](#the-instrument-lock); 422 request malformed (FastAPI's error list: an unknown field, an unknown mode, a spot on a mode other than four-point) or settings rejected (`detail` is a string of `key: message` pairs); 422 a role other than `ui` asks for a run beyond the [agent limits](#agent-limits) (`detail` is an object with `message` and `violations`), or names a user who has no profile |
+| `POST /session/start` | `RunRequest` (below) | **202** `{"run_id": "run-3f9a1c04-3"}` | 409 session not idle; 409 [instrument held by another process](#the-instrument-lock); 422 request malformed (FastAPI's error list: an unknown field, an unknown mode, a spot on a mode other than four-point) or settings rejected (`detail` is a string of `key: message` pairs); 422 a role other than `ui` asks for a run beyond the [agent limits](#agent-limits) (`detail` is an object with `message` and `violations`), or names a user who has no profile |
 | `POST /session/stop` | | `SessionStatus` | Never fails; a no-op when idle |
 | `POST /session/abort` | | `SessionStatus` | Never fails |
 | `POST /session/pause`, `POST /session/resume` | | `SessionStatus` | 409 no run in progress; `pause` also where nothing would keep it: a sweep, a van der Pauw run, a question, or a run that has not begun to read (`can_pause` false) |
@@ -203,7 +203,7 @@ Non-finite floats (an unmeasured temperature, an uncertainty that could not be c
 | `GET /users` | | `{"users": [...], "last_user": ...}` | |
 | `POST /users` | `{"username"}` (1–64 chars) | **201** same shape. Idempotent; selects the user (`last_user`) when the role is `ui`. | 422 empty name |
 | `GET /profiles/{username}` | | `{"measurement": {...}, "display": {...}, "file": {...}, "output": {...}}` with this PC's [machine-local](settings.md#machine-local-settings) values filled in | |
-| `PATCH /profiles/{username}` | any of the sections (`measurement`, `display`, `file`, `output`, `agent_limits`), each with only the keys to change | The updated profile. Keys not sent keep their stored values. | 404 unknown user; 422 no section given, or the result would not be valid (`detail.issues` lists `section`, `key`, `message`; an old out-of-range value you are not touching does not block the edit); 409 the patch has `gpib_address`, `visa_library` or `gpib_interface` and a run is active; 403 a role other than `ui` changes a touch-safety key, an agent limit, a VISA library path or `allow_agents` (sending one back unchanged is not a change) |
+| `PATCH /profiles/{username}` | any of the sections (`measurement`, `display`, `file`, `output`, `agent_limits`), each with only the keys to change | The updated profile. Keys not sent keep their stored values. | 404 unknown user; 422 no section given, or the result would not be valid (`detail.issues` lists `section`, `key`, `message`; an old out-of-range value you are not touching does not block the edit); 409 the patch has `gpib_address`, `visa_library` or `gpib_interface` and a run is active; 403 a role other than `ui` changes [what only the window may](#token-and-roles); `detail` names each key and why (sending one back unchanged is not a change) |
 | `GET /agents` | | `{"enabled": bool}`: whether [agent access](#agent-access) is in force | 403 a role other than `ui` |
 | `GET /schema/settings` | | `{"modes": {mode: {"model", "fields": [...], "override_keys": [...], "keys": {key: {...}}, "fixed": {key: value}}}, "prompt_timeout_s": {"default", "maximum"}}`; `vdp` also has `wiring` | |
 | `POST /settings/resolve` | `{"mode", "username", "overrides": {}, "strict": true, "test"?}` | `{"settings", "derived", "ok", "issues": [{"key","message","severity"}], "warnings": [{"keys","message"}], "hazard", "agent_limits"}` | 422 unknown mode, or a test of another mode; 422 a role other than `ui` names a user who has no profile |
@@ -291,7 +291,7 @@ Passing `visa_library` or `gpib_interface` tries a value before it is saved. The
 A run reports everything as events: the same objects reach an in-process sink, the WebSocket and the polling route.
 
 ```json
-{"v": 1, "type": "sample", "run_id": "run-1", "seq": 14, "t": 1789858920.41,
+{"v": 1, "type": "sample", "run_id": "run-3f9a1c04-1", "seq": 14, "t": 1789858920.41,
  "payload": {"t_unix": 1789858920.40, "elapsed_s": 0.422, "compliance": "OK", "event_marker": "",
              "values": {"voltage": 0.1, "current": 0.001, "resistance": 100.0, "resistance_unc": 0.06},
              "derived": null, "delta": null}}
@@ -301,7 +301,7 @@ A run reports everything as events: the same objects reach an in-process sink, t
 |---|---|
 | `v` | Event schema version, `1`. |
 | `type` | One of the types below. Ignore types you do not know. |
-| `run_id` | `run-1`, `run-2`, … counted per sidecar process. Not unique across restarts. |
+| `run_id` | `run-3f9a1c04-1`, `run-b82e6d17-2`, …: a random part, so that no run of another process has the same, and a count that starts again with each process. |
 | `seq` | Per-run counter starting at 1. With `run_id` it is the resume cursor. |
 | `t` | Wall-clock emit time, Unix seconds. |
 | `payload` | One model per type. |
@@ -376,7 +376,7 @@ After a run ended with `output_verified: false`, or a program died with the outp
 
 ## Prompts
 
-A prompt is a decision the run cannot make. The run emits `prompt`, the session state becomes `awaiting_prompt`, and `GET /session` shows it under `pending_prompt`, so a client that connects late still sees the question. Answer with `POST /session/prompt`, quoting the prompt's `prompt_id` (for example `run-2:safety_voltage_ack-1`; the run id is part of it, so an answer left over from an earlier run cannot be taken by the next) and one of its `options`. The first valid answer wins. Anything else is a 409 and the prompt stays pending. A prompt is pending until it is answered or the run is stopped: from that moment `pending_prompt` is null, also in the reply to `POST /session/stop`, and an answer is a 409.
+A prompt is a decision the run cannot make. The run emits `prompt`, the session state becomes `awaiting_prompt`, and `GET /session` shows it under `pending_prompt`, so a client that connects late still sees the question. Answer with `POST /session/prompt`, quoting the prompt's `prompt_id` (for example `run-b82e6d17-2:safety_voltage_ack-1`; the run id is part of it, so an answer left over from an earlier run, or from before the backend was started again, cannot be taken by another) and one of its `options`. The first valid answer wins. Anything else is a 409 and the prompt stays pending. A prompt is pending until it is answered or the run is stopped: from that moment `pending_prompt` is null, also in the reply to `POST /session/stop`, and an answer is a 409.
 
 | `kind` | Raised | `options` | `detail` |
 |---|---|---|---|
@@ -387,7 +387,7 @@ A prompt is a decision the run cannot make. The run emits `prompt`, the session 
 
 A further kind, `cable_null_shorted`, is declared in the contract; no run raises it at this commit.
 
-These kinds are `requires_human: true`: they assert something only a person at the bench can know (the leads were moved, the voltage is understood, the resistor is connected). Only the `ui` role may answer them. Software that holds the `ui` token can answer them, and then it is making that assertion.
+These kinds are `requires_human: true`: they assert something only a person at the bench can know (the leads were moved, the voltage is understood, the resistor is connected). So is every question of a run a person started; the exception, [`fpp_current_decision`](settings.md#four-point-current-finder), is one an agent may answer on a run of its own. Only the `ui` role may answer them. Software that holds the `ui` token can answer them, and then it is making that assertion.
 
 `cancel` ends the run with reason `cancelled`, no instrument opened and no file. An unanswered prompt ends the run after `prompt_timeout_s` with reason `prompt_timeout`. A stop or abort releases the wait.
 

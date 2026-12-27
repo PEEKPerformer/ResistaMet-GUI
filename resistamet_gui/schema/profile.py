@@ -4,11 +4,9 @@ A profile is checked against every model that describes a part of it, not
 against one mode's: it holds all the modes' values at once. No Qt, no config
 file; the callers are the profile routes and the version 1 import.
 """
-import math
 from typing import Any, Dict, List
 
-from pydantic import ValidationError
-
+from .resolve import model_issues
 from .settings_common import (AgentLimitSettings, AuxSensorSettings, DisplaySettings,
                               FileSettings, InstrumentSettings, OutputSettings,
                               SafetySettings)
@@ -26,20 +24,13 @@ SECTION_MODELS = {
 
 
 def section_issues(section: str, values: Dict[str, Any]) -> List[Dict[str, str]]:
-    """What the schema models say about one section of a profile."""
+    """What a run started on this section would be refused for, a mode's keys
+    or another's. A ``"1"`` or a ``true`` is no number here either: stored, it
+    would refuse every start."""
     issues = []
     for model in SECTION_MODELS[section]:
-        subset = {name: values[name] for name in model.model_fields if name in values}
-        # "Not measured" is NaN in a stored profile and None to the model.
-        if isinstance(subset.get('fpp_temperature_c'), float) and \
-                math.isnan(subset['fpp_temperature_c']):
-            subset['fpp_temperature_c'] = None
-        try:
-            model(**subset)
-        except ValidationError as exc:
-            for error in exc.errors():
-                key = str(error['loc'][0]) if error['loc'] else model.__name__
-                issue = {'section': section, 'key': key, 'message': error['msg']}
-                if issue not in issues:
-                    issues.append(issue)
+        for found in model_issues(model, dict(values), strict=True):
+            issue = {'section': section, 'key': found.key, 'message': found.message}
+            if issue not in issues:
+                issues.append(issue)
     return issues

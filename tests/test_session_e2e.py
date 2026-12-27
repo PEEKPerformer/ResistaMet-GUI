@@ -356,7 +356,7 @@ class TestEventStream:
         assert types.index('file_opened') < types.index('sample')
         started = sink.of_type('run_started')[0].payload
         assert started['settings']['measurement']['res_test_current'] == 1e-3
-        assert all(e.run_id == 'run-1' for e in sink.events)
+        assert {e.run_id for e in sink.events} == {session.status()['run_id']}
 
     def test_sequence_numbers_are_contiguous(self, session, profile):
         sink = _run_until_samples(session, profile, 'resistance',

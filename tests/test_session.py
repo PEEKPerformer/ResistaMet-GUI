@@ -69,9 +69,9 @@ class TestStateMachine:
 
     def test_run_reports_its_id_and_ends_idle(self, session, sink, fake_rm, profile):
         run_id = session.start(_four_point(profile), 'four_point', 'wafer1', 'alice')
-        assert run_id == 'run-1'
+        assert re.fullmatch(r'run-[0-9a-f]{8}-1', run_id)
         assert _wait_for(lambda: session.state == 'idle')
-        assert [e.run_id for e in sink.events][0] == 'run-1'
+        assert [e.run_id for e in sink.events][0] == run_id
 
     def test_one_run_at_a_time(self, session, fake_rm, profile):
         session.start(_four_point(profile, samples=50), 'four_point', 'wafer1', 'alice')
@@ -568,6 +568,19 @@ class TestSafetyPrompt:
         assert _wait_for(lambda: sink.of_type('sample'))
         assert sink.of_type('prompt') == []
         session.stop()
+
+    def test_an_answer_from_before_a_restart_fits_no_new_question(self, fake_rm, profile):
+        """Two processes, each counting its runs from one: the ids used to be the same."""
+        profile, asked = self._hazardous(profile), []
+        for _ in range(2):
+            session = MeasurementSession(ListSink())
+            session.start(profile, 'source_v', 'wafer1', 'alice')
+            assert _wait_for(lambda: session.status()['pending_prompt'])
+            asked.append(session.status()['pending_prompt']['prompt_id'])
+            taken = session.answer_prompt(asked[0], 'acknowledge')
+            assert taken is (len(asked) == 1)
+            session.close(timeout=5.0)
+        assert asked[0] != asked[1]
 
     def test_silenced_profile_asks_nothing(self, session, sink, fake_rm, profile):
         profile = self._hazardous(profile)

@@ -126,9 +126,12 @@ off the instrument.
 | Refused (403) | Why |
 |---|---|
 | Answering a `requires_human` prompt | D4: an agent cannot know leads were rewired or that people are clear of a hazardous voltage |
+| Answering any prompt of a run a person started | the question was put to that person |
 | Changing the touch-safety keys in a profile | they decide whether a person is asked at all |
 | Changing the agent limits (M4) or `allow_agents` | an agent must not raise its own ceiling or let agents in |
 | Setting a VISA library path | a path is loaded into the backend process as code |
+| Changing the cable null, the data folder or the output section | what a person's files say and where they are |
+| Changing a setting the touch-safety check reads, while a silence, or a threshold that is off or above 30 V, is in force | it was given for the voltages that person set, and nobody would be asked about this one |
 
 Everything else is open to an agent: reads, resolve, identify, start within the
 limits, stop, abort, pause, resume, mark, profile edits of any other key, new

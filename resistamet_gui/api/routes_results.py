@@ -187,7 +187,7 @@ def _run_file(request: Request, session: MeasurementSession, path: Optional[str]
         if session.run_record(run_id) is None:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail=f"{run_id} is not a run of this backend (run ids restart with it); "
+                detail=f"{run_id} is not a run of this backend; "
                        "name its data file")
         written = session.run_path(run_id)
         if written is None:

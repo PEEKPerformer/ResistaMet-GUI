@@ -1,5 +1,6 @@
 """Users, profiles, resolution and instrument discovery over HTTP."""
 import copy
+import json
 import time
 
 import pytest
@@ -134,6 +135,15 @@ class TestUsersAndProfiles:
         response = client.patch('/profiles/alice', json={'output': {'format': 'xlsx'}})
         assert response.status_code == 422
         assert response.json()['detail']['issues'][0]['section'] == 'output'
+
+    @pytest.mark.parametrize('key,value', [('nplc', '1'), ('nplc', False),
+                                           ('stop_on_compliance', 'true')])
+    def test_a_value_start_would_refuse_for_its_type_is_not_stored(self, client, config,
+                                                                   key, value):
+        response = client.patch('/profiles/alice', json={'measurement': {key: value}})
+        assert response.status_code == 422
+        assert [issue['key'] for issue in response.json()['detail']['issues']] == [key]
+        assert config.get_user_settings('alice')['measurement'][key] != value
 
     def test_an_old_out_of_range_value_does_not_block_other_edits(self, client, config):
         """A drifted profile must stay editable, one key at a time."""
@@ -626,6 +636,30 @@ class TestAddUser:
 
     def test_blank_name_is_rejected(self, client):
         assert client.post('/users', json={'username': '   '}).status_code == 422
+
+
+LONG, HUGE = 'a' * 5000, 10 ** 400
+
+
+@pytest.mark.parametrize('method,path,body', [
+    ('GET', '/results/file?path=%00', None),
+    ('GET', '/results/run?id=%00', None),
+    ('GET', f'/results/file?path={LONG}', None),
+    ('GET', f'/maps?user={LONG}', None),
+    ('POST', '/instruments/identify', {'address': LONG}),
+    ('POST', '/settings/resolve', {'mode': 'four_point', 'username': 'alice',
+                                   'overrides': {'fpp_diameter_cm': HUGE}}),
+    ('POST', '/session/start', {'mode': 'four_point', 'username': 'alice', 'sample_name': 's',
+                                'overrides': {'fpp_diameter_cm': -HUGE}}),
+    ('PATCH', '/profiles/alice', {'file': {'data_directory': 'a\x00b'}}),
+    ('PATCH', '/profiles/alice', {'file': {'data_directory': 'a\ud800b'}}),
+])
+def test_what_no_route_can_use_is_unprocessable(client, session, method, path, body):
+    response = client.request(method, path, content=json.dumps(body),
+                              headers={'Content-Type': 'application/json'})
+    assert response.status_code == 422, response.text
+    assert isinstance(response.json()['detail'], str)
+    assert session.state == 'idle'
 
 
 class TestProfileReplyShape:
