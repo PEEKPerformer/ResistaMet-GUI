@@ -159,7 +159,7 @@ export class App {
   }
 
   get startButton(): Locator {
-    return this.main.getByRole("button", { name: /^(Start|Run sweep)$/ });
+    return this.main.getByRole("button", { name: /^Start\b/ });
   }
 
   async startRun(): Promise<void> {

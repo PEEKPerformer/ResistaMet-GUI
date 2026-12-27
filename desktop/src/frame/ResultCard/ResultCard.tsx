@@ -24,7 +24,7 @@ export interface ResultCardProps {
   children?: ReactNode;
 }
 
-export function ResultCard({ title, note, reading, unit, stats, file, onOpenFolder, onCopy, copied = false, size, children }: ResultCardProps) {
+export function ResultCard({ title, note, reading, unit, stats, file, onOpenFolder, onCopy, copied, size, children }: ResultCardProps) {
   return (
     <section className={styles.card} aria-label="Result">
       <Caption title={title} note={note} />
@@ -35,22 +35,29 @@ export function ResultCard({ title, note, reading, unit, stats, file, onOpenFold
         ))}
       </Stats>
       {children}
-      <div className={styles.file}>
-        <div>
-          <b>{file.name}</b>
-          <span>{file.note}</span>
-        </div>
-        {onOpenFolder ? (
-          <Key size="small" onClick={onOpenFolder}>
-            Open folder
-          </Key>
-        ) : null}
-        {onCopy ? (
-          <Key size="small" onClick={onCopy}>
-            {copied ? "Copied" : "Copy value"}
-          </Key>
-        ) : null}
-      </div>
+      <FileLine file={file} onOpenFolder={onOpenFolder} onCopy={onCopy} copied={copied} />
     </section>
+  );
+}
+
+/** Where a result is kept, and what can be done with it. */
+export function FileLine({ file, onOpenFolder, onCopy, copied = false }: Pick<ResultCardProps, "file" | "onOpenFolder" | "onCopy" | "copied">) {
+  return (
+    <div className={styles.file}>
+      <div>
+        <b>{file.name}</b>
+        <span>{file.note}</span>
+      </div>
+      {onOpenFolder ? (
+        <Key size="small" onClick={onOpenFolder}>
+          Open folder
+        </Key>
+      ) : null}
+      {onCopy ? (
+        <Key size="small" onClick={onCopy}>
+          {copied ? "Copied" : "Copy value"}
+        </Key>
+      ) : null}
+    </div>
   );
 }

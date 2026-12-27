@@ -34,7 +34,7 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, ConfigDict
 
 from ..calculations import four_point_power_level, four_point_worst_case_power_w
-from ..constants import MODE_DISPLAY_NAMES, MODE_TIMING_OVERRIDES
+from ..constants import MAX_SWEEP_POINTS, MODE_DISPLAY_NAMES, MODE_TIMING_OVERRIDES
 from ..formatting import format_power, four_point_power_warning
 from .settings_common import (
     AgentLimitSettings,
@@ -371,6 +371,14 @@ def _validate(m_cfg: Dict[str, Any], mode: str, *, strict: bool) -> List[Issue]:
             issues.append(Issue('fpp_power_stop_w',
                                  f"worst-case power {format_power(worst_case)} exceeds the "
                                  f"probe-safety hard stop {format_power(stop_w)}"))
+    if mode == 'sweep' and not failed.intersection(_SWEEP_POINT_KEYS):
+        points = _points_one_way(m_cfg)
+        # The instrument stores one leg at a time (Keithley2400.setup_sweep
+        # refuses the same).
+        if points is not None and points > MAX_SWEEP_POINTS:
+            issues.append(Issue('sweep_step',
+                                 f"{points} points are more than the instrument's "
+                                 f"{MAX_SWEEP_POINTS} a leg; use a larger step"))
     if m_cfg.get('aux_log_enabled') and mode not in AUX_LOG_MODES:
         issues.append(Issue('aux_log_enabled',
                              f"auxiliary co-logging is not available for mode '{mode}'"))
@@ -448,12 +456,18 @@ def _max_rate_hz(m_cfg: Dict[str, Any], mode: Optional[str] = None) -> float:
     return TimingSettings.from_dict(m_cfg, mode).max_rate_hz()
 
 
-def _sweep_points(m_cfg: Dict[str, Any]) -> Optional[int]:
+def _points_one_way(m_cfg: Dict[str, Any]) -> Optional[int]:
     step = abs(float(m_cfg.get('sweep_step', 0.0)))
     if not step > 0:
         return None
     span = abs(float(m_cfg.get('sweep_stop', 0.0)) - float(m_cfg.get('sweep_start', 0.0)))
-    points = round(span / step) + 1
+    return round(span / step) + 1
+
+
+def _sweep_points(m_cfg: Dict[str, Any]) -> Optional[int]:
+    points = _points_one_way(m_cfg)
+    if points is None:
+        return None
     return points * 2 if m_cfg.get('sweep_direction') == 'up_down' else points
 
 
@@ -465,6 +479,14 @@ def _vdp_wiring_s(m_cfg: Dict[str, Any]) -> float:
                 + int(m_cfg['vdp_readings_per_polarity']) * reading_s)
 
 
+def _sweep_duration_s(m_cfg: Dict[str, Any]) -> Optional[float]:
+    """About how long the output is on: every point's reading and its delay."""
+    points = _sweep_points(m_cfg)
+    if points is None:
+        return None
+    return points * (1.0 / _max_rate_hz(m_cfg, 'sweep') + float(m_cfg.get('sweep_delay', 0.0)))
+
+
 def _worst_case_power_w(m_cfg: Dict[str, Any]) -> float:
     return four_point_worst_case_power_w(m_cfg.get('fpp_current', 0.0),
                                          m_cfg.get('fpp_voltage_compliance', 0.0))
@@ -472,7 +494,7 @@ def _worst_case_power_w(m_cfg: Dict[str, Any]) -> float:
 
 def _derive(m_cfg: Dict[str, Any], mode: str, failed: set,
             issues: List[Issue]) -> Dict[str, Any]:
-    """Values a client would otherwise recompute: rate ceiling, points, power.
+    """Values a client would otherwise recompute: rate ceiling, points, time, power.
 
     Never raises. The model issues already cover every key read here, so the
     ``except`` is for a value that validates and still cannot be computed
@@ -481,6 +503,8 @@ def _derive(m_cfg: Dict[str, Any], mode: str, failed: set,
     wanted = [('max_rate_hz', _TIMING_KEYS, lambda m: _max_rate_hz(m, mode))]
     if mode == 'sweep':
         wanted.append(('sweep_points', _SWEEP_POINT_KEYS, _sweep_points))
+        wanted.append(('sweep_duration_s', _SWEEP_POINT_KEYS + ('sweep_delay',) + _TIMING_KEYS,
+                       _sweep_duration_s))
     if mode == 'vdp':
         wanted.append(('vdp_wiring_s', _VDP_TIME_KEYS, _vdp_wiring_s))
     if mode == 'four_point':

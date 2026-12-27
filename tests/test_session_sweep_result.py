@@ -174,3 +174,21 @@ def test_a_result_that_cannot_be_worked_out_costs_a_warning_not_the_file(sweep, 
     assert parse_metadata(sink.of_type('run_ended')[0].payload['path'])['total_samples'] == 6
     warnings = [event.payload for event in sink.of_type('log') if event.payload['code'] == 'results_failed']
     assert len(warnings) == 1 and 'no fit today' in warnings[0]['message']
+
+
+def test_each_leg_is_told_when_it_is_over(sweep):
+    sink = sweep(ohmic(100.0, UP), ohmic(100.0, UP[::-1]), sweep_direction='up_down')
+    told = [event.payload.get('code') or event.payload['direction'] for event in sink.events
+            if event.type == 'sweep_segment' or event.payload.get('code') == 'sweep_reverse']
+    assert told == ['forward', 'sweep_reverse', 'reverse']
+
+
+def test_a_sweep_stopped_on_its_way_up_still_shows_what_it_measured(sweep):
+    """Stop acts when the leg ends. Its points are in the file by then."""
+    sink = sweep(ohmic(100.0, UP), sweep_direction='up_down',
+                 on_read=lambda control: control.finish('user_stop'))
+    [segment] = sink.of_type('sweep_segment')
+    assert segment.payload['voltages'] == UP
+    [result] = sink.of_type('sweep_result')
+    assert result.payload['forward']['r'] == pytest.approx(100.0, rel=1e-5)
+    assert result.payload['reverse'] is None

@@ -6,10 +6,11 @@ import { useApi } from "../../app/AppContext";
 import type { MapSpot, SpotMap } from "../../generated/maps";
 import { offWords } from "../../instrument/circuit/probeSpots";
 import { tipsOffSample } from "../../instrument/circuit/probeLayout";
+import { FOUR_POINT_FIELDS } from "../../lib/fields";
 import { outlineFromSettings, type Outline, type Point } from "../../lib/map/geometry";
 import type { MapOwner } from "../../lib/map/mapId";
 import { nextPoint, patternPoints, type NextPoint } from "../../lib/map/pattern";
-import { isComplete, settingsFor, sizeOf, twoSizes, type SampleSize, type TwoSizes } from "../../lib/map/sampleSize";
+import { SIZE_KEYS, isComplete, settingsFor, sizeOf, twoSizes, type SampleSize, type TwoSizes } from "../../lib/map/sampleSize";
 import type { Blocker } from "../../lib/startBlockers";
 import { useMapView } from "../../state/mapView";
 import { selectedSourceCurrent, useSession } from "../../state/session";
@@ -19,6 +20,9 @@ import { useUi } from "../../state/ui";
 import { useRun, type Run } from "../shared/useRun";
 import { useMapSync } from "./useMapSync";
 import { useSpotCheck, type SpotCheck } from "./useSpotCheck";
+
+/** How the backend's words about a size begin (lib/issueText.ts). */
+const ABOUT_THE_SIZE = FOUR_POINT_FIELDS.flatMap(({ fields }) => fields.filter(({ key }) => SIZE_KEYS.includes(key)).map(({ label }) => `${label}:`));
 
 export interface FourPoint {
   run: Run;
@@ -127,7 +131,7 @@ export function useFourPoint(): FourPoint {
   if (tipsOff.length > 0) own.push({ text: `${offWords(tipsOff)}.` });
   if (state.mapError !== null && mapId !== null) own.push({ text: mapUnread(state.mapError), retry: readMap });
   // A size half entered is on the backend's list as well, in its own words.
-  const blockers = run.blockers(own).filter(({ text }) => isComplete(size) || !text.startsWith("Size:"));
+  const blockers = run.blockers(own).filter(({ text }) => isComplete(size) || !ABOUT_THE_SIZE.some((name) => text.startsWith(name)));
   if (run.commands.waiting("start")) blockers.push({ text: "Starting.", passing: true });
 
   return {

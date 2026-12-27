@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { Event } from "../generated/events.ts";
 import { getSeries, resetSamples } from "./samples.ts";
 import { operatorChanged } from "./shownRun.ts";
-import { applySweepSegment, getSweep, resetSweep } from "./sweep.ts";
+import { applySweep, getSweep, resetSweep } from "./sweep.ts";
 import { applyVdp, getVdp, resetVdp } from "./vdp.ts";
 
 /** Ana's sweep and van der Pauw result, as the end of her runs left them. */
@@ -11,11 +11,11 @@ function anasRuns(): void {
   resetSamples("sweep", "run-1");
   resetSweep("run-1");
   resetVdp("run-1");
-  applySweepSegment({ type: "sweep_segment", run_id: "run-1", payload: { voltages: [0, 1], currents: [0, 0.01], compliance: ["OK", "OK"] } } as unknown as Event<"sweep_segment">);
+  applySweep({ type: "sweep_segment", run_id: "run-1", payload: { voltages: [0, 1], currents: [0, 0.01], compliance: ["OK", "OK"] } } as unknown as Event<"sweep_segment">);
   applyVdp({ type: "vdp_result", run_id: "run-1", payload: { sheet_resistance: 45 } } as unknown as Event<"vdp_result">);
 }
 
-const shown = () => [getSeries().runId, getSweep().segments.length, getVdp().result !== null];
+const shown = () => [getSeries().runId, getSweep().legs.length, getVdp().result !== null];
 
 test("another operator does not see the last one's curves", () => {
   anasRuns();

@@ -77,7 +77,7 @@ export const signedOrNull = (fraction: number | null | undefined): string | null
 
 /** The settings that differ between a map's spots, by the screen's names. */
 const NAMES: Record<string, string> = {
-  method: "the correction, K or F84",
+  method: "correction (K or F84)",
   probe_spacing_cm: "tip spacing",
   thickness_um: "thickness",
   k_factor: "K",

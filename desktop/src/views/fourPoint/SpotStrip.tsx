@@ -5,7 +5,7 @@ import { useState, type Ref } from "react";
 import { SampleField, SettingsStrip } from "../../frame";
 import { FIELD_META } from "../../generated/settings";
 import { FOUR_POINT_FIELDS, MODE_TIMING } from "../../lib/fields";
-import { isComplete } from "../../lib/map/sampleSize";
+import { SIZE_KEYS, isComplete } from "../../lib/map/sampleSize";
 import { hazardNote, rateNote } from "../../lib/continuous/startNote";
 import { setSampleName, useUi } from "../../state/ui";
 import { Key, NumberField } from "../../ui";
@@ -16,8 +16,6 @@ import type { FourPoint } from "./useFourPoint";
 import styles from "./fourPoint.module.css";
 
 const BOUNDS = FIELD_META.FourPointSettings ?? {};
-
-const SIZE_KEYS = ["fpp_sample_shape", "fpp_sample_diameter_mm", "fpp_sample_length_mm", "fpp_sample_width_mm", "fpp_geometry", "fpp_diameter_cm"];
 
 /** What F84 has no use for: shown only where the rows use it. */
 const K_ONLY = new Set(["fpp_k_factor", "fpp_alpha", "fpp_model"]);

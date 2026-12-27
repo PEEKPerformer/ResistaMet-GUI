@@ -165,20 +165,20 @@ export const FOUR_POINT_FIELDS: FieldGroup<Keys<FourPointSettings>>[] = [
   },
   {
     // Entered as one size on the strip (lib/map/sampleSize.ts); named here
-    // for what the backend says about them.
+    // for the settings page and for what the backend says about them.
     title: "Film",
     fields: [
       { key: "fpp_thickness_um", label: "Thickness", unit: "µm" },
       { key: "fpp_sample_shape", label: "Shape", options: { unbounded: "No size", circle: "Circle", rectangle: "Rectangle" } },
-      { key: "fpp_sample_diameter_mm", label: "Size", unit: "mm" },
-      { key: "fpp_sample_length_mm", label: "Size", unit: "mm" },
-      { key: "fpp_sample_width_mm", label: "Size", unit: "mm" },
+      { key: "fpp_sample_diameter_mm", label: "Diameter", unit: "mm" },
+      { key: "fpp_sample_length_mm", label: "Length", unit: "mm" },
+      { key: "fpp_sample_width_mm", label: "Width", unit: "mm" },
       {
         key: "fpp_geometry",
-        label: "Shape",
+        label: "Shape, for Rs",
         options: { circle: "Circle", square: "Square", rectangle_2: "Rectangle 2:1", rectangle_3: "Rectangle 3:1", rectangle_4: "Rectangle 4:1" },
       },
-      { key: "fpp_diameter_cm", label: "Size", unit: "cm" },
+      { key: "fpp_diameter_cm", label: "Diameter or width, for Rs", unit: "cm" },
       { key: "fpp_position_correction", label: "Position effect", options: { warn: "Reported, not applied" } },
     ],
   },
@@ -189,17 +189,17 @@ export const SWEEP_FIELDS: FieldGroup<Keys<SweepSettings>>[] = [
     title: "Sweep",
     fields: [
       { key: "sweep_source", label: "Source", options: { voltage: "Voltage", current: "Current" } },
-      { key: "sweep_start", label: "Start", zeroLike: "sweep_stop" },
-      { key: "sweep_stop", label: "Stop", zeroLike: "sweep_start" },
+      { key: "sweep_start", label: "From", zeroLike: "sweep_stop" },
+      { key: "sweep_stop", label: "To", zeroLike: "sweep_start" },
       { key: "sweep_step", label: "Step", zeroLike: "sweep_stop" },
-      { key: "sweep_direction", label: "Direction", options: { up: "Up", down: "Down", up_down: "Up then down" } },
+      { key: "sweep_direction", label: "Direction", options: { up: "Up", down: "Down", up_down: "Up and back" } },
     ],
   },
   {
     title: "Limits",
     fields: [
       { key: "sweep_compliance", label: "Limit" },
-      { key: "sweep_delay", label: "Source delay", unit: "s" },
+      { key: "sweep_delay", label: "Delay before each reading", unit: "s" },
     ],
   },
   {

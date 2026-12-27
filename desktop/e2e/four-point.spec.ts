@@ -118,13 +118,17 @@ four("the size is entered once, switches the correction in sight, and is in the 
   await fp.readings(2);
   await fp.measure(1);
 
-  await fp.film("circle", { Diameter: "50.8" });
+  await fp.film("circle");
+  await expect(app.main).toContainText("Enter the film’s size.");
+  // Once, and not again in the backend's words for each setting it is kept in.
+  await expect(app.main).not.toContainText(/(Diameter|Shape|for Rs):/);
+  await fp.enter("Diameter", "50.8");
   await expect(app.main).toContainText("Switched from K.");
   await expect(app.main).toContainText("Rs = 4.517 × V/I");
   await fp.enter("Thickness", "500 nm");
   await expect(app.main).toContainText("ρ = Rs × t");
   await fp.measure(2);
-  await expect(app.main).toContainText("not all measured with the same the correction, K or F84");
+  await expect(app.main).toContainText("not all measured with the same correction (K or F84)");
 
   const [endless, wafer] = await fp.runs();
   expect(endless?.header).toMatchObject({ "params.method": "legacy", "spot.sample.shape": "unbounded" });
@@ -303,7 +307,7 @@ four("a thick film on K says what to expect", async ({ app, fp }) => {
 });
 
 four.describe("on a film of 100 MΩ", () => {
-  four.use({ simulator: ["--sim-resistance", "1e8"] });
+  four.use({ instrument: { ohms: 1e8 } });
 
   four("the current finder asks with the current it would use, and uses it", async ({ app, fp }) => {
     await app.open(FILM);

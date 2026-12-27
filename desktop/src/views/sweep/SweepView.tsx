@@ -1,186 +1,162 @@
-// The I-V sweep: configure, run once, look at the curve.
-//
-// Unlike the continuous modes there is no stream of samples; the instrument
-// runs the sweep itself and returns every point at once, one segment per
-// direction. The view shows the curve, the point count, and a least-squares
-// resistance across all points as a quick sanity check on an ohmic sample.
+// The I-V sweep: what it will cover, the wait for it, and the curve.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
+import { useNow } from "../../app/useNow";
+import { SweepPlot } from "../../components/plot/SweepPlot";
+import { AskedStrip, Drawing, SampleField, TodaysSamples } from "../../frame";
 import type { Mode } from "../../generated/settings";
-import { MODE_FIELDS, MODE_LABEL } from "../../lib/fields";
-import { formatEngineering } from "../../lib/format";
-import { useSession } from "../../state/session";
-import { sourcedIn } from "../../lib/sweepFit";
-import { fitResistance, useSweep } from "../../state/sweep";
-import { Badge, Button, Notice, Panel } from "../../components/ui";
-import { AgentRunNotice } from "../../components/AgentRunNotice";
-import { Icons } from "../../components/icons";
-import { XYPlot } from "../../components/plot/XYPlot";
-import { IV_AXES, type XYCurve } from "../../lib/plot/curvePlot";
+import { askFor } from "../../instrument/plane/fromBackend";
+import { Plane } from "../../instrument/plane/Plane";
+import { startNote } from "../../lib/continuous/startNote";
+import { MODE_LABEL } from "../../lib/fields";
+import { describeIssue, offTheTab } from "../../lib/issueText";
+import { touchThreshold } from "../../lib/outputState";
+import { isOwnLimit } from "../../lib/reading";
+import { runGoing } from "../../lib/runState";
+import { planWords, sweepPlan, sweepValues } from "../../lib/sweep/plan";
+import { askedWords, endWords, sweepFinding, timingWords, unfinished } from "../../lib/sweep/words";
 import { originOf } from "../../state/samples";
-import { HazardNotice } from "../shared/HazardNotice";
-import { Warnings } from "../shared/Warnings";
-import { RunOutcome } from "../shared/RunOutcome";
-import { RunStateBadge } from "../shared/RunStateBadge";
-import { SampleStrip } from "../shared/SampleStrip";
-import { SettingsPanel } from "../shared/SettingsPanel";
+import { useSession } from "../../state/session";
+import { useSweep } from "../../state/sweep";
+import { setSampleName, useUi } from "../../state/ui";
+import { Notice } from "../../ui";
 import { Stage } from "../shared/Stage";
-import { StartBlockers } from "../shared/StartBlockers";
+import { useNextSample } from "../shared/useNextSample";
+import { useResultFile } from "../shared/useResultFile";
 import { useRun } from "../shared/useRun";
-import styles from "../shared/runView.module.css";
-import own from "./SweepView.module.css";
+import { useStartReasons } from "../shared/useStartReasons";
+import { useTodaysSamples } from "../shared/useTodaysSamples";
+import { SweepResult } from "./SweepResult";
+import { SweepRunning } from "./SweepRunning";
+import { SweepStrip } from "./SweepStrip";
+import { useEarlierSweeps } from "./useEarlierSweeps";
+import { useRunPlan } from "./useRunPlan";
 
 const MODE: Mode = "sweep";
+const NOT_REPORTED = { source: false, limit: false };
+const NO_FITS: never[] = [];
 
-/** Conservative sweeps per source, applied when the source is switched. The
- *  voltage set is the profile default; the current set is its mirror at the
- *  scale a 2400 sources into an unknown DUT without drama. */
-const SWEEP_FOR_VOLTAGE = { sweep_start: 0.0, sweep_stop: 1.0, sweep_step: 0.05, sweep_compliance: 0.1 };
-const SWEEP_FOR_CURRENT = { sweep_start: 0.0, sweep_stop: 1e-3, sweep_step: 50e-6, sweep_compliance: 2.0 };
+type Settings = Readonly<Record<string, unknown>>;
 
 export function SweepView() {
-  const session = useSession();
   const run = useRun(MODE);
-  const { overrides, resolved, onChange: setValue, locked: running, running: thisRunning } = run;
-  const { waiting, error } = run.commands;
+  const { status, lastRunEnded, runSettings, instrument } = useSession();
+  const { sampleName } = useUi();
   const sweep = useSweep();
+  const feed = useTodaysSamples(MODE);
+  const now = useNow(run.running);
 
-  // The start, stop, step and compliance numbers are in volts or amps
-  // depending on the source. Switching the source must not keep the numbers
-  // and change their meaning: a 2 V compliance would silently become 2 A.
-  // They reset to a conservative sweep for the new source instead, and the
-  // view says so until the next edit.
-  const [reset, setReset] = useState<string | null>(null);
-  // Reset to profile brings its own range back.
-  useEffect(() => setReset(null), [run.resets]);
-  const onChange = useCallback(
-    (key: string, value: unknown) => {
-      if (key === "sweep_source" && value !== (overrides.sweep_source ?? "voltage")) {
-        const range = value === "current" ? SWEEP_FOR_CURRENT : SWEEP_FOR_VOLTAGE;
-        for (const [k, v] of Object.entries(range)) setValue(k, v);
-        setReset(value === "current" ? "Start, stop, step and compliance reset for a current source: 0 to 1 mA in 50 µA steps, 2 V limit." : "Start, stop, step and compliance reset for a voltage source: 0 to 1 V in 50 mV steps, 100 mA limit.");
-      } else if (key !== "sweep_source") {
-        setReset(null);
-      }
-      setValue(key, value);
-    },
-    [overrides.sweep_source, setValue],
+  // --- the sweep on the display: the one going, or the last until the next
+  const ended = !runGoing(status) && status?.mode === MODE ? lastRunEnded : null;
+  const ran = useMemo<Settings | null>(
+    () => (runSettings !== null && runSettings.runId === sweep.runId ? ((runSettings.settings.measurement as Settings | undefined) ?? null) : null),
+    [runSettings, sweep.runId],
   );
+  const ranAsk = useMemo(() => ran && askFor(MODE, ran), [ran]);
+  const origin = originOf(sweep.runId);
+  const ranPlan = useRunPlan(run.running ? origin.operator : null, ran);
+  const finding = useMemo(() => {
+    if (sweep.result !== null) return sweepFinding(sweep.result, sweep.legs, ranAsk);
+    return sweep.legs.length > 0 ? unfinished(sweep.legs) : null;
+  }, [sweep.result, sweep.legs, ranAsk]);
+  const shown = run.running || finding !== null;
+  const after = useNextSample(useMemo(() => feed.samples.map(({ name }) => name), [feed.samples]));
+  const file = useResultFile(ended?.path ?? null);
+  const current = run.running ? undefined : feed.current;
+  const { compare, ghosts, askOf } = useEarlierSweeps(feed.samples, current);
 
-  const panelValues = run.panel.values ?? overrides;
+  // --- the next one
+  const reasons = useStartReasons(run.blockers());
+  const { overrides, resolved } = run;
+  const nextAsk = useMemo(() => askFor(MODE, overrides), [overrides]);
+  const plan = sweepPlan(resolved);
+  const note = [plan && planWords(plan, sweepValues(overrides).source), startNote(resolved, Date.now())].filter(Boolean).join(" ");
+  const newest = feed.samples.find(({ value }) => value !== null);
+  const lastAsk = newest === undefined ? null : askOf(newest.id);
+  const last = newest === undefined || newest.value === null || lastAsk === null ? null : { name: newest.name, ohms: newest.value, ask: lastAsk };
+  const issues = resolved?.issues ?? [];
+  const remarks = [
+    ...(resolved?.warnings ?? []).map(({ message }) => message),
+    ...offTheTab(MODE, issues).filter(({ severity }) => severity === "warning").map((issue) => describeIssue(MODE, issue)),
+  ];
 
-  const sourceIsVoltage = (panelValues.sweep_source ?? "voltage") === "voltage";
-  const sourceUnit = sourceIsVoltage ? "V" : "A";
-  const complianceUnit = sourceIsVoltage ? "A" : "V";
-  const groups = MODE_FIELDS.sweep.map((g) => ({
-    ...g,
-    fields: g.fields.map((f) =>
-      f.key === "sweep_start" || f.key === "sweep_stop" || f.key === "sweep_step"
-        ? { ...f, unit: sourceUnit }
-        : f.key === "sweep_compliance"
-          ? { ...f, unit: complianceUnit }
-          : f,
-    ),
-  }));
-  const points = typeof resolved?.derived.sweep_points === "number" ? resolved.derived.sweep_points : null;
+  // A point flagged at the limit is the instrument's word for where that is.
+  const atLimit = sweep.legs.some(({ compliance }) => compliance.some(isOwnLimit));
+  const limited = useMemo(() => ({ limit: atLimit }), [atLimit]);
 
-  const blockers = run.blockers();
-
-  const curve: XYCurve[] = useMemo(
-    () =>
-      sweep.segments.map((s, i) => ({
-        label: s.direction === "reverse" ? "Reverse" : "Forward",
-        color: i === 0 ? "v" : "i",
-        dashed: i > 0,
-        x: s.voltages,
-        y: s.currents,
-        compliance: s.compliance,
-      })),
-    [sweep.segments],
+  const plot = (
+    <SweepPlot
+      ask={ranAsk}
+      reported={limited}
+      legs={sweep.legs}
+      live={false}
+      fits={finding?.fits ?? NO_FITS}
+      ghosts={ghosts}
+      about={{ ...origin, mode: MODE_LABEL.sweep, note: [...askedWords(ran ?? {}, ranAsk, planOf(sweep.legs)), ...timingWords(ran ?? {}), ...(finding?.fits ?? []).map(({ label }) => label)].join(", ") }}
+    />
   );
-  const sourced = sourcedIn(session.runSettings, sweep.runId);
-  const fit = useMemo(() => fitResistance(sweep.segments, sourced), [sweep.segments, sourced]);
-  const totalPoints = sweep.segments.reduce((n, s) => n + s.voltages.length, 0);
-  const inCompliance = sweep.segments.reduce((n, s) => n + s.compliance.filter((c) => c !== "OK").length, 0);
 
   return (
-    <Stage flush strip={<SampleStrip />}>
-      <div className={styles.view}>
-        <div className={styles.workspace}>
-          <header className={styles.controls}>
-            <div className={styles.title}>
-              <h1>{MODE_LABEL.sweep}</h1>
-              <RunStateBadge mode={MODE} />
-            </div>
-            <div className={styles.buttons}>
-              {thisRunning ? null : (
-                <Button variant="primary" size="lg" disabled={blockers.length > 0 || waiting("start")} onClick={() => void run.start()}>
-                  <Icons.play /> Run sweep
-                </Button>
-              )}
-            </div>
-          </header>
-
-          <AgentRunNotice mode={MODE} />
-          {error ? <Notice tone="danger">{error}</Notice> : null}
-          <RunOutcome mode={MODE} />
-          {reset ? <Notice tone="info">{reset}</Notice> : null}
-          {thisRunning ? null : <StartBlockers blockers={blockers} />}
-          {running ? null : <HazardNotice resolved={resolved} />}
-          {running ? null : <Warnings mode={MODE} resolved={resolved} />}
-
-          <div className={own.summary}>
-            <div className={own.stat}>
-              <span className={own.statLabel}>Points</span>
-              <span className={`${own.statValue} num`}>{totalPoints || (points ?? "—")}</span>
-            </div>
-            <div className={own.stat}>
-              <span className={own.statLabel}>Fit R</span>
-              <span className={`${own.statValue} num`}>{Number.isFinite(fit.r) ? formatEngineering(fit.r, "Ω") : "—"}</span>
-            </div>
-            {fit.fit.pooled === null && fit.fit.legs.length > 1
-              ? fit.fit.legs.map((leg) => (
-                  <div className={own.stat} key={leg.direction}>
-                    <span className={own.statLabel}>R {leg.direction} (n={leg.n})</span>
-                    <span className={`${own.statValue} num`}>
-                      {Number.isFinite(leg.r) ? formatEngineering(leg.r, "Ω") : "—"}
-                      {Number.isFinite(leg.u) ? ` ± ${formatEngineering(leg.u, "Ω")}` : ""}
-                    </span>
-                  </div>
-                ))
-              : null}
-            <div className={own.stat}>
-              <span className={own.statLabel}>R²</span>
-              <span className={`${own.statValue} num`}>{Number.isFinite(fit.r2) ? fit.r2.toFixed(5) : "—"}</span>
-            </div>
-            {inCompliance > 0 ? (
-              <div className={own.stat}>
-                <Badge tone="danger">{inCompliance} in compliance</Badge>
-              </div>
-            ) : null}
-          </div>
-
-          <Panel
-            className={styles.plotPanel}
-            bodyClassName={styles.plotBody}
-            title="I–V"
-          >
-            {curve.length > 0 ? (
-              <XYPlot curves={curve} axes={IV_AXES} about={{ ...originOf(sweep.runId), mode: MODE_LABEL.sweep }} />
-            ) : (
-              <div className={own.empty}>Run a sweep to see the curve.</div>
-            )}
-          </Panel>
-        </div>
-
-        <SettingsPanel mode={MODE} run={run} groups={groups} values={run.panel.values} issues={run.panel.issues} onChange={onChange}>
-          {points !== null && !thisRunning ? (
-            <div className={styles.derived}>
-              This sweep: <span className="num">{points}</span> points
-            </div>
-          ) : null}
-        </SettingsPanel>
-      </div>
+    <Stage
+      pane={<TodaysSamples title="Sweeps" {...feed} current={current} compare={shown ? compare : undefined} />}
+      strip={
+        run.running ? (
+          <AskedStrip asked={askedWords(ran ?? {}, ranAsk, ranPlan)} file={fileName(status?.path)} />
+        ) : (
+          <SweepStrip
+            key={run.resets}
+            sample={<SampleField value={sampleName} onChange={setSampleName} after={after} />}
+            values={overrides}
+            refused={new Set(issues.filter(({ severity }) => severity === "error").map(({ key }) => key))}
+            onChange={run.onChange}
+            reasons={reasons}
+            note={note || undefined}
+            onStart={() => void run.start()}
+            changed={run.changed}
+            onReset={run.reset}
+          />
+        )
+      }
+    >
+      {run.commands.error ? <Notice tone="attention" title={run.commands.error} /> : null}
+      {run.running ? null : remarks.map((remark) => <Notice key={remark} tone="attention" title={remark} />)}
+      {run.running ? (
+        <SweepRunning
+          clock={sweep.startedAt === null ? null : { startedAt: sweep.startedAt, backAt: sweep.backAt, durationS: ranPlan?.durationS ?? null }}
+          now={now}
+          legs={ran?.sweep_direction === "up_down" ? 2 : 1}
+          done={sweep.legs.length}
+        >
+          {plot}
+        </SweepRunning>
+      ) : finding !== null ? (
+        <SweepResult finding={finding} sample={origin.sample} file={file} end={ended === null ? "" : endWords(ended)}>
+          {plot}
+        </SweepResult>
+      ) : (
+        <Drawing
+          draw={(size) => (
+            <Plane
+              face="large"
+              {...size}
+              limits={instrument}
+              ask={nextAsk}
+              reported={NOT_REPORTED}
+              output="off"
+              reading={null}
+              hazardV={touchThreshold(resolved?.settings.measurement ?? null)}
+              last={last}
+            />
+          )}
+        />
+      )}
     </Stage>
   );
+}
+
+const fileName = (path: string | null | undefined): string | undefined => path?.split(/[\\/]/).at(-1);
+
+/** Points and legs as they came back. */
+function planOf(legs: readonly { voltages: readonly number[] }[]): { points: number; legs: 1 | 2 } | null {
+  return legs[0] ? { points: legs[0].voltages.length, legs: legs.length === 2 ? 2 : 1 } : null;
 }

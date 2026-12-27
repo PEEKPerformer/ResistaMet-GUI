@@ -37,6 +37,7 @@ const WHAT: Record<string, string> = {
   aux_connect_failed: "The auxiliary sensor did not answer",
   file_create_failed: "The data file could not be made",
   read_error: "The instrument stopped answering",
+  sweep_error: "The sweep was not finished",
   write_error: "The data file is not complete",
   compliance_stop: "Stopped at the limit, as this profile asks",
   overpower: "Stopped: too much power at the probe",

@@ -22,6 +22,9 @@ export type Shape = SampleSize["shape"];
 
 type Settings = Readonly<Record<string, unknown>>;
 
+/** Every setting the one size is written to. */
+export const SIZE_KEYS: readonly string[] = ["fpp_sample_shape", "fpp_sample_diameter_mm", "fpp_sample_length_mm", "fpp_sample_width_mm", "fpp_geometry", "fpp_diameter_cm"];
+
 /** `fpp_geometry` by the length over the width. */
 const TABULATED: readonly [ratio: number, name: string][] = [
   [1, "square"],

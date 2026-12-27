@@ -328,6 +328,21 @@ class TestStartTimeChecks:
         assert resolved.issues == []
 
 
+class TestSweepLength:
+    """The 2400's trigger count tops out at 2500 (User's Manual, :TRIGger:COUNt)."""
+
+    @pytest.mark.parametrize("points, direction, refused", [
+        (2500, 'up', False), (2500, 'up_down', False), (2501, 'up', True), (2501, 'up_down', True)])
+    def test_a_leg_the_instrument_cannot_store_is_refused_before_the_run(
+            self, profile, points, direction, refused):
+        resolved = resolve_run_settings(profile, 'sweep', {
+            'sweep_start': 0.0, 'sweep_stop': (points - 1) * 1e-3, 'sweep_step': 1e-3,
+            'sweep_direction': direction}, strict=True)
+        assert _keys(resolved) == (['sweep_step'] if refused else [])
+        if refused:
+            assert '2501' in resolved.issues[0].message and '2500' in resolved.issues[0].message
+
+
 class TestRangeIssues:
     def test_out_of_range_profile_still_opens(self, profile):
         profile['measurement']['nplc'] = 99.0
@@ -362,6 +377,16 @@ class TestDerived:
         resolved = resolve_run_settings(profile, 'vdp', {
             'nplc': 1.0, 'vdp_settling_s': 0.2, 'vdp_readings_per_polarity': 5, **changes})
         assert resolved.derived['vdp_wiring_s'] == pytest.approx(seconds)
+
+    def test_sweep_duration(self, profile):
+        """By hand: 3 x 1 PLC at 60 Hz + 6 ms, 6 ms a reading (timing.py), and
+        the 0.1 s delay make 0.162 s a point, for 11 points there and 11 back."""
+        profile['measurement'].update(nplc=1.0, auto_zero='on', filter_enabled=False)
+        resolved = resolve_run_settings(profile, 'sweep', {
+            'sweep_start': 0.0, 'sweep_stop': 1.0, 'sweep_step': 0.1,
+            'sweep_direction': 'up_down', 'sweep_delay': 0.1,
+        })
+        assert resolved.derived['sweep_duration_s'] == pytest.approx(22 * 0.162)
 
     def test_worst_case_power(self, profile):
         resolved = resolve_run_settings(profile, 'four_point', {

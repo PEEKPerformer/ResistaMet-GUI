@@ -51,6 +51,10 @@ export function badlyPlaced(page: Page): Promise<string[]> {
         found.push(`cut off: ${element.textContent!.trim().slice(0, 60)}`);
       }
     }
+    // A number that is cut off reads as another number: "100.0" as "100.".
+    for (const field of document.querySelectorAll<HTMLInputElement>("input[inputmode=decimal]")) {
+      if (!field.closest("[inert]") && field.scrollWidth > field.clientWidth) found.push(`cut off: ${field.value} in ${field.closest("label, div")!.textContent!.trim()}`);
+    }
     for (const control of document.querySelectorAll<HTMLElement>("button, input, select")) {
       if (control.closest("[inert]")) continue;
       const { left, top, right, bottom, width, height } = control.getBoundingClientRect();

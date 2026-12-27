@@ -110,7 +110,13 @@ A run refused because a tip would be off the sample shows the backend's message 
 
 ### I-V sweep
 
-Configure, run once, look at the curve: one trace per direction, the point count, and a least-squares resistance with R² as a sanity check on an ohmic sample. The fit leaves out points taken in compliance and fits the two legs of an up-down sweep separately, giving one figure only when they agree. The instrument runs the sweep itself and returns all points at once, so there is no live trace and no Pause. The compliance field is a current for a voltage sweep and a voltage for a current sweep ([bounds](settings.md#i-v-sweep-compliance)).
+**Before Start** the display shows the box the sweep will cover, in both directions, inside the model's own limits once an instrument has answered. The range is typed as *From* and *To*, or with **±** as one number for both ends. *Points* and *Step* are two ways to say the same thing: typing either sets the other, and the one typed last is kept when the range changes. Beside Start stand the step and the time the sweep will take. A step that does not divide the range is said with the step the instrument will take instead (it spreads the points evenly), and a leg of more than the instrument's 2500 points keeps Start off. Changing the source resets range, step and limit, because their numbers are volts for one and amps for the other ([bounds](settings.md#i-v-sweep-compliance)).
+
+**During a sweep** nothing can be shown of a leg until it is over: the instrument runs it as one block. The display counts down the backend's estimate, then, for the way back, the time the way out took. Stop acts at the end of the leg; the output is on until then. A leg that was measured before a stop stays, on screen and in the file.
+
+**Afterwards** the resistance stands with what it rests on: the points the line goes through, how many were left out and why, the departure from a straight line, and the difference between the way up and back. All of it is the file's `sweep_result`. When the two legs give different resistances there are two numbers and no single one; when there is none (an open lead, a short, every point at the limit) the display says which. Points at the limit are hollow, and the limit is a hatched wall.
+
+The curve has a cursor that reads the measured points, a zoom by dragging a box (Shift and drag moves it; *Whole curve* ends it), logarithmic axes, and PNG and SVG with the sample, operator, time and settings on them. The switch before each of today's sweeps draws it behind this one; the last three are drawn unless switched off.
 
 ### van der Pauw
 

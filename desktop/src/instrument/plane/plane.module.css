@@ -335,45 +335,6 @@
   stroke-width: 1.6;
 }
 
-/* --- the I-V face ---------------------------------------------------------- */
-
-.grid {
-  fill: none;
-  stroke: var(--glass-line);
-}
-
-.trace {
-  fill: none;
-  stroke: var(--quantity-r);
-  stroke-width: 2;
-  stroke-linejoin: round;
-}
-
-.sample {
-  fill: none;
-  stroke: var(--quantity-r);
-  stroke-width: 6;
-  stroke-linecap: round;
-}
-
-.stopped {
-  fill: var(--glass);
-  stroke: var(--hazard-mark);
-  stroke-width: 2;
-}
-
-.fit {
-  fill: none;
-  stroke: var(--ink-2);
-  stroke-width: 1.4;
-}
-
-.heading {
-  fill: var(--quantity-r);
-  stroke: var(--glass);
-  stroke-width: 1.5;
-}
-
 /* --- mode icons ------------------------------------------------------------ */
 
 .icon {
