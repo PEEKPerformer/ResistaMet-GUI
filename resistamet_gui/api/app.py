@@ -195,6 +195,17 @@ class ApiState:
                 matched = role
         return matched
 
+    def place_of(self, run_id: str, since_cursor: Optional[int]) -> Optional[int]:
+        """The place in this process's events a client resumes from.
+
+        ``run_id`` is the last run it heard of. One this process never had
+        says that ``since_cursor`` was counted by a process that is gone: the
+        client has seen nothing here, and gets it from the beginning.
+        """
+        if since_cursor is not None and run_id and self.session.run_record(run_id) is None:
+            return 0
+        return since_cursor
+
     @property
     def config(self):
         """The ConfigManager, built on first use.

@@ -377,8 +377,9 @@ class MeasurementSession:
 
     def mark_event(self, label: str = 'MARK') -> None:
         control = self._require_control()
-        if self._test is not None and self._test.withdrawn_in(label):
-            raise ValueError("a step is withdrawn by its number, not with a label")
+        if self._test is not None and (self._test.withdrawn_in(label)
+                                       or list(self._test.steps_in(label))):
+            raise ValueError("a step is entered or withdrawn as a step, not with a label")
         control.mark_event(label)
 
     def mark_step(self, value: float) -> str:

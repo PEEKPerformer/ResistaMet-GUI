@@ -44,7 +44,7 @@ A list, such as `test_result.step_dR_R0`, has one entry per step.
 
 ## Steps set by hand
 
-In the piezoresistive tests you type each strain as you begin to apply it. The entry is a mark in the `event` column (`strain = 0.5 %`) on the next row, so the result can be worked out again from the rows alone.
+In the piezoresistive tests you type each strain as you begin to apply it. The entry is a mark in the `event` column (`strain = 0.5 %`) on the next row, so the result can be worked out again from the rows alone. A label typed as a mark cannot read like one, and an AI agent can enter one only in a run it started.
 
 A mistyped value can be withdrawn, by a person and not by an AI agent. Nothing leaves the file. The step ends the one before it, as it did, and its own readings, up to the next step, are left out of the result. During the run the withdrawal is a mark too (`step 2 withdrawn: strain = 20 %`). Afterwards, from Results, it is a line in `<file>_steps.jsonl` beside the data file, with who, when and the result worked out again from the file's rows; the file itself keeps the result it gave. That list only grows, and a step can be counted again. ResistaMet shows the newer result everywhere; a copy of the data file alone does not have it.
 

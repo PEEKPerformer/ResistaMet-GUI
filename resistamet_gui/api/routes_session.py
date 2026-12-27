@@ -9,6 +9,7 @@ import time
 from typing import Annotated, Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi.concurrency import run_in_threadpool
 from pydantic import (BaseModel, ConfigDict, Field, StrictBool, StringConstraints,
                       ValidationError, model_validator)
 
@@ -100,7 +101,8 @@ def read_events(request: Request, since_seq: int = Query(default=0, ge=0),
     because ``seq`` restarts with every run (``EventHub.history``).
     """
     hub = request.app.state.api.hub
-    events, gap = hub.history(run_id or None, since_seq, limit, since_cursor=since_cursor)
+    events, gap = hub.history(run_id or None, since_seq, limit,
+                              since_cursor=request.app.state.api.place_of(run_id, since_cursor))
     if events:
         cursor = events[-1].cursor
     else:
@@ -119,17 +121,20 @@ async def wait(body: WaitRequest, request: Request,
                 role: str = Depends(require_token)):
     """Wait on the current run and answer once (``waiting.wait_for``).
 
-    422 for a condition that is none. A client that hangs up ends its wait,
-    and a ``then_stop`` it asked for with it.
+    422 for a condition that is none. A client that hangs up, or whose token
+    is withdrawn, ends its wait, and a ``then_stop`` it asked for with it.
     """
     try:
         until = parse_until(body.until)
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
-    server = getattr(request.app.state.api, 'server', None)
+    state = request.app.state.api
+    token = request.headers['authorization'].partition(' ')[2].strip()
 
     async def given_up() -> bool:
-        return getattr(server, 'should_exit', False) or await request.is_disconnected()
+        return (getattr(getattr(state, 'server', None), 'should_exit', False)
+                or await run_in_threadpool(state.role_for, token) is None
+                or await request.is_disconnected())
 
     return await wait_for(session, until, body.timeout_s, then_stop=body.then_stop,
                           known_prompt=body.known_prompt_id,
@@ -292,12 +297,15 @@ def mark(body: MarkRequest, session: MeasurementSession = Depends(get_session),
           role: str = Depends(require_token)):
     """Mark the next row: with a label, or with the step a test is now at.
 
-    A step is 422 when the run's test has none, or there is no test. Only a
-    person may withdraw one: what was set is theirs to say.
+    A step is 422 when the run's test has none, or there is no test, and so
+    is a label that reads as one. Only a person may withdraw one, or enter one
+    in a run a person started: what was set is theirs to say.
     """
-    if body.withdraw_step is not None and role != UI_ROLE:
+    if role != UI_ROLE and (body.withdraw_step is not None or (
+            body.step is not None and session.status()['started_by'] != role)):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
-                             detail="only a person at the window can withdraw a step")
+                             detail="only a person at the window can withdraw a step, or enter "
+                                    "one in a run a person started")
     try:
         if body.withdraw_step is not None:
             session.withdraw_step(body.withdraw_step)

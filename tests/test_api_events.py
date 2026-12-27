@@ -467,6 +467,25 @@ class TestPullRoute:
             assert [(e['run_id'], e['seq'], e['cursor']) for e in got] == [
                 ('run-2', 1, 3), ('run-2', 2, 4)]
 
+    @pytest.mark.parametrize('by', ['socket', 'pull'])
+    def test_a_position_in_another_processs_run_starts_from_the_beginning(self, session, by):
+        """The new process has already sent more than the client had seen of the
+        old one: by its number alone, 2 is a position here, and 1 and 2 were lost."""
+        app = create_app(session, token=TOKEN, profile_provider=lambda u: {})
+        with TestClient(app) as client:
+            for seq in (1, 2, 3):
+                app.state.api.hub._deliver(_event('log', seq=seq, run_id='run-new-1',
+                                                  level='info', code='x', message='m'))
+            place = 'run_id=run-old-1&since_seq=9&since_cursor=2'
+            if by == 'socket':
+                url = f'/session/events/ws?token={TOKEN}&{place}'
+                with client.websocket_connect(url) as ws:
+                    first = ws.receive_json()
+            else:
+                client.headers.update({'Authorization': f'Bearer {TOKEN}'})
+                first = client.get(f'/session/events?{place}').json()['events'][0]
+        assert first['cursor'] == 1
+
     def test_websocket_resume_with_the_old_run_replays_the_new_runs_start(self, session):
         app = create_app(session, token=TOKEN, profile_provider=lambda u: {})
         with TestClient(app) as client:

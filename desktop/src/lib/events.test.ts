@@ -138,6 +138,15 @@ test("a message that is not JSON is ignored", async () => {
   h.stream.close();
 });
 
+test("an event outside any run does not cost the place its run", async () => {
+  const h = harness({ "": [[{ ...ev("run_ended", "run-1", 9), cursor: 9 }, { ...ev("log", "", 1), run_id: null, cursor: 10 }]] });
+  h.stream.open();
+  await flush();
+  // The run is what tells the backend whether the cursor is one of its own.
+  assert.equal(h.socket().url, "ws://test/?run_id=run-1&since_seq=1&since_cursor=10");
+  h.stream.close();
+});
+
 test("a backend's cross-run cursor is what the socket resumes from, and tells a restart", async () => {
   const stamped = (type: string, run_id: string, seq: number, cursor: number) => ({ ...ev(type, run_id, seq), cursor });
   const h = harness({

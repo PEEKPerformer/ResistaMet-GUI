@@ -156,7 +156,7 @@ export function AppProvider({ children, fallback }: ProviderProps) {
           setGap(true);
           return;
         case "restarted":
-          // Same run ids, another process: nothing on screen is this one's.
+          // Another process: nothing on screen is this one's.
           clearShownRun();
           backendRestarted();
           return;

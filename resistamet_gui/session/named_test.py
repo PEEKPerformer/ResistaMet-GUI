@@ -93,7 +93,7 @@ class NamedTest:
     def step_label(self, value: float) -> str:
         """The mark that says a quantity was set by hand to ``value``.
 
-        One form, written here and read back in ``_steps_in``: it is what
+        One form, written here and read back in ``steps_in``: it is what
         the event column of the file holds.
         """
         step = self.definition.step
@@ -117,7 +117,7 @@ class NamedTest:
     def withdraw(self, number: int, said: Optional[str]) -> None:
         self._measured.steps[number - 1] = self._entered(number)._replace(withdrawn=said)
 
-    def _steps_in(self, marker: str):
+    def steps_in(self, marker: str):
         step = self.definition.step
         if step is None or not marker:
             return
@@ -155,7 +155,7 @@ class NamedTest:
         """Take in one row. True when it carries a step, or withdraws one."""
         run, values, marker = self._measured, payload['values'], payload['event_marker']
         before = list(run.steps)
-        run.steps.extend(Step(value, payload['elapsed_s']) for value in self._steps_in(marker))
+        run.steps.extend(Step(value, payload['elapsed_s']) for value in self.steps_in(marker))
         for number in self.withdrawn_in(marker):
             self.withdraw(number, f"at {payload['elapsed_s']:.3f} s")
         volts, amps, ohms = (values.get(key) for key in ('voltage', 'current', 'resistance'))

@@ -22,7 +22,7 @@ from ..schema.profile import SECTION_MODELS, section_issues
 from ..schema.resolve import allowed_override_keys, resolve_run_settings
 from ..schema.settings_common import InstrumentSettings, SafetySettings
 from ..schema.settings_modes import (MODE_MODELS, PROMPT_TIMEOUT_MAX_S, ResistanceSettings,
-                                     RunRequest, TestRequest)
+                                     RunRequest, TestRequest, Username, has_an_address)
 from ..session.manager import MeasurementSession, SessionBusy
 from ..session.cable_null import CableNullRecord, last_measured
 from ..session.status import CableNullReply, IdentifyReply, ScanReply
@@ -155,7 +155,7 @@ def list_users(request: Request, role: str = Depends(require_token)):
 
 
 class NewUser(BaseModel):
-    username: str = Field(min_length=1, max_length=64)
+    username: Username
 
 
 @router.post("/users", status_code=status.HTTP_201_CREATED,
@@ -169,11 +169,11 @@ def add_user(body: NewUser, request: Request,
     as, and that is the person at the bench, not whoever an agent added.
     """
     config = _config(request)
-    username = body.username.strip()
-    if not username:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                             detail="username is empty")
+    username = body.username
     created = username not in config.get_users()
+    if created and not has_an_address(username):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                             detail="a name cannot have a slash in it, or be . or ..")
     config.add_user(username)
     if role == UI_ROLE:
         config.set_last_user(username)

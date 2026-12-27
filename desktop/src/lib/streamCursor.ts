@@ -1,17 +1,14 @@
 // Where the event stream is, and what to make of the next event.
 //
-// `seq` counts within a run and run ids count within a backend process, so
-// (run id, seq) says where the client is only while the process lives. A
-// restarted backend hands out run-1 again; its events look like replays of
-// the old run-1 unless something tells them apart. Two things can:
-// run_started is emitted once per run, and a socket that resumed from
-// (run, n) is never sent that run's events up to n again.
+// `cursor` counts the events of a backend process, across its runs. It starts
+// again with the process. Nothing at or below the resume point is ever sent
+// on the socket that resumed from it, so an event that is there is a new
+// process's: the backend starts from its first one for a client whose last
+// run (its id, which no other process gives again) it never had.
 //
-// A backend that stamps its events with `cursor`, a count across runs for the
-// life of the process, is followed by that instead: it orders events of
-// different runs, which seq cannot. It too starts again with the process, and
-// the same reasoning tells a restart: nothing at or below the resume point
-// is ever sent on the socket that resumed from it.
+// An event without a cursor is placed by its run and `seq`, which counts
+// within the run. run_started is emitted once per run, and a socket that
+// resumed from (run, n) is never sent that run's events up to n again.
 
 export interface Cursor {
   runId: string | null;

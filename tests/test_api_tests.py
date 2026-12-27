@@ -108,6 +108,21 @@ def test_a_strain_run_from_start_to_file(backend, fake_rm):
     assert parse_metadata(result['path'])['test.id'] == STRAIN
 
 
+@pytest.mark.parametrize('starts,answer', [('window', 403), ('robot', 200)])
+def test_an_agent_enters_a_step_in_its_own_run_only(backend, starts, answer):
+    replies = []
+    backend.after_row = {1: lambda: replies.append(backend.ask(
+        'POST', '/session/mark', token='robot', json={'step': 50.0})), 3: backend.session.stop}
+    started = backend.ask('POST', '/session/start', token=starts, json={
+        'mode': 'resistance', 'username': 'alice', 'sample_name': 'film',
+        'test': {'id': STRAIN, 'inputs': {}}, 'overrides': {'res_auto_range': False}})
+    assert started.status_code == 202, started.text
+    backend.session._thread.join(timeout=20)
+    assert replies[0].status_code == answer
+    entered = backend.sink.of_type('sample')[1].payload['event_marker']
+    assert entered == ('strain = 50 %' if answer == 200 else '')
+
+
 def test_a_step_is_refused_on_a_manual_run(backend):
     replies = []
     backend.after_row = {1: lambda: replies.append(
