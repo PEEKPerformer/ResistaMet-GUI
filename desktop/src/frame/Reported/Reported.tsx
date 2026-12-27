@@ -1,12 +1,12 @@
 // What the instrument is set to, item by item: a filled mark where it has
 // reported it, a dashed one where it was only asked, a flag where the two
-// disagree.
+// disagree or something holds the source.
 
 import styles from "./Reported.module.css";
 
 export interface ReportedItem {
   text: string;
-  state: "reported" | "asked" | "wrong";
+  state: "reported" | "asked" | "wrong" | "held";
 }
 
 export interface ReportedProps {
@@ -15,7 +15,7 @@ export interface ReportedProps {
   items: readonly ReportedItem[];
 }
 
-const SPOKEN = { reported: "", asked: "asked: ", wrong: "wrong: " };
+const SPOKEN = { reported: "", asked: "asked: ", wrong: "wrong: ", held: "" };
 
 export function Reported({ when, items }: ReportedProps) {
   return (
