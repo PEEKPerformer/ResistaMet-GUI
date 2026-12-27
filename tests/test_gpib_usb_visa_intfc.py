@@ -44,7 +44,7 @@ class IntfcSentinel(Session):
 
     calls: List[str] = []
 
-    def __init__(self, resource_manager_session, resource_name, parsed=None, open_timeout=None):
+    def __init__(self, resource_manager_session, resource_name, parsed=None, *options):
         IntfcSentinel.calls.append(resource_name)
         raise OpenError(StatusCode.error_resource_not_found)
 
@@ -160,6 +160,10 @@ class TestDispatch:
         assert info.value.error_code == StatusCode.error_resource_not_found
         assert IntfcSentinel.calls == ['GPIB9::INTFC']
         assert Sentinel.calls == []
+
+    def test_the_open_timeout_reaches_our_session(self, rm):
+        board = rm.open_resource('GPIB0::INTFC', open_timeout=1234)
+        assert board.visalib.sessions[board.session].open_timeout == 1234
 
     def test_without_a_previous_class_an_unknown_board_is_not_found(self, rm, monkeypatch):
         monkeypatch.setattr(NiUsbGpibIntfcDispatch, 'previous', None)

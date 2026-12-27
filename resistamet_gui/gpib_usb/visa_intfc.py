@@ -196,16 +196,16 @@ class NiUsbGpibIntfcDispatch(Session):
     previous: ClassVar[Optional[Type[Session]]] = None
 
     def __new__(cls, resource_manager_session: Any, resource_name: str,
-                parsed: Optional[rname.ResourceName] = None,
-                open_timeout: Optional[int] = None) -> Session:  # type: ignore[misc]
+                parsed: Optional[rname.ResourceName] = None, *options: Any) -> Session:  # type: ignore[misc]
+        # ``options`` is what this pyvisa-py's sessions take next: the open timeout in 0.8,
+        # the access mode before it from 0.9.
         if parsed is None:
             parsed = rname.parse_resource_name(resource_name)
         if isinstance(parsed, rname.GPIBIntfc) and registry().owns(parsed.board):
-            return NiUsbGpibIntfcSession(resource_manager_session, resource_name, parsed,
-                                         open_timeout)
+            return NiUsbGpibIntfcSession(resource_manager_session, resource_name, parsed, *options)
         if cls.previous is None:
             raise OpenError(StatusCode.error_resource_not_found)
-        return cls.previous(resource_manager_session, resource_name, parsed, open_timeout)
+        return cls.previous(resource_manager_session, resource_name, parsed, *options)
 
     @staticmethod
     def list_resources() -> List[str]:

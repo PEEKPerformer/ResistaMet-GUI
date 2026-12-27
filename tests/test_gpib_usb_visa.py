@@ -715,6 +715,14 @@ class TestDispatch:
         assert info.value.error_code == StatusCode.error_resource_not_found
         assert Sentinel.calls == ['GPIB9::1::INSTR']
 
+    def test_the_open_timeout_reaches_either_class(self, rm):
+        # pyvisa-py 0.8 passes it alone; later versions pass the access mode before it.
+        inst = rm.open_resource('GPIB0::24::INSTR', open_timeout=1234)
+        assert inst.visalib.sessions[inst.session].open_timeout == 1234
+        with pytest.raises(pyvisa.errors.VisaIOError):
+            rm.open_resource('GPIB9::1::INSTR', open_timeout=1234)
+        assert Sentinel.options[-1] == 1234
+
     def test_opening_our_board_does_not_re_enumerate_but_a_miss_looks_once(self, rm, enumeration):
         rm.open_resource('GPIB0::24::INSTR').close()
         rm.open_resource('GPIB0::24::INSTR').close()

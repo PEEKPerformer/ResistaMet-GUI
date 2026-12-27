@@ -20,9 +20,12 @@ class Sentinel(Session):
     """Stands in for whatever pyvisa-py had registered for (gpib, INSTR)."""
 
     calls: List[str] = []
+    #: What the last call was given after the parsed name.
+    options: tuple = ()
 
-    def __init__(self, resource_manager_session, resource_name, parsed=None, open_timeout=None):
+    def __init__(self, resource_manager_session, resource_name, parsed=None, *options):
         Sentinel.calls.append(resource_name)
+        Sentinel.options = options
         raise OpenError(StatusCode.error_resource_not_found)
 
     @staticmethod
