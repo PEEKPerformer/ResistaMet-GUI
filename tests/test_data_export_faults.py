@@ -59,12 +59,15 @@ def disk(monkeypatch):
 
 @pytest.fixture
 def fsync_error(monkeypatch):
-    """``fsync_error['errno'] = EIO`` makes every later fsync fail with it."""
-    state = {'errno': None}
+    """``fsync_error['errno'] = EIO`` makes every later fsync fail with it,
+    or only the next ``fsync_error['times']``."""
+    state = {'errno': None, 'times': None}
     real = os.fsync
 
     def fsync(fd):
-        if state['errno'] is not None:
+        if state['errno'] is not None and state['times'] != 0:
+            if state['times'] is not None:
+                state['times'] -= 1
             raise OSError(state['errno'], os.strerror(state['errno']))
         return real(fd)
     monkeypatch.setattr(os, 'fsync', fsync)
@@ -136,6 +139,15 @@ class TestAnFsyncThatFails:
         exporter.write_row([2.5, 3.0, ''])
         assert _rows(exporter.csv_path) == [['0.5', '1', ''], ['2.5', '3', '']]
         assert exporter.row_count == 2
+
+    def test_one_that_passes_costs_nothing(self, exporter, fsync_error):
+        """A van der Pauw row is a rewiring by hand, and all of it was there."""
+        exporter.write_row([0.5, 1.0, ''])
+        fsync_error.update(errno=errno.EIO, times=1)
+        exporter.write_row([1.5, 2.0, ''])
+        exporter.write_row([2.5, 3.0, ''])
+        assert _rows(exporter.csv_path) == [['0.5', '1', ''], ['1.5', '2', ''], ['2.5', '3', '']]
+        assert exporter.row_count == 3
 
     @pytest.mark.parametrize('code', [errno.EINVAL, errno.ENOTSUP])
     def test_a_file_system_without_fsync_is_not_a_failure(self, exporter, fsync_error, code):

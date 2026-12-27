@@ -748,7 +748,7 @@ class _DurableFile:
     """A new text file that grows by whole pieces, each on disk or not there.
 
     ``append`` returns once its text has been written and fsync'd. If either
-    fails it takes back whatever part did get in, then raises: a row cut
+    fails twice it raises, with whatever part did get in taken back: a row cut
     short by a full disk (``1.234567`` as ``1.2``) reads as a measurement.
     Where even that is refused, as by a share that has gone away, the next
     ``append`` does it before writing anything.
@@ -766,6 +766,16 @@ class _DurableFile:
 
     def append(self, text: str) -> None:
         data = text.encode('utf-8')
+        try:
+            self._append(data)
+        except OSError as e:
+            # Once more, from the start of the piece: a share or a USB drive
+            # can fail one call and take the next, and the row is the only
+            # copy of its reading.
+            logger.warning(f"{self.path}: {e}; trying once more")
+            self._append(data)
+
+    def _append(self, data: bytes) -> None:
         if self._cut:
             self._take_back()
         try:
