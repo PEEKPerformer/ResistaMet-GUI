@@ -8,7 +8,7 @@
 // hazard check) as they change, so Start is only offered for a run the backend
 // will accept.
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useApi } from "../../app/AppContext";
 import type { Mode } from "../../generated/settings";
 import { MODE_LABEL } from "../../lib/fields";
@@ -24,7 +24,6 @@ import { Badge, Button, Notice, Panel } from "../../components/ui";
 import { AgentRunNotice } from "../../components/AgentRunNotice";
 import { Icons } from "../../components/icons";
 import { LivePlot } from "../../components/plot/LivePlot";
-import { isMarkKey } from "../../lib/markKey";
 import { FourPointPanel } from "./FourPointPanel";
 import { describeClearance, preflightFor, useMapSync } from "./fourPointSpot";
 import { MapPanel } from "./MapPanel";
@@ -81,7 +80,7 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
   const ui = useUi();
   const run = useRun(mode);
   const { overrides, resolved, locked, running: thisModeRunning } = run;
-  const { waiting, error, send } = run.commands;
+  const { waiting, error } = run.commands;
   const spots = useSpots();
   const { warning: spotWarning, pending: pendingSpot, mapError } = spots;
   const [windowS, setWindowS] = useState(300);
@@ -94,18 +93,6 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
   const readMap = useMapSync(api, owner);
   // What the run would use: the backend's resolution, the tab's values until it answers.
   const measurement = resolved?.settings.measurement ?? overrides;
-
-  // M marks the moment, as in the PySide6 app — unless the operator is typing.
-  useEffect(() => {
-    if (!thisModeRunning) return;
-    const onKey = (e: KeyboardEvent) => {
-      const targetTag = (e.target as HTMLElement | null)?.tagName ?? null;
-      const { key, metaKey, ctrlKey, altKey, repeat } = e;
-      if (isMarkKey({ key, metaKey, ctrlKey, altKey, repeat, targetTag })) void send("mark", () => api.mark());
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [api, send, thisModeRunning]);
 
   // The backend refuses a spot with a tip off the sample; the same test here
   // saves the round trip. How much a spot near an edge costs is the backend's.
@@ -137,25 +124,10 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
             <RunStateBadge mode={mode} />
           </div>
           <div className={styles.buttons}>
-            {!thisModeRunning ? (
+            {thisModeRunning ? null : (
               <Button variant="primary" size="lg" disabled={!canStart} onClick={() => void start()}>
                 <Icons.play /> Start
               </Button>
-            ) : (
-              <>
-                {session.status?.state === "paused" ? (
-                  <Button size="lg" disabled={waiting("resume")} onClick={() => void send("resume", () => api.resume())}>
-                    <Icons.play /> Resume
-                  </Button>
-                ) : (
-                  <Button size="lg" disabled={waiting("pause")} onClick={() => void send("pause", () => api.pause())}>
-                    <Icons.pause /> Pause
-                  </Button>
-                )}
-                <Button size="lg" onClick={() => void send("mark", () => api.mark())} title="Mark this moment in the data (M)">
-                  <Icons.flag /> Mark
-                </Button>
-              </>
             )}
           </div>
         </header>

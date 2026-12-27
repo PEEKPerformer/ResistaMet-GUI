@@ -1,10 +1,10 @@
-// What a view's run buttons do: send the command, and keep the backend's
-// refusal for the view to show. Stop is not among them: it is the run bar's,
-// on every view (components/shell/RunBar.tsx).
+// What the run buttons do: send the command, and keep the backend's refusal
+// to show beside them. Stop is not among them, because nothing here may hold
+// it up (components/shell/RunBar.tsx).
 
 import { useCallback, useState } from "react";
-import { reasonText } from "../../lib/apiError";
-import { NO_COMMANDS, answered, refused, sent, type Command } from "../../lib/commands";
+import { reasonText } from "../lib/apiError";
+import { NO_COMMANDS, answered, refused, sent, type Command } from "../lib/commands";
 
 export interface RunCommands {
   /** This command is out and not yet answered. */

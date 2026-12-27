@@ -295,6 +295,10 @@
   display: none;
 }
 
+.markLabel {
+  width: 260px;
+}
+
 .runBarText {
   flex: 1;
   min-width: 0;

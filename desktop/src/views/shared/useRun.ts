@@ -13,7 +13,7 @@ import { runPanelSettings, useSession } from "../../state/session";
 import { useRefused } from "../../state/refusedText";
 import { useUi } from "../../state/ui";
 import { useModeSettings, type ModeSettings } from "./useModeSettings";
-import { useRunCommands, type RunCommands } from "./useRunCommands";
+import { useRunCommands, type RunCommands } from "../../app/useRunCommands";
 
 export interface Run extends ModeSettings {
   /** A run of this mode is going. */
