@@ -4,6 +4,7 @@ import { test } from "node:test";
 import type { SweepFit, SweepResultPayload } from "../../generated/events.ts";
 import type { Leg } from "../../instrument/plane/ivGeometry.ts";
 import type { Ask } from "../../instrument/plane/operating.ts";
+import { readout } from "../readout.ts";
 import { endWords, sweepFinding, unfinished, type SweepFinding } from "./words.ts";
 
 /** The backend's figures for one line, as it sends them; null where it has none. */
@@ -117,7 +118,7 @@ test("the line drawn is the backend's, in volts over amps for either source", ()
 
 test("what rounding leaves of a sweep without noise is neither an uncertainty nor an offset", () => {
   const finding = sweepFinding(oneLeg(fit({ r: 100, u_r: 2e-15, offset: 1.7e-18, u_offset: 6e-19 })), [up], ask);
-  assert.equal(finding.readings[0]!.reading.u, null);
+  assert.equal(readout(finding.readings[0]!.reading, "Ω").uncertainty, null);
   assert.equal(stat(finding, "Current at zero"), undefined);
   // 20 uA beside 10 mA is one.
   assert.deepEqual(stat(sweepFinding(oneLeg(fit({ offset: 2e-5, u_offset: 1e-6 })), [up], ask), "Current at zero"), ["20.0 µA", "± 1.0 µA"]);

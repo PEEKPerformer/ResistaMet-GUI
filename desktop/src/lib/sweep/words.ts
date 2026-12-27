@@ -78,7 +78,7 @@ export function unfinished(legs: readonly Leg[]): SweepFinding {
   return { title: "Resistance", note: points(total), readings: [{ label: null, reading: { value: null } }], stats: countsOf(leftOut(legs, []), total), remark: "The run recorded no result. The points are as they were measured.", fits: [] };
 }
 
-const readingOf = ({ r, u_r }: SweepFit): Reading => ({ value: r, u: known(r) && known(u_r) && u_r > ROUNDING * Math.abs(r) ? u_r : null });
+const readingOf = ({ r, u_r }: SweepFit): Reading => ({ value: r, u: u_r });
 
 function remarkOn(fit: SweepFit, sourced: "voltage" | "current"): string | null {
   if (fit.n === 2) return "Two points always make a line: nothing says how good this one is.";
