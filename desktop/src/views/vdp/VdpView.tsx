@@ -89,7 +89,7 @@ export function VdpView() {
         {thisRunning ? null : <StartBlockers blockers={blockers} />}
         {/* Said before Start, as in the other modes: the compliance voltage
             reaches contacts the operator rewires by hand. */}
-        {running ? null : <HazardNotice hazard={resolved?.hazard} />}
+        {running ? null : <HazardNotice resolved={resolved} />}
         {running ? null : <Warnings mode={MODE} resolved={resolved} />}
 
         <div className={own.body}>

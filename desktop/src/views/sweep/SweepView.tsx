@@ -123,7 +123,7 @@ export function SweepView() {
         <RunOutcome mode={MODE} />
         {reset ? <Notice tone="info">{reset}</Notice> : null}
         {thisRunning ? null : <StartBlockers blockers={blockers} />}
-        {running ? null : <HazardNotice hazard={resolved?.hazard} />}
+        {running ? null : <HazardNotice resolved={resolved} />}
         {running ? null : <Warnings mode={MODE} resolved={resolved} />}
 
         <div className={own.summary}>

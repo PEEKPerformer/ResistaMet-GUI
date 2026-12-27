@@ -45,6 +45,9 @@ export interface Hazard {
   voltage_v: number | null;
   threshold_v: number;
   reason: string;
+  /** Whether the run will ask before the output turns on. Absent from a
+   *  backend that does not say; the profile's silence tells then. */
+  will_prompt?: boolean | null;
 }
 
 export interface Resolved {

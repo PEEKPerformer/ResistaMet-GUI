@@ -165,7 +165,7 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
         <RunOutcome mode={mode} />
         {mode === "four_point" && spotWarning?.refused ? <Notice tone="danger">{spotWarning.message} Nothing was measured.</Notice> : null}
         {thisModeRunning ? null : <StartBlockers blockers={blockers} />}
-        {locked ? null : <HazardNotice hazard={resolved?.hazard} />}
+        {locked ? null : <HazardNotice resolved={resolved} />}
         {locked ? null : <Warnings mode={mode} resolved={resolved} />}
 
         <Readout mode={mode} stale={!thisModeRunning ? "final" : contactOf(session) === "live" ? null : "not live"} />
