@@ -23,9 +23,9 @@ from ..data_export import without_cut_row
 from ..session import run_summary
 from ..session.manager import MeasurementSession
 from ..session.run_files import sanitize_path_component
+from ..session.run_text import TooLarge, Unreadable, read_lines, read_text
 from ..session.spot_map import MAP_IMAGE_SIDECAR_SUFFIX, MAP_SUMMARY_SUFFIX
 from .app import get_session, require_token
-from .result_text import TooLarge, Unreadable, read_lines, read_text
 
 router = APIRouter(prefix="/results", tags=["results"])
 
@@ -152,7 +152,7 @@ def list_results(request: Request, user: Optional[str] = Query(default=None),
 def read_result(request: Request, path: str = Query(min_length=1),
                  user: Optional[str] = Query(default=None),
                  role: str = Depends(require_token)) -> str:
-    """The run's CSV text, however the file stores it (``result_text``), less a
+    """The run's CSV text, however the file stores it (``session.run_text``), less a
     last row cut short by a crash."""
     target = _safe_path(request, path, user)
     if not target.is_file():
