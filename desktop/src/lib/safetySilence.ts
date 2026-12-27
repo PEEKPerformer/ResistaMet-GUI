@@ -2,13 +2,17 @@
 // and how Settings shows one. Whether a run is asked is the backend's decision
 // (safety.covering_silence); nothing here feeds it.
 
+import type { TouchSafety } from "./touchSafety";
+
 export type SilenceChoice = "ask" | "today";
 
-/** `volts` as the question shows it: a run that can reach more asks again. */
-export function silenceChoices(volts: string, leadOnly: boolean): readonly { value: SilenceChoice; label: string }[] {
+/** What each choice covers is safety.silence_for_answer: the voltage that was
+ *  set, and beyond it only what a lost sense lead would make of it. */
+export function silenceChoices({ volts, asked, leadOnly }: Pick<TouchSafety, "volts" | "asked" | "leadOnly">): readonly { value: SilenceChoice; label: string }[] {
+  const covers = leadOnly || asked === undefined ? `up to ${volts}` : `up to ${asked}, or ${volts} if a sense lead comes off`;
   return [
     { value: "ask", label: "Ask every time" },
-    { value: "today", label: `Don't ask ${leadOnly ? "about lost sense leads" : "again"} today, up to ${volts}` },
+    { value: "today", label: `Don't ask ${leadOnly ? "about lost sense leads" : "again"} today, ${covers}` },
   ];
 }
 

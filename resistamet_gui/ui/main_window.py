@@ -2280,14 +2280,13 @@ class ResistanceMeterApp(QMainWindow):
         hazard check; returns True immediately when the run is safe or
         when the profile has silenced it; ``safety.covering_silence`` decides,
         as it does for the session runs. On hazard + not-silenced, shows a
-        modal whose checkbox silences the question for the rest of the day, up
-        to the voltage it shows, and persists the user profile; where only a
-        lost sense lead takes the run there, that question alone. Always
+        modal whose checkbox silences the question for the rest of the day
+        (``safety.silence_for_answer``) and persists the user profile. Always
         returns True after the dialog — warn-then-proceed per the design memo,
         "users are domain experts."
         """
-        from ..safety import (covering_silence, is_potentially_hazardous, silence_for_today,
-                              warning_message)
+        from ..safety import (answer_covers, covering_silence, is_potentially_hazardous,
+                              silence_for_answer, warning_message)
         if not self.user_settings or not settings:
             return True
         m = self.user_settings.get('measurement', {})
@@ -2304,11 +2303,11 @@ class ResistanceMeterApp(QMainWindow):
         box.setStandardButtons(QMessageBox.Ok)
         lead_only = check.only_if_sense_lead_off
         dont_show = QCheckBox(f"Don't ask {'about lost sense leads' if lead_only else 'again'} "
-                              f"today, up to {check.voltage_v:g} V")
+                              f"today, {answer_covers(check)}")
         box.setCheckBox(dont_show)
         box.exec()
         if dont_show.isChecked():
-            m.update(silence_for_today(time.time(), check.voltage_v, lead_only))
+            m.update(silence_for_answer(time.time(), check.asked_v, check.voltage_v, lead_only))
             try:
                 # Measurement section only. res_cable_null is a per-session
                 # bench reference (set live at _do_cable_null), not a profile

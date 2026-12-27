@@ -92,7 +92,7 @@ function TouchSafety({ prompt }: { prompt: PendingPrompt }) {
       silence={
         // It would spare the runs a person starts, never an agent's.
         asker ? undefined : (
-          <Segmented look="quiet" label="Next time" options={silenceChoices(volts, leadOnly)} value={silence} onChange={setSilence} disabled={busy} />
+          <Segmented look="lines" label="Next time" options={silenceChoices({ volts, asked, leadOnly })} value={silence} onChange={setSilence} disabled={busy} />
         )
       }
       busy={busy}

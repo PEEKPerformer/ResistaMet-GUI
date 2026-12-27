@@ -21,8 +21,8 @@ from resistamet_gui.config import ConfigManager
 from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.instrument import _MODELS, limits_of
 from resistamet_gui.safety import (
-    FAMILY_MAX_SOURCE_V, covering_silence, is_potentially_hazardous, silence_for_today,
-    warning_message)
+    FAMILY_MAX_SOURCE_V, covering_silence, is_potentially_hazardous, silence_for_answer,
+    silence_for_today, warning_message)
 from resistamet_gui.schema.agent_limits import check_agent_limits, worst_case
 from resistamet_gui.session.emitter import ListSink
 from resistamet_gui.session.manager import MeasurementSession
@@ -221,6 +221,27 @@ class TestThroughTheApi:
         config.merge_user_settings('alice', {'measurement': {'sweep_stop': 40.0}})
         assert _resolve(client)['hazard']['will_prompt']
 
+    def test_a_voltage_that_was_set_is_silenced_no_further_than_that(self, client, config):
+        """The first run after launch: nobody knows the model, so the question is
+        about 1100 V. A 200 V source run later that day was not asked about."""
+        config.merge_user_settings('alice', {'measurement': {'sweep_stop': 40.0}})
+        _start(client)
+        assert _wait_for(lambda: _pending(client))['detail']['voltage_v'] == 1100.0
+        _answer(client, silence_today=True)
+        kept = config.get_user_settings('alice')['measurement']
+        assert (kept['safety_voltage_warn_silenced_v'], kept['safety_sense_lead_silenced_v']) == (
+            40.0, 1100.0)
+        assert [event.payload['message'] for event in client.sink.of_type('log')
+                if event.payload['code'] == 'safety_silenced'] == [
+            "Touch-safety warning silenced for this profile until midnight, up to 40 V, "
+            "or 1100 V if a sense lead comes off."]
+        # The same sweep, on the 2450 it turned out to be, was agreed to.
+        _start(client)
+        assert _go_through(client) == []
+        source = client.post('/settings/resolve', headers=UI, json={
+            'mode': 'source_v', 'username': 'alice', 'overrides': {'vsource_voltage': 200.0}})
+        assert source.json()['hazard']['will_prompt']
+
     def test_an_agent_may_not_silence_it(self, client):
         reply = client.patch('/profiles/alice', headers=AGENT, json={
             'measurement': {'safety_sense_lead_silenced_until': 4e9}})
@@ -303,6 +324,14 @@ class TestAnotherInstrumentAtTheAddress:
         _start(client)
         asked, = _go_through(client)
         assert asked['voltage_v'] == 210.0 and 'up to 40 V' in asked['explanation']
+
+    def test_nor_past_what_was_agreed_to_for_lost_sense_leads(self, swapped, config, fake_rm):
+        """40 V, and the 63 V a 2420 has if a lead comes off. The 2450 has 210 V."""
+        config.merge_user_settings('alice', {'measurement': {
+            'sweep_stop': 40.0, **silence_for_answer(time.time(), 40.0, 63.0, False)}})
+        _start(swapped)
+        asked, = _go_through(swapped)
+        assert asked['voltage_v'] == 210.0 and 'up to 63 V' in asked['explanation']
 
     def test_nor_when_midnight_passes_before_it_answers(self, client, config, fake_rm,
                                                         monkeypatch):

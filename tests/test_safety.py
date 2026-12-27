@@ -12,6 +12,7 @@ from resistamet_gui.safety import (
     HazardCheck,
     is_potentially_hazardous,
     may_go_unasked,
+    silence_for_answer,
     silence_for_today,
     warning_message,
     agent_threshold_v,
@@ -326,6 +327,47 @@ class TestASilenceCoversAVoltage:
     def test_one_that_is_not_two_numbers_covers_nothing(self, key, junk):
         stored = {**silence_for_today(self.NOW, 1100.0), key: junk}
         assert not covering_silence(_settings(stored), self.NOW, _source(40.0))
+
+
+def _sweep(stop, max_v=None) -> HazardCheck:
+    """4-wire, on a model that reaches ``max_v``; None, on one not identified."""
+    return is_potentially_hazardous(
+        _settings({'sweep_stop': stop, 'sweep_measurement_type': '4-wire'}), 'sweep',
+        instrument=max_v and {'max_source_v': max_v})
+
+
+class TestWhatAnAnswerSilences:
+    """40 V are what the person set. The 1100 V a lost sense lead could make of
+    them, on a model nobody has identified, are not: they are agreed to for
+    lost sense leads alone."""
+
+    NOW = 1_800_000_000.0
+
+    def _answered(self, check):
+        return _settings(silence_for_answer(
+            self.NOW, check.asked_v, check.voltage_v, check.only_if_sense_lead_off))
+
+    @pytest.mark.parametrize('stop, max_v, volts, on_lost_leads', [
+        (40.0, None, 40.0, 1100.0), (40.0, 210.0, 40.0, 210.0),
+        (1.0, 210.0, None, 210.0),          # below the threshold by itself
+        (40.0, 40.0, 40.0, None)])          # nothing more to be had from it
+    def test_each_silence_gets_its_own_voltage(self, stop, max_v, volts, on_lost_leads):
+        stored = self._answered(_sweep(stop, max_v))['measurement']
+        assert (stored.get('safety_voltage_warn_silenced_v'),
+                stored.get('safety_sense_lead_silenced_v')) == (volts, on_lost_leads)
+
+    @pytest.mark.parametrize('later, covered', [
+        (_source(40.0), True), (_source(200.0), False),
+        (_sweep(40.0), True), (_sweep(40.0, 210.0), True), (_sweep(1.0, 210.0), True),
+        (_sweep(45.0, 210.0), False)])
+    def test_what_is_not_asked_about_after_a_40_V_sweep(self, later, covered):
+        silenced = self._answered(_sweep(40.0))
+        assert bool(covering_silence(silenced, self.NOW, later)) is covered
+
+    def test_lost_sense_leads_agreed_to_do_not_cover_a_voltage_that_was_set(self):
+        silenced = self._answered(_sweep(1.0, 210.0))
+        assert covering_silence(silenced, self.NOW, _sweep(1.0, 210.0))
+        assert not covering_silence(silenced, self.NOW, _sweep(40.0, 210.0))
 
 
 class TestTheThresholdForAnAgentsRun:

@@ -140,9 +140,9 @@ export interface ImportResult {
 /**
  * The ``fields`` of an answer to ``safety_voltage_ack``.
  *
- * ``silence_today`` silences the question on the run's profile until midnight
- * and up to the voltage it showed (``safety.silence_for_today``); one about a
- * lost sense lead, for that question and no other. It is saved only with
+ * ``silence_today`` silences the question on the run's profile until midnight:
+ * up to what the run's settings ask for, and up to what a lost sense lead
+ * could make of it for that alone (``safety.silence_for_answer``). It is saved only with
  * ``acknowledge``: a person who cancelled has not agreed to stop being asked.
  * Unknown keys are refused, so a misspelt one is an error rather than a
  * silence that quietly never happened.

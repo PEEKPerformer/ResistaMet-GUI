@@ -160,7 +160,7 @@ It ends with **Back to the real instrument** or with the program: every launch s
 
 ### Prompts
 
-When a run is blocked on a decision (the touch-safety acknowledgement, a van der Pauw rewiring) a dialog appears that cannot be dismissed; its buttons are the only way on. It is driven by the backend's state, so it reappears after a reload. The touch-safety dialog offers **Ask every time** or **Don't ask again today, up to** the voltage it shows; the choice is saved to the profile when you acknowledge, and a cancel saves nothing. A run that can reach more asks all the same. The note beside Start says when a run will not ask, and Settings ▸ Voltage warning too, where **Ask again** ends it. It does not apply to a run an AI agent started, which always asks and offers no such choice.
+When a run is blocked on a decision (the touch-safety acknowledgement, a van der Pauw rewiring) a dialog appears that cannot be dismissed; its buttons are the only way on. It is driven by the backend's state, so it reappears after a reload. The touch-safety dialog offers **Ask every time** or **Don't ask again today, up to** the voltage that was set, and for a 4-wire sweep up to what a lost sense lead would make of it; the choice is saved to the profile when you acknowledge, and a cancel saves nothing. A run that can reach more asks all the same. The note beside Start says when a run will not ask, and Settings ▸ Voltage warning too, where **Ask again** ends it. It does not apply to a run an AI agent started, which always asks and offers no such choice.
 
 A run an AI agent started shows **Started by an AI agent** on its mode's view, during the run and after it until the next one starts.
 

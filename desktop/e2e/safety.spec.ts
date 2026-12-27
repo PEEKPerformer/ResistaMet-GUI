@@ -81,6 +81,34 @@ test("a 4-wire voltage sweep says what a lost sense lead does, and stops asking 
   await expect(app.dialog).toContainText("40 V on the leads");
 });
 
+test("a 4-wire sweep to 40 V silences 40 V, and what a lost sense lead does only for that", async ({ app, backend, page }) => {
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await backend.addOperator("Ada");
+  await backend.call("PATCH", "/profiles/Ada", { measurement: { sweep_measurement_type: "4-wire", sweep_stop: 40, sweep_step: 10 } });
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await app.goTo("I-V sweep");
+  await app.startRun();
+  // The first run after launch: nobody has asked the instrument what it is.
+  await expect(app.dialog).toContainText("1100 V");
+  const today = "Don't ask again today, up to 40 V, or 1100 V if a sense lead comes off";
+  // All of it: what is agreed to is in the last words too.
+  await expect(app.dialog.getByText(today)).toBeInViewport({ ratio: 1 });
+  await app.dialog.getByRole("radio", { name: today }).check();
+  await app.answerPrompt("Turn on 40 V");
+  await expect(app.main.getByRole("region", { name: "Result" })).toBeVisible();
+  await app.startRun();
+  await expect.poll(() => backend.dataFiles("Ada").then((files) => files.length)).toBe(2);
+
+  await app.goTo("Voltage source");
+  await app.setField("Voltage", "45");
+  await app.startRun();
+  await expect(app.dialog).toContainText("45 V on the leads");
+  await app.answerPrompt("Do not start");
+  await app.openSettings("Voltage warning");
+  await expect(app.main).toContainText("Ada is not asked again today, up to 40 V");
+  await expect(app.main).toContainText("Ada is not asked about lost sense leads today, up to 1100 V");
+});
+
 test("a Stop that does not get through is said beside it, with the question open", async ({ app, backend }) => {
   await startAt40V(app);
   await backend.kill();
