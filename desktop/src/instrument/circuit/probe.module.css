@@ -1,0 +1,173 @@
+/* The probe on the sample. What it shares with the other drawings is in
+   circuit.module.css. */
+
+.placing {
+  cursor: crosshair;
+}
+
+.grabbing {
+  cursor: move;
+  touch-action: none;
+}
+
+.pane {
+  fill: transparent;
+  outline: none;
+}
+
+.pane:focus-visible {
+  stroke: var(--focus);
+  stroke-width: 2;
+}
+
+/* A sheet taken as endless has no edge to draw. */
+.sheet {
+  fill: var(--inside);
+}
+
+.outline {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.75;
+}
+
+.outlineHalo {
+  fill: none;
+  stroke: var(--glass);
+  stroke-width: 4.5;
+  opacity: 0.75;
+}
+
+.beyond {
+  fill: var(--glass);
+}
+
+.lensRim {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.75;
+}
+
+.reach {
+  stroke: var(--ink-3);
+}
+
+.ring {
+  fill: var(--glass);
+  fill-opacity: 0.55;
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.ringLive {
+  stroke-width: 2.5;
+}
+
+.ringNext {
+  stroke-dasharray: 5 4;
+}
+
+.ringOff {
+  stroke: var(--alarm);
+}
+
+.dot,
+.knob {
+  fill: var(--ink);
+}
+
+.dotForce {
+  fill: var(--quantity-i);
+}
+
+.dotSense {
+  fill: var(--quantity-v);
+}
+
+.dotOff {
+  fill: var(--alarm);
+}
+
+.knob {
+  stroke: var(--glass);
+  stroke-width: 1.5;
+}
+
+.handle {
+  cursor: grab;
+}
+
+.grip {
+  fill: transparent;
+}
+
+.tip {
+  fill: var(--glass);
+  stroke: var(--ink);
+  stroke-width: 1.75;
+}
+
+.tipForce {
+  fill: var(--quantity-i);
+}
+
+.tipSense {
+  fill: var(--quantity-v);
+}
+
+.tipOff {
+  fill: var(--glass);
+  stroke: var(--alarm);
+}
+
+.spot {
+  cursor: pointer;
+  outline: none;
+}
+
+.spot:focus-visible .spotDot,
+.spot:focus-visible .spotExcluded {
+  stroke: var(--focus);
+  stroke-width: 3;
+}
+
+.spotDot {
+  stroke: var(--ink);
+  stroke-width: 1.25;
+}
+
+.spotExcluded {
+  fill: var(--glass);
+  stroke: var(--ink-3);
+  stroke-width: 1.25;
+}
+
+svg text.excludedNumber {
+  fill: var(--ink-2);
+  paint-order: stroke;
+  stroke: var(--glass);
+  stroke-width: 5px;
+}
+
+.strike {
+  stroke: var(--ink-2);
+}
+
+.selected {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+
+.ramp {
+  stroke: var(--ink-3);
+  stroke-width: 1;
+}
+
+svg text.onSample,
+svg text.onFilm {
+  paint-order: stroke;
+  stroke: var(--inside);
+  stroke-width: 4px;
+  stroke-linejoin: round;
+}

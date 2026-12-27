@@ -144,7 +144,7 @@ const BAR = { x: MAP_BOX.x + MAP_BOX.width + 24, y: MAP_BOX.y + 28, width: 14, h
 const BAR_STRIPS = 64;
 
 /** What the viewport must show, in mm either side of the origin. */
-export function figureHalfExtents(outline: Outline, photo: FigurePhoto | null, spots: MapSpot[]): Point {
+export function figureHalfExtents(outline: Outline, photo: FigurePhoto | null, spots: Pick<MapSpot, "x_mm" | "y_mm">[]): Point {
   const bounded = outlineHalfExtents(outline);
   if (bounded) return bounded;
   if (photo) {
