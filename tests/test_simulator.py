@@ -194,6 +194,100 @@ class TestTheElementsOfAReading:
         assert [float(v) for v in dev.query(':READ?').split(',')] == [0, 1, 0, 1]
 
 
+class TestWhatAReadingRunsInto:
+    """Bits 0, 3, 4 and 16. The user's compliance is 3; the range's ceiling is 16."""
+
+    @staticmethod
+    def _bits(reading):
+        return reading['STAT'] & {0, 3, 4, 16}
+
+    @pytest.mark.parametrize('measurement_range, volts, bit', [
+        ('200', 150, 3), ('20', 21, 16), ('0.2', 0.21, 16)])
+    def test_the_voltage_rows_of_table_6_2(self, measurement_range, volts, bit):
+        """Compliance set to 150 V on a 2400, into 1 MOhm at 1 mA."""
+        dev = FakeKeithley(model='2400', dut_resistance_ohms=1e6)
+        _source_i(dev, 1e-3, limit=150)
+        dev.write(f':SENS:VOLT:RANG {measurement_range}')
+        reading = _read(dev)
+        assert reading['VOLT'] == pytest.approx(volts)
+        assert self._bits(reading) == {bit}
+
+    @pytest.mark.parametrize('measurement_range, amps, bit', [
+        ('100e-3', 75e-3, 3), ('10e-3', 10.5e-3, 16), ('1e-3', 1.05e-3, 16)])
+    def test_the_current_rows_of_table_6_2(self, measurement_range, amps, bit):
+        """Compliance set to 75 mA on a 2400, 1 V across 1 Ohm."""
+        dev = FakeKeithley(model='2400', dut_resistance_ohms=1.0)
+        _source_v(dev, 1.0, limit=75e-3)
+        dev.write(f':SENS:CURR:RANG {measurement_range}')
+        reading = _read(dev)
+        assert reading['CURR'] == pytest.approx(amps)
+        assert self._bits(reading) == {bit}
+
+    def test_auto_range_has_no_ceiling_of_its_own(self):
+        """Manual 6-2."""
+        dev = FakeKeithley(model='2400', dut_resistance_ohms=1e6)
+        _source_i(dev, 1e-3, limit=150)
+        _send(dev, ':SENS:VOLT:RANG 0.2', ':SENS:VOLT:RANG:AUTO ON')
+        assert self._bits(_read(dev)) == {3}
+
+    def test_overvoltage_protection_holds_the_output(self):
+        """Manual 18-81, a 2420: 15 V selects the 12 V limit, and it holds
+        the I-source as well. 1 kOhm, so 12 mA."""
+        dev = FakeKeithley(model='2420', dut_resistance_ohms=1e3)
+        dev.write(':SOUR:VOLT:PROT 15')
+        assert dev.query(':SOUR:VOLT:PROT?') == '1.200000E+01'
+        _source_v(dev, 20)
+        reading = _read(dev)
+        assert reading['CURR'] == pytest.approx(12e-3)
+        assert self._bits(reading) == {4}
+        _source_i(dev, 20e-3, limit=20)
+        reading = _read(dev)
+        assert reading['VOLT'] == pytest.approx(12)
+        assert self._bits(reading) == {4}
+
+    def test_overvoltage_protection_is_told_in_auto_ohms(self):
+        """1 MOhm on a 2420 wants 10 V at 10 uA, under the range's own 21 V."""
+        dev = FakeKeithley(model='2420', dut_resistance_ohms=1e6)
+        _send(dev, ':SOUR:VOLT:PROT 6', ':SENS:FUNC:CONC OFF', ":SENS:FUNC 'RES'", ':OUTP ON')
+        reading = _read(dev)
+        assert reading['VOLT'] == pytest.approx(6)
+        assert self._bits(reading) == {4}
+
+    def test_overvoltage_protection_sees_the_leads_that_sense_does_not(self):
+        """Manual 6-23. 2 V wanted across 100 Ohm behind 900 Ohm is 20 V at the output."""
+        dev = FakeKeithley(dut_resistance_ohms=100.0, lead_resistance_ohms=900.0)
+        dev.write(':SOUR:VOLT:PROT 12')
+        _source_v(dev, 2.0, sense='ON')
+        reading = _read(dev)
+        assert reading['CURR'] == pytest.approx(12e-3)
+        assert self._bits(reading) == {4}
+
+    @pytest.mark.parametrize('provoke, amps, bit', [
+        (lambda dev: None, 40e-3, 3),
+        # Auto range lost: the reading stops at the reset range, 100 uA.
+        (lambda dev: dev.coerce(':SENS:CURR:RANG:AUTO', 'OFF'), 105e-6, 16),
+        # Somebody's 6 V limit, and a reset that does not arrive.
+        (lambda dev: (dev.write(':SOUR:VOLT:PROT 6'), dev.ignore('*RST')), 30e-3, 4),
+        (lambda dev: setattr(dev, 'over_range', True), 9.9e37, 0),
+    ])
+    def test_a_test_can_bring_each_about_in_a_configured_run(self, fake_rm, provoke, amps, bit):
+        """10 V across 200 Ohm, held at 40 mA unless ``provoke`` holds it sooner."""
+        from resistamet_gui.instrument import Keithley2400
+        from resistamet_gui.session.configure import configure_source_v
+        from resistamet_gui.session.emitter import EventEmitter, ListSink
+        fake_rm._dut_r = 200.0
+        fake_rm.on_open = provoke
+        inst = Keithley2400('GPIB0::24::INSTR').connect()
+        inst.write('*RST')
+        configure_source_v(inst, EventEmitter(ListSink()), {
+            'vsource_voltage': 10.0, 'vsource_current_compliance': 0.04,
+            'vsource_current_range_auto': True}, 1.0)
+        inst.write(':OUTP ON')
+        reading = _read(inst.dev)
+        assert reading['CURR'] == pytest.approx(amps)
+        assert self._bits(reading) == {bit}
+
+
 def test_the_ohms_function_does_not_tell_of_compliance():
     """100 Ohm at 10 mA under a 0.5 V limit, the 2400 and 2420 of 2026-09-18:
     the reading is wrong and only its voltage shows why."""

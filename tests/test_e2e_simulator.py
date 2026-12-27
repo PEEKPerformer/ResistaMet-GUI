@@ -398,7 +398,7 @@ def test_source_v_compliance_is_read_from_the_status_bit(sim_window, app, monkey
 
     def always_in_compliance(self, source_value):
         v, i, r, _ = real(self, source_value)
-        return v, i, r, True
+        return v, i, r, {3}
 
     monkeypatch.setattr(FakeKeithley, "_compute_one_point", always_in_compliance)
 

@@ -61,17 +61,23 @@ _VOLTS = [_Range(0.21, 5e-6), _Range(2.1, 50e-6), _Range(21.0, 500e-6)]
 _AMPS = [_Range(1.05e-6, 50e-12), _Range(10.5e-6, 500e-12), _Range(105e-6, 5e-9),
          _Range(1.05e-3, 50e-9), _Range(10.5e-3, 500e-9), _Range(105e-3, 5e-6),
          _Range(1.05, 50e-6)]
-_RANGES = {
-    "2400": (_VOLTS + [_Range(210.0, 5e-3)], _AMPS),
-    "2401": (_VOLTS, _AMPS),
+_MODELS = {   # voltage ranges, current ranges, and the limits :SOUR:VOLT:PROT offers (18-80)
+    "2400": (_VOLTS + [_Range(210.0, 5e-3)], _AMPS, (20, 40, 60, 80, 100, 120, 160)),
+    "2401": (_VOLTS, _AMPS, (20,)),
     "2410": (_VOLTS + [_Range(1100.0, 50e-3)],
-             _AMPS[:4] + [_Range(21e-3, 500e-9)] + _AMPS[5:]),
-    "2420": (_VOLTS + [_Range(63.0, 1.5e-3)], _AMPS[1:] + [_Range(3.15, 50e-6)]),
-    "2425": (_VOLTS + [_Range(105.0, 2.5e-3)], _AMPS[1:] + [_Range(3.15, 500e-6)]),
-    "2430": (_VOLTS + [_Range(105.0, 2.5e-3)], _AMPS[1:] + [_Range(3.15, 500e-6)]),
+             _AMPS[:4] + [_Range(21e-3, 500e-9)] + _AMPS[5:], (20, 40, 100, 200, 300, 400, 500)),
+    "2420": (_VOLTS + [_Range(63.0, 1.5e-3)], _AMPS[1:] + [_Range(3.15, 50e-6)],
+             (6, 12, 18, 24, 30, 36, 48)),
+    "2425": (_VOLTS + [_Range(105.0, 2.5e-3)], _AMPS[1:] + [_Range(3.15, 500e-6)],
+             (10, 20, 30, 40, 50, 60, 80)),
+    "2430": (_VOLTS + [_Range(105.0, 2.5e-3)], _AMPS[1:] + [_Range(3.15, 500e-6)],
+             (10, 20, 30, 40, 50, 60, 80)),
     "2440": (_VOLTS[:2] + [_Range(10.5, 500e-6), _Range(42.0, 5e-3)],
-             _AMPS[1:] + [_Range(5.25, 50e-6)]),
+             _AMPS[1:] + [_Range(5.25, 50e-6)], (4, 8, 12, 16, 20, 24, 32)),
 }
+
+# Bits of the status word that say a reading ran into something (manual 18-50).
+_OVER_RANGE, _COMPLIANCE, _OVP, _RANGE_COMPLIANCE = 0, 3, 4, 16
 
 # Auto-ohms: the test current of each ohms range (manual Table 4-1). The limit
 # on the voltage is the range's full scale at that current: 2.1 V was read
@@ -167,6 +173,7 @@ _SWITCH = _Kind(lambda text: _ON_OFF.parse(text) in ("ON", "1"), lambda on: "1" 
 _AUTO_ZERO = _Kind(_one_of("ON", "OFF", "ONCE").parse, lambda v: "1" if v == "ON" else "0")
 _COUNT = _Kind(lambda text: int(_number(text)), str)
 _VALUE = _Kind(_number, _scientific)
+_OVP_LIMIT = _Kind(_number, lambda volts: _scientific(min(volts, 9.9e37)))   # no limit: infinity
 _FIXED_2 = _Kind(_number, "{:.2f}".format)
 _FIXED_5 = _Kind(_number, "{:.5f}".format)
 _ELEMENTS = _Kind(_names(_CANONICAL_ELEMS), ",".join)
@@ -216,6 +223,7 @@ _SETTINGS = {
     ":SOUR:VOLT":           _Setting(0.0, _VALUE, "V"),
     ":SOUR:VOLT:RANG":      _Setting(21.0, _FIXED_2, "V"),
     ":SOUR:VOLT:RANG:AUTO": _Setting(True, _SWITCH),
+    ":SOUR:VOLT:PROT":      _Setting(math.inf, _OVP_LIMIT, "V"),
     ":SOUR:VOLT:MODE":      _SOURCE_MODE,
     ":SOUR:VOLT:START":     _Setting(0.0, _VALUE, "V"),
     ":SOUR:VOLT:STOP":      _Setting(0.0, _VALUE, "V"),
@@ -311,8 +319,8 @@ class FakeKeithley:
         self._noise_rng = random.Random(0xC0FFEE)
 
         named = re.search(r"MODEL\s+(\d{4})", idn)
-        model = named.group(1) if named and named.group(1) in _RANGES else "2400"
-        volts, amps = _RANGES[model]
+        model = named.group(1) if named and named.group(1) in _MODELS else "2400"
+        volts, amps, self._ovp_limits = _MODELS[model]
         self._ranges = {"V": volts, "A": amps}
         self._ohms_ranges = _AUTO_OHMS_1A if amps[-1].full_scale < 3 else _AUTO_OHMS_3A
         self._limits = {
@@ -332,6 +340,9 @@ class FakeKeithley:
         # event's wait, for a :READ? that blocks.
         self.reading_duration_s = 0.0
         self.wait: Callable[[float], object] = lambda seconds: None
+
+        # While set, the measured quantity is past its range: 9.9E37 and bit 0.
+        self.over_range = False
 
         self._link_error: Optional[BaseException] = None
         self._faults: deque = deque()               # one per coming query, None for no fault
@@ -478,6 +489,10 @@ class FakeKeithley:
             value = self._range_for(setting.limits, value).full_scale
         elif header in (":SOUR:VOLT", ":SOUR:CURR"):
             value = self._source_level(header, value)
+        elif header == ":SOUR:VOLT:PROT":              # the limit below, manual 18-81
+            value = math.inf if abs(value) > self._ovp_limits[-1] else max(
+                (limit for limit in self._ovp_limits if limit <= abs(value)),
+                default=self._ovp_limits[0])
         elif header == ":SENS:FUNC" and state["sens_func_conc"]:
             value = _FUNCTIONS.parse(",".join(state[key] + value))
 
@@ -576,9 +591,8 @@ class FakeKeithley:
             raise self._no_reply()
         readings = []
         for level in levels:
-            v, i, r, in_compliance = self._compute_one_point(level)
-            stat = self._status_word(in_compliance, overflow=math.isinf(r))
-            readings.append(self._format_elements(v, i, r, stat))
+            v, i, r, reached = self._compute_one_point(level)
+            readings.append(self._format_elements(v, i, r, self._status_word(reached)))
         return ",".join(readings)
 
     def _levels(self) -> list[float]:
@@ -610,41 +624,69 @@ class FakeKeithley:
                           sour_curr_rang=self._range_for("A", amps).full_scale,
                           sens_volt_prot=full_scale * amps)
 
-    def _at_the_terminals(self, level: float, resistance: float) -> tuple[float, float, bool]:
-        """(V, I, in compliance) with the source set to ``level``."""
-        offset = self.dut_voltage_offset
-        if self.state["sour_func"] == "VOLT":
-            limit, drive = abs(self.state["sens_curr_prot"]), level - offset
-            amps = drive / resistance if resistance else math.copysign(
-                math.inf if drive else 0.0, drive)
-            held = max(-limit, min(limit, amps))
-            return held * resistance + offset, held, held != amps
-        limit, volts = abs(self.state["sens_volt_prot"]), level * resistance + offset
-        held = max(-limit, min(limit, volts))
-        return held, (held - offset) / resistance if resistance else level, held != volts
+    def _limit(self, function: str) -> tuple[float, int]:
+        """The most the measured side may reach, and the status bit that says it did.
 
-    def _compute_one_point(self, level: float) -> tuple[float, float, float, bool]:
-        """One reading's (V, I, R, in compliance) with the source set to ``level``.
+        The compliance that was set, or the full scale of a fixed measurement
+        range where that is lower (manual 6-2 to 6-5). Auto range cannot be
+        the lower one.
+        """
+        state, sense = self.state, f"sens_{function}"
+        compliance, full_scale = abs(state[sense + "_prot"]), state[sense + "_rang"]
+        if full_scale < compliance and not (state[sense + "_rang_auto"] or self._auto_ohms()):
+            return full_scale, _RANGE_COMPLIANCE
+        return compliance, _COMPLIANCE
+
+    def _at_the_terminals(self, level: float, sensed: float, path: float
+                          ) -> tuple[float, float, set[int]]:
+        """(V, I, the status bit of whatever holds them) with the source set to ``level``.
+
+        ``sensed`` is the resistance the voltmeter is across, ``path`` all
+        that the current goes through.
+        """
+        emf = self.dut_voltage_offset
+        if self.state["sour_func"] == "VOLT":
+            limit, bit = self._limit("curr")
+            drive = level - emf
+            wanted = drive / sensed if sensed else math.copysign(math.inf if drive else 0.0, drive)
+            held = amps = max(-limit, min(limit, wanted))
+        else:
+            limit, bit = self._limit("volt")
+            wanted = level * sensed + emf
+            held = max(-limit, min(limit, wanted))
+            amps = (held - emf) / sensed if sensed else level
+        reached = {bit} if held != wanted else set()
+
+        output, protection = amps * path + emf, self.state["sour_volt_prot"]
+        if abs(output) > protection and path:          # sourcing I too, manual 18-81
+            amps, reached = (math.copysign(protection, output) - emf) / path, {_OVP}
+        return amps * sensed + emf, amps, reached
+
+    def _compute_one_point(self, level: float) -> tuple[float, float, float, set[int]]:
+        """One reading's V, I and R, and the status bits of the limits it reached.
 
         A quantity that is measured is reported as measured. One that is only
         sourced is reported as programmed, also in compliance, and one that is
         neither is not a number (manual 18-49, 18-50).
         """
         state = self.state
-        resistance = self.dut_resistance
+        sensed = self.dut_resistance
+        path = sensed + self.lead_resistance_ohms
         if not state["syst_rsen"]:
-            resistance += self.lead_resistance_ohms
+            sensed = path
         if self._auto_ohms():
             if state["sens_res_rang_auto"]:
                 state["sens_res_rang"] = next(
-                    (top for top in self._ohms_ranges if resistance <= top),
+                    (top for top in self._ohms_ranges if sensed <= top),
                     max(self._ohms_ranges))
                 self._follow_ohms_range()
             level = state["sour_curr"]
 
-        volts, amps, in_compliance = self._at_the_terminals(level, resistance)
+        volts, amps, reached = self._at_the_terminals(level, sensed, path)
         source, ohms = state["sour_func"], self._measures("RES")
-        if source == "VOLT":
+        if self.over_range:
+            volts, amps = (volts, math.inf) if source == "VOLT" else (math.inf, amps)
+        elif source == "VOLT":
             amps = self._apply_noise(amps)
         else:
             volts = self._apply_noise(volts)
@@ -655,11 +697,11 @@ class FakeKeithley:
             return level if name == source else math.nan
 
         v, i, r = element("VOLT", volts), element("CURR", amps), math.nan
-        if self._auto_ohms() and in_compliance:
-            r = math.inf
+        if self.over_range or (self._auto_ohms() and _COMPLIANCE in reached):
+            r, reached = math.inf if ohms else math.nan, {_OVER_RANGE}
         elif ohms and i:
             r = (v - (self.dut_voltage_offset if state["sens_res_ocom"] else 0.0)) / i
-        return v, i, r, in_compliance
+        return v, i, r, reached
 
     def _apply_noise(self, value: float) -> float:
         """Add Gaussian noise (relative-std-dev = self._noise_rsd) to value.
@@ -672,16 +714,17 @@ class FakeKeithley:
         sigma = abs(value) * self._noise_rsd
         return value + self._noise_rng.gauss(0.0, sigma)
 
-    def _status_word(self, in_compliance: bool, overflow: bool) -> int:
+    def _status_word(self, reached: set[int]) -> int:
         """The STAT element (manual 18-50, 18-51)."""
         state = self.state
-        bits = {
-            0: overflow,
+        if self._measures("RES"):
+            # The compliance bit is never set in the ohms function, even with
+            # the source pinned at its voltage limit (2400 and 2420, bench
+            # 2026-09-18). Range compliance is taken to go the same way.
+            reached = reached - {_COMPLIANCE, _RANGE_COMPLIANCE}
+        configured = {
             1: state["sens_aver"],
             2: state["rout_term"] == "FRON",
-            # Never set in the ohms function, even with the source pinned at
-            # its voltage limit (2400 and 2420, bench 2026-09-18).
-            3: in_compliance and not self._measures("RES"),
             10: state["sens_res_mode"] == "AUTO",      # whatever is being measured
             11: self._measures("VOLT"),
             12: self._measures("CURR"),
@@ -691,7 +734,7 @@ class FakeKeithley:
             17: state["sens_res_ocom"],
             22: state["syst_rsen"],
         }
-        return sum(1 << bit for bit, is_set in bits.items() if is_set)
+        return sum(1 << bit for bit in reached | {bit for bit, on in configured.items() if on})
 
     def _format_elements(self, v: float, i: float, r: float, stat: int) -> str:
         values = dict(zip(_CANONICAL_ELEMS, (v, i, r, 0.0, stat)))   # TIME is not modelled
