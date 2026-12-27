@@ -125,14 +125,28 @@ E2E_SIM_TEMP_C = 25.0
 
 
 @pytest.fixture(scope="session")
-def app():
-    """Session-wide offscreen QApplication for e2e tests."""
+def qapp():
+    """The one Qt application of the test session.
+
+    A QApplication even for a test that needs only an event loop. Qt allows
+    one application object per process; were it a QCoreApplication, the first
+    widget built by a later test would abort the interpreter.
+    """
     pytest.importorskip("PySide6")
     import os
     import sys
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
-    return QApplication.instance() or QApplication(sys.argv)
+    application = QApplication.instance() or QApplication(sys.argv)
+    assert isinstance(application, QApplication), (
+        "a test created its own QCoreApplication; use the qapp fixture")
+    return application
+
+
+@pytest.fixture(scope="session")
+def app(qapp):
+    """``qapp``, under the name the window and end-to-end tests use."""
+    return qapp
 
 
 @pytest.fixture
