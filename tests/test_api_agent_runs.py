@@ -156,9 +156,9 @@ class TestAnAgentsHazardousRunAlwaysAsks:
             'measurement': {'safety_voltage_warn_v': stored}}).status_code == 200
         preview = agent.post('/settings/resolve', json={
             'mode': 'source_v', 'username': 'alice', 'overrides': {'vsource_voltage': volts}})
-        assert preview.json()['hazard'] == {
-            'hazardous': True, 'voltage_v': volts, 'threshold_v': judged_at,
-            'reason': 'Source V'}
+        hazard = preview.json()['hazard']
+        assert (hazard['hazardous'], hazard['voltage_v'], hazard['threshold_v']) == \
+            (True, volts, judged_at)
 
         assert _start(agent, {'vsource_voltage': volts}).status_code == 202
         assert _wait_for(lambda: _pending(agent) is not None)
@@ -273,6 +273,51 @@ class TestThePersonHearsWhatAnAgentChanged:
         agent.post('/users', json={'username': 'robot'})
         ui.post('/users', json={'username': 'carol'})
         assert len(sink.of_type('profile_changed')) == 1
+
+
+class TestThePreviewSaysWhetherStartWillAsk:
+    """The window said "You will be asked" on a profile that had silenced it."""
+
+    def _preview(self, client, volts=60.0):
+        return client.post('/settings/resolve', json={
+            'mode': 'source_v', 'username': 'alice',
+            'overrides': {'vsource_voltage': volts}}).json()['hazard']
+
+    def _is_asked(self, client, ui, sink, volts=60.0):
+        before = len(sink.of_type('prompt'))
+        run_id = _start(client, {'vsource_voltage': volts}).json()['run_id']
+        assert _wait_for(lambda: len(sink.of_type('prompt')) > before
+                         or any(e.run_id == run_id for e in sink.of_type('sample')))
+        _end(ui)
+        return len(sink.of_type('prompt')) > before
+
+    @pytest.mark.parametrize('stored, volts, silence', [
+        ({}, 60.0, None),
+        ({}, 5.0, None),
+        ({'safety_voltage_warn_v': 0.0}, 60.0, None),
+        ({'safety_voltage_warn_silenced': True}, 60.0, 'until_changed'),
+        ({'safety_voltage_warn_silenced_until': 4102444800.0}, 60.0, 'until_time'),  # 2100
+        ({'safety_voltage_warn_silenced_until': 1.0}, 60.0, None),  # long over
+    ])
+    @pytest.mark.parametrize('who', ['ui', 'agent'])
+    def test_as_the_run_then_does(self, request, ui, config, fake_rm, sink, who, stored, volts,
+                                  silence):
+        client = request.getfixturevalue(who)
+        config.merge_user_settings('alice', {'measurement': stored})
+        hazard = self._preview(client, volts)
+
+        assert hazard['will_prompt'] is self._is_asked(client, ui, sink, volts)
+        # A silence is a person's, for their own runs.
+        assert hazard['silenced'] is (silence is not None and who == 'ui')
+        assert hazard['silenced_until'] == \
+            (4102444800.0 if silence == 'until_time' and who == 'ui' else None)
+
+    def test_a_silence_is_told_below_the_threshold_too(self, ui):
+        ui.patch('/profiles/alice', json={
+            'measurement': {'safety_voltage_warn_silenced': True}})
+        hazard = self._preview(ui, volts=5.0)
+        assert (hazard['hazardous'], hazard['silenced'], hazard['will_prompt']) == \
+            (False, True, False)
 
 
 class TestTheQuestionSaysWhoseRunItIs:

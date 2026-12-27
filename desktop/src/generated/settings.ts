@@ -261,6 +261,25 @@ export interface FourPointSettings {
 }
 
 /**
+ * The touch-safety check on a run's settings, for whoever asked.
+ *
+ * ``will_prompt``: a start now stops at the ``safety_voltage_ack`` question.
+ * ``silenced``: the profile has silenced it for the runs a person starts,
+ * until the time ``silenced_until`` (Unix), or until somebody turns it back
+ * on when that is null. Always false for a role other than ``ui``, whose
+ * runs ask regardless. ``voltage_v`` is null when the check is off.
+ */
+export interface HazardPreview {
+  hazardous: boolean;
+  reason: string;
+  silenced: boolean;
+  silenced_until: number | null;
+  threshold_v: number;
+  voltage_v: number | null;
+  will_prompt: boolean;
+}
+
+/**
  * Knobs that apply to every mode, wherever the value comes from.
  *
  * ``gpib_address``, ``visa_library``, ``gpib_interface`` and
@@ -858,6 +877,38 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
     "fpp_voltage_range_auto": {
       "type": "boolean",
       "default": true
+    }
+  },
+  "HazardPreview": {
+    "hazardous": {
+      "type": "boolean",
+      "required": true
+    },
+    "reason": {
+      "type": "string",
+      "required": true
+    },
+    "silenced": {
+      "type": "boolean",
+      "required": true
+    },
+    "silenced_until": {
+      "type": "number",
+      "nullable": true,
+      "required": true
+    },
+    "threshold_v": {
+      "type": "number",
+      "required": true
+    },
+    "voltage_v": {
+      "type": "number",
+      "nullable": true,
+      "required": true
+    },
+    "will_prompt": {
+      "type": "boolean",
+      "required": true
     }
   },
   "InstrumentSettings": {

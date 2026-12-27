@@ -169,6 +169,13 @@ def agent_threshold_v(settings: Mapping) -> float:
     return stored if 0 < stored < DEFAULT_THRESHOLD_V else DEFAULT_THRESHOLD_V
 
 
+def check_run(settings: Mapping, mode: str, by_a_person: bool) -> HazardCheck:
+    """The check a run is started on: at the profile's threshold for a run a
+    person starts, at :func:`agent_threshold_v` for any other."""
+    return is_potentially_hazardous(
+        settings, mode, None if by_a_person else agent_threshold_v(settings))
+
+
 def warning_silenced(settings: Mapping, now: float) -> bool:
     """Whether the profile has silenced the touch-safety warning at ``now``.
 
@@ -191,10 +198,22 @@ def warning_silenced(settings: Mapping, now: float) -> bool:
     m = settings.get('measurement', {}) if isinstance(settings, Mapping) else {}
     if bool(m.get('safety_voltage_warn_silenced', False)):
         return True
+    until = silenced_until(settings)
+    return until is not None and until > now
+
+
+def silenced_until(settings: Mapping) -> Optional[float]:
+    """When a timed silence runs out, as a Unix time, past or not.
+
+    None when there is none, or when the warning is silenced for good, which
+    has no end.
+    """
+    m = settings.get('measurement', {}) if isinstance(settings, Mapping) else {}
     until = m.get('safety_voltage_warn_silenced_until')
-    if isinstance(until, bool) or not isinstance(until, (int, float)):
-        return False
-    return math.isfinite(until) and until > now
+    if bool(m.get('safety_voltage_warn_silenced', False)) or isinstance(until, bool) \
+            or not isinstance(until, (int, float)) or not math.isfinite(until):
+        return None
+    return float(until)
 
 
 def silence_note(fields: Mapping) -> Optional[str]:

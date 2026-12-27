@@ -9,14 +9,15 @@ which is also how a UI shows validation before the Start button.
 """
 import math
 import os
+import time
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, ValidationError
 
 from .. import visa_backend
-from ..safety import agent_threshold_v, is_potentially_hazardous
 from ..schema.describe import fixed_values, key_descriptions
+from ..schema.hazard import preview as hazard_preview
 from ..schema.resolve import allowed_override_keys, resolve_run_settings
 from ..schema.settings_common import (AgentLimitSettings, AuxSensorSettings, DisplaySettings,
                                        FileSettings, InstrumentSettings, OutputSettings,
@@ -400,6 +401,9 @@ def resolve(body: ResolveRequest, request: Request,
     ``warnings`` (``SettingsWarning``) are what the run will warn about once
     it is going -- a sampling rate the timing cannot reach, a four-point
     power above its warning threshold. They never make ``ok`` false.
+
+    ``hazard`` (``HazardPreview``) is the touch-safety check as a start by
+    this role would make it, and whether that start would stop to ask.
     """
     if body.mode not in MODE_MODELS:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -407,11 +411,9 @@ def resolve(body: ResolveRequest, request: Request,
     refuse_unknown_user(request.app.state.api, body.username, role)
     profile = _config(request).get_user_settings(body.username)
     resolved = resolve_run_settings(profile, body.mode, body.overrides, strict=body.strict)
-    hazard = resolved.hazard
-    if hazard is not None and role != UI_ROLE:
-        # As the run would judge it for this role (M5).
-        hazard = is_potentially_hazardous(resolved.settings, body.mode,
-                                          agent_threshold_v(resolved.settings))
+    hazard = None
+    if resolved.hazard is not None:  # else the voltage it reads has an error
+        hazard = hazard_preview(resolved.settings, body.mode, role == UI_ROLE, time.time())
     verdict = None
     if resolved.ok:
         try:
@@ -428,12 +430,7 @@ def resolve(body: ResolveRequest, request: Request,
         'issues': [{'key': i.key, 'message': i.message, 'severity': i.severity}
                     for i in resolved.issues],
         'warnings': [warning.model_dump() for warning in resolved.warnings],
-        'hazard': None if hazard is None else {
-            'hazardous': hazard.hazardous,
-            'voltage_v': hazard.voltage_v,
-            'threshold_v': hazard.threshold_v,
-            'reason': hazard.reason,
-        },
+        'hazard': None if hazard is None else hazard.model_dump(),
     }
 
 

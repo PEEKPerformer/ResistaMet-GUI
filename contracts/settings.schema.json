@@ -592,6 +592,65 @@
       "title": "FourPointSettings",
       "type": "object"
     },
+    "HazardPreview": {
+      "additionalProperties": false,
+      "description": "The touch-safety check on a run's settings, for whoever asked.\n\n``will_prompt``: a start now stops at the ``safety_voltage_ack`` question.\n``silenced``: the profile has silenced it for the runs a person starts,\nuntil the time ``silenced_until`` (Unix), or until somebody turns it back\non when that is null. Always false for a role other than ``ui``, whose\nruns ask regardless. ``voltage_v`` is null when the check is off.",
+      "properties": {
+        "hazardous": {
+          "title": "Hazardous",
+          "type": "boolean"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "silenced": {
+          "title": "Silenced",
+          "type": "boolean"
+        },
+        "silenced_until": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Silenced Until"
+        },
+        "threshold_v": {
+          "title": "Threshold V",
+          "type": "number"
+        },
+        "voltage_v": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Voltage V"
+        },
+        "will_prompt": {
+          "title": "Will Prompt",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "hazardous",
+        "voltage_v",
+        "threshold_v",
+        "reason",
+        "will_prompt",
+        "silenced",
+        "silenced_until"
+      ],
+      "title": "HazardPreview",
+      "type": "object"
+    },
     "InstrumentSettings": {
       "additionalProperties": true,
       "description": "Knobs that apply to every mode, wherever the value comes from.\n\n``gpib_address``, ``visa_library``, ``gpib_interface`` and\n``allow_agents`` are machine-local \u2014 ``ConfigManager`` keeps them in this\nmachine's own file and injects them into the profile on read, so they are\nnever stored per user (``config.py``).",

@@ -10,8 +10,7 @@ No Qt here.
 import time
 from typing import Any, Dict, Optional
 
-from ..safety import (agent_threshold_v, is_potentially_hazardous, silence_note,
-                      warning_message, warning_silenced)
+from ..safety import check_run, silence_note, warning_message, warning_silenced
 
 
 def declined(control, events, settings: Dict[str, Any], mode: str, sample_name: str,
@@ -26,10 +25,10 @@ def declined(control, events, settings: Dict[str, Any], mode: str, sample_name: 
     """
     if safety_ack not in ('prompt', 'always'):
         return False
-    if safety_ack == 'prompt' and warning_silenced(settings, time.time()):
+    by_a_person = safety_ack == 'prompt'
+    if by_a_person and warning_silenced(settings, time.time()):
         return False
-    check = is_potentially_hazardous(
-        settings, mode, agent_threshold_v(settings) if safety_ack == 'always' else None)
+    check = check_run(settings, mode, by_a_person)
     if not check.hazardous:
         return False
     if control.stopped():
