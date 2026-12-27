@@ -108,3 +108,8 @@ test("stopping in the middle of a reading, the output is on until that is over",
   // Before anybody asked it to stop, nothing goes off.
   assert.equal(offWhen("running", 56), undefined);
 });
+
+test("a voltage the limit keeps the output under is a bound, not a reading", () => {
+  const volts = (volts: number, below: boolean) => lampWords(outputOf({ ...RUNNING, reading: { volts, below, at: NOW } })).volts;
+  assert.deepEqual([volts(60, true), volts(-60, true), volts(60, false)], ["≤ 60.00 V", "≥ -60.00 V", "60.00 V"]);
+});

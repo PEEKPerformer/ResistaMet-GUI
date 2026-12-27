@@ -26,7 +26,7 @@ interface Props {
 }
 
 export function Idle({ mode, run, today, ended, onPutAway }: Props) {
-  const after = useNextSample(today.samples.map((sample) => sample.name));
+  const after = useNextSample(today);
   const measured = ended !== null && ended.ok;
   // What is asked changes, so the plane has to be seen again.
   const onChange = (key: string, value: unknown) => {

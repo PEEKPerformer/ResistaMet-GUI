@@ -13,10 +13,16 @@ test("a source held at its limit shows bounds, on the display, in the result and
   await expect(app.main).toContainText(/The 10\smA limit is holding the output/);
   await expect(app.main).toContainText(/The sample is under\s500\sΩ/);
   await expect(app.main).not.toContainText(/over range/i);
+  // 100 Ω at 10 mA has 1 V on it: the 5 V that are set are not there.
+  await expect(app.runBar).toContainText(/On\s*≤ 5\.\d+ V/);
+  await expect(app.main.getByRole("img", { name: /Output on\. At most 5\.\d+.V/ })).toBeVisible();
   await app.stop();
   await app.expectEnded("user stop");
   await expect(app.result).toContainText(/≥ 10\.\d+ mA/);
   await expect(app.result).toContainText("every reading was at the limit");
+  await app.goTo("Results");
+  await expect(app.result).toContainText(/≥ 10\.\d+ mA/);
+  await expect(app.result).not.toContainText("no reading");
   const { rows, footer } = await backend.dataFile("Ada");
   expect(new Set(rows.map((row) => row.compliance))).toEqual(new Set(["I_COMP"]));
   expect(footer["statistics.n"]).toBe("0");

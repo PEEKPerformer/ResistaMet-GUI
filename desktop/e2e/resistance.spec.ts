@@ -87,6 +87,29 @@ test("the next sample is one name and Enter away, and starts without the last on
   expect((await backend.dataFiles("Ada")).map((name) => name.replace(/^\d+_/, ""))).toEqual(["film_3_R_1.00mA.csv", "film_9_R_1.00mA.csv"]);
 });
 
+test("a name counts up on the screen it was measured on, after a result, and stays the sample's on the others", async ({ app, backend }) => {
+  await backend.connectSample(100);
+  await backend.addOperator("Ada");
+  await backend.call("PATCH", "/profiles/Ada", { measurement: FIXED });
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await app.startRun();
+  await app.measureMore(2);
+  await app.stop();
+  await expect(app.sample).toHaveValue("film 4");
+  await app.goTo("I-V sweep");
+  await expect(app.sample).toHaveValue("film 3");
+  await app.goTo("Resistance");
+  await expect(app.sample).toHaveValue("film 4");
+
+  // Open leads: every reading is at the limit, and film 4 is still to be measured.
+  await backend.connectSample(1e8);
+  await app.startRun();
+  await app.measureMore(2);
+  await app.stop();
+  await expect(app.main.getByRole("region", { name: /today's samples/ })).toContainText(/film 4.*at the limit/i);
+  await expect(app.sample).toHaveValue("film 4");
+});
+
 test("in auto range the display says the current that is set is not the one that goes", async ({ app, backend }) => {
   await backend.addOperator("Ada");
   await backend.call("PATCH", "/profiles/Ada", { measurement: { ...FIXED, res_auto_range: true } });

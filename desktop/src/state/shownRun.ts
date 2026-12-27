@@ -2,11 +2,13 @@
 // belong to the operator who made them.
 
 import { resetSamples } from "./samples.ts";
+import { forgetResult } from "./session.ts";
 import { resetSweep } from "./sweep.ts";
 import { resetVdp } from "./vdp.ts";
 
 /** Clear what the last run left on screen. */
 export function clearShownRun(): void {
+  forgetResult();
   resetSamples();
   resetSweep(null);
   resetVdp(null);

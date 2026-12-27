@@ -9,6 +9,7 @@ import type { TestResultPayload } from "../../generated/events";
 import type { TestRecord } from "../../generated/tests";
 import { entriesOf, unitOf } from "../../lib/namedTest";
 import type { XYAxes, XYCurve } from "../../lib/plot/curvePlot";
+import { sentence } from "../../lib/format";
 import { readout } from "../../lib/readout";
 import { useRunFacts } from "../../state/runFacts";
 import { originOf } from "../../state/samples";
@@ -51,9 +52,9 @@ export function TestResult({ test: { definition }, phase, result }: NamedRun & {
       ) : (
         <div className={styles.figure}>
           <Readout reading={{ value, u: uncertainty }} unit={unit} size="medium" state={valid || live ? "live" : "past"} />
-          {verdict && !live ? (
+          {!live && valid && (verdict || reason) ? (
             <strong className={styles.verdict} data-verdict={verdict}>
-              {verdict === "pass" ? "Pass" : "Fail"}
+              {[verdict === "pass" ? "Pass" : verdict === "fail" ? "Fail" : "", sentence(reason ?? "")].filter(Boolean).join(". ")}
             </strong>
           ) : null}
           {judged ? <JudgedScale {...judged} /> : null}

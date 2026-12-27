@@ -345,6 +345,30 @@ class TestStandardResistorCheck:
         assert (bench.result['valid'], bench.result['verdict']) == (True, 'pass')
         assert bench.result['handed_on'] is False
 
+    @pytest.mark.parametrize("stop_after, limit_at, nominal, verdict, reason, doubts", [
+        (3, None, 100.0, None, 'stopped at 3 of 5', ['stopped at 3 of 5']),
+        # What it has read already speaks against the resistor, whatever comes.
+        (3, None, 120.0, 'fail', 'stopped at 3 of 5', ['stopped at 3 of 5']),
+        (None, 2, 100.0, None, '3 of 5 readings count', ['2 at the limit', '3 of 5 readings count']),
+    ])
+    def test_a_pass_takes_every_reading_the_test_asks_for(
+            self, bench, profile, stop_after, limit_at, nominal, verdict, reason, doubts):
+        if stop_after:
+            bench.after_row = {stop_after: bench.session.stop}
+        if limit_at:            # 5 kohm at 1 mA is over the test's limit of 2 V
+            bench.after_row = {limit_at: bench.set_sample(5000.0),
+                               limit_at + 2: bench.set_sample(100.0)}
+        path = bench.run(profile, STANDARD_RESISTOR, {**self.INPUTS, 'nominal_ohm': nominal})
+        assert (bench.result['valid'], bench.result['verdict']) == (True, verdict)
+        assert bench.result['reason'] == reason
+        assert parse_metadata(path)['test_result.verdict'] == verdict
+        (line,), = self._log(profile).values()
+        assert (line['verdict'], line['reason']) == (verdict or '', reason)
+        index = RunIndex()
+        run, = index.listing([Place(Path(profile['file']['data_directory']))], wait_s=None).runs
+        index.close()
+        assert run.doubts == doubts and run.figure.value is not None
+
     def test_the_deviation_can_be_followed_while_it_runs(self, bench, profile, monkeypatch):
         monkeypatch.setattr(named_test, 'SO_FAR_EVERY_S', 0.0)
         monkeypatch.setattr(named_test, 'SO_FAR_SHARE', 1.0)

@@ -54,7 +54,7 @@ function Idle({ run }: { run: Run }) {
   // Cancelled at the touch-safety question: there is nothing to tell.
   const ended = run.own && lastRunEnded?.reason !== "cancelled" ? lastRunEnded : null;
   const measured = ended !== null && ended.ok && vdp.result !== null && vdp.result.valid !== false;
-  const after = useNextSample(today.samples.map((sample) => sample.name), measured);
+  const after = useNextSample(today);
   // With nothing of a run to show, what the next one begins with.
   const first = ended === null || vdp.readings.length === 0;
   const { overrides, resolved } = run;

@@ -11,7 +11,8 @@ export function logOf(logs: readonly InstrumentLog[], idn: string): InstrumentLo
   return logs.find((log) => log.model === model && log.serial === serial) ?? null;
 }
 
-export const howItWent = ({ verdict }: Check): string => (verdict === "pass" ? "passed" : verdict === "fail" ? "failed" : "no result");
+export const howItWent = ({ verdict, valid, reason }: Check): string =>
+  [verdict === "pass" ? "passed" : verdict === "fail" ? "failed" : "", valid ? reason : ""].filter(Boolean).join(", ") || "no result";
 
 export const dayOf = (date: string): string => new Date(date).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "2-digit" });
 

@@ -295,12 +295,23 @@ class NamedTest:
             against.append("the data file lacks rows")
         if self._broken:
             against.append(self._broken)
-        return {**reported, 'valid': not against, 'reason': '; '.join(against),
+        short = self._short_of_readings()
+        return {**reported, 'valid': not against,
+                'reason': '; '.join(against or ([short] if footer else [])),
                 'value': result.value, 'unit': result.unit, 'uncertainty': result.uncertainty,
                 'uncertainty_is': result.uncertainty_is,
-                'verdict': None if against else result.verdict,
+                # A fail stands: more readings would not take back what these say.
+                'verdict': None if against or (short and result.verdict == 'pass') else result.verdict,
                 'judged': result.judged and result.judged._asdict(), 'line': result.line,
                 'values': {**result.values, **self._actual}}
+
+    def _short_of_readings(self) -> str:
+        """What is missing of the readings the test asks for, '' for nothing."""
+        asked = self._record['inputs'].get(self.definition.ends_after) or 0
+        count = len(self._measured.resistance)
+        if self._readings < asked:
+            return f"stopped at {self._readings} of {asked}"
+        return f"{count} of {asked} readings count" if count < asked else ''
 
     def _line_for_log(self, path: str) -> Dict[str, Any]:
         result = self._result

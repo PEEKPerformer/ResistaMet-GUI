@@ -48,3 +48,16 @@ test("what a run warns of about its data is on the display, once", async ({ app,
   await app.measureMore(8);
   await expect(warning).toBeHidden();
 });
+
+test("a run that failed after it had readings leaves its sample's name to measure again", async ({ app, page }) => {
+  await page.routeWebSocket(/events/, (socket) => {
+    const server = socket.connectToServer();
+    server.onMessage((message) => socket.send(String(message).replace(/"ok": ?true/, '"ok":false')));
+  });
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await app.startRun();
+  await app.measureMore(2);
+  await app.stop();
+  await expect(app.main.getByRole("region", { name: /today's samples/ })).toContainText(/film 3.*100\.\d+/);
+  await expect(app.sample).toHaveValue("film 3");
+});

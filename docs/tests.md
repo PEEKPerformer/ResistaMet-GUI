@@ -36,7 +36,7 @@ The footer has:
 | `test_result.headline`, `.value`, `.unit` | The headline quantity. Empty when there is no result |
 | `test_result.uncertainty`, `.uncertainty_is` | Its uncertainty, and in words what that covers |
 | `test_result.valid`, `.reason` | `false` with the reason when there is no result, or when the instrument was not in the state the run asked for |
-| `test_result.verdict` | `pass` or `fail`, for a test that gives one |
+| `test_result.verdict` | `pass` or `fail`, for a test that gives one. A `pass` takes every reading the test asks for; with fewer there is none, and `.reason` says `stopped at 5 of 60` |
 | `test_result.voltage_min_V`, `.voltage_max_V`, `.current_min_A`, `.current_max_A` | Of the readings used |
 | `test_result.*` | Everything listed under **Result** for that test below |
 

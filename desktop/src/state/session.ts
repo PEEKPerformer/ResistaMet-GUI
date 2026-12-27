@@ -56,9 +56,10 @@ export interface SessionSnapshot {
   /** The run that is going, as this window knows it, and one that was cut
    *  off (lib/runRecord.ts). */
   runs: Runs;
-  /** The settings the last run_started announced, with the run they are for:
-   *  what its results, which stay on screen after it, were measured with. */
-  runSettings: { runId: string | null; settings: Record<string, unknown> } | null;
+  /** The settings the last run_started announced, with the run they are for and
+   *  its operator: what its results, which stay on screen after it, were
+   *  measured with, and by whom. */
+  runSettings: { runId: string | null; user: string; settings: Record<string, unknown> } | null;
   /** The source current the four-point current finder chose, with the run
    *  it chose it for. */
   fppSelectedCurrent: { runId: string | null; currentA: number } | null;
@@ -151,6 +152,11 @@ export function backendRestarted(): void {
 /** This window has started a run. */
 export function noteStart(runId: string, request: StartRequest): void {
   change({ lastStart: { runId, request } });
+}
+
+/** The last run's result leaves the screen. A failure stays until it is read. */
+export function forgetResult(): void {
+  if (now().lastRunEnded?.ok) change({ lastRunEnded: null });
 }
 
 /** The operator has read how the last run failed. */
@@ -271,7 +277,7 @@ export function applyEvent(event: AnyEvent): void {
         warnings: [],
         gap: false,
         runStartedBy: event.payload.started_by ?? null,
-        runSettings: { runId: event.run_id ?? null, settings: event.payload.settings ?? {} },
+        runSettings: { runId: event.run_id ?? null, user: event.payload.username, settings: event.payload.settings ?? {} },
         runs: runStarted(now().runs, {
           runId: event.run_id ?? "",
           mode: event.payload.mode as Mode,

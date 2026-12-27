@@ -131,6 +131,8 @@ export interface Reading extends Point {
   uI?: number | null | undefined;
   /** The source was at its limit, by the instrument's own status. */
   atLimit: boolean;
+  /** `v` is the voltage that was set, and a limit keeps the output under it. */
+  below?: boolean | undefined;
 }
 
 type LineVerdict =

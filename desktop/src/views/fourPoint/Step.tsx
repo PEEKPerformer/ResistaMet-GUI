@@ -13,7 +13,7 @@ import styles from "./fourPoint.module.css";
 
 export function Step({ fp, taken }: { fp: FourPoint; taken: readonly string[] }) {
   const { output } = useOutput();
-  const { status, lastRunEnded } = useSession();
+  const { lastRunEnded } = useSession();
   const { run, state, at, angleDeg, index, suggested, patternDone, spots } = fp;
   if (run.running) {
     return (
@@ -26,7 +26,7 @@ export function Step({ fp, taken }: { fp: FourPoint; taken: readonly string[] })
   const next = state.redo ? `Spot ${index} again, ${where}` : `Spot ${index}${suggested ? `, ${suggested.number} of ${suggested.of}` : ""}, ${where}`;
   // Only a run this window saw end has a probe to lift, and only an output
   // that was read back off makes it safe to.
-  const ended = lastRunEnded !== null && status?.mode === "four_point";
+  const ended = lastRunEnded !== null && run.own;
   if (ended && output.state === "off" && output.readBack !== null) {
     return (
       <Line now="Output is off. Lift the probe." action={<NextFilm fp={fp} taken={taken} />}>

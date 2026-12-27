@@ -17,14 +17,14 @@ import { WAITING, type SettingsCheck } from "../../lib/settingsCheck";
 import { followProfile, resetOverrides, setOverride, useOverrides } from "../../state/overrides";
 import { useProfileRevision } from "../../state/profileRevision";
 import { useSession } from "../../state/session";
-import { useUi } from "../../state/ui";
+import { useUi, type View } from "../../state/ui";
 import { useListedTest, type RunTest } from "./runTest";
 
 const REST_MS = 150;
 
 export interface ModeSettings {
   /** The tab's name: the mode's, or the test's. */
-  tab: string;
+  tab: View;
   /** The named test this screen carries out, or null for a manual run. */
   test: RunTest | null;
   /** The tab's values, as a run is started with them. */
@@ -53,7 +53,7 @@ export function useModeSettings(mode: Mode): ModeSettings {
   const { backendReachable } = useSession();
   const listed = useListedTest();
   const definition = listed?.definition ?? null;
-  const tab = definition === null ? mode : `test:${definition.id}`;
+  const tab: View = definition === null ? mode : `test:${definition.id}`;
   const values = useOverrides(tab);
   const overrides = useMemo(() => asSent(values), [values]);
   const typed = useOverrides(`${tab} inputs`);

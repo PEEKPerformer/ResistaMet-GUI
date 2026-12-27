@@ -177,7 +177,8 @@ export function Dots(props: {
     p !== null && <circle className={style} cx={px(frame.x(p.v))} cy={px(frame.y(p.i))} r={size} />;
   const seen = reading !== null && withheld(reading) !== "No reading" ? reading : null;
   const met = output === "off" ? null : seen;
-  const style = output === "on" ? styles.point : styles.expected;
+  // Where only a bound is known, the point is no more than expected.
+  const style = output === "on" && !met?.below ? styles.point : styles.expected;
   return (
     <>
       {dot(expected, styles.expected)}

@@ -4,7 +4,8 @@
 import type { QuantityStats } from "../../generated/events";
 import type { RunEntry } from "../../generated/results";
 import { figuresOf, grouped, percent, type Figure } from "../continuous/figures.ts";
-import { readout } from "../readout.ts";
+import { HEADLINE, heldQuantity, readingOf, type TimedMode } from "../continuous/reading.ts";
+import { readout, type Reading } from "../readout.ts";
 import { counted } from "./words.ts";
 
 /** A summary is JSON as deep as the file's blocks; this walks into it. */
@@ -29,6 +30,22 @@ function measured(label: string, found: unknown, unit: string, value: string[], 
   return { label, value: `${sure}${doubtful} ${shown}`, note: uncertainty === null ? undefined : `± ${uncertainty}` };
 }
 
+/** Where the rows of a timed mode have what its screen shows. */
+const COLUMNS = { resistance: "R_ohm", voltage: "V_meas", current: "I_meas" };
+
+/** The run's number. One that was at its limit throughout has the bound its own
+ *  screen gave, from the last reading in its file. */
+export function readingOfRun({ figure, mode }: RunEntry, summary: Json | null): Reading {
+  const flags = Object.keys((within(summary, "compliance", "kinds") ?? {}) as Json);
+  const all = flags.length > 0 && numberIn(summary, "compliance", "rows") === numberIn(summary, "rows");
+  const timed = mode as TimedMode;
+  if (figure === null || figure.value !== null || !all || figure.quantity !== HEADLINE[timed] || flags.some((flag) => heldQuantity(timed, flag) === null)) {
+    return { value: figure?.value ?? null, u: figure?.u };
+  }
+  const values = Object.fromEntries(Object.entries(COLUMNS).map(([name, column]) => [name, numberIn(summary, "columns", column, "last")]));
+  return readingOf(figure.quantity, timed, { values, compliance: flags[0]! });
+}
+
 /** `summary` is null until the file has been read. The figures of a timed run
  *  then keep their places, so that nothing moves when they come. */
 export function statsOf(run: RunEntry, summary: Json | null): Figure[] {
@@ -39,7 +56,9 @@ export function statsOf(run: RunEntry, summary: Json | null): Figure[] {
     const own = within(result, quantity) as Json | undefined;
     if (own === undefined && (summary !== null || run.figure === null)) return [];
     const [, ...spread] = figuresOf(own && ({ ...own, u_inst: own.u_inst_per_reading ?? own.u_total } as unknown as QuantityStats), run.figure?.unit ?? "");
-    found.push(...spread, { label: "Readings", value: grouped(numberIn(own, "n") ?? run.figure?.n ?? 0) });
+    const counted = numberIn(own, "n") ?? run.figure?.n ?? 0;
+    const rows = numberIn(summary, "rows") ?? counted;
+    found.push(...spread, { label: "Readings", value: grouped(counted) + (rows > counted ? ` of ${grouped(rows)}` : "") });
     if (run.mode === "source_v" || run.mode === "source_i") found.push(measured("Resistance", within(result, "R"), "Ω", ["mean"], ["u_inst_per_reading"]));
     if (run.mode === "four_point") {
       found.push(measured("Resistivity", within(result, "rho"), "Ω·cm", ["mean"], ["u_total"]), measured("Conductivity", within(result, "sigma"), "S/cm", ["mean"], ["u_total"]));
