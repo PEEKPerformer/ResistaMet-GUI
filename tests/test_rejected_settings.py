@@ -68,7 +68,7 @@ class TestARefusedSettingStopsTheRun:
 
         def dispatch(self, cmd):
             if cmd.upper().startswith(':SOUR:VOLT') and cmd.rstrip().endswith(' 10.0'):
-                self._queue_error(-222, "Parameter data out of range")
+                self._queue_error(-222)
                 return None
             return real(self, cmd)
         monkeypatch.setattr(FakeKeithley, '_dispatch_write', dispatch)
