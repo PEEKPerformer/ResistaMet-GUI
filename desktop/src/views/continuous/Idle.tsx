@@ -48,7 +48,8 @@ export function Idle({ mode, run, today, ended, onPutAway }: Props) {
   };
   return (
     <Stage
-      pane={<TodaysSamples title={QUANTITY[HEADLINE[mode]].title} {...today} current={measured ? today.current : undefined} />}
+      done={measured}
+      pane={<TodaysSamples title={run.test?.definition.headline ?? QUANTITY[HEADLINE[mode]].title} {...today} current={measured ? today.current : undefined} />}
       strip={<TimedStrip mode={mode} run={{ ...run, onChange, reset }} after={measured ? after : null} />}
     >
       {run.commands.error ? <Notice tone="alarm" title={run.commands.error} /> : null}

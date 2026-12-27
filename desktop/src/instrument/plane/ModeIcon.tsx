@@ -9,8 +9,8 @@ import styles from "./plane.module.css";
 export type Movement = Mode | "iv" | "over_time" | "piezoresistive" | "standard" | Page;
 
 /** Entries that measure nothing: no plane, no quantity. */
-type Page = "results" | "settings" | "log";
-const PAGES: ReadonlySet<string> = new Set<Page>(["results", "settings", "log"]);
+type Page = "results" | "settings" | "log" | "tests";
+const PAGES: ReadonlySet<string> = new Set<Page>(["results", "settings", "log", "tests"]);
 
 const line = (d: string, quantity: string | undefined, dash?: string): ReactNode => (
   <path className={quantity} d={d} strokeDasharray={dash} />
@@ -93,6 +93,8 @@ const MOVEMENTS: Record<Movement, ReactNode> = {
       <rect className={styles.handle} x="18" y="1" width="6" height="6" stroke="none" />
     </>
   ),
+  /* Boxes, as round each test. */
+  tests: line("M3 3H11V9H3ZM15 3H23V9H15ZM3 12H11V18H3ZM15 12H23V18H15Z", styles.rows),
   log: line("M3 4H20M3 10H13M3 16H23", styles.rows),
 };
 
@@ -101,7 +103,7 @@ export function ModeIcon({ name, test = false, size = 26 }: { name: Movement; te
   return (
     <svg className={styles.icon} viewBox="0 0 26 20" width={size} height={(size * 20) / 26} aria-hidden="true">
       {!PAGES.has(name) && <path className={styles.iconAxis} d="M2 10H24M13 1V19" />}
-      {test && <rect className={styles.iconTest} x="1" y="1" width="24" height="18" rx="1.5" />}
+      {test && !PAGES.has(name) && <rect className={styles.iconTest} x="1" y="1" width="24" height="18" rx="1.5" />}
       {MOVEMENTS[name]}
     </svg>
   );

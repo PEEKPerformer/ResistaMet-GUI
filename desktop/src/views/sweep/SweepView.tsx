@@ -12,7 +12,6 @@ import { MODE_LABEL } from "../../lib/fields";
 import { describeIssue, offTheTab } from "../../lib/issueText";
 import { touchThreshold } from "../../lib/outputState";
 import { isOwnLimit } from "../../lib/reading";
-import { runGoing } from "../../lib/runState";
 import { planWords, sweepPlan, sweepValues } from "../../lib/sweep/plan";
 import { askedWords, endWords, sweepFinding, timingWords, unfinished } from "../../lib/sweep/words";
 import { originOf } from "../../state/samples";
@@ -20,12 +19,14 @@ import { useSession } from "../../state/session";
 import { useSweep } from "../../state/sweep";
 import { setSampleName, useUi } from "../../state/ui";
 import { Notice } from "../../ui";
+import { held } from "../shared/SettingField";
 import { Stage } from "../shared/Stage";
 import { useNextSample } from "../shared/useNextSample";
 import { useResultFile } from "../shared/useResultFile";
 import { useRun } from "../shared/useRun";
 import { useStartReasons } from "../shared/useStartReasons";
 import { useTodaysSamples } from "../shared/useTodaysSamples";
+import { KeepAsTest } from "../tests/KeepAsTest";
 import { SweepResult } from "./SweepResult";
 import { SweepRunning } from "./SweepRunning";
 import { SweepStrip } from "./SweepStrip";
@@ -47,7 +48,7 @@ export function SweepView() {
   const now = useNow(run.running);
 
   // --- the sweep on the display: the one going, or the last until the next
-  const ended = !runGoing(status) && status?.mode === MODE ? lastRunEnded : null;
+  const ended = run.own && !run.running ? lastRunEnded : null;
   const ran = useMemo<Settings | null>(
     () => (runSettings !== null && runSettings.runId === sweep.runId ? ((runSettings.settings.measurement as Settings | undefined) ?? null) : null),
     [runSettings, sweep.runId],
@@ -56,9 +57,10 @@ export function SweepView() {
   const origin = originOf(sweep.runId);
   const ranPlan = useRunPlan(run.running ? origin.operator : null, ran);
   const finding = useMemo(() => {
+    if (!run.own) return null;
     if (sweep.result !== null) return sweepFinding(sweep.result, sweep.legs, ranAsk);
     return sweep.legs.length > 0 ? unfinished(sweep.legs) : null;
-  }, [sweep.result, sweep.legs, ranAsk]);
+  }, [run.own, sweep.result, sweep.legs, ranAsk]);
   const shown = run.running || finding !== null;
   const after = useNextSample(useMemo(() => feed.samples.map(({ name }) => name), [feed.samples]));
   const file = useResultFile(ended?.path ?? null);
@@ -98,6 +100,7 @@ export function SweepView() {
 
   return (
     <Stage
+      done={finding !== null}
       pane={<TodaysSamples title="Sweeps" {...feed} current={current} compare={shown ? compare : undefined} />}
       strip={
         run.running ? (
@@ -114,6 +117,9 @@ export function SweepView() {
             onStart={() => void run.start()}
             changed={run.changed}
             onReset={run.reset}
+            from={run.test ? "test" : "profile"}
+            held={new Set(Object.keys(overrides).filter((key) => held(run, key)))}
+            keep={run.test ? null : <KeepAsTest mode={MODE} run={run} />}
           />
         )
       }

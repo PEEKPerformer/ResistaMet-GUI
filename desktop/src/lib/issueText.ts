@@ -20,6 +20,8 @@ export function placeInSettings(key: string): string | null {
 }
 
 export function describeIssue(mode: Mode, issue: Issue): string {
+  // What a test is told, or checks, names itself.
+  if (issue.key.startsWith("test.")) return issue.message;
   // The file, output and display sections come as "output.format".
   const key = issue.key.slice(issue.key.lastIndexOf(".") + 1);
   const name = labelOnTab(mode, issue.key) ?? placeInSettings(key) ?? key.replace(/_/g, " ");

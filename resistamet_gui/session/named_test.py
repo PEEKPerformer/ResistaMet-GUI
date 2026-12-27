@@ -9,13 +9,10 @@ question) and when it closes the file (``footer`` and ``announce``).
 What a test calculates comes from the values the rows were written from, so
 the numbers in the footer can be worked out again from the file alone.
 """
-import csv
-import io
 import logging
 import math
-import os
 import re
-from datetime import datetime
+import time
 from pathlib import Path
 from typing import Any, Dict, Optional
 
@@ -23,15 +20,17 @@ from ..constants import KEITHLEY_COMPLIANCE_MAGIC_NUMBER as _OVERFLOW
 from ..testdefs.calculators import CALCULATORS, Measured, NoResult, Step
 from ..testdefs.definition import Definition
 from ..testdefs.state import STATES
-from .run_files import data_root, sanitize_path_component
+from . import instrument_log
+from .run_files import data_root
 
 logger = logging.getLogger(__name__)
 
 PROMPT_KIND = 'test_question'
 
-#: The folder of the instruments' logs, in the data directory.
-INSTRUMENT_LOG_FOLDER = 'instrument_checks'
-
+#: The result so far is worked out this often, in seconds, and never takes more
+#: than this share of the run's time: a long run has many rows to go over.
+SO_FAR_EVERY_S = 1.0
+SO_FAR_SHARE = 0.02
 
 #: Of a state no status word has told about.
 NOT_READ = "the instrument's status was not read"
@@ -63,8 +62,11 @@ class NamedTest:
         self._state_seen = False
         #: The smallest and largest of what was measured or sourced, usable rows only.
         self._actual: Dict[str, float] = {}
+        #: The reading that counts of each van der Pauw wiring, by its index.
+        self._wirings: Dict[int, Dict[str, Any]] = {}
         self._broken = ''
         self._result: Optional[Dict[str, Any]] = None
+        self._so_far_due = 0.0
 
     # --- before the run ---------------------------------------------------
 
@@ -142,13 +144,22 @@ class NamedTest:
             self._note_actual([volts], [amps])
         else:
             run.excluded += 1
-        if steps and len(run.steps) > 1:
-            # The step before is complete: show the result so far.
-            self._send(self._calculate({}), final=False)
+        if steps or time.monotonic() >= self._so_far_due:
+            self._send_so_far()
         self._readings += 1
         if self._readings == self._record['inputs'].get(self.definition.ends_after):
             self._events.log('target_reached', f"Took the {self._readings} readings asked for.")
             self._control.finish('target_samples')
+
+    def _send_so_far(self) -> None:
+        """What the rows up to now come to, for a test that is worked out from rows."""
+        calculator = CALCULATORS.get(self.definition.calculator)
+        if calculator is None or not calculator.from_rows:
+            return
+        began = time.monotonic()
+        self._send(self._calculate({}), final=False)
+        now = time.monotonic()
+        self._so_far_due = now + max(SO_FAR_EVERY_S, (now - began) / SO_FAR_SHARE)
 
     def _saw_sweep_segment(self, payload: Dict[str, Any]) -> None:
         for v, i, compliance in zip(payload['voltages'], payload['currents'],
@@ -157,8 +168,12 @@ class NamedTest:
                 self._note_actual([v], [i])
 
     def _saw_vdp_geometry_complete(self, payload: Dict[str, Any]) -> None:
-        self._note_actual([payload['v_pos'], payload['v_neg']],
-                          [payload['current_a'], -payload['current_a']])
+        # A wiring measured again takes the place of its earlier reading.
+        self._wirings[payload['index']] = payload
+        self._actual = {}
+        for reading in self._wirings.values():
+            self._note_actual([reading['v_pos'], reading['v_neg']],
+                              [reading['current_a'], -reading['current_a']])
 
     def _note_actual(self, volts, amps) -> None:
         for name, unit, found in (('voltage', 'V', volts), ('current', 'A', amps)):
@@ -194,7 +209,8 @@ class NamedTest:
         if self.definition.calculator is not None:
             self._result = self._calculate(end_metadata)
             added['test_result'] = {
-                **{key: value for key, value in self._result.items() if key != 'values'},
+                **{key: value for key, value in self._result.items()
+                   if key not in ('values', 'judged', 'line')},
                 **self._result['values']}
         return added
 
@@ -213,7 +229,9 @@ class NamedTest:
                               f"reported - {exc}")
         if self.definition.instrument_log:
             try:
-                log = self._write_instrument_log(path)
+                log = instrument_log.add(
+                    data_root(self._settings['file']['data_directory']), self._idn,
+                    self._line_for_log(path))
                 self._events.log('instrument_log', f"Instrument log: {log}")
             except Exception as exc:
                 self._events.warn('instrument_log_failed',
@@ -222,7 +240,8 @@ class NamedTest:
     def _send(self, result: Dict[str, Any], final: bool, path: Optional[str] = None) -> None:
         self._events.emit('test_result', {
             'test_id': self.definition.id, 'test_version': self.definition.version,
-            'final': final, 'path': path, **result})
+            'final': final, 'path': path,
+            'handed_on': not CALCULATORS[self.definition.calculator].from_rows, **result})
 
     def _calculate(self, footer: Dict[str, Any]) -> Dict[str, Any]:
         """The result, or why there is none. A number the instrument's state
@@ -231,7 +250,7 @@ class NamedTest:
         reported: Dict[str, Any] = {
             'headline': self.definition.headline, 'valid': False, 'reason': '', 'value': None,
             'unit': '', 'uncertainty': None, 'uncertainty_is': '', 'verdict': None,
-            'values': dict(self._actual)}
+            'judged': None, 'line': None, 'values': dict(self._actual)}
         against = [said for said in self._state.values() if said != 'as set']
         try:
             result = CALCULATORS[self.definition.calculator].compute(self._measured)
@@ -254,23 +273,13 @@ class NamedTest:
                 'value': result.value, 'unit': result.unit, 'uncertainty': result.uncertainty,
                 'uncertainty_is': result.uncertainty_is,
                 'verdict': None if against else result.verdict,
+                'judged': result.judged and result.judged._asdict(), 'line': result.line,
                 'values': {**result.values, **self._actual}}
 
-    def _write_instrument_log(self, path: str) -> Path:
-        """Add this run's line to the log of the instrument that made it.
-
-        Only ever appended to. The file is named by model and serial number,
-        from ``*IDN?``, so a line follows the instrument and not the PC.
-        """
-        parts = [part.strip() for part in self._idn.split(',')]
-        model, serial = (parts + ['', '', ''])[1:3]
-        folder = data_root(self._settings['file']['data_directory']) / INSTRUMENT_LOG_FOLDER
-        folder.mkdir(parents=True, exist_ok=True)
-        log = folder / f"{sanitize_path_component(model)}_{sanitize_path_component(serial)}.csv"
+    def _line_for_log(self, path: str) -> Dict[str, Any]:
         result = self._result
-        line = {
-            'date': datetime.now().astimezone().isoformat(timespec='seconds'),
-            'instrument': self._idn, 'user': self._username, 'sample': self._sample_name,
+        return {
+            'user': self._username, 'sample': self._sample_name,
             'test': self.definition.label, 'definition': self._record['definition'],
             'inputs': '; '.join(f"{name} = {value}"
                                 for name, value in self._record['inputs'].items()
@@ -279,13 +288,3 @@ class NamedTest:
             'headline': result['headline'], 'value': result['value'], 'unit': result['unit'],
             'uncertainty': result['uncertainty'], 'verdict': result['verdict'],
             'valid': result['valid'], 'reason': result['reason'], 'file': Path(path).name}
-        text = io.StringIO()
-        writer = csv.DictWriter(text, fieldnames=list(line))
-        if not log.exists():
-            writer.writeheader()
-        writer.writerow(line)
-        with open(log, 'a', newline='', encoding='utf-8') as handle:
-            handle.write(text.getvalue())
-            handle.flush()
-            os.fsync(handle.fileno())
-        return log

@@ -1,0 +1,378 @@
+.quiet {
+  color: var(--ink-2);
+  font-size: var(--type-label);
+  line-height: 1.3;
+}
+
+/* Before a run. */
+.ready {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.ready header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-5);
+}
+
+.keys {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
+
+.ready h1,
+.all h1 {
+  font-size: var(--type-title);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.ready header p {
+  max-width: 76ch;
+  color: var(--ink-2);
+  line-height: 1.3;
+}
+
+.findings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-5);
+}
+
+.departs {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+/* Round a run, the mode's own number is the second one. */
+.under {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-height: 0;
+}
+
+.under[data-phase="done"] {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.mode[data-second="true"] {
+  --type-readout: var(--type-head);
+}
+
+.mode {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.under[data-phase="done"] .mode {
+  flex: 1 0 300px;
+}
+
+.result {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.figure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3) var(--space-6);
+}
+
+.figure > :first-child {
+  flex: 1 1 280px;
+}
+
+.none {
+  font-size: var(--type-title);
+}
+
+.verdict {
+  font-size: var(--type-head);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.verdict[data-verdict="fail"] {
+  color: var(--alarm);
+}
+
+.judged {
+  flex: 0 1 300px;
+}
+
+.scale {
+  position: relative;
+  height: 26px;
+  border-radius: 3px;
+  background: var(--inside);
+}
+
+/* Beyond the walls. */
+.scale i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(-45deg, var(--hazard) 0 5px, transparent 5px 10px);
+}
+
+.scale i:first-child {
+  left: 0;
+  width: var(--low);
+}
+
+.scale i:nth-child(2) {
+  right: 0;
+  left: var(--high);
+}
+
+.scale b {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  left: var(--at);
+  width: 5px;
+  margin-left: -2.5px;
+  background: var(--quantity-r);
+}
+
+.judged p {
+  padding-top: var(--space-1);
+  font-size: var(--type-label);
+}
+
+.plot {
+  display: flex;
+  flex-direction: column;
+  height: clamp(200px, 34vh, 360px);
+}
+
+/* Beside it. */
+.pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.wiring,
+.log {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.wiring {
+  height: clamp(170px, 30vh, 300px);
+}
+
+.log {
+  height: 150px;
+}
+
+.wiring h2,
+.log h2,
+.page h3 {
+  font-size: var(--type-body);
+  font-weight: 700;
+}
+
+.log p {
+  font-size: var(--type-label);
+}
+
+.log svg {
+  fill: var(--ink-2);
+  font-size: var(--type-axis);
+}
+
+.log g {
+  fill: var(--ink);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+.log g[data-failed="true"] {
+  fill: var(--glass);
+  stroke: var(--alarm);
+}
+
+.zero {
+  stroke: var(--glass-dot);
+}
+
+.records {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+}
+
+.records div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 2px 0;
+  border-bottom: 1px solid var(--glass-line);
+  line-height: 1.25;
+}
+
+.records dt {
+  color: var(--ink-2);
+  font-size: var(--type-label);
+}
+
+.records dd {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The test's row over the strip. */
+.fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+  min-width: 0;
+  padding-top: var(--space-2);
+}
+
+/* The next step, for a gloved hand. */
+.step {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--frame-gutter) 0 0;
+}
+
+.step label > span:first-child {
+  display: block;
+  font-size: var(--type-label);
+}
+
+.stepWell {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: calc(var(--key-height) * 1.5);
+  padding: 0 var(--space-3);
+  border-radius: var(--round-key);
+  background: var(--well);
+  box-shadow: inset 0 0 0 1px var(--edge);
+  font-size: calc(var(--type-title) * 1.3);
+}
+
+.stepWell:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.stepWell input {
+  width: 6.5ch;
+  font-size: inherit;
+  font-weight: 600;
+  text-align: right;
+  outline: none;
+}
+
+.step > button {
+  min-width: min(340px, 34vw);
+  height: calc(var(--key-height) * 1.5);
+}
+
+.step ol {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  max-height: calc(var(--key-height) * 1.5);
+  overflow: hidden;
+}
+
+.step small {
+  color: var(--ink-2);
+}
+
+/* Among fields, on their line. */
+.saveKey {
+  align-self: flex-end;
+}
+
+/* The test, whole. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.page p {
+  max-width: 88ch;
+  line-height: 1.35;
+}
+
+.settings li {
+  display: grid;
+  grid-template-columns: minmax(130px, 1.1fr) minmax(90px, 0.8fr) minmax(0, 3fr) 86px;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 38px;
+  padding: 3px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.settings li[data-departed="true"] {
+  padding-left: var(--space-2);
+  border-left: 5px solid var(--hazard-mark);
+}
+
+.takeOff,
+.keep {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.keep {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.all {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* In a table whose cells keep to one line. */
+.purpose {
+  color: var(--ink-2);
+  white-space: normal;
+}
+
+.all header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+}

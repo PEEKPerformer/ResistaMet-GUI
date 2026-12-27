@@ -22,8 +22,8 @@ import type {
   SessionStatus,
 } from "../generated/session";
 import type { Comparison, RunDetail, RunList } from "../generated/results";
+import type { InstrumentChecks, Listed, SaveTest, TestList, TestRequest } from "../generated/tests";
 import type { MapImage, MapImageRegistration, SpotMap, SpotPreflight, SpotPreflightRequest } from "../generated/maps";
-import type { Listed, SaveTest, TestList } from "../generated/tests";
 import type { WiringStep } from "../instrument/circuit/vdpMoves";
 import { version as packageVersion } from "../../package.json";
 import { describeDetail } from "./apiDetail";
@@ -185,6 +185,11 @@ export class ApiClient {
     return this.sessionRequest("POST", "/session/mark", { label });
   }
 
+  /** The next row is where what the run's test steps by hand has this value. */
+  markStep(step: number): Promise<SessionStatus> {
+    return this.sessionRequest("POST", "/session/mark", { step });
+  }
+
   async answerPrompt(
     promptId: string,
     choice: string,
@@ -273,8 +278,9 @@ export class ApiClient {
     username: string,
     overrides: Record<string, unknown>,
     strict = true,
+    test: TestRequest | null = null,
   ): Promise<Resolved> {
-    return this.request("POST", "/settings/resolve", { mode, username, overrides, strict });
+    return this.request("POST", "/settings/resolve", { mode, username, overrides, strict, test });
   }
 
   // --- tests -------------------------------------------------------------
@@ -292,6 +298,11 @@ export class ApiClient {
   /** Take a saved test off the list. The versions files cite are kept. */
   async withdrawTest(id: string, user: string, shared: boolean): Promise<void> {
     await this.send("DELETE", `/tests/${encodeURIComponent(id)}?user=${encodeURIComponent(user)}&shared=${shared}`);
+  }
+
+  /** The checks each instrument has had, from the logs beside `user`'s data. */
+  instrumentChecks(user: string): Promise<InstrumentChecks> {
+    return this.request("GET", `/tests/checks?user=${encodeURIComponent(user)}`);
   }
 
   // --- results -----------------------------------------------------------

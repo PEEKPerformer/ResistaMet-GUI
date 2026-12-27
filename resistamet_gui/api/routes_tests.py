@@ -8,9 +8,11 @@ for one with ``test`` in ``POST /session/start``, and ``POST
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
 from ..schema.settings_modes import TestRequest
+from ..session import instrument_log
 from ..testdefs import library
 from ..testdefs.definition import Definition
 from .app import UI_ROLE, refuse_unread_settings, require_token
+from .routes_results import _data_directory
 
 router = APIRouter(tags=["tests"])
 
@@ -48,6 +50,13 @@ def list_tests(user: str, request: Request,
                role: str = Depends(require_token)) -> library.TestList:
     """Every test ``user`` can choose, in its newest version."""
     return library.tests_for(request.app.state.api.stored_config, user)
+
+
+@router.get("/tests/checks")
+def instrument_checks(user: str, request: Request,
+                      role: str = Depends(require_token)) -> instrument_log.InstrumentChecks:
+    """The checks each instrument has had, from the logs beside ``user``'s data."""
+    return instrument_log.read(_data_directory(request, user))
 
 
 @router.post("/tests", status_code=status.HTTP_201_CREATED,

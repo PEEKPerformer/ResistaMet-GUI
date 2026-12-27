@@ -6,12 +6,14 @@ import { RunBar, type Draw, type Fact } from "../frame";
 import { Plane } from "../instrument/plane/Plane";
 import { readingFrom } from "../instrument/plane/fromBackend";
 import { contactOf } from "../lib/contact";
-import { MODE_LABEL } from "../lib/fields";
+import { lastCheck } from "../lib/checkLog";
 import { formatElapsed } from "../lib/format";
 import { touchThreshold } from "../lib/outputState";
 import { isContinuous, runGoing } from "../lib/runState";
+import { runTitle } from "../lib/runTitle";
 import { getSeries } from "../state/samples";
 import { useSession, type SessionSnapshot } from "../state/session";
+import { useTests, type TestsState } from "../state/tests";
 import { useApi } from "./AppContext";
 import { useMarking } from "./MarkLabel";
 import { useNow } from "./useNow";
@@ -24,6 +26,7 @@ export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommand
   const session = useSession();
   const { output, ask, latest, measurement } = useOutput();
   const { status, instrument } = session;
+  const { checks } = useTests();
   const going = runGoing(status);
   const lost = contactOf(session) === "lost";
   const now = useNow(going);
@@ -49,7 +52,7 @@ export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommand
     <RunBar
       output={output}
       drawLamp={drawLamp}
-      facts={going ? runFacts(session, elapsed(latest?.elapsedS ?? null, now)) : idleFacts(session)}
+      facts={going ? runFacts(session, elapsed(latest?.elapsedS ?? null, now)) : idleFacts(session, checks)}
       running={going || (output.state === "unknown" && output.mayBeOn)}
       stopping={stop.asked || status?.state === "stopping"}
       stopFailed={stop.error ?? undefined}
@@ -75,21 +78,22 @@ function elapsed(latestS: number | null, now: number): string | null {
 }
 
 function runFacts({ status, runs, runStartedBy }: SessionSnapshot, time: string | null): Fact[] {
-  const { mode } = status!;
   const waiting = status!.state === "awaiting_prompt";
   return [
     ...(runStartedBy === "agent" ? [{ label: "Started by", value: "AI agent", plate: true }] : []),
-    { label: waiting ? "Waiting for an answer" : mode === null ? "Run" : MODE_LABEL[mode], value: runs.going?.sample ?? "unnamed" },
+    { label: waiting ? "Waiting for an answer" : runTitle(status!), value: runs.going?.sample ?? "unnamed" },
     ...(runs.going?.user ? [{ label: "Operator", value: runs.going.user, minor: true }] : []),
     ...(time === null || waiting ? [] : [{ label: "Elapsed", value: time }]),
   ];
 }
 
 /** Which instrument the next run would be on, as last seen. */
-function idleFacts({ instrument }: SessionSnapshot): Fact[] {
+function idleFacts({ instrument }: SessionSnapshot, checks: TestsState["checks"]): Fact[] {
   if (instrument === null) return [{ label: "Instrument", value: "not seen yet" }];
+  const checked = lastCheck(checks, instrument.idn);
   return [
     { label: "Instrument", value: instrument.model === null ? "unknown model" : `Keithley ${instrument.model}` },
     { label: "Address", value: instrument.address, minor: true },
+    ...(checked ? [{ label: `Checked ${checked.on}`, value: checked.how, minor: true }] : []),
   ];
 }

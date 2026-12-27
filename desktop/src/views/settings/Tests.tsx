@@ -10,6 +10,7 @@ import type { Input, Listed, TestList } from "../../generated/tests";
 import { metaOf } from "../../lib/fieldOf";
 import { MODE_LABEL } from "../../lib/fields";
 import { settingName, settingSpec, settingValue } from "../../lib/settingWords";
+import { readTests } from "../../state/tests";
 import { FixedField, Key, NumberField, Reason, Select, TextField } from "../../ui";
 import { useForm, useKept } from "./form";
 import { Group, Section } from "./Section";
@@ -33,7 +34,11 @@ export function Tests() {
   const [changes, setChanges] = useKept<Record<string, Changes>>("test values", {});
   const { busy, error, ask } = useAsk();
 
-  const read = useCallback(async () => setList(await api.tests(username)), [api, username]);
+  const read = useCallback(async () => {
+    setList(await api.tests(username));
+    // And the rail's.
+    void readTests(api, username);
+  }, [api, username]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => void ask("read", read), [read]);
 

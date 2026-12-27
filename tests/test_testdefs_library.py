@@ -104,7 +104,9 @@ class TestWhoSeesWhat:
 
     def test_a_shared_one_is_everyones(self, config):
         _save(config, shared=True)
-        assert _ids(config, 'bob', 'shared') == ['soft_foam_4_wire']
+        (listed, *_) = library.tests_for(config, 'bob').tests
+        assert (listed.definition.id, listed.scope) == ('soft_foam_4_wire', 'shared')
+        assert listed.saved_by == 'alice'
 
     @pytest.mark.parametrize("title, shared", [
         ('Piezoresistive response', False),     # a shipped test's id
@@ -132,7 +134,7 @@ def test_a_stored_test_that_no_longer_fits_is_reported_and_not_run(config, tmp_p
     _save(config, settings={'res_test_current': 1e-5})
     path = tmp_path / 'config.json'
     stored = json.loads(path.read_text())
-    kept = stored['tests']['users']['alice']['soft_foam_4_wire']['1']
+    kept = stored['tests']['users']['alice']['soft_foam_4_wire']['1']['definition']
     kept['open']['res_old_name'] = {'suggested': 1.0}
     path.write_text(json.dumps(stored))
     reopened = ConfigManager(str(path))

@@ -10,6 +10,7 @@ import { Key } from "../../ui";
 import { SettingField } from "../shared/SettingField";
 import type { Run } from "../shared/useRun";
 import { useStartReasons } from "../shared/useStartReasons";
+import { KeepAsTest } from "../tests/KeepAsTest";
 import { CableColours } from "./CableColours";
 import { ThicknessField } from "./ThicknessField";
 import { useEnter } from "./useEnter";
@@ -36,7 +37,8 @@ export function SettingsOfNext({ run, after, note }: { run: Run; after: string |
           <SettingField {...field} name="nplc" digits={2} figures={4} />
           <SettingField {...field} name="vdp_voltage_range_auto" />
           <CableColours />
-          {run.changed > 0 ? <Key onClick={run.reset}>Reset to profile</Key> : null}
+          {run.changed > 0 ? <Key onClick={run.reset}>Reset to {run.test ? "the test" : "profile"}</Key> : null}
+          {run.test ? null : <KeepAsTest mode="vdp" run={run} />}
         </>
       }
     >

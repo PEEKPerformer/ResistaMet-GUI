@@ -1,5 +1,6 @@
 // A measurement tab's settings: the operator's values on top of their profile,
-// and what the backend makes of them. The backend resolves the values as they
+// or on top of the test's over their profile, and what the backend makes of
+// them. The backend resolves the values as they
 // change, so Start is only offered for a run it will accept.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -10,20 +11,26 @@ import { reasonText } from "../../lib/apiError";
 import { MODE_TIMING } from "../../lib/fields";
 import { asSent } from "../../lib/cableNull";
 import { askAfterRest } from "../../lib/latestAnswer";
+import { broughtBy, inputsOf, settingsOf } from "../../lib/namedTest";
 import { changedCount, type Overrides } from "../../lib/overridesModel";
 import { WAITING, type SettingsCheck } from "../../lib/settingsCheck";
 import { followProfile, resetOverrides, setOverride, useOverrides } from "../../state/overrides";
 import { useProfileRevision } from "../../state/profileRevision";
 import { useSession } from "../../state/session";
 import { useUi } from "../../state/ui";
+import { useListedTest, type RunTest } from "./runTest";
 
 const REST_MS = 150;
 
 export interface ModeSettings {
+  /** The tab's name: the mode's, or the test's. */
+  tab: string;
+  /** The named test this screen carries out, or null for a manual run. */
+  test: RunTest | null;
   /** The tab's values, as a run is started with them. */
   overrides: Overrides;
-  /** The operator's stored values, which the tab started from; null until
-   *  they are read. */
+  /** The values the tab started from: the operator's stored ones, with the
+   *  test's over them; null until they are read. */
   profile: Overrides | null;
   check: SettingsCheck;
   /** What a run with them would use, and what is wrong with it; null until
@@ -44,8 +51,18 @@ export function useModeSettings(mode: Mode): ModeSettings {
   const api = useApi();
   const { username } = useUi();
   const { backendReachable } = useSession();
-  const tab = useOverrides(mode);
-  const overrides = useMemo(() => asSent(tab), [tab]);
+  const listed = useListedTest();
+  const definition = listed?.definition ?? null;
+  const tab = definition === null ? mode : `test:${definition.id}`;
+  const values = useOverrides(tab);
+  const overrides = useMemo(() => asSent(values), [values]);
+  const typed = useOverrides(`${tab} inputs`);
+  const test = useMemo<RunTest | null>(() => {
+    if (listed === null || definition === null) return null;
+    const inputs = inputsOf(definition, typed);
+    const onInput = (name: string, value: unknown) => setOverride(`${tab} inputs`, name, value);
+    return { listed, definition, inputs, onInput, request: { id: definition.id, version: definition.version, inputs } };
+  }, [listed, definition, typed, tab]);
   const [attempt, setAttempt] = useState(0);
   const revision = useProfileRevision();
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
@@ -54,21 +71,24 @@ export function useModeSettings(mode: Mode): ModeSettings {
 
   // What was not changed on the tab follows the profile: read when the view
   // opens, and again after this window has saved to it.
-  const keys = useMemo(() => [...Object.keys(FIELD_META[MODE_MODEL[mode]] ?? {}), ...MODE_TIMING[mode]], [mode]);
+  const keys = useMemo(
+    () => [...new Set([...Object.keys(FIELD_META[MODE_MODEL[mode]] ?? {}), ...MODE_TIMING[mode], ...(definition ? settingsOf(definition) : [])])],
+    [mode, definition],
+  );
   const [profile, setProfile] = useState<{ user: string; measurement: Overrides; error: string | null } | null>(null);
   useEffect(() => {
     if (!username || !reachable) return;
     return askAfterRest(
       () => api.profile(username),
       (stored) => {
-        const measurement = stored.measurement ?? {};
-        followProfile(mode, keys, measurement, username);
+        const measurement = { ...stored.measurement, ...(definition && broughtBy(definition)) };
+        followProfile(tab, keys, measurement, username);
         setProfile({ user: username, measurement, error: null });
       },
       (reason) => setProfile({ user: username, measurement: {}, error: reasonText(reason) }),
       0,
     );
-  }, [api, username, mode, keys, reachable, attempt, revision]);
+  }, [api, username, tab, definition, keys, reachable, attempt, revision]);
   const profileOf = profile?.user === username ? profile : null;
   const seeded = profileOf !== null && profileOf.error === null;
 
@@ -76,12 +96,12 @@ export function useModeSettings(mode: Mode): ModeSettings {
   useEffect(() => {
     if (!username || !seeded || !reachable) return;
     return askAfterRest(
-      () => api.resolve(mode, username, overrides, true),
+      () => api.resolve(mode, username, overrides, true, test?.request),
       (resolved) => setAnswer({ user: username, check: { state: "answered", resolved } }),
       (reason) => setAnswer({ user: username, check: { state: "failed", reason: reasonText(reason) } }),
       REST_MS,
     );
-  }, [api, mode, username, overrides, seeded, reachable, attempt, revision]);
+  }, [api, mode, username, overrides, test, seeded, reachable, attempt, revision]);
 
   // One operator's answer says nothing about another's settings.
   const check: SettingsCheck = profileOf?.error
@@ -90,23 +110,25 @@ export function useModeSettings(mode: Mode): ModeSettings {
       ? answer.check
       : WAITING;
 
-  const onChange = useCallback((key: string, value: unknown) => setOverride(mode, key, value), [mode]);
+  const onChange = useCallback((key: string, value: unknown) => setOverride(tab, key, value), [tab]);
 
   const [resets, setResets] = useState(0);
   const reset = () => {
     if (!seeded) return;
-    resetOverrides(mode, keys, profileOf.measurement, profileOf.user);
+    resetOverrides(tab, keys, profileOf.measurement, profileOf.user);
     setResets((n) => n + 1);
   };
 
   return {
+    tab,
+    test,
     overrides,
     profile: seeded ? profileOf.measurement : null,
     check,
     resolved: check.state === "answered" ? check.resolved : null,
     onChange,
     retry,
-    changed: seeded ? changedCount(tab, profileOf.measurement) : 0,
+    changed: seeded ? changedCount(values, profileOf.measurement) : 0,
     reset,
     resets,
   };

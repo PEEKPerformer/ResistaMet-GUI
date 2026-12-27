@@ -12,9 +12,10 @@ import { settingValue } from "../../lib/settingWords";
 import type { Blocker } from "../../lib/startBlockers";
 import { setSampleName, useUi } from "../../state/ui";
 import { FixedField, Key, NumberField, Segmented } from "../../ui";
-import { differs, Marked, refuses, SettingField, type Settings } from "../shared/SettingField";
+import { differs, held, Marked, refuses, SettingField, type Settings } from "../shared/SettingField";
 import type { Run } from "../shared/useRun";
 import { useStartReasons } from "../shared/useStartReasons";
+import { KeepAsTest } from "../tests/KeepAsTest";
 import { CableNullMeasure, CableNullTag } from "./CableNull";
 import { useNulling } from "./useNulling";
 import styles from "./continuous.module.css";
@@ -39,7 +40,8 @@ export function TimedStrip({ mode, run, after }: Props) {
   const [{ open }, setOpen] = useRemembered<{ open: boolean }>("strip more", { open: false });
   const nulling = useNulling(run);
   const blockers = run.blockers(nulling.busy ? [{ text: "The cable null is being measured." }] : []);
-  const focus = (selector: string) => () => fields.current?.querySelector<HTMLInputElement>(selector)?.focus();
+  // What a named test has to be told is in the row over this one.
+  const focus = (selector: string) => () => (fields.current?.querySelector<HTMLInputElement>(selector) ?? document.querySelector<HTMLInputElement>(`main ${selector}`))?.focus();
   const reasons = useStartReasons(blockers).map((reason, i) => ({ ...reason, onGo: reason.onGo ?? wayTo(blockers[i], focus) }));
 
   const { source, limit } = KEYS[mode];
@@ -70,26 +72,29 @@ export function TimedStrip({ mode, run, after }: Props) {
             {field("aux_log_enabled")}
             <FixedField label="Settle" value={settle(run)} />
           </Group>
-          {mode === "resistance" && nulling.offeredHere ? (
+          {mode === "resistance" && nulling.offeredHere && !held(run, "res_cable_null") ? (
             <Group title="Cable null">
               <CableNullMeasure nulling={nulling} />
             </Group>
           ) : null}
           {changed.length > 0 ? (
             <div className={styles.changed}>
-              <span>Not as in the profile: {changed.join(", ")}</span>
+              <span>
+                Not as in the {run.test ? "test" : "profile"}: {changed.join(", ")}
+              </span>
               <Key size="small" onClick={run.reset}>
-                Reset to profile
+                Reset to {run.test ? "the test" : "profile"}
               </Key>
             </div>
           ) : null}
+          {run.test ? null : <KeepAsTest mode={mode} run={run} />}
         </fieldset>
       }
     >
       <fieldset key={run.resets} ref={fields} className={styles.fields} disabled={run.locked}>
         <SampleField value={sampleName} onChange={setSampleName} after={after} />
-        {mode === "resistance" ? (
-          <Marked on={differs(run, "res_auto_range")}>
+        {mode === "resistance" && !held(run, "res_auto_range") ? (
+          <Marked on={differs(run, "res_auto_range")} from={run.test ? "test" : "profile"}>
             <Segmented
               label="Range"
               options={RANGES}
@@ -106,7 +111,7 @@ export function TimedStrip({ mode, run, after }: Props) {
         )}
         {mode === "resistance" ? field("res_measurement_type") : <FixedField label="Leads" value="2-wire" />}
         {field("sampling_rate", 4, 3)}
-        <StopAfter mode={mode} settings={run} />
+        {run.test?.definition.ends_after ? null : <StopAfter mode={mode} settings={run} />}
         <CableNullTag nulling={nulling} />
       </fieldset>
     </SettingsStrip>

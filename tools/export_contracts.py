@@ -116,8 +116,10 @@ def session_schema():
 
 
 def tests_schema():
-    """What ``GET /tests`` answers with and ``POST /tests`` takes, and the
-    ``settings.test`` block of a preview, of ``run_started`` and of a file."""
+    """What ``GET /tests`` and ``GET /tests/checks`` answer with, what ``POST
+    /tests`` takes, and the ``settings.test`` block of a preview, of
+    ``run_started`` and of a file."""
+    from resistamet_gui.session.instrument_log import InstrumentChecks
     from resistamet_gui.testdefs.library import SaveTest, TestList
     from resistamet_gui.testdefs.resolve import TestRecord
 
@@ -125,6 +127,7 @@ def tests_schema():
         'TestList': TestList.model_json_schema(),
         'SaveTest': SaveTest.model_json_schema(),
         'TestRecord': TestRecord.model_json_schema(),
+        'InstrumentChecks': InstrumentChecks.model_json_schema(mode='serialization'),
     }}
 
 

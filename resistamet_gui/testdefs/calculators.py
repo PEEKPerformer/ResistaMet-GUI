@@ -56,13 +56,25 @@ class Measured:
     footer: Dict[str, Any] = field(default_factory=dict)
 
 
+class Judged(NamedTuple):
+    """A quantity held to a limit: ``what`` in words, and ``|value| <= limit``."""
+
+    what: str
+    value: float
+    limit: float
+    unit: str
+
+
 @dataclass(frozen=True)
 class Result:
     """The headline quantity, and everything else the calculator worked out.
 
     ``uncertainty_is`` says in words what ``uncertainty`` covers, because a
     number after a ± means nothing without it. A list in ``values`` is one
-    column of the test's table, with one entry per step.
+    column of the test's table, with one entry per step. ``judged`` and
+    ``line`` are for the screen: what the result is held to, and the two ends
+    of a fitted line in the coordinates of the test's plot. Both repeat
+    numbers that are in ``values``.
     """
 
     value: float
@@ -71,6 +83,8 @@ class Result:
     uncertainty_is: str
     values: Dict[str, Any]
     verdict: Optional[str] = None
+    judged: Optional[Judged] = None
+    line: Optional[List[Tuple[float, float]]] = None
 
 
 class Mean(NamedTuple):
@@ -152,6 +166,7 @@ def standard_resistor(run: Measured) -> Result:
         uncertainty_is=f"k = {k:g} times the scatter of the mean combined with the "
                        "instrument's one-year accuracy",
         verdict='pass' if abs(deviation) <= limit else 'fail',
+        judged=Judged("Deviation", deviation, limit, 'Ω'),
         values={'mean_ohm': mean.mean, 'sd_ohm': mean.sd, 'n': mean.n,
                 'n_excluded': run.excluded, 'power_W': max(run.power), 'accuracy_ohm': accuracy,
                 'deviation_ohm': deviation, 'limit_ohm': limit})
@@ -273,39 +288,45 @@ def gauge_factor(run: Measured) -> Result:
                 for step, end in zip(run.steps, ends)]
     change = [None if p is None else p.mean / r0.mean - 1.0 for p in plateaus]
     points = [(step.value / 100.0, dr) for step, dr in zip(run.steps, change) if dr is not None]
+    values = {'baseline_ohm': r0.mean, 'baseline_from_s': run.time_s[baseline.start],
+              'baseline_to_s': run.time_s[baseline.stop - 1], 'baseline_n': r0.n,
+              'step_strain_pct': [step.value for step in run.steps],
+              'step_ohm': [None if p is None else p.mean for p in plateaus],
+              'step_sd_ohm': [None if p is None else p.sd for p in plateaus],
+              'step_n': [0 if p is None else p.n for p in plateaus],
+              'step_dR_R0': change,
+              'steps_left_out': len(run.steps) - len(points),
+              'n_excluded': run.excluded}
     line = fit_line([0.0] + [strain for strain, _ in points], [0.0] + [dr for _, dr in points])
     if line is None:
-        raise NoResult("no step with a strain other than zero has two usable readings")
+        raise NoResult("no step with a strain other than zero has two usable readings", values)
+    ends = [min(0.0, *(strain for strain, _ in points)), max(0.0, *(strain for strain, _ in points))]
     return Result(
         value=line.slope, unit='', uncertainty=line.slope_se,
         uncertainty_is="standard error of the slope, from the scatter of the steps about "
                        "the line; the strain is taken as exact",
-        values={'baseline_ohm': r0.mean, 'baseline_from_s': run.time_s[baseline.start],
-                'baseline_to_s': run.time_s[baseline.stop - 1], 'baseline_n': r0.n,
-                'step_strain_pct': [step.value for step in run.steps],
-                'step_ohm': [None if p is None else p.mean for p in plateaus],
-                'step_sd_ohm': [None if p is None else p.sd for p in plateaus],
-                'step_n': [0 if p is None else p.n for p in plateaus],
-                'step_dR_R0': change,
-                'steps_left_out': len(run.steps) - len(points),
-                'strain_from_pct': 100.0 * min(0.0, *(strain for strain, _ in points)),
-                'strain_to_pct': 100.0 * max(0.0, *(strain for strain, _ in points)),
-                'r_squared': line.r_squared, 'intercept': line.intercept,
-                'n_excluded': run.excluded})
+        line=[(100.0 * strain, line.intercept + line.slope * strain) for strain in ends],
+        values={**values, 'strain_from_pct': 100.0 * ends[0], 'strain_to_pct': 100.0 * ends[1],
+                'r_squared': line.r_squared, 'intercept': line.intercept})
 
 
 class Calculator(NamedTuple):
     #: The modes whose rows it can read.
     modes: Tuple[str, ...]
     compute: Callable[[Measured], Result]
+    #: It works its result out from the rows, so there is one so far while the
+    #: run goes. The others hand on the result the run gives at its end.
+    from_rows: bool = False
 
 
 #: The names a definition may use.
 CALCULATORS: Dict[str, Calculator] = {
-    'standard_resistor': Calculator(('resistance',), standard_resistor),
+    'standard_resistor': Calculator(('resistance',), standard_resistor, from_rows=True),
     'spot_mean': Calculator(('four_point',), spot_mean),
     'vdp_f76': Calculator(('vdp',), vdp_f76),
     'iv_line': Calculator(('sweep',), iv_line),
-    'resistance_change': Calculator(('resistance', 'source_v', 'source_i'), resistance_change),
-    'gauge_factor': Calculator(('resistance', 'source_v', 'source_i'), gauge_factor),
+    'resistance_change': Calculator(
+        ('resistance', 'source_v', 'source_i'), resistance_change, from_rows=True),
+    'gauge_factor': Calculator(
+        ('resistance', 'source_v', 'source_i'), gauge_factor, from_rows=True),
 }

@@ -32,10 +32,10 @@ export interface Nulling {
   clear: () => void;
 }
 
-export function useNulling({ onChange, locked }: Pick<Run, "onChange" | "locked">): Nulling {
+export function useNulling({ tab: name, onChange, locked }: Pick<Run, "tab" | "onChange" | "locked">): Nulling {
   const api = useApi();
   const { username } = useUi();
-  const tab = useOverrides("resistance");
+  const tab = useOverrides(name);
   const told = useCableNull();
   const record = told ?? null;
   const [step, setStep] = useState<Nulling["step"]>("idle");

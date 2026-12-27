@@ -3,6 +3,41 @@
 // Do not edit. Regenerate with `npm run gen:types`.
 
 /**
+ * ``GET /tests/checks``: every instrument with a log in the data directory.
+ */
+export interface InstrumentChecks {
+  instruments: InstrumentLog[];
+}
+/**
+ * The newest checks of one instrument, oldest first.
+ */
+export interface InstrumentLog {
+  checks: Check[];
+  model: string;
+  serial: string;
+}
+/**
+ * One line of a log. ``date`` is ISO 8601 with its offset; ``value`` and
+ * ``uncertainty`` are in ``unit`` and null when the check gave no result.
+ */
+export interface Check {
+  date: string;
+  departures: string;
+  file: string;
+  headline: string;
+  inputs: string;
+  reason: string;
+  sample: string;
+  test: string;
+  uncertainty: number | null;
+  unit: string;
+  user: string;
+  valid: boolean;
+  value: number | null;
+  verdict: string | null;
+}
+
+/**
  * A request to keep a test: a copy of ``based_on`` with ``settings`` and
  * ``inputs`` changed or, without one, a plain ``mode``'s settings.
  *
@@ -49,12 +84,15 @@ export interface TestList {
 }
 /**
  * A test as a client lists it: the definition whole, its hash, whose it
- * is, and the same definition as a page of Markdown.
+ * is, who saved this version and when (ISO 8601; null for a shipped one),
+ * and the same definition as a page of Markdown.
  */
 export interface Listed {
   definition: Definition;
   hash: string;
   page: string;
+  saved_at?: string | null;
+  saved_by?: string | null;
   scope: "built-in" | "shared" | "personal";
 }
 /**

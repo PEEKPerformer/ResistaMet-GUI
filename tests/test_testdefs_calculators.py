@@ -63,6 +63,7 @@ class TestStandardResistor:
         assert result.value == pytest.approx(0.3)            # % of 100 ohm
         assert result.uncertainty == pytest.approx(0.25)     # k u, % of 100 ohm
         assert result.verdict == 'pass'
+        assert tuple(result.judged)[1:] == (pytest.approx(0.3), pytest.approx(0.35), 'Ω')
 
     @pytest.mark.parametrize("offset, verdict", [
         (0.29, 'pass'), (0.31, 'fail'), (-0.29, 'pass'), (-0.31, 'fail')])
@@ -117,6 +118,9 @@ class TestGaugeFactor:
         assert result.uncertainty == pytest.approx(math.sqrt(1 / 12))
         assert result.values['intercept'] == pytest.approx(-1 / 600)
         assert result.values['step_dR_R0'] == pytest.approx([0.02, 0.05])
+        # The plot is dR/R0 against strain in %: -1/600 at 0 %, 0.05 - 1/600 at 2 %.
+        assert [x for x, _ in result.line] == [0.0, 2.0]
+        assert [y for _, y in result.line] == pytest.approx([-1 / 600, 29 / 600])
         assert (result.values['strain_from_pct'], result.values['strain_to_pct']) == (0.0, 2.0)
 
     def test_the_baseline_is_the_window_before_the_first_step(self):
@@ -144,6 +148,13 @@ class TestGaugeFactor:
         assert result.values['step_dR_R0'][1] is None
         assert result.values['steps_left_out'] == 1
         assert result.value == pytest.approx(2.0)
+
+    def test_the_baseline_is_known_before_the_first_step_has_settled(self):
+        with pytest.raises(NoResult) as told:
+            gauge_factor(_rows(self._staircase([]) + [(10, 500.0)], steps=[Step(1.0, 10)],
+                               inputs=self.INPUTS))
+        assert told.value.values['baseline_ohm'] == pytest.approx(100.0)
+        assert told.value.values['step_dR_R0'] == [None]
 
     @pytest.mark.parametrize("steps", [[], [Step(0.0, 10)]])
     def test_no_strain_is_no_gauge_factor(self, steps):
