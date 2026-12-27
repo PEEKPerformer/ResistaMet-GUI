@@ -98,6 +98,7 @@ _ERRORS = {
     -220: "Parameter error",
     -221: "Settings conflict",
     -222: "Parameter data out of range",
+    -350: "Queue overflow",
     # Table B-1 prints 802 beside this message, but its number column is one
     # row out: section 18 gives 801 to "Insufficient vector data", two up.
     803: "Not permitted with OUTPUT off",
@@ -331,8 +332,9 @@ class FakeKeithley:
         self.last_command: Optional[str] = None
         self.command_log: list[tuple[str, str]] = []  # (op, cmd) — not the response
 
-        self._error_queue: deque[int] = deque()
         self._reset()
+        self._error_queue: deque[int] = deque()
+        self._esr = 1 << 7                          # power on
 
     @property
     def dut_resistance(self) -> float:
@@ -386,9 +388,11 @@ class FakeKeithley:
         try:
             if header == "*RST":
                 self._reset()
-                self._error_queue.clear()
             elif header == "*CLS":
                 self._error_queue.clear()
+                self._esr = 0
+            elif header == "*OPC":
+                self._esr |= 1 << 0
             elif header.startswith("*"):
                 pass                                   # not modelled
             elif header not in _SETTINGS and header not in _STEPS:
@@ -485,6 +489,9 @@ class FakeKeithley:
             return self._idn
         if header == "*OPC":
             return "1"
+        if header == "*ESR":
+            register, self._esr = self._esr, 0
+            return str(register)
         if header == ":SYST:ERR":
             code = self._error_queue.popleft() if self._error_queue else 0
             return f'{code},"{_ERRORS.get(code, "No error")}"'
@@ -634,8 +641,13 @@ class FakeKeithley:
     # ------------------------------------------------------------- error queue
 
     def _queue_error(self, code: int) -> None:
+        """Queue an error and set its bit in the standard event register (Table B-1)."""
+        hundreds = 2 if code > 0 else -code // 100     # the 8xx errors count as execution errors
+        self._esr |= 1 << (6 - hundreds)
         if len(self._error_queue) < 10:
             self._error_queue.append(code)
+        else:
+            self._error_queue[-1] = -350
 
 
 class FakeSerialSensor:

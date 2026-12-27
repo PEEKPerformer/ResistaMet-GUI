@@ -251,6 +251,31 @@ class TestTheOutput:
         assert fake_instrument.query(':OUTP?') == '0'
 
 
+class TestTheEventRegister:
+    """*ESR? (manual 15-11): read and cleared."""
+
+    POWER_ON, COMMAND_ERROR, EXECUTION_ERROR, COMPLETE = 128, 32, 16, 1
+
+    @pytest.mark.parametrize('commands, bit', [
+        (['*OPC'], COMPLETE), ([':NOT:A:COMMAND 1'], COMMAND_ERROR),
+        ([':TRIG:COUN 9999'], EXECUTION_ERROR),
+        ([":SENS:FUNC 'RES'", ':SOUR:CURR 1'], EXECUTION_ERROR)])     # +825, Table B-1
+    def test_commands_that_set_a_bit(self, fake_instrument, commands, bit):
+        _send(fake_instrument, '*CLS', *commands)
+        assert fake_instrument.query('*ESR?') == str(bit)
+
+    def test_a_reset_leaves_the_register_and_the_error_queue(self, fake_instrument):
+        """Manual 15-4. *CLS is what clears them."""
+        _send(fake_instrument, ':TRIG:COUN 9999', '*RST')
+        assert fake_instrument.query('*ESR?') == str(self.POWER_ON | self.EXECUTION_ERROR)
+        assert _errors(fake_instrument) == [-222]
+
+    def test_a_full_error_queue_ends_in_the_overflow_message(self, fake_instrument):
+        """Manual 15-19: ten messages."""
+        _send(fake_instrument, *[':TRIG:COUN 9999'] * 12)
+        assert _errors(fake_instrument) == [-222] * 9 + [-350]
+
+
 def test_a_query_it_does_not_know_is_not_answered(fake_instrument):
     assert _times_out(fake_instrument, ':NOT:A:QUERY?')
     assert _errors(fake_instrument) == [-113]
