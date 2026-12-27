@@ -10,13 +10,13 @@
 
 .whole,
 .name > :first-child {
-  min-width: 1.4em;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .whole {
   display: block;
+  min-width: 1.4em;
   white-space: nowrap;
 }
 

@@ -1,3 +1,4 @@
+import { silencedToday } from "./harness/backend.ts";
 import { expect, test } from "./harness/test.ts";
 
 // The simulated resistor is 100 Ω.
@@ -75,4 +76,18 @@ test("a rate the settings cannot reach is said before the run, not found out fro
   await app.setField("Rate", "1");
   await expect(app.main).not.toContainText("Reads at about");
   await expect(app.startButton).toBeEnabled();
+});
+
+test("a long name beside 60 V is not cut into at its first letter", async ({ app, backend, page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await backend.addOperator("Ada");
+  await backend.call("PATCH", "/profiles/Ada", { measurement: { vsource_voltage: 60, ...silencedToday(60) } });
+  await app.open({ operator: "Ada", sample: "PEDOT:PSS on glass, annealed 140 C 15 min, left edge of wafer 12", view: "source_v" });
+  await app.startRun();
+  // The bar with all it has beside the name.
+  await expect(app.runBar).toContainText(/above 30 V.*Elapsed.*Pause/);
+  const front = (await app.runBar.getByText(/^PEDOT:PSS/).last().boundingBox())!;
+  const name = (await app.runBar.locator("dd").first().boundingBox())!;
+  expect(front.x).toBeCloseTo(name.x, 0);
+  await expect(app.runBar.getByText("wafer 12")).toBeInViewport({ ratio: 0.95 });
 });
