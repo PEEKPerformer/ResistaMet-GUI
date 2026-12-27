@@ -27,7 +27,7 @@ class FourPoint {
   }
 
   get result(): Locator {
-    return this.page.getByRole("region", { name: "Result" });
+    return this.page.getByRole("region", { name: "Result", exact: true });
   }
 
   start(spot: number): Locator {
