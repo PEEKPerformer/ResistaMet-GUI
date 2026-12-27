@@ -21,7 +21,9 @@ import { BackendNotice } from "../../components/BackendNotice";
 import { OutputNotice } from "../../components/OutputNotice";
 import { AgentRunNotice } from "../../components/AgentRunNotice";
 import { Icons } from "../../components/icons";
-import { XYPlot, type XYSeries } from "../../components/plot/XYPlot";
+import { XYPlot } from "../../components/plot/XYPlot";
+import { IV_AXES, type XYCurve } from "../../lib/plot/curvePlot";
+import { originOf } from "../../state/samples";
 import { FieldRow, SettingsForm } from "../../components/forms/SettingsForm";
 import styles from "../continuous/ContinuousView.module.css";
 import own from "./SweepView.module.css";
@@ -121,14 +123,15 @@ export function SweepView() {
     }
   };
 
-  const curve: XYSeries[] = useMemo(
+  const curve: XYCurve[] = useMemo(
     () =>
       sweep.segments.map((s, i) => ({
         label: s.direction === "reverse" ? "Reverse" : "Forward",
-        color: i === 0 ? "var(--data-v)" : "var(--data-i)",
+        color: i === 0 ? "v" : "i",
+        dashed: i > 0,
         x: s.voltages,
         y: s.currents,
-        points: true,
+        compliance: s.compliance,
       })),
     [sweep.segments],
   );
@@ -209,22 +212,9 @@ export function SweepView() {
           className={styles.plotPanel}
           bodyClassName={styles.plotBody}
           title="I–V"
-          actions={
-            curve.length > 0 ? (
-              // The key to the two legs: hysteresis is what this view is for.
-              <div className={own.legend} aria-label="Legend">
-                {curve.map((s, i) => (
-                  <span key={i} className={own.legendItem}>
-                    <span className={own.swatch} style={{ background: s.color }} />
-                    {s.label}
-                  </span>
-                ))}
-              </div>
-            ) : undefined
-          }
         >
           {curve.length > 0 ? (
-            <XYPlot series={curve} xUnit="V" yUnit="A" />
+            <XYPlot curves={curve} axes={IV_AXES} about={{ ...originOf(sweep.runId), mode: MODE_LABEL.sweep }} />
           ) : (
             <div className={own.empty}>Run a sweep to see the curve.</div>
           )}

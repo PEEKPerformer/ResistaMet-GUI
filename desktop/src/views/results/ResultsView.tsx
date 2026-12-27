@@ -13,7 +13,11 @@ import { parseResistametCsv, sweepPreview, type ParsedCsv } from "../../lib/csv"
 import { useUi } from "../../state/ui";
 import { Badge, Button, Notice, Panel, Select } from "../../components/ui";
 import { Icons } from "../../components/icons";
+import { TimePlot } from "../../components/plot/TimePlot";
 import { XYPlot } from "../../components/plot/XYPlot";
+import { IV_AXES, type XYCurve } from "../../lib/plot/curvePlot";
+import type { TimeData, TimeTrace } from "../../lib/plot/timePlot";
+import { plottable } from "../../lib/reading";
 import styles from "./ResultsView.module.css";
 
 const UNIT_BY_COLUMN: Record<string, string> = {
@@ -92,28 +96,28 @@ export function ResultsView() {
   // A sweep file has no time axis: it is an I-V curve, one trace per leg.
   const sweep = useMemo(() => (parsed ? sweepPreview(parsed) : null), [parsed]);
 
-  const series = useMemo(() => {
-    if (!parsed) return [];
-    if (sweep) {
-      const x = parsed.data[sweep.x] ?? [];
-      const y = parsed.data[sweep.y] ?? [];
-      return sweep.legs.map((leg, i) => ({
-        label: i === 0 ? "Forward" : "Reverse",
-        color: i === 0 ? "var(--data-v)" : "var(--data-i)",
-        x: x.slice(leg.from, leg.to),
-        y: y.slice(leg.from, leg.to),
-        points: leg.to - leg.from < 400,
-      }));
-    }
-    if (!column) return [];
-    const x = parsed.data["elapsed_s"] ?? parsed.data[parsed.columns[0] ?? ""] ?? [];
-    // An infinite cell would take the y scale with it; it plots as a gap.
-    const y = (parsed.data[column] ?? []).map((v) => (Number.isFinite(v) ? v : NaN));
-    return [{ label: column, color: "var(--data-r)", x, y, points: y.length < 400 }];
-  }, [parsed, column, sweep]);
+  const curves = useMemo<XYCurve[]>(() => {
+    if (!parsed || !sweep) return [];
+    const x = parsed.data[sweep.x] ?? [];
+    const y = parsed.data[sweep.y] ?? [];
+    return sweep.legs.map((leg, i) => ({
+      label: i === 0 ? "Forward" : "Reverse",
+      color: i === 0 ? "v" : "i",
+      dashed: i > 0,
+      x: x.slice(leg.from, leg.to),
+      y: y.slice(leg.from, leg.to),
+      compliance: (parsed.text.compliance ?? []).slice(leg.from, leg.to),
+    }));
+  }, [parsed, sweep]);
 
-  const xColumn = sweep ? sweep.x : parsed && "elapsed_s" in parsed.data ? "elapsed_s" : (parsed?.columns[0] ?? "");
-  const yColumn = sweep ? sweep.y : (column ?? "");
+  const time = useMemo<TimeData | null>(() => {
+    if (!parsed || !column) return null;
+    const t = parsed.data["elapsed_s"] ?? parsed.data[parsed.columns[0] ?? ""] ?? [];
+    return { t, flags: parsed.text.compliance ?? t.map(() => "OK"), values: { [column]: (parsed.data[column] ?? []).map(plottable) }, marks: [], historyRows: 0 };
+  }, [parsed, column]);
+  const traces = useMemo<TimeTrace[]>(() => (column ? [{ key: column, label: column, unit: UNIT_BY_COLUMN[column] ?? "", color: "r" }] : []), [column]);
+  const about = { sample: parsed?.metadata.sample ?? null, operator: parsed?.metadata.user ?? null, startedAt: null, mode: parsed?.metadata.mode ?? "" };
+
   const numericColumns = parsed && !sweep ? parsed.columns.filter((c) => c in parsed.data && c !== "elapsed_s") : [];
 
   return (
@@ -183,9 +187,13 @@ export function ResultsView() {
             {!selected.name.endsWith(".csv") ? (
               <Notice tone="info">Only CSV files can be previewed here. Open this one from the data directory.</Notice>
             ) : null}
-            {parsed && series.length > 0 ? (
+            {parsed && (sweep || time) ? (
               <Panel className={styles.plotPanel} bodyClassName={styles.plotBody}>
-                <XYPlot series={series} xUnit={UNIT_BY_COLUMN[xColumn] ?? ""} yUnit={UNIT_BY_COLUMN[yColumn] ?? ""} />
+                {sweep ? (
+                  <XYPlot curves={curves} axes={IV_AXES} about={about} />
+                ) : (
+                  <TimePlot data={time!} traces={traces} scope={selected.path} releaseLabel="Whole run" about={about} optionsKey="results" />
+                )}
               </Panel>
             ) : null}
             {parsed ? (
