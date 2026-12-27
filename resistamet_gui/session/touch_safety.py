@@ -7,20 +7,22 @@ than silently energise leads at 60 V.
 
 It is asked before the instrument is opened, by what was last seen at the
 address. ``declined_for_model`` compares once *IDN? has said what is there.
+Both go by the silences in force at ``now``, when the run was asked for: one
+that lets it start and has run out by the time the instrument answers was a
+go-ahead for its own voltage all the same.
 
 No Qt here.
 """
-import time
 from typing import Any, Dict, Optional
 
 from ..instrument import ModelSpec, limits_of
-from ..safety import (HazardCheck, agreed_v, check_run, silence_note, warning_message,
-                      warning_silenced)
+from ..safety import (HazardCheck, agreed_v, check_run, covering_silence, silence_note,
+                      warning_message)
 from .question import ask
 
 
 def declined(control, events, settings: Dict[str, Any], mode: str, sample_name: str,
-             username: str, safety_ack: str, prompt_timeout_s: Optional[float],
+             username: str, safety_ack: str, prompt_timeout_s: Optional[float], now: float,
              instrument: Optional[Dict[str, Any]] = None) -> bool:
     """Ask, if this run has to. True = do not start it.
 
@@ -34,14 +36,14 @@ def declined(control, events, settings: Dict[str, Any], mode: str, sample_name: 
         return False
     by_a_person = safety_ack == 'prompt'
     check = check_run(settings, mode, by_a_person, instrument)
-    if not check.hazardous or by_a_person and warning_silenced(settings, time.time(), check):
+    if not check.hazardous or by_a_person and covering_silence(settings, now, check):
         return False
     return _not_acknowledged(control, events, check, settings, mode, sample_name, username,
                              prompt_timeout_s)
 
 
 def declined_for_model(control, events, settings: Dict[str, Any], mode: str, sample_name: str,
-                       username: str, safety_ack: str, prompt_timeout_s: Optional[float],
+                       username: str, safety_ack: str, prompt_timeout_s: Optional[float], now: float,
                        known: Optional[Dict[str, Any]], spec: Optional[ModelSpec]) -> bool:
     """Ask again, if the instrument that answered can put more on the leads
     than the one ``known`` before, which the go-ahead was for. True = do not
@@ -54,7 +56,7 @@ def declined_for_model(control, events, settings: Dict[str, Any], mode: str, sam
     """
     by_a_person = safety_ack != 'always'
     judged = check_run(settings, mode, by_a_person, known)
-    agreed = agreed_v(settings, time.time(), judged, by_a_person)
+    agreed = agreed_v(settings, now, judged, by_a_person)
     check = check_run(settings, mode, by_a_person, limits_of(spec))
     if not check.voltage_v > agreed:
         return False

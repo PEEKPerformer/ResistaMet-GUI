@@ -167,11 +167,11 @@ def test_a_silence_agreed_to_on_a_made_up_voltage_is_not_kept(window, session, c
     prompt = window.get('/session').json()['pending_prompt']
     window.post('/session/prompt', json={'prompt_id': prompt['prompt_id'],
                                          'choice': 'acknowledge',
-                                         'fields': {'silence_for_profile': True}})
+                                         'fields': {'silence_today': True}})
     window.post('/session/stop')
     _wait(lambda: session.state == 'idle')
 
-    assert config.get_user_settings('Ada')['measurement']['safety_voltage_warn_silenced'] is False
+    assert config.get_user_settings('Ada')['measurement']['safety_voltage_warn_silenced_until'] is None
 
 
 def test_the_address_of_the_real_instrument_cannot_be_changed_meanwhile(window, config):

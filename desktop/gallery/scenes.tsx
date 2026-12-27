@@ -15,6 +15,7 @@ import {
   type Output,
   type StartReason,
 } from "../src/frame";
+import { silenceChoices, type SilenceChoice } from "../src/lib/safetySilence";
 import { Dialog, Drawer, Key, Readout, Segmented, Stat, Stats } from "../src/ui";
 import { ASKED, FILE, IDLE_FACTS, LAST_REPORTED, MIXED, REPORTED, runFacts, STATS, WAFERS } from "./data";
 import { MoreFields, StripFields } from "./fields";
@@ -155,7 +156,7 @@ function AboveThreshold() {
 }
 
 function Prompt() {
-  const [silence, setSilence] = useState("ask");
+  const [silence, setSilence] = useState<SilenceChoice>("ask");
   return (
     <Screen
       mode="source_v"
@@ -170,16 +171,12 @@ function Prompt() {
         output="Output is off."
         bounds="Limit 1 mA, up to 60 mW."
         reason="60 V is above the 30 V touch threshold."
-        asker="an agent, for Ana"
         draw={askedPlane}
         silence={
           <Segmented
             look="quiet"
             label="Next time"
-            options={[
-              { value: "ask", label: "Ask every time" },
-              { value: "week", label: "Not for 7 days" },
-            ]}
+            options={silenceChoices("60 V", false)}
             value={silence}
             onChange={setSilence}
           />

@@ -77,8 +77,8 @@ MACHINE_ACCESS_KEYS = ('allow_agents',)
 
 #: The touch-safety group. A strict request may not send any of these: the
 #: hazardous-voltage prompt can only be answered by a person at the bench
-#: (design note D4), and a request that raised the threshold or set the
-#: silenced flag would never be asked. They change where the profile is
+#: (design note D4), and a request that raised the threshold or gave a
+#: silence would never be asked. They change where the profile is
 #: edited -- the Settings dialog, or the profile route -- and nowhere else.
 #: The PySide6 gather path never sends them; it is left as it was.
 SAFETY_KEYS = tuple(SafetySettings.model_fields)
@@ -578,7 +578,7 @@ def _warnings(m_cfg: Dict[str, Any], mode: str, failed: set,
 def _hazard(settings: Dict[str, Any], mode: str, failed: set, issues: List[Issue]):
     """Touch-safety check on the *resolved* values, not the stored profile.
 
-    (A strict request cannot move the threshold or the silenced flag; see
+    (A strict request cannot move the threshold or give a silence; see
     ``SAFETY_KEYS``.) ``None`` when the voltage it would judge has an error:
     in strict mode that run is refused anyway, and no answer is better than
     one computed from a value that is not a voltage. Never raises.

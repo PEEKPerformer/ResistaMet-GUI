@@ -31,7 +31,7 @@ export function SpotStrip({ fp }: { fp: FourPoint }) {
       <SettingsStrip
         startLabel={state.redo ? `Redo spot ${index}` : `Start spot ${index}`}
         reasons={useStartReasons(fp.blockers)}
-        note={hazardNote(run.resolved, Date.now()) ?? undefined}
+        note={hazardNote(run.resolved) ?? undefined}
         onStart={fp.start}
         // The hands are at the probe. After the last place there is no next.
         enter={run.again && !(fp.patternDone && state.pending === null)}

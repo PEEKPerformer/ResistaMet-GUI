@@ -24,6 +24,7 @@ from resistamet_gui.api import create_app
 from resistamet_gui.api.app import AGENT_ROLE, UI_ROLE
 from resistamet_gui.api.event_hub import EventHub
 from resistamet_gui.config import ConfigManager
+from resistamet_gui.safety import silence_for_today
 from resistamet_gui.session.emitter import ListSink
 from resistamet_gui.session.manager import MeasurementSession
 
@@ -39,7 +40,6 @@ def config(tmp_path):
         'file': {'data_directory': str(tmp_path / 'data'), 'auto_save_interval': 60},
         'measurement': {'sampling_rate': 50.0, 'settling_time': 0.0,
                          'safety_voltage_warn_v': 30.0,
-                         'safety_voltage_warn_silenced': False,
                          'vsource_voltage': 60.0, 'vsource_duration_hours': 0.0},
     })
     # Above the 30 V default, so an agent's 60 V run reaches its prompt.
@@ -169,16 +169,17 @@ class TestTheAgentIsRefusedWhereAPersonIsRequired:
         ui.post('/session/abort')
         assert _wait_for(lambda: ui.get('/session').json()['state'] == 'idle')
 
-    @pytest.mark.parametrize('patch', [{'safety_voltage_warn_silenced': True},
-                                        {'safety_voltage_warn_silenced_until': 4102444800.0},
+    @pytest.mark.parametrize('patch', [{'safety_voltage_warn_silenced_until': 4102444800.0},
+                                        {'safety_voltage_warn_silenced_v': 1100.0},
+                                        {'safety_sense_lead_silenced_until': 4102444800.0},
                                         {'safety_voltage_warn_v': 150.0}])
     def test_changing_the_touch_safety_keys(self, agent, config, patch):
         response = agent.patch('/profiles/alice', json={'measurement': patch})
         assert response.status_code == 403
         stored = config.get_user_settings('alice')['measurement']
         assert stored['safety_voltage_warn_v'] == 30.0
-        assert stored['safety_voltage_warn_silenced'] is False
         assert stored['safety_voltage_warn_silenced_until'] is None
+        assert stored['safety_sense_lead_silenced_until'] is None
 
     @pytest.mark.parametrize('section,key,value', [
         ('measurement', 'res_cable_null', 3.0), ('file', 'data_directory', 'elsewhere'),
@@ -192,15 +193,15 @@ class TestTheAgentIsRefusedWhereAPersonIsRequired:
         assert config.get_user_settings('alice')[section][key] == before
 
     @pytest.mark.parametrize('arranged', [
-        {'safety_voltage_warn_silenced': True},
-        {'safety_voltage_warn_silenced_until': 4102444800.0},
-        {'safety_sense_lead_silenced_until': 4102444800.0, 'safety_sense_lead_silenced_v': 63.0},
+        'a silence', 'one about sense leads',
         {'safety_voltage_warn_v': 0.0}, {'safety_voltage_warn_v': 100.0}])
     @pytest.mark.parametrize('key,value', [
         ('vsource_voltage', 90.0), ('sweep_measurement_type', '4-wire'), ('res_auto_range', False)])
     def test_a_voltage_the_person_would_not_be_asked_about(self, ui, agent, config, arranged,
                                                            key, value):
         """The silence was for what the person had set, not for what an agent puts there."""
+        if isinstance(arranged, str):
+            arranged = silence_for_today(time.time(), 63.0, about_sense_leads='leads' in arranged)
         assert ui.patch('/profiles/alice', json={'measurement': arranged}).status_code == 200
         before = config.get_user_settings('alice')['measurement'][key]
 

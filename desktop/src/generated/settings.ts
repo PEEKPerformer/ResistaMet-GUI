@@ -271,8 +271,8 @@ export interface FourPointSettings {
  *
  * ``will_prompt``: a start now stops at the ``safety_voltage_ack`` question.
  * ``silenced``: the profile has silenced it for the runs a person starts,
- * until the time ``silenced_until`` (Unix), or until somebody turns it back
- * on when that is null. ``explanation`` is the voltage in words, and
+ * until the time ``silenced_until`` (Unix) and up to ``silenced_up_to_v``;
+ * both are null when it has not. ``explanation`` is the voltage in words, and
  * ``asked_v`` what the settings ask for, below ``voltage_v`` only where a lost
  * sense lead takes a 4-wire sweep there. Always false for a role other than ``ui``, whose
  * runs ask regardless. ``voltage_v`` is null when the check is off.
@@ -284,6 +284,7 @@ export interface HazardPreview {
   reason: string;
   silenced: boolean;
   silenced_until: number | null;
+  silenced_up_to_v: number | null;
   threshold_v: number;
   voltage_v: number | null;
   will_prompt: boolean;
@@ -448,15 +449,12 @@ export interface TestRequest {
 /**
  * Touch-safety warning threshold. Serialized inside ``measurement``.
  *
- * ``safety_voltage_warn_silenced`` is the sticky per-profile flag behind the
- * warning dialog's "don't show again" checkbox.
- * ``safety_voltage_warn_silenced_until`` is the timed form, a Unix time:
- * the warning is silenced until then and back by itself afterwards. An
- * expired value is ignored, never cleared (``safety.warning_silenced``).
- * ``safety_sense_lead_silenced_until`` is the same for one question alone:
- * a 4-wire sweep that passes the threshold only if a sense lead comes off.
- * It covers no more than ``safety_sense_lead_silenced_v``, what the question
- * named when it was given.
+ * ``safety_voltage_warn_silenced_until`` and ``_v`` are a silence given with
+ * an answer to the warning: until midnight that day, a Unix time, and up to
+ * the voltage the question named. A later time, or none of the two, silences
+ * nothing (``safety.silence_in_force``). ``safety_sense_lead_silenced_until``
+ * and ``_v`` are the same for one question alone: a 4-wire sweep that passes
+ * the threshold only if a sense lead comes off.
  *
  * The threshold runs to 1100 V, the 2410's range and the Settings dialog's
  * maximum: a threshold the dialog can save must not make the profile
@@ -466,8 +464,8 @@ export interface TestRequest {
 export interface SafetySettings {
   safety_sense_lead_silenced_until?: number | null;
   safety_sense_lead_silenced_v?: number | null;
-  safety_voltage_warn_silenced?: boolean;
   safety_voltage_warn_silenced_until?: number | null;
+  safety_voltage_warn_silenced_v?: number | null;
   /**
    * A run that can put this voltage or more on the leads asks before its output turns on; 0 = never.
    */
@@ -995,6 +993,11 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
       "nullable": true,
       "required": true
     },
+    "silenced_up_to_v": {
+      "type": "number",
+      "nullable": true,
+      "required": true
+    },
     "threshold_v": {
       "type": "number",
       "required": true
@@ -1209,11 +1212,13 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
       "min": 0,
       "default": null
     },
-    "safety_voltage_warn_silenced": {
-      "type": "boolean",
-      "default": false
-    },
     "safety_voltage_warn_silenced_until": {
+      "type": "number",
+      "nullable": true,
+      "min": 0,
+      "default": null
+    },
+    "safety_voltage_warn_silenced_v": {
       "type": "number",
       "nullable": true,
       "min": 0,

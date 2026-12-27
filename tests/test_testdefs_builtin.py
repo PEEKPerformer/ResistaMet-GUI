@@ -49,7 +49,7 @@ def test_the_hash_does_not_depend_on_the_order_of_the_settings():
 
 class TestWhatATestMayNotSet:
     @pytest.mark.parametrize("key, value", [
-        ('safety_voltage_warn_v', 200.0), ('safety_voltage_warn_silenced', True),
+        ('safety_voltage_warn_v', 200.0), ('safety_voltage_warn_silenced_v', 1100.0),
         ('max_voltage_v', 200.0), ('allow_agents', True), ('gpib_address', 'GPIB0::1::INSTR'),
         ('visa_library', '/tmp/lib.so'), ('settling_time', 0.0),
         ('fpp_power_stop_w', 10.0), ('fpp_stop_on_overpower', False), ('aux_address', 'ASRL1'),

@@ -47,8 +47,8 @@ class Line(NamedTuple):
 NOT_RECORDED = {
     **dict.fromkeys(('visa_library', 'gpib_interface'),
                     "how this PC reaches the instrument; no reading depends on it"),
-    **dict.fromkeys(('safety_voltage_warn_v', 'safety_voltage_warn_silenced',
-                     'safety_voltage_warn_silenced_until',
+    **dict.fromkeys(('safety_voltage_warn_v', 'safety_voltage_warn_silenced_until',
+                     'safety_voltage_warn_silenced_v',
                      'safety_sense_lead_silenced_until', 'safety_sense_lead_silenced_v'),
                     "whether the voltage question is asked; the file has the question and its answer"),
     **dict.fromkeys(('fpp_sample_shape', 'fpp_sample_diameter_mm', 'fpp_sample_width_mm',

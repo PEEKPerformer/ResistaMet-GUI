@@ -155,15 +155,12 @@ class AuxSensorSettings(SettingsModel):
 class SafetySettings(SettingsModel):
     """Touch-safety warning threshold. Serialized inside ``measurement``.
 
-    ``safety_voltage_warn_silenced`` is the sticky per-profile flag behind the
-    warning dialog's "don't show again" checkbox.
-    ``safety_voltage_warn_silenced_until`` is the timed form, a Unix time:
-    the warning is silenced until then and back by itself afterwards. An
-    expired value is ignored, never cleared (``safety.warning_silenced``).
-    ``safety_sense_lead_silenced_until`` is the same for one question alone:
-    a 4-wire sweep that passes the threshold only if a sense lead comes off.
-    It covers no more than ``safety_sense_lead_silenced_v``, what the question
-    named when it was given.
+    ``safety_voltage_warn_silenced_until`` and ``_v`` are a silence given with
+    an answer to the warning: until midnight that day, a Unix time, and up to
+    the voltage the question named. A later time, or none of the two, silences
+    nothing (``safety.silence_in_force``). ``safety_sense_lead_silenced_until``
+    and ``_v`` are the same for one question alone: a 4-wire sweep that passes
+    the threshold only if a sense lead comes off.
 
     The threshold runs to 1100 V, the 2410's range and the Settings dialog's
     maximum: a threshold the dialog can save must not make the profile
@@ -175,9 +172,10 @@ class SafetySettings(SettingsModel):
         default=_M['safety_voltage_warn_v'], ge=0.0, le=1100.0,
         description="A run that can put this voltage or more on the leads asks before its "
                     "output turns on; 0 = never.")
-    safety_voltage_warn_silenced: bool = _M['safety_voltage_warn_silenced']
     safety_voltage_warn_silenced_until: Optional[float] = Field(
         default=_M['safety_voltage_warn_silenced_until'], ge=0.0, allow_inf_nan=False)
+    safety_voltage_warn_silenced_v: Optional[float] = Field(
+        default=_M['safety_voltage_warn_silenced_v'], ge=0.0, allow_inf_nan=False)
     safety_sense_lead_silenced_until: Optional[float] = Field(
         default=_M['safety_sense_lead_silenced_until'], ge=0.0, allow_inf_nan=False)
     safety_sense_lead_silenced_v: Optional[float] = Field(

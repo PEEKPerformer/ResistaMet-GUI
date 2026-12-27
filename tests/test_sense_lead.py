@@ -21,7 +21,8 @@ from resistamet_gui.config import ConfigManager
 from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.instrument import _MODELS, limits_of
 from resistamet_gui.safety import (
-    FAMILY_MAX_SOURCE_V, is_potentially_hazardous, warning_message, warning_silenced)
+    FAMILY_MAX_SOURCE_V, covering_silence, is_potentially_hazardous, silence_for_today,
+    warning_message)
 from resistamet_gui.schema.agent_limits import check_agent_limits, worst_case
 from resistamet_gui.session.emitter import ListSink
 from resistamet_gui.session.manager import MeasurementSession
@@ -80,34 +81,35 @@ class TestTheSilence:
     """Its own: who runs a 1 V sweep thirty times a day must be able to stop
     this question without giving up the one about 60 V."""
 
-    NOW = 1000.0
-    LATER = {'safety_sense_lead_silenced_until': 2000.0, 'safety_sense_lead_silenced_v': 210.0}
+    NOW = 1_800_000_000.0
+    LATER = silence_for_today(NOW, 210.0, about_sense_leads=True)
 
     def test_it_covers_a_sweep_that_is_harmless_in_itself(self):
         settings = _run(**self.LATER)
-        assert warning_silenced(settings, self.NOW, _check())
-        assert not warning_silenced(settings, 2000.0, _check())
+        assert covering_silence(settings, self.NOW, _check())
+        assert not covering_silence(settings, self.NOW + 86400.0, _check())
 
     def test_it_covers_nothing_else(self):
         settings = _run(**self.LATER)
-        assert not warning_silenced(settings, self.NOW)
-        assert not warning_silenced(settings, self.NOW, _check(sweep_stop=40.0))
-        assert not warning_silenced(settings, self.NOW, is_potentially_hazardous(
+        assert not covering_silence(settings, self.NOW, _check(sweep_stop=40.0))
+        assert not covering_silence(settings, self.NOW, is_potentially_hazardous(
             {'measurement': {'vsource_voltage': 60.0}}, 'source_v'))
 
     @pytest.mark.parametrize('given_for, covers', [(63.0, False), (210.0, True), (None, False)])
     def test_it_covers_the_voltage_it_was_given_for(self, given_for, covers):
         """Given for a 2420, it is no consent to what a 2400 can do."""
         settings = _run(**{**self.LATER, 'safety_sense_lead_silenced_v': given_for})
-        assert warning_silenced(settings, self.NOW, _check()) is covers
+        assert bool(covering_silence(settings, self.NOW, _check())) is covers
 
     def test_an_unknown_model_does_not_ask_what_the_run_will_find_out(self):
         """1100 V only stands in there; the run compares once *IDN? is in."""
         settings = _run(**{**self.LATER, 'safety_sense_lead_silenced_v': 63.0})
-        assert warning_silenced(settings, self.NOW, _check(None))
+        assert covering_silence(settings, self.NOW, _check(None))
 
-    def test_the_general_silence_covers_it_too(self):
-        assert warning_silenced(_run(safety_voltage_warn_silenced=True), self.NOW, _check())
+    @pytest.mark.parametrize('given_for, covers', [(40.0, False), (210.0, True)])
+    def test_the_general_silence_covers_it_too_up_to_its_voltage(self, given_for, covers):
+        settings = _run(**silence_for_today(self.NOW, given_for))
+        assert bool(covering_silence(settings, self.NOW, _check())) is covers
 
 
 class TestAnAgentsLimits:
@@ -158,8 +160,8 @@ def client(config, fake_rm):
 
 
 def _wait_for(predicate, timeout=10.0):
-    deadline = time.time() + timeout
-    while time.time() < deadline and not predicate():
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline and not predicate():
         time.sleep(0.01)
     return predicate()
 
@@ -204,14 +206,14 @@ class TestThroughTheApi:
 
     def test_a_silence_asked_for_here_is_only_for_this(self, client, config):
         _start(client)
-        _answer(client, silence_for_days=7)
+        _answer(client, silence_today=True)
         kept = config.get_user_settings('alice')['measurement']
         assert kept['safety_voltage_warn_silenced_until'] is None
-        assert kept['safety_sense_lead_silenced_until'] == pytest.approx(
-            time.time() + 7 * 86400, abs=60)
+        assert 0 < kept['safety_sense_lead_silenced_until'] - time.time() <= 25 * 3600
         hazard = _resolve(client)['hazard']
         assert hazard['hazardous'] and hazard['silenced'] and not hazard['will_prompt']
-        assert hazard['silenced_until'] == kept['safety_sense_lead_silenced_until']
+        assert (hazard['silenced_until'], hazard['silenced_up_to_v']) == (
+            kept['safety_sense_lead_silenced_until'], 1100.0)
         assert kept['safety_sense_lead_silenced_v'] == 1100.0       # as the question said
         assert _start(client).status_code == 202
         assert _wait_for(lambda: client.get('/session', headers=UI).json()['state'] == 'idle')
@@ -286,25 +288,47 @@ class TestAnotherInstrumentAtTheAddress:
         _go_through(swapped, 'cancel')
         assert not _was_on(fake_rm)
 
-    @pytest.mark.parametrize('silence', [
-        {'safety_voltage_warn_silenced': True},
-        {'safety_sense_lead_silenced_until': 4e9, 'safety_sense_lead_silenced_v': 63.0}])
-    def test_a_silence_does_not_cover_it(self, swapped, config, fake_rm, silence):
-        config.merge_user_settings('alice', {'measurement': silence})
+    @pytest.mark.parametrize('about_sense_leads', [False, True])
+    def test_a_silence_does_not_cover_it(self, swapped, config, fake_rm, about_sense_leads):
+        config.merge_user_settings('alice', {'measurement': silence_for_today(
+            time.time(), 63.0, about_sense_leads)})
         _start(swapped)
         assert [detail['voltage_v'] for detail in _go_through(swapped)] == [210.0]
 
-    def test_a_silence_given_for_as_much_does(self, swapped, config, fake_rm):
+    def test_nor_where_nothing_was_known_before(self, client, config, fake_rm):
+        """40 V were agreed to. That the model was unknown when the run was let
+        start does not make them the 1100 V that stood in for it."""
         config.merge_user_settings('alice', {'measurement': {
-            'safety_sense_lead_silenced_until': 4e9, 'safety_sense_lead_silenced_v': 210.0}})
+            'sweep_stop': 40.0, **silence_for_today(time.time(), 40.0)}})
+        _start(client)
+        asked, = _go_through(client)
+        assert asked['voltage_v'] == 210.0 and 'up to 40 V' in asked['explanation']
+
+    def test_nor_when_midnight_passes_before_it_answers(self, client, config, fake_rm,
+                                                        monkeypatch):
+        """The run was let start by what was in force then."""
+        config.merge_user_settings('alice', {'measurement': silence_for_today(
+            time.time(), 63.0, about_sense_leads=True)})
+        today, connect = time.time, fake_rm.open_resource
+
+        def tomorrow(*args, **kwargs):
+            monkeypatch.setattr(time, 'time', lambda: today() + 86400.0)
+            return connect(*args, **kwargs)
+        monkeypatch.setattr(fake_rm, 'open_resource', tomorrow)
+        _start(client)
+        assert [detail['voltage_v'] for detail in _go_through(client)] == [210.0]
+
+    def test_a_silence_given_for_as_much_does(self, swapped, config, fake_rm):
+        config.merge_user_settings('alice', {'measurement': silence_for_today(
+            time.time(), 210.0, about_sense_leads=True)})
         _start(swapped)
         assert _go_through(swapped) == []
         assert _was_on(fake_rm)
 
     def test_nor_does_identifying_it_first(self, swapped, config, fake_rm):
         """Who swaps the instrument identifies it: the silence was for the other."""
-        config.merge_user_settings('alice', {'measurement': {
-            'safety_sense_lead_silenced_until': 4e9, 'safety_sense_lead_silenced_v': 63.0}})
+        config.merge_user_settings('alice', {'measurement': silence_for_today(
+            time.time(), 63.0, about_sense_leads=True)})
         _identify(swapped)
         assert _resolve(swapped)['hazard']['will_prompt']
 

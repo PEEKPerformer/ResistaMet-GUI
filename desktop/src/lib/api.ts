@@ -7,7 +7,7 @@
 // backend gave rather than one it made up.
 
 import type { BackendInfo } from "./backend";
-import type { ClientInfo, ConfigStatus, Mode, RunRequest, SettingsWarning } from "../generated/settings";
+import type { ClientInfo, ConfigStatus, HazardPreview, Mode, RunRequest, SettingsWarning } from "../generated/settings";
 import type { EventEnvelope } from "../generated/events";
 import type {
   ConnectionDiagnosis,
@@ -55,20 +55,6 @@ export interface Issue {
   severity: "error" | "warning";
 }
 
-export interface Hazard {
-  hazardous: boolean;
-  voltage_v: number | null;
-  threshold_v: number;
-  /** Whether the run will ask before the output turns on. Absent from a
-   *  backend that does not say; the profile's silence tells then. */
-  will_prompt?: boolean | null;
-  /** What the settings ask for: below `voltage_v` only where a lost sense
-   *  lead takes a 4-wire sweep there. */
-  asked_v?: number | null;
-  /** When the silence that covers this run ends, a Unix time. */
-  silenced_until?: number | null;
-}
-
 export interface Resolved {
   settings: Record<string, Record<string, unknown>>;
   derived: Record<string, unknown>;
@@ -77,7 +63,7 @@ export interface Resolved {
   /** What the run will warn about once it is going (a rate the timing cannot
    *  reach, a four-point power above its warning threshold). Never blocks. */
   warnings: SettingsWarning[];
-  hazard: Hazard | null;
+  hazard: HazardPreview | null;
 }
 
 interface ModeSchema {

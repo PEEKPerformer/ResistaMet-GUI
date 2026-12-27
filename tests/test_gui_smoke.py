@@ -346,118 +346,112 @@ class TestSpotManagement:
 
 
 class TestSafetyWarningSilence:
-    """The safety-warning 'don't show again' checkbox must survive a restart."""
+    """The question before a hazardous run, and the box in it for the rest of today."""
 
-    @staticmethod
-    def _hazardous(main_window, username):
-        # A freshly added profile, so the reload below proves the save reached
-        # this user's entry and not only the fixture's "test_user". Nothing
-        # carries over between tests either way: main_window builds its
-        # config under the test's own tmp_path.
-        main_window.config_manager.add_user(username)
-        main_window.current_user = username
-        main_window.user_settings = main_window.config_manager.get_user_settings(username)
-        m = main_window.user_settings['measurement']
-        m['safety_voltage_warn_v'] = 30.0
-        m['safety_voltage_warn_silenced'] = False
-        m['res_cable_null'] = 1.234
-        # The hazard check runs on the gathered settings, so the widget is
-        # what decides.
-        main_window.tab_voltage_source.vsource_voltage.setValue(60.0)
-
-    @staticmethod
-    def _silence(main_window, monkeypatch, checked=True):
+    @pytest.fixture
+    def shown(self, main_window, monkeypatch):
+        """The questions asked, and the text of each one's box. Ticked: see ``ticks``."""
         from PySide6.QtWidgets import QCheckBox, QMessageBox
-        monkeypatch.setattr(QMessageBox, 'exec', lambda self: QMessageBox.Ok)
-        monkeypatch.setattr(QCheckBox, 'isChecked', lambda self: checked)
-        settings = main_window.gather_settings_for_mode('source_v')
-        return main_window._confirm_voltage_safety('source_v', settings)
+        # A freshly added profile, so a reload proves the save reached this
+        # user's entry and not only the fixture's "test_user".
+        main_window.config_manager.add_user('ana')
+        main_window.current_user = 'ana'
+        main_window.user_settings = main_window.config_manager.get_user_settings('ana')
+        main_window.user_settings['measurement']['res_cable_null'] = 1.234
+        asked = []
 
-    def test_silence_persists_across_reload(self, main_window, monkeypatch):
-        from resistamet_gui.config import ConfigManager
-        self._hazardous(main_window, 'silence_persists_user')
-        assert self._silence(main_window, monkeypatch) is True
+        def answer(box):
+            box.checkBox().setChecked(self.ticks)
+            asked.append((box.text(), box.checkBox().text()))
+            return QMessageBox.Ok
+        monkeypatch.setattr(QMessageBox, 'exec', answer)
+        # save_settings confirms with a modal box; offscreen it would block.
+        monkeypatch.setattr(QMessageBox, 'information', staticmethod(lambda *a, **k: None))
+        return asked
 
-        reloaded = ConfigManager(config_file=main_window.config_manager.config_file)
-        settings = reloaded.get_user_settings(main_window.current_user)
-        assert settings['measurement']['safety_voltage_warn_silenced'] is True
-
-    def test_cable_null_not_persisted(self, main_window, monkeypatch):
-        import json
-        self._hazardous(main_window, 'cable_null_user')
-        self._silence(main_window, monkeypatch)
-
-        with open(main_window.config_manager.config_file) as f:
-            on_disk = json.load(f)
-        stored = on_disk['user_settings'][main_window.current_user]['measurement']
-        assert stored['safety_voltage_warn_silenced'] is True
-        assert 'res_cable_null' not in stored
-
-    def test_unchecked_box_persists_nothing(self, main_window, monkeypatch):
-        from resistamet_gui.config import ConfigManager
-        self._hazardous(main_window, 'unchecked_user')
-        self._silence(main_window, monkeypatch, checked=False)
-
-        reloaded = ConfigManager(config_file=main_window.config_manager.config_file)
-        settings = reloaded.get_user_settings(main_window.current_user)
-        assert settings['measurement']['safety_voltage_warn_silenced'] is False
-
-
-class TestTimedSafetySilence:
-    """A timed silence (saved from the desktop prompt) silences the window too."""
+    ticks = True
 
     @staticmethod
-    def _shown(main_window, monkeypatch, until):
-        shown = []
-        from PySide6.QtWidgets import QMessageBox
-        monkeypatch.setattr(QMessageBox, 'exec',
-                            lambda self: shown.append(self.text()) or QMessageBox.Ok)
-        m = main_window.user_settings['measurement']
-        m['safety_voltage_warn_v'] = 30.0
-        m['safety_voltage_warn_silenced'] = False
-        m['safety_voltage_warn_silenced_until'] = until
-        main_window.tab_voltage_source.vsource_voltage.setValue(60.0)
+    def _run(main_window, volts):
+        # The check runs on the gathered settings, so the widget decides.
+        main_window.tab_voltage_source.vsource_voltage.setValue(volts)
         settings = main_window.gather_settings_for_mode('source_v')
         assert main_window._confirm_voltage_safety('source_v', settings) is True
-        return shown
-
-    def test_a_future_time_shows_no_modal(self, main_window, monkeypatch):
-        import time
-        assert self._shown(main_window, monkeypatch, time.time() + 3600.0) == []
-
-    def test_an_expired_time_shows_it_again(self, main_window, monkeypatch):
-        import time
-        assert len(self._shown(main_window, monkeypatch, time.time() - 1.0)) == 1
-
-    @pytest.fixture(autouse=True)
-    def _no_saved_box(self, monkeypatch):
-        # save_settings confirms with a modal box; offscreen it would block.
-        from PySide6.QtWidgets import QMessageBox
-        monkeypatch.setattr(QMessageBox, 'information', staticmethod(lambda *a, **k: None))
 
     @staticmethod
-    def _dialog(main_window, until):
-        from resistamet_gui.ui.dialogs import SettingsDialog
-        main_window.config_manager.update_user_settings('test_user', {'measurement': {
-            **main_window.config_manager.get_user_settings('test_user')['measurement'],
-            'safety_voltage_warn_silenced': False,
-            'safety_voltage_warn_silenced_until': until}})
-        return SettingsDialog(main_window.config_manager, 'test_user', main_window)
+    def _stored(main_window):
+        from resistamet_gui.config import ConfigManager
+        reloaded = ConfigManager(config_file=main_window.config_manager.config_file)
+        return reloaded.get_user_settings(main_window.current_user)['measurement']
 
-    def test_settings_shows_it_and_unchecking_clears_it(self, main_window):
+    def test_ticked_it_holds_today_up_to_the_voltage_shown(self, main_window, shown):
+        self._run(main_window, 40.0)
+        assert [box for _text, box in shown] == ["Don't ask again today, up to 40 V"]
+        self._run(main_window, 35.0)
+        assert len(shown) == 1
+        # And after a restart, until a higher voltage.
+        main_window.user_settings = main_window.config_manager.get_user_settings('ana')
+        self._run(main_window, 40.0)
+        assert len(shown) == 1
+        self._run(main_window, 200.0)
+        assert len(shown) == 2 and '200 V' in shown[1][0]
+
+    def test_it_ends_with_the_day(self, main_window, shown, monkeypatch):
         import time
-        dialog = self._dialog(main_window, time.time() + 3600.0)
-        box = dialog.safety_voltage_warn_silenced
-        assert box.isChecked()
-        assert 'until' in box.text()
+        self._run(main_window, 40.0)
+        today = time.time
+        monkeypatch.setattr(time, 'time', lambda: today() + 86400.0)
+        self._run(main_window, 40.0)
+        assert len(shown) == 2
 
-        box.setChecked(False)
-        dialog.save_settings()
-        stored = main_window.config_manager.get_user_settings('test_user')['measurement']
-        assert stored['safety_voltage_warn_silenced'] is False
-        assert stored['safety_voltage_warn_silenced_until'] is None
-        dialog.close()
+    def test_cable_null_not_persisted(self, main_window, shown):
+        import json
+        self._run(main_window, 60.0)
+        with open(main_window.config_manager.config_file) as f:
+            stored = json.load(f)['user_settings']['ana']['measurement']
+        assert stored['safety_voltage_warn_silenced_v'] == 60.0
+        assert 'res_cable_null' not in stored
 
+    def test_unticked_it_stores_nothing_and_asks_every_time(self, main_window, shown):
+        self.ticks = False
+        self._run(main_window, 60.0)
+        self._run(main_window, 60.0)
+        assert len(shown) == 2
+        assert self._stored(main_window)['safety_voltage_warn_silenced_until'] is None
+
+    def test_the_old_silence_for_ever_asks(self, main_window, shown):
+        main_window.user_settings['measurement']['safety_voltage_warn_silenced'] = True
+        self._run(main_window, 60.0)
+        assert len(shown) == 1
+
+    @pytest.mark.parametrize('about_sense_leads', [False, True])
+    def test_settings_shows_it_while_it_lasts_and_can_end_it(self, main_window, shown,
+                                                             about_sense_leads):
+        import time
+        from resistamet_gui.safety import silence_for_today
+        from resistamet_gui.ui.dialogs import SettingsDialog
+        manager = main_window.config_manager
+
+        def dialog():
+            return SettingsDialog(manager, 'ana', main_window)
+        assert all(box.isHidden() for box in dialog().silences.values())
+
+        given = silence_for_today(time.time(), 60.0, about_sense_leads)
+        manager.merge_user_settings('ana', {'measurement': given})
+        left_alone = dialog()
+        box = left_alone.silences[about_sense_leads]
+        assert not box.isHidden() and box.isChecked() and '60 V' in box.text()
+        assert left_alone.silences[not about_sense_leads].isHidden()
+        left_alone.save_settings()
+        assert given.items() <= self._stored(main_window).items()
+
+        ended = dialog()
+        ended.silences[about_sense_leads].setChecked(False)
+        ended.save_settings()
+        assert not any(self._stored(main_window)[key] for key in given)
+
+
+class TestASweepWithLostSenseLeads:
     def test_a_lost_sense_lead_is_asked_about_and_silenced_by_itself(self, main_window,
                                                                       monkeypatch):
         import time
@@ -477,13 +471,13 @@ class TestTimedSafetySilence:
         main_window._confirm_voltage_safety('sweep', settings)
         assert len(shown) == 1
         # At another address there is another instrument, not known yet.
-        main_window.user_settings['measurement']['safety_sense_lead_silenced_until'] = None
+        main_window.user_settings['measurement']['safety_sense_lead_silenced_v'] = None
         elsewhere = {**settings, 'measurement': {
             **settings['measurement'], 'gpib_address': 'GPIB0::7::INSTR'}}
         main_window._confirm_voltage_safety('sweep', elsewhere)
         assert len(shown) == 2 and 'up to 1100 V' in shown[1]
         stored = main_window.config_manager.get_user_settings(main_window.current_user)
-        assert stored['measurement']['safety_voltage_warn_silenced'] is False
+        assert stored['measurement']['safety_voltage_warn_silenced_until'] is None
         assert stored['measurement']['safety_sense_lead_silenced_until'] > time.time()
         # For what the question said, and the run is told both.
         assert stored['measurement']['safety_sense_lead_silenced_v'] == 210.0
@@ -520,29 +514,6 @@ class TestTimedSafetySilence:
         main_window.measurement_worker.voltage_question.emit({'explanation': 'It is a 2400.'})
         assert said[0][1] == 'It is a 2400.' and made[1] is False
         main_window.on_worker_finished()
-
-    def test_settings_shows_the_sense_lead_silence_and_clears_it(self, main_window):
-        import time
-        main_window.config_manager.merge_user_settings('test_user', {'measurement': {
-            'safety_sense_lead_silenced_until': time.time() + 3600.0}})
-        dialog = self._dialog(main_window, None)
-        assert dialog.safety_sense_lead_silenced.isChecked()
-        assert not dialog.safety_voltage_warn_silenced.isChecked()
-        dialog.safety_sense_lead_silenced.setChecked(False)
-        dialog.save_settings()
-        stored = main_window.config_manager.get_user_settings('test_user')['measurement']
-        assert stored['safety_sense_lead_silenced_until'] is None
-        dialog.close()
-
-    def test_settings_left_alone_keeps_the_timed_silence(self, main_window):
-        import time
-        until = time.time() + 3600.0
-        dialog = self._dialog(main_window, until)
-        dialog.save_settings()
-        stored = main_window.config_manager.get_user_settings('test_user')['measurement']
-        assert stored['safety_voltage_warn_silenced'] is False
-        assert stored['safety_voltage_warn_silenced_until'] == until
-        dialog.close()
 
 
 class TestOutputSectionDelivered:
@@ -581,7 +552,6 @@ class TestHazardUsesGatheredSettings:
         monkeypatch.setattr(QMessageBox, 'exec', lambda self: shown.append(self.text()) or QMessageBox.Ok)
         m = main_window.user_settings['measurement']
         m['safety_voltage_warn_v'] = 30.0
-        m['safety_voltage_warn_silenced'] = False
         m['vsource_voltage'] = profile_v
         main_window.tab_voltage_source.vsource_voltage.setValue(widget_v)
         return shown, main_window.gather_settings_for_mode('source_v')

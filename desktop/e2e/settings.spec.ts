@@ -1,6 +1,7 @@
 // Settings as a person uses them, and what is in config.json afterwards.
 
 import { join } from "node:path";
+import { silencedToday } from "./harness/backend.ts";
 import { expect, test } from "./harness/test.ts";
 
 test("a changed setting is on the disk at once, and says what it was until it is put back", async ({ app, backend }) => {
@@ -101,17 +102,16 @@ test("a cable null is in sight and can be taken out", async ({ app, backend }) =
 
 test("a silenced voltage warning is called that, and one press ends it", async ({ app, backend }) => {
   await backend.addOperator("Ada");
-  await backend.call("PATCH", "/profiles/Ada", { measurement: { safety_voltage_warn_silenced: true, safety_voltage_warn_v: 60 } });
+  await backend.call("PATCH", "/profiles/Ada", { measurement: { ...silencedToday(62), safety_voltage_warn_v: 60 } });
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.openSettings("Voltage warning");
-  await expect(app.main).toContainText("Ada is not asked");
-  // And nothing on the page says otherwise.
-  await expect(app.main).not.toContainText("asks before its output turns on");
+  await expect(app.main).toContainText("Ada is not asked again today, up to 62 V");
+  await expect(app.main).toContainText("A run of Ada that can put more than 62 V on the leads asks before its output turns on.");
   await expect(app.main).toContainText("30 V to 60 V is not asked about");
   await app.main.getByRole("button", { name: "Ask again" }).click();
   await expect(app.main).not.toContainText("Ada is not asked");
   await expect(app.main).toContainText("A run of Ada that can put 60 V or more on the leads asks before its output turns on.");
-  await expect.poll(async () => (await backend.config()).user_settings.Ada.measurement.safety_voltage_warn_silenced).toBe(false);
+  await expect.poll(async () => (await backend.config()).user_settings.Ada.measurement).toMatchObject({ safety_voltage_warn_silenced_until: null, safety_voltage_warn_silenced_v: null });
 });
 
 test("the instrument that answers is named with what it is", async ({ app }) => {

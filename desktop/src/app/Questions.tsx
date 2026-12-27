@@ -13,7 +13,7 @@ import { reasonText } from "../lib/apiError";
 import { fppCurrentDecision, type FppCurrentDetail } from "../lib/fppCurrentDecision";
 import { touchThreshold } from "../lib/outputState";
 import { plainDetail, words, type DetailLine } from "../lib/promptDetail";
-import { LEAD_SILENCE_CHOICES, SILENCE_CHOICES, silenceFields, type SilenceChoice } from "../lib/safetySilence";
+import { silenceChoices, type SilenceChoice } from "../lib/safetySilence";
 import { touchSafety } from "../lib/touchSafety";
 import { profileChanged } from "../state/profileRevision";
 import { useSession } from "../state/session";
@@ -92,13 +92,13 @@ function TouchSafety({ prompt }: { prompt: PendingPrompt }) {
       silence={
         // It would spare the runs a person starts, never an agent's.
         asker ? undefined : (
-          <Segmented look="quiet" label="Next time" options={leadOnly ? LEAD_SILENCE_CHOICES : SILENCE_CHOICES} value={silence} onChange={setSilence} disabled={busy} />
+          <Segmented look="quiet" label="Next time" options={silenceChoices(volts, leadOnly)} value={silence} onChange={setSilence} disabled={busy} />
         )
       }
       busy={busy}
       error={error}
       onCancel={() => void answer("cancel")}
-      onConfirm={() => void answer("acknowledge", { ...silenceFields(silence) })}
+      onConfirm={() => void answer("acknowledge", silence === "today" ? { silence_today: true } : {})}
     />
   );
 }

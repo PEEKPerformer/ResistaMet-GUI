@@ -21,6 +21,7 @@ from fastapi.testclient import TestClient
 from resistamet_gui.api import create_app
 from resistamet_gui.api.app import AGENT_ROLE
 from resistamet_gui.config import ConfigManager
+from resistamet_gui.safety import silence_for_today
 from resistamet_gui.session.emitter import ListSink
 from resistamet_gui.session.manager import MeasurementSession
 
@@ -36,7 +37,6 @@ def config(tmp_path):
         'file': {'data_directory': str(tmp_path / 'data'), 'auto_save_interval': 60},
         'measurement': {'sampling_rate': 50.0, 'settling_time': 0.0,
                          'safety_voltage_warn_v': 30.0,
-                         'safety_voltage_warn_silenced': False,
                          'vsource_voltage': 60.0, 'vsource_current_compliance': 0.1,
                          'vsource_duration_hours': 0.0},
     })
@@ -105,7 +105,7 @@ def _end(ui):
 def _silence(ui):
     """What a person does to stop being asked: only the window may."""
     response = ui.patch('/profiles/alice',
-                        json={'measurement': {'safety_voltage_warn_silenced': True}})
+                        json={'measurement': silence_for_today(time.time(), 60.0)})
     assert response.status_code == 200
 
 
@@ -213,7 +213,7 @@ class TestAnAgentsHazardousRunAlwaysAsks:
             self, agent, ui, fake_rm, sink):
         """The person's answer is theirs to give; the next agent run asks again.
 
-        The answer's ``silence_for_profile`` is logged, as on any run, and
+        The answer's ``silence_today`` is logged, as on any run, and
         saved to the profile; it silences the person's own runs and never
         reaches an agent's.
         """
@@ -221,12 +221,12 @@ class TestAnAgentsHazardousRunAlwaysAsks:
         assert _wait_for(lambda: _pending(agent) is not None)
         answered = ui.post('/session/prompt', json={
             'prompt_id': _pending(ui)['prompt_id'], 'choice': 'acknowledge',
-            'fields': {'silence_for_profile': True}})
+            'fields': {'silence_today': True}})
         assert answered.status_code == 200
         assert _wait_for(lambda: sink.of_type('sample'))
         assert 'safety_silenced' in [e.payload['code'] for e in sink.of_type('log')]
         _end(ui)
-        assert ui.get('/profiles/alice').json()['measurement']['safety_voltage_warn_silenced']
+        assert ui.get('/profiles/alice').json()['measurement']['safety_voltage_warn_silenced_v'] == 60.0
 
         assert _start(agent).status_code == 202
         assert _wait_for(lambda: _pending(agent) is not None)
@@ -325,30 +325,34 @@ class TestThePreviewSaysWhetherStartWillAsk:
         _end(ui)
         return len(sink.of_type('prompt')) > before
 
-    @pytest.mark.parametrize('stored, volts, silence', [
-        ({}, 60.0, None),
-        ({}, 5.0, None),
-        ({'safety_voltage_warn_v': 0.0}, 60.0, None),
-        ({'safety_voltage_warn_silenced': True}, 60.0, 'until_changed'),
-        ({'safety_voltage_warn_silenced_until': 4102444800.0}, 60.0, 'until_time'),  # 2100
-        ({'safety_voltage_warn_silenced_until': 1.0}, 60.0, None),  # long over
+    @pytest.mark.parametrize('stored, given_for, volts, silenced', [
+        ({}, None, 60.0, False),
+        ({}, None, 5.0, False),
+        ({'safety_voltage_warn_v': 0.0}, None, 60.0, False),
+        ({}, 60.0, 60.0, True),
+        ({}, 40.0, 60.0, False),
+        ({'safety_voltage_warn_silenced': True}, None, 60.0, False),    # for ever, from before
+        ({'safety_voltage_warn_silenced_until': 1.0, 'safety_voltage_warn_silenced_v': 60.0},
+         None, 60.0, False),                                            # long over
     ])
     @pytest.mark.parametrize('who', ['ui', 'agent'])
-    def test_as_the_run_then_does(self, request, ui, config, fake_rm, sink, who, stored, volts,
-                                  silence):
+    def test_as_the_run_then_does(self, request, ui, config, fake_rm, sink, who, stored,
+                                  given_for, volts, silenced):
         client = request.getfixturevalue(who)
+        if given_for:
+            stored = silence_for_today(time.time(), given_for)
         config.merge_user_settings('alice', {'measurement': stored})
         hazard = self._preview(client, volts)
 
         assert hazard['will_prompt'] is self._is_asked(client, ui, sink, volts)
         # A silence is a person's, for their own runs.
-        assert hazard['silenced'] is (silence is not None and who == 'ui')
-        assert hazard['silenced_until'] == \
-            (4102444800.0 if silence == 'until_time' and who == 'ui' else None)
+        assert hazard['silenced'] is (silenced and who == 'ui')
+        assert (hazard['silenced_until'], hazard['silenced_up_to_v']) == (
+            (stored['safety_voltage_warn_silenced_until'], 60.0) if hazard['silenced']
+            else (None, None))
 
     def test_a_silence_is_told_below_the_threshold_too(self, ui):
-        ui.patch('/profiles/alice', json={
-            'measurement': {'safety_voltage_warn_silenced': True}})
+        _silence(ui)
         hazard = self._preview(ui, volts=5.0)
         assert (hazard['hazardous'], hazard['silenced'], hazard['will_prompt']) == \
             (False, True, False)
@@ -416,7 +420,6 @@ class TestTheServerStampsWhoStartedTheRun:
         assert parse_metadata(path)['started_by'] == who
 
 
-DAY = 86400.0
 
 
 class TestAnsweringTheSafetyPromptSavesTheSilence:
@@ -436,40 +439,24 @@ class TestAnsweringTheSafetyPromptSavesTheSilence:
         reloaded = ConfigManager(config_file=config.config_file)
         return reloaded.get_user_settings('alice')['measurement']
 
-    def test_silence_for_profile_saves_the_flag(self, ui, config, fake_rm, sink):
-        assert self._answer(ui, self._asked(ui), silence_for_profile=True).status_code == 200
-        _end(ui)
-
-        stored = self._stored(config)
-        assert stored['safety_voltage_warn_silenced'] is True
-        assert stored['safety_voltage_warn_silenced_until'] is None
-
-    def test_silence_for_days_saves_when_it_runs_out(self, ui, config, fake_rm, sink):
+    def test_the_rest_of_today_up_to_the_voltage_that_was_shown(self, ui, config, fake_rm, sink):
         prompt = self._asked(ui)
         before = time.time()
-        assert self._answer(ui, prompt, silence_for_days=7).status_code == 200
-        after = time.time()
+        assert self._answer(ui, prompt, silence_today=True).status_code == 200
         _end(ui)
 
         stored = self._stored(config)
-        assert before + 7 * DAY <= stored['safety_voltage_warn_silenced_until'] <= after + 7 * DAY
-        assert stored['safety_voltage_warn_silenced'] is False
+        # Today ends within 25 hours, on the longest day there is.
+        assert before < stored['safety_voltage_warn_silenced_until'] <= before + 25 * 3600.0
+        assert stored['safety_voltage_warn_silenced_v'] == prompt['detail']['voltage_v'] == 60.0
+        assert stored['safety_sense_lead_silenced_until'] is None
         log = [e.payload['message'] for e in sink.of_type('log')
                if e.payload['code'] == 'safety_silenced']
-        assert log == ["Touch-safety warning silenced for this profile for 7 days."]
+        assert log == ["Touch-safety warning silenced for this profile until midnight, up to 60 V."]
 
-    def test_a_fraction_of_a_day_is_a_number_of_days_too(self, ui, config, fake_rm, sink):
-        prompt = self._asked(ui)
-        before = time.time()
-        assert self._answer(ui, prompt, silence_for_days=0.5).status_code == 200
-        _end(ui)
-        assert self._stored(config)['safety_voltage_warn_silenced_until'] >= before + 0.5 * DAY
-
-    @pytest.mark.parametrize('fields', [{'silence_for_profile': True},
-                                         {'silence_for_days': 7}])
-    def test_cancel_saves_nothing(self, ui, config, fake_rm, sink, fields):
+    def test_cancel_saves_nothing(self, ui, config, fake_rm, sink):
         before = self._stored(config)
-        assert self._answer(ui, self._asked(ui), choice='cancel', **fields).status_code == 200
+        assert self._answer(ui, self._asked(ui), choice='cancel', silence_today=True).status_code == 200
         assert _wait_for(lambda: ui.get('/session').json()['state'] == 'idle')
 
         assert self._stored(config) == before
@@ -477,20 +464,17 @@ class TestAnsweringTheSafetyPromptSavesTheSilence:
 
     def test_asking_for_no_silence_saves_nothing(self, ui, config, fake_rm, sink):
         before = self._stored(config)
-        assert self._answer(ui, self._asked(ui), silence_for_profile=False).status_code == 200
+        assert self._answer(ui, self._asked(ui), silence_today=False).status_code == 200
         _end(ui)
         assert self._stored(config) == before
 
     @pytest.mark.parametrize('fields', [
         {'silence_forever': True},
-        {'silence_for_days': 0},
-        {'silence_for_days': -1},
-        {'silence_for_days': 366},
-        {'silence_for_days': '7'},
-        {'silence_for_days': True},
-        {'silence_for_days': None, 'note': 'x'},
-        {'silence_for_profile': 'yes'},
-        {'silence_for_profile': True, 'silence_for_days': 7},
+        {'silence_for_profile': True},      # what it took before
+        {'silence_for_days': 7},
+        {'silence_today': 'yes'},
+        {'silence_today': 1},
+        {'silence_today': True, 'note': 'x'},
     ])
     def test_fields_it_does_not_take_are_refused_and_it_stays_pending(
             self, ui, config, fake_rm, sink, fields):
@@ -509,7 +493,7 @@ class TestAnsweringTheSafetyPromptSavesTheSilence:
 
     def test_a_silence_saved_at_the_prompt_spares_the_window_s_next_run(
             self, ui, config, fake_rm, sink):
-        assert self._answer(ui, self._asked(ui), silence_for_days=7).status_code == 200
+        assert self._answer(ui, self._asked(ui), silence_today=True).status_code == 200
         _end(ui)
 
         run_id = _start(ui).json()['run_id']
@@ -519,7 +503,7 @@ class TestAnsweringTheSafetyPromptSavesTheSilence:
 
     def test_but_not_an_agent_s_next_run(self, ui, agent, config, fake_rm, sink):
         """mcp_layer.md M5: the silence is for the runs the person starts."""
-        assert self._answer(ui, self._asked(ui), silence_for_days=7).status_code == 200
+        assert self._answer(ui, self._asked(ui), silence_today=True).status_code == 200
         _end(ui)
 
         assert self._asked(agent)['kind'] == 'safety_voltage_ack'
@@ -529,6 +513,6 @@ class TestAnsweringTheSafetyPromptSavesTheSilence:
     def test_an_agent_cannot_answer_it_to_save_one(self, ui, agent, config, fake_rm, sink):
         before = self._stored(config)
         prompt = self._asked(ui)
-        assert self._answer(agent, prompt, silence_for_profile=True).status_code == 403
+        assert self._answer(agent, prompt, silence_today=True).status_code == 403
         assert self._stored(config) == before
         _end(ui)

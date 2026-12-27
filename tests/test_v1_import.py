@@ -122,6 +122,11 @@ class TestTheOffer:
         assert not any(f'{s.section}.{s.key}' == setting
                        for s in _operator(found, 'Ana').settings)
 
+    def test_a_silenced_warning_is_said_to_start_switched_on(self, source, config):
+        """This version has no such key any more, and that is not the reason."""
+        (item,) = _left_out(offer(str(source), config), 'measurement.safety_voltage_warn_silenced')
+        assert 'voltage warning starts switched on' in item.reason
+
     def test_a_lower_warning_threshold_comes_along(self, source, config):
         _edit(source, lambda data: data['user_settings']['Ana']['measurement'].update(
             safety_voltage_warn_v=10.0))
@@ -175,7 +180,7 @@ class TestBringingIn:
         bring_in(_choose(source, _add('Ana'), _add('Cy')), config)
         ana, cy = config.get_user_settings('Ana'), config.get_user_settings('Cy')
         assert ana['measurement']['res_cable_null'] == 0.0
-        assert ana['measurement']['safety_voltage_warn_silenced'] is False
+        assert not any('safety_voltage_warn_silenced' in who['measurement'] for who in (ana, cy))
         assert ana['measurement']['safety_voltage_warn_v'] == 30.0
         assert ana['output']['format'] == 'csv'
         assert cy['measurement']['sampling_rate'] == 10.0

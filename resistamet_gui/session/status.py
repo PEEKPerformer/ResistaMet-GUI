@@ -13,9 +13,8 @@ the touch-safety question may carry beside its choice.
 """
 from typing import Any, Dict, List, Literal, Optional, Tuple
 
-from pydantic import Field, StrictBool, model_validator
+from pydantic import Field, StrictBool
 
-from ..safety import MAX_SILENCE_DAYS, SECONDS_PER_DAY
 from ..schema.connection import ConnectionDiagnosis
 from .cable_null import CableNullRecord
 from .events import EventModel, InstrumentStatePayload
@@ -43,42 +42,18 @@ class PendingPrompt(EventModel):
 class SafetyAckFields(EventModel):
     """The ``fields`` of an answer to ``safety_voltage_ack``.
 
-    ``silence_for_profile`` silences the warning on the run's profile for
-    good; ``silence_for_days`` for that many days from the answer. Either
-    is saved only with ``acknowledge``: a person who cancelled has not
-    agreed to stop being asked. One or the other, not both. Unknown keys
-    are refused, so a misspelt one is an error rather than a silence that
-    quietly never happened. Where the question was only about a lost sense
-    lead, ``silence_for_days`` silences that question and no other.
+    ``silence_today`` silences the question on the run's profile until midnight
+    and up to the voltage it showed (``safety.silence_for_today``); one about a
+    lost sense lead, for that question and no other. It is saved only with
+    ``acknowledge``: a person who cancelled has not agreed to stop being asked.
+    Unknown keys are refused, so a misspelt one is an error rather than a
+    silence that quietly never happened.
 
     The silence applies to the runs a person starts; a run an agent
     started asks regardless (``docs/design/mcp_layer.md`` M5).
     """
 
-    silence_for_profile: StrictBool = False
-    silence_for_days: Optional[float] = Field(
-        default=None, gt=0.0, le=MAX_SILENCE_DAYS, allow_inf_nan=False, strict=True)
-
-    @model_validator(mode='after')
-    def _one_silence_at_most(self) -> 'SafetyAckFields':
-        if self.silence_for_profile and self.silence_for_days is not None:
-            raise ValueError("send silence_for_profile or silence_for_days, not both")
-        return self
-
-    def profile_change(self, now: float, sense_lead_v: Optional[float] = None) -> Dict[str, Any]:
-        """The ``measurement`` keys to store for this answer; empty for none.
-
-        ``sense_lead_v``: the voltage of a question that was only about a lost
-        sense lead (``only_if_sense_lead_off``); its silence goes no further."""
-        if self.silence_for_profile:
-            return {'safety_voltage_warn_silenced': True}
-        if self.silence_for_days is not None:
-            until = now + self.silence_for_days * SECONDS_PER_DAY
-            if sense_lead_v is not None:
-                return {'safety_sense_lead_silenced_until': until,
-                        'safety_sense_lead_silenced_v': sense_lead_v}
-            return {'safety_voltage_warn_silenced_until': until}
-        return {}
+    silence_today: StrictBool = False
 
 
 class InstrumentInfo(EventModel):

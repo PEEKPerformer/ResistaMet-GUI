@@ -4,10 +4,10 @@
 // comes after Start.
 
 import type { Resolved } from "../api";
-import { timedSilenceEnd } from "../safetySilence.ts";
+import type { HazardPreview } from "../../generated/settings";
 
-export function startNote(resolved: Resolved | null, nowMs: number): string | undefined {
-  return [hazardNote(resolved, nowMs), rateNote(resolved)].filter(Boolean).join(" ") || undefined;
+export function startNote(resolved: Resolved | null): string | undefined {
+  return [hazardNote(resolved), rateNote(resolved)].filter(Boolean).join(" ") || undefined;
 }
 
 /** The rate there will be, once more is asked for than these settings allow:
@@ -18,13 +18,14 @@ export function rateNote(resolved: Pick<Resolved, "derived" | "warnings"> | null
   return `Reads at about ${Number(most.toPrecision(2))}\u00a0Hz.`;
 }
 
-export function hazardNote(resolved: Pick<Resolved, "hazard" | "settings"> | null, nowMs: number): string | null {
-  const hazard = resolved?.hazard ?? null;
-  if (resolved === null || hazard === null || !hazard.hazardous) return null;
-  const lost = typeof hazard.asked_v === "number" && typeof hazard.voltage_v === "number" && hazard.asked_v < hazard.voltage_v;
-  const volts = `${lost ? "Up to " : ""}${hazard.voltage_v}\u00a0V on the leads${lost ? " if a sense lead comes off" : ""}, touch threshold ${hazard.threshold_v}\u00a0V.`;
-  const measurement = resolved.settings.measurement ?? {};
-  const until = hazard.silenced_until ? new Date(hazard.silenced_until * 1000) : timedSilenceEnd(measurement, nowMs);
-  if (hazard.will_prompt ?? !(until !== null || measurement.safety_voltage_warn_silenced === true)) return `${volts} Asks before it turns on.`;
-  return `${volts} Will not ask${until ? ` until ${until.toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}: silenced for this profile.`;
+type Hazard = Pick<HazardPreview, "hazardous" | "voltage_v" | "asked_v" | "threshold_v" | "will_prompt" | "silenced_up_to_v">;
+
+export function hazardNote(resolved: { hazard: Hazard | null } | null): string | null {
+  const hazard = resolved?.hazard;
+  if (!hazard?.hazardous) return null;
+  const { voltage_v: volts, asked_v: asked } = hazard;
+  const lost = asked !== null && volts !== null && asked < volts;
+  return `${lost ? "Up to " : ""}${volts}\u00a0V on the leads${lost ? " if a sense lead comes off" : ""}, touch threshold ${hazard.threshold_v}\u00a0V. ${hazard.will_prompt ? "Asks before it turns on." : silenced(hazard)}`;
 }
+
+export const silenced = ({ silenced_up_to_v: volts }: Pick<Hazard, "silenced_up_to_v">): string => `Will not ask: silenced today, up to ${volts}\u00a0V.`;
