@@ -98,8 +98,9 @@ class RunResults:
     def leg_incomplete(self, direction: str, asked: int, received: int) -> None:
         self._incomplete = {'leg': direction, 'points_asked': asked, 'points_received': received}
 
-    def footer(self, end_reason: str) -> Dict[str, Any]:
-        """The result blocks of the file's footer, each also sent as an event."""
+    def footer(self, end_reason: str, in_doubt: str = '') -> Dict[str, Any]:
+        """The result blocks of the file's footer, each also sent as an event.
+        ``in_doubt``: why a sweep's is not a result, and is not sent as one."""
         blocks: Dict[str, Any] = {}
         if self._untold:
             self._guard(self._tell)
@@ -115,13 +116,14 @@ class RunResults:
         if self._incomplete:
             blocks['sweep_incomplete'] = self._incomplete
         if self._legs:
-            self._guard(lambda: blocks.update(sweep_result=self._sweep_result()))
+            self._guard(lambda: blocks.update(sweep_result=self._sweep_result(not in_doubt)))
         return blocks
 
-    def _sweep_result(self) -> Dict[str, Any]:
+    def _sweep_result(self, send: bool) -> Dict[str, Any]:
         result = asdict(analyse_sweep(self._legs['forward'], self._legs.get('reverse'),
                                       self._sourced))
-        self._events.emit('sweep_result', result)
+        if send:
+            self._events.emit('sweep_result', result)
         # What a sweep of one leg has nothing to say about is not in its footer.
         return {key: value for key, value in result.items() if value is not None}
 

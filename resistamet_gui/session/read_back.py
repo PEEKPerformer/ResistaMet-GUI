@@ -19,6 +19,7 @@ import pyvisa
 
 from ..instrument import ModelSpec
 from .configure import rejected_settings
+from .run_log import local_time
 
 #: Bits of the standard event register, ``*ESR?`` (manual 15-11). Reading it
 #: clears it, and so does ``*CLS``.
@@ -211,6 +212,14 @@ class SettingsCheck:
         self._ended = False
         self._record: Dict[str, Any] = {}
         self._local_key: List[str] = []
+        #: When the settings were last found as they were sent.
+        self._held_at: Optional[str] = None
+
+    @property
+    def in_doubt(self) -> bool:
+        """Whether readings were taken that may not be what was asked for.
+        Also of a run that some other fault had ended by then."""
+        return 'lost' in self._record or self._control.finish_reason == 'state_mismatch'
 
     def before_output(self) -> Optional[str]:
         """Why the run must not start, or None: every setting holds."""
@@ -224,6 +233,7 @@ class SettingsCheck:
                     + ". The run was not started.")
         self._events.log('settings_verified',
             f"Read back {self._record['settings_read_back']} settings: all as sent.")
+        self._held_at = local_time()
         return None
 
     def nothing_refused(self, what: str) -> bool:
@@ -254,8 +264,10 @@ class SettingsCheck:
                    "a setting is not as this run left it")
                 + f" ({when}): " + "; ".join(map(str, wrong)) + ".")
             return False
-        if register & (ESR_EXECUTION_ERROR | ESR_COMMAND_ERROR):
-            return self.nothing_refused("a command of this run")
+        if register & (ESR_EXECUTION_ERROR | ESR_COMMAND_ERROR) and not self.nothing_refused(
+                "a command of this run"):
+            return False
+        self._held_at = local_time()
         return True
 
     def at_end(self) -> None:
@@ -284,6 +296,10 @@ class SettingsCheck:
         block = dict(self._record)
         if self._local_key:
             block['local_key_pressed'] = '; '.join(self._local_key)
+        if self.in_doubt:
+            block['in_doubt'] = (
+                f"the readings since {self._held_at}, when the settings were last checked"
+                if self._held_at else "all readings: the settings were never read back")
         return block
 
     def _stop(self, message: str) -> None:
@@ -294,4 +310,6 @@ class SettingsCheck:
         except Exception:
             pass      # the shutdown sends it again and reports what comes of it
         self._control.fail('state_mismatch')
-        self._events.error('setting_lost', 'smu', message)
+        self._events.error('setting_lost', 'smu', message
+            + f" The readings since {self._held_at[11:19]}, when the settings were last checked, "
+              f"are in doubt.")

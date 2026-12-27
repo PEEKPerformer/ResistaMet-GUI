@@ -43,6 +43,7 @@ from .run_base import RunAbandoned, RunBase
 from .run_header import temperature_factor
 from .run_results import RunResults
 from .run_state import Acquisition, Instrument, RunPlan, Setup
+from .run_text import in_doubt
 from .sweep_run import SweepRun
 
 logger = logging.getLogger(__name__)
@@ -308,7 +309,7 @@ class ContinuousRun(RunBase):
 
     def _add_to_footer(self, footer) -> None:
         footer['instrument_state'] = self._state_check.footer()
-        footer.update(self._results.footer(footer['end_reason']))
+        footer.update(self._results.footer(footer['end_reason'], in_doubt(footer)))
         if 'spot_stats' in footer:
             footer.update(temperature_factor(self.settings['measurement'], footer['spot_stats']))
         footer.update(self._events.said.take())
@@ -318,8 +319,7 @@ class ContinuousRun(RunBase):
     def _after_file(self, footer) -> None:
         if footer and 'spot_stats' in footer:
             self._spot_report = SpotReport(self._events, self._spot_record)
-            self._spot_report.announce(self.filename, footer['spot_stats'],
-                                       self._state_check.verified)
+            self._spot_report.announce(self.filename, footer['spot_stats'], self._state_verified)
         if footer and self._test:
             self._test.announce(self.filename)
         reason = self._control.finish_reason or 'completed'

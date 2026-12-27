@@ -25,7 +25,7 @@ from .question import ask
 from .run_files import data_root
 from .run_statistics import number
 from .run_summary import RunFile
-from .run_text import read_lines
+from .run_text import in_doubt, read_lines
 
 logger = logging.getLogger(__name__)
 
@@ -278,12 +278,14 @@ class NamedTest:
             'unit': '', 'uncertainty': None, 'uncertainty_is': '', 'verdict': None,
             'judged': None, 'line': None, 'values': dict(self._actual)}
         against = [said for said in self._state.values() if said != 'as set']
+        if not against and in_doubt(footer):
+            against.append(in_doubt(footer))
         try:
             result = CALCULATORS[self.definition.calculator].compute(self._measured)
         except NoResult as exc:
             # A run ended by the instrument's state has no usable rows either:
             # the state is the reason, and comes first.
-            why = [*(against if self._state_seen else []), str(exc)]
+            why = [*(against if self._state_seen or in_doubt(footer) else []), str(exc)]
             return {**reported, 'reason': '; '.join(why),
                     'values': {**exc.values, **self._actual}}
         except Exception as exc:

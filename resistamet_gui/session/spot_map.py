@@ -41,6 +41,7 @@ from .map_edits import MapEdit, read_map_edits, record_map_edit
 from .map_files import brief, check_map_id, write_atomically
 from .map_image import MapImage, read_map_image
 from .run_files import MODE_FILE_TAGS, sanitize_path_component
+from .run_text import SETTINGS_MOVED, in_doubt
 from .spot_record import SpotRecord, position_message, spot_record_from_settings
 
 logger = logging.getLogger(__name__)
@@ -535,7 +536,7 @@ def spots_of(runs: List[_Run], edits: Sequence[MapEdit] = ()) -> Tuple[
             candidates.setdefault(spot.index, []).append(_Candidate(
                 _newest_first_key(path, meta), spot, _by_an_agent(meta),
                 cut_short=_cut_short(stats, meta.get('params.target_samples')),
-                strayed=(_sample_name(meta) or whose) != whose))
+                strayed=(_sample_name(meta) or whose) != whose, moved=bool(in_doubt(meta))))
 
     about = {path.name: meta for path, meta in runs}
     spots = []
@@ -559,6 +560,8 @@ class _Candidate(NamedTuple):
     cut_short: str
     #: It is of another sample than the map.
     strayed: bool
+    #: Its settings had moved while it was measured.
+    moved: bool
 
 
 def _cut_short(stats: SpotStats, target: Any) -> str:
@@ -635,6 +638,8 @@ def _why_not(run: _Candidate, now: Optional[_Candidate], left_out: bool) -> str:
     """Why ``run`` does not take the place of ``now``; '' when it does."""
     if run.strayed:
         return f"of another sample, {run.spot.sample.strip()}"
+    if run.moved:
+        return SETTINGS_MOVED
     if now is None or (now.agent and not run.agent):
         return ''
     if run.agent and not now.agent:

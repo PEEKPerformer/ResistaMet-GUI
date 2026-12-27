@@ -359,6 +359,13 @@ class RunBase:
             self._events.error('rows_unwritten', 'file', missing_rows(self.exporter))
         return footer
 
+    @property
+    def _state_verified(self) -> Optional[bool]:
+        """Every reading as asked, by its own status word and by the settings
+        read back since; None without a reading."""
+        verified = self._state_check.verified if self._state_check else None
+        return verified and not self._settings_check.in_doubt
+
     def _conclude(self) -> None:
         """What the readings' states come to, over the whole run."""
         self._state_check.conclude()
@@ -389,7 +396,7 @@ class RunBase:
             'duration_s': 0.0 if self._started is None else steady_clock() - self._started,
             'path': self.filename or None,
             'output_verified': self._output_verified,
-            'state_verified': self._state_check.verified if self._state_check else None,
+            'state_verified': self._state_verified,
         })
         self._control.running = False
 

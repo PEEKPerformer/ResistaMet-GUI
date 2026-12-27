@@ -26,11 +26,12 @@ from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Set, Tu
 
 from ..schema.results import RunEntry, RunFigure
 from . import step_edits
+from .events import QuantityStats
 from .instrument_log import FOLDER as INSTRUMENT_LOG_FOLDER
 from .map_edits import map_edits_path
 from .map_files import is_map_file
 from .old_files import from_the_name
-from .run_entry import OF_A_FILM, NotARun, Record, record_of
+from .run_entry import COMBINED, OF_A_FILM, NotARun, Record, record_of
 from .run_files import PRACTICE_FOLDER
 from .run_text import Unreadable, read_ends, read_lines
 from .spot_map import RUN_SUFFIXES, assemble_runs, map_summary_path
@@ -288,7 +289,9 @@ def _film(summary: Path, records: List[Record], incomplete: bool, about_maps: Se
     why = {**{name: 'measured again' for spot in film.spots for name in spot.superseded},
            **{name: f'left out: {reason}' for name, reason in out.items()},
            **{name: f'not used: {reason}' for name, reason in not_used.items()}}
-    spots = [_under_a_film(entry, entry.name in counted, why.get(entry.name))
+    by_file = {spot.file: spot.stats.rs for spot in film.spots}
+    spots = [_under_a_film(entry, by_file.get(entry.name) if entry.name in counted else None,
+                           why.get(entry.name))
              for entry, _ in sorted(records, key=lambda record: record[0].spot.index)]
     without = sum(entry.state != 'going' and entry.name not in counted | set(why) for entry in spots)
     doubts = [f"{n} spot{'s' if n > 1 else ''} {what}"
@@ -317,10 +320,16 @@ def _film(summary: Path, records: List[Record], incomplete: bool, about_maps: Se
         'error': None})
 
 
-def _under_a_film(entry: RunEntry, counted: bool, why_not: Optional[str]) -> RunEntry:
-    return entry.model_copy(update={
-        'spot': entry.spot.model_copy(update={'counted': counted}),
-        'doubts': entry.doubts + ([why_not] if why_not else [])})
+def _under_a_film(entry: RunEntry, rs: Optional[QuantityStats],
+                  why_not: Optional[str]) -> RunEntry:
+    """``rs``: what the spot counts with, None when it does not."""
+    changes = {'spot': entry.spot.model_copy(update={'counted': rs is not None}),
+               'doubts': entry.doubts + ([why_not] if why_not else [])}
+    if rs is not None and entry.figure.value is None:
+        # A person chose a run that has no number of its own.
+        changes['figure'] = entry.figure.model_copy(update={'value': rs.mean, 'u': rs.u_total,
+                                                            'u_is': COMBINED})
+    return entry.model_copy(update=changes)
 
 
 # ----------------------------------------------------------------- asking

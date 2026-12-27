@@ -14,9 +14,23 @@ import zlib
 from contextlib import contextmanager
 from itertools import dropwhile
 from pathlib import Path
-from typing import BinaryIO, Iterable, Iterator, List, Optional, Tuple, Union
+from typing import Any, BinaryIO, Iterable, Iterator, List, Mapping, Optional, Tuple, Union
 
 from ..data_export import _CSV_END_MARKER, _csv_line, _metadata_line
+
+#: Why the numbers of a run do not count (:func:`in_doubt`).
+SETTINGS_MOVED = "the settings had moved"
+
+
+def in_doubt(end: Mapping[str, Any]) -> str:
+    """Why the numbers of a run do not count, by its end block; '' when they do.
+
+    ``end`` is nested, as the run has it, or flat, as its file has it. No
+    status bit shows a level, so the rows themselves look like any other.
+    """
+    since = end.get('read_back.in_doubt') or (end.get('read_back') or {}).get('in_doubt')
+    return f"{SETTINGS_MOVED}; in doubt are {since}" if since else ''
+
 
 #: What a run wrote when it ended, up to format 2.0. HDF5 keeps all of a
 #: file's attributes in one unordered set, header and end alike; these tell the

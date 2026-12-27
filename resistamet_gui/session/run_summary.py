@@ -29,6 +29,7 @@ from ..constants import F76_HOMOGENEITY_TOLERANCE_PCT
 from ..data_export import Checked, metadata_from_lines
 from .old_files import OLD_BLOCK, old_metadata, todays_columns
 from .run_statistics import NOT_IN_COMPLIANCE, QUANTITIES, Running, RunStatistics, number
+from .run_text import in_doubt
 
 #: Columns that hold words, not numbers.
 TEXT_COLUMNS = ('compliance', 'event')
@@ -158,7 +159,7 @@ def summarise(lines: Iterable[str], first_rows: Optional[int] = None,
         summary['compliance'] = {'rows': sum(kinds.values()), 'kinds': dict(kinds)}
     if 'event' in run.columns:
         summary.update(marks=marks, marks_total=marked)
-    said = result.told(end or {}, partial=first_rows is not None)
+    said = result.judged(end or {}, partial=first_rows is not None)
     if said is not None:
         summary['result'] = {'mode': run.metadata['mode'], **said}
     return _json_safe(summary)
@@ -292,6 +293,15 @@ class _Result:
                 "only some of them were asked for" if partial
                 else "the file records no result" if end
                 else "the run has not finished")
+        return result
+
+    def judged(self, end: Dict[str, Any], partial: bool) -> Optional[Dict[str, Any]]:
+        """``told``, and marked invalid when the run's settings had moved."""
+        result, reason = self.told(end, partial), in_doubt(end)
+        if result is not None and reason:
+            result.update(valid=False, invalid_reason=reason)
+            if 'headline' in result:
+                result['headline'] = f"INVALID result: {reason}. For diagnosis only: {result['headline']}"
         return result
 
     def _analyse(self) -> Dict[str, Any]:

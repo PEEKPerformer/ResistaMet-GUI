@@ -13,7 +13,7 @@ from ..constants import F76_HOMOGENEITY_TOLERANCE_PCT
 from ..schema.results import RunEntry, RunFigure, RunSetting, RunSpot, RunTestName
 from . import run_summary, step_edits
 from .old_files import from_the_name
-from .run_text import Source, read_ends, read_lines
+from .run_text import SETTINGS_MOVED, Source, in_doubt, read_ends, read_lines
 
 INSTRUMENT = 'instrument accuracy'
 COMBINED = 'scatter and instrument accuracy'
@@ -103,7 +103,8 @@ def record_of(source: Source, lines: Iterable[str], folder: str, size: int, modi
         spot=_spot(meta))
     about_the_spot = {key: value for key, value in {**meta, **end}.items()
                       if key.startswith(_OF_A_SPOT) or key in ('sample', 'started_at', 'started_by',
-                                                             'params.target_samples')}
+                                                             'params.target_samples',
+                                                             'read_back.in_doubt')}
     return entry, about_the_spot
 
 
@@ -163,7 +164,9 @@ def _doubts(cut_off: bool, figure: Optional[RunFigure], summary: Dict[str, Any],
         found.append('at the limit' if valueless and not others else f"{limited} at the limit")
     if others:
         found.append('every reading flagged' if valueless and not limited else f"{others} flagged")
-    if result.get('valid') is False or end.get('test_result.valid') is False:
+    if in_doubt(end):
+        found.append(SETTINGS_MOVED)
+    elif result.get('valid') is False or end.get('test_result.valid') is False:
         found.append('not valid')
     elif end.get('test_result.reason'):
         found.append(end['test_result.reason'])
