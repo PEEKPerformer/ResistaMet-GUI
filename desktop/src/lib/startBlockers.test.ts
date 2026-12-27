@@ -4,7 +4,7 @@ import type { Resolved } from "./api.ts";
 import { startBlockers, type StartFacts } from "./startBlockers.ts";
 
 function resolved(over: Partial<Resolved> = {}): Resolved {
-  return { settings: {}, derived: {}, ok: true, issues: [], warnings: [], hazard: null, agent_limits: null, ...over };
+  return { settings: {}, derived: {}, ok: true, issues: [], warnings: [], hazard: null, ...over };
 }
 
 const READY: StartFacts = {

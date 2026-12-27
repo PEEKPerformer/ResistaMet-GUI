@@ -7,7 +7,7 @@
 // backend gave rather than one it made up.
 
 import type { BackendInfo } from "./backend";
-import type { AgentLimitCheck, ClientInfo, ConfigStatus, Mode, RunRequest, SettingsWarning } from "../generated/settings";
+import type { ClientInfo, ConfigStatus, Mode, RunRequest, SettingsWarning } from "../generated/settings";
 import type { EventEnvelope } from "../generated/events";
 import type {
   ConnectionDiagnosis,
@@ -59,12 +59,9 @@ export interface Hazard {
   hazardous: boolean;
   voltage_v: number | null;
   threshold_v: number;
-  reason: string;
   /** Whether the run will ask before the output turns on. Absent from a
    *  backend that does not say; the profile's silence tells then. */
   will_prompt?: boolean | null;
-  /** The voltage in words. */
-  explanation?: string;
   /** What the settings ask for: below `voltage_v` only where a lost sense
    *  lead takes a 4-wire sweep there. */
   asked_v?: number | null;
@@ -81,32 +78,15 @@ export interface Resolved {
    *  reach, a four-point power above its warning threshold). Never blocks. */
   warnings: SettingsWarning[];
   hazard: Hazard | null;
-  /** The verdict a start from an AI agent would get; null when the settings
-   *  have errors. The window itself is never held to it. */
-  agent_limits: AgentLimitCheck | null;
 }
 
 interface ModeSchema {
-  model: string;
-  fields: string[];
-  override_keys: string[];
   /** van der Pauw only: the four wirings its run asks for, in order. */
   wiring?: WiringStep[];
 }
 
 export interface EventPage {
   events: EventEnvelope[];
-  gap: boolean;
-  last_seq: number;
-}
-
-/** What PUT /maps/{id}/image answers. `replaced` names the file the old
- *  image was moved to, when there was one. */
-interface StoredImage {
-  file: string;
-  sha256: string;
-  bytes: number;
-  replaced: string | null;
 }
 
 /** An export the backend has written: its name, and the folder it is in. */
@@ -382,7 +362,7 @@ export class ApiClient {
   }
 
   /** Where `user`'s files go, absolute; without one, the last operator's. */
-  resultsDirectory(user?: string | null): Promise<{ root: string; exists: boolean; separator: string }> {
+  resultsDirectory(user?: string | null): Promise<{ root: string }> {
     return this.request("GET", `/results/directory${user ? `?user=${encodeURIComponent(user)}` : ""}`);
   }
 
@@ -426,10 +406,10 @@ export class ApiClient {
    *  content type. Resolves for 201 (stored) and 200 (already there); an
    *  ApiError 409 means the map holds another image and `replace` would
    *  move it aside, 413 and 415 carry the reason. */
-  async putMapImage(mapId: string, user: string, image: Blob, contentType: string, replace = false): Promise<StoredImage> {
+  async putMapImage(mapId: string, user: string, image: Blob, contentType: string, replace = false): Promise<{ sha256: string }> {
     const query = `user=${encodeURIComponent(user)}${replace ? "&replace=true" : ""}`;
     const response = await this.send("PUT", `/maps/${encodeURIComponent(mapId)}/image?${query}`, image, contentType);
-    return (await response.json()) as StoredImage;
+    return (await response.json()) as { sha256: string };
   }
 
   /** Where the stored photograph sits on the sample. */

@@ -110,8 +110,6 @@ export interface FigureModel {
 
 interface FigureLayout {
   scene: Scene;
-  view: Viewport;
-  mapBox: Box;
   scale: ColorScale;
   /** Spots that are drawn, in drawing order, with their figure positions. */
   placed: { spot: MapSpot; at: Point }[];
@@ -310,8 +308,6 @@ export function layoutFigure(model: FigureModel): FigureLayout {
 
   return {
     scene: { width: FIGURE_WIDTH, height: FIGURE_HEIGHT, fontFamily: palette.fontFamily, background: palette.background, clips, prims },
-    view,
-    mapBox: MAP_BOX,
     scale,
     placed,
   };

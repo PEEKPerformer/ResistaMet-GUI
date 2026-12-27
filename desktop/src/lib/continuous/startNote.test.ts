@@ -5,7 +5,7 @@ import { hazardNote, rateNote } from "./startNote.ts";
 const NOW = Date.UTC(2026, 11, 27, 12);
 const resolved = (will_prompt: boolean | null, hazardous = true, measurement = {}) => ({
   settings: { measurement },
-  hazard: { hazardous, voltage_v: 60, threshold_v: 30, reason: "Voltage", will_prompt },
+  hazard: { hazardous, voltage_v: 60, threshold_v: 30, will_prompt },
 });
 
 test("a dangerous voltage is named before Start, with whether it will be asked about", () => {
@@ -32,7 +32,7 @@ test("a voltage only a lost sense lead leads to is said as that", () => {
   const until = NOW / 1000 + 86400;
   const lost = (will_prompt: boolean, silenced_until: number | null) => ({
     settings: { measurement: {} },
-    hazard: { hazardous: true, voltage_v: 63, asked_v: 1, threshold_v: 30, reason: "Sense lead off", will_prompt, silenced_until },
+    hazard: { hazardous: true, voltage_v: 63, asked_v: 1, threshold_v: 30, will_prompt, silenced_until },
   });
   assert.equal(hazardNote(lost(true, null), NOW), "Up to 63\u00a0V on the leads if a sense lead comes off, touch threshold 30\u00a0V. Asks before it turns on.");
   assert.match(hazardNote(lost(false, until), NOW)!, /Will not ask until .*28/);
