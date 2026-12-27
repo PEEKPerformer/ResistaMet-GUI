@@ -13,16 +13,19 @@ given none they look in every known operator's, and in the shared default.
 """
 import os
 from pathlib import Path
-from typing import List, Optional
+from typing import Callable, Iterator, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel
 
+from ..data_export import without_cut_row
+from ..session import run_summary
+from ..session.manager import MeasurementSession
 from ..session.run_files import sanitize_path_component
 from ..session.spot_map import MAP_IMAGE_SIDECAR_SUFFIX, MAP_SUMMARY_SUFFIX
-from .app import require_token
-from .result_text import TooLarge, Unreadable, read_text
+from .app import get_session, require_token
+from .result_text import TooLarge, Unreadable, read_lines, read_text
 
 router = APIRouter(prefix="/results", tags=["results"])
 
@@ -149,7 +152,8 @@ def list_results(request: Request, user: Optional[str] = Query(default=None),
 def read_result(request: Request, path: str = Query(min_length=1),
                  user: Optional[str] = Query(default=None),
                  role: str = Depends(require_token)) -> str:
-    """The run's CSV text, however the file stores it (``result_text``)."""
+    """The run's CSV text, however the file stores it (``result_text``), less a
+    last row cut short by a crash."""
     target = _safe_path(request, path, user)
     if not target.is_file():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="no such file")
@@ -157,12 +161,89 @@ def read_result(request: Request, path: str = Query(min_length=1),
         raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
                              detail="only .csv, .csv.gz and .h5 files can be previewed")
     try:
-        return read_text(target, MAX_PREVIEW_BYTES)
+        return without_cut_row(read_text(target, MAX_PREVIEW_BYTES))
     except TooLarge:
         raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
                              detail="file too large to preview; open it from the data directory")
     except Unreadable as e:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
+
+
+def _run_file(request: Request, session: MeasurementSession, path: Optional[str],
+              run_id: Optional[str], user: Optional[str] = None):
+    """``(run id or None, name to give the client, file on disk)`` for a path or a run.
+
+    By path, the file a listing named, inside a data directory. By run, the
+    file that run wrote, wherever the settings of its day put it; with
+    neither, the current or last run's.
+    """
+    if path is not None:
+        run_id, target = None, _safe_path(request, path, user)
+    else:
+        run_id = run_id or session.status()['run_id']
+        if run_id is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                                 detail="no run yet; name a data file")
+        if session.run_record(run_id) is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"{run_id} is not a run of this backend (run ids restart with it); "
+                       "name its data file")
+        written = session.run_path(run_id)
+        if written is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                                 detail=f"{run_id} wrote no data file")
+        target = Path(written).resolve()
+    if not target.is_file():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="no such file")
+    if not target.name.endswith(READABLE_SUFFIXES):
+        raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                             detail=f"{target.name} is not a .csv, .csv.gz or .h5 file, and "
+                                    "only those are read here; open it from the data directory")
+    for root in _data_directories(request, user):
+        if root in target.parents:
+            return run_id, target.relative_to(root).as_posix(), target
+    return run_id, str(target), target
+
+
+def _read(target: Path, read: Callable[[Iterator[str]], dict]) -> dict:
+    """What ``read`` makes of the file's lines. No limit on the size: it is
+    given them one at a time and keeps none."""
+    try:
+        return read(read_lines(target))
+    except Unreadable as e:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(e))
+
+
+@router.get("/summary")
+def summarise_result(request: Request, path: Optional[str] = Query(default=None, min_length=1),
+                      run_id: Optional[str] = Query(default=None),
+                      user: Optional[str] = Query(default=None),
+                      first_rows: Optional[int] = Query(default=None, ge=1),
+                      session: MeasurementSession = Depends(get_session),
+                      role: str = Depends(require_token)) -> dict:
+    """A run's result and statistics, from its file (``session.run_summary``).
+
+    ``path`` as a listing gives it, or ``run_id``, or neither for the current
+    or last run. ``first_rows``: over the first N data rows only.
+    """
+    run_id, name, target = _run_file(request, session, path, run_id, user)
+    return {'run_id': run_id, 'path': name,
+            **_read(target, lambda lines: run_summary.summarise(lines, first_rows))}
+
+
+@router.get("/rows")
+def read_rows(request: Request, path: str = Query(min_length=1),
+               user: Optional[str] = Query(default=None),
+               offset: int = Query(default=0),
+               rows: int = Query(default=run_summary.DEFAULT_ROWS, ge=1, le=run_summary.MAX_ROWS),
+               session: MeasurementSession = Depends(get_session),
+               role: str = Depends(require_token)) -> dict:
+    """The header, the end block and some rows. A negative ``offset`` counts
+    from the end."""
+    _, name, target = _run_file(request, session, path, None, user)
+    return {'path': name,
+            **_read(target, lambda lines: run_summary.read_slice(lines, offset, rows))}
 
 
 @router.get("/directory")

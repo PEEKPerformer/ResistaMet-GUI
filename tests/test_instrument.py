@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import pytest
 
+from resistamet_gui.connection import ConnectFailed
 from resistamet_gui.instrument import Keithley2400, VisaInstrument
 
 
@@ -33,8 +34,10 @@ class TestVisaInstrument:
 
     def test_connect_raises_for_missing_resource(self, fake_rm):
         inst = VisaInstrument("GPIB0::24::WRONGADDR")
-        with pytest.raises(RuntimeError, match="not found"):
+        with pytest.raises(ConnectFailed) as caught:
             inst.connect()
+        assert caught.value.diagnosis.on_bus == list(fake_rm.list_resources())
+        assert fake_rm.opened == []
 
     def test_idn_round_trip(self, fake_rm):
         inst = VisaInstrument("GPIB0::24::INSTR").connect()

@@ -1,8 +1,8 @@
 """Agent limits: the envelope a run an AI agent starts must stay inside.
 
-``docs/design/mcp_layer.md`` M4. The limits are a section of the profile,
-``agent_limits``, that only the user interface may change; they bound the
-``agent`` role and never the window.
+``docs/design/mcp_layer.md`` M4. The limits are one set for the machine,
+shown in every profile as its ``agent_limits`` section, that only the user
+interface may change; they bound the ``agent`` role and never the window.
 """
 import json
 
@@ -88,10 +88,18 @@ class TestTheProfileSection:
         stored = config.get_user_settings('alice')['agent_limits']
         assert stored == {'max_voltage_v': None, 'max_current_a': 0.5, 'max_power_w': 2.0}
 
-    def test_one_users_limits_are_not_anothers(self, ui, config):
+    def test_a_limit_set_from_one_profile_holds_in_every_other(self, ui, agent, config, fake_rm):
         config.add_user('bob')
-        ui.patch('/profiles/alice', json={'agent_limits': {'max_current_a': 0.01}})
-        assert config.get_user_settings('bob')['agent_limits']['max_current_a'] is None
+        ui.patch('/profiles/alice', json={'agent_limits': {'max_voltage_v': 2.0}})
+        assert ui.get('/profiles/bob').json()['agent_limits']['max_voltage_v'] == 2.0
+        # Neither picking another profile nor making a new one gets round it.
+        agent.post('/users', json={'username': 'carol'})
+        for username in ('bob', 'carol'):
+            reply = agent.post('/session/start', json={
+                'mode': 'source_v', 'username': username, 'sample_name': 's',
+                'overrides': {'vsource_voltage': 5.0}})
+            assert reply.status_code == 422
+            assert reply.json()['detail']['violations'][0]['allowed'] == 2.0
 
     @pytest.mark.parametrize('value', [0, 0.0, -1.0, '5', True])
     def test_a_cap_is_a_positive_number(self, ui, config, value):
@@ -254,6 +262,46 @@ class TestStartAsAnAgent:
         assert reply.status_code == 422
         assert isinstance(reply.json()['detail'], str)
         assert 'vsource_voltage' in reply.json()['detail']
+
+
+def test_a_limit_lowered_at_another_backend_holds_for_this_ones_agent(agent, config, fake_rm):
+    """Agents are served by one backend; a person may change the limits at the other."""
+    start = {'mode': 'source_v', 'username': 'alice', 'sample_name': 's',
+             'overrides': {'vsource_voltage': 5.0}}
+    ConfigManager(config_file=config.config_file).set_agent_limits({'max_voltage_v': 2.0})
+    reply = agent.post('/session/start', json=start)
+    assert reply.status_code == 422
+    assert reply.json()['detail']['violations'][0]['allowed'] == 2.0
+    assert fake_rm.opened == []
+
+
+class TestTheUserAnAgentNames:
+    """An agent's run belongs to a person who has a profile here."""
+
+    BODY = {'mode': 'source_v', 'sample_name': 's', 'overrides': {'vsource_voltage': 5.0}}
+
+    @pytest.mark.parametrize('username', ['mallory', 'Alice', 'alice2'])
+    def test_an_unknown_one_is_refused_before_anything_opens(self, agent, ui, fake_rm,
+                                                             username):
+        reply = agent.post('/session/start', json={**self.BODY, 'username': username})
+        assert reply.status_code == 422
+        assert username in reply.json()['detail'] and 'alice' in reply.json()['detail']
+        assert fake_rm.opened == []
+        assert ui.get('/session').json()['run_id'] is None
+
+    def test_the_dry_run_refuses_it_too(self, agent):
+        body = {'mode': 'source_v', 'overrides': {}}
+        refused = agent.post('/settings/resolve', json={**body, 'username': 'mallory'})
+        assert refused.status_code == 422
+        assert 'mallory' in refused.json()['detail']
+        assert agent.post('/settings/resolve',
+                          json={**body, 'username': 'alice'}).status_code == 200
+
+    def test_the_window_is_not_held_to_it(self, ui, fake_rm, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)  # the default data directory is relative
+        assert ui.post('/session/start',
+                       json={**self.BODY, 'username': 'mallory'}).status_code == 202
+        _end(ui)
 
 
 class TestTheConnectedModel:

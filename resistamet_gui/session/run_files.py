@@ -4,6 +4,7 @@ Began as part of ``workers.py``. Pure path and exporter construction: no
 Qt, no instrument, so the headless session builds a run's files the same way
 the GUI worker does.
 """
+import os
 import re
 import time
 from datetime import datetime
@@ -56,9 +57,30 @@ def create_base_path(data_directory, username, sample_name, mode, source_value_s
     return user_dir / base_name
 
 
+def finalize_failure(exporter, error) -> str:
+    """What to tell the operator when a run's file could not be completed."""
+    path = exporter.output_paths[0]
+    if not os.path.exists(path):
+        return (f"The data file is no longer at {path}: the file, its folder or its drive "
+                f"was moved, deleted or disconnected during the run. If it still exists, "
+                f"it has the {exporter.row_count} rows.")
+    lost = f" {exporter.refused_rows} more could not be written." if exporter.refused_rows else ''
+    return (f"The data file could not be completed: {error}. {path} has the "
+            f"{exporter.row_count} rows written before that, and no end block.{lost}")
+
+
+def missing_rows(exporter) -> str:
+    """What to tell the operator when a finished file lacks rows, with the count."""
+    lost, path = exporter.refused_rows, exporter.output_paths[0]
+    return (f"{lost} {'row' if lost == 1 else 'rows'} could not be written and "
+            f"{'is' if lost == 1 else 'are'} missing from the data file. {path} has the "
+            f"other {exporter.row_count}.")
+
+
 def open_exporter(base_path, mode, settings, measurement_settings, username, sample_name,
                    instrument_idn, start_time, aux_columns, aux_units,
-                   on_compress=None, on_large_file=None, effective=None, spot=None):
+                   on_compress=None, on_large_file=None, effective=None, spot=None,
+                   on_warning=None):
     """Build the run's exporter. Returns (exporter, primary filename).
 
     ``effective``: settings the instrument reported back after configuration,
@@ -66,6 +88,9 @@ def open_exporter(base_path, mode, settings, measurement_settings, username, sam
 
     ``spot``: the header block of a four-point run that is one placement of a
     map; None for every other run.
+
+    ``on_warning``: the run's ``events.warn``, for what the exporter has to
+    tell the operator (see ``make_exporter``).
     """
     columns, units = get_column_config(
         mode, measurement_settings,
@@ -92,6 +117,7 @@ def open_exporter(base_path, mode, settings, measurement_settings, username, sam
         output_settings=settings.get('output'),
         on_compress=on_compress,
         on_large_file=on_large_file,
+        on_warning=on_warning,
     )
     try:
         primary_paths = exporter.output_paths

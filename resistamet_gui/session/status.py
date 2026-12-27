@@ -5,17 +5,18 @@ dict whose shape the desktop client copied by hand; as a model it is exported
 with the other contracts (``tools/export_contracts.py``) and the client's type
 is generated from it.
 
-Every field is required, nullable where there may be nothing to report, so
-the reply always has the same keys. No Qt.
+Every field is always in the reply, nullable where there may be nothing to
+report; a list is then empty. No Qt.
 
 ``SafetyAckFields`` is the other half of a pending prompt: what an answer to
 the touch-safety question may carry beside its choice.
 """
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from pydantic import Field, StrictBool, model_validator
 
 from ..safety import MAX_SILENCE_DAYS, SECONDS_PER_DAY
+from ..schema.connection import ConnectionDiagnosis
 from .events import EventModel, InstrumentStatePayload
 
 #: ``idle``; ``identifying`` while ``identify`` holds the bus; the rest belong
@@ -29,7 +30,7 @@ class PendingPrompt(EventModel):
 
     prompt_id: str
     kind: Literal['vdp_geometry', 'safety_voltage_ack', 'cable_null_shorted',
-                  'fpp_current_decision']
+                  'fpp_current_decision', 'test_question']
     options: List[str]
     requires_human: bool
     detail: Dict[str, Any]
@@ -80,6 +81,80 @@ class InstrumentInfo(EventModel):
     max_source_v: Optional[float]
     max_source_i: Optional[float]
     max_power_w: Optional[float]
+    #: The stepped envelope behind the first two: (V, A) corners, the voltage
+    #: rising. Up to a corner's voltage, up to its current.
+    source_limits: Optional[List[Tuple[float, float]]] = None
+
+
+class OutputInDoubt(EventModel):
+    """An instrument whose output was turned on and never confirmed off.
+
+    ``since`` is when it was turned on, a Unix time; None when unknown.
+    """
+
+    address: str
+    since: Optional[float]
+
+
+class IdentifyReply(InstrumentInfo):
+    """What ``POST /instruments/identify`` answers when something did.
+
+    ``diagnosis`` is set when that something is not a supported model.
+    """
+
+    diagnosis: Optional[ConnectionDiagnosis]
+
+
+class VisaBackend(EventModel):
+    """Which VISA implementation answered (``visa_backend.describe``)."""
+
+    requested: str
+    kind: Literal['ivi', 'py', 'unknown']
+    library: Optional[str]
+    version: Optional[str]
+
+
+class ScanReply(EventModel):
+    """What ``GET /instruments/resources`` answers.
+
+    ``diagnosis`` says why the address this machine is set to is not among
+    ``resources``; None when it is.
+    """
+
+    resources: List[str]
+    backend: VisaBackend
+    gpib_interface: Optional[str]
+    diagnosis: Optional[ConnectionDiagnosis]
+
+
+class ConnectionRefusal(EventModel):
+    """The body of a 503, or of a 409 for an address another ResistaMet
+    process holds. ``detail`` is the diagnosis as one line of text."""
+
+    detail: str
+    diagnosis: ConnectionDiagnosis
+
+
+class Health(EventModel):
+    """What ``GET /health`` answers: the backend is up, and which one it is."""
+
+    status: Literal['ok']
+    version: str
+    #: The commit the running code came from, or ``unknown`` (``build_info``).
+    commit: str
+    #: Whether that code had been changed since the commit; None when unknown.
+    dirty: Optional[bool]
+    #: The asking program's name and version, as it gave them.
+    client: Optional[str]
+    client_version: Optional[str]
+
+
+class TestRef(EventModel):
+    """Which test a run carries out."""
+
+    id: str
+    version: int
+    title: str
 
 
 class SessionStatus(EventModel):
@@ -90,6 +165,8 @@ class SessionStatus(EventModel):
     run_id: Optional[str]
     mode: Optional[Literal['resistance', 'source_v', 'source_i', 'four_point',
                            'sweep', 'vdp']]
+    #: The test that run carries out; None for a plain (Manual) run.
+    test: Optional[TestRef]
     #: Who started that run: the API role of the token that asked for it
     #: (``ui``, ``agent``); None for a run started without one.
     started_by: Optional[str]
@@ -105,3 +182,9 @@ class SessionStatus(EventModel):
     #: The run's newest ``instrument_state`` event, for the same reason. None
     #: before the first reading: until then nothing has been reported.
     instrument_state: Optional[InstrumentStatePayload]
+    #: Outputs that may be on with no run in charge of them: a run lost its
+    #: link, or a program died, this one or another, before a restart or
+    #: since (``output_marker``). The next identify or run at the address
+    #: turns it off; ``POST /session/output-checked`` is for a person who
+    #: has looked at the front panel.
+    output_may_be_on: List[OutputInDoubt] = Field(default_factory=list)

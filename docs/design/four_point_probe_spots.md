@@ -297,7 +297,7 @@ identical numbers (a test pins this).
    when the two describe different samples)*
 3. Spot block in the file header, spot statistics in the footer and the
    `spot_complete` event; the statistics move from the two UIs into
-   `session/`. *(landed: `session/spot_record.py`, `session/spot_stats.py`;
+   `session/`. *(landed: `session/spot_record.py`, `session/run_statistics.py`;
    `geometry_warning` refuses an off-sample spot before the instrument is
    opened. The UIs still compute their own numbers until steps 5–6 switch
    them to the event.)*

@@ -350,6 +350,60 @@ class TestInstruments:
         assert response.status_code == 200
         assert response.json()['model'] == '2420'
 
+    def test_a_scan_that_finds_this_machine_s_instrument_has_nothing_to_say(self, client, fake_rm):
+        assert client.get('/instruments/resources').json()['diagnosis'] is None
+
+    def test_a_scan_without_this_machine_s_instrument_says_why(self, client, config, fake_rm):
+        config.set_gpib_address('GPIB0::9::INSTR')
+        body = client.get('/instruments/resources').json()
+        assert body['diagnosis']['code'] == 'no_answer'
+        assert body['diagnosis']['address'] == 'GPIB0::9::INSTR'
+        assert body['diagnosis']['on_bus'] == body['resources']
+
+    def test_a_refusal_carries_the_diagnosis_beside_the_text(self, client, fake_rm):
+        response = client.post('/instruments/identify', json={'address': 'GPIB0::9::INSTR'})
+        assert response.status_code == 503
+        body = response.json()
+        assert body['diagnosis']['code'] == 'no_answer'
+        assert body['detail'].startswith(body['diagnosis']['title'])
+
+    @pytest.mark.parametrize('fault,code', [
+        (lambda instrument: instrument.fail_next_query(), 'no_answer'),
+        (lambda instrument: instrument.fail_next_query(skip_first=1, n=1), None),
+        (lambda instrument: instrument.drop_link(), 'link_lost')])
+    def test_identify_tells_a_silent_instrument_from_a_pulled_cable(self, client, fake_rm,
+                                                                    fault, code):
+        """The second *IDN? only names the model again; without it there is still a reply."""
+        fake_rm.on_open = fault
+        response = client.post('/instruments/identify', json={'address': 'GPIB0::24::INSTR'})
+        diagnosis = response.json()['diagnosis']
+        assert (response.status_code, diagnosis and diagnosis['code']) == (
+            503 if code else 200, code)
+
+    def test_identify_shows_what_answered_when_it_is_not_supported(self, client, fake_rm):
+        fake_rm._idn = 'HEWLETT-PACKARD,34401A,0,11-5-2'
+        body = client.post('/instruments/identify', json={'address': 'GPIB0::24::INSTR'}).json()
+        assert body['model'] is None
+        assert body['diagnosis']['code'] == 'unsupported_model'
+        assert body['diagnosis']['identity'] == fake_rm._idn
+
+    def test_an_address_another_process_holds_is_a_conflict(self, client, fake_rm, monkeypatch):
+        import functools
+
+        from resistamet_gui.session import instrument_lock, manager
+        for name in ('HeldInstrument', 'hold_instrument'):
+            monkeypatch.setattr(manager, name, functools.partial(
+                getattr(instrument_lock, name), wait_s=0.0))
+        with instrument_lock.hold_instrument('GPIB0::24::INSTR'):
+            identified = client.post('/instruments/identify',
+                                     json={'address': 'GPIB0::24::INSTR'})
+            started = client.post('/session/start', json={
+                'mode': 'four_point', 'sample_name': 'w', 'username': 'alice'})
+        for response in (identified, started):
+            assert response.status_code == 409
+            assert response.json()['diagnosis']['code'] == 'busy_resistamet'
+        assert fake_rm.opened == []
+
     def test_resources_say_which_backend_answered(self, client, fake_rm):
         body = client.get('/instruments/resources').json()
         assert body['backend']['requested'] == ''

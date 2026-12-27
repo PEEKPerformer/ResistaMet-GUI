@@ -25,7 +25,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 logger = logging.getLogger(__name__)
 
 #: Events safe to drop under pressure: high-rate, and recoverable from the file.
-DROPPABLE_TYPES = frozenset({'sample', 'log'})
+DROPPABLE_TYPES = frozenset({'sample', 'statistics', 'log'})
 
 #: Per-client queue size, and the point above which droppable events are shed
 #: so the remaining room is reserved for events that must not be lost.
@@ -135,10 +135,22 @@ class EventHub:
         with self._history_lock:
             self.cursor += 1
             event = event.model_copy(update={'cursor': self.cursor})
+            if event.type == 'statistics':
+                self._forget_last_statistics()
             self._history.append(event)
         for stream in list(self._clients):
             if not stream.offer(event):
                 self.remove_client(stream)
+
+    def _forget_last_statistics(self) -> None:
+        """Each ``statistics`` event replaces the one before it. Kept, they
+        would push the samples a reconnecting client needs out of the ring."""
+        for index in range(len(self._history) - 1, -1, -1):
+            if self._history[index].type == 'statistics':
+                del self._history[index]
+                return
+            if self._history[index].type == 'run_started':
+                return
 
     def history(self, run_id: Optional[str] = None, since_seq: int = 0,
                  limit: Optional[int] = None,

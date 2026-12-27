@@ -1,4 +1,5 @@
 import copy
+import filecmp
 import json
 import logging
 import math
@@ -34,7 +35,13 @@ _MACHINE_LOCAL_MEASUREMENT_KEYS = ('gpib_address', 'visa_library', 'gpib_interfa
 _MACHINE_FILE_ONLY_KEYS = ('allow_agents',)
 
 # The sections a user profile can override.
-_USER_SECTIONS = ('measurement', 'display', 'file', 'output', 'agent_limits')
+_USER_SECTIONS = ('measurement', 'display', 'file', 'output')
+
+# What a run an AI agent starts may put on the device: one set for this
+# machine, in its own file beside ``allow_agents``. Every profile shows it as
+# its ``agent_limits`` section, and an edit through any of them changes it for
+# all. Per profile, the limits were whatever the agent chose by naming a user.
+_AGENT_LIMITS = 'agent_limits'
 
 
 # Top-level lists that are sets of names: two writers' additions are both kept.
@@ -124,15 +131,71 @@ def _with_defaults(loaded: Dict) -> Dict:
     return config
 
 
-def _read_json_object(path: str) -> Dict:
-    with open(path, 'r') as f:
-        loaded = json.load(f)
+def _stricter_cap(one, other):
+    """The smaller of two caps; None is no cap.
+
+    One that is not a positive number is returned as it is: the check of an
+    agent's run refuses every run on it, and dropping it would widen what
+    whoever wrote it meant.
+    """
+    for cap in (one, other):
+        if cap is not None and (isinstance(cap, bool) or not isinstance(cap, (int, float))
+                                or not cap > 0):
+            return cap
+    return min((cap for cap in (one, other) if cap is not None), default=None)
+
+
+#: What a key of the machine file has to be, where a wrong type would quietly
+#: read as something else: another instrument, or limits nobody set.
+#: ``allow_agents`` is not here: anything but true already means no.
+_MACHINE_TYPES = {'gpib_address': str, 'visa_library': str, 'gpib_interface': str,
+                  _AGENT_LIMITS: dict}
+
+_CONFIG_TYPES = {**{key: dict for key, default in DEFAULT_SETTINGS.items()
+                    if isinstance(default, dict)},
+                 'users': list, 'user_settings': dict, 'machines': dict, 'migrations': list}
+
+
+def _check_types(loaded, types: Dict[str, type], where: str = '') -> None:
+    """Raise ValueError for something that parsed and is not what it has to be."""
     if not isinstance(loaded, dict):
-        raise ValueError(f"expected a JSON object, found {type(loaded).__name__}")
+        raise ValueError(f"{where or 'the file'} is not a JSON object")
+    for key, expected in types.items():
+        if key in loaded and not isinstance(loaded[key], expected):
+            kind = {dict: 'an object', list: 'a list', str: 'text'}[expected]
+            raise ValueError(f"{where + '.' if where else ''}{key} is not {kind}")
+
+
+def _read_json(path: str):
+    with open(path, 'r') as f:
+        return json.load(f)
+
+
+def _read_machine_file(path: str) -> Dict:
+    loaded = _read_json(path)
+    _check_types(loaded, _MACHINE_TYPES)
     return loaded
 
 
-def _write_json_atomically(path: str, data: Dict) -> None:
+def _read_config_file(path: str) -> Dict:
+    """A config with every default filled in; raises for one that is damaged.
+
+    A section of the wrong type is as unreadable as half a file. It is not
+    skipped: the defaults in its place would be settings nobody chose.
+    """
+    loaded = _read_json(path)
+    _check_types(loaded, _CONFIG_TYPES)
+    for name, profile in loaded.get('user_settings', {}).items():
+        _check_types(profile, {section: dict for section in (*_USER_SECTIONS, _AGENT_LIMITS)},
+                     f'user_settings.{name}')
+    if not all(isinstance(name, str) for name in loaded.get('users', [])):
+        raise ValueError("users is not a list of names")
+    if not isinstance(loaded.get('last_user'), (str, type(None))):
+        raise ValueError("last_user is not a name")
+    return _with_defaults(loaded)
+
+
+def write_json_atomically(path: str, data: Dict) -> None:
     """Write ``data`` to ``path`` so a reader sees the old file or the new one.
 
     The temporary file is created with ordinary permissions and then given
@@ -252,21 +315,44 @@ class ConfigManager:
         # certainly not across instrument I/O.
         self._lock = threading.RLock()
         self._hostname = hostname or _current_hostname()
-        #: True when the file exists but could not be read as a config. The
-        #: app then runs on the defaults, in memory, and the file is left
-        #: exactly as found until something is deliberately saved.
-        self.load_failed = False
+        #: The settings files that exist and could not be read when they were
+        #: opened, by path: ``path``, ``error``, and ``kept_as``, the copy made
+        #: before anything is saved over one. The defaults stand in for them,
+        #: in memory, and each file is left exactly as found until something
+        #: is deliberately saved.
+        self.unreadable: Dict[str, Dict[str, Optional[str]]] = {}
+        #: True once a person has said to go on with the defaults
+        #: (:meth:`go_on_without_unreadable`).
+        self.unreadable_acknowledged = False
+        # The machine file when _take_up() last read it, and which it was.
+        self._machine_now: Dict = {}
+        self._machine_version: Optional[tuple] = None
+        self._open()
+
+    @property
+    def load_failed(self) -> bool:
+        """True when config.json exists but could not be read as a config."""
+        return self.config_file in self.unreadable
+
+    def _open(self) -> None:
+        unreadable: Dict[str, Dict[str, Optional[str]]] = {}
         # The config as this manager last read or wrote it: what a save
         # compares with to tell its own changes from everybody else's.
         self._baseline: Dict = {}
-        self._machine = self._load_machine_file()
-        self.config = self.load_config()
+        self._machine = self._read_at_open(self.machine_file, _read_machine_file,
+                                           unreadable) or {}
+        self.config = self._load_config(unreadable)
         if not self._baseline:
             self._baseline = copy.deepcopy(self.config)
-        if self.load_failed or self.read_only:
-            # A migration would "fix" the defaults and save them over the
-            # file, which may only be half-synced and whole again in a moment.
-            return
+        if self.config_file not in unreadable and not self.read_only:
+            # Not on the defaults standing in for a file: a migration would
+            # "fix" them and save them over it, and it may only be
+            # half-synced and whole again in a moment.
+            self._migrate()
+        # Last: what was unreadable stays so until all of this has worked.
+        self.unreadable = unreadable
+
+    def _migrate(self) -> None:
         try:
             if self.persist_on_open:
                 self._migrate_machine_file()
@@ -277,27 +363,53 @@ class ConfigManager:
             # memory; the migrations are tried again at the next start.
             pass
 
-    # --- machine-local layer ---------------------------------------------
+    # --- settings files that cannot be read --------------------------------
 
-    def _load_machine_file(self) -> Dict:
-        if not os.path.exists(self.machine_file):
-            return {}
+    @staticmethod
+    def _read_at_open(path: str, read: Callable[[str], Dict],
+                      unreadable: Dict[str, Dict[str, Optional[str]]]) -> Optional[Dict]:
+        """The file's content; None when there is none, or it goes in ``unreadable``."""
+        if not os.path.exists(path):
+            return None
         try:
-            with open(self.machine_file, 'r') as f:
-                loaded = json.load(f)
-            if not isinstance(loaded, dict):
-                raise ValueError("not a JSON object")
-            return loaded
+            return read(path)
         except Exception as e:
-            logger.error(f"Machine settings file '{self.machine_file}' could not be read: "
-                         f"{str(e)}. Using the instrument address and VISA defaults.")
-            return {}
+            unreadable[path] = {'path': path, 'error': str(e), 'kept_as': None}
+            logger.error(
+                f"Settings file '{path}' could not be read: {str(e)}. Running on the "
+                "defaults, in memory. The file is left as it is, and is copied aside "
+                "before anything is saved over it.")
+            return None
+
+    def waiting_for_a_decision(self) -> bool:
+        """Whether a settings file still cannot be read and nobody has said to go on.
+
+        Looks again each time. The usual cause is a sync that has not
+        finished, and a file that is whole now is taken up as if it had been
+        at the start: whoever asks this refuses every change while the answer
+        is yes, so there is nothing in memory but the defaults to lose.
+        """
+        with self._lock:
+            if self.unreadable and not self.unreadable_acknowledged:
+                self._open()
+                return bool(self.unreadable)
+            return False
+
+    def go_on_without_unreadable(self) -> None:
+        """Run on the defaults, as a person asked, keeping a copy of each file."""
+        with self._lock:
+            if self.waiting_for_a_decision():
+                self.unreadable_acknowledged = True
+                for path in self.unreadable:
+                    self._set_unreadable_file_aside(path)
+
+    # --- machine-local layer ---------------------------------------------
 
     def _write(self, path: str, data: Dict) -> None:
         if self.read_only:
             raise ConfigSaveError(f"'{path}' was opened read-only")
         try:
-            _write_json_atomically(path, data)
+            write_json_atomically(path, data)
         except ConfigSaveError:
             if self.raise_on_save_error:
                 raise
@@ -307,6 +419,32 @@ class ConfigManager:
 
     def _save_machine_file(self) -> None:
         self._write(self.machine_file, self._machine)
+
+    def _change_machine_file(self, change: Callable[[], Dict]) -> None:
+        """Store the keys ``change`` returns; the rest stay as the file has them now.
+
+        The PySide6 window and a backend each read the file once, at start.
+        Writing memory out whole put back what the other had changed since:
+        agent access a person had just turned off came back on when the
+        other window saved an instrument address.
+        """
+        directory = os.path.dirname(os.path.abspath(self.machine_file))
+        try:
+            os.makedirs(directory, exist_ok=True)
+        except OSError:
+            pass  # the save below reports it
+        with _file_lock(f"{self.machine_file}.lock"):
+            writable = True
+            if os.path.exists(self.machine_file):
+                try:
+                    self._machine = _read_machine_file(self.machine_file)
+                except Exception:
+                    writable = self._set_unreadable_file_aside(self.machine_file)
+            self._machine.update(change())
+            if writable:
+                self._save_machine_file()
+            else:
+                self._not_overwriting(self.machine_file)
 
     def _legacy_machine_slot(self) -> Dict:
         """What config.json holds for this hostname, from before the machine file."""
@@ -374,8 +512,7 @@ class ConfigManager:
         with self._lock:
             if not self._machine_local_is_settable(key, value):
                 return
-            self._machine[key] = value
-            self._save_machine_file()
+            self._change_machine_file(lambda: {key: value})
             stale = False
             shared = self.config.get('measurement')
             if isinstance(shared, dict) and key in shared:
@@ -417,13 +554,84 @@ class ConfigManager:
         """
         return self.get_machine_local('allow_agents') is True
 
+    def agents_were_turned_off(self) -> bool:
+        """Whether a person, in any window, has turned agents off on this PC
+        since this manager last knew.
+
+        Only from on to off counts. A backend started with ``--allow-agents``
+        lets them in while the setting is off, and goes on doing so.
+        """
+        with self._lock:
+            were_allowed = self.get_allow_agents()
+            self._take_up('allow_agents')
+            return were_allowed and not self.get_allow_agents()
+
+    def _take_up(self, key: str) -> None:
+        """Know ``key`` as the machine file has it now.
+
+        Only for what must hold for every program on this PC at once. The
+        rest stays as it was when this one opened: what a window showed is
+        what its OK is compared with (:meth:`_store_machine_local_from`).
+        The file is read when it has changed, so asking costs a stat. One
+        that is gone or broken by now changes nothing.
+        """
+        try:
+            found = os.stat(self.machine_file)
+            version = (found.st_mtime_ns, found.st_size, found.st_ino)
+            if version != self._machine_version:
+                self._machine_now = _read_machine_file(self.machine_file)
+                self._machine_version = version
+        except Exception:
+            return
+        if key in self._machine_now:
+            self._machine[key] = self._machine_now[key]
+        elif key in _MACHINE_FILE_ONLY_KEYS:
+            self._machine.pop(key, None)  # a switch that is not there is off
+
+    def get_agent_limits(self) -> Dict:
+        """The one set of limits every agent run on this machine is held to.
+
+        Until somebody sets them here, the strictest of the defaults and of
+        whatever config.json holds: limits used to be stored per profile, and
+        that file may be shared with, or written by, another PC. So it can
+        narrow what an agent may do here and never widen it.
+
+        Taken from the machine file as it is now: they are this PC's, and a
+        person may have changed them in another window.
+        """
+        with self._lock:
+            self._take_up(_AGENT_LIMITS)
+            stored = self._machine.get(_AGENT_LIMITS)
+        if isinstance(stored, dict):
+            return {**DEFAULT_SETTINGS[_AGENT_LIMITS], **stored}
+        limits = dict(DEFAULT_SETTINGS[_AGENT_LIMITS])
+        profiles = self.config.get('user_settings', {}).values()
+        for holder in [self.config] + [p for p in profiles if isinstance(p, dict)]:
+            section = holder.get(_AGENT_LIMITS)
+            for key, cap in (section.items() if isinstance(section, dict) else ()):
+                limits[key] = _stricter_cap(limits.get(key), cap)
+        return limits
+
+    def set_agent_limits(self, limits: Dict) -> None:
+        """Change the limits given, for every agent run on this machine."""
+        with self._lock:
+            self._change_machine_file(
+                lambda: {_AGENT_LIMITS: {**self.get_agent_limits(), **limits}})
+
     def _store_machine_local_from(self, measurement_in) -> None:
-        """Route any machine-local keys in an incoming measurement block."""
+        """Route any machine-local keys in an incoming measurement block.
+
+        Only the ones that differ from what this manager last knew, stored
+        here or not, judged before the first is stored: a dialog that saves
+        everything it showed must not write back a value, or a default,
+        that another program has changed since.
+        """
         if not isinstance(measurement_in, dict):
             return
-        for key in _MACHINE_LOCAL_MEASUREMENT_KEYS:
-            if key in measurement_in:
-                self.set_machine_local(key, measurement_in[key])
+        changed = [key for key in _MACHINE_LOCAL_MEASUREMENT_KEYS if key in measurement_in
+                   and self.get_machine_local(key) != measurement_in[key]]
+        for key in changed:
+            self.set_machine_local(key, measurement_in[key])
 
     # --- migrations -------------------------------------------------------
 
@@ -447,18 +655,10 @@ class ConfigManager:
 
     # --- file IO ----------------------------------------------------------
 
-    def load_config(self) -> Dict:
+    def _load_config(self, unreadable: Dict[str, Dict[str, Optional[str]]]) -> Dict:
         if os.path.exists(self.config_file):
-            try:
-                return _with_defaults(_read_json_object(self.config_file))
-            except Exception as e:
-                self.load_failed = True
-                logger.error(
-                    f"Configuration file '{self.config_file}' could not be read: {str(e)}. "
-                    "Running on the defaults, in memory; no user or profile is loaded. "
-                    "The file is left as it is, and is copied aside before anything "
-                    "is saved over it.")
-                return copy.deepcopy(DEFAULT_SETTINGS)
+            return (self._read_at_open(self.config_file, _read_config_file, unreadable)
+                    or copy.deepcopy(DEFAULT_SETTINGS))
         elif self.read_only or not self.persist_on_open:
             logger.info(f"Configuration file '{self.config_file}' not found. Using defaults.")
             return copy.deepcopy(DEFAULT_SETTINGS)
@@ -472,33 +672,45 @@ class ConfigManager:
                 pass  # logged; run on the defaults in memory
             return new_config
 
-    def _set_unreadable_file_aside(self) -> bool:
-        """Copy a config that could not be read to ``<name>.corrupt-<UTC time>``.
+    def _set_unreadable_file_aside(self, path: str) -> bool:
+        """Copy a settings file that could not be read to ``<name>.corrupt-<UTC time>``.
 
         Whatever is in it -- a half-synced file, a hand edit gone wrong -- is
         the only record of the lab's profiles, so it is kept byte for byte
         before the defaults are written in its place. False means the copy
-        could not be made, and the caller must not write.
+        could not be made, and the caller must not write. A copy already made
+        of the same bytes is enough.
         """
+        # Empty for a file that was whole when it was opened and broke since.
+        known = self.unreadable.get(path, {})
         stamp = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%SZ')
         try:
+            kept = known.get('kept_as')
+            if kept and os.path.exists(kept) and filecmp.cmp(path, kept, shallow=False):
+                return True
             for attempt in range(1, 100):
                 suffix = '' if attempt == 1 else f'-{attempt}'
-                copy_path = f"{self.config_file}.corrupt-{stamp}{suffix}"
+                copy_path = f"{path}.corrupt-{stamp}{suffix}"
                 try:
-                    with open(self.config_file, 'rb') as source, open(copy_path, 'xb') as target:
+                    with open(path, 'rb') as source, open(copy_path, 'xb') as target:
                         shutil.copyfileobj(source, target)
                         target.flush()
                         os.fsync(target.fileno())
                 except FileExistsError:
                     continue
-                logger.error(f"The unreadable configuration was kept as '{copy_path}'.")
+                logger.error(f"The unreadable '{path}' was kept as '{copy_path}'.")
+                known['kept_as'] = copy_path
                 return True
             raise OSError("no free name for the copy")
         except OSError as e:
-            logger.error(f"Could not copy the unreadable configuration aside ({e}); "
-                         f"'{self.config_file}' is not being overwritten.")
+            logger.error(f"Could not copy the unreadable '{path}' aside ({e}); "
+                         "it is not being overwritten.")
             return False
+
+    def _not_overwriting(self, path: str) -> None:
+        if self.raise_on_save_error:
+            raise ConfigSaveError(f"'{path}' is unreadable and could not be copied "
+                                  "aside; it is not being overwritten")
 
     def _merged_with_disk(self) -> Optional[Dict]:
         """What to write: the file as it is now, with this manager's changes.
@@ -510,11 +722,11 @@ class ConfigManager:
         if not os.path.exists(self.config_file):
             return self.config
         try:
-            theirs = _with_defaults(_read_json_object(self.config_file))
+            theirs = _read_config_file(self.config_file)
         except Exception as e:
             logger.error(f"Configuration file '{self.config_file}' cannot be read "
                          f"back for saving: {str(e)}")
-            return self.config if self._set_unreadable_file_aside() else None
+            return self.config if self._set_unreadable_file_aside(self.config_file) else None
         merged = merge_changes(self._baseline, self.config, theirs)
         for key in _NAME_LISTS:
             if isinstance(self.config.get(key), list):
@@ -554,10 +766,7 @@ class ConfigManager:
         with self._lock, _file_lock(f"{self.config_file}.lock"):
             merged = self._merged_with_disk()
             if merged is None:
-                if self.raise_on_save_error:
-                    raise ConfigSaveError(
-                        f"'{self.config_file}' is unreadable and could not be copied "
-                        "aside; it is not being overwritten")
+                self._not_overwriting(self.config_file)
                 return
             if merged is not self.config:
                 # In place: callers may hold a reference to the top-level dict.
@@ -593,9 +802,15 @@ class ConfigManager:
         # because the same profile may run on a different PC tomorrow.
         for key in _MACHINE_LOCAL_MEASUREMENT_KEYS:
             user_settings['measurement'][key] = self.get_machine_local(key)
+        user_settings[_AGENT_LIMITS] = self.get_agent_limits()
         return user_settings
 
     def update_user_settings(self, username: str, settings: Dict) -> None:
+        """Replace the sections given. ``agent_limits`` is not one of them:
+
+        the PySide6 dialog, which saves this way, does not show the limits
+        and would send back the ones it happened to load.
+        """
         with self._lock:
             if 'user_settings' not in self.config:
                 self.config['user_settings'] = {}
@@ -636,6 +851,8 @@ class ConfigManager:
             current = self.get_user_settings(username)
             changes = {}
             machine_local = {}
+            limits = settings.get(_AGENT_LIMITS)
+            limits = limits if isinstance(limits, dict) else {}
             for section, incoming in settings.items():
                 if section not in _USER_SECTIONS or not isinstance(incoming, dict):
                     continue
@@ -654,9 +871,12 @@ class ConfigManager:
                 for key, value in machine_local.items():
                     if self._machine_local_is_settable(key, value):
                         merged['measurement'][key] = value
+                merged[_AGENT_LIMITS].update(limits)
                 check(current, merged)
 
             self._store_machine_local_from(machine_local)
+            if any(current[_AGENT_LIMITS].get(key) != cap for key, cap in limits.items()):
+                self.set_agent_limits(limits)
             if changes:
                 stored = self.config.setdefault('user_settings', {})
                 if username not in stored:
@@ -672,6 +892,45 @@ class ConfigManager:
                     stored[username].setdefault(section, {}).update(incoming)
                 self.save_config()
             return self.get_user_settings(username)
+
+    @property
+    def hostname(self) -> str:
+        """This computer, as config files name it."""
+        return self._hostname
+
+    def known_operators(self) -> set:
+        """Every operator with a name or a profile, here or added since by
+        another process that shares the file."""
+        found = set()
+        configs = [self.config]
+        if os.path.exists(self.config_file):
+            try:
+                configs.append(_read_config_file(self.config_file))
+            except (OSError, ValueError):
+                pass  # the save sets an unreadable file aside
+        for config in configs:
+            found.update(config.get('users') or [], config.get('user_settings') or {})
+        return found
+
+    def store_profiles(self, profiles: Dict[str, Dict]) -> None:
+        """Add or change several operators in one save.
+
+        The keys given are changed and the others kept. A save that fails
+        leaves the config in memory as it was, too: all of them or none.
+        """
+        with self._lock:
+            before = copy.deepcopy(self.config)
+            for username, sections in profiles.items():
+                stored = self.config.setdefault('user_settings', {}).setdefault(username, {})
+                for section, values in sections.items():
+                    stored.setdefault(section, {}).update(copy.deepcopy(values))
+            self.config['users'] = sorted({*self.get_users(), *profiles})
+            try:
+                self.save_config()
+            except ConfigSaveError:
+                self.config.clear()
+                self.config.update(before)
+                raise
 
     def update_global_settings(self, settings: Dict) -> None:
         with self._lock:
@@ -708,3 +967,26 @@ class ConfigManager:
             if username in self.config.get('users', []):
                 self.config['last_user'] = username
                 self.save_config()
+
+    # --- saved tests -----------------------------------------------------
+
+    def get_saved_tests(self) -> Dict[str, Any]:
+        """The tests a lab has saved: ``{'shared': {id: {version: definition}},
+        'users': {username: {id: {...}}}}``. What a definition is, and who
+        may use which, is ``testdefs/library.py``'s business."""
+        with self._lock:
+            tests = self.config.get('tests')
+            return copy.deepcopy(tests) if isinstance(tests, dict) else {}
+
+    def add_test_version(self, username: Optional[str], test_id: str, version: int,
+                         definition: Optional[Dict]) -> None:
+        """Keep one version of a saved test, for ``username`` or (None) for everyone.
+
+        Versions are only ever added: a data file cites one by its hash.
+        """
+        with self._lock:
+            tests = self.config.setdefault('tests', {})
+            kept = (tests.setdefault('shared', {}) if username is None
+                    else tests.setdefault('users', {}).setdefault(username, {}))
+            kept.setdefault(test_id, {})[str(version)] = definition
+            self.save_config()

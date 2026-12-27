@@ -46,6 +46,10 @@ block_cipher = None
 
 ROOT = Path(SPECPATH)
 
+# Beside the spec, so that the stamp says which checkout this build is of.
+sys.path.insert(0, str(ROOT))
+from resistamet_gui.build_info import write_stamp  # noqa: E402
+
 
 #: A libusb shared library by its file name in the bundle, whoever put it
 #: there: libusb-1.0.0.dylib, libusb-1.0.so.0, libusb-1.0.dll, libusb0.dll,
@@ -143,7 +147,8 @@ a = Analysis(
     [str(ROOT / "resistamet-api.py")],
     pathex=[str(ROOT)],
     binaries=_libusb_binaries(),
-    datas=_version_metadata(),
+    datas=_version_metadata() + [
+        (write_stamp(tempfile.mkdtemp(prefix="resistamet-build-")), "resistamet_gui")],
     hiddenimports=[
         # pyvisa backends are chosen by name at runtime; static analysis does
         # not see them.

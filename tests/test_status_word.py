@@ -134,7 +134,7 @@ def test_a_real_sweep_answers_the_levels_it_was_to_step_through(path):
     events = json.loads(path.read_text())['events']
     sent = dict(e['cmd'].split(' ', 1) for e in events if e['op'] == 'write' and ' ' in e['cmd'])
     reply = next(e['response'] for e in events if e['cmd'] == ':READ?')
-    volts = [v for v, _i, _word in parse_sweep(reply)]
+    volts = [point[0] for point in parse_sweep(reply)]
     plan = (float(sent[':SOUR:VOLT:START']), float(sent[':SOUR:VOLT:STOP']),
             int(sent[':TRIG:COUN']))
     assert stepped_as_planned('VOLT', volts, *plan)

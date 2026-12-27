@@ -85,6 +85,16 @@ class TestAuth:
     def test_health_needs_no_token(self, anon_client):
         assert anon_client.get('/health').status_code == 200
 
+    def test_health_says_which_build_answers(self, anon_client):
+        from resistamet_gui.build_info import build_info
+        build = build_info()
+        alone = anon_client.get('/health').json()
+        assert (alone['version'], alone['commit'], alone['dirty']) == tuple(build)
+        assert (alone['client'], alone['client_version']) == (None, None)
+        named = anon_client.get('/health', params={
+            'client': 'resistamet-desktop', 'client_version': '2.0.0-4'}).json()
+        assert (named['client'], named['client_version']) == ('resistamet-desktop', '2.0.0-4')
+
     def test_missing_token_is_rejected(self, anon_client):
         assert anon_client.get('/session').status_code == 401
 

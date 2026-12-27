@@ -19,8 +19,30 @@ Why this exists:
 """
 from __future__ import annotations
 
+import sys
+import time
 from dataclasses import dataclass, replace
 from typing import Optional
+
+
+def _steady_clock():
+    """The system's clock that is never set and keeps counting during sleep.
+
+    ``time.monotonic`` stops while a Mac or a Linux machine is asleep: a lid
+    closed for an hour would leave no gap in ``elapsed_s``. On Windows
+    ``perf_counter`` counts on, and resolves better than a millisecond,
+    where ``time.time`` and ``time.monotonic`` can move in steps of 16.
+    """
+    if sys.platform == 'darwin':
+        return lambda: time.clock_gettime(time.CLOCK_MONOTONIC_RAW)
+    if hasattr(time, 'CLOCK_BOOTTIME'):
+        return lambda: time.clock_gettime(time.CLOCK_BOOTTIME)
+    return time.perf_counter
+
+
+#: Seconds from an arbitrary start, for the times within a run. ``time.time``
+#: is for the time of day: it jumps whenever the computer's clock is set.
+steady_clock = _steady_clock()
 
 
 # --- timing model ----------------------------------------------------------

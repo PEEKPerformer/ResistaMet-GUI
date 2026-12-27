@@ -25,66 +25,40 @@ It prints one JSON line: which VISA library answered and its version, whether th
 - `"ni_usb": {"available": false}`: libusb or pyusb is missing (`brew install libusb`, `pip install -e ".[usb]"`).
 - The adapter is under `adapters` but no `GPIB0::…::INSTR` under `resources`: the bus was scanned and nothing listened. Instrument power, cable, GPIB address on the front panel.
 
-### "Instrument at … was not detected"
+### What a failed connection says
 
-**Cause:** The configured GPIB address doesn't match any instrument PyVISA can see.
+A run, a scan, an identify and `--check-visa` all name the fault the same way: what is wrong, what to check next, and what VISA does list. The raw error is in the log.
 
-**Fix:**
+| Message | Cause | Check |
+|---|---|---|
+| **No VISA library on this computer** | PyVISA found nothing that can open a bus | Windows: install [NI-VISA](https://www.ni.com/en/support/downloads/drivers/download.ni-visa.html) and restart. macOS, Linux: `pip install pyvisa-py`. |
+| **The chosen VISA library does not load** | The backend in Settings names a library that is missing | Choose another VISA backend. |
+| **No GPIB adapter found** | VISA works and has no GPIB board | Plug the adapter in; on Windows install its driver (NI-488.2 for NI). NI-VISA on a Mac has no GPIB driver: choose **pyvisa-py** ([GPIB and VISA backends](gpib.md)). |
+| **There is no adapter GPIB1** | The board number in the address is another one than the adapter's | Correct the address; the message names the boards there are. |
+| **There is no serial port …** | The USB-serial adapter is unplugged, or its port changed | Plug it in and scan again. |
+| **The GPIB adapter did not open** | It is on USB and does not start | Unplug it and plug it back in. |
+| **Nothing answers at …** | The board is there and nobody listens at the address | Power, cable, and on the front panel **MENU → COMMUNICATION**: GPIB rather than RS-232, and the address (24 from the factory). Over RS-232: 9600 baud, 8 bits, no parity, terminator LF, a straight-through cable. |
+| **Not a supported SourceMeter at …** | Something else answered; its identity is shown | The address. A run started anyway goes on with a warning. |
+| **The 2450 is not using its SCPI 2400 command set** | It refused commands only the 2400 family has | On the 2450: **MENU → System → Settings → Command Set → SCPI 2400**, then let it reboot. |
+| **… is in use by another ResistaMet process** | See below | |
+| **… is in use by another program** | KickStart, LabVIEW, NI MAX or a script has it open | Close it. On Windows, **Task Manager → Details** shows what is running. |
+| **No permission to open …** | The operating system refused the port or the adapter | Linux: the `dialout` group for a serial port, the udev rule for the adapter; log in again. |
+| **… stopped answering** | It had identified itself, then a command timed out | Switch the instrument off and on. |
+| **The link to … was lost** | The adapter left the USB bus | Cables. |
 
-1. Power on the Keithley (front panel lit, beep on boot).
-2. Check the GPIB cable is firmly seated on both ends.
-3. Confirm the instrument's GPIB address on the front panel: **MENU → Comm → GPIB**. The default factory address is 24.
-4. In ResistaMet GUI: **Settings → Measurement → Detect Devices** to scan for what PyVISA actually sees, then pick the right address from the list.
-
-ResistaMet GUI auto-escalates this: when a measurement fails to connect with an address-like error, the friendly error dialog is followed by a GPIB-selector popup so you can pick the right address in one click. The new address is stored per-host and persists across sessions.
-
-### "NI-VISA is not supported on macOS"
-
-**Cause:** Running on macOS without `pyvisa-py` installed. NI-VISA was dropped on macOS after NI-VISA 18.5 (2020).
-
-**Fix:** Either run on a Windows PC with NI-VISA and NI-488.2, or use pyvisa-py, which is installed with ResistaMet. With pyvisa-py a Mac reaches a Keithley through an NI GPIB-USB-HS and the built-in driver, over RS-232, or over Ethernet; see [GPIB and VISA backends](gpib.md) for what each needs and for what has and has not been checked on hardware. A Prologix adapter does not work for runs yet ([why](gpib.md#current-limitation-a-run-does-not-connect-through-it-yet)).
-
-The wording of this message predates the built-in driver. If NI-VISA *is* installed on the Mac you will not see this message at all; you will see an empty scan instead (previous entry).
-
-### "NI-VISA isn't installed on this PC" (Windows / Linux)
-
-**Cause:** PyVISA can't find a VISA library to load.
-
-**Fix:** Download and install NI-VISA from [ni.com/visa](https://www.ni.com/en/support/downloads/drivers/download.ni-visa.html), reboot, then try again. The installer is ~1 GB; coffee-break-sized.
-
-### "Timeout while talking to the instrument"
-
-**Cause:** PyVISA opened the connection but the instrument didn't respond to a SCPI command within ~5 s. Usually means the GPIB address mismatched (cable plugged into the right slot, but configured address points at a different bus) or the instrument is hung.
-
-**Fix:**
-
-1. Power-cycle the Keithley (off / wait 10 s / on).
-2. If the timeout persists, double-check the GPIB address against the front panel.
-3. If the issue is reproducible after fresh power-cycle, capture the full stderr and open an issue.
+In the PySide6 window, a run that finds nobody at the address is followed by a list of what VISA sees, so that another address can be picked at once. The address belongs to the computer and is kept between sessions.
 
 ### "… is in use by another ResistaMet process"
 
-**Symptom:** Start is refused with `GPIB0::24::INSTR is in use by another ResistaMet process`; through the API, `POST /session/start` answers 409 with that text after about 3 s.
+**Symptom:** Start is refused with `GPIB0::24::INSTR is in use by another ResistaMet process`, and which one: `ResistaMet desktop app, PID 4312`. Through the API, `POST /session/start` answers 409 with that text after about 3 s.
 
 **Cause:** The instrument lock. Every ResistaMet process (the PySide6 window, the desktop app's backend, a script) takes an operating-system file lock on the instrument address for the length of a run, so that two of them cannot interleave commands on one bus. The lock files are in `~/.resistamet/locks/` (on Windows under your user folder), one per address, for example `GPIB0__24__INSTR.lock`.
 
-**Fix:** Find the other ResistaMet that is running and stop its run or close it: a second window, a desktop app left open, a backend that outlived its window (`resistamet-api` or `python` in the process list). The operating system drops the lock the moment its holder exits, so there is never a stale lock to clean up, and deleting the `.lock` files does nothing. A Start pressed right after a Stop waits up to 3 s for the previous run to finish its cleanup before it gives this message.
+**Fix:** Stop the named program's run or close it. The operating system drops the lock the moment its holder exits, so there is never a stale lock to clean up, and deleting the `.lock` files does nothing. A Start pressed right after a Stop waits up to 3 s for the previous run to finish its cleanup before it gives this message.
 
-The lock only knows about ResistaMet. Another program holding the instrument shows up as the next entry instead.
-
-### "The instrument … is busy"
-
-**Cause:** Another program (Kickstart, LabVIEW, an older ResistaMet window) has the instrument open and PyVISA can't acquire it.
-
-**Fix:** Close the other program. On Windows, **Task Manager → Details** can confirm — look for `KickStart.exe`, `LabVIEW.exe`, or another `python.exe` holding a VISA handle.
+The lock only knows about ResistaMet.
 
 On a Mac or Linux PC using the built-in NI GPIB-USB driver, see also [A timeout takes about 20 s](#a-timeout-takes-about-20-s-although-5-s-was-asked) and [the hung adapter](#the-ni-gpib-usb-adapter-stops-answering).
-
-### "VISA backend not found": `ValueError: Could not locate a VISA implementation`
-
-**Cause:** You launched without `--simulate` but no VISA backend is installed. See [Installation → VISA backend](installation.md#visa-backend-real-hardware-only).
-
-**Fix:** Install either NI-VISA (Windows/Linux) or `pip install pyvisa-py` (cross-platform). Or, if you're just kicking the tires and have no hardware, relaunch with `--simulate`.
 
 ## NI GPIB-USB adapter with the built-in driver
 
@@ -122,11 +96,11 @@ With NI-VISA on Windows the adapter is driven by NI's software, not by this driv
 
 ## Compliance and reading anomalies
 
-### Compliance hit (readings show `9.91e37`)
+### Compliance hit (readings show `NaN`)
 
-**Symptom:** A V or I reading suddenly shows `9.91e37` (or `9.9e37`), the `compliance` column in the CSV gets flagged, and the status bar reads `Compliance`.
+**Symptom:** A V or I reading is missing (`NaN` in the file; `9.9e37` in files up to 2.0.0rc4), the `compliance` column in the CSV gets flagged, and the status bar reads `Compliance`.
 
-**Cause:** The measured quantity reached the compliance limit and the Keithley clamped it. `9.91e37` is the magic sentinel value the 2400 family returns for an over-range / compliance condition; ResistaMet detects this via the SCPI STAT word's bit 3.
+**Cause:** The measured quantity reached the compliance limit and the Keithley clamped it. For an over-range / compliance condition the 2400 family returns a sentinel, `9.9e37` or `9.91e37`, instead of a reading; ResistaMet flags the row and writes `NaN`.
 
 **Fix:** Raise the compliance setting for that channel, or lower the source level. If you intended to discover the compliance limit (e.g. you're tracing a diode breakdown), this is the expected behavior — just be aware that the rows with the sentinel are not real measurements.
 
@@ -174,7 +148,7 @@ python -m resistamet_gui.api --port 0 --config config.json --no-watchdog
 
 **Cause:** The backend process ended without the app asking it to: a crash, or something killed it.
 
-**Fix:** Look at the instrument first. A backend that dies this way never sent `:OUTP OFF`, so the output is in whatever state it was; turn it off at the front panel if it is on. Expect the run's file to end without its `# --- run completed ---` block and possibly without the rows since the last flush. Then press **Restart backend**. The newest `backend-….log` in the app's log directory ([where](desktop.md#where-things-are)) has the traceback if it was a crash. A run is not lost when only the *window* is closed; see [Desktop app → Closing the window](desktop.md#closing-the-window).
+**Fix:** Look at the instrument first. A backend that dies this way never sent `:OUTP OFF`, so the output is in whatever state it was; turn it off at the front panel if it is on. Expect the run's file to end without its `# --- run completed ---` block; it has every row up to that moment ([crash safety](outputs.md#csv-layout)). Then press **Restart backend**. The newest `backend-….log` in the app's log directory ([where](desktop.md#where-things-are)) has the traceback if it was a crash. A run is not lost when only the *window* is closed; see [Desktop app → Closing the window](desktop.md#closing-the-window).
 
 ## Plot / display
 

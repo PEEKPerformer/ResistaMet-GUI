@@ -42,6 +42,13 @@ from typing import Mapping, Optional
 # else in the family can exceed it.
 DEFAULT_THRESHOLD_V = 30.0
 
+#: The largest voltage auto-ohms may put on the leads, whatever the request.
+#: Auto-ohms (``res_auto_range``) sets its own voltage limit and moves it with
+#: the ohms range; the requested compliance cannot be set there (2400 user's
+#: manual, page 3-16). No range's test current times its full scale is more
+#: than 20 V (Table 4-1), and the 20 V range complies at 21 V (Table 6-1).
+AUTO_OHMS_MAX_V = 21.0
+
 #: The longest a timed silence may run. A year is long enough for anyone who
 #: means "for now"; anyone who means "for ever" has the sticky flag.
 MAX_SILENCE_DAYS = 365.0
@@ -132,6 +139,8 @@ def is_potentially_hazardous(
             reason = 'Sweep V range'
         else:
             value = abs(float(m.get(key, 0.0) or 0.0))
+    elif mode == 'resistance' and m.get('res_auto_range'):
+        value, reason = AUTO_OHMS_MAX_V, 'Auto range limit'
     else:
         try:
             value = abs(float(m.get(key, 0.0) or 0.0))
@@ -141,6 +150,30 @@ def is_potentially_hazardous(
     if not math.isfinite(value):
         return HazardCheck(False, value, threshold_v, reason)
     return HazardCheck(value >= threshold_v, value, threshold_v, reason)
+
+
+def agent_threshold_v(settings: Mapping) -> float:
+    """The threshold a run an AI agent started is judged against, in V.
+
+    The profile's, but never above :data:`DEFAULT_THRESHOLD_V`; 0 (off), or
+    a value that is not a voltage, counts as that. A person may turn the
+    warning off or raise it for the runs they start, and be beside the
+    leads knowing they did. That says nothing about a run an agent chose
+    (``docs/design/mcp_layer.md`` M5).
+    """
+    m = settings.get('measurement', {}) if isinstance(settings, Mapping) else {}
+    try:
+        stored = float(m.get('safety_voltage_warn_v', DEFAULT_THRESHOLD_V))
+    except (TypeError, ValueError):
+        return DEFAULT_THRESHOLD_V
+    return stored if 0 < stored < DEFAULT_THRESHOLD_V else DEFAULT_THRESHOLD_V
+
+
+def check_run(settings: Mapping, mode: str, by_a_person: bool) -> HazardCheck:
+    """The check a run is started on: at the profile's threshold for a run a
+    person starts, at :func:`agent_threshold_v` for any other."""
+    return is_potentially_hazardous(
+        settings, mode, None if by_a_person else agent_threshold_v(settings))
 
 
 def warning_silenced(settings: Mapping, now: float) -> bool:
@@ -165,10 +198,22 @@ def warning_silenced(settings: Mapping, now: float) -> bool:
     m = settings.get('measurement', {}) if isinstance(settings, Mapping) else {}
     if bool(m.get('safety_voltage_warn_silenced', False)):
         return True
+    until = silenced_until(settings)
+    return until is not None and until > now
+
+
+def silenced_until(settings: Mapping) -> Optional[float]:
+    """When a timed silence runs out, as a Unix time, past or not.
+
+    None when there is none, or when the warning is silenced for good, which
+    has no end.
+    """
+    m = settings.get('measurement', {}) if isinstance(settings, Mapping) else {}
     until = m.get('safety_voltage_warn_silenced_until')
-    if isinstance(until, bool) or not isinstance(until, (int, float)):
-        return False
-    return math.isfinite(until) and until > now
+    if bool(m.get('safety_voltage_warn_silenced', False)) or isinstance(until, bool) \
+            or not isinstance(until, (int, float)) or not math.isfinite(until):
+        return None
+    return float(until)
 
 
 def silence_note(fields: Mapping) -> Optional[str]:

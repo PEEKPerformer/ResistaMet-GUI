@@ -157,6 +157,30 @@ class SweepState:
     stop: float
 
 
+def _level_label(level: float, decimals: int, units) -> str:
+    """``level`` in the first of ``units`` whose decimals show any of it."""
+    for unit, per_base in units:
+        label = f"{level * per_base:.{decimals}f}"
+        if float(label) != 0:
+            return label + unit
+    return f"{0:.{decimals}f}{units[0][0]}"
+
+
+def current_label(amps: float) -> str:
+    """A source current as it appears in a file name: ``1.00mA``, ``2.50uA``.
+
+    Milliamps to two decimals, as the names have always had, where that form
+    shows anything; else the next smaller unit. A 1 uA run was named
+    ``0.00mA``.
+    """
+    return _level_label(amps, 2, (('mA', 1e3), ('uA', 1e6), ('nA', 1e9), ('pA', 1e12)))
+
+
+def voltage_label(volts: float) -> str:
+    """As ``current_label``, for a source voltage: ``0.500V``, ``0.250mV``."""
+    return _level_label(volts, 3, (('V', 1), ('mV', 1e3), ('uV', 1e6)))
+
+
 def configure_resistance(keithley, events, measurement_settings, nplc, max_source_v=None):
     """Source I, measure R. 2-wire or 4-wire, optional offset compensation.
 
@@ -224,7 +248,7 @@ def configure_resistance(keithley, events, measurement_settings, nplc, max_sourc
         'Resistance Auto Range': 'ON' if auto_range else 'OFF',
     }
     csv_headers = ['Timestamp (Unix)', 'Elapsed Time (s)', 'Voltage (V)', 'Current (A)', 'Resistance (Ohms)', 'Compliance Status', 'Event']
-    source_value_str = f"{test_current*1000:.2f}mA"
+    source_value_str = current_label(test_current)
 
     return state, metadata, csv_headers, source_value_str
 
@@ -261,7 +285,7 @@ def configure_source_v(keithley, events, measurement_settings, nplc):
         'Current Auto Range': 'ON' if auto_range_curr else 'OFF',
     }
     csv_headers = ['Timestamp (Unix)', 'Elapsed Time (s)', 'Voltage (V)', 'Current (A)', 'Resistance (Ohms)', 'Compliance Status', 'Event']
-    source_value_str = f"{source_voltage:.3f}V"
+    source_value_str = voltage_label(source_voltage)
 
     return state, metadata, csv_headers, source_value_str
 
@@ -295,7 +319,7 @@ def configure_source_i(keithley, events, measurement_settings, nplc):
         'Voltage Auto Range': 'ON' if auto_range_volt else 'OFF',
     }
     csv_headers = ['Timestamp (Unix)', 'Elapsed Time (s)', 'Voltage (V)', 'Current (A)', 'Resistance (Ohms)', 'Compliance Status', 'Event']
-    source_value_str = f"{source_current*1000:.2f}mA"
+    source_value_str = current_label(source_current)
 
     return state, metadata, csv_headers, source_value_str
 
@@ -375,18 +399,6 @@ def configure_four_point(keithley, events, measurement_settings, nplc):
     source_value_str = _four_point_fragment(state)
 
     return state, metadata, csv_headers, source_value_str
-
-
-def current_label(amps: float) -> str:
-    """A source current as it appears in a file name: ``1.00mA``, ``2.50uA``.
-
-    Milliamps to two decimals, as the names have always had, down to the
-    last current that form can show; below that, microamps. A 1 uA run was
-    named ``0.00mA``.
-    """
-    if abs(amps) >= 5e-6 or amps == 0:
-        return f"{amps*1000:.2f}mA"
-    return f"{amps*1e6:.2f}uA"
 
 
 def _four_point_fragment(state: FourPointState) -> str:

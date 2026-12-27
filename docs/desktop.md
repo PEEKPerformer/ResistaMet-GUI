@@ -43,6 +43,7 @@ cd desktop && npm run dev      # then open http://localhost:1420/?backend=http:/
 | The data folder choice | not used | `data-folder.json` in the app's per-user data directory |
 | Backend log | The terminal you started `tauri dev` from | One file per launch, `backend-<milliseconds since 1970>.log`, in the app's log directory; the newest ten are kept |
 | Instrument locks | `~/.resistamet/locks/` | the same |
+| Outputs that may be on ([API → An output left on](api.md#an-output-left-on)) | `~/.resistamet/output/` | the same |
 | Window state (the last operator, each operator's tab values, theme, current map id; the selected operator and the sample name last for one launch) | the webview's local storage | the same |
 
 The app's identifier is `edu.uconn.adamson.resistamet`, and the two directories are wherever Tauri puts per-user data and logs for that identifier. By Tauri's convention that is `~/Library/Application Support/<identifier>` and `~/Library/Logs/<identifier>` on macOS, and `%APPDATA%\<identifier>` and `%LOCALAPPDATA%\<identifier>\logs` on Windows. These paths were not checked on an installed build for this page.
@@ -106,7 +107,7 @@ A four-step wizard for ASTM F76 Method A. At each geometry the backend stops at 
 
 ### Results
 
-The operator's files, newest first, and a preview of one: the metadata header and footer as written, and any numeric column plotted against elapsed time. Only `.csv` files are previewed; `.csv.gz`, `.h5` and legacy `.json` files are listed. The absolute path of the data directory is shown in full under the file list.
+The operator's files, newest first, and a preview of one: the metadata header and footer as written, and any numeric column plotted against elapsed time. `.csv`, `.csv.gz` and `.h5` files are previewed; legacy `.json` files are only listed. The absolute path of the data directory is shown in full under the file list.
 
 ### Settings
 

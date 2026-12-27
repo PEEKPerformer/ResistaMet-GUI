@@ -5,7 +5,9 @@ is the behaviour, and a change to it is bench work first.
 """
 import time
 
+from ..connection import unsupported_model
 from ..data_export import effective_filter_type
+from ..instrument import limits_of
 from .run_state import Instrument
 
 
@@ -20,9 +22,7 @@ def identify(keithley, events, address: str) -> Instrument:
             'address': address,
             'idn': idn,
             'model': instrument.model,
-            'max_source_v': spec.max_source_v if spec else None,
-            'max_source_i': spec.max_source_i if spec else None,
-            'max_power_w': spec.max_power_w if spec else None,
+            **limits_of(spec),
         })
     except Exception:
         pass
@@ -33,8 +33,10 @@ def identify(keithley, events, address: str) -> Instrument:
             f"{spec.max_power_w:g}W"
         )
     else:
+        unknown = unsupported_model(address, idn)
         events.warn('model_unknown',
-            "Warning: instrument model not in known table — proceeding with defaults"
+            f"{unknown.message if unknown else 'The model could not be read.'} "
+            "Going on with the 2400's accuracy figures."
         )
     return instrument
 

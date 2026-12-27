@@ -297,8 +297,32 @@
         },
         "QuantityStats": {
           "additionalProperties": false,
-          "description": "One derived quantity over a spot's samples (``session.spot_stats``).\n\n``n`` counts the finite values. Every other field is null on the wire when\nit does not exist: all of them with no finite value, ``sd`` and\n``rsd_pct`` with fewer than two.",
+          "description": "One quantity over a run's readings (``session.run_statistics``).\n\n``n`` counts the finite values. Every other field is null on the wire when\nit does not exist: all of them with no finite value, ``sd`` and\n``rsd_pct`` with fewer than two, ``drift`` with fewer than three.\n``drift`` is the change from the first reading to the last along the\nleast-squares line against time, ``u_drift`` its standard error.",
           "properties": {
+            "drift": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Drift"
+            },
+            "max": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Max"
+            },
             "mean": {
               "anyOf": [
                 {
@@ -310,6 +334,18 @@
               ],
               "default": null,
               "title": "Mean"
+            },
+            "min": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Min"
             },
             "n": {
               "title": "N",
@@ -338,6 +374,18 @@
               ],
               "default": null,
               "title": "Sd"
+            },
+            "u_drift": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "U Drift"
             },
             "u_inst": {
               "anyOf": [

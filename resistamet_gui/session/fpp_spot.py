@@ -1,17 +1,15 @@
 """A four-point run's place on the sample: checked before the run, and what
 was measured there after it.
 
-The arithmetic is elsewhere (``spot_record.py``, ``spot_stats.py``,
+The arithmetic is elsewhere (``spot_record.py``, ``run_statistics.py``,
 ``spot_map.py``); this is where a run uses it and reports on it.
 """
 import logging
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Optional
 
-from .samples import fixed_range_for
 from .spot_map import write_map_summary
 from .spot_record import position_message, spot_record_from_settings
-from .spot_stats import SpotSamples, spot_statistics
 
 logger = logging.getLogger(__name__)
 
@@ -60,59 +58,18 @@ def check_spot(settings, events):
     return record, False
 
 
-class SpotResult:
-    """What a four-point run measured at its place on the sample.
+class SpotReport:
+    """Tells of a four-point run's spot once its file is closed.
 
-    Keeps the samples whose rows are in the file, turns them into the
-    statistics of the file's footer, and once the file is closed announces
-    them and brings the map up to date. Nothing in here can fail the run: the
-    rows are the data, and everything else can be worked out from them again.
+    Announces the statistics and brings the map up to date. Nothing in here
+    can fail the run: the rows are the data, and everything else can be worked
+    out from them again.
     """
 
-    def __init__(self, control, events, record, measurement, model):
-        self._control = control
+    def __init__(self, events, record):
         self._events = events
         self._record = record       # None when the run carries no spot
-        self._measurement = measurement
-        self._model = model
-        self._samples = SpotSamples()
-        self._keep_failed = False   # said once a run
         self._map_id = None         # set once the file is whole
-
-    def keep(self, values, derived, compliance) -> None:
-        """Keep a written row's values for the statistics.
-
-        Its own guard, outside the one around the file write: a failure here
-        is not a write failure and must not count towards the three that stop
-        a run.
-        """
-        try:
-            self._samples.add(values.get('voltage'), values.get('current'),
-                              derived, compliance)
-        except Exception as e:
-            if not self._keep_failed:
-                self._keep_failed = True
-                self._events.warn('spot_sample_failed',
-                    f"Warning: A sample could not be kept for the spot statistics - {str(e)}")
-
-    def statistics(self) -> Optional[Dict[str, Any]]:
-        """The statistics for the file footer, or None, which is reported.
-
-        The file must still be finalized when its summary cannot be computed.
-        """
-        try:
-            stats = spot_statistics(
-                self._samples, model=self._model, nplc=self._measurement['nplc'],
-                v_fixed_range=fixed_range_for(
-                    self._measurement, 'fpp_voltage_range_auto', 'fpp_voltage_compliance'))
-            # The same expression run_ended uses. It lets a map tell a spot
-            # that was stopped early from one that ran its course; what a map
-            # should do about it is not decided here.
-            stats['end_reason'] = self._control.finish_reason or 'completed'
-            return stats
-        except Exception as e:
-            self._events.warn('spot_stats_failed', f"Warning: Could not compute spot statistics - {str(e)}")
-            return None
 
     def announce(self, path: str, stats, state_verified: Optional[bool]) -> None:
         """Emit spot_complete for a file that has just been finalized.

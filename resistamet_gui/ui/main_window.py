@@ -19,12 +19,14 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QAction, QBrush, QColor, QFont, QIcon, QShortcut
 from matplotlib.backends.backend_qtagg import NavigationToolbar2QT as NavigationToolbar
 
+from .. import connection, output_marker
 from ..buffers import EnhancedDataBuffer
 from ..config import ConfigManager
 from ..resources import app_icon
 from ..schema.map_session import MapSession
 from ..schema.resolve import resolve_run_settings
-from ..session.instrument_lock import InstrumentBusy, hold_instrument
+from ..session import cable_null
+from ..session.instrument_lock import InstrumentBusy
 from ..session.samples import fixed_range_for
 from ..constants import (
     __version__,
@@ -36,7 +38,7 @@ from ..workers import MeasurementWorker, VdpMeasurementWorker
 from .canvas import HistogramCanvas, IVCanvas, PgLiveCanvas
 from .widgets import EngineeringSpinBox, NoScrollSpinBox, NoScrollIntSpinBox, VdpSampleDiagram, VdpProtocolFilmstrip, VdpPerGeometryBarChart, format_engineering, format_readout_html, format_with_uncertainty, precision_for_nplc
 from .dialogs import SettingsDialog, UserSelectionDialog
-from .visa_helpers import configured_resource_manager, query_idn
+from .visa_helpers import query_idn
 
 
 def _is_finite(value) -> bool:
@@ -113,7 +115,33 @@ class ResistanceMeterApp(QMainWindow):
         self.setMinimumSize(720, 560)
         self.setWindowIcon(app_icon())
         self.init_ui()
+        self._warn_at_startup()
         self.select_user()
+
+    def _warn_at_startup(self):
+        """Say what is wrong before a user is asked for: the list may be empty
+        because the settings could not be read."""
+        warnings = []
+        unreadable = self.config_manager.unreadable.values()
+        if unreadable:
+            files = "\n".join(f"{found['path']} ({found['error']})" for found in unreadable)
+            warnings.append(("Settings Not Read",
+                             f"These settings could not be read:\n{files}\n\n"
+                             "ResistaMet is running on the defaults instead. To get the "
+                             "settings back, close it and restore the file. A copy is kept "
+                             "before anything is saved over it."))
+        left_on = output_marker.left_on()
+        if left_on:
+            outputs = "\n".join(
+                marker.address if marker.since is None else
+                f"{marker.address}, since {datetime.fromtimestamp(marker.since):%Y-%m-%d %H:%M}"
+                for marker in left_on)
+            warnings.append(("Output Not Confirmed Off",
+                             f"Instrument output may still be ON:\n{outputs}\n\n"
+                             "Check the front panel. The next run at that address turns it off."))
+        for title, message in warnings:
+            self.log_status(message.replace("\n", " "), color="red")
+            QMessageBox.warning(self, title, message)
 
     def init_ui(self):
         central_widget = QWidget(); self.setCentralWidget(central_widget)
@@ -2976,11 +3004,8 @@ class ResistanceMeterApp(QMainWindow):
 
     @staticmethod
     def _is_address_error(error_message: str) -> bool:
-        """True when the error text from humanize_connection_error reads
-        like the user picked the wrong GPIB address or the instrument isn't
-        responding at the configured one. The check is substring-based on
-        purpose: keeping it loose means new humanize phrasings still light
-        up the selector without an extra wiring change.
+        """True when the error says nobody answers at the configured address
+        (``connection.diagnose``), so that another one is worth offering.
 
         Auxiliary-sensor failures are explicitly excluded: the worker
         prefixes them 'Auxiliary sensor:', and offering the SMU's GPIB
@@ -2989,12 +3014,7 @@ class ResistanceMeterApp(QMainWindow):
         low = error_message.lower()
         if 'auxiliary sensor' in low:
             return False
-        return any(needle in low for needle in (
-            "not found",
-            "not detected",
-            "no instrument responded",
-            "no visa instruments",
-        ))
+        return "nothing answers at" in low or "there is no adapter gpib" in low
 
     def on_compliance_hit(self, compliance_type: str):
         mode = self.active_mode; widget = self.get_widget_for_mode(mode)
@@ -3071,9 +3091,11 @@ class ResistanceMeterApp(QMainWindow):
             return
         finished_mode = self.active_mode
         # Capture filename before clearing the worker reference
-        saved_file = None
+        saved_file, saved_as = None, "Data saved"
         if self.measurement_worker and hasattr(self.measurement_worker, 'filename'):
             saved_file = self.measurement_worker.filename
+            if self.measurement_worker.file_incomplete:
+                saved_as = "Data file INCOMPLETE"
         self.measurement_running = False
         self.active_mode = None
         self.measurement_worker = None
@@ -3095,7 +3117,7 @@ class ResistanceMeterApp(QMainWindow):
         self.shortcut_mark.setEnabled(False)
         # Show last saved file path in status bar
         if saved_file:
-            self.statusBar().showMessage(f"Data saved: {saved_file}")
+            self.statusBar().showMessage(f"{saved_as}: {saved_file}")
         else:
             self.statusBar().showMessage("Ready", 0)
         self.log_status("Measurement stopped. UI controls re-enabled.")
@@ -3149,23 +3171,30 @@ class ResistanceMeterApp(QMainWindow):
     def _fpp_statistics(self, rows, run=None) -> Dict:
         """The statistics of 4PP table rows, as a run's file footer has them.
 
-        ``session.spot_stats`` is what a four-point run computes at its end,
-        so a spot saved here and the file of the run that measured it agree:
-        rows in compliance are counted and left out (they record a bound, not
-        a measurement), and a quantity with no finite value is NaN, never 0.
+        ``session.run_statistics`` is what a four-point run computes, so a
+        spot saved here and the file of the run that measured it agree: rows
+        in compliance are counted and left out (they record a bound, not a
+        measurement), and a quantity with no finite value is NaN, never 0.
+        The table's rows lack the file's two uncertainty columns, which are
+        worked out here as ``samples.build_row`` does.
         """
-        from ..session.spot_stats import SpotSamples, spot_statistics
-        samples = SpotSamples()
-        for row in rows:
-            samples.add(row[1], row[2], {'rs': row[4], 'rho': row[5], 'sigma': row[6]},
-                        row[7] if len(row) >= 8 else 'OK')
+        from ..accuracy import current_source_uncertainty, voltage_uncertainty
+        from ..data_export import get_column_config
+        from ..session.run_statistics import RunStatistics
         measurement = (run or {}).get('measurement') or {}
         try:
             nplc = float(measurement.get('nplc'))
         except (TypeError, ValueError):
             nplc = float(self.tab_four_point.nplc.value())
-        return spot_statistics(samples, model=self._active_model_name, nplc=nplc,
-                               v_fixed_range=self._fpp_fixed_voltage_range(measurement))
+        model = self._active_model_name
+        fixed_range = self._fpp_fixed_voltage_range(measurement)
+        statistics = RunStatistics('four_point', get_column_config('four_point')[0])
+        for row in rows:
+            statistics.add([*row[:7],
+                            voltage_uncertainty(row[1], model, nplc, fixed_range=fixed_range),
+                            current_source_uncertainty(row[2], model),
+                            row[7] if len(row) >= 8 else 'OK', ''])
+        return statistics.summary()
 
     def _fpp_fixed_voltage_range(self, measurement=None):
         """The voltage range a 4PP run was pinned to; None in auto range.
@@ -3510,13 +3539,15 @@ class ResistanceMeterApp(QMainWindow):
 
     def prompt_gpib_selection(self, current_addr: str):
         try:
-            rm = configured_resource_manager(self.config_manager)
-            resources = rm.list_resources()
-        except Exception as e:
-            QMessageBox.information(self, "GPIB Detection", f"Failed to list VISA resources: {e}")
+            _, resources, problem = connection.scan(
+                current_addr, self.config_manager.get_visa_library(),
+                self.config_manager.get_gpib_interface())
+        except connection.ConnectFailed as e:
+            QMessageBox.information(self, "GPIB Detection", str(e))
             return
         if not resources:
-            QMessageBox.information(self, "GPIB Detection", "No VISA instruments detected.")
+            QMessageBox.information(self, "GPIB Detection", problem.message if problem
+                                    else "No VISA instruments detected.")
             return
         # Simple selection dialog
         dialog = QDialog(self)
@@ -3661,39 +3692,23 @@ class ResistanceMeterApp(QMainWindow):
         visa_library = self.user_settings['measurement'].get('visa_library', '')
         gpib_interface = self.user_settings['measurement'].get('gpib_interface', '')
         try:
-            from ..instrument import Keithley2400
-            with hold_instrument(addr, wait_s=0):
-                k = Keithley2400(addr, visa_library=visa_library, gpib_interface=gpib_interface).connect()
-                k.write("*RST"); import time; time.sleep(0.5)
-                k.write("*CLS")
-                k.write(":SENS:FUNC:CONC OFF")
-                k.write(":SENS:FUNC 'RES'")
-                k.write(":SENS:RES:MODE MAN")
-                k.write(":SOUR:FUNC CURR")
-                test_current = self.tab_resistance.res_test_current.value()
-                k.write(f":SOUR:CURR:RANG {abs(test_current)}")
-                k.write(f":SOUR:CURR {test_current}")
-                k.write(":SENS:VOLT:PROT 5")
-                k.write(":SENS:RES:NPLC 10")  # high accuracy for null
-                k.write(":FORM:ELEM RES")
-                k.write(":OUTP ON"); time.sleep(0.5)
-                ref = float(k.query(":READ?").strip().split(',')[0])
-                k.write(":OUTP OFF")
-                k.close()
-
-            if not np.isfinite(ref) or ref < 0:
-                QMessageBox.warning(self, "Null Failed", f"Invalid reading: {ref}. Ensure probes are shorted.")
-                return
-
-            # Store in settings (software subtraction — 2400 series lacks :SENS:RES:REL)
-            self.user_settings['measurement']['res_cable_null'] = ref
-            ohm = '\u03a9'
-            self._refresh_cable_null_label()
-            self.log_status(f"Cable null set: {format_engineering(ref, ohm)} (software subtraction)", color="darkGreen")
+            null = cable_null.measure(addr, self.tab_resistance.res_test_current.value(),
+                                      visa_library, gpib_interface)
         except InstrumentBusy as e:
             QMessageBox.warning(self, "Busy", str(e))
-        except Exception as e:
-            QMessageBox.critical(self, "Null Failed", f"Error during cable null: {e}")
+            return
+        if not null.output_off:
+            message = "Instrument output may still be ON \u2014 check the front panel."
+            self.log_status(message, color="red")
+            QMessageBox.critical(self, "Output Not Confirmed Off", message)
+        if null.error is not None:
+            QMessageBox.critical(self, "Null Failed", f"Error during cable null: {null.error}")
+            return
+        # Store in settings (software subtraction — 2400 series lacks :SENS:RES:REL)
+        self.user_settings['measurement']['res_cable_null'] = null.resistance
+        ohm = '\u03a9'
+        self._refresh_cable_null_label()
+        self.log_status(f"Cable null set: {format_engineering(null.resistance, ohm)} (software subtraction)", color="darkGreen")
 
     def _clear_cable_null(self):
         """Remove cable null reference."""
@@ -3747,18 +3762,7 @@ class ResistanceMeterApp(QMainWindow):
         addr = self.user_settings['measurement']['gpib_address']
         self.statusBar().showMessage(f"Testing connection to {addr}...")
         try:
-            idn, resources = query_idn(self.config_manager, addr)
-            if idn is None:
-                available = ', '.join(resources) if resources else 'none'
-                QMessageBox.warning(
-                    self, "Connection Failed",
-                    f"No instrument responded at {addr}.\n\n"
-                    f"Check that the Keithley is powered on, the GPIB/USB "
-                    f"cable is firmly seated, and the address matches the "
-                    f"instrument's front-panel setting.\n\nDetected addresses: {available}"
-                )
-                self.statusBar().showMessage("Connection failed", 5000)
-                return
+            idn = query_idn(self.config_manager, addr)
             QMessageBox.information(self, "Connection OK", f"Connected to:\n{idn}")
             self.log_status(f"Connection test OK: {idn}", color="darkGreen")
             self.statusBar().showMessage(f"Connected: {idn}", 5000)
@@ -3766,8 +3770,7 @@ class ResistanceMeterApp(QMainWindow):
             QMessageBox.warning(self, "Busy", str(e))
             self.statusBar().showMessage("Connection failed", 5000)
         except Exception as e:
-            from ..instrument import humanize_connection_error
-            QMessageBox.critical(self, "Connection Failed", humanize_connection_error(e, addr))
+            QMessageBox.critical(self, "Connection Failed", str(e))
             self.statusBar().showMessage("Connection failed", 5000)
 
     def closeEvent(self, event):

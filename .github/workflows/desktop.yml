@@ -163,6 +163,10 @@ jobs:
               info = json.loads(line)
               with urllib.request.urlopen(info["url"] + "/health", timeout=10) as r:
                   assert r.status == 200, r.status
+                  health = json.load(r)
+              print("health:", health)
+              # Stamped by resistamet-api.spec; data files record it.
+              assert health["commit"] != "unknown", "the build does not say what it is of"
               # The desktop UI lives on this socket. uvicorn answers 404 here when
               # its WebSocket implementation did not make it into the bundle.
               parts = urlsplit(info["url"])

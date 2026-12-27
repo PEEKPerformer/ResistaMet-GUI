@@ -20,17 +20,23 @@ the same VISA resource.
 import logging
 import threading
 import time
-from typing import Any, Callable, Dict, Optional
+from dataclasses import dataclass
+from typing import Any, Callable, Dict, List, Optional
 
+from .. import output_marker
+from ..connection import ConnectFailed, diagnose
 from ..schema.resolve import resolve_run_settings
 from ..schema.settings_modes import ClientInfo
 from ..schema.spots import SpotRequest, check_spot_mode
+from ..testdefs.definition import Definition
+from ..testdefs.resolve import resolve_test_run
 from .continuous_run import ContinuousRun
 from .control import InvalidPromptChoice, RunControl
 from .emitter import EventEmitter
 from .events import InstrumentStatePayload
-from .instrument_lock import HeldInstrument, InstrumentBusy, hold_instrument
-from .status import InstrumentInfo, PendingPrompt, SessionStatus
+from .instrument_lock import HeldInstrument, hold_instrument
+from .named_test import NamedTest
+from .status import InstrumentInfo, OutputInDoubt, PendingPrompt, SessionStatus, TestRef
 from .vdp_run import VdpRun
 
 logger = logging.getLogger(__name__)
@@ -43,6 +49,16 @@ VDP_MODE = 'vdp'
 
 class SessionBusy(RuntimeError):
     """A command arrived in a state that cannot serve it."""
+
+
+@dataclass
+class RunRecord:
+    """What the session remembers of a run once its events have gone by."""
+
+    #: ``sample`` events sent so far.
+    samples: int = 0
+    #: The ``run_ended`` payload, once it has been sent.
+    ended: Optional[Dict[str, Any]] = None
 
 
 class MeasurementSession:
@@ -58,27 +74,38 @@ class MeasurementSession:
         self._run = None
         self._control: Optional[RunControl] = None
         self._thread: Optional[threading.Thread] = None
+        #: The current (or last) run's emitter; see announce().
+        self._emitter: Optional[EventEmitter] = None
         self._last_event_seq = 0
         #: The instrument as last seen by a run or by identify(); see status().
         self._instrument: Optional[InstrumentInfo] = None
         #: What it last reported in the current (or last) run; see status().
         self._instrument_state: Optional[InstrumentStatePayload] = None
         self._mode: Optional[str] = None
+        #: The test the current (or last) run carries out; None for Manual.
+        self._test: Optional[NamedTest] = None
         #: Who started the current (or last) run, as start() was told.
         self._started_by: Optional[str] = None
-        #: Whether the current run has sent its run_ended; read by _execute.
-        self._run_ended_seen = False
+        #: Every run this process has started, by run id.
+        self._records: Dict[str, RunRecord] = {}
+        #: An output in doubt that the current run or identify() is about to
+        #: turn off. It holds the instrument's lock, which otherwise says
+        #: that somebody is in charge of the output (output_marker).
+        self._recovering: Optional[output_marker.Marker] = None
         #: The address of the current (or last) run, for _record.
-        self._run_address: Optional[str] = None
-        #: The address whose output the last run left in doubt (run_ended
-        #: with output_verified false), or None. The first connection back to
-        #: it turns the output off before anything else and clears this.
-        self._output_unknown_at: Optional[str] = None
+        self._run_address = ''
 
-    @property
-    def output_unknown_at(self) -> Optional[str]:
-        """Address where the instrument output may still be on, or None."""
-        return self._output_unknown_at
+    def outputs_in_doubt(self) -> List[output_marker.Marker]:
+        """The outputs that may be on with nobody in charge of them.
+
+        Read from this machine's markers each time, so it covers a crash of
+        this program before it was started again, and of any other since.
+        """
+        found = output_marker.left_on()
+        recovering = self._recovering
+        if recovering is not None and recovering not in found:
+            found.append(recovering)
+        return found
 
     # --- state ------------------------------------------------------------
 
@@ -98,7 +125,7 @@ class MeasurementSession:
     def status(self) -> Dict[str, Any]:
         with self._lock:
             run_id, mode, run = self._run_id, self._mode, self._run
-            started_by = self._started_by
+            started_by, test = self._started_by, self._test
         prompt = self._control.pending_prompt if self._control else None
         # Built through the model so the reply and its exported contract
         # cannot drift; callers still get the plain dict they always did.
@@ -106,6 +133,9 @@ class MeasurementSession:
             state=self.state,
             run_id=run_id,
             mode=mode,
+            test=None if test is None else TestRef(
+                id=test.definition.id, version=test.definition.version,
+                title=test.definition.title),
             started_by=started_by,
             path=getattr(run, 'filename', '') or None,
             last_seq=self._last_event_seq,
@@ -118,7 +148,21 @@ class MeasurementSession:
             ),
             instrument=self._instrument,
             instrument_state=self._instrument_state,
+            output_may_be_on=[OutputInDoubt(**marker._asdict())
+                              for marker in self.outputs_in_doubt()],
         ).model_dump()
+
+    def run_record(self, run_id: str) -> Optional[RunRecord]:
+        """What is remembered of a run this process started, or None."""
+        return self._records.get(run_id)
+
+    def run_path(self, run_id: str) -> Optional[str]:
+        """The data file of a run this process started, or None if it has none."""
+        with self._lock:
+            if run_id == self._run_id:
+                return getattr(self._run, 'filename', '') or None
+        record = self._records.get(run_id)
+        return record.ended.get('path') if record is not None and record.ended else None
 
     # --- commands ---------------------------------------------------------
 
@@ -129,7 +173,10 @@ class MeasurementSession:
               client: Optional[Any] = None,
               check: Optional[Callable[[Dict[str, Any]], None]] = None,
               ignore_safety_silence: bool = False,
-              started_by: Optional[str] = None) -> str:
+              started_by: Optional[str] = None,
+              wait_for_rewiring: bool = False,
+              test: Optional[Definition] = None,
+              test_inputs: Optional[Dict[str, Any]] = None) -> str:
         """Resolve settings, then run them. Returns the run id immediately.
 
         ``spot`` (a ``SpotRequest`` or its dict) says which placement of the
@@ -148,9 +195,11 @@ class MeasurementSession:
         values the run would use, without resolving them a second time.
 
         ``ignore_safety_silence`` makes a hazardous run ask the touch-safety
-        question even on a profile that silenced it. The API sets it for every
-        role but the window's: the silence is a person's choice for their own
-        runs, not for one an agent started (``docs/design/mcp_layer.md`` M5).
+        question even on a profile that silenced it, and judges the hazard at
+        30 V or the profile's lower threshold (``safety.agent_threshold_v``).
+        The API sets it for every role but the window's: the silence and the
+        threshold are a person's choice for their own runs, not for one an
+        agent started (``docs/design/mcp_layer.md`` M5).
 
         ``started_by`` is who started the run, as the caller vouches for it:
         the API passes the role of the token, never anything the request
@@ -158,12 +207,27 @@ class MeasurementSession:
         ``run_started`` event and the file header, and status() reports it.
         None, the default, records nothing.
 
+        ``wait_for_rewiring`` exempts the van der Pauw wiring prompts from
+        ``prompt_timeout_s``: the output is off while they wait, and giving
+        the run up would lose the geometries already measured. For a run
+        somebody is known to be standing next to.
+
+        ``test`` is the test this run carries out, with what was entered for
+        it in ``test_inputs``. Its settings go between the profile's and
+        ``overrides`` (``testdefs.resolve``); the run itself is the same
+        procedure either way. None is a Manual run.
+
         Raises ``SessionBusy`` unless idle, ``InstrumentBusy`` when another
         process holds the instrument, and ``ValueError`` when the strict
         resolver rejects the request or the spot — a run that cannot be
         described should never reach the instrument.
         """
-        resolved = resolve_run_settings(profile, mode, overrides or {}, strict=True)
+        if test is None:
+            resolved = resolve_run_settings(profile, mode, overrides or {}, strict=True)
+        elif test.mode != mode:
+            raise ValueError(f"test '{test.id}' is for mode '{test.mode}', not '{mode}'")
+        else:
+            resolved = resolve_test_run(profile, test, test_inputs, overrides)
         if not resolved.ok:
             raise ValueError('; '.join(f"{i.key}: {i.message}" for i in resolved.issues
                                         if i.severity == 'error'))
@@ -185,37 +249,45 @@ class MeasurementSession:
             # run that fails a moment later. The run releases it in cleanup.
             address = resolved.settings.get('measurement', {}).get('gpib_address', '')
             held = HeldInstrument(address)  # raises InstrumentBusy
-            # The last run at this address may have left the output on. The
-            # run's *RST turns it off before any configuration; the run says
-            # so (log output_off_recovered), and _record clears the doubt.
-            recover_output = (address == self._output_unknown_at)
+            # The last run at this address, or a program that died, may have
+            # left the output on. The run's *RST turns it off before any
+            # configuration; the run says so (log output_off_recovered), and
+            # until then status() goes on reporting it.
+            recovering = output_marker.pending(address)
+            recover_output = recovering is not None
             safety_ack = 'always' if ignore_safety_silence else 'prompt'
             try:
                 self._run_count += 1
                 run_id = f"run-{self._run_count}"
                 control = RunControl(run_id=run_id)
                 emitter = EventEmitter(self._record, run_id=run_id, clock=self._clock)
+                named = None if test is None else NamedTest(
+                    test, resolved.settings, control, emitter, username, sample_name)
                 if mode == VDP_MODE:
                     run = VdpRun(sample_name, username, resolved.settings, control, emitter,
                                   safety_ack=safety_ack, prompt_timeout_s=prompt_timeout_s,
-                                  instrument_lock=held, recover_output=recover_output)
+                                  instrument_lock=held, recover_output=recover_output,
+                                  wait_for_rewiring=wait_for_rewiring, test=named)
                 else:
                     run = ContinuousRun(mode, sample_name, username, resolved.settings,
                                          control, emitter, safety_ack=safety_ack,
                                          prompt_timeout_s=prompt_timeout_s,
-                                         instrument_lock=held, recover_output=recover_output)
+                                         instrument_lock=held, recover_output=recover_output,
+                                         test=named)
                 thread = threading.Thread(target=self._execute, args=(run, held, emitter),
                                            name=f"resistamet-{run_id}", daemon=True)
             except Exception:
                 held.release()
                 raise
-            previous = (self._run_id, self._mode, self._started_by, self._run, self._thread)
+            previous = (self._run_id, self._mode, self._started_by, self._run, self._thread,
+                        self._test)
             self._state = 'running'
             self._run_id, self._mode = run_id, mode
             self._started_by = started_by
-            self._run_address = address
-            self._control, self._run, self._thread = control, run, thread
-            self._run_ended_seen = False
+            self._run_address, self._recovering = address, recovering
+            self._control, self._run, self._thread, self._test = control, run, thread, named
+            self._emitter = emitter
+            self._records[run_id] = RunRecord()
 
         try:
             thread.start()
@@ -225,9 +297,9 @@ class MeasurementSession:
             held.release()
             with self._lock:
                 self._state = 'idle'
-                self._control = None
+                self._control = self._recovering = None
                 (self._run_id, self._mode, self._started_by,
-                 self._run, self._thread) = previous
+                 self._run, self._thread, self._test) = previous
             raise
         return run_id
 
@@ -271,6 +343,19 @@ class MeasurementSession:
         control = self._require_control()
         control.mark_event(label)
 
+    def mark_step(self, value: float) -> str:
+        """Mark a quantity as set by hand to ``value``, for a test with steps.
+
+        Returns the mark, which is written like any other. ``ValueError``
+        when the run's test has no steps, or there is no test.
+        """
+        control = self._require_control()
+        if self._test is None:
+            raise ValueError("this run is not a test with steps")
+        label = self._test.step_label(value)
+        control.mark_event(label)
+        return label
+
     def answer_prompt(self, prompt_id: str, choice: str,
                        fields: Optional[Dict[str, Any]] = None) -> bool:
         """Answer the pending prompt. False when the answer was not taken.
@@ -302,10 +387,28 @@ class MeasurementSession:
             return None
         return getattr(run, 'username', None)
 
+    def announce(self, event_type: str, payload: Dict[str, Any]) -> None:
+        """Send an event about something other than a run.
+
+        While a run is going it is sent as one of the run's: clients follow a
+        run by its id and an unbroken ``seq``, and an event with no run in
+        the middle of one looks to them like a run they missed the start of.
+        """
+        emitter = self._emitter
+        if emitter is not None and emitter.last_seq > 0 \
+                and emitter.emit(event_type, payload) is not None:
+            return
+        # No run, or one that has not begun or has already sent run_ended.
+        EventEmitter(self._sink, run_id=None, clock=self._clock).emit(event_type, payload)
+
     def identify(self, address: str, visa_library: str = '',
                  gpib_interface: str = '') -> Dict[str, Any]:
-        """Ask what is at an address. Refused while a run owns the bus."""
-        from ..instrument import Keithley2400
+        """Ask what is at an address. Refused while a run owns the bus.
+
+        Raises ``SessionBusy``, ``InstrumentBusy`` when another process holds
+        the address, and ``ConnectFailed`` with the diagnosis otherwise.
+        """
+        from ..instrument import Keithley2400, limits_of
 
         with self._lock:
             if self._state != 'idle':
@@ -313,17 +416,17 @@ class MeasurementSession:
             self._state = 'identifying'
         try:
             with hold_instrument(address):
+                self._recovering = output_marker.pending(address)
                 instrument = Keithley2400(address, visa_library=visa_library,
-                                          gpib_interface=gpib_interface).connect()
+                                          gpib_interface=gpib_interface)
                 try:
-                    idn = instrument.query("*IDN?").strip()
-                    if address == self._output_unknown_at:
-                        # Identify sends no *RST, so the output the last run
-                        # left in doubt is turned off here, first thing after
-                        # *IDN?, and only once the instrument confirms it.
-                        instrument.write(":OUTP OFF")
-                        if int(float(instrument.query(":OUTP?"))) == 0:
-                            self._output_unknown_at = None
+                    instrument.connect()
+                    idn = instrument.idn()
+                    if self._recovering is not None:
+                        # Identify sends no *RST, so an output left in doubt
+                        # is turned off here, first thing after *IDN?, and
+                        # only once the instrument confirms it.
+                        if instrument.turn_output_off():
                             self._say('output_off_recovered',
                                       "Output turned OFF after the previous run lost its link.")
                         else:
@@ -331,21 +434,36 @@ class MeasurementSession:
                                       "Instrument output may still be ON — check the front panel.",
                                       level='warning')
                     spec = instrument.detect_model()
+                except Exception as exc:
+                    raise ConnectFailed(diagnose(exc, address, instrument)) from exc
                 finally:
                     instrument.close()
             found = {
                 'address': address,
                 'idn': idn,
                 'model': spec.model if spec else None,
-                'max_source_v': spec.max_source_v if spec else None,
-                'max_source_i': spec.max_source_i if spec else None,
-                'max_power_w': spec.max_power_w if spec else None,
+                **limits_of(spec),
             }
             self._instrument = InstrumentInfo(**found)
-            return found
+            return self._instrument.model_dump()
         finally:
+            self._recovering = None
             with self._lock:
                 self._state = 'idle'
+
+    def output_checked(self, address: str) -> None:
+        """A person has looked: the output at ``address`` is off.
+
+        For an instrument that has been switched off, or is no longer at that
+        address, and so will never answer. Raises ``InstrumentBusy`` while
+        somebody is using it: then the output is theirs, and the marker is
+        what remembers it if they die.
+        """
+        with hold_instrument(address, wait_s=0):
+            if output_marker.pending(address) is not None:
+                output_marker.clear(address)
+                self._say('output_checked',
+                          f"A person confirmed that the output at {address} is off.")
 
     def close(self, timeout: float = 35.0) -> None:
         """Stop any run and join its thread. Idempotent."""
@@ -377,11 +495,11 @@ class MeasurementSession:
             # is what stops every later start being refused as "in use by
             # another process" by a lock this process still holds.
             held.release()
-            if not self._run_ended_seen:
+            if self._records[self._run_id].ended is None:
                 self._end_for(run, emitter)
             with self._lock:
                 self._state = 'idle'
-                self._control = None
+                self._control = self._recovering = None
 
     def _end_for(self, run, emitter: EventEmitter) -> None:
         """Send the run_ended a run died without sending."""
@@ -403,14 +521,19 @@ class MeasurementSession:
 
     def _record(self, event) -> None:
         self._last_event_seq = event.seq
+        record = self._records.get(event.run_id)
+        if event.type == 'sample' and record is not None:
+            record.samples += 1
         if event.type == 'run_ended':
-            self._run_ended_seen = True
-            if event.payload.get('output_verified') is False:
-                # Remembered until a connection back to this address turns
-                # the output off: the run's *RST, or identify's :OUTP OFF.
-                self._output_unknown_at = self._run_address
+            if record is not None:
+                record.ended = event.payload
+            if event.payload.get('output_verified') is False \
+                    and output_marker.pending(self._run_address) is None:
+                # It had not turned its output on, and could not find out
+                # that it is off either.
+                output_marker.set_on(self._run_address)
         if event.type == 'log' and event.payload.get('code') == 'output_off_recovered':
-            self._output_unknown_at = None
+            self._recovering = None
         if event.type == 'instrument_connected':
             # Kept for status(): the event itself is gone for a client that
             # connects, or reloads, after it was sent.
@@ -419,7 +542,13 @@ class MeasurementSession:
             self._instrument_state = None
         if event.type == 'instrument_state':
             self._instrument_state = InstrumentStatePayload(**event.payload)
-        self._sink(event)
+        try:
+            self._sink(event)
+        finally:
+            # After the sink, so that what the test says of an event follows
+            # it; and whatever the sink did, so that its result covers every row.
+            if self._test is not None:
+                self._test.saw(event)
 
     def _require_run(self):
         run = self._run

@@ -39,8 +39,7 @@ NOT_RUNNING = ("ResistaMet is not running with AI agents allowed: open the deskt
                "app → Settings → AI agents, or start "
                "`python -m resistamet_gui.api --allow-agents`")
 
-#: Long enough for an identify on a slow bus; a run is never waited on in a
-#: single request (``wait_for`` polls).
+#: Long enough for an identify on a slow bus. A wait on a run asks for its own.
 REQUEST_TIMEOUT_S = 30.0
 
 
@@ -129,14 +128,12 @@ class Backend:
     """
 
     def __init__(self, connection_file: Optional[str] = None, *,
-                 transport: Optional[httpx2.AsyncBaseTransport] = None,
-                 timeout: float = REQUEST_TIMEOUT_S):
+                 transport: Optional[httpx2.AsyncBaseTransport] = None):
         self.connection_file = connection_file or default_connection_file()
         self._connection: Optional[Connection] = None
         # trust_env=False: a proxy from the environment must never see a
         # request to the backend, which carries the token.
-        self._http = httpx2.AsyncClient(transport=transport, timeout=timeout,
-                                        trust_env=False)
+        self._http = httpx2.AsyncClient(transport=transport, trust_env=False)
 
     async def aclose(self) -> None:
         await self._http.aclose()
@@ -150,58 +147,43 @@ class Backend:
 
     async def call(self, method: str, path: str, *,
                    params: Optional[Mapping[str, Any]] = None,
-                   json_body: Any = None) -> Any:
+                   json_body: Any = None, timeout: float = REQUEST_TIMEOUT_S) -> Any:
         """One request; the reply's JSON. Raises ``BackendError`` on an HTTP error."""
-        response = await self._send(method, path, params=params, json_body=json_body)
+        response = await self._send(method, path, params=params, json_body=json_body,
+                                    timeout=timeout)
         if response.status_code >= 400:
             raise _error_of(response)
         return response.json()
 
-    async def get_text(self, path: str, *, params: Optional[Mapping[str, Any]] = None,
-                       max_bytes: int) -> str:
-        """A text reply, refused past ``max_bytes`` rather than held in memory."""
-        response = await self._send('GET', path, params=params, stream=True)
-        try:
-            if response.status_code >= 400:
-                await response.aread()
-                raise _error_of(response)
-            chunks = []
-            size = 0
-            async for chunk in response.aiter_bytes():
-                size += len(chunk)
-                if size > max_bytes:
-                    raise BackendError(413, f"the reply is larger than {max_bytes} bytes")
-                chunks.append(chunk)
-            return b''.join(chunks).decode('utf-8', errors='replace')
-        finally:
-            await response.aclose()
+    async def _send(self, method: str, path: str, *, params, json_body,
+                    timeout: float) -> httpx2.Response:
+        """Send once; on no answer or a 401, re-read the file and send once more.
 
-    async def _send(self, method: str, path: str, *, params=None, json_body=None,
-                    stream: bool = False) -> httpx2.Response:
-        """Send once; on no answer or a 401, re-read the file and send once more."""
+        The connection in hand is given up only for one that works. An agent
+        turned off during its own run finds no file, and its old token is
+        still good for reading that run and stopping it: another request that
+        was refused must not cost it the stop.
+        """
         for attempt in (1, 2):
-            if self._connection is None or attempt == 2:
-                self._connection = None
+            connection = self._connection
+            if connection is None or attempt == 2:
                 connection = read_connection_file(self.connection_file)
-            else:
-                connection = self._connection
             request = self._http.build_request(
-                method, connection.url + path, params=params, json=json_body,
+                method, connection.url + path, params=params, json=json_body, timeout=timeout,
                 headers={'Authorization': f'Bearer {connection.token}'})
             try:
-                response = await self._http.send(request, stream=stream)
+                response = await self._http.send(request)
             except httpx2.ConnectError:
                 if attempt == 1:
                     continue
                 raise BackendUnavailable(f"nothing answers at {connection.url}") from None
             audit.note_http_status(response.status_code)
             if response.status_code == 401:
-                await response.aclose()
                 if attempt == 1:
                     continue
                 raise BackendUnavailable(f"the backend at {connection.url} refuses the agent "
                                          "token: agent access was turned off")
-            if self._connection is None:
+            if self._connection != connection:
                 logger.info("talking to the backend at %s (pid %s)", connection.url,
                             connection.pid)
             self._connection = connection

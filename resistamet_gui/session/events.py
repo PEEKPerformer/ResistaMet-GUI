@@ -18,10 +18,11 @@ Non-finite floats (NaN sigma, an unmeasured temperature) serialize as ``null``;
 in-process sinks receive the real float. JSON has no NaN, and a client that
 must special-case a non-standard token is a client that will get it wrong.
 """
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..schema.connection import ConnectionDiagnosis
 from ..schema.spots import SpotRequest
 from ..status_word import AskedState, ReportedState, RowFlag
 
@@ -52,13 +53,15 @@ class ErrorPayload(EventModel):
 
     ``source`` replaces the substring matching the UI does today to decide
     whether an error came from the instrument, the aux sensor or the file.
-    ``fatal`` marks the errors that end the run.
+    ``fatal`` marks the errors that end the run. ``diagnosis`` comes with the
+    errors that say the instrument could not be reached or understood.
     """
 
     code: str
     source: Literal['smu', 'aux', 'file', 'run']
     message: str
     fatal: bool = True
+    diagnosis: Optional[ConnectionDiagnosis] = None
 
 
 class InstrumentConnectedPayload(EventModel):
@@ -70,6 +73,9 @@ class InstrumentConnectedPayload(EventModel):
     max_source_v: Optional[float] = None
     max_source_i: Optional[float] = None
     max_power_w: Optional[float] = None
+    #: The stepped envelope behind the first two: (V, A) corners, the voltage
+    #: rising. Up to a corner's voltage, up to its current.
+    source_limits: Optional[List[Tuple[float, float]]] = None
 
 
 class LineFrequencyPayload(EventModel):
@@ -145,6 +151,8 @@ class SamplePayload(EventModel):
     derived: Optional[DerivedPayload] = None
     #: 4PP delta mode only.
     delta: Optional[DeltaPayload] = None
+    #: The instrument's 24-bit status word for this reading, as it came.
+    status_word: Optional[int] = None
 
 
 class CompliancePayload(EventModel):
@@ -179,6 +187,54 @@ class SweepSegmentPayload(EventModel):
     voltages: List[float] = Field(default_factory=list)
     currents: List[float] = Field(default_factory=list)
     compliance: List[str] = Field(default_factory=list)
+    #: The status word of the leg's last point.
+    status_word: Optional[int] = None
+
+
+class SweepFit(EventModel):
+    """A straight line through points of a sweep (``calculations_sweep``).
+
+    ``n`` points entered the fit; ``in_compliance`` and ``not_a_number`` were
+    left out. ``r`` is in ohms and ``u_r`` its standard error (k = 1), from the
+    scatter alone. ``offset`` is the measured quantity where the sourced one is
+    zero, in A or V. ``nonlinearity_pct`` is how far a cubic through the points
+    departs from the line at most, in percent of the readings' span,
+    ``nonlinearity_p`` the probability that scatter alone gives such a
+    departure, and ``curved`` whether that is below 1 %. Null where there are
+    too few points.
+    """
+
+    n: int
+    in_compliance: int
+    not_a_number: int
+    r: Optional[float]
+    u_r: Optional[float]
+    offset: Optional[float]
+    u_offset: Optional[float]
+    r2: Optional[float]
+    nonlinearity_pct: Optional[float]
+    nonlinearity_p: Optional[float]
+    curved: Optional[bool]
+
+
+class SweepResultPayload(EventModel):
+    """What a sweep measured, as its file's ``sweep_result`` footer has it.
+
+    ``pooled`` is the result: one line through every leg. It is null when the
+    legs do not agree within their combined standard error at k = 2, and each
+    leg's own line is then all there is. ``reverse`` and ``legs_agree`` are null
+    for a sweep of one leg. ``hysteresis_pct`` is the largest difference between
+    the legs at one step, in percent of the readings' span; ``hysteresis_at`` is
+    the sourced value there.
+    """
+
+    sourced: Literal['voltage', 'current']
+    forward: SweepFit
+    reverse: Optional[SweepFit]
+    pooled: Optional[SweepFit]
+    legs_agree: Optional[bool]
+    hysteresis_pct: Optional[float]
+    hysteresis_at: Optional[float]
 
 
 class GeometryWarningPayload(EventModel):
@@ -214,20 +270,49 @@ class GeometryWarningPayload(EventModel):
 
 
 class QuantityStats(EventModel):
-    """One derived quantity over a spot's samples (``session.spot_stats``).
+    """One quantity over a run's readings (``session.run_statistics``).
 
     ``n`` counts the finite values. Every other field is null on the wire when
     it does not exist: all of them with no finite value, ``sd`` and
-    ``rsd_pct`` with fewer than two.
+    ``rsd_pct`` with fewer than two, ``drift`` with fewer than three.
+    ``drift`` is the change from the first reading to the last along the
+    least-squares line against time, ``u_drift`` its standard error.
     """
 
     n: int
     mean: Optional[float] = None
     sd: Optional[float] = None
     rsd_pct: Optional[float] = None
+    min: Optional[float] = None
+    max: Optional[float] = None
+    drift: Optional[float] = None
+    u_drift: Optional[float] = None
     u_stat: Optional[float] = None
     u_inst: Optional[float] = None
     u_total: Optional[float] = None
+
+
+class StatisticsPayload(EventModel):
+    """The run's statistics up to now, over the rows its file holds.
+
+    Sent a few times a second at most, and once more after the last row, so the
+    last one is what the footer records. ``n`` rows counted; ``n_excluded``
+    were in compliance and are in none of the quantities. Which quantities
+    there are depends on the mode: ``r`` in resistance; ``i`` and ``r``
+    sourcing voltage; ``v`` and ``r`` sourcing current; ``rs``, ``rho`` and
+    ``sigma`` on the four-point probe, the only ones with ``u_stat`` and
+    ``u_total``. ``u_inst`` of the others is the mean of the readings' own
+    instrument uncertainty.
+    """
+
+    n: int
+    n_excluded: int
+    r: Optional[QuantityStats] = None
+    i: Optional[QuantityStats] = None
+    v: Optional[QuantityStats] = None
+    rs: Optional[QuantityStats] = None
+    rho: Optional[QuantityStats] = None
+    sigma: Optional[QuantityStats] = None
 
 
 class SpotStats(EventModel):
@@ -291,6 +376,8 @@ class VdpGeometryCompletePayload(EventModel):
     current_a: float
     compliance: List[str] = Field(default_factory=list)
     flag: RowFlag = 'OK'
+    #: The status words of this geometry's readings, combined bit by bit (or).
+    status_word: Optional[int] = None
 
 
 class VdpResultPayload(EventModel):
@@ -338,10 +425,38 @@ class PromptPayload(EventModel):
 
     prompt_id: str
     kind: Literal['vdp_geometry', 'safety_voltage_ack', 'cable_null_shorted',
-                  'fpp_current_decision']
+                  'fpp_current_decision', 'test_question']
     options: List[str] = Field(default_factory=list)
     requires_human: bool = True
     detail: Dict[str, Any] = Field(default_factory=dict)
+
+
+class TestResultPayload(EventModel):
+    """What a test (``testdefs``) worked out from its run.
+
+    ``final`` true: the numbers in the file's footer (``test_result.*``),
+    sent once the file is closed. False: the result so far, sent when a step
+    is entered by hand. ``value`` is the headline quantity and is None when
+    there is no result; ``reason`` then says why. A result with ``valid``
+    false and a value is kept for diagnosis only: the instrument reported a
+    state the run did not ask for. ``values`` holds everything else the
+    test's definition lists under ``records``, and the smallest and largest
+    voltage and current of the usable readings.
+    """
+
+    test_id: str
+    test_version: int
+    final: bool
+    path: Optional[str] = None
+    headline: str
+    valid: bool
+    reason: str = ''
+    value: Optional[float] = None
+    unit: str = ''
+    uncertainty: Optional[float] = None
+    uncertainty_is: str = ''
+    verdict: Optional[Literal['pass', 'fail']] = None
+    values: Dict[str, Any] = Field(default_factory=dict)
 
 
 class FppCurrentSelectedPayload(EventModel):
@@ -386,6 +501,33 @@ class RunStartedPayload(EventModel):
     settings: Dict[str, Any] = Field(default_factory=dict)
     started_at: float
     started_by: Optional[str] = None
+
+
+class ProfileChange(EventModel):
+    """One stored setting: what it was and what it is now."""
+
+    section: str
+    key: str
+    old: Any = None
+    new: Any = None
+
+
+class ProfileChangedPayload(EventModel):
+    """Somebody other than the window changed a profile, or added a user.
+
+    An agent may edit most of a profile (``docs/design/mcp_layer.md`` M3).
+    The person whose profile it is hears of it here, before the next run
+    uses it. ``changed_by`` is the API role; an edit the window made is not
+    announced, it knows. ``created`` is a new user, with no changes.
+
+    Sent during a run it carries that run's id and joins its numbering;
+    otherwise ``run_id`` is null.
+    """
+
+    username: str
+    changed_by: str
+    created: bool = False
+    changes: List[ProfileChange] = Field(default_factory=list)
 
 
 class AuxConnectedPayload(EventModel):
@@ -463,9 +605,11 @@ PAYLOAD_MODELS = {
     'line_frequency': LineFrequencyPayload,
     'instrument_state': InstrumentStatePayload,
     'sample': SamplePayload,
+    'statistics': StatisticsPayload,
     'compliance': CompliancePayload,
     'overpower_trip': OverpowerPayload,
     'sweep_segment': SweepSegmentPayload,
+    'sweep_result': SweepResultPayload,
     'geometry_warning': GeometryWarningPayload,
     'spot_complete': SpotCompletePayload,
     'acquisition_finished': AcquisitionFinishedPayload,
@@ -474,7 +618,9 @@ PAYLOAD_MODELS = {
     'prompt': PromptPayload,
     'prompt_resolved': PromptResolvedPayload,
     'fpp_current_selected': FppCurrentSelectedPayload,
+    'test_result': TestResultPayload,
     'run_started': RunStartedPayload,
+    'profile_changed': ProfileChangedPayload,
     'aux_connected': AuxConnectedPayload,
     'file_opened': FileOpenedPayload,
     'file_finalized': FileFinalizedPayload,

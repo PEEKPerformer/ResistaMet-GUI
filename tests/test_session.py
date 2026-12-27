@@ -11,6 +11,7 @@ from pathlib import Path
 
 import pytest
 
+from resistamet_gui.connection import ConnectFailed
 from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.session.emitter import ListSink
 from resistamet_gui.session.manager import MeasurementSession, SessionBusy
@@ -42,13 +43,6 @@ def session(sink):
     made = MeasurementSession(sink)
     yield made
     made.close(timeout=5.0)
-
-
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
 
 
 def _wait_for(predicate, timeout=5.0):
@@ -105,7 +99,7 @@ class TestStateMachine:
             raise OSError("no bus in this test")
 
         monkeypatch.setattr(visa_backend, 'resource_manager', refuse)
-        with pytest.raises(OSError):
+        with pytest.raises(ConnectFailed):
             session.identify('GPIB0::24::INSTR', '@py', 'PRLGX-ASRL::5::INTFC')
         assert calls == [('@py', 'PRLGX-ASRL::5::INTFC')]
         assert session.state == 'idle'
@@ -328,9 +322,9 @@ class TestStatus:
     def test_idle_status_is_exactly_this(self, session):
         """The reply's shape is a contract (session/status.py); pin it."""
         assert session.status() == {
-            'state': 'idle', 'run_id': None, 'mode': None, 'started_by': None, 'path': None,
+            'state': 'idle', 'run_id': None, 'mode': None, 'test': None, 'started_by': None, 'path': None,
             'last_seq': 0, 'pending_prompt': None, 'instrument': None,
-            'instrument_state': None,
+            'instrument_state': None, 'output_may_be_on': [],
         }
 
     def test_a_pending_prompt_is_reported_in_full(self, session, sink, fake_rm, profile):
@@ -382,7 +376,9 @@ class TestStatus:
     def test_the_status_model_has_the_reply_s_keys(self, session):
         from resistamet_gui.session.status import PendingPrompt, SessionStatus
         assert sorted(SessionStatus.model_fields) == sorted(session.status())
-        assert all(field.is_required() for field in SessionStatus.model_fields.values())
+        # A list is always there and may be empty; the rest say "nothing" with null.
+        assert [name for name, field in SessionStatus.model_fields.items()
+                if not field.is_required()] == ['output_may_be_on']
         assert all(field.is_required() for field in PendingPrompt.model_fields.values())
 
     def test_the_instrument_a_run_connected_to_stays_in_the_status(self, session, sink,
@@ -399,7 +395,8 @@ class TestStatus:
         found = session.identify('GPIB0::24::INSTR')
         assert session.status()['instrument'] == found
         assert sorted(found) == ['address', 'idn', 'max_power_w', 'max_source_i',
-                                 'max_source_v', 'model']
+                                 'max_source_v', 'model', 'source_limits']
+        assert found['source_limits'] == [(21.0, 3.15), (63.0, 1.05)]       # the fake is a 2420
 
     def test_a_failed_identify_leaves_the_last_instrument(self, session, fake_rm, monkeypatch):
         found = session.identify('GPIB0::24::INSTR')
@@ -408,7 +405,7 @@ class TestStatus:
         def refuse(self):
             raise OSError("nothing there")
         monkeypatch.setattr(instrument.Keithley2400, 'connect', refuse)
-        with pytest.raises(OSError):
+        with pytest.raises(ConnectFailed):
             session.identify('GPIB0::7::INSTR')
         assert session.status()['instrument'] == found
 
@@ -1179,7 +1176,8 @@ class TestSpotStatisticsAtTheEndOfARun:
     FOOTER_KEYS_ADDED = {'spot_stats.n', 'spot_stats.n_excluded', 'spot_stats.end_reason'} | {
         f'spot_stats.{quantity}.{field}'
         for quantity in ('rs', 'rho', 'sigma')
-        for field in ('n', 'mean', 'sd', 'rsd_pct', 'u_stat', 'u_inst', 'u_total')
+        for field in ('n', 'mean', 'sd', 'rsd_pct', 'min', 'max', 'drift', 'u_drift',
+                      'u_stat', 'u_inst', 'u_total')
     }
 
     def _run(self, session, sink, profile, mode='four_point', **kwargs):
@@ -1195,14 +1193,15 @@ class TestSpotStatisticsAtTheEndOfARun:
         keys -= {key for key in keys if key.startswith('instrument_state.')}
         assert keys == self.HEADER_KEYS | self.FOOTER_KEYS_BEFORE | self.FOOTER_KEYS_ADDED
 
-    def test_other_modes_write_the_footer_they_always_did(self, session, sink, fake_rm, profile):
+    def test_other_continuous_modes_end_with_their_own_statistics(self, session, sink, fake_rm, profile):
         profile['measurement'].update({'res_test_current': 1e-3, 'res_voltage_compliance': 5.0})
         session.start(profile, 'resistance', 'wafer1', 'alice')
         assert _wait_for(lambda: len(sink.of_type('sample')) >= 2)
         session.stop()
         assert _wait_for(lambda: session.state == 'idle')
         finalized = sink.of_type('file_finalized')[0].payload
-        assert set(finalized['end_metadata']) == self.FOOTER_KEYS_BEFORE | {'instrument_state'}
+        assert set(finalized['end_metadata']) == self.FOOTER_KEYS_BEFORE | {
+            'statistics', 'instrument_state'}
         assert sink.of_type('spot_complete') == []
 
     def test_the_footer_equals_the_statistics_of_the_rows(self, session, sink, fake_rm, profile):
@@ -1380,11 +1379,11 @@ class TestASpotCheckThatRaises:
 class TestKeepingSamplesForStatisticsCannotHurtTheRun:
     def test_a_failure_is_not_a_write_failure(self, session, sink, fake_rm, profile, monkeypatch):
         """Three write failures stop a run; this is not one of them."""
-        from resistamet_gui.session import spot_stats
+        from resistamet_gui.session import run_statistics
 
         def explode(self, *args, **kwargs):
             raise RuntimeError("statistics are broken")
-        monkeypatch.setattr(spot_stats.SpotSamples, 'add', explode)
+        monkeypatch.setattr(run_statistics.RunStatistics, 'add', explode)
 
         session.start(_four_point(profile, samples=5), 'four_point', 'wafer1', 'alice')
         assert _wait_for(lambda: session.state == 'idle')
@@ -1392,7 +1391,7 @@ class TestKeepingSamplesForStatisticsCannotHurtTheRun:
         ended = sink.of_type('run_ended')[0].payload
         assert (ended['reason'], ended['ok'], ended['samples']) == ('target_samples', True, 5)
         codes = [e.payload['code'] for e in sink.of_type('log')]
-        assert codes.count('spot_sample_failed') == 1          # said once, not per sample
+        assert codes.count('results_failed') == 1          # said once, not per sample
         assert 'write_failed' not in codes
         assert sink.of_type('error') == []
         # The file is whole; its statistics are empty rather than wrong.

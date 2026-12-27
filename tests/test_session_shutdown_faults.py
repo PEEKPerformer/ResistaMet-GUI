@@ -1,5 +1,4 @@
 """A fault inside the shutdown itself: once only, output off, run_ended last."""
-import pytest
 
 from resistamet_gui.data_export import CsvExporter
 from resistamet_gui.session.continuous_run import ContinuousRun
@@ -25,13 +24,6 @@ def _settings(tmp_path):
     }
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 def _writes(fake_rm):
     return [cmd.upper() for op, cmd in fake_rm.opened[-1].command_log if op == 'write']
 
@@ -52,7 +44,9 @@ def test_a_finalize_that_raises(fake_rm, tmp_path, monkeypatch):
                    EventEmitter(sink)).execute()
 
     assert calls == [True, False], "the footer once, then cleanup's bare backstop"
-    assert 'finalize_failed' in [e.payload['code'] for e in sink.of_type('log')]
+    assert [e.payload['code'] for e in sink.of_type('error')] == ['finalize_failed']
+    ended = sink.of_type('run_ended')[0].payload
+    assert (ended['reason'], ended['ok']) == ('write_error', False)
     assert sink.of_type('file_finalized') == []
     assert sink.types().count('acquisition_finished') == 1
     assert sink.types()[-1] == 'run_ended'

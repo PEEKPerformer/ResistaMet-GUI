@@ -10,7 +10,7 @@ Every run writes one file (a pair in legacy mode) into `<data_directory>/<saniti
 
 - `unix_timestamp` is whole seconds, UTC, taken when the file is opened.
 - `mode_tag` is `R`, `VSRC`, `ISRC`, `4PP` or `vdP`. An I-V sweep has no tag of its own and is written as `DATA`.
-- `source_value_str` is the source level: `1.00mA`, `0.500V`, `1.00mA_delta` (four-point delta mode), `sweep_0.0to1.0`.
+- `source_value_str` is the source level: `1.00mA`, `0.500V`, `1.00mA_delta` (four-point delta mode), `sweep_0.0to1.0`. A level too small for those decimals is given in the next smaller unit that shows it: `1.00uA`, `0.250mV`.
 - Username and sample name are sanitized before they touch the filesystem: path separators and `..` are removed, and every character that is not alphanumeric, `-` or `_` becomes `_`.
 
 Examples: `1789858503_api-demo_R_1.00mA.csv`, `1794850152_wafer-07_4PP_1.00mA.csv`, `1789860000_diode_DATA_sweep_0.0to1.0.csv`.
@@ -18,7 +18,7 @@ Examples: `1789858503_api-demo_R_1.00mA.csv`, `1794850152_wafer-07_4PP_1.00mA.cs
 Two properties a parser can rely on:
 
 - **The source value stays in the name.** The extension is appended to the base name, so the dot in `1.00mA` or `0.500V` is kept. Releases up to 1.12.3 replaced everything after the last dot, and the same run came out as `..._4PP_1.csv`.
-- **A run never writes over an existing file.** The timestamp has one-second resolution, so two runs of one sample inside the same second ask for the same name. The second gets `-2` appended to the base name (`..._4PP_1.00mA-2.csv`), the third `-3`, and so on. The files are created in exclusive mode; if another process takes the name between the check and the open, the second run fails to open its file instead of replacing the first run's data.
+- **A run never writes over an existing file.** The timestamp has one-second resolution, so two runs of one sample inside the same second ask for the same name. The second gets `-2` appended to the base name (`..._4PP_1.00mA-2.csv`), the third `-3`, and so on. The files are created in exclusive mode; if another process takes the name between the check and the open, the run moves on to the next number.
 
 A four-point run that belongs to a map also refreshes `<map_id>_map.json` in the same directory; see [Map summary](#map-summary).
 
@@ -27,7 +27,7 @@ A four-point run that belongs to a map also refreshes `<map_id>_map.json` in the
 | Backend | Setting value | Files produced | Best for |
 |---|---|---|---|
 | **CSV** (default) | `csv` | `<base>.csv`, or `<base>.csv.gz` when compression applies | Excel / Origin / pandas. Human-readable. |
-| **HDF5** | `hdf5` | `<base>.h5` | Compact archival, attribute-encoded metadata. Always internally gzip-compressed. Requires optional `h5py`. |
+| **HDF5** | `hdf5` | `<base>.h5`; a `<base>.csv` until the run ends | Compact archival, attribute-encoded metadata. Always internally gzip-compressed. Requires optional `h5py`. |
 | **CSV + Legacy JSON** | `csv+legacy_json` | `<base>.csv` + `<base>.json` | Pipelines written against pre-2.0 ResistaMet. The CSV has only a column header row (no `#` metadata block); the JSON contains the metadata and a full data copy. |
 
 `<base>` is the name built above. Format version is `2.0` for the CSV and HDF5 backends, `1.0` for the legacy pair, and is recorded in the metadata so a reader can branch on it.
@@ -137,13 +137,28 @@ elapsed_s,V,I,V_over_I,Rs_ohm_sq,rho_ohm_cm,sigma_S_cm,V_unc_V,I_unc_A,complianc
 # spot_stats.end_reason: target_samples
 ```
 
-How this file was made (2026-11-16, development branch): the in-package simulator as a 2420 with a 12.5 Ω DUT and 0.2 % Gaussian noise, 1 mA, ten samples at 10 Hz, a 50.8 mm circular sample 525 µm thick (`fpp_diameter_cm` 5.08, which puts the rows on the F84 path, and the same circle as the `fpp_sample_*` outline), a spot 18 mm from the center. It shows the format, not a measurement: the simulator answers a read at once, so the row spacing is the sampling interval alone.
+How this file was made (2026-11-16, development branch): the in-package simulator as a 2420 with a 12.5 Ω DUT and 0.2 % Gaussian noise, 1 mA, ten samples at 10 Hz, a 50.8 mm circular sample 525 µm thick (`fpp_diameter_cm` 5.08, which puts the rows on the F84 path, and the same circle as the `fpp_sample_*` outline), a spot 18 mm from the center. It shows the format, not a measurement: the simulator answers a read at once, so the row spacing is the sampling interval alone. Files written since have `min`, `max`, `drift` and `u_drift` in each `spot_stats` group as well.
 
 Two metadata blocks: one at the top (everything known when the file is opened) and one at the bottom (written at finalize), delimited by `# --- run completed ---`. Nested values are flattened with dots. Comments use the `# ` prefix; the column header row is the first non-comment line. The `units:` line is parallel-indexed to the column header.
 
-Value encoding in both blocks: booleans are `true` / `false`, a missing value is an empty string (`spot.sample.width_mm` above: a circle has no width), non-finite floats are `NaN`, `Infinity`, `-Infinity`. Floats in data rows are written with ten significant figures (`%.10g`), in CSV as in HDF5. Up to 1.12.3 the CSV had six, which dropped the last digit of the seven the instrument returns and wrote an elapsed time past 100 000 s to the whole second.
+Value encoding in both blocks: booleans are `true` / `false`, a missing value is an empty string (`spot.sample.width_mm` above: a circle has no width), non-finite floats are `NaN`, `Infinity`, `-Infinity`. A line break in a text value or a mark's label is written as the two characters `\n`, so every line of the file is a line of ours. Floats in data rows are written with ten significant figures (`%.10g`), in CSV as in HDF5. Up to 1.12.3 the CSV had six, which dropped the last digit of the seven the instrument returns and wrote an elapsed time past 100 000 s to the whole second.
 
-**Crash safety.** Rows are written as they arrive and the file is flushed and `fsync`'d every `auto_save_interval` seconds (Settings → File, default 60 s) and at finalize. After a crash or a power cut the partial CSV is the recovery artifact, without its trailing block and possibly without the rows since the last flush. The legacy backend additionally writes a `.json.tmp` checkpoint at each flush. A file with no trailing block is a run that did not reach finalize.
+A reading the instrument could not make, which it reports as `9.9e37` or `9.91e37`, is `NaN` in the file, and its row is flagged in `compliance`. Files up to 2.0.0rc4 have the number itself.
+
+**Crash safety.** Each row is written and `fsync`'d as it arrives, before the next reading is taken. After a crash or a power cut the partial CSV is the recovery artifact: every row up to the crash, without the trailing block. The legacy backend also writes a `.json.tmp` checkpoint, which has the metadata its CSV lacks, every `auto_save_interval` seconds (Settings → File, default 60 s).
+
+An HDF5 run is written as the same CSV and converted when it ends, so a crash leaves a CSV here too. If the conversion fails, the run keeps the finished CSV and says so (a `conversion_failed` warning); a file that could not be compressed is treated the same.
+
+On a drive that has no `fsync` (some network drives) a run says so when it starts, and a power cut can then cost its last rows.
+
+A row the disk does not take is tried once more, then reported, and whatever part of it got in is removed. Three in a row end the run as `write_error`; a van der Pauw run ends at the first.
+
+A run whose file or folder was moved or deleted while it went on ends as `write_error`, with the path where the file no longer is. Until then the auto-save warns of it.
+
+A file that was cut short shows it:
+
+- **No trailing block**: the run did not reach finalize, or its trailing block could not be written.
+- **A last row with no line break and fewer cells than there are columns**: the file was cut in the middle of that row, and its last number may be short. Drop the row, as the Results view does.
 
 `parse_metadata(path)` in [`resistamet_gui/data_export.py`](https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/resistamet_gui/data_export.py) reads both blocks of a `.csv` or `.csv.gz` and returns one flat dict keyed by the dotted names. It coerces values back to Python types, so an identifier that looks like a literal changes (`client.version: 1.0` comes back as the float `1.0`, a map id of `12_3` as the integer `123`). Pass `text_keys=("spot.map_id", "spot.label", ...)` for keys you compare as text.
 
@@ -178,6 +193,10 @@ It exists in resistance mode only, as one of two keys. Both hold the reply to `:
 |---|---|---|---|
 | `effective.voltage_compliance_V` | V | Manual range (`params.auto_range: false`) | The voltage limit in force for the whole run. Compliance is judged against it; see [Resistance](#resistance). |
 | `effective.voltage_compliance_V_at_configure` | V | **Auto range** (`params.auto_range: true`, the default) | What the limit was at configure time, and no more than that. In Auto range the instrument's auto-ohms function chooses its own test current and voltage limit per ohms range and moves them as it changes range, so no row was necessarily measured under this number, and `params.voltage_compliance_V` and `params.test_current_A` are not what applied either. The `I_meas` column is the record of the current that flowed. |
+
+### `test.*` — which test the run carried out
+
+The test, its version and hash, what was entered for it, every departure from what it fixes, and what its pre-checks found. Absent from a Manual run. See [Tests → In the file](tests.md#in-the-file).
 
 ### `client.*` — which program asked for the run
 
@@ -235,11 +254,17 @@ The closed forms are in `resistamet_gui/calculations_geometry.py`. At the center
 | `ended_at` | | Local time, ISO 8601 |
 | `total_samples` | | Data rows written |
 | `duration_s` | s | From file open to finalize |
+| `marks_unwritten` | | Labels of the marks made after the last row, joined with `; `. A sweep's marks are all here: its rows have no `event` column. Present only when there were any |
+| `rows_unwritten` | | Rows the disk refused, which are missing from the file. Present only when there were any |
 | `end_reason` | | Why the run ended, as in the `run_ended` event: `completed`, `target_samples`, `user_stop`, `duration`, `compliance_stop`, `overpower`, `read_error`, `write_error`, `state_mismatch`, `state_unverified`, `worker_error`, … |
 
 `state_unverified` is the end of a run in which not one status word could be read. `state_mismatch` is the end of a run in which the instrument [was not doing what the run asked for](concepts.md#what-is-verified). Its rows are flagged `STATE_MISMATCH` from there on.
 
-A van der Pauw file that measured all four geometries also has `vdp_result.*`; see [Van der Pauw](#van-der-pauw).
+A van der Pauw file that measured all four geometries also has `vdp_result.*`; see [Van der Pauw](#van-der-pauw). A sweep has [`sweep_result.*`](#sweep_result-every-i-v-sweep), and a resistance or source run [`statistics.*`](#statistics-resistance-and-source-runs).
+
+### `test_state.*`, `test_result.*` — runs of a test
+
+Whether the instrument reported the state the run asked for, and the result. See [Tests → In the file](tests.md#in-the-file).
 
 ### `instrument_state.*` — what the instrument reported
 
@@ -275,7 +300,7 @@ Written for every four-point run whose file is finalized, with or without a `spo
 | `spot_stats.n_excluded` | Rows left out because [`compliance`](#the-compliance-column) was not `OK`. A row held by a limit records a bound, not a measurement. |
 | `spot_stats.end_reason` | Why the run ended, as in the `run_ended` event: `target_samples` for a spot that ran its course, `user_stop`, `duration`, `compliance_stop`, `overpower`, `read_error`, `write_error`, `state_mismatch`, `state_unverified`, `worker_error`, … Lets a reader tell a short spot from a whole one. Absent in files written before it was recorded. |
 
-Then one group per derived quantity, `spot_stats.rs.*` (Ω/□), `spot_stats.rho.*` (Ω·cm) and `spot_stats.sigma.*` (S/cm), computed by `quantity_statistics` in `resistamet_gui/session/spot_stats.py`:
+Then one group per derived quantity, `spot_stats.rs.*` (Ω/□), `spot_stats.rho.*` (Ω·cm) and `spot_stats.sigma.*` (S/cm), computed by `resistamet_gui/session/run_statistics.py` from the rows as they are written:
 
 | Field | Meaning |
 |---|---|
@@ -283,6 +308,8 @@ Then one group per derived quantity, `spot_stats.rs.*` (Ω/□), `spot_stats.rho
 | `mean` | Arithmetic mean |
 | `sd` | Sample standard deviation (n − 1). `NaN` for a single value. |
 | `rsd_pct` | `sd / |mean| × 100` |
+| `min`, `max` | The smallest and the largest value |
+| `drift`, `u_drift` | The change from the first row to the last along the least-squares line of the value against `elapsed_s`, and that change's standard error from the scatter about the line. `sd / √n` is the uncertainty of the mean only for readings that scatter about one value: a `drift` of several `u_drift` says they do not. `NaN` below three rows. Absent in files written before they were recorded. |
 | `u_stat` | Standard uncertainty of the mean, `sd / √n`; 0 for a single value. Falls as samples are added. |
 | `u_inst` | Instrument floor: `|mean|` times the mean over the rows of σ_R/R, where σ_R/R is the RSS of the row's σ_V/V and σ_I/I: the voltage-measurement accuracy at the run's NPLC (of the pinned range when auto range was off) and the current-**source** accuracy, for the detected model. These are the two the rows' `V_unc_V` and `I_unc_A` columns carry. The same relative floor serves all three quantities. Does not fall with more samples. |
 | `u_total` | `√(u_stat² + u_inst²)`, GUM §5.1.2 |
@@ -290,6 +317,48 @@ Then one group per derived quantity, `spot_stats.rs.*` (Ω/□), `spot_stats.rho
 `u_stat`, `u_inst` and `u_total` are the values `calculations.four_point_combined_uncertainty` returns, the function the PySide6 result panel has always used, evaluated over the rows that are not in compliance. All are in the unit of their quantity. With no finite value every field but `n` is `NaN`.
 
 In the example, `u_inst` (1.36 Ω/□) dwarfs `u_stat` (0.037 Ω/□) because 12.5 mV on the 200 mV range is dominated by the range's offset specification. That is the simulated setup, not a property of the format.
+
+### `statistics.*` — resistance and source runs
+
+The statistics of the quantity the run was for, over the rows that are not in compliance. The [`statistics` event](api.md#events) carries the same block a few times a second while the run goes, and ends on the numbers recorded here.
+
+| Key | Meaning |
+|---|---|
+| `statistics.n`, `statistics.n_excluded` | Rows that entered, and rows left out for being in compliance |
+| `statistics.r.*` | Resistance, Ω (`R_ohm` or `R_calc`) |
+| `statistics.i.*` | Measured current, A: voltage-source runs |
+| `statistics.v.*` | Measured voltage, V: current-source runs |
+
+Each has `n`, `mean`, `sd`, `rsd_pct`, `min`, `max`, `drift` and `u_drift`, which mean what they do for [`spot_stats`](#spot_stats-every-four-point-run), and `u_inst`, the mean of the rows' own instrument uncertainty (`R_unc_ohm`, `R_calc_unc_ohm`, `I_unc_A`, `V_unc_V`). No combined uncertainty is stated: a run of these modes may be following a change, and then its scatter is not an uncertainty of its mean.
+
+### `sweep_result.*` — every I-V sweep
+
+Written for every sweep that finished at least one leg. The `sweep_result` event carries the same numbers.
+
+| Key | Meaning |
+|---|---|
+| `sweep_result.sourced` | `voltage` or `current` |
+| `sweep_result.forward.*`, `sweep_result.reverse.*` | A straight line through one leg's points. No `reverse` for a sweep of one leg |
+| `sweep_result.pooled.*` | One line through every leg's points: the sweep's result. Absent when the legs differ |
+| `sweep_result.legs_agree` | Whether the two legs give one resistance: they differ by no more than twice their combined standard error, `2·√(u_r₁² + u_r₂²)`. A sample that heats or charges gives two different lines, and one line through both describes neither |
+| `sweep_result.hysteresis_pct` | The largest difference between the legs at the same step, in percent of the span of the readings. A maximum, so scatter alone gives a few standard deviations of it |
+| `sweep_result.hysteresis_at` | The sourced value (V or A) at that step |
+
+Each line has:
+
+| Field | Meaning |
+|---|---|
+| `n` | Points the line was fitted to |
+| `in_compliance`, `not_a_number` | Points left out: taken in compliance (the limit, not the sample), or not a reading. A point whose row the disk refused counts as not a reading |
+| `r` | Resistance, Ω. The measured quantity is regressed on the sourced one: I on V in a voltage sweep, R = 1/slope; V on I in a current sweep, R = slope |
+| `u_r` | Its standard error (k = 1), from the scatter about the line alone; the instrument's accuracy is not in it. `NaN` for two points |
+| `offset`, `u_offset` | The measured quantity where the sourced one is zero: A in a voltage sweep, V in a current sweep |
+| `r2` | Coefficient of determination |
+| `nonlinearity_pct` | A cubic is fitted beside the line. Its largest departure from the line, in percent of the span of the readings. `NaN` below five points |
+| `nonlinearity_p` | The probability that scatter alone gives a departure at least this large (extra-sum-of-squares F test of the quadratic and the cubic term, n − 4 degrees of freedom) |
+| `curved` | `nonlinearity_p` is below 0.01. It says the curvature can be told from the scatter, not that it matters: read it with `nonlinearity_pct` |
+
+The arithmetic is in `resistamet_gui/calculations_sweep.py`.
 
 ## Map summary
 
@@ -333,7 +402,7 @@ Only files in the user's own directory (not subdirectories) whose names contain 
 
 ## HDF5 layout
 
-Single dataset named `data` of compound dtype (every column as a variable-length UTF-8 string for type-mixing safety). Metadata lives in the file's `attrs` under the same dotted names the CSV uses (`params.source_current_A`, `effective.voltage_compliance_V_at_configure`, `spot.map_id`, `spot_stats.rs.mean`, …), plus `columns` and `units` attribute arrays and `resistamet_format_version`. End metadata is added to `attrs` at finalize. Chunked (1024 rows per chunk), gzip level 6.
+Single dataset named `data` of compound dtype (every column as a variable-length UTF-8 string for type-mixing safety). Metadata lives in the file's `attrs` under the same dotted names the CSV uses (`params.source_current_A`, `effective.voltage_compliance_V_at_configure`, `spot.map_id`, `spot_stats.rs.mean`, …), plus `columns` and `units` attribute arrays and `resistamet_format_version`. Chunked (1024 rows per chunk), gzip level 6.
 
 ### CSV and HDF5 parity
 
@@ -343,10 +412,11 @@ The two backends receive the same metadata dict, the same columns and the same r
 |---|---|---|
 | Metadata values | Text, re-typed by `parse_metadata` | Typed attributes (bool, int, float, str, list); `None` is stored as an empty string |
 | Floats in data rows | 10 significant figures | 10 significant figures, stored as strings |
-| Header / footer separation | Two `#` blocks | One flat `attrs` namespace; a run that did not finish lacks `ended_at` |
+| Header / footer separation | Two `#` blocks | One flat `attrs` namespace |
+| During the run, and after a crash | The file itself, whole up to the last row | The `.csv` it will be made from |
 | Compression | Optional gzip of the whole file at finalize | Always, internal |
 | Map assembly | Read | Read, if `h5py` is installed on the machine doing the reading; otherwise the run is listed under `skipped` |
-| Desktop app preview | `.csv` only; a `.csv.gz` is listed, not previewed | No (listed, not previewed) |
+| Desktop app and API | Read, `.csv` and `.csv.gz` alike | Read as the CSV it was made from, if the backend has `h5py` |
 
 ## Per-mode columns
 
@@ -459,6 +529,7 @@ One row per geometry (4 rows total per spot), both polarities captured in the sa
 | `V_neg` | V | Voltage at `−I` |
 | `current_A` | A | Sourced current magnitude (same `|I|` at both polarities) |
 | `compliance` | | `OK`, or the [flag](#the-compliance-column) of the worse of the row's two polarities (`vdp_result.compliance_readings` says which readings a limit held) |
+| `event` | | Empty, or the labels of the marks made since the previous row, joined with `; `. Files up to 2.0.0rc4 do not have this column |
 
 The final sheet resistance, resistivity, f-factors, Q ratios, and the §11.1 homogeneity result land in the **metadata** at finalize, not as data rows. They appear in the trailing `# --- run completed ---` block with dotted keys:
 
@@ -499,6 +570,8 @@ Metadata `params`: `source_function`, `start`, `stop`, `step`, `compliance`, `de
 A small example to load a v2.0 CSV with metadata into pandas:
 
 ```python
+import io
+
 import pandas as pd
 from resistamet_gui.data_export import parse_metadata
 
@@ -509,10 +582,14 @@ meta = parse_metadata(path)
 print(meta["mode"], meta["nplc"], meta["params.source_current_A"])
 print(meta.get("spot_stats.rs.mean"), meta.get("spot_stats.rs.u_total"))
 
-# Data rows — pandas skips the `#`-prefixed header automatically
-df = pd.read_csv(path, comment="#")
+# Data rows: every line that is not metadata
+with open(path, encoding="utf-8") as f:
+    rows = [line for line in f if not line.startswith("#")]
+df = pd.read_csv(io.StringIO("".join(rows)))
 print(df.head())
 ```
+
+`pd.read_csv(path, comment="#")` is shorter, but in files up to 2.0.0rc4 it also cuts an event mark at a `#`: `probe #2` is read as `probe `. Later files quote such a cell, and pandas then keeps it whole.
 
 For HDF5:
 

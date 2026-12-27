@@ -398,6 +398,18 @@ class ClientInfo(SettingsModel):
     version: str = Field(pattern=CLIENT_TEXT_PATTERN)
 
 
+class TestRequest(SettingsModel):
+    """The test a run is asked to carry out (``testdefs``), and what was
+    entered for it. ``version`` left out is the newest; one that is given and
+    is no longer there is refused rather than replaced."""
+
+    model_config = ConfigDict(extra='forbid')
+
+    id: str = Field(min_length=1, max_length=64)
+    version: Optional[int] = Field(default=None, ge=1)
+    inputs: Dict[str, Any] = Field(default_factory=dict)
+
+
 #: Text a client sends that ends up on a ``# key: value`` line of the data
 #: file: it has to stay on that line, so no control characters (the rule a
 #: spot label already follows), and it is stripped because the header reader
@@ -438,12 +450,15 @@ class RunRequest(SettingsModel):
     sample_name: SampleName
     overrides: Dict[str, Any] = Field(default_factory=dict)
     # Session runs only: how long a prompt may sit unanswered before the run
-    # aborts with the output off. The PySide6 path never times out. Finite
+    # aborts with the output off. The PySide6 path never times out, nor do the
+    # wiring prompts of a run the window starts without naming a time. Finite
     # and bounded: "Infinity" would be a timeout that is not one.
     prompt_timeout_s: float = Field(default=900.0, gt=0.0, le=PROMPT_TIMEOUT_MAX_S,
                                     allow_inf_nan=False)
     # Which placement of the probe this run is (``spots.SPOT_MODES`` only).
     spot: Optional[SpotRequest] = None
+    # The test to carry out; absent, a plain (Manual) run of the mode.
+    test: Optional[TestRequest] = None
     # Who is asking; absent, the file header says nothing about a client.
     client: Optional[ClientInfo] = None
 

@@ -117,7 +117,7 @@ class RunControl:
             return True
 
     def finish(self, reason: str) -> None:
-        """End the run, recording why. First writer wins.
+        """End the run as it was meant to, or as somebody chose. First writer wins.
 
         Several things can end a run within milliseconds of each other — a
         compliance stop the operator also clicked stop on, say. Keeping the

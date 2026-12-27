@@ -280,9 +280,7 @@ FPP_AUTOSELECT_COMPLIANCE_HEADROOM = 0.5
 FPP_AUTOSELECT_DISCARD_READINGS = 3
 
 # ASTM F76 §11.1 homogeneity criterion: |rho_A - rho_B| / rho_avg at most
-# this, in percent. Here rather than in calculations_vdp, which applies it,
-# so that a reader that may not import the calculations (the MCP server)
-# states the same threshold.
+# this, in percent. calculations_vdp applies it and a file's summary states it.
 F76_HOMOGENEITY_TOLERANCE_PCT = 10.0
 
 # Auxiliary-sensor co-logging timing. The sensor driver runs a background
@@ -295,3 +293,8 @@ AUX_PREVIEW_TIMEOUT_MS = 800   # VISA timeout for the idle-preview sensor handle
 AUX_PREVIEW_INTERVAL_MS = 500  # idle-preview repaint tick (2 Hz)
 AUX_PREVIEW_GIVEUP_TICKS = 6   # consecutive empty ticks before the preview stops
                                # (6 x 500 ms = 3 s — outlasts the ~2 s Arduino USB reset)
+
+# The longest a client may wait on a run in one request (POST /session/wait).
+# An MCP client gives a tool call only so long, and an agent should look up now
+# and then rather than block for an hour.
+MAX_WAIT_S = 120.0

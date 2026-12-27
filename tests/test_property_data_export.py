@@ -92,19 +92,12 @@ class TestScalars:
     def test_any_text_parses_to_something(self, text):
         """A header is read long after it was written, possibly by another
         version: a value that is not a literal must come back as text, not as
-        an exception. (Set and dict displays are the exception; see below.)"""
-        if "{" in text:
-            return
+        an exception."""
         _parse_scalar(text)
         assert _format_scalar(text) == text
 
-    @pytest.mark.xfail(strict=True, raises=TypeError, reason=(
-        "_parse_scalar catches ValueError and SyntaxError from ast.literal_eval, "
-        "but a set or dict display with an unhashable member -- '{[]}', '{{1}}' -- "
-        "raises TypeError, and parse_metadata with it. Any header value read "
-        "without text_keys can do this (data_export.py, _parse_scalar)."))
-    @pytest.mark.parametrize("text", ["{[]}", "{{1}}", "{[1]: 2}", "{{}}"])
-    def test_a_display_with_an_unhashable_member_comes_back_as_text(self, text):
+    @pytest.mark.parametrize("text", ["{[]}", "{{1}}", "{[1]: 2}", "{{}}", "-" * 100_000 + "1"])
+    def test_a_literal_python_cannot_evaluate_comes_back_as_text(self, text):
         assert _parse_scalar(text) == text
 
 
@@ -256,12 +249,6 @@ class TestHeaderInjection:
         assert read["spot.map_id"] == "wafer7" and read["spot.index"] == 3
         assert read["sample"] == "x\\n" + forged
 
-    @pytest.mark.xfail(strict=True, reason=(
-        "A mark label is any string (api.routes_session.MarkRequest) and lands in "
-        "the event cell. csv quotes a cell with a line break but still writes the "
-        "break, so the cell's second line starts with '#'; on the last row it sits "
-        "directly above the footer and parse_metadata's tail pass absorbs it as a "
-        "key. A run with no spot can be given spot.map_id and spot.index this way."))
     def test_a_mark_with_a_line_break_cannot_forge_a_footer_key(self, tmp_path):
         exporter = CsvExporter(_fresh(tmp_path), {"sample": "s"}, ["elapsed_s", "V", "event"])
         exporter.write_row([0.0, 1.0, ""])
@@ -269,3 +256,5 @@ class TestHeaderInjection:
         exporter.finalize({"total_samples": 2})
         read = parse_metadata(exporter.output_paths[0])
         assert "spot.map_id" not in read
+        rows = exporter.output_paths[0].read_text(encoding="utf-8").split("elapsed_s,V,event")[1]
+        assert '\n0.1,1,"MARK\\n# spot.map_id: forged"\n# --- run completed ---' in rows

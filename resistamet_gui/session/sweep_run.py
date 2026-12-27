@@ -8,23 +8,27 @@ from ..status_word import COMPLIANCE, parse_status_word
 from .control import RunStopped
 from .open_circuit import OpenCircuitHint
 from .run_state import Acquisition
-from .samples import is_overflow
+from .samples import is_overflow, measured
 from .state_check import OTHER_LIMITS
 
 
 def parse_sweep(response: str):
     """The points of a sweep's bulk answer, ``V,I,STAT`` after ``V,I,STAT``.
 
-    Yields ``(voltage, current, status word)``. A point that is not three
-    numbers is NaN with no status word: the ones after it keep their place.
+    Yields ``(voltage, current, overflowed, status word)``. The overflow value is
+    NaN, as in every row. A point that is not three numbers is NaN with no
+    status word: the ones after it keep their place.
     """
     parts = [p.strip() for p in response.split(',') if p.strip()]
     for i in range(0, len(parts), 3):
         v, c, word = (parts[i:i + 3] + ['nan', 'nan'])[:3]
         try:
-            yield float(v), float(c), parse_status_word(word)
+            volts, amps = float(v), float(c)
         except ValueError:
-            yield float('nan'), float('nan'), None
+            yield float('nan'), float('nan'), False, None
+            continue
+        yield (measured(volts), measured(amps), is_overflow(volts) or is_overflow(amps),
+               parse_status_word(word))
 
 
 def stepped_as_planned(source: str, values: List[float], start: float, stop: float,
@@ -55,6 +59,24 @@ class SweepLeg:
     voltages: List[float] = field(default_factory=list)
     currents: List[float] = field(default_factory=list)
     compliance: List[str] = field(default_factory=list)
+    #: Whether each point's row reached the file.
+    written: List[bool] = field(default_factory=list)
+    #: Of the last point.
+    status_word: int = 0
+
+    def add(self, voltage: float, current: float, compliance: str, written: bool) -> None:
+        self.voltages.append(voltage)
+        self.currents.append(current)
+        self.compliance.append(compliance)
+        self.written.append(written)
+
+    def as_filed(self):
+        """The points as a reader of the file has them, for the run's result.
+        One that is not in the file is NaN: the legs are compared step by step,
+        so the ones after it have to keep their place."""
+        def filed(values):
+            return [value if there else float('nan') for value, there in zip(values, self.written)]
+        return filed(self.voltages), filed(self.currents), self.compliance
 
     def __len__(self) -> int:
         return len(self.voltages)
@@ -74,6 +96,7 @@ class SweepRun:
         self._control = run.control
         self._events = run.events
         self._exporter = run.exporter
+        self._results = run.results
         self._state = run.state
         self._state_check = run.state_check
         self._delay_s = run.measurement.get('sweep_delay', 0.0)
@@ -94,7 +117,8 @@ class SweepRun:
             for leg in legs:
                 self._events.emit('sweep_segment', {
                     'direction': leg.direction, 'voltages': leg.voltages,
-                    'currents': leg.currents, 'compliance': leg.compliance})
+                    'currents': leg.currents, 'compliance': leg.compliance,
+                    'status_word': leg.status_word or None})
             ended = "stopped" if self._state_check.ended_run else "complete"
             self._events.log('sweep_finished', f"Sweep {ended}: {self._summary(legs)}")
         except RunStopped:
@@ -102,7 +126,7 @@ class SweepRun:
             raise
         except Exception as e:
             # First writer wins, so the 'completed' below leaves this be.
-            self._control.finish('sweep_error')
+            self._control.fail('sweep_error')
             self._events.error('sweep_error', 'smu', f"Sweep error: {str(e)}")
             self._abort()
         self._control.finish('completed')
@@ -143,26 +167,28 @@ class SweepRun:
         response = self._keithley.query(":READ?").strip()
         self._keithley.write(":OUTP OFF")
         leg = SweepLeg(direction)
-        for v, c, word in parse_sweep(response):
+        points = []
+        for v, c, overflowed, word in parse_sweep(response):
             at_limit = word is not None and word & COMPLIANCE
-            leg.voltages.append(v)
-            leg.currents.append(c)
-            leg.compliance.append(self._state_check.check(
-                (word,), 'COMP' if at_limit else 'OK', is_overflow(v) or is_overflow(c),
-                where=f"point {first_row + len(leg) - 1}"))
-        on_plan = stepped_as_planned(
-            self._state.source, leg.voltages if self._state.source == 'VOLT' else leg.currents,
-            start, stop, self._state.points)
+            flag = self._state_check.check((word,), 'COMP' if at_limit else 'OK', overflowed,
+                                           where=f"point {first_row + len(points)}")
+            points.append((v, c, flag))
+            leg.status_word = word or 0
+        volts = self._state.source == 'VOLT'
+        on_plan = stepped_as_planned(self._state.source, [point[0 if volts else 1] for point in points],
+                                     start, stop, self._state.points)
         if not on_plan and self._shows_steps and not self._state_check.ended_run:
             self._state_check.end_run(
                 f"the instrument did not step its source as planned in the {direction} leg, "
-                f"{start:g} to {stop:g} {'V' if self._state.source == 'VOLT' else 'A'} in "
+                f"{start:g} to {stop:g} {'V' if volts else 'A'} in "
                 f"{self._state.points} points. Pressing LOCAL ends a sweep's setup.",
                 where=f"point {first_row}")
-            leg.compliance = ['STATE_MISMATCH'] * len(leg)
+            points = [(v, c, 'STATE_MISMATCH') for v, c, _flag in points]
         self._shows_steps = self._shows_steps or on_plan
-        for k, point in enumerate(zip(leg.voltages, leg.currents, leg.compliance)):
-            self._write_row([first_row + k, *point])
+        for v, c, flag in points:
+            written = self._write_row([first_row + len(leg), v, c, flag])
+            leg.add(v, c, flag, written)
+        self._results.add_leg(direction, *leg.as_filed())
         self._report_other_limits(leg)
         self._look_for_open_circuit(leg)
         return leg
@@ -191,7 +217,7 @@ class SweepRun:
         self._keithley.write(f":SOUR:{source}:START {stop}")
         self._keithley.write(f":SOUR:{source}:STOP {start}")
 
-    def _write_row(self, row_data) -> None:
+    def _write_row(self, row_data) -> bool:
         """Write one sweep point; a row that cannot be written is reported.
 
         The same policy as the sampling loop: each failure is a warning that
@@ -203,6 +229,7 @@ class SweepRun:
         try:
             self._exporter.write_row(row_data)
             self._write_failures = 0
+            return True
         except Exception as e:
             self._write_failures += 1
             self._events.warn('write_failed',
@@ -213,7 +240,8 @@ class SweepRun:
                     f"CRITICAL: {self._write_failures} consecutive write failures at sweep "
                     f"row {row_data[0]}. Possible disk full or write permission issue. "
                     f"The data file is incomplete.")
-                self._control.finish('write_error')
+                self._control.fail('write_error')
+            return False
 
     @staticmethod
     def _summary(legs: List[SweepLeg]) -> str:

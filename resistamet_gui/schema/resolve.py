@@ -20,7 +20,7 @@ Two validation modes:
   *validated* values are what the run receives, so nothing reaches a worker
   in a form the models never saw. Then the same issues, plus the checks the
   GUI makes at Start — 4PP must not ask for more power than its own hard stop,
-  aux co-logging only exists for the continuous modes —
+  a request may ask for aux co-logging only in the continuous modes —
   and unknown or profile-owned override keys are rejected. The profile's
   ``file``, ``output`` and ``display`` sections are validated too. The touch-safety
   keys are profile-owned here: whoever may not answer the hazardous-voltage
@@ -34,7 +34,7 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, ConfigDict
 
 from ..calculations import four_point_power_level, four_point_worst_case_power_w
-from ..constants import MODE_TIMING_OVERRIDES
+from ..constants import MODE_DISPLAY_NAMES, MODE_TIMING_OVERRIDES
 from ..formatting import format_power, four_point_power_warning
 from .settings_common import (
     AgentLimitSettings,
@@ -81,7 +81,7 @@ MACHINE_ACCESS_KEYS = ('allow_agents',)
 SAFETY_KEYS = tuple(SafetySettings.model_fields)
 
 #: The agent limits (``docs/design/mcp_layer.md`` M4). They are a section of
-#: the profile, not measurement keys, so a run never reads them from its
+#: their own, not measurement keys, so a run never reads them from its
 #: overrides; a request that sends one is refused all the same, by name,
 #: rather than as a key no mode knows: an agent asking its own run to raise
 #: its own ceiling should be told that is what it tried.
@@ -206,7 +206,7 @@ def resolve_run_settings(profile: Dict[str, Any], mode: str,
                 issues.append(Issue(key, f"'{key}' is a touch-safety setting of the profile; "
                                          "a run request cannot change it"))
             elif key in AGENT_LIMIT_KEYS:
-                issues.append(Issue(key, f"'{key}' is an agent limit of the profile; "
+                issues.append(Issue(key, f"'{key}' is an agent limit of this machine; "
                                          "a run request cannot change it"))
             elif key not in permitted:
                 issues.append(Issue(key, f"'{key}' is not a setting of mode '{mode}'"))
@@ -275,6 +275,13 @@ def resolve_run_settings(profile: Dict[str, Any], mode: str,
                                      f"{overrides[key]!r} was not used", severity='warning'))
         m_cfg[key] = value
 
+    #    Co-logging left on in the profile is for the modes that have it; the
+    #    others run without. Only a request that asked for it here is refused.
+    aux_left_on = (bool(m_cfg.get('aux_log_enabled')) and mode not in AUX_LOG_MODES
+                   and 'aux_log_enabled' not in overrides)
+    if strict and aux_left_on:
+        m_cfg['aux_log_enabled'] = False
+
     # 9. Validate against the models; strict adds the GUI's Start-time checks.
     issues.extend(_validate(m_cfg, mode, strict=strict))
     if strict:
@@ -286,12 +293,17 @@ def resolve_run_settings(profile: Dict[str, Any], mode: str,
     #     every gather, where a raise is a Start button that does nothing.
     failed = {issue.key for issue in issues if issue.severity == 'error'}
     derived = _derive(m_cfg, mode, failed, issues)
+    warnings = _warnings(m_cfg, mode, failed, derived)
+    if aux_left_on:
+        warnings.append(SettingsWarning(keys=['aux_log_enabled'], message=(
+            f"Auxiliary logging is on in the profile; {MODE_DISPLAY_NAMES[mode]} runs do "
+            "not record it.")))
     return ResolvedRun(
         settings=settings,
         issues=issues,
         derived=derived,
         hazard=_hazard(settings, mode, failed, issues),
-        warnings=_warnings(m_cfg, mode, failed, derived),
+        warnings=warnings,
     )
 
 
@@ -325,6 +337,17 @@ def _model_issues(model, values: Dict[str, Any], *, strict: bool = False) -> Lis
                 continue  # stays NaN, as the profile wrote it
             values[name] = getattr(validated, name)
     return []
+
+
+def value_issues(mode: str, values: Dict[str, Any]) -> List[Issue]:
+    """What the mode's models say about some of its settings by themselves.
+
+    For values that are not a run yet: the ones a test holds
+    (``testdefs/definition.py``). Strict, so a valid ``1`` comes back in
+    ``values`` as the ``1.0`` a run would use.
+    """
+    return [issue for model in (MODE_MODELS[mode], InstrumentSettings, AuxSensorSettings)
+            for issue in _model_issues(model, values, strict=True)]
 
 
 def _validate(m_cfg: Dict[str, Any], mode: str, *, strict: bool) -> List[Issue]:

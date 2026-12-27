@@ -28,16 +28,6 @@ from resistamet_gui.workers import MeasurementWorker
 
 # -------------------------------------------------------------- shared helpers
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    """Disable the real sleep inhibitor — we don't want pmset/inhibitd noise in tests."""
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit",
-                         lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit",
-                         lambda self: True)
-
-
 def _base_settings(tmp_path: Path) -> dict:
     return {
         "measurement": {
@@ -243,9 +233,9 @@ class TestModelDetection:
         # Restore to keep the rest of the suite well-behaved
         fake_rm.open_resource = original
 
-        assert any("model not in known table" in s.lower() for s in spies.status_update), (
-            f"expected a 'not in known table' warning: {spies.status_update}"
-        )
+        # The warning shows what answered, not only that it is unknown.
+        assert any("not a supported" in s.lower() and "MODEL 9999" in s
+                   for s in spies.status_update), spies.status_update
         # ...and proceeds: the run measures, without an error.
         assert spies.error_occurred == []
         assert spies.data_point, "the run did not proceed past the warning"

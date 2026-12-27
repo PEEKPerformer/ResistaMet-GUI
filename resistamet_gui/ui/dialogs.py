@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt
 
-from .. import visa_backend
+from .. import connection, visa_backend
 from ..config import ConfigManager
 from ..safety import warning_silenced
 from .visa_helpers import gpib_interface_problem
@@ -284,7 +284,7 @@ class SettingsDialog(QDialog):
         tab = QWidget()
         layout = QFormLayout()
         self.auto_save_interval = QSpinBox(minimum=1, maximum=3600, singleStep=10, suffix=" s")
-        self.auto_save_interval.setToolTip("How often to flush data to disk during measurement.\nLower values reduce data loss risk on crash but may\naffect performance. Default: 60 seconds.")
+        self.auto_save_interval.setToolTip("How often the CSV + JSON (legacy) format writes its checkpoint.\nRows are always on disk as they are measured.")
         layout.addRow("Auto-save Interval:", self.auto_save_interval)
         self.data_directory = QLineEdit()
         self.data_directory.setToolTip("Root directory where measurement data files are saved.\nA subdirectory is created for each user.")
@@ -530,16 +530,17 @@ class SettingsDialog(QDialog):
             self.setEnabled(False)
             # What the dialog shows, not what was last saved: the operator
             # picks a backend and scans before deciding to keep it.
-            rm = visa_backend.resource_manager(
-                self._selected_visa_library(), self.gpib_interface.text().strip())
-            resources = rm.list_resources()
-        except Exception as e:
-            QMessageBox.information(self, "GPIB Detection", f"Failed to list VISA resources: {e}")
+            _, resources, problem = connection.scan(
+                self.gpib_address.text(), self._selected_visa_library(),
+                self.gpib_interface.text().strip())
+        except connection.ConnectFailed as e:
+            QMessageBox.information(self, "GPIB Detection", str(e))
             return
         finally:
             self.setEnabled(True)
         if not resources:
-            QMessageBox.information(self, "GPIB Detection", "No VISA instruments detected.")
+            QMessageBox.information(self, "GPIB Detection", problem.message if problem
+                                    else "No VISA instruments detected.")
             return
         # simple selection prompt
         from PySide6.QtWidgets import QDialog, QVBoxLayout

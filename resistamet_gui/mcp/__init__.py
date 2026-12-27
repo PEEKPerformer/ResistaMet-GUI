@@ -11,8 +11,12 @@ So the package imports neither ``resistamet_gui.session`` nor
 the backend lets the ``agent`` token do, and nothing here can reach past it.
 ``tests/test_mcp_self_contained.py`` holds that line.
 
+Nor does it work anything out: waiting on a run, its statistics and its result
+are the backend's, which serves them to every client. What is here says them
+to an agent.
+
 Modules: ``client`` (finding the backend, HTTP), ``tools`` (the tools, one
-per route), ``waiting`` (``wait_for`` and the event digest), ``summary``
-(run files as statistics, pure), ``audit`` (one JSONL line per tool call),
-``server`` (the MCP server that ties them together).
+per route), ``describe`` (a mode's settings, a line per key), ``digest`` (a
+run's events, cut down), ``audit`` (one JSONL line per tool call), ``server``
+(the MCP server that ties them together).
 """

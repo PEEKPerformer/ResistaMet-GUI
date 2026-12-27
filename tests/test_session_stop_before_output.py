@@ -42,13 +42,6 @@ def _settings(tmp_path, **measurement):
     return base
 
 
-@pytest.fixture(autouse=True)
-def _no_sleep_inhibitor(monkeypatch):
-    from resistamet_gui import system_utils
-    monkeypatch.setattr(system_utils.SleepInhibitor, "inhibit", lambda self, reason="": True)
-    monkeypatch.setattr(system_utils.SleepInhibitor, "uninhibit", lambda self: True)
-
-
 def _build(kind, tmp_path):
     control, sink = RunControl(), ListSink()
     if kind == 'vdp':
@@ -126,12 +119,71 @@ class TestAStopWhileTheInstrumentIsBeingOpened:
         monkeypatch.setattr(module.Keithley2400, 'connect', stop_while_connecting)
         run.execute()
 
-        assert [reason for reason, _ in _ended(sink)] == ['user_stop']
+        assert _ended(sink) == [('user_stop', False)]
         writes = _writes(fake_rm)
         assert not any(cmd.startswith(':OUTP ON') for cmd in writes), writes
         assert _files(tmp_path) == [], "nothing was measured, so there is no file"
         assert sink.of_type('sample') == [] and sink.of_type('sweep_segment') == []
         assert sink.types()[-1] == 'run_ended'
+
+
+class TestAStopWhileAStepIsFailing:
+    """The stop came first, but the run did not end well because of it: it used
+    to report user_stop, ok, beside the error it had just sent."""
+
+    def _check(self, sink, reason, code=None):
+        assert _ended(sink) == [(reason, False)]
+        assert [e.payload['code'] for e in sink.of_type('error')] == [code or reason]
+        assert sink.types()[-1] == 'run_ended'
+
+    @staticmethod
+    def _stop_and_fail(control):
+        def step(*_args, **_kwargs):
+            control.finish('user_stop')
+            raise OSError("no")
+        return step
+
+    @pytest.mark.parametrize('kind', KINDS)
+    def test_the_connect(self, fake_rm, tmp_path, kind, monkeypatch):
+        run, control, sink = _build(kind, tmp_path)
+        monkeypatch.setattr(continuous_run.Keithley2400, 'connect', self._stop_and_fail(control))
+        run.execute()
+        self._check(sink, 'connect_failed')
+
+    @pytest.mark.parametrize('kind', KINDS)
+    def test_the_configure(self, fake_rm, tmp_path, kind, monkeypatch):
+        run, control, sink = _build(kind, tmp_path)
+        module = vdp_run if kind == 'vdp' else continuous_run
+        monkeypatch.setattr(module, 'rejected_settings', self._stop_and_fail(control))
+        run.execute()
+        self._check(sink, 'configure_failed')
+        assert _files(tmp_path) == []
+
+    def test_the_sensor(self, fake_rm, tmp_path, monkeypatch):
+        run, control, sink = _build('four_point', tmp_path)
+        run.settings['measurement'].update(aux_log_enabled=True, aux_address='ASRL9::INSTR')
+        monkeypatch.setattr(continuous_run.AuxLog, 'open', self._stop_and_fail(control))
+        run.execute()
+        self._check(sink, 'aux_connect_failed')
+
+    @pytest.mark.parametrize('kind', KINDS)
+    def test_the_file(self, fake_rm, tmp_path, kind, monkeypatch):
+        run, control, sink = _build(kind, tmp_path)
+        module = vdp_run if kind == 'vdp' else continuous_run
+        monkeypatch.setattr(module, 'create_base_path', self._stop_and_fail(control))
+        run.execute()
+        self._check(sink, 'file_create_failed')
+
+    @pytest.mark.parametrize('kind, reason', [
+        ('four_point', 'read_error'), ('sweep', 'sweep_error')])
+    def test_a_reading(self, fake_rm, tmp_path, kind, reason, monkeypatch):
+        from resistamet_gui._simulator import FakeKeithley
+        run, control, sink = _build(kind, tmp_path)
+        query, fail = FakeKeithley.query, self._stop_and_fail(control)
+        monkeypatch.setattr(FakeKeithley, 'query', lambda self, cmd: (
+            fail() if cmd.strip().upper() == ':READ?' else query(self, cmd)))
+        run.execute()
+        self._check(sink, reason)
 
 
 class TestAStopBetweenTheTwoLegsOfASweep:

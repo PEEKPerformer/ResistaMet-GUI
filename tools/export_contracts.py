@@ -9,7 +9,8 @@ Usage::
 
     python tools/export_contracts.py
 
-Writes ``contracts/<name>.schema.json`` for each of ``CONTRACTS``.
+Writes ``contracts/<name>.schema.json`` for each of ``CONTRACTS``, and the
+definitions printed in ``docs/tests.md``.
 ``tests/test_contracts_up_to_date.py`` fails when the committed files are
 stale.
 """
@@ -21,10 +22,13 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
 CONTRACT_DIR = REPO_ROOT / "contracts"
+TESTS_PAGE = REPO_ROOT / "docs" / "tests.md"
 
 
 def settings_schema():
     from resistamet_gui.schema.agent_limits import AgentLimitCheck
+    from resistamet_gui.schema.config_status import ConfigStatus
+    from resistamet_gui.schema.hazard import HazardPreview
     from resistamet_gui.schema.resolve import SettingsWarning
     from resistamet_gui.schema.settings_common import (
         AgentLimitSettings, AuxSensorSettings, DisplaySettings, FileSettings,
@@ -48,6 +52,10 @@ def settings_schema():
         'AgentLimitCheck': AgentLimitCheck,
         # What the run will warn about, in the same reply.
         'SettingsWarning': SettingsWarning,
+        # The touch-safety check, and whether a start will ask, in the same reply.
+        'HazardPreview': HazardPreview,
+        # GET /config: settings files that could not be read.
+        'ConfigStatus': ConfigStatus,
     }
     models.update({model.__name__: model for model in MODE_MODELS.values()})
     return {
@@ -83,13 +91,37 @@ def maps_schema():
 
 
 def session_schema():
-    """What ``GET /session`` and the session commands answer with, and the
-    ``fields`` an answer to the touch-safety prompt may carry."""
-    from resistamet_gui.session.status import SafetyAckFields, SessionStatus
+    """What ``GET /health``, ``GET /session`` and the session commands answer with, the
+    ``fields`` an answer to the touch-safety prompt may carry, what the
+    instrument routes answer, a refusal included, and the offer, choice and
+    result of a version 1 import (``POST /settings/import``)."""
+    from resistamet_gui.schema.v1_import import ImportChoice, ImportOffer, ImportResult
+    from resistamet_gui.session.status import (
+        ConnectionRefusal, Health, IdentifyReply, SafetyAckFields, ScanReply, SessionStatus)
 
     return {'definitions': {
         'SessionStatus': SessionStatus.model_json_schema(),
         'SafetyAckFields': SafetyAckFields.model_json_schema(),
+        'Health': Health.model_json_schema(),
+        'ScanReply': ScanReply.model_json_schema(),
+        'IdentifyReply': IdentifyReply.model_json_schema(),
+        'ConnectionRefusal': ConnectionRefusal.model_json_schema(),
+        'ImportOffer': ImportOffer.model_json_schema(),
+        'ImportChoice': ImportChoice.model_json_schema(),
+        'ImportResult': ImportResult.model_json_schema(),
+    }}
+
+
+def tests_schema():
+    """What ``GET /tests`` answers with and ``POST /tests`` takes, and the
+    ``settings.test`` block of a preview, of ``run_started`` and of a file."""
+    from resistamet_gui.testdefs.library import SaveTest, TestList
+    from resistamet_gui.testdefs.resolve import TestRecord
+
+    return {'definitions': {
+        'TestList': TestList.model_json_schema(),
+        'SaveTest': SaveTest.model_json_schema(),
+        'TestRecord': TestRecord.model_json_schema(),
     }}
 
 
@@ -102,7 +134,21 @@ def results_schema():
 
 
 CONTRACTS = {'settings': settings_schema, 'events': events_schema, 'maps': maps_schema,
-             'session': session_schema, 'results': results_schema}
+             'session': session_schema, 'tests': tests_schema, 'results': results_schema}
+
+
+#: What stands before the generated half of docs/tests.md.
+PAGES_BEGIN = "<!-- The definitions, printed by tools/export_contracts.py. -->\n"
+
+
+def tests_page(text):
+    """docs/tests.md with the shipped definitions printed below its marker."""
+    from resistamet_gui.testdefs.builtin import BUILTIN
+
+    written, marker, _ = text.partition(PAGES_BEGIN)
+    if not marker:
+        raise SystemExit("docs/tests.md has lost its marker line")
+    return written + marker + ''.join(f"\n{d.page()}\n" for d in BUILTIN)
 
 
 def render(schema):
@@ -116,6 +162,8 @@ def main():
         path = CONTRACT_DIR / f"{name}.schema.json"
         path.write_text(render(schema()))
         print(f"wrote {path.relative_to(REPO_ROOT)}")
+    TESTS_PAGE.write_text(tests_page(TESTS_PAGE.read_text(encoding='utf-8')), encoding='utf-8')
+    print(f"wrote {TESTS_PAGE.relative_to(REPO_ROOT)}")
 
 
 if __name__ == "__main__":
