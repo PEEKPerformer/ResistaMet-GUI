@@ -52,10 +52,11 @@ export function Idle({ mode, run, today, ended, onPutAway }: Props) {
 function Ready({ mode, run }: Pick<Props, "mode" | "run">) {
   const last = useLastRun(mode);
   const { overrides, resolved } = run;
-  // The rate is spoken of beside Start; what is left has no place there.
+  // The rate is spoken of beside Start, and a null that is not used with the
+  // null in the strip; what is left has no place there.
   const remarks = [
     ...offTheTab(mode, resolved?.issues ?? []).filter((issue) => issue.severity === "warning"),
-    ...(resolved?.warnings ?? []).filter((warning) => !warning.keys.includes("sampling_rate")),
+    ...(resolved?.warnings ?? []).filter(({ keys }) => !keys.includes("sampling_rate") && !keys.includes("res_cable_null")),
   ];
   return (
     <>

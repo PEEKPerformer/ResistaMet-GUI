@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { asSent, offeredNull, shownNull, type CableNull } from "./cableNull.ts";
+import { offeredNull, shownNull, takenOff, type CableNull } from "./cableNull.ts";
 
 const at = (day: number, hour: number, minute: number) => new Date(2026, 11, day, hour, minute);
 const NOW = at(27, 16, 0);
@@ -8,10 +8,10 @@ const measured = (when: Date): CableNull => ({ resistance_ohm: 0.183, test_curre
 const TWO = { res_measurement_type: "2-wire", res_cable_null: 0.183, res_test_current: 1e-3 };
 const FOUR = { ...TWO, res_measurement_type: "4-wire" };
 
-test("a 4-wire run is sent no null, and the tab keeps it for the next 2-wire one", () => {
-  assert.deepEqual(asSent(FOUR), { ...FOUR, res_cable_null: 0 });
-  assert.equal(FOUR.res_cable_null, 0.183);
-  assert.equal(asSent(TWO).res_cable_null, 0.183);
+test("a null is taken off 2-wire readings only", () => {
+  assert.equal(takenOff(TWO), 0.183);
+  assert.equal(takenOff(FOUR), 0);
+  assert.equal(takenOff({}), 0);
 });
 
 test("a null says who measured it and when, and that it is not used in 4-wire", () => {

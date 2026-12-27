@@ -366,7 +366,7 @@ export interface ResistanceSettings {
    */
   res_auto_range?: boolean;
   /**
-   * Lead resistance subtracted from every reading, in ohms; set by the cable-null procedure.
+   * Lead resistance subtracted from every 2-wire reading, in ohms; set by the cable-null procedure.
    */
   res_cable_null?: number;
   /**
@@ -1123,7 +1123,7 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
       "type": "number",
       "min": 0,
       "default": 0,
-      "description": "Lead resistance subtracted from every reading, in ohms; set by the cable-null procedure."
+      "description": "Lead resistance subtracted from every 2-wire reading, in ohms; set by the cable-null procedure."
     },
     "res_measurement_type": {
       "type": "string",

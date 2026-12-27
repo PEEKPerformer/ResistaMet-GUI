@@ -1,3 +1,4 @@
+import { parseDataFile } from "./harness/dataFile.ts";
 import { expect, test } from "./harness/test.ts";
 
 test("a resistance run is paused, marked, stopped, and on disk", async ({ app, backend }) => {
@@ -181,6 +182,11 @@ test("a cable null is measured, shown, taken off 2-wire readings only, and clear
   await expect(app.main).not.toContainText("cable null");
   await app.stop();
   await app.expectEnded("user stop");
+  const [, second] = await backend.dataFiles("Ada");
+  const fourWire = parseDataFile(await backend.dataText("Ada", second!));
+  expect(Number(fourWire.header["params.cable_null_ohm"])).toBe(0);
+  expect(fourWire.header["not_used.cable_null_ohm"]).toContain("0.183 (");
+  for (const row of fourWire.rows) expect(Number(row.R_ohm)).toBeCloseTo(100, 6);
   await inForce.getByRole("button", { name: "Clear" }).click();
   await expect(inForce).toBeHidden();
 });

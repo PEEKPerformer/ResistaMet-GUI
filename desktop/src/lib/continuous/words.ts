@@ -6,6 +6,7 @@ import type { LogLine } from "../logLines.ts";
 import { askFor } from "../../instrument/plane/fromBackend.ts";
 import type { Ask } from "../../instrument/plane/operating.ts";
 import { boundText, limitText, setting, sourceText } from "../../instrument/plane/planeWords.ts";
+import { takenOff } from "../cableNull.ts";
 import { flagText, isOwnLimit } from "../reading.ts";
 import { grouped } from "./figures.ts";
 import { heldQuantity, readsOpen, type Sampled, type TimedMode } from "./reading.ts";
@@ -28,11 +29,6 @@ export const DURATION_KEY: Record<TimedMode, string | null> = {
 /** Only the resistance mode can sense at the sample. */
 export function wiresOf(mode: TimedMode, settings: Settings): 2 | 4 {
   return mode === "resistance" && settings.res_measurement_type === "4-wire" ? 4 : 2;
-}
-
-function cableNullOf(settings: Settings): number {
-  const ohms = settings.res_cable_null;
-  return typeof ohms === "number" ? ohms : 0;
 }
 
 /** The settings of a run in one line, for the strip under it. `ends`: what
@@ -62,9 +58,9 @@ export function isLongLog(mode: TimedMode, settings: Settings): boolean {
   return (typeof hours === "number" && hours >= 1) || (typeof rate === "number" && rate < 0.5);
 }
 
-/** What qualifies every number of a run with a cable null, or null. */
+/** What qualifies every number of a run that takes a cable null off, or null. */
 export function lessNull(settings: Settings): string | null {
-  const ohms = cableNullOf(settings);
+  const ohms = takenOff(settings);
   return ohms > 0 ? `less ${setting(ohms, "Ω")} cable null` : null;
 }
 

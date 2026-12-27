@@ -210,7 +210,7 @@ A file that was cut short shows it:
 | `line_frequency_hz` | The mains frequency as the instrument gives it: with `nplc`, the integration time in seconds. Empty when it was not asked (van der Pauw) or did not answer |
 | `nplc` | Integration time, in power-line cycles |
 | `sampling_rate_hz`, `settling_time_s` | The timing asked for. A sweep has its own step delay (`params.delay_s`) and a van der Pauw run its own settling (`params.settling_s`) |
-| `filter.enabled`, `filter.type`, `filter.count` | The instrument's averaging filter (`:SENS:AVER`) as sent. When it is on, every row is the mean of `filter.count` conversions. A van der Pauw or delta run always uses `repeat`: a moving filter would average the two polarities together |
+| `filter.enabled`, `filter.type`, `filter.count` | The instrument's averaging filter (`:SENS:AVER`) as sent. When it is on, every row is the mean of `filter.count` conversions. A sweep, a van der Pauw run and a delta run always use `repeat`: a moving filter would average each point with the points before it, or the two polarities together. A `moving` that was set and not used is in `not_used.filter.type` |
 | `params.*` | The settings that were in force, as asked for; per mode below |
 | `params.auto_zero`, `params.stop_on_compliance` | In every mode |
 | `not_used.*` | Settings the run was given that had no part in it, each with the reason: `not_used.test_current_A: 0.001 (auto range chooses its own; see current_used)`. They are text on purpose |
@@ -252,6 +252,8 @@ How Rs and ρ in the rows come from V and I.
 What the [pre-run current finder](settings.md#four-point-current-finder) concluded and what from: `verdict`, `current_a`, `requested_current_a`, `resistance_ohm` (a lower bound when `bound`), `expected_voltage_v`, `noise_floor_v`, `snr`, `sig_figs`, `target_sig_figs`.
 
 ### `cable_null.*` — whose cable null it is
+
+A null that was set in a 4-wire run is not subtracted: `params.cable_null_ohm` is 0 and the null is in `not_used.cable_null_ohm`. Up to 2.0.0rc4 it was subtracted there too, and `R_ohm` is too low by it: such a file has `params.measurement_type: 4-wire` and a `params.cable_null_ohm` that is not 0. Files of version 1 do not say whether a null was subtracted.
 
 `measured_by`, `measured_at` and `test_current_A` of the null in `params.cable_null_ohm`, when it is the last one measured on this PC for this instrument. Absent for any other number: nothing is known of where it came from.
 
@@ -549,12 +551,12 @@ One flag per row, in every mode. Only `OK` rows enter a mean, a fit or a van der
 | `elapsed_s` | s | Time since Start, at the midpoint of the read that produced the row (the instrument integrates over the whole read) |
 | `V_meas` | V | Voltage measured at the DUT (across the probes if 4-wire) |
 | `I_meas` | A | Current sourced (instrument-reported, matches the test-current setpoint) |
-| `R_ohm` | Ω | Instrument-reported R — preserves Enhanced R / offset-comp / source-readback features (NOT `V_meas/I_meas` recomputed here). When **Cable Null** is active the `res_cable_null` offset is subtracted from this column only; `V_meas` and `I_meas` are written as the instrument measured them. |
+| `R_ohm` | Ω | Instrument-reported R — preserves Enhanced R / offset-comp / source-readback features (NOT `V_meas/I_meas` recomputed here). In a 2-wire run with a **cable null** the `res_cable_null` offset is subtracted from this column only; `V_meas` and `I_meas` are written as the instrument measured them. |
 | `R_unc_ohm` | Ω | Per-reading σ_R. When Enhanced R is on, this comes from the datasheet's Enhanced column; otherwise from V/I RSS propagation. |
 | `compliance` | | `OK` on a normal reading, `V_COMP` when the voltage side hit compliance (see below) |
 | `event` | | Empty, or the labels of the event marks made since the previous row, joined with `; ` |
 
-Metadata `params`: `test_current_A` and `voltage_compliance_V` (both under `not_used` in auto range), `measurement_type`, `auto_range`, `auto_zero`, `offset_compensated_ohms`, `cable_null_ohm` (the offset subtracted from every `R_ohm` in the file, 0 when none; `R_ohm + cable_null_ohm` is the instrument's reading); plus one [`effective.*`](#effective-what-the-instrument-reported-back) key.
+Metadata `params`: `test_current_A` and `voltage_compliance_V` (both under `not_used` in auto range), `measurement_type`, `auto_range`, `auto_zero`, `offset_compensated_ohms`, `cable_null_ohm` (the offset subtracted from every `R_ohm` in the file, 0 when none; `R_ohm + cable_null_ohm` is the instrument's reading, in a file of any version); plus one [`effective.*`](#effective-what-the-instrument-reported-back) key.
 
 **How compliance is flagged in resistance mode.** It depends on the range mode, because the voltage limit does.
 

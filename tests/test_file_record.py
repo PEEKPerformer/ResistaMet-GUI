@@ -81,10 +81,6 @@ class TestTheHeaderSaysHowTheRowsWereMade:
         assert params['delta_mode'] is True and params['delta_settling_s'] == 0.3
         assert 'delta_settling_s' not in self._meta('four_point')['params']
 
-    def test_the_cable_null_that_was_subtracted(self):
-        assert self._meta('resistance', res_cable_null=0.35)['params']['cable_null_ohm'] == 0.35
-        assert self._meta('resistance')['params']['cable_null_ohm'] == 0.0
-
     def test_no_sampling_rate_for_a_run_that_has_none(self):
         for mode in ('sweep', 'vdp'):
             meta = self._meta(mode)
@@ -92,13 +88,15 @@ class TestTheHeaderSaysHowTheRowsWereMade:
         assert 'sampling_rate_hz' in self._meta('resistance')
 
 
-class TestAReversingRunNeverUsesAMovingFilter:
-    """A moving stack averages the last N conversions, so it would average
-    the two polarities of a delta or van der Pauw reading together."""
+class TestARunAMovingFilterWouldSpoilNeverUsesOne:
+    """A moving stack averages the last N conversions, so it would average the
+    two polarities of a delta or van der Pauw reading together, and a point of
+    a sweep with the ones before it (2400 user's manual, 7-9)."""
 
     @pytest.mark.parametrize("mode, settings, expected", [
         ('four_point', {'filter_type': 'moving', 'fpp_delta_mode': True}, 'repeat'),
         ('vdp', {'filter_type': 'moving'}, 'repeat'),
+        ('sweep', {'filter_type': 'moving'}, 'repeat'),
         ('four_point', {'filter_type': 'moving', 'fpp_delta_mode': False}, 'moving'),
         ('resistance', {'filter_type': 'moving'}, 'moving'),
         ('resistance', {'filter_type': 'repeat'}, 'repeat'),

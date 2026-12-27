@@ -814,7 +814,7 @@
         },
         "res_cable_null": {
           "default": 0.0,
-          "description": "Lead resistance subtracted from every reading, in ohms; set by the cable-null procedure.",
+          "description": "Lead resistance subtracted from every 2-wire reading, in ohms; set by the cable-null procedure.",
           "minimum": 0.0,
           "title": "Res Cable Null",
           "type": "number"

@@ -22,6 +22,7 @@ from matplotlib.backends.backend_qtagg import NavigationToolbar2QT as Navigation
 from .. import connection, output_marker
 from ..buffers import EnhancedDataBuffer
 from ..config import ConfigManager
+from ..data_export import cable_null_in_force
 from ..resources import app_icon
 from ..schema.map_session import MapSession
 from ..schema.resolve import resolve_run_settings
@@ -431,13 +432,15 @@ class ResistanceMeterApp(QMainWindow):
         # Cable null row
         null_layout = QHBoxLayout()
         widget.null_cables_btn = QPushButton("Null Cables")
-        widget.null_cables_btn.setToolTip("Short the probes together, then click to measure and subtract\ncable resistance from all future readings (2-wire mode).")
+        widget.null_cables_btn.setToolTip("Short the probes together, then click to measure the cable resistance.\nIt is subtracted from all future 2-wire readings.")
         widget.null_cables_btn.clicked.connect(self._null_cables)
         widget.clear_null_btn = QPushButton("Clear Null")
         widget.clear_null_btn.setToolTip("Remove cable null reference.")
         widget.clear_null_btn.clicked.connect(self._clear_cable_null)
         widget.null_label = QLabel("Cable null: OFF")
         widget.null_label.setStyleSheet("color: grey;")
+        widget.res_measurement_type.currentTextChanged.connect(
+            lambda _wires: self._refresh_cable_null_label())
         null_layout.addWidget(widget.null_cables_btn)
         null_layout.addWidget(widget.clear_null_btn)
         null_layout.addWidget(widget.null_label)
@@ -3712,7 +3715,7 @@ class ResistanceMeterApp(QMainWindow):
         reply = QMessageBox.question(
             self, "Null Cables",
             "Short the probe tips together, then click OK to measure cable resistance.\n\n"
-            "This value will be subtracted from all future resistance readings.",
+            "This value will be subtracted from all future 2-wire resistance readings.",
             QMessageBox.Ok | QMessageBox.Cancel)
         if reply != QMessageBox.Ok:
             return
@@ -3746,7 +3749,8 @@ class ResistanceMeterApp(QMainWindow):
         self.log_status("Cable null cleared.")
 
     def _refresh_cable_null_label(self):
-        """Show the cable null a resistance run would subtract.
+        """Show the cable null that is set, and whether a resistance run would
+        subtract it.
 
         The label is only ever written here, from the value the run reads
         (``res_cable_null`` in the loaded settings), so the two cannot differ.
@@ -3757,9 +3761,13 @@ class ResistanceMeterApp(QMainWindow):
         except (TypeError, ValueError):
             ref = 0.0
         label = self.tab_resistance.null_label
+        used = cable_null_in_force({
+            'res_cable_null': ref,
+            'res_measurement_type': self.tab_resistance.res_measurement_type.currentText()})
         if ref != 0.0:
-            label.setText(f"Cable null: {format_engineering(ref, chr(0x3a9))}")
-            label.setStyleSheet("color: green; font-weight: bold;")
+            label.setText(f"Cable null: {format_engineering(ref, chr(0x3a9))}"
+                          + ("" if used else ", not used in 4-wire"))
+            label.setStyleSheet("color: green; font-weight: bold;" if used else "color: grey;")
         else:
             label.setText("Cable null: OFF")
             label.setStyleSheet("color: grey;")

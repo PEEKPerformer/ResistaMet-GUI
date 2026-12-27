@@ -87,7 +87,7 @@ With **Range** on Auto in Resistance, the instrument's auto-ohms function picks 
 
 **After a run** its result stays until a setting is changed: the mean, the statistics and the file, with **Open folder** and **Copy value**. The next sample's name is filled in and selected, so typing replaces it and Enter starts.
 
-**Cable null** (Resistance, 2-wire, under More): short the two tips together, then **Measure the leads**. The value is taken off every 2-wire reading from then on and stands in the strip with who measured it and when, until **Clear**; the running number and the result say `less … cable null`, and the file records it as `params.cable_null_ohm`. A 4-wire run is sent none, and the strip says so.
+**Cable null** (Resistance, 2-wire, under More): short the two tips together, then **Measure the leads**. The value is taken off every 2-wire reading from then on and stands in the strip with who measured it and when, until **Clear**; the running number and the result say `less … cable null`, and the file records it as `params.cable_null_ohm`. A 4-wire run does not use it, and the strip says so.
 
 **Mark** (or the `M` key when the focus is not in a field) writes `MARK` on the next data row and on the plot. It can be labelled afterwards (`L` goes to the label): the label is written on a later row as `tip lifted (mark at 12.346 s)`, the time being the `elapsed_s` of the row with the mark.
 

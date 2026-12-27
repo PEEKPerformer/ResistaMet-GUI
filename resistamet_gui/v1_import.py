@@ -277,7 +277,7 @@ def _not_brought(section: str, key: str, value: Any, data: Dict[str, Any]) -> Op
         # The section was stored and never handed to a run until 2.0.
         return "version 1 kept this choice and wrote plain CSV regardless"
     if key == 'res_cable_null':
-        # Subtracted from every reading, and nothing on the screen says so.
+        # A 2-wire reading would be less it.
         return "measured with the leads of that day; null them again"
     if key in ('safety_voltage_warn_silenced', 'safety_voltage_warn_silenced_until',
                'safety_sense_lead_silenced_until', 'safety_sense_lead_silenced_v'):

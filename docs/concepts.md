@@ -62,6 +62,8 @@ The Keithley can average N raw readings internally and return one result, in eit
 - **Repeat** mode — takes N readings, averages, returns one number, repeats. Best for stable signals.
 - **Moving** mode — running average over the last N readings. Better for trending or changing signals.
 
+A sweep, a van der Pauw run and four-point with current reversal always repeat: a moving filter would average each point with the points before it, or +I and −I together. With `moving` set, such a run says so before the start, in its log and in its file.
+
 Lives in the Keithley itself (no per-reading GPIB round-trip), so it's much faster than averaging client-side. Default `filter_count = 5` with `filter_enabled = True`. Set higher for noisier signals; 1 disables.
 
 ## Enhanced R mode
@@ -157,7 +159,7 @@ Source-then-measure timing matters: switch the source level, wait, then read. To
 
 ## Cable null
 
-"Measure the lead resistance once, subtract it from every subsequent reading." Short the leads and measure them from the Resistance screen: the measured R becomes a software offset, `res_cable_null`, until cleared. A 4-wire reading does not include the leads; a run asked to take a null off one does so, and warns (`cable_null_in_4_wire`). Useful for thin-film resistance work where lead/probe-tip R is a meaningful fraction of the DUT R but you can't 4-wire (e.g. through a switch matrix).
+"Measure the lead resistance once, subtract it from every subsequent 2-wire reading." Short the leads and measure them from the Resistance screen: the measured R becomes a software offset, `res_cable_null`, until cleared. A 4-wire reading does not include the leads, so nothing is taken off one: the run says before the start and in its log that a null is set and not used (`cable_null_in_4_wire`), and its file has it under `not_used`. The null stays set for the next 2-wire run. Useful for thin-film resistance work where lead/probe-tip R is a meaningful fraction of the DUT R but you can't 4-wire (e.g. through a switch matrix).
 
 ## Uncertainty: instrument vs statistical vs combined
 

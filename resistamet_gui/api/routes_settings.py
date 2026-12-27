@@ -203,7 +203,7 @@ A_PERSONS = {
     **dict.fromkeys(SAFETY_KEYS, "it decides whether a person is asked about a voltage"),
     'allow_agents': "a person decides whether agents may connect",
     'agent_limits': "a person decides how far an agent may go",
-    'res_cable_null': "it is taken off every resistance this person measures",
+    'res_cable_null': "it is taken off every 2-wire resistance this person measures",
     'data_directory': "it is where this person's runs are kept",
     'output': "it decides how this person's files are written",
 }

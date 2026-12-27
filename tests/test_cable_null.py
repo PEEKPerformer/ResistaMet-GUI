@@ -13,10 +13,14 @@ import pytest
 import pyvisa
 
 from resistamet_gui import output_marker
-from resistamet_gui._simulator import FakeKeithley
+from resistamet_gui._simulator import FakeKeithley, FakeResourceManager
 from resistamet_gui.constants import DEFAULT_SETTINGS
+from resistamet_gui.data_export import parse_metadata
 from resistamet_gui.schema.resolve import resolve_run_settings
 from resistamet_gui.session import ListSink, MeasurementSession, cable_null
+from resistamet_gui.session.continuous_run import ContinuousRun
+from resistamet_gui.session.control import RunControl
+from resistamet_gui.session.emitter import EventEmitter
 from resistamet_gui.session.instrument_lock import InstrumentBusy, hold_instrument
 
 ADDRESS = 'GPIB0::24::INSTR'
@@ -152,26 +156,57 @@ def test_a_record_that_cannot_be_read_is_no_record(fake_rm):
     assert cable_null.last_measured(ADDRESS) is None
 
 
-@pytest.mark.parametrize('wires, null, warned', [
-    ('4-wire', 0.35, True), ('4-wire', 0.0, False), ('2-wire', 0.35, False)])
-def test_a_null_in_a_4_wire_run_is_taken_off_and_said(fake_rm, tmp_path, wires, null, warned):
-    """Before the run and in it; the number stays the one it has always been."""
-    profile = copy.deepcopy({key: DEFAULT_SETTINGS[key] for key in ('measurement', 'display')})
-    profile['file'] = {'auto_save_interval': 60, 'data_directory': str(tmp_path)}
-    profile['measurement'].update({
-        'sampling_rate': 100.0, 'settling_time': 0.0, 'res_auto_range': False,
-        'res_measurement_type': wires, 'res_cable_null': null})
-    preview = resolve_run_settings(profile, 'resistance', {}, strict=True).warnings
-    sink = ListSink()
-    session = MeasurementSession(sink)
-    session.start(profile, 'resistance', 's', 'Ana')
-    deadline = time.monotonic() + 10
-    while not sink.of_type('sample') and time.monotonic() < deadline:
-        time.sleep(0.01)
-    session.close()
-    assert ('cable_null_in_4_wire' in [event.payload['code'] for event in sink.of_type('log')]) is warned
-    assert bool([w for w in preview if 'res_cable_null' in w.keys]) is warned
-    assert sink.of_type('sample')[0].payload['values']['resistance'] == pytest.approx(100.0 - null)
+class TestARunWithANull:
+    """The leads are in a 2-wire reading and not in a 4-wire one, so there a
+    null taken off as well would make the resistance too low by it."""
+
+    OHMS, NOISE = 47.0, 1e-4
+
+    def _run(self, tmp_path, monkeypatch, wires, null):
+        """The resistances of three readings, the file's metadata, what the log said of the
+        null, and what was said of it before the start. The noise is the same every time."""
+        rm = FakeResourceManager(dut_resistance_ohms=self.OHMS, noise_rsd=self.NOISE)
+        monkeypatch.setattr(pyvisa, 'ResourceManager', lambda *args, **kwargs: rm)
+        profile = copy.deepcopy({key: DEFAULT_SETTINGS[key] for key in ('measurement', 'display')})
+        profile['file'] = {'auto_save_interval': 60, 'data_directory': str(tmp_path)}
+        profile['measurement'].update({
+            'sampling_rate': 100.0, 'settling_time': 0.0, 'res_auto_range': False,
+            'res_measurement_type': wires, 'res_cable_null': null})
+        before = [warning.message for warning in resolve_run_settings(
+            profile, 'resistance', {}, strict=True).warnings if 'res_cable_null' in warning.keys]
+        control, sink = RunControl(), ListSink()
+
+        def deliver(event):
+            sink(event)
+            if len(sink.of_type('sample')) == 3:
+                control.finish('user_stop')
+        ContinuousRun('resistance', 's', 'Ana', profile, control, EventEmitter(deliver)).execute()
+        logged = [event.payload['message'] for event in sink.of_type('log')
+                  if event.payload['code'] == 'cable_null_in_4_wire']
+        readings = [event.payload['values']['resistance'] for event in sink.of_type('sample')]
+        return readings, parse_metadata(sink.of_type('run_ended')[0].payload['path']), logged, before
+
+    def test_in_2_wire_it_is_taken_off(self, tmp_path, monkeypatch):
+        plain, meta, logged, before = self._run(tmp_path, monkeypatch, '2-wire', 0.0)
+        assert plain == pytest.approx([self.OHMS] * 3, rel=5 * self.NOISE)
+        assert meta['params.cable_null_ohm'] == 0.0 and not (logged or before)
+
+        nulled, meta, logged, before = self._run(tmp_path, monkeypatch, '2-wire', 0.35)
+        assert [a - b for a, b in zip(plain, nulled)] == pytest.approx([0.35] * 3, abs=1e-9)
+        assert meta['params.cable_null_ohm'] == 0.35
+        assert 'not_used.cable_null_ohm' not in meta and not (logged or before)
+
+    def test_in_4_wire_it_is_not_and_that_is_said_and_in_the_file(self, tmp_path, monkeypatch):
+        readings, meta, logged, before = self._run(tmp_path, monkeypatch, '4-wire', 0.35)
+        assert readings == pytest.approx([self.OHMS] * 3, rel=5 * self.NOISE)
+        assert len(before) == 1 and logged == before
+        # An older file has the 0.35 in params: there it was taken off.
+        assert meta['params.cable_null_ohm'] == 0.0
+        assert meta['not_used.cable_null_ohm'] == '0.35 (a 4-wire reading does not include the cables)'
+
+    def test_in_4_wire_without_one_nothing_is_said(self, tmp_path, monkeypatch):
+        _readings, meta, logged, before = self._run(tmp_path, monkeypatch, '4-wire', 0.0)
+        assert not (logged or before) and 'not_used.cable_null_ohm' not in meta
 
 
 ASKED = {'username': 'Ana', 'test_current_a': 1e-3}

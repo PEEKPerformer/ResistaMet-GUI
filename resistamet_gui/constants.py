@@ -69,7 +69,7 @@ DEFAULT_SETTINGS = {
         # default because a tool aimed at precision measurement should
         # ship the accurate-by-default setting; fast scans opt out.
         "res_offset_comp": True,             # offset-compensated ohms / Enhanced accuracy
-        "res_cable_null": 0.0,               # cable null reference value (0 = disabled)         # Stop run when compliance is hit
+        "res_cable_null": 0.0,               # ohms taken off every 2-wire reading (0 = none)
         # Four-Point Probe (FPP) defaults (SP4-40085TBQ)
         "fpp_current": 1.0e-4,               # Source current in Amperes (100 µA — safe for unknown films)
         "fpp_voltage_compliance": 5.0,       # Voltage compliance (V)
