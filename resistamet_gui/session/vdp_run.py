@@ -18,6 +18,7 @@ from ..data_export import (build_metadata, effective_filter_type, get_column_con
                            make_exporter)
 from ..instrument import Keithley2400, humanize_connection_error
 from ..system_utils import SleepInhibitor
+from ..timing import TimingSettings
 from . import touch_safety
 from .configure import rejected_settings
 from .control import RunStopped
@@ -361,6 +362,12 @@ class VdpRun:
         #: value, above), else None: the accuracy lookup then uses the range
         #: the instrument was on, not the one the reading would fit.
         self._v_fixed_range = None if auto_range else v_comp
+
+        # The line frequency is not asked for here; 50 Hz is the slower one.
+        # The filter is always a repeat filter (above), each reading a new
+        # set of conversions.
+        timing = TimingSettings.from_dict({**measurement, 'filter_type': 'repeat'}, self.MODE)
+        self.keithley.allow_reading_time(1.0 / timing.max_rate_hz(50.0))
 
         # A stop during the connect and configure: no file for a run that
         # measured nothing. The output has not been on.

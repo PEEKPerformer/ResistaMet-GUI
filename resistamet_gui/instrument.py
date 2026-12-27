@@ -238,6 +238,15 @@ class Keithley2400(VisaInstrument):
             output_marker.clear(self.resource_str)
         return reply
 
+    def allow_reading_time(self, reading_time_s: float) -> None:
+        """Give ``:READ?`` at least three readings' time before it times out.
+
+        The session's 5 s is ample for most settings and too short for the
+        slow ones a profile may hold: 10 PLC averaged ten times with
+        auto-zero on is about 6 s a reading. A longer timeout stays.
+        """
+        self.dev.timeout = max(self.dev.timeout, int(reading_time_s * 3000) + 2000)
+
     def turn_output_off(self) -> bool:
         """``:OUTP OFF``, then ``:OUTP?`` read back.
 
