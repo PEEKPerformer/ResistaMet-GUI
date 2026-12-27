@@ -2616,7 +2616,7 @@ class ResistanceMeterApp(QMainWindow):
         # Buffer the reading for the throttled/smoothed readout (rendered at
         # 4 Hz by _refresh_smoothed_readout). The plot, CSV, and stats below
         # still see every full-rate sample.
-        is_bd = (compliance_status != 'OK')
+        is_bd = compliance_status in ('V_COMP', 'I_COMP', 'OVERRANGE')
         self._readout_buffer.append(value)
         self._readout_latest_is_bd = is_bd
 
@@ -2998,8 +2998,11 @@ class ResistanceMeterApp(QMainWindow):
 
     def on_compliance_hit(self, compliance_type: str):
         mode = self.active_mode; widget = self.get_widget_for_mode(mode)
+        # Only the operator's own limit is called compliance.
+        limit = (f"{compliance_type} Compliance" if compliance_type in ('Voltage', 'Current')
+                 else compliance_type)
         if widget:
-            widget.status_label.setText(f"Status: {compliance_type.upper()} COMPLIANCE")
+            widget.status_label.setText(f"Status: {limit.upper()}")
             widget.status_label.setStyleSheet("font-weight: bold; color: red;")
             # 4PP drives its own live_readout styling (BD vs OK) from update_data;
             # for other modes, keep the existing brief red flash for visibility.
@@ -3007,9 +3010,9 @@ class ResistanceMeterApp(QMainWindow):
                 widget.live_readout.setStyleSheet("color: red; background: #ffe0e0; border: 2px solid red; border-radius: 4px; padding: 4px;")
                 QTimer.singleShot(2000, lambda: widget.live_readout.setStyleSheet(
                     "color: #222; background: #f0f0f0; border: 1px solid #ccc; border-radius: 4px; padding: 4px;"))
-        self.log_status(f"⚠️ {compliance_type} Compliance Hit during {mode} measurement!", color="orange")
+        self.log_status(f"⚠️ {limit} Hit during {mode} measurement!", color="orange")
         # Non-blocking: show in status bar instead of modal popup
-        self.statusBar().showMessage(f"⚠️ {compliance_type} COMPLIANCE — {mode} measurement", 10000)
+        self.statusBar().showMessage(f"⚠️ {limit.upper()} — {mode} measurement", 10000)
 
     def _ask_autoselect_proceed(self, title: str, text: str, informative: str) -> bool:
         """Modal Proceed/Abort for the 4PP current finder; True = proceed.

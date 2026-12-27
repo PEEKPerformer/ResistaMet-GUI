@@ -254,6 +254,18 @@ def _format_value_pill(symbol: str, value: float, unit: str) -> str:
     return f' {body} '
 
 
+#: What the banner over a live plot says of the last row's flag.
+_FLAG_BANNERS = {
+    'V_COMP': 'VOLTAGE COMPLIANCE HIT',
+    'I_COMP': 'CURRENT COMPLIANCE HIT',
+    'RANGE_COMP': 'HELD BY THE MEASUREMENT RANGE',
+    'OVP': 'HELD BY OVERVOLTAGE PROTECTION',
+    'OVERRANGE': 'OVER RANGE',
+    'NO_STATUS': 'STATUS NOT READ',
+    'STATE_MISMATCH': 'NOT MEASURED AS ASKED',
+}
+
+
 class PgLiveCanvas(QWidget):
     """Live-streaming time-series canvas backed by pyqtgraph.
 
@@ -453,15 +465,9 @@ class PgLiveCanvas(QWidget):
         self.avg_label.setText(f'Avg: {avg_v:.4g} {unit}' if np.isfinite(avg_v) else 'Avg: --')
         self.info_label.setText(f'User: {username}   Sample: {sample_name}')
 
-        last_compliance = compliance_list[-1] if compliance_list else 'OK'
-        if last_compliance == 'V_COMP':
-            self.compliance_label.setText('VOLTAGE COMPLIANCE HIT')
-            self.compliance_label.setVisible(True)
-        elif last_compliance == 'I_COMP':
-            self.compliance_label.setText('CURRENT COMPLIANCE HIT')
-            self.compliance_label.setVisible(True)
-        else:
-            self.compliance_label.setVisible(False)
+        banner = _FLAG_BANNERS.get(compliance_list[-1] if compliance_list else 'OK')
+        self.compliance_label.setText(banner or '')
+        self.compliance_label.setVisible(banner is not None)
 
     def clear_plot(self):
         self.curve.setData([], [])
