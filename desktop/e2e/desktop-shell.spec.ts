@@ -31,6 +31,26 @@ test("closing the window during a run asks, and only a key answers", async ({ ap
   await expect.poll(() => shell.commands).toContain("confirm_close");
 });
 
+test.describe("in the middle of a sweep leg", () => {
+  test.use({ instrument: { readingS: 0.5 } });
+
+  test("closing the window says how long the output stays on", async ({ app, backend, page }) => {
+    const shell = await DesktopShell.around(page, backend);
+    await backend.addOperator("Ada");
+    await backend.call("PATCH", "/profiles/Ada", { measurement: { sweep_delay: 0.45, sweep_stop: 1, sweep_step: 0.05 } });
+    await app.open({ operator: "Ada", sample: "film 3", view: "sweep" });
+    await app.startRun();
+    await expect(app.runBar).toContainText(/On/);
+    await shell.emit("close-requested");
+    await expect(app.dialog).toContainText(/This leg cannot be interrupted: the output stays on for about \d+\s?s more\. The app closes when it is off\./);
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    await app.dialog.getByRole("button", { name: "Stop and exit" }).click();
+    await expect.poll(() => shell.commands).toContain("confirm_close");
+    // The window stays until the shell ends it, and goes on saying so.
+    await expect(app.dialog).toContainText("This leg cannot be interrupted");
+  });
+});
+
 test("a backend that dies is said over whatever is open, and the one after it knows the output was on", async ({ app, backend, page }) => {
   const shell = await DesktopShell.around(page, backend, { restart_backend: () => backend.start() });
   await app.open({ operator: "Ada", sample: "film 3" });

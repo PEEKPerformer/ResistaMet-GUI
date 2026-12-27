@@ -141,20 +141,26 @@ test.describe("with a sample that lets too much through", () => {
 });
 
 test.describe("with an instrument that takes its time", () => {
-  test.use({ instrument: { readingS: 0.25 } });
+  test.use({ instrument: { readingS: 0.55 } });
 
   test("the wait is counted down, and Stop keeps the leg that was measured", async ({ app, backend }) => {
+    // The delay is for the backend's timing model, which has to know of it too.
+    await backend.addOperator("Ada");
+    await backend.call("PATCH", "/profiles/Ada", { measurement: { sweep_delay: 0.5 } });
     await app.open(ADA);
     await app.setField("Points", "13");
     await app.main.getByRole("button", { name: "More" }).click();
     await app.main.getByRole("radio", { name: "Up and back" }).check({ force: true });
     await app.startRun();
 
-    await expect(app.main.getByRole("timer")).toHaveText(/about 0:0\d left/);
+    await expect(app.main.getByRole("timer")).toHaveText(/about 0:\d\d left/);
     await expect(app.main).toContainText("Stop acts when a leg ends: the output stays on until then.");
     await expect(app.runBar).toContainText("On");
     await app.stop();
-    await expect(app.main).toContainText("The instrument finishes the leg it is on, then turns the output off.");
+    await expect(app.runBar).toContainText("This leg cannot be interrupted");
+    await expect(app.runBar).toContainText(/Output off in about \d\s?s/);
+    await expect(app.runBar).toContainText(/Output, off in about \d\s?s/);
+    await expect(app.main.getByRole("timer")).toHaveText(/about 0:0\d left of this leg/);
 
     // One leg, on screen and in the file, and the output read back as off.
     await expect(result(app)).toContainText("straight line through 13 points");

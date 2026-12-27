@@ -95,3 +95,14 @@ test("the hazard is what the leads can reach, not what they read", () => {
   // Settings nobody here has seen: the reading still counts.
   assert.equal(edgeOf(outputOf({ ...RUNNING, measurement: null, reading: { volts: -60, at: NOW } })), "hazard");
 });
+
+test("stopping in the middle of a reading, the output is on until that is over", () => {
+  const offIn = (state: "running" | "stopping", seconds: number) => {
+    const output = outputOf({ ...RUNNING, status: { state, mode: "sweep", reading_ends_at: NOW / 1000 + seconds } });
+    return output.state === "on" ? output.offIn : "not on";
+  };
+  assert.equal(offIn("stopping", 56), "56\u00a0s");
+  assert.equal(offIn("stopping", 0.5), undefined);
+  // Before anybody asked it to stop, nothing goes off.
+  assert.equal(offIn("running", 56), undefined);
+});

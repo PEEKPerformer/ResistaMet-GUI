@@ -4,7 +4,10 @@
 //! pid — and then serves until its stdin closes. This module starts it, reads
 //! that line, keeps stdin open for the life of the window, and on exit closes
 //! stdin and waits for the process to finish its own shutdown (stop the run,
-//! output off, finalize the file) before killing it as a last resort.
+//! output off, finalize the file) before killing it as a last resort. How long
+//! that may take the backend says itself, in a second line on stdout: a sweep
+//! leg cannot be cut short, and killed in the middle of one it leaves the
+//! output on.
 //!
 //! Where the interpreter comes from, in order:
 //!   1. `RESISTAMET_PYTHON` — an explicit override, in development builds only.
@@ -18,13 +21,16 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-/// How long the backend gets to stop a run and finalize its file on exit.
-/// Matches the sidecar's own SHUTDOWN_GRACE_S with a little margin.
+/// How long the backend gets to stop a run and finalize its file on exit,
+/// unless it asks for more. Matches the sidecar's own SHUTDOWN_GRACE_S with a
+/// little margin.
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(40);
+/// On top of what it asks for.
+const EXIT_MARGIN: Duration = Duration::from_secs(5);
 /// How long to wait for the handshake line before giving up on the process.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -40,12 +46,27 @@ pub struct BackendInfo {
     pub simulated: bool,
 }
 
+/// The line a backend prints on its way out: it will be gone within that long.
+#[derive(Deserialize)]
+struct Leaving {
+    exits_within_s: f64,
+}
+
+/// By when a backend that printed `line` will be gone; None for any other line.
+fn leaving_by(line: &str) -> Option<Instant> {
+    let leaving: Leaving = serde_json::from_str(line.trim()).ok()?;
+    Instant::now().checked_add(Duration::try_from_secs_f64(leaving.exits_within_s).ok()? + EXIT_MARGIN)
+}
+
 /// The running backend. Held in Tauri state for the life of the app.
 pub struct Backend {
     /// Shared with the watcher thread. Whoever takes the child out owns its
     /// end: `shutdown` for an exit the shell asked for, the watcher otherwise.
     child: Arc<Mutex<Option<Child>>>,
     stdin: Mutex<Option<ChildStdin>>,
+    /// What the backend last said of its own exit. Shared with the reader of
+    /// its stdout.
+    leaving: Arc<Mutex<Option<Instant>>>,
     pub info: BackendInfo,
 }
 
@@ -206,6 +227,8 @@ pub fn spawn(mut options: SpawnOptions) -> Result<Backend, String> {
     let (tx, rx) = mpsc::channel();
     let (watch_tx, watch_rx) = mpsc::channel::<Arc<Mutex<Option<Child>>>>();
     let on_exit = options.on_exit;
+    let leaving = Arc::new(Mutex::new(None));
+    let heard = Arc::clone(&leaving);
     std::thread::spawn(move || {
         let mut reader = BufReader::new(stdout);
         let mut line = String::new();
@@ -218,6 +241,9 @@ pub fn spawn(mut options: SpawnOptions) -> Result<Backend, String> {
         let mut sink = String::new();
         while let Ok(n) = reader.read_line(&mut sink) {
             if n == 0 { break; }
+            if let Some(by) = leaving_by(&sink) {
+                *heard.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(by);
+            }
             sink.clear();
         }
         // stdout closed: the backend is going or gone. Nothing else in the
@@ -268,6 +294,7 @@ pub fn spawn(mut options: SpawnOptions) -> Result<Backend, String> {
     Ok(Backend {
         child,
         stdin: Mutex::new(stdin),
+        leaving,
         info,
     })
 }
@@ -275,6 +302,10 @@ pub fn spawn(mut options: SpawnOptions) -> Result<Backend, String> {
 impl Backend {
     /// Ask the backend to shut down and wait for it. Kills only as a last resort.
     pub fn shutdown(&self) {
+        self.shutdown_within(SHUTDOWN_GRACE);
+    }
+
+    fn shutdown_within(&self, grace: Duration) {
         // Take the child before anything makes it exit, so the watcher knows
         // this exit was asked for and stays quiet.
         let taken = self.child.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
@@ -286,11 +317,12 @@ impl Backend {
             }
         }
         let Some(mut child) = taken else { return };
-        let deadline = std::time::Instant::now() + SHUTDOWN_GRACE;
+        let least = Instant::now() + grace;
         loop {
+            let asked = *self.leaving.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             match child.try_wait() {
                 Ok(Some(_)) => return,
-                Ok(None) if std::time::Instant::now() < deadline => {
+                Ok(None) if Instant::now() < asked.map_or(least, |by| by.max(least)) => {
                     std::thread::sleep(Duration::from_millis(100));
                 }
                 _ => {
@@ -406,6 +438,28 @@ pub(crate) mod tests {
         backend.shutdown();
         // The watcher ends without calling back, which drops the sender.
         assert_eq!(exited.recv_timeout(Duration::from_secs(5)), Err(mpsc::RecvTimeoutError::Disconnected));
+        let _ = std::fs::remove_dir_all(script.parent().unwrap());
+    }
+
+    #[test]
+    fn a_backend_that_asks_for_longer_is_not_killed_before() {
+        // It has a sweep leg to finish before it can turn the output off.
+        let script = fake_backend(
+            "leg",
+            &format!("{HANDSHAKE}\ncat >/dev/null\necho '{{\"exits_within_s\": 2.0}}'\nsleep 1\necho off > output"),
+        );
+        let output = script.parent().unwrap().join("output");
+        spawn(options(&script)).unwrap().shutdown_within(Duration::from_millis(300));
+        assert_eq!(std::fs::read_to_string(output).unwrap(), "off\n");
+        let _ = std::fs::remove_dir_all(script.parent().unwrap());
+    }
+
+    #[test]
+    fn a_backend_that_hangs_without_a_word_is_killed() {
+        let script = fake_backend("hangs", &format!("{HANDSHAKE}\nexec sleep 30"));
+        let began = Instant::now();
+        spawn(options(&script)).unwrap().shutdown_within(Duration::from_millis(300));
+        assert!(began.elapsed() < Duration::from_secs(10));
         let _ = std::fs::remove_dir_all(script.parent().unwrap());
     }
 

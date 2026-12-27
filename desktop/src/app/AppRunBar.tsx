@@ -9,7 +9,7 @@ import { contactOf } from "../lib/contact";
 import { lastCheck } from "../lib/checkLog";
 import { formatElapsed } from "../lib/format";
 import { touchThreshold } from "../lib/outputState";
-import { isContinuous, runGoing } from "../lib/runState";
+import { isContinuous, readingLeft, readingName, runGoing } from "../lib/runState";
 import { runTitle } from "../lib/runTitle";
 import { useRunFacts } from "../state/runFacts";
 import { getSeries } from "../state/samples";
@@ -55,7 +55,7 @@ export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommand
     <RunBar
       output={output}
       drawLamp={drawLamp}
-      facts={going ? runFacts(session, elapsed(latest?.elapsedS ?? null, now)) : idleFacts(session, checks)}
+      facts={going ? runFacts(session, elapsed(latest?.elapsedS ?? null, now), now) : idleFacts(session, checks)}
       running={going || (output.state === "unknown" && output.mayBeOn)}
       stopping={stop.asked || status?.state === "stopping"}
       stopFailed={stop.error ?? undefined}
@@ -80,9 +80,11 @@ function elapsed(latestS: number | null, now: number): string | null {
   return startedAt === null ? null : formatElapsed((now - startedAt.getTime()) / 1000);
 }
 
-function runFacts({ status, runs, runStartedBy }: SessionSnapshot, time: string | null): Fact[] {
+function runFacts({ status, runs, runStartedBy }: SessionSnapshot, time: string | null, now: number): Fact[] {
   const waiting = status!.state === "awaiting_prompt";
+  const left = status!.state === "stopping" ? readingLeft(status, now) : null;
   return [
+    ...(left ? [{ label: `This ${readingName(status!.mode)} cannot be interrupted`, value: `Output off in about ${left}`, plate: true }] : []),
     ...(runStartedBy === "agent" ? [{ label: "Started by", value: "AI agent", plate: true }] : []),
     { label: waiting ? "Waiting for an answer" : runTitle(status!), value: runs.going?.sample ?? "unnamed" },
     ...(runs.going?.user ? [{ label: "Operator", value: runs.going.user, minor: true }] : []),

@@ -1,7 +1,7 @@
 import re
 import time
 from dataclasses import dataclass
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, NamedTuple, Optional, Tuple
 
 import pyvisa
 
@@ -9,6 +9,7 @@ from . import output_marker, visa_backend
 from .calculations_sweep import points_one_way
 from .connection import Attempt, ConnectFailed, NotListed, diagnose
 from .constants import MAX_SWEEP_POINTS
+from .timing import steady_clock
 
 
 @dataclass(frozen=True)
@@ -167,7 +168,19 @@ def _is_zero(reply: str) -> bool:
         return False
 
 
+class UnderWay(NamedTuple):
+    """A ``:READ?`` that has not been answered yet, on ``steady_clock``. Nothing
+    cuts it short, and the output is on until it is over."""
+
+    ends: float         # by the timing model
+    given_up: float     # when VISA stops waiting for it
+
+
 class Keithley2400(VisaInstrument):
+    #: How long one ``:READ?`` takes, by the timing model.
+    reading_time_s = 0.0
+    under_way: Optional[UnderWay] = None
+
     def write(self, cmd: str):
         if output_marker.turns_output_on(cmd):
             # Before it is sent: a program that dies here must be found to
@@ -176,7 +189,13 @@ class Keithley2400(VisaInstrument):
         return super().write(cmd)
 
     def query(self, cmd: str) -> str:
-        reply = super().query(cmd)
+        if cmd == ':READ?':
+            now = steady_clock()
+            self.under_way = UnderWay(now + self.reading_time_s, now + self.dev.timeout / 1000)
+        try:
+            reply = super().query(cmd)
+        finally:
+            self.under_way = None
         if cmd.strip().upper() == ':OUTP?' and _is_zero(reply):
             output_marker.clear(self.resource_str)
         return reply
@@ -188,6 +207,7 @@ class Keithley2400(VisaInstrument):
         slow ones a profile may hold: 10 PLC averaged ten times with
         auto-zero on is about 6 s a reading. A longer timeout stays.
         """
+        self.reading_time_s = reading_time_s
         self.dev.timeout = max(self.dev.timeout, int(reading_time_s * 3000) + 2000)
 
     def turn_output_off(self) -> bool:

@@ -8,7 +8,7 @@ import type { Output } from "../frame/output";
 import type { SessionStatus } from "../generated/session";
 import type { Mode } from "../generated/settings";
 import { clockTime, formatElapsed, formatEngineering } from "./format.ts";
-import { runGoing } from "./runState.ts";
+import { readingLeft, runGoing } from "./runState.ts";
 
 /** Touch threshold where a profile has none: IEC 61010-1's 30 V. */
 export const TOUCH_V = 30;
@@ -52,7 +52,7 @@ export function touchThreshold(measurement: Record<string, unknown> | null): num
 
 export interface OutputFacts {
   /** Null before the backend's first answer. */
-  status: Pick<SessionStatus, "state" | "mode"> | null;
+  status: Pick<SessionStatus, "state" | "mode" | "reading_ends_at"> | null;
   /** The backend does not answer. */
   lost: boolean;
   /** The run going has got as far as its output. */
@@ -98,7 +98,7 @@ export function outputOf(facts: OutputFacts): Output {
 
 const unconnected = ({ address }: OutputFacts, connecting: boolean): Output => ({ state: "unconnected", connecting, where: address ?? "Instrument" });
 
-function on({ status, measurement, limit, reading }: OutputFacts): Output {
+function on({ status, measurement, limit, reading, now }: OutputFacts): Output {
   const { state, mode } = status!;
   const threshold = touchThreshold(measurement);
   const reach = Math.max(mode === null ? 0 : (leadVoltage(mode, measurement) ?? 0), Math.abs(reading?.volts ?? 0));
@@ -107,6 +107,7 @@ function on({ status, measurement, limit, reading }: OutputFacts): Output {
     volts: reading === null || reading.volts === null ? null : formatEngineering(reading.volts, "V"),
     limit,
     phase: state === "paused" || state === "stopping" ? state : undefined,
+    offIn: state === "stopping" ? (readingLeft(status, now) ?? undefined) : undefined,
     above: reach >= threshold ? `${threshold} V` : undefined,
   };
 }

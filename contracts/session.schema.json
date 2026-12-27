@@ -1457,6 +1457,18 @@
           "title": "Practice",
           "type": "boolean"
         },
+        "reading_ends_at": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reading Ends At"
+        },
         "run_id": {
           "anyOf": [
             {
