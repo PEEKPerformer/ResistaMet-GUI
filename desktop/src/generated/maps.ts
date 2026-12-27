@@ -146,6 +146,7 @@ export interface MapSpot {
   edge_clearance_s?: number | null;
   excluded?: SpotExclusion | null;
   file: string;
+  from_mean?: number | null;
   index: number;
   label: string;
   relative_error?: number | null;
@@ -235,6 +236,10 @@ export interface QuantityStats {
  * ``factor_rows`` is the lateral factor the run's rows would apply (the
  * table look-up or K*alpha, thickness term divided out), absent when the
  * rows have no finite Rs. ``correction`` says how the rows get there.
+ * ``centre_error`` is what comes of the two not being the same: how far Rs is
+ * off, as a fraction, with the probe at the centre of ``sample``. It is
+ * nothing when the rows are corrected for that sample, and 7.6 % on a 10 mm
+ * square taken for an endless sheet.
  *
  * The rest describes the spot's position and is absent -- ``checked`` false
  * -- when no spot was given, the spot has no position or the sample no
@@ -243,6 +248,7 @@ export interface QuantityStats {
  */
 export interface SpotPreflight {
   angle_deg: number;
+  centre_error?: number | null;
   checked?: boolean;
   compared_with?: ("rows" | "centre") | null;
   correction: AppliedCorrection;

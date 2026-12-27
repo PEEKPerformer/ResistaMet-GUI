@@ -176,6 +176,16 @@ def read_slice(lines: Iterable[str], offset: int = 0, rows: int = DEFAULT_ROWS) 
     }
 
 
+def counted_readings(lines: Iterable[str], column: str) -> Iterator[float]:
+    """The numbers of one column, in order, without the flagged rows."""
+    run = RunFile(lines)
+    for row in run.rows():
+        cells = dict(zip(run.columns, row))
+        value = number(cells.get(column, ''))
+        if value is not None and cells.get('compliance', '') in NOT_IN_COMPLIANCE:
+            yield value
+
+
 # ---------------------------------------------------------------- results
 #
 # What the uncertainties are follows accuracy.py, which takes the Keithley

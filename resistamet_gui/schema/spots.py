@@ -235,6 +235,10 @@ class SpotPreflight(BaseModel):
     ``factor_rows`` is the lateral factor the run's rows would apply (the
     table look-up or K*alpha, thickness term divided out), absent when the
     rows have no finite Rs. ``correction`` says how the rows get there.
+    ``centre_error`` is what comes of the two not being the same: how far Rs is
+    off, as a fraction, with the probe at the centre of ``sample``. It is
+    nothing when the rows are corrected for that sample, and 7.6 % on a 10 mm
+    square taken for an endless sheet.
 
     The rest describes the spot's position and is absent -- ``checked`` false
     -- when no spot was given, the spot has no position or the sample no
@@ -251,6 +255,7 @@ class SpotPreflight(BaseModel):
     geometry_factor: Optional[float] = None
     factor_rows: Optional[float] = None
     correction: AppliedCorrection
+    centre_error: Optional[float] = None
     checked: bool = False
     off_sample: bool = False
     near_edge: bool = False

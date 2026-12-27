@@ -11,6 +11,7 @@ from fastapi.testclient import TestClient
 
 from resistamet_gui.api import create_app
 from resistamet_gui.constants import DEFAULT_SETTINGS
+from resistamet_gui.data_export import CsvExporter
 from resistamet_gui.session.emitter import ListSink
 from resistamet_gui.session.manager import MeasurementSession
 
@@ -166,6 +167,30 @@ class TestARunShowsUpInItsMap:
         body = client.get('/maps/wafer9?user=alice').json()
         assert [spot['label'] for spot in body['spots']] == ['centre']
         assert body['spots'][0]['stats']['n'] == 3
+
+
+class TestReadings:
+    @pytest.fixture
+    def run(self, data_root):
+        meta = {'mode': 'four_point', 'sample': 'wafer7', 'spot': {'map_id': 'wafer7', 'index': 5}}
+        exporter = CsvExporter(data_root / 'alice' / '1009_wafer7_4PP_1mA', meta,
+                               ['elapsed_s', 'Rs_ohm_sq', 'compliance'], [])
+        for row in ([0.1, 100.5, 'OK'], [0.2, 900.0, 'V_COMP'], [0.3, float('nan'), 'OK'],
+                    [0.4, 101.5, 'OK']):
+            exporter.write_row(row)
+        exporter.finalize({'total_samples': 4})
+        return '1009_wafer7_4PP_1mA.csv'
+
+    def test_those_that_count_in_order(self, client, run):
+        reply = client.get('/maps/wafer7/readings', params={'user': 'alice', 'file': run})
+        assert reply.json() == {'file': run, 'n': 2, 'readings': [100.5, 101.5]}
+
+    @pytest.mark.parametrize('file', ['1005_wafer7_4PP_1mA.csv', '../bob/1005_wafer7_4PP_1mA.csv',
+                                      '1004_wafer7_4PP_1mA.csv', 'nothing.csv'])
+    def test_only_runs_of_this_map(self, client, file):
+        """Bob's, by name and by path, and alice's of another map."""
+        reply = client.get('/maps/wafer7/readings', params={'user': 'alice', 'file': file})
+        assert reply.status_code == 404
 
 
 class TestChanging:

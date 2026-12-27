@@ -38,6 +38,15 @@ class TestLeavingASpotOut:
         assert found.rs.sd == pytest.approx(50 ** 0.5)      # (5² + 5²) / 1
         assert (found.rho.n, found.rho.mean) == (2, pytest.approx(105.0e-4))
 
+    def test_the_others_are_judged_against_the_new_mean(self, film):
+        """100, 110, 180 about 130; then 100 and 110 about 105."""
+        before = assemble_map(film, 'wafer7')
+        assert [spot.from_mean for spot in before.spots] == pytest.approx(
+            [-30 / 130, -20 / 130, 50 / 130])
+        after = _edit(film, 'exclude', THIRD, reason='probe slipped')
+        assert [spot.from_mean for spot in after.spots[:2]] == pytest.approx([-5 / 105, 5 / 105])
+        assert after.spots[2].from_mean is None
+
     def test_the_spot_stays_in_the_map_with_who_when_and_why(self, film):
         found = _edit(film, 'exclude', THIRD, reason='  probe slipped ')
         spot = found.spots[2]

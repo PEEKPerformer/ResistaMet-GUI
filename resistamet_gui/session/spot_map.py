@@ -129,6 +129,9 @@ class MapSpot(EventModel):
     file: str
     #: Older runs of the same index, newest first. Kept on disk, not used.
     superseded: List[str] = Field(default_factory=list)
+    #: How far the spot's Rs is from the map's mean, a fraction of the mean.
+    #: Absent for a spot that is left out, and while there is only one.
+    from_mean: Optional[float] = None
     #: Set for a spot left out of the map's statistics; its readings stay.
     excluded: Optional[SpotExclusion] = None
     settings: SpotSettings = Field(default_factory=SpotSettings)
@@ -516,11 +519,16 @@ def assemble_runs(directory: Path, map_id: str, runs: List[_Run],
         edits, edits_unread = [], brief(exc)
         spots, skipped = spots_of(runs)
     counted = [spot for spot in spots if spot.excluded is None]
+    rs = inter_spot_statistics([spot.stats.rs.mean for spot in counted])
+    if rs.n > 1 and rs.mean:
+        spots = [spot if spot.excluded is not None else spot.model_copy(
+                     update={'from_mean': spot.stats.rs.mean / rs.mean - 1.0})
+                 for spot in spots]
     return SpotMap(
         map_id=map_id,
         image=None,
         spots=spots,
-        rs=inter_spot_statistics([spot.stats.rs.mean for spot in counted]),
+        rs=rs,
         rho=inter_spot_statistics([spot.stats.rho.mean for spot in counted]),
         sigma=inter_spot_statistics([spot.stats.sigma.mean for spot in counted]),
         differs=_differing([spot.settings for spot in counted]),
@@ -553,6 +561,14 @@ def edit_map(directory: Union[str, Path], map_id: str, request: MapEditRequest,
             raise ValueError(position_message(record))
     record_map_edit(directory, map_id, request, by)
     return assemble_map(directory, map_id)
+
+
+def find_map_run(directory: Union[str, Path], map_id: str, file: str) -> Optional[Path]:
+    """The run called ``file`` in ``directory``, if it is one of the map's."""
+    path = next((path for path in _four_point_files(Path(directory)) if path.name == file), None)
+    if path is None or str(read_run_metadata(path).get('spot.map_id')) != map_id:
+        return None
+    return path
 
 
 def map_summary_path(directory: Union[str, Path], map_id: str) -> Path:

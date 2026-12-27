@@ -47,8 +47,10 @@ from ..session.map_image import (
     store_map_registration,
 )
 from ..session.run_files import sanitize_path_component
-from ..session.spot_map import (NotTheSpotsRun, assemble_map, edit_map, list_maps,
-                                write_map_summary)
+from ..session.run_summary import counted_readings
+from ..session.run_text import Unreadable, read_lines
+from ..session.spot_map import (NotTheSpotsRun, assemble_map, edit_map, find_map_run,
+                                list_maps, write_map_summary)
 from .app import UI_ROLE, require_token
 
 logger = logging.getLogger(__name__)
@@ -89,6 +91,30 @@ def read_map(request: Request, map_id: str = Path(pattern=MAP_ID_PATTERN),
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
                              detail=f"no run of '{user}' names the map '{map_id}'")
     return found.model_dump()
+
+
+#: What a histogram needs, and no more than a page can hold.
+MAX_READINGS = 20_000
+
+
+@router.get("/{map_id}/readings")
+def read_readings(request: Request, map_id: str = Path(pattern=MAP_ID_PATTERN),
+                   user: str = Query(min_length=1), file: str = Query(min_length=1),
+                   role: str = Depends(require_token)) -> dict:
+    """The Rs of every reading of one of the map's runs that counts, in order.
+
+    Flagged ones are left out, as they are of the spot's statistics.
+    ``readings`` holds the first ``MAX_READINGS`` and ``n`` says how many there are.
+    """
+    path = find_map_run(_operator_directory(request, user), map_id, file)
+    if path is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
+                             detail=f"'{file}' is not a run of map '{map_id}'")
+    try:
+        readings = list(counted_readings(read_lines(path), 'Rs_ohm_sq'))
+    except Unreadable as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+    return {"file": file, "n": len(readings), "readings": readings[:MAX_READINGS]}
 
 
 @router.patch("/{map_id}")

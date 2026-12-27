@@ -478,6 +478,18 @@
               "title": "File",
               "type": "string"
             },
+            "from_mean": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "From Mean"
+            },
             "index": {
               "title": "Index",
               "type": "integer"
@@ -1306,11 +1318,23 @@
         }
       },
       "additionalProperties": false,
-      "description": "What a four-point run with these settings would record about a spot.\n\n``geometry_factor`` is the closed-form lateral factor with the probe at\nthe centre of ``sample``, pointing along ``angle_deg``: pi / ln 2 for an\nunbounded sheet, absent when the probe does not fit on the sample.\n``factor_rows`` is the lateral factor the run's rows would apply (the\ntable look-up or K*alpha, thickness term divided out), absent when the\nrows have no finite Rs. ``correction`` says how the rows get there.\n\nThe rest describes the spot's position and is absent -- ``checked`` false\n-- when no spot was given, the spot has no position or the sample no\nedges. The values are the ones the file header's ``spot`` block and the\n``geometry_warning`` event carry; the errors are fractions.",
+      "description": "What a four-point run with these settings would record about a spot.\n\n``geometry_factor`` is the closed-form lateral factor with the probe at\nthe centre of ``sample``, pointing along ``angle_deg``: pi / ln 2 for an\nunbounded sheet, absent when the probe does not fit on the sample.\n``factor_rows`` is the lateral factor the run's rows would apply (the\ntable look-up or K*alpha, thickness term divided out), absent when the\nrows have no finite Rs. ``correction`` says how the rows get there.\n``centre_error`` is what comes of the two not being the same: how far Rs is\noff, as a fraction, with the probe at the centre of ``sample``. It is\nnothing when the rows are corrected for that sample, and 7.6 % on a 10 mm\nsquare taken for an endless sheet.\n\nThe rest describes the spot's position and is absent -- ``checked`` false\n-- when no spot was given, the spot has no position or the sample no\nedges. The values are the ones the file header's ``spot`` block and the\n``geometry_warning`` event carry; the errors are fractions.",
       "properties": {
         "angle_deg": {
           "title": "Angle Deg",
           "type": "number"
+        },
+        "centre_error": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Centre Error"
         },
         "checked": {
           "default": false,
