@@ -2,6 +2,8 @@
 // knows the session, the settings or the backend.
 
 export { Base } from "./Base/Base";
+export { Dialog, type DialogProps } from "./Dialog/Dialog";
+export { ALWAYS_LIVE, useModal } from "./Dialog/useModal";
 export { Drawer, type DrawerProps } from "./Drawer/Drawer";
 export { FixedField, TextField, type TextFieldProps } from "./Field/Field";
 export { NumberField, type NumberFieldProps } from "./Field/NumberField";
