@@ -46,7 +46,7 @@ export function RunTable({ runs, bySample, operators, opened, onOpen, ticked, on
     const leaps: Record<string, number> = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10, Home: -rows.length, End: rows.length };
     const leap = leaps[event.key];
     if (leap !== undefined) go(step(rows, opened, leap));
-    else if (event.key === " " && row && event.target instanceof HTMLButtonElement) onTick(row.key, !ticked.has(row.key));
+    else if (event.key === " " && row && event.target instanceof HTMLElement && event.target.dataset.name) onTick(row.key, !ticked.has(row.key));
     else if (event.key === "ArrowRight" && row && row.run.spots.length > 0) onFilm(row.key, true);
     else if (event.key === "ArrowLeft" && row?.film) {
       onFilm(row.film, false);

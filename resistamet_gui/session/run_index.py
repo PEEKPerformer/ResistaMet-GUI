@@ -296,25 +296,44 @@ def matching(runs: Iterable[RunEntry], words: str = '', mode: Optional[str] = No
 
 
 def _says(run: RunEntry, wanted: List[str]) -> bool:
-    said = [run.sample, run.operator, run.folder, run.name, run.mode, _MODE_WORDS.get(run.mode or ''),
-            run.test and run.test.name, _date(run.started_at)]
+    said = [run.sample, run.operator, run.folder, run.mode, _MODE_WORDS.get(run.mode or ''),
+            run.test and run.test.name, _without_stamp(run.name)]
     for spot in run.spots:
-        said += [spot.sample, spot.name, spot.spot.label, spot.spot.map_id]
+        said += [spot.sample, _without_stamp(spot.name), spot.spot.label, spot.spot.map_id]
     text = ' '.join(filter(None, said)).casefold()
-    return all(word in text for word in wanted)
+    names = [run.name.casefold(), *(spot.name.casefold() for spot in run.spots)]
+    of_the_day = _day_words(run.started_at, wanted)
+    return all(word in text or found or any(name.startswith(word) for name in names if len(word) >= _STAMP)
+               for word, found in zip(wanted, of_the_day))
 
 
-def _date(started_at: float) -> str:
-    """A day the ways people write one: ``2026-12-27 27 December 2026``."""
+#: The digits of the Unix time a file's name begins with. A shorter number is
+#: a sample's, and is not looked for there.
+_STAMP = 9
+
+
+def _without_stamp(name: str) -> str:
+    return re.sub(r'^\d{9,11}_', '', name)
+
+
+def _day_words(started_at: float, wanted: List[str]) -> List[bool]:
+    """Which of the words name the day: ``2026-12-27``, ``2026-12``, ``2026``,
+    ``dec`` or ``december``, and a number beside the month's name. A number on
+    its own does not: it is what samples are called."""
     try:
         day = datetime.fromtimestamp(started_at)
     except (ValueError, OverflowError, OSError):
-        return ''
-    return f"{day:%Y-%m-%d} {day.day} {_MONTHS[day.month - 1]} {day.year}"
+        return [False] * len(wanted)
+    month = _MONTHS[day.month - 1]
+    whole = (f'{day:%Y-%m-%d}', f'{day:%Y-%m}', f'{day:%Y}')
+    named = [len(word) >= 3 and month.startswith(word) for word in wanted]
+    beside = [any(named[max(i - 1, 0):i + 2]) for i in range(len(wanted))]
+    return [word in whole or is_month or (near and word == str(day.day))
+            for word, is_month, near in zip(wanted, named, beside)]
 
 
-_MONTHS = ('January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
-           'September', 'October', 'November', 'December')
+_MONTHS = ('january', 'february', 'march', 'april', 'may', 'june', 'july', 'august',
+           'september', 'october', 'november', 'december')
 
 
 def by_sample(runs: List[RunEntry]) -> List[RunEntry]:

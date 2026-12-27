@@ -281,11 +281,32 @@ class TestSearching:
     @pytest.mark.parametrize('words, found', [
         ('wafer', {'wafer A3', 'wafer C'}), ('WAFER a3', {'wafer A3'}), ('ben', {'wafer C'}),
         ('van der pauw', {'square 1'}), ('film sheet', {'wafer C'}), ('centre', {'wafer C'}),
-        ('2026-12', {'wafer A3', 'wafer C'}), ('november 2026', {'square 1'}), ('wafer pauw', set()),
+        ('2025-12', {'wafer A3', 'wafer C'}), ('november 2025', {'square 1'}), ('wafer pauw', set()),
         ('', {'wafer A3', 'wafer C', 'square 1'}),
     ])
     def test_every_word_is_found_somewhere(self, runs, words, found):
         assert {run.sample for run in matching(runs, words)} == found
+
+    def test_a_sample_s_number_is_not_looked_for_in_dates_and_time_stamps(self, index, tmp_path, ana):
+        """Every file name begins with a Unix time and every run is of some
+        year: "wafer 2" would find all of this year's wafers."""
+        for number in (2, 17, 3):
+            write(ana, sample=f'wafer {number}', at=STARTED - number)
+        runs = listed(index, tmp_path)
+        assert [run.sample for run in matching(runs, 'wafer 2')] == ['wafer 2']
+        assert [run.sample for run in matching(runs, 'wafer 17')] == ['wafer 17']
+
+    @pytest.mark.parametrize('words', [
+        '2025-12-27', '2025-12', '2025', 'december', 'dec 2025', '27 dec', 'dec 27', '27 december 2025', 'wafer 27 dec'])
+    def test_a_day_is_found_the_ways_it_is_written(self, index, tmp_path, ana, words):
+        write(ana, at=STARTED)
+        write(ana, at=STARTED - 400 * 86400, sample='other')     # November 2024
+        assert [run.sample for run in matching(listed(index, tmp_path), words)] == ['wafer A3']
+
+    def test_a_file_by_its_whole_name(self, runs):
+        name = f'{STARTED}_wafer_A3_R_1.00mA.csv'
+        assert [run.name for run in matching(runs, name)] == [name]
+        assert [run.name for run in matching(runs, str(STARTED))] == [name]
 
     def test_by_mode_test_and_time(self, runs):
         assert [run.sample for run in matching(runs, mode='vdp')] == ['square 1']

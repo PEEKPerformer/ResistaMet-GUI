@@ -4,13 +4,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useApi } from "../../app/AppContext";
-import type { RunDetail } from "../../generated/results";
+import type { RunDetail, RunList } from "../../generated/results";
 import { reasonText } from "../../lib/apiError";
 import { parseResistametCsv } from "../../lib/csv";
 import { findRun } from "../../lib/results/rows";
 import { counted, grouped } from "../../lib/results/words";
 import { setOpenedRun, useOpenedRun } from "../../state/openedRun";
-import { changeRecord, PAGE, tick, useRecordState } from "../../state/record";
+import { changeRecord, LIST_MAX, PAGE, tick, useRecordState } from "../../state/record";
 import { useSession } from "../../state/session";
 import { useUi } from "../../state/ui";
 import { Key, Notice, Segmented } from "../../ui";
@@ -26,7 +26,7 @@ export function ResultsView() {
   const { username } = useUi();
   const { lastRunEnded } = useSession();
   const asked = useRecordState();
-  const { search, everyone, bySample, ticked } = asked;
+  const { search, everyone, bySample, ticked, comparing } = asked;
   const { list, problem, retry } = useRunList(username, asked);
   const wanted = useOpenedRun();
   const [films, setFilms] = useState<ReadonlySet<string>>(new Set());
@@ -39,7 +39,7 @@ export function ResultsView() {
     shownTo.current = username;
     setOpenedRun(null);
     setGiven(null);
-    changeRecord({ ticked: [], search: "" });
+    changeRecord({ ticked: [], comparing: false, search: "" });
   }, [username]);
 
   const runs = list?.runs ?? [];
@@ -53,6 +53,7 @@ export function ResultsView() {
   const choose = useCallback((id: string) => {
     setGiven(null);
     setOpenedRun(id);
+    changeRecord({ comparing: false });
   }, []);
   const onFilm = useCallback((id: string, on: boolean) => {
     setFilms((was) => {
@@ -62,12 +63,16 @@ export function ResultsView() {
       return next;
     });
   }, []);
+  const onTick = useCallback((id: string, on: boolean) => {
+    setGiven(null);
+    tick(id, on);
+  }, []);
   const tickedSet = useMemo(() => new Set(ticked), [ticked]);
 
   const pane = given ? (
     <OpenedRun key={given.run.id} run={given.run} file={{ detail: given, rows: given.text === null ? null : parseResistametCsv(given.text), problem: null }} onOpen={choose} given />
-  ) : ticked.length > 1 ? (
-    <Comparison ids={ticked} onClear={() => changeRecord({ ticked: [] })} />
+  ) : comparing ? (
+    <Comparison ids={ticked} onClear={() => changeRecord({ ticked: [], comparing: false })} />
   ) : run ? (
     <OpenedRun key={run.id} run={run} file={file} onOpen={choose} />
   ) : file.problem ? (
@@ -76,10 +81,10 @@ export function ResultsView() {
     </Notice>
   ) : null;
 
-  const list_ = useRef<HTMLDivElement>(null);
+  const table = useRef<HTMLDivElement>(null);
   const intoTheList = (event: KeyboardEvent) => {
     if (event.key === "Escape" && search !== "") changeRecord({ search: "", limit: PAGE });
-    else if (event.key === "ArrowDown") list_.current?.querySelector<HTMLElement>('button[data-name][tabindex="0"]')?.focus();
+    else if (event.key === "ArrowDown") table.current?.querySelector<HTMLElement>('button[data-name][tabindex="0"]')?.focus();
     else return;
     event.preventDefault();
   };
@@ -93,6 +98,7 @@ export function ResultsView() {
           aria-label="Search runs"
           placeholder="Sample, operator, test or date"
           value={search}
+          maxLength={200}
           autoComplete="off"
           spellCheck={false}
           onChange={(event) => changeRecord({ search: event.target.value, limit: PAGE })}
@@ -122,8 +128,20 @@ export function ResultsView() {
           onChange={(value) => changeRecord({ bySample: value === "sample" })}
         />
         <p className={styles.count} role="status">
-          {list ? <Count list={list} searching={search.trim() !== ""} ticked={ticked.length} /> : problem ? null : "Looking for runs"}
+          {ticked.length === 1 ? "Tick another run to compare. " : null}
+          {list ? <Count list={list} searching={search.trim() !== ""} /> : problem ? null : "Looking for runs"}
         </p>
+        {ticked.length > 1 && (!comparing || given) ? (
+          <Key
+            size="small"
+            onClick={() => {
+              setGiven(null);
+              changeRecord({ comparing: true });
+            }}
+          >
+            Compare {ticked.length} runs
+          </Key>
+        ) : null}
       </div>
       {problem ? (
         <Notice tone="alarm" title="The runs could not be listed" action={<Key onClick={retry}>Try again</Key>}>
@@ -131,22 +149,26 @@ export function ResultsView() {
         </Notice>
       ) : null}
       {list && list.missing.length > 0 ? (
-        <Notice tone="attention" title={`Not there: ${list.missing.join(", ")}`}>
-          <p>Runs in it are not in this list.</p>
+        <Notice tone="attention" title={`No folder at ${list.missing.join(" or ")}`}>
+          <p>The first run makes it. If there were runs in it, its drive is not connected.</p>
         </Notice>
       ) : null}
-      <div className={styles.list} ref={list_}>
+      <div className={styles.list} ref={table}>
         {runs.length > 0 ? (
-          <RunTable runs={runs} bySample={bySample} operators={everyone} opened={given ? null : opened} onOpen={choose} ticked={tickedSet} onTick={tick} films={open} onFilm={onFilm} />
+          <RunTable runs={runs} bySample={bySample} operators={everyone} opened={given ? null : opened} onOpen={choose} ticked={tickedSet} onTick={onTick} films={open} onFilm={onFilm} />
         ) : list && list.unread === 0 ? (
           <p className={styles.quiet}>{search.trim() ? "No run matches." : "No runs yet."}</p>
         ) : null}
         {list && list.total > runs.length ? (
           <p className={styles.more}>
             and {grouped(list.total - runs.length)} more
-            <Key size="small" onClick={() => changeRecord({ limit: asked.limit + PAGE })}>
-              Show {Math.min(PAGE, list.total - runs.length)} more
-            </Key>
+            {asked.limit < LIST_MAX ? (
+              <Key size="small" onClick={() => changeRecord({ limit: asked.limit + PAGE })}>
+                Show {Math.min(PAGE, list.total - runs.length)} more
+              </Key>
+            ) : (
+              ", found by searching"
+            )}
           </p>
         ) : null}
       </div>
@@ -154,11 +176,10 @@ export function ResultsView() {
   );
 }
 
-function Count({ list: { total, files, unread }, searching, ticked }: { list: { total: number; files: number; unread: number }; searching: boolean; ticked: number }) {
+function Count({ list: { total, files, unread }, searching }: { list: RunList; searching: boolean }) {
   const said = [
     searching ? `${counted(total, "run matches", "runs match")}` : counted(total, "run"),
     unread > 0 ? `${grouped(unread)} of ${counted(files, "file")} still to read` : "",
-    ticked === 1 ? "1 ticked: tick another to compare" : "",
   ];
   return <>{said.filter(Boolean).join(", ")}</>;
 }

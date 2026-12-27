@@ -1,4 +1,4 @@
-// The runs that match, asked for again when a run ends, when the window is
+// The runs that match, asked for again when a run opens its file or ends, when the window is
 // looked at again (another program may have written files), and for as long
 // as the backend is still reading files.
 
@@ -22,7 +22,8 @@ export interface RunListing {
 
 export function useRunList(user: string | null, { search, everyone, bySample, limit }: Pick<RecordState, "search" | "everyone" | "bySample" | "limit">): RunListing {
   const api = useApi();
-  const { lastRunEnded, backendReachable } = useSession();
+  const { lastRunEnded, backendReachable, status } = useSession();
+  const written = status?.path;
   const [answer, setAnswer] = useState<{ of: string; list: RunList | null; problem: string | null } | null>(null);
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
@@ -62,7 +63,7 @@ export function useRunList(user: string | null, { search, everyone, bySample, li
       current = false;
       clearTimeout(timer);
     };
-  }, [api, of, whose, search, bySample, limit, reachable, lastRunEnded, attempt]);
+  }, [api, of, whose, search, bySample, limit, reachable, lastRunEnded, written, attempt]);
 
   const own = answer?.of === of ? answer : null;
   return { list: own?.list ?? null, problem: own?.problem ?? null, retry };

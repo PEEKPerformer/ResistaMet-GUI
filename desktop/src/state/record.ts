@@ -16,11 +16,15 @@ export interface RecordState {
   face: Face;
   /** Ids ticked to be compared, in the order they were. */
   ticked: readonly string[];
+  /** The ticked runs are shown, not the open one: whichever was asked for last. */
+  comparing: boolean;
 }
 
 export const PAGE = 200;
+/** As many as the backend lists at once; past that a search is the way. */
+export const LIST_MAX = 5000;
 
-let state: RecordState = { search: "", everyone: false, bySample: false, limit: PAGE, face: "plot", ticked: [] };
+let state: RecordState = { search: "", everyone: false, bySample: false, limit: PAGE, face: "plot", ticked: [], comparing: false };
 const listeners = new Set<() => void>();
 
 export function changeRecord(change: Partial<RecordState>): void {
@@ -30,7 +34,8 @@ export function changeRecord(change: Partial<RecordState>): void {
 
 export function tick(id: string, on: boolean): void {
   const others = state.ticked.filter((one) => one !== id);
-  changeRecord({ ticked: on ? [...others, id] : others });
+  const ticked = on ? [...others, id] : others;
+  changeRecord({ ticked, comparing: ticked.length > 1 });
 }
 
 export function useRecordState(): RecordState {

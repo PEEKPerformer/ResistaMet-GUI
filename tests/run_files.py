@@ -6,7 +6,7 @@ number that was read from one that was worked out.
 import os
 from pathlib import Path
 
-STARTED = 1798350000     # 2026-12-27, some time in the day everywhere
+STARTED = 1766836800     # 2025-12-27, noon in UTC: the same day in nearly every zone
 
 TAGS = {'resistance': 'R', 'source_v': 'VSRC', 'source_i': 'ISRC', 'four_point': '4PP',
         'sweep': 'DATA', 'vdp': 'vdP'}
@@ -56,12 +56,12 @@ def text(mode='resistance', sample='wafer A3', header=None, end=None, rows=None)
     """A run's CSV. ``header`` and ``end`` add keys or change them; ``end=False``
     is a run that was cut off. A key set to None is left out."""
     head = {'resistamet_format_version': '2.0', 'user': 'Ana', 'sample': sample, 'mode': mode,
-            'started_at': '2026-12-27T14:32:00', 'nplc': 1.0, **(header or {})}
+            'started_at': '2025-12-27T14:32:00', 'nplc': 1.0, **(header or {})}
     columns, usual = ROWS[mode]
     lines = [_line(key, value) for key, value in head.items() if value is not None]
     lines += [columns, *(usual if rows is None else rows)]
     if end is not False:
-        foot = {'ended_at': '2026-12-27T14:36:12', 'total_samples': 3, 'duration_s': 252.0,
+        foot = {'ended_at': '2025-12-27T14:36:12', 'total_samples': 3, 'duration_s': 252.0,
                 'end_reason': 'user_stop', **STATISTICS[mode], **(end or {})}
         lines += ['# --- run completed ---', *(_line(key, value) for key, value in foot.items() if value is not None)]
     return '\n'.join(lines) + '\n'

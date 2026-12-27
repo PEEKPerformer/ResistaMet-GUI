@@ -155,6 +155,8 @@
 }
 
 .sample button {
+  /* The headings stay over the list; a row moved to is not under them. */
+  scroll-margin: 4em 0 2em;
   display: block;
   max-width: 100%;
   overflow: hidden;
