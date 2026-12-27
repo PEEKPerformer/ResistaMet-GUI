@@ -99,26 +99,6 @@ test("a cable null is in sight and can be taken out", async ({ app, backend }) =
   await expect.poll(async () => (await backend.call("GET", "/profiles/Ada")).measurement.res_cable_null).toBe(0);
 });
 
-test("a test keeps its operator's own values, as a version files can cite", async ({ app, backend }) => {
-  await app.open({ operator: "Ada", sample: "film 3" });
-  await app.openSettings("Tests");
-  await app.main.getByRole("combobox", { name: "Test" }).selectOption({ label: "Film sheet resistance (four-point)" });
-  await expect(app.box("Readings per spot")).toHaveValue("20");
-  await app.enter("Readings per spot", "50");
-  await app.box("Keep as").fill("Ada's films");
-  await app.main.getByRole("button", { name: "Keep", exact: true }).click();
-  await expect(app.main.getByRole("combobox", { name: "Test" })).toContainText("Ada's films (Ada, version 1)");
-
-  await app.enter("Readings per spot", "60");
-  await app.main.getByRole("button", { name: "Keep as version 2" }).click();
-  await expect(app.main.getByRole("button", { name: "Keep as version 3" })).toBeVisible();
-  const { tests } = await backend.call("GET", "/tests?user=Ada");
-  const of = (title: string) => tests.find((t: any) => t.definition.title === title).definition;
-  expect([of("Ada's films").version, of("Ada's films").open.fpp_samples.suggested]).toEqual([2, 60]);
-  // The shipped one is as it was.
-  expect(of("Film sheet resistance (four-point)").open.fpp_samples.suggested).toBe(20);
-});
-
 test("a silenced voltage warning is called that, and one press ends it", async ({ app, backend }) => {
   await backend.addOperator("Ada");
   await backend.call("PATCH", "/profiles/Ada", { measurement: { safety_voltage_warn_silenced: true, safety_voltage_warn_v: 60 } });

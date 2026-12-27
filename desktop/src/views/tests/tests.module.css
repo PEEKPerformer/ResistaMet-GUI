@@ -378,6 +378,6 @@
 }
 
 .all td,
-.all td button {
+.all td:first-child button {
   white-space: normal;
 }
