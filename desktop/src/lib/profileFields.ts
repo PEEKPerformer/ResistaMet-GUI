@@ -64,6 +64,7 @@ export const VOLTAGE: FieldSpec[] = [{ key: "safety_voltage_warn_v", label: "Ask
 export const SILENCE: FieldSpec[] = [
   { key: "safety_voltage_warn_silenced", label: "Not asked" },
   { key: "safety_voltage_warn_silenced_until", label: "Not asked until" },
+  { key: "safety_sense_lead_silenced_until", label: "Not asked about sense leads until" },
 ];
 
 // Of this PC, like the address. It can change during a run, so that agents

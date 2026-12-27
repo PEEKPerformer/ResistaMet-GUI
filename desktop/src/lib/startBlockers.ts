@@ -3,9 +3,9 @@
 
 import type { SessionStatus } from "../generated/session";
 import type { Mode } from "../generated/settings";
-import { MODE_LABEL } from "./fields.ts";
 import { describeIssue } from "./issueText.ts";
 import { runGoing } from "./runState.ts";
+import { runTitle } from "./runTitle.ts";
 import type { SettingsCheck } from "./settingsCheck";
 
 export interface Blocker {
@@ -20,7 +20,7 @@ export interface StartFacts {
   mode: Mode;
   /** Whether the backend answers; null before the first reply. */
   reachable: boolean | null;
-  session: Pick<SessionStatus, "state" | "mode"> | null;
+  session: (Pick<SessionStatus, "state" | "mode"> & Partial<Pick<SessionStatus, "test">>) | null;
   username: string | null;
   sampleName: string;
   check: SettingsCheck;
@@ -34,8 +34,8 @@ export function startBlockers(facts: StartFacts): Blocker[] {
   if (facts.reachable === null) return [{ text: "The measurement backend has not answered yet.", passing: true }];
   if (facts.session?.state === "identifying") return [{ text: "The instrument is being identified.", passing: true }];
   if (runGoing(facts.session)) {
-    const mode = facts.session?.mode;
-    return [{ text: `The ${mode ? `${MODE_LABEL[mode]} ` : ""}run has to end first.` }];
+    const { mode, test = null } = facts.session!;
+    return [{ text: mode ? `The ${runTitle({ mode, test })} run has to end first.` : "The run has to end first." }];
   }
 
   const blockers: Blocker[] = [];

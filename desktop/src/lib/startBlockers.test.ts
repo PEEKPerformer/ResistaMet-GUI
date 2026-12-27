@@ -32,6 +32,8 @@ test("each thing that keeps Start off says so", () => {
   assert.deepEqual(texts({ session: { state: "identifying", mode: "sweep" } }), ["The instrument is being identified."]);
   assert.deepEqual(texts({ reachable: null }), ["The measurement backend has not answered yet."]);
   assert.deepEqual(texts({ session: { state: "paused", mode: "sweep" } }), ["The I-V sweep run has to end first."]);
+  const check = { id: "iv_contact_check", title: "I-V / contact check", version: 1 };
+  assert.deepEqual(texts({ session: { state: "running", mode: "sweep", test: check } }), ["The I-V / contact check run has to end first."]);
 });
 
 test("a backend that is gone or a run in the way is the one thing to say", () => {

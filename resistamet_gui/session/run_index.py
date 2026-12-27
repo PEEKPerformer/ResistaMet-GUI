@@ -25,9 +25,9 @@ from pathlib import Path
 from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 
 from ..schema.results import RunEntry, RunFigure
+from .instrument_log import FOLDER as INSTRUMENT_LOG_FOLDER
 from .map_edits import map_edits_path
 from .map_files import is_map_file
-from .named_test import INSTRUMENT_LOG_FOLDER
 from .old_files import from_the_name
 from .run_entry import NotARun, Record, record_of
 from .run_files import PRACTICE_FOLDER

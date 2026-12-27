@@ -10,7 +10,8 @@ The worst case is per quantity, from the settings alone:
 
 * the largest |V| the run could put on the device: what it sources when it
   sources voltage, the compliance when it sources current (an open circuit
-  drives a current source up to its compliance);
+  drives a current source up to its compliance), and the model's whole range
+  for a 4-wire voltage sweep (``safety.voltage_on_leads``);
 * the largest |I|, the other way round;
 * the largest power, |V| x |I| at that corner. Conservative: the device
   cannot be at both limits at once unless its resistance is exactly V/I,
@@ -20,14 +21,15 @@ Pure: no Qt, no pyvisa, no API. The route decides who is checked; this only
 says what a run could do and how that compares.
 """
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Dict, List, Literal, Mapping, Optional, Tuple
 
 from pydantic import BaseModel, ValidationError
 
 from ..calculations import four_point_current_ceiling
 from ..constants import FPP_AUTOSELECT_MIN_CURRENT
-from ..safety import _MODE_VOLTAGE_KEYS, AUTO_OHMS_MAX_V
+from ..safety import (_MODE_VOLTAGE_KEYS, AUTO_OHMS_MAX_V, sweep_range, sweeps_voltage,
+                      voltage_on_leads)
 from .settings_common import AgentLimitSettings
 from .settings_modes import MODE_MODELS
 
@@ -64,12 +66,16 @@ class WorstCase:
     current_a: Optional[float]
     voltage_keys: Tuple[str, ...]
     current_keys: Tuple[str, ...]
+    #: When the voltage is one nobody asked for: what takes it there, and the
+    #: most power the model has to give, which nobody asked it to exceed.
+    fault: str = ''
+    model_power_w: float = math.inf
 
     @property
     def power_w(self) -> Optional[float]:
         if self.voltage_v is None or self.current_a is None:
             return None
-        return self.voltage_v * self.current_a
+        return min(self.voltage_v * self.current_a, self.model_power_w)
 
     @property
     def power_keys(self) -> Tuple[str, ...]:
@@ -87,34 +93,31 @@ def worst_case(settings: Mapping[str, Any], mode: str,
     """
     if mode not in MODE_MODELS:
         raise ValueError(f"unknown mode '{mode}'")
-    m = settings.get('measurement', {})
+    m = {**{name: field.default for name, field in MODE_MODELS[mode].model_fields.items()},
+         **settings.get('measurement', {})}
 
     def magnitude(key: str) -> float:
-        if key in m:
-            return abs(float(m[key]))
-        return abs(float(MODE_MODELS[mode].model_fields[key].default))
+        return abs(float(m[key]))
 
     if mode == 'sweep':
-        # Up, down or up-and-down, the sweep engine only steps between start
-        # and stop (``Keithley2400.setup_sweep``), so the range is bounded by
-        # whichever end is further from zero. The compliance is the other
-        # quantity: a current when sourcing voltage, a voltage when sourcing
-        # current (``SweepSettings``). Which is which is read as the
-        # touch-safety check reads it.
-        start, stop = magnitude('sweep_start'), magnitude('sweep_stop')
-        ends = (('sweep_start',) if start > stop else
-                ('sweep_stop',) if stop > start else ('sweep_start', 'sweep_stop'))
-        sourced, compliance = max(start, stop), magnitude('sweep_compliance')
-        if str(m.get('sweep_source', 'voltage')).lower().startswith('v'):
-            return WorstCase(sourced, compliance, ends, ('sweep_compliance',))
-        return WorstCase(compliance, sourced, ('sweep_compliance',), ends)
+        # The compliance is the quantity that is not swept: a current when
+        # sourcing voltage, a voltage when sourcing current (``SweepSettings``).
+        compliance = magnitude('sweep_compliance')
+        if not sweeps_voltage(m):
+            swept, ends = sweep_range(m)
+            return WorstCase(compliance, swept, ('sweep_compliance',), ends)
+        lead = voltage_on_leads(m, mode, instrument)
+        case = WorstCase(lead.volts, compliance, lead.keys, ('sweep_compliance',))
+        if lead.asked_v < lead.volts:
+            return replace(case, fault=', if a sense lead comes off',
+                           model_power_w=(instrument or {}).get('max_power_w') or math.inf)
+        return case
 
     voltage_key = _MODE_VOLTAGE_KEYS[mode][0]
     current_key = _MODE_CURRENT_KEYS[mode]
     voltage, current = magnitude(voltage_key), magnitude(current_key)
 
-    if mode == 'resistance' and bool(m.get(
-            'res_auto_range', MODE_MODELS[mode].model_fields['res_auto_range'].default)):
+    if mode == 'resistance' and bool(m['res_auto_range']):
         # Auto-ohms replaces both numbers the request set: it chooses the
         # test current per range (100 mA was seen on a 2420's 20 ohm range
         # for a 1 mA request) and its own voltage limit. The voltage still
@@ -127,7 +130,7 @@ def worst_case(settings: Mapping[str, Any], mode: str,
     # measured reading, after the power has been delivered, and the resolver
     # already refuses a request whose V_comp x I is above it; the corner is
     # what the probe could see before the stop fires.
-    if mode == 'four_point' and bool(m.get('fpp_autoselect_current', False)):
+    if mode == 'four_point' and bool(m['fpp_autoselect_current']):
         # The current finder replaces the requested current by one the sample
         # decides, up to this ceiling (``session/current_finder.py``), after
         # probing at the requested one. The power stop does bound it: the
@@ -212,7 +215,8 @@ def check_agent_limits(settings: Mapping[str, Any], mode: str,
             violations.append(AgentLimitViolation(
                 limit=limit, source='agent_limits', model=None, keys=list(keys),
                 value=value, allowed=cap,
-                message=f"{quantity} {value:g} {unit} ({_names(keys)}) is above the agent "
+                message=f"{quantity} {value:g} {unit}{_fault(case, quantity)} "
+                        f"({_names(keys)}) is above the agent "
                         f"limit {limit} = {cap:g} {unit}"))
 
     model = (instrument or {}).get('model')
@@ -226,7 +230,8 @@ def check_agent_limits(settings: Mapping[str, Any], mode: str,
             violations.append(AgentLimitViolation(
                 limit=model_limit, source='model', model=model, keys=list(keys),
                 value=value, allowed=ceiling,
-                message=f"{quantity} {value:g} {unit} ({_names(keys)}) is above the "
+                message=f"{quantity} {value:g} {unit}{_fault(case, quantity)} "
+                        f"({_names(keys)}) is above the "
                         f"Keithley {model}'s {model_limit} = {ceiling:g} {unit}"))
 
     return AgentLimitCheck(ok=not violations, violations=violations)
@@ -261,6 +266,10 @@ def _read_limits(limits: Optional[Mapping[str, Any]]):
                         f"is fixed"))
             caps[name] = None
     return caps, violations
+
+
+def _fault(case: WorstCase, quantity: str) -> str:
+    return '' if quantity == 'current' else case.fault
 
 
 def _names(keys) -> str:

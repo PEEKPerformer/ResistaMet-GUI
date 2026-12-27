@@ -29,7 +29,8 @@ export interface RailProps<Id extends string> {
   /** The entry whose run is on. */
   live?: Id | null | undefined;
   onGo: (id: Id) => void;
-  /** Show the digit that opens an entry, for the first nine. */
+  /** Show the digit that opens an entry, for the first nine. Tests have none:
+   *  they come and go, and the digits of the others would move with them. */
   digits?: boolean | undefined;
   /** The instrument is simulated. */
   simulated?: boolean | undefined;
@@ -41,14 +42,14 @@ export interface RailProps<Id extends string> {
 }
 
 export function Rail<Id extends string>({ groups, foot = [], log, current, live = null, onGo, digits = false, simulated = false, operator }: RailProps<Id>) {
-  const order = [...groups.flatMap(({ entries }) => entries), ...foot].map(({ id }) => id);
+  const order = [...groups.flatMap(({ tests, entries }) => (tests ? [] : entries)), ...foot].slice(0, 9).map(({ id }) => id);
   const entry = ({ id, label, icon }: RailEntry<Id>, test = false) => (
     <li key={id}>
       <button type="button" className={styles.entry} aria-current={id === current ? "page" : undefined} onClick={() => onGo(id)}>
         <ModeIcon name={icon} test={test} />
         <span>{label}</span>
         {id === live ? <i className={styles.live} role="img" aria-label="running" /> : null}
-        {digits && order.indexOf(id) < 9 ? (
+        {digits && order.includes(id) ? (
           <kbd className={styles.digit} aria-hidden="true">
             {order.indexOf(id) + 1}
           </kbd>

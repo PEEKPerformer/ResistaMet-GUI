@@ -19,7 +19,10 @@ its own. :func:`warning_silenced` is the one place either is read.
 
 The *compliance* voltage matters, not the sourced — an open-circuit
 current source swings up to compliance, so even a 1 mA test current
-can put 200 V on the leads if compliance is set there.
+can put 200 V on the leads if compliance is set there. For a voltage
+sweep with 4-wire sense it is what the instrument can reach: with a sense
+lead off it senses 0 V and raises its output (2400 user's manual, 2-7).
+:func:`voltage_on_leads` is the one place that says how much.
 
 Pure module: no Qt, no pyvisa. Safe to import from anywhere.
 
@@ -32,7 +35,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Mapping, Optional
+from typing import Mapping, Optional, Tuple
 
 
 # Default human-touch-safety threshold. IEC 61010-1 calls 30 V DC the
@@ -48,6 +51,10 @@ DEFAULT_THRESHOLD_V = 30.0
 #: manual, page 3-16). No range's test current times its full scale is more
 #: than 20 V (Table 4-1), and the 20 V range complies at 21 V (Table 6-1).
 AUTO_OHMS_MAX_V = 21.0
+
+#: The largest voltage of any model (the 2410's ``ModelSpec``), for a voltage
+#: the instrument's own limit bounds when the model is not known.
+FAMILY_MAX_SOURCE_V = 1100.0
 
 #: The longest a timed silence may run. A year is long enough for anyone who
 #: means "for now"; anyone who means "for ever" has the sticky flag.
@@ -69,11 +76,47 @@ class HazardCheck:
         threshold_v: The threshold the value was compared against.
         reason: Short human-readable label for the gating quantity
             ("V compliance", "Source V", etc.) — used in the dialog.
+        asked_v: What the settings themselves ask for. Below ``voltage_v``
+            only where a sense lead that comes off takes it there.
+        model_known: Whether ``voltage_v`` is this model's, or stands for
+            the largest one.
     """
     hazardous: bool
     voltage_v: float
     threshold_v: float
     reason: str
+    asked_v: float = float('nan')
+    model_known: bool = True
+
+    @property
+    def only_if_sense_lead_off(self) -> bool:
+        """The run is below the threshold unless a sense lead comes off."""
+        return self.hazardous and self.asked_v < self.threshold_v
+
+    @property
+    def explanation(self) -> str:
+        """The voltage, where it comes from, and what it is held against."""
+        at = f"at or above the {self.threshold_v:g} V touch-safety threshold"
+        if not self.asked_v < self.voltage_v:
+            return f"{self.reason} = {self.voltage_v:g} V is {at}."
+        model = "" if self.model_known else (
+            " on the largest model (this one has not been identified yet)")
+        return (f"If a sense lead comes off, the instrument senses 0 V and raises its output "
+                f"to make up for it, up to {self.voltage_v:g} V{model}. That is {at}. The "
+                f"sweep itself stays within {self.asked_v:g} V.")
+
+
+@dataclass(frozen=True)
+class LeadVoltage:
+    """The largest voltage a run could put on the leads, and what gives it.
+
+    ``keys`` are the settings it comes from; ``asked_v`` is as in
+    :class:`HazardCheck`.
+    """
+    volts: float
+    asked_v: float
+    reason: str
+    keys: Tuple[str, ...]
 
 
 # Settings keys (subkeys of measurement_settings) that name the voltage
@@ -85,16 +128,53 @@ _MODE_VOLTAGE_KEYS = {
     'source_i':   ('isource_voltage_compliance', 'V compliance'),
     'four_point': ('fpp_voltage_compliance',  'V compliance'),
     'vdp':        ('vdp_voltage_compliance',  'V compliance'),
-    # I-V sweep: the upper bound of the sweep matters for source-V
-    # sweeps; we approximate as max(|start|, |stop|).
+    # When it sources current; see voltage_on_leads for one that sources voltage.
     'sweep':      ('sweep_compliance',        'V compliance'),
 }
+
+
+def sweep_range(m: Mapping) -> Tuple[float, Tuple[str, ...]]:
+    """The largest value a sweep sources, and which end of it that is.
+
+    Up, down or up-and-down, the sweep engine only steps between start and
+    stop (``Keithley2400.setup_sweep``).
+    """
+    start, stop = (abs(float(m.get(key, 0.0) or 0.0)) for key in ('sweep_start', 'sweep_stop'))
+    largest = max(start, stop)
+    return largest, tuple(key for key, value in (('sweep_start', start), ('sweep_stop', stop))
+                          if value == largest)
+
+
+def sweeps_voltage(m: Mapping) -> bool:
+    return str(m.get('sweep_source', 'voltage')).lower().startswith('v')
+
+
+def voltage_on_leads(m: Mapping, mode: str, instrument: Optional[Mapping] = None) -> LeadVoltage:
+    """What a run of ``mode`` with the measurement settings ``m`` could put there.
+
+    ``instrument`` is what is known of the connected model
+    (``instrument.limits_of``), or None. Raises what ``float`` raises on a
+    setting that is not a number.
+    """
+    if mode == 'sweep' and sweeps_voltage(m):
+        volts, keys = sweep_range(m)
+        reach = max(volts, (instrument or {}).get('max_source_v') or FAMILY_MAX_SOURCE_V)
+        if m.get('sweep_measurement_type') == '4-wire' and reach > volts:
+            return LeadVoltage(reach, volts, 'Sense lead off', ('sweep_measurement_type',))
+        return LeadVoltage(volts, volts, 'Sweep V range', keys)
+    if mode == 'resistance' and m.get('res_auto_range'):
+        return LeadVoltage(AUTO_OHMS_MAX_V, AUTO_OHMS_MAX_V, 'Auto range limit',
+                           ('res_auto_range',))
+    key, reason = _MODE_VOLTAGE_KEYS[mode]
+    volts = abs(float(m.get(key, 0.0) or 0.0))
+    return LeadVoltage(volts, volts, reason, (key,))
 
 
 def is_potentially_hazardous(
     settings: Mapping,
     mode: str,
     threshold_v: Optional[float] = None,
+    instrument: Optional[Mapping] = None,
 ) -> HazardCheck:
     """Decide whether a configured run could exceed touch-safe voltage.
 
@@ -108,6 +188,7 @@ def is_potentially_hazardous(
             per-user ``safety_voltage_warn_v`` from settings, then
             :data:`DEFAULT_THRESHOLD_V`. A threshold of 0 disables the
             check entirely (returns ``hazardous=False``).
+        instrument: See :func:`voltage_on_leads`.
 
     Returns:
         :class:`HazardCheck` describing the result. Always returns a
@@ -124,32 +205,17 @@ def is_potentially_hazardous(
     if not threshold_v or threshold_v <= 0:
         return HazardCheck(False, float('nan'), threshold_v or 0.0, 'disabled')
 
-    info = _MODE_VOLTAGE_KEYS.get(mode)
-    if info is None:
+    if mode not in _MODE_VOLTAGE_KEYS:
         return HazardCheck(False, float('nan'), threshold_v, 'unknown mode')
-    key, reason = info
-
-    # I-V sweep: take the maximum |start|, |stop| when source is voltage;
-    # otherwise the compliance is the gating value.
-    if mode == 'sweep':
-        if str(m.get('sweep_source', 'voltage')).lower().startswith('v'):
-            start = abs(float(m.get('sweep_start', 0.0) or 0.0))
-            stop = abs(float(m.get('sweep_stop', 0.0) or 0.0))
-            value = max(start, stop)
-            reason = 'Sweep V range'
-        else:
-            value = abs(float(m.get(key, 0.0) or 0.0))
-    elif mode == 'resistance' and m.get('res_auto_range'):
-        value, reason = AUTO_OHMS_MAX_V, 'Auto range limit'
-    else:
-        try:
-            value = abs(float(m.get(key, 0.0) or 0.0))
-        except (TypeError, ValueError):
-            value = float('nan')
-
-    if not math.isfinite(value):
-        return HazardCheck(False, value, threshold_v, reason)
-    return HazardCheck(value >= threshold_v, value, threshold_v, reason)
+    try:
+        lead = voltage_on_leads(m, mode, instrument)
+    except (TypeError, ValueError):
+        if mode == 'sweep':
+            raise
+        return HazardCheck(False, float('nan'), threshold_v, _MODE_VOLTAGE_KEYS[mode][1])
+    return HazardCheck(math.isfinite(lead.volts) and lead.volts >= threshold_v, lead.volts,
+                       threshold_v, lead.reason, lead.asked_v,
+                       bool((instrument or {}).get('max_source_v')))
 
 
 def agent_threshold_v(settings: Mapping) -> float:
@@ -169,15 +235,21 @@ def agent_threshold_v(settings: Mapping) -> float:
     return stored if 0 < stored < DEFAULT_THRESHOLD_V else DEFAULT_THRESHOLD_V
 
 
-def check_run(settings: Mapping, mode: str, by_a_person: bool) -> HazardCheck:
+def check_run(settings: Mapping, mode: str, by_a_person: bool,
+              instrument: Optional[Mapping] = None) -> HazardCheck:
     """The check a run is started on: at the profile's threshold for a run a
     person starts, at :func:`agent_threshold_v` for any other."""
     return is_potentially_hazardous(
-        settings, mode, None if by_a_person else agent_threshold_v(settings))
+        settings, mode, None if by_a_person else agent_threshold_v(settings), instrument)
 
 
-def warning_silenced(settings: Mapping, now: float) -> bool:
+def warning_silenced(settings: Mapping, now: float, check: Optional[HazardCheck] = None) -> bool:
     """Whether the profile has silenced the touch-safety warning at ``now``.
+
+    A ``check`` that only a lost sense lead takes past the threshold has a
+    silence of its own, ``safety_sense_lead_silenced_until``. Whoever runs a
+    1 V sweep thirty times a day can stop that question, and is still asked
+    before a voltage they set.
 
     Silenced when ``safety_voltage_warn_silenced`` is set, or while
     ``safety_voltage_warn_silenced_until`` (Unix time) is still ahead of
@@ -198,25 +270,28 @@ def warning_silenced(settings: Mapping, now: float) -> bool:
     m = settings.get('measurement', {}) if isinstance(settings, Mapping) else {}
     if bool(m.get('safety_voltage_warn_silenced', False)):
         return True
-    until = silenced_until(settings)
+    until = silenced_until(settings, check)
     return until is not None and until > now
 
 
-def silenced_until(settings: Mapping) -> Optional[float]:
-    """When a timed silence runs out, as a Unix time, past or not.
+def silenced_until(settings: Mapping, check: Optional[HazardCheck] = None) -> Optional[float]:
+    """When a timed silence that covers ``check`` runs out, as a Unix time,
+    past or not.
 
     None when there is none, or when the warning is silenced for good, which
     has no end.
     """
     m = settings.get('measurement', {}) if isinstance(settings, Mapping) else {}
-    until = m.get('safety_voltage_warn_silenced_until')
-    if bool(m.get('safety_voltage_warn_silenced', False)) or isinstance(until, bool) \
-            or not isinstance(until, (int, float)) or not math.isfinite(until):
+    if bool(m.get('safety_voltage_warn_silenced', False)):
         return None
-    return float(until)
+    ends = [m.get('safety_voltage_warn_silenced_until')]
+    if check is not None and check.only_if_sense_lead_off:
+        ends.append(m.get('safety_sense_lead_silenced_until'))
+    return max((float(end) for end in ends if isinstance(end, (int, float))
+                and not isinstance(end, bool) and math.isfinite(end)), default=None)
 
 
-def silence_note(fields: Mapping) -> Optional[str]:
+def silence_note(fields: Mapping, check: HazardCheck) -> Optional[str]:
     """The log line for a touch-safety answer that asked for a silence.
 
     None when it asked for none. The run records the request on its event
@@ -228,15 +303,17 @@ def silence_note(fields: Mapping) -> Optional[str]:
     days = fields.get('silence_for_days')
     if isinstance(days, (int, float)) and not isinstance(days, bool) \
             and math.isfinite(days) and days > 0:
-        return f"Touch-safety warning silenced for this profile for {days:g} days."
+        about = " about a lost sense lead" if check.only_if_sense_lead_off else ""
+        return f"Touch-safety warning{about} silenced for this profile for {days:g} days."
     return None
 
 
 def warning_message(check: HazardCheck) -> str:
     """Plain-text body for a warning dialog. Caller wraps in a QMessageBox."""
+    sense = "" if not check.asked_v < check.voltage_v else (
+        "Fix both sense leads before you start. With 2-wire sense this cannot happen.\n")
     return (
-        f"{check.reason} = {check.voltage_v:g} V is at or above the "
-        f"{check.threshold_v:g} V touch-safety threshold (IEC 61010-1 SELV).\n\n"
+        f"{check.explanation} (IEC 61010-1 SELV: 30 V DC.)\n\n{sense}"
         "If you grab a probe lead while the output is on, you could be shocked.\n"
         "Make sure the DUT is properly enclosed or that you and any observers "
         "stay clear of the leads while the run is active.\n\n"

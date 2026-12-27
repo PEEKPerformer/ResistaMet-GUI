@@ -34,6 +34,8 @@ export class Backend {
   readonly token: string = TOKEN;
   private child: any = null;
   private stderr = "";
+  /** The sample is one that connectSample() changes. */
+  private changing = false;
 
   /** `folder` is the backend's home, its working directory and where it keeps
    *  config.json; it outlives a kill, as a lab PC's disk does. */
@@ -50,7 +52,7 @@ export class Backend {
     // The same port after a restart: a page in a plain browser holds the URL.
     const port = this.url ? new URL(this.url).port : "0";
     const { ohms, readingS } = this.instrument;
-    const program = readingS === undefined ? ["-m", "resistamet_gui.api"] : [join(import.meta.dirname, "slow_instrument.py")];
+    const program = readingS === undefined && !this.changing ? ["-m", "resistamet_gui.api"] : [join(import.meta.dirname, "slow_instrument.py")];
     const child = spawn(
       python(),
       [...program, ...(this.simulate ? ["--simulate"] : []), ...(ohms === undefined ? [] : ["--sim-resistance", String(ohms)]), "--port", port, "--token", TOKEN, "--config", join(this.folder, "config.json")],
@@ -79,6 +81,16 @@ export class Backend {
   /** The process dies on the spot, as in a crash or a power cut. */
   async kill(): Promise<void> {
     await this.end((child) => child.kill("SIGKILL"));
+  }
+
+  /** Connect a sample of this many ohms; again, during a run, to change it. */
+  async connectSample(ohms: number): Promise<void> {
+    // Whole at once: the instrument may be reading it.
+    await writeFile(join(this.folder, "sample_ohms.new"), String(ohms));
+    await rename(join(this.folder, "sample_ohms.new"), join(this.folder, "sample_ohms"));
+    if (this.changing) return;
+    this.changing = true;
+    await this.restart();
   }
 
   /** A new process at the old address, over the same files. */

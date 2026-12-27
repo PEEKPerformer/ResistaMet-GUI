@@ -137,6 +137,31 @@ four("the size is entered once, switches the correction in sight, and is in the 
   expect(Number(wafer?.footer["spot_stats.rs.mean"])).toBeCloseTo(451.7, 1);
 });
 
+four("the film test is measured on this screen, and what it holds has no field", async ({ app, fp }) => {
+  await app.open(FILM);
+  await fp.key("More").click();
+  await expect(app.main).toContainText("As in the profile.");
+  await expect(app.main.getByLabel("Read at +I and −I")).toBeVisible();
+  await expect(fp.key("Save as a test")).toBeVisible();
+
+  await app.openTest("Film sheet resistance (four-point)");
+  await fp.key("More").click();
+  await expect(app.main).toContainText("As in the test.");
+  await expect(app.main.getByLabel("Read at +I and −I")).toBeHidden();
+  await expect(app.main.getByRole("textbox", { name: "K", exact: true })).toBeHidden();
+  // One, in the test's own heading.
+  await expect(fp.key("Save as a test")).toHaveCount(1);
+  await fp.enter("Readings per spot", "3");
+  await expect(app.main).toContainText("1 value differs from the test.");
+  await fp.key("Less").click();
+
+  await fp.measure(1);
+  await expect(app.testResult).toContainText("Sheet resistance");
+  const [run] = await fp.runs();
+  expect(run?.header).toMatchObject({ "test.id": "film_sheet_resistance", "params.k_factor": "4.532", "spot.index": "1" });
+  expect(run?.rows).toHaveLength(3);
+});
+
 four("a profile with two sizes is asked about before anything is measured", async ({ app, backend, fp }) => {
   await backend.addOperator("Ada");
   // A 10 mm square as an outline only: Rs was worked out for an endless sheet.

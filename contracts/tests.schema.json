@@ -1,5 +1,154 @@
 {
   "definitions": {
+    "InstrumentChecks": {
+      "$defs": {
+        "Check": {
+          "description": "One line of a log. ``date`` is ISO 8601 with its offset; ``value`` and\n``uncertainty`` are in ``unit`` and null when the check gave no result.",
+          "properties": {
+            "date": {
+              "format": "date-time",
+              "title": "Date",
+              "type": "string"
+            },
+            "departures": {
+              "title": "Departures",
+              "type": "string"
+            },
+            "file": {
+              "title": "File",
+              "type": "string"
+            },
+            "headline": {
+              "title": "Headline",
+              "type": "string"
+            },
+            "inputs": {
+              "title": "Inputs",
+              "type": "string"
+            },
+            "reason": {
+              "title": "Reason",
+              "type": "string"
+            },
+            "sample": {
+              "title": "Sample",
+              "type": "string"
+            },
+            "test": {
+              "title": "Test",
+              "type": "string"
+            },
+            "uncertainty": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uncertainty"
+            },
+            "unit": {
+              "title": "Unit",
+              "type": "string"
+            },
+            "user": {
+              "title": "User",
+              "type": "string"
+            },
+            "valid": {
+              "title": "Valid",
+              "type": "boolean"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Value"
+            },
+            "verdict": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Verdict"
+            }
+          },
+          "required": [
+            "date",
+            "user",
+            "sample",
+            "test",
+            "inputs",
+            "departures",
+            "headline",
+            "value",
+            "unit",
+            "uncertainty",
+            "verdict",
+            "valid",
+            "reason",
+            "file"
+          ],
+          "title": "Check",
+          "type": "object"
+        },
+        "InstrumentLog": {
+          "additionalProperties": false,
+          "description": "The newest checks of one instrument, oldest first.",
+          "properties": {
+            "checks": {
+              "items": {
+                "$ref": "#/$defs/Check"
+              },
+              "title": "Checks",
+              "type": "array"
+            },
+            "model": {
+              "title": "Model",
+              "type": "string"
+            },
+            "serial": {
+              "title": "Serial",
+              "type": "string"
+            }
+          },
+          "required": [
+            "model",
+            "serial",
+            "checks"
+          ],
+          "title": "InstrumentLog",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "``GET /tests/checks``: every instrument with a log in the data directory.",
+      "properties": {
+        "instruments": {
+          "items": {
+            "$ref": "#/$defs/InstrumentLog"
+          },
+          "title": "Instruments",
+          "type": "array"
+        }
+      },
+      "required": [
+        "instruments"
+      ],
+      "title": "InstrumentChecks",
+      "type": "object"
+    },
     "SaveTest": {
       "$defs": {
         "TestRequest": {
@@ -461,7 +610,7 @@
         },
         "Listed": {
           "additionalProperties": false,
-          "description": "A test as a client lists it: the definition whole, its hash, whose it\nis, and the same definition as a page of Markdown.",
+          "description": "A test as a client lists it: the definition whole, its hash, whose it\nis, who saved this version and when (ISO 8601; null for a shipped one),\nand the same definition as a page of Markdown.",
           "properties": {
             "definition": {
               "$ref": "#/$defs/Definition"
@@ -473,6 +622,30 @@
             "page": {
               "title": "Page",
               "type": "string"
+            },
+            "saved_at": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Saved At"
+            },
+            "saved_by": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Saved By"
             },
             "scope": {
               "enum": [

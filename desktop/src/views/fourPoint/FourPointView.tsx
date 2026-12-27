@@ -31,7 +31,7 @@ export function FourPointView() {
   // Another film's spot 3 is not this one's.
   useEffect(() => setSelected(null), [mapId]);
 
-  const today = useTodaysSamples("four_point", null, fp.map);
+  const today = useTodaysSamples("four_point", fp.map);
   const taken = useMemo(() => today.samples.map((sample) => sample.name), [today.samples]);
   const photo = useSamplePhoto(fp);
   const maps = useEarlierMaps(owner, fp.map);
@@ -42,6 +42,8 @@ export function FourPointView() {
   return (
     <Stage
       split="even"
+      // A test's result is of the film that was measured, not of the next one.
+      done={run.own && lastRunEnded?.ok === true && spots.length > 0}
       ownsPrompt="fpp_current_decision"
       pane={<MapPane fp={fp} photo={photo} selected={selected} onSelect={setSelected} />}
       strip={
@@ -73,7 +75,7 @@ function Before({ fp, maps, today }: { fp: FourPoint; maps: ReturnType<typeof us
   return (
     <div className={styles.before}>
       {fp.owner !== null && (maps.entries.length > 0 || maps.problem !== null) ? <EarlierMapsList maps={maps} owner={fp.owner} current={fp.mapId} locked={fp.run.locked} /> : null}
-      <TodaysSamples title="Films" {...today} />
+      <TodaysSamples title={fp.run.test?.definition.headline ?? "Films"} {...today} />
     </div>
   );
 }

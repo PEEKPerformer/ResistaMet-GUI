@@ -59,6 +59,7 @@ class Mutation(NamedTuple):
 CALC, GEOMETRY, VDP = 'calculations.py', 'calculations_geometry.py', 'calculations_vdp.py'
 ACCURACY, SAMPLES = 'accuracy.py', 'session/samples.py'
 CONFIGURE, AGENT = 'session/configure.py', 'schema/agent_limits.py'
+SAFETY = 'safety.py'
 
 T_SPOT = 'test_combined_uncertainty.py::TestFourPointCombinedUncertainty'
 T_WAFER = 'test_calculations.py::TestResistivityF84'
@@ -221,9 +222,13 @@ MUTATIONS: Tuple[Mutation, ...] = (
       T_SCPI + '[source_v_auto]'),
 
     # ------------------------------------------------ what an agent may ask
-    M('sweep judged by its stop alone', AGENT,
-      'sourced, compliance = max(start, stop), magnitude(',
-      'sourced, compliance = stop, magnitude(', 'test_agent_limits.py'),
+    M('sweep judged by its stop alone', SAFETY,
+      'largest = max(start, stop)', 'largest = stop', 'test_agent_limits.py'),
+    M('4-wire voltage sweep judged by its own range', SAFETY,
+      "== '4-wire' and reach > volts", "== '4-wire' and False", 'test_sense_lead.py'),
+    M('a silence about sense leads covers every voltage', SAFETY,
+      'return self.hazardous and self.asked_v < self.threshold_v', 'return self.hazardous',
+      'test_sense_lead.py'),
     M('auto-ohms judged by the voltage asked for', AGENT,
       'return WorstCase(AUTO_OHMS_MAX_V, None', 'return WorstCase(voltage, None',
       'test_agent_limits.py'),

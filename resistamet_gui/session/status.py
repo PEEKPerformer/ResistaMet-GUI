@@ -44,7 +44,8 @@ class SafetyAckFields(EventModel):
     is saved only with ``acknowledge``: a person who cancelled has not
     agreed to stop being asked. One or the other, not both. Unknown keys
     are refused, so a misspelt one is an error rather than a silence that
-    quietly never happened.
+    quietly never happened. Where the question was only about a lost sense
+    lead, ``silence_for_days`` silences that question and no other.
 
     The silence applies to the runs a person starts; a run an agent
     started asks regardless (``docs/design/mcp_layer.md`` M5).
@@ -60,13 +61,16 @@ class SafetyAckFields(EventModel):
             raise ValueError("send silence_for_profile or silence_for_days, not both")
         return self
 
-    def profile_change(self, now: float) -> Dict[str, Any]:
-        """The ``measurement`` keys to store for this answer; empty for none."""
+    def profile_change(self, now: float, sense_lead_only: bool = False) -> Dict[str, Any]:
+        """The ``measurement`` keys to store for this answer; empty for none.
+
+        ``sense_lead_only``: the ``only_if_sense_lead_off`` of the question."""
         if self.silence_for_profile:
             return {'safety_voltage_warn_silenced': True}
         if self.silence_for_days is not None:
-            return {'safety_voltage_warn_silenced_until':
-                    now + self.silence_for_days * SECONDS_PER_DAY}
+            key = ('safety_sense_lead_silenced_until' if sense_lead_only
+                   else 'safety_voltage_warn_silenced_until')
+            return {key: now + self.silence_for_days * SECONDS_PER_DAY}
         return {}
 
 

@@ -9,8 +9,9 @@ import { SIZE_KEYS, isComplete } from "../../lib/map/sampleSize";
 import { hazardNote, rateNote } from "../../lib/continuous/startNote";
 import { setSampleName, useUi } from "../../state/ui";
 import { Key, NumberField } from "../../ui";
-import { Marked, SettingField, differs, type Settings } from "../shared/SettingField";
+import { Marked, SettingField, differs, held, type Settings } from "../shared/SettingField";
 import { useStartReasons } from "../shared/useStartReasons";
+import { KeepAsTest } from "../tests/KeepAsTest";
 import { SizeFields } from "./SizeFields";
 import type { FourPoint } from "./useFourPoint";
 import styles from "./fourPoint.module.css";
@@ -19,6 +20,9 @@ const BOUNDS = FIELD_META.FourPointSettings ?? {};
 
 /** What F84 has no use for: shown only where the rows use it. */
 const K_ONLY = new Set(["fpp_k_factor", "fpp_alpha", "fpp_model"]);
+
+/** What the strip's values were before anybody changed one. */
+const startedFrom = ({ test }: Pick<Settings, "test">) => (test ? "test" : "profile");
 
 export function SpotStrip({ fp, ref }: { fp: FourPoint; ref: Ref<HTMLDivElement> }) {
   const { run, size, index, state } = fp;
@@ -36,7 +40,7 @@ export function SpotStrip({ fp, ref }: { fp: FourPoint; ref: Ref<HTMLDivElement>
         onMore={() => setMore(!more)}
       >
         <SampleField value={sampleName} onChange={setSampleName} />
-        <Marked on={SIZE_KEYS.some((key) => differs(run, key))}>
+        <Marked on={SIZE_KEYS.some((key) => differs(run, key))} from={startedFrom(run)}>
           <div className={styles.size}>
             <SizeFields size={size} onSize={fp.onSize} invalid={!isComplete(size)} />
           </div>
@@ -51,9 +55,10 @@ export function SpotStrip({ fp, ref }: { fp: FourPoint; ref: Ref<HTMLDivElement>
 function More({ fp }: { fp: FourPoint }) {
   const { run, check } = fp;
   const f84 = check.answer?.correction.method === "f84";
+  const from = startedFrom(run);
   const groups = FOUR_POINT_FIELDS.filter(({ title }) => title !== "Film").map((group) => ({
     title: group.title,
-    keys: group.fields.map(({ key }) => key as string).filter((key) => key !== "fpp_current" && !(f84 && K_ONLY.has(key))),
+    keys: group.fields.map(({ key }) => key as string).filter((key) => key !== "fpp_current" && !held(run, key) && !(f84 && K_ONLY.has(key))),
   }));
   return (
     <div className={styles.more}>
@@ -74,13 +79,14 @@ function More({ fp }: { fp: FourPoint }) {
         </section>
       ))}
       <p className={styles.changed}>
-        {run.changed === 0 ? "As in the profile." : `${run.changed} ${run.changed === 1 ? "value differs" : "values differ"} from the profile.`}
+        {run.changed === 0 ? `As in the ${from}.` : `${run.changed} ${run.changed === 1 ? "value differs" : "values differ"} from the ${from}.`}
         {run.changed > 0 ? (
           <Key size="small" onClick={run.reset}>
-            Back to the profile
+            Back to the {from}
           </Key>
         ) : null}
       </p>
+      {run.test ? null : <KeepAsTest mode="four_point" run={run} />}
     </div>
   );
 }
@@ -89,7 +95,7 @@ function More({ fp }: { fp: FourPoint }) {
 function Thickness({ settings }: { settings: Settings }) {
   const um = settings.overrides.fpp_thickness_um;
   return (
-    <Marked on={differs(settings, "fpp_thickness_um")}>
+    <Marked on={differs(settings, "fpp_thickness_um")} from={startedFrom(settings)}>
       <NumberField
         label="Thickness"
         unit="µm"
@@ -111,7 +117,7 @@ function TipSpacing({ settings }: { settings: Settings }) {
   const cm = settings.overrides.fpp_spacing_cm;
   const { min = 0.001, max = 5 } = (BOUNDS.fpp_spacing_cm ?? {});
   return (
-    <Marked on={differs(settings, "fpp_spacing_cm")}>
+    <Marked on={differs(settings, "fpp_spacing_cm")} from={startedFrom(settings)}>
       <NumberField
         label="Tip spacing"
         unit="mm"

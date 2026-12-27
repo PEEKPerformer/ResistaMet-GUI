@@ -13,6 +13,7 @@ import pytest
 
 from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.data_export import parse_metadata
+from resistamet_gui.session import instrument_log, named_test
 from resistamet_gui.session.emitter import ListSink
 from resistamet_gui.session.manager import MeasurementSession
 from resistamet_gui.session.run_index import Place, RunIndex
@@ -37,6 +38,7 @@ class Bench:
         self._fake_rm = fake_rm
         self.sink = ListSink()
         self.after_row = {}       # row number -> what to do once it is written
+        self.after_wiring = {}    # the same, for the wirings of a van der Pauw run
         self.session = MeasurementSession(self._on_event)
         self._answers = {}
 
@@ -46,8 +48,14 @@ class Bench:
             action = self.after_row.get(len(self.sink.of_type('sample')))
             if action:
                 action()
+        if event.type == 'vdp_geometry_complete':
+            action = self.after_wiring.get(len(self.sink.of_type('vdp_geometry_complete')))
+            if action:
+                action()
         if event.type == 'prompt':
             choice = self._answers.get(event.payload['kind'], 'proceed')
+            if isinstance(choice, list):
+                choice = choice.pop(0) if choice else 'proceed'
             self.session.answer_prompt(event.payload['prompt_id'], choice)
 
     @property
@@ -122,7 +130,8 @@ class TestStrainSteps:
         assert recorded == pytest.approx([first / baseline - 1, second / baseline - 1], rel=1e-9)
 
     def test_a_result_so_far_is_sent_when_the_next_step_is_entered(self, bench, path):
-        so_far = [event.payload for event in bench.sink.of_type('test_result')][0]
+        so_far = [event.payload for event in bench.sink.of_type('test_result')
+                  if event.payload['value'] is not None][0]
         assert so_far['final'] is False
         assert so_far['value'] == pytest.approx(2.0, rel=1e-4)      # 0.02 at 1 %
 
@@ -215,12 +224,25 @@ class TestResultsTheRunAlreadyHas:
         assert footer['test_result.value'] == pytest.approx(100 * math.pi / math.log(2), rel=1e-4)
         assert footer['test_result.reciprocity_difference_pct'] == pytest.approx(0, abs=1e-3)
 
+    def test_the_extremes_are_of_the_wirings_that_count(self, bench, profile):
+        """Wiring 2 is read with a bad contact, 500 ohm, and measured again."""
+        bench.after_wiring = {1: bench.set_sample(500.0), 2: bench.set_sample(100.0)}
+        path = bench.run(profile, VAN_DER_PAUW,
+                         answers={'vdp_geometry': ['proceed', 'proceed', 'retake_2']})
+        wirings = [event.payload for event in bench.sink.of_type('vdp_geometry_complete')]
+        assert [one['index'] for one in wirings] == [0, 1, 1, 2, 3]
+        assert wirings[1]['v_pos'] == pytest.approx(5 * wirings[0]['v_pos'], rel=1e-4)
+        footer = parse_metadata(path)
+        assert footer['test_result.voltage_max_V'] == pytest.approx(wirings[0]['v_pos'], rel=1e-4)
+        assert footer['test_result.voltage_min_V'] == pytest.approx(wirings[0]['v_neg'], rel=1e-4)
+
     def test_the_iv_check(self, bench, profile):
         footer = parse_metadata(bench.run(profile, IV_CONTACT_CHECK))
         assert footer['test_result.value'] == pytest.approx(100.0, rel=1e-4)
         assert footer['test_result.value'] == footer['sweep_result.pooled.r']
         assert footer['test_result.uncertainty'] == footer['sweep_result.pooled.u_r']
         assert footer['params.direction'] == 'up_down'
+        assert bench.result['handed_on'] is True
 
     def test_a_file_that_lacks_a_row_has_no_verdict(self, bench, profile, monkeypatch):
         from resistamet_gui.data_export import _DurableFile
@@ -252,6 +274,19 @@ class TestStandardResistorCheck:
         assert len(_rows(path)) == 5
         assert bench.sink.of_type('run_ended')[-1].payload['reason'] == 'target_samples'
         assert (bench.result['valid'], bench.result['verdict']) == (True, 'pass')
+        assert bench.result['handed_on'] is False
+
+    def test_the_deviation_can_be_followed_while_it_runs(self, bench, profile, monkeypatch):
+        monkeypatch.setattr(named_test, 'SO_FAR_EVERY_S', 0.0)
+        monkeypatch.setattr(named_test, 'SO_FAR_SHARE', 1.0)
+        bench.run(profile, STANDARD_RESISTOR, self.INPUTS)
+        *so_far, last = [event.payload for event in bench.sink.of_type('test_result')]
+        assert [one['final'] for one in so_far] == [False] * 5
+        assert last['final'] is True
+        # One reading has no scatter, so the first says why there is no value.
+        assert so_far[0]['value'] is None and 'at least two' in so_far[0]['reason']
+        assert [one['values']['n'] for one in so_far[1:]] == [2, 3, 4, 5]
+        assert so_far[-1]['value'] == last['value']
 
     def test_it_does_not_let_the_instrument_choose_the_current(self, bench, profile):
         """Auto range, in the profile, would put up to 100 mA through this resistor."""
@@ -272,6 +307,22 @@ class TestStandardResistorCheck:
         assert [line['verdict'] for line in lines] == ['pass', 'fail']
         assert [line['file'] for line in lines] == [Path(first).name, Path(second).name]
         assert 'standard = R-17' in lines[0]['inputs']
+
+        (instrument,) = instrument_log.read(Path(profile['file']['data_directory'])).instruments
+        assert (instrument.model, instrument.serial) == ('MODEL 2420', '1230523')
+        assert [check.verdict for check in instrument.checks] == ['pass', 'fail']
+        # 100 ohm against 120 ohm nominal.
+        assert instrument.checks[1].value == pytest.approx(-100 * 20 / 120, rel=1e-4)
+
+    def test_a_line_a_spreadsheet_has_spoilt_does_not_hide_the_others(self, bench, profile):
+        bench.run(profile, STANDARD_RESISTOR, self.INPUTS)
+        data = profile['file']['data_directory']
+        (path,) = (Path(data) / 'instrument_checks').glob('*')
+        with path.open('a') as handle:
+            handle.write('27/12/2026 so far,,,\n')
+        bench.run(profile, STANDARD_RESISTOR, self.INPUTS)
+        (instrument,) = instrument_log.read(Path(data)).instruments
+        assert len(instrument.checks) == 2
 
     def test_the_question_comes_before_the_instrument_is_opened(self, bench, profile, fake_rm):
         bench.run(profile, STANDARD_RESISTOR, self.INPUTS, answers={'test_question': 'abort'})

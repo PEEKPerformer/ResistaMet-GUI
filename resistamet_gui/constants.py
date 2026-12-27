@@ -154,6 +154,7 @@ DEFAULT_SETTINGS = {
         "safety_voltage_warn_v": 30.0,       # threshold in V; 0 disables
         "safety_voltage_warn_silenced": False,
         "safety_voltage_warn_silenced_until": None,
+        "safety_sense_lead_silenced_until": None,
     },
     "display": {
         "enable_plot": True,

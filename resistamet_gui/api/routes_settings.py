@@ -408,7 +408,9 @@ def resolve(body: ResolveRequest, request: Request,
         resolved = resolve_test_run(profile, definition, body.test.inputs, body.overrides)
     hazard = None
     if resolved.hazard is not None:  # else the voltage it reads has an error
-        hazard = hazard_preview(resolved.settings, body.mode, role == UI_ROLE, time.time())
+        hazard = hazard_preview(resolved.settings, body.mode, role == UI_ROLE, time.time(),
+                                session.instrument_at(
+                                    resolved.settings['measurement'].get('gpib_address')))
     verdict = None
     if resolved.ok:
         try:

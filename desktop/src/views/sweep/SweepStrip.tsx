@@ -24,6 +24,8 @@ import { Key, NumberField, Segmented } from "../../ui";
 import { useRemembered } from "../../components/plot/useRemembered";
 import styles from "./SweepView.module.css";
 
+const NONE: ReadonlySet<string> = new Set();
+
 interface Props {
   /** The sample's name, as the first field. */
   sample: ReactNode;
@@ -34,9 +36,14 @@ interface Props {
   reasons: readonly StartReason[];
   note: string | undefined;
   onStart: () => void;
-  /** Values that are not the profile's, and the way back to it. */
+  /** Values that are not as the strip started, and the way back. */
   changed: number;
   onReset: () => void;
+  from?: "profile" | "test";
+  /** Settings that a named test holds, which have no field then. */
+  held?: ReadonlySet<string>;
+  /** The key that keeps the values as a test. */
+  keep?: ReactNode;
 }
 
 const LEADS = [
@@ -52,7 +59,7 @@ const SOURCES = [
 /** The smallest number above zero: these have to be more than nothing. */
 const ABOVE_ZERO = Number.EPSILON;
 
-export function SweepStrip({ sample, values, refused, onChange, reasons, note, onStart, changed, onReset }: Props) {
+export function SweepStrip({ sample, values, refused, onChange, reasons, note, onStart, changed, onReset, from = "profile", held = NONE, keep }: Props) {
   const now = sweepValues(values);
   const [form, setForm] = useRemembered<{ moreOpen: boolean; held: Held }>("sweep-strip", { moreOpen: false, held: "step" });
   const [resetTo, setResetTo] = useState<SweepSource | null>(null);
@@ -101,12 +108,13 @@ export function SweepStrip({ sample, values, refused, onChange, reasons, note, o
       onMore={() => setForm({ moreOpen: !form.moreOpen })}
       more={
         <>
-          <Segmented label="Source" options={SOURCES} value={now.source} onChange={setSource} />
+          {held.has("sweep_source") ? null : <Segmented label="Source" options={SOURCES} value={now.source} onChange={setSource} />}
           <NumberField label="Step" unit={unit} zeroLike={reach} min={ABOVE_ZERO} value={known(now.step)} invalid={refused.has("sweep_step")} onChange={(step) => step !== null && edit({ step })} />
-          <Segmented label="Direction" options={directions(now)} value={now.direction} onChange={set("sweep_direction")} />
+          {held.has("sweep_direction") ? null : <Segmented label="Direction" options={directions(now)} value={now.direction} onChange={set("sweep_direction")} />}
           <NumberField label="Delay before each reading" unit="s" min={delay?.min} max={delay?.max} value={number("sweep_delay")} invalid={refused.has("sweep_delay")} onChange={set("sweep_delay")} />
           <NumberField label="NPLC" min={nplc?.min} max={nplc?.max} digits={3} value={number("nplc")} invalid={refused.has("nplc")} onChange={set("nplc")} />
-          {changed > 0 ? <Key onClick={onReset}>Back to the profile</Key> : null}
+          {changed > 0 ? <Key onClick={onReset}>Back to the {from}</Key> : null}
+          {keep}
           {resetTo === null ? null : (
             <p className={styles.reset} role="status">
               {resetTo === "current" ? "Now in amps: range, step and limit are reset to 0 to 1 mA, 50 µA, 2 V." : "Now in volts: range, step and limit are reset to 0 to 1 V, 50 mV, 100 mA."}
@@ -129,7 +137,9 @@ export function SweepStrip({ sample, values, refused, onChange, reasons, note, o
       )}
       <NumberField label={now.direction === "up_down" ? "Points/leg" : "Points"} integer figures={4} min={2} value={pointsOneWay(now)} invalid={refused.has("sweep_step")} onChange={(points) => points !== null && edit({ points })} />
       <NumberField label={now.source === "voltage" ? "Current limit" : "Voltage limit"} unit={limitUnit(now.source)} min={ABOVE_ZERO} value={number("sweep_compliance")} invalid={refused.has("sweep_compliance")} onChange={set("sweep_compliance")} />
-      <Segmented label="Leads" options={LEADS} value={values.sweep_measurement_type === "4-wire" ? "4-wire" : "2-wire"} onChange={set("sweep_measurement_type")} />
+      {held.has("sweep_measurement_type") ? null : (
+        <Segmented label="Leads" options={LEADS} value={values.sweep_measurement_type === "4-wire" ? "4-wire" : "2-wire"} onChange={set("sweep_measurement_type")} />
+      )}
     </SettingsStrip>
   );
 }

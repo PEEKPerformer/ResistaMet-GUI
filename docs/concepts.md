@@ -126,6 +126,9 @@ Before any run whose gating voltage reaches the threshold, ResistaMet shows a wa
 - **Resistance / Current Source / Four-Point / Van der Pauw**: the configured V compliance — an open-circuit current source swings *up to* compliance, so even a 1 mA test current can put 200 V on the leads if compliance is set there
 - **Resistance mode in Auto range**: 21 V, the instrument's own limit, whatever the greyed-out compliance field says. Auto-ohms does not use that field
 - **I-V Sweep**: `max(|sweep_start|, |sweep_stop|)` when sourcing voltage, otherwise the compliance
+- **4-wire I-V Sweep that sources voltage**: the largest voltage the connected model has (1100 V, the largest of the family, until it has been identified), however small the sweep. If a sense lead comes off, the instrument senses 0 V and raises its output to make up for it, "to possibly hazardous levels" (2400 user's manual, 2-7). 2-wire sense does not do this
+
+The question about a lost sense lead has a silence of its own. Silencing it, for 7 days or for a year, stops that question for sweeps that stay below the threshold by themselves, and leaves every other warning on.
 
 A run started through the [API](api.md) has no dialog to show, so the run itself stops at a `safety_voltage_ack` prompt before the instrument is opened and waits for a person to acknowledge or cancel; the desktop app presents that prompt as a dialog that cannot be dismissed.
 

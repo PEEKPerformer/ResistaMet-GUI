@@ -443,17 +443,31 @@ class PromptPayload(EventModel):
     detail: Dict[str, Any] = Field(default_factory=dict)
 
 
+class JudgedPayload(EventModel):
+    """A quantity held to a limit, both in ``unit``: ``|value| <= limit``."""
+
+    what: str
+    value: float
+    limit: float
+    unit: str
+
+
 class TestResultPayload(EventModel):
     """What a test (``testdefs``) worked out from its run.
 
     ``final`` true: the numbers in the file's footer (``test_result.*``),
-    sent once the file is closed. False: the result so far, sent when a step
-    is entered by hand. ``value`` is the headline quantity and is None when
+    sent once the file is closed. False: the result so far, sent about once a
+    second and with each step entered by hand, for a test that is worked out
+    from the rows. ``value`` is the headline quantity and is None when
     there is no result; ``reason`` then says why. A result with ``valid``
     false and a value is kept for diagnosis only: the instrument reported a
     state the run did not ask for. ``values`` holds everything else the
     test's definition lists under ``records``, and the smallest and largest
-    voltage and current of the usable readings.
+    voltage and current of the usable readings. ``judged`` is what the result
+    is held to, and ``line`` the two ends of its fitted line in the
+    coordinates of the definition's ``plot``; each is None where there is none.
+    ``handed_on``: the value is the run's own result, which the run's other
+    events give too, and not one worked out for the test.
     """
 
     test_id: str
@@ -468,6 +482,9 @@ class TestResultPayload(EventModel):
     uncertainty: Optional[float] = None
     uncertainty_is: str = ''
     verdict: Optional[Literal['pass', 'fail']] = None
+    handed_on: bool = False
+    judged: Optional[JudgedPayload] = None
+    line: Optional[List[Tuple[float, float]]] = None
     values: Dict[str, Any] = Field(default_factory=dict)
 
 

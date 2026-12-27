@@ -13,11 +13,11 @@ import { Running } from "./Running";
 export function ContinuousView({ mode }: { mode: TimedMode }) {
   const run = useRun(mode);
   const today = useTodaysSamples(mode);
-  const { status, lastRunEnded } = useSession();
+  const { lastRunEnded } = useSession();
   /** The file of a result that was put away: its settings were changed. */
   const [putAway, setPutAway] = useState<string | null>(null);
 
-  if (run.running) return <Running mode={mode} settings={run.panel.values} />;
-  const ended = status?.mode === mode && lastRunEnded !== null && lastRunEnded.path !== putAway ? lastRunEnded : null;
+  if (run.running) return <Running mode={mode} run={run} />;
+  const ended = run.own && lastRunEnded !== null && lastRunEnded.path !== putAway ? lastRunEnded : null;
   return <Idle mode={mode} run={run} today={today} ended={ended} onPutAway={() => setPutAway(ended?.path ?? putAway)} />;
 }

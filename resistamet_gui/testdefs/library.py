@@ -8,6 +8,7 @@ withdrawn leaves the list and keeps its versions.
 """
 import hashlib
 import re
+from datetime import datetime
 from typing import Any, Dict, List, Literal, NamedTuple, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -27,12 +28,15 @@ class UnknownTest(LookupError):
 
 class Listed(BaseModel):
     """A test as a client lists it: the definition whole, its hash, whose it
-    is, and the same definition as a page of Markdown."""
+    is, who saved this version and when (ISO 8601; null for a shipped one),
+    and the same definition as a page of Markdown."""
 
     model_config = ConfigDict(extra='forbid')
 
     scope: Scope
     hash: str
+    saved_by: Optional[str] = None
+    saved_at: Optional[str] = None
     definition: Definition
     page: str
 
@@ -88,7 +92,8 @@ class SaveTest(BaseModel):
 class _Kept(NamedTuple):
     scope: Scope
     id: str
-    #: Newest last. None: withdrawn at that version.
+    #: Newest last, each ``{'saved_by', 'saved_at', 'definition'}``. None:
+    #: withdrawn at that version.
     versions: List[Tuple[int, Optional[Dict[str, Any]]]]
 
 
@@ -101,9 +106,10 @@ def _kept(config, username: str) -> List[_Kept]:
             for test_id, versions in sorted(tests.items())]
 
 
-def _listed(scope: Scope, definition: Definition) -> Listed:
-    return Listed(scope=scope, hash=definition.digest, definition=definition,
-                  page=definition.page())
+def _listed(scope: Scope, definition: Definition, by: Optional[str] = None,
+            at: Optional[str] = None) -> Listed:
+    return Listed(scope=scope, hash=definition.digest, saved_by=by, saved_at=at,
+                  definition=definition, page=definition.page())
 
 
 def tests_for(config, username: str) -> TestList:
@@ -114,7 +120,8 @@ def tests_for(config, username: str) -> TestList:
         if stored is None:
             continue
         try:
-            tests.append(_listed(scope, Definition.model_validate(stored)))
+            tests.append(_listed(scope, Definition.model_validate(stored['definition']),
+                                 stored['saved_by'], stored['saved_at']))
         except ValidationError as exc:
             unreadable.append(Unreadable(id=test_id, reason=what_is_wrong(exc)))
     return TestList(tests=tests + [_listed('built-in', d) for d in BUILTIN],
@@ -136,7 +143,7 @@ def find(config, username: str, test_id: str, version: Optional[int] = None) -> 
             if stored is None:
                 break
             try:
-                return Definition.model_validate(stored)
+                return Definition.model_validate(stored['definition'])
             except ValidationError as exc:
                 raise UnknownTest(f"'{test_id}' cannot be used: {what_is_wrong(exc)}") from exc
     raise UnknownTest(f"no test '{test_id}'" + (f" at version {version}" if version else "")
@@ -163,8 +170,11 @@ def save(config, request: SaveTest) -> Listed:
     else:
         base = find(config, request.username, request.based_on.id, request.based_on.version)
         definition = _changed_copy(base, request, named)
-    config.add_test_version(owner, test_id, version, definition.model_dump(mode='json'))
-    return _listed(scope, definition)
+    at = datetime.now().astimezone().isoformat(timespec='seconds')
+    config.add_test_version(owner, test_id, version, {
+        'saved_by': request.username, 'saved_at': at,
+        'definition': definition.model_dump(mode='json')})
+    return _listed(scope, definition, request.username, at)
 
 
 def withdraw(config, username: str, test_id: str, shared: bool) -> None:

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { AppProvider } from "./app/AppContext";
+import { AppProvider, useApi } from "./app/AppContext";
 import { AppRail } from "./app/AppRail";
 import { AppRunBar } from "./app/AppRunBar";
 import { ShellContext, useNewShell } from "./app/shell";
@@ -11,8 +11,9 @@ import { Frame } from "./frame";
 import { runGoing } from "./lib/runState";
 import { followTheme } from "./lib/theme";
 import { useSession } from "./state/session";
+import { useFollowTests } from "./state/tests";
 import { useUi } from "./state/ui";
-import { VIEWS } from "./views/registry";
+import { componentOf } from "./views/registry";
 import { Stage } from "./views/shared/Stage";
 
 export default function App() {
@@ -39,12 +40,13 @@ function Workspace() {
   const shell = useNewShell();
   const [changingOperator, setChangingOperator] = useState(false);
   useTellSeenOff();
+  useFollowTests(useApi());
   const going = runGoing(status);
   useEffect(() => {
     if (going) setChangingOperator(false);
   }, [going]);
 
-  const View = (VIEWS.find((v) => v.id === ui.view) ?? VIEWS[0]!).component;
+  const View = componentOf(ui.view);
   return (
     <ShellContext.Provider value={shell}>
       <Frame

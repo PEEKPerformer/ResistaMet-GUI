@@ -252,7 +252,8 @@ def _not_brought(section: str, key: str, value: Any, data: Dict[str, Any]) -> Op
     if key == 'res_cable_null':
         # Subtracted from every reading, and nothing on the screen says so.
         return "measured with the leads of that day; null them again"
-    if key in ('safety_voltage_warn_silenced', 'safety_voltage_warn_silenced_until'):
+    if key in ('safety_voltage_warn_silenced', 'safety_voltage_warn_silenced_until',
+               'safety_sense_lead_silenced_until'):
         return "the voltage warning starts switched on; each operator may silence it here"
     if key == 'safety_voltage_warn_v' and not _asks_sooner(value):
         return (f"it would ask later than this version's {_DEFAULT_WARN_V:g} V, or not at all; "

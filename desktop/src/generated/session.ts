@@ -127,7 +127,8 @@ export interface ImportResult {
  * is saved only with ``acknowledge``: a person who cancelled has not
  * agreed to stop being asked. One or the other, not both. Unknown keys
  * are refused, so a misspelt one is an error rather than a silence that
- * quietly never happened.
+ * quietly never happened. Where the question was only about a lost sense
+ * lead, ``silence_for_days`` silences that question and no other.
  *
  * The silence applies to the runs a person starts; a run an agent
  * started asks regardless (``docs/design/mcp_layer.md`` M5).

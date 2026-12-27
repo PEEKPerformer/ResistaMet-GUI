@@ -458,6 +458,51 @@ class TestTimedSafetySilence:
         assert stored['safety_voltage_warn_silenced_until'] is None
         dialog.close()
 
+    def test_a_lost_sense_lead_is_asked_about_and_silenced_by_itself(self, main_window,
+                                                                      monkeypatch):
+        import time
+        from PySide6.QtWidgets import QCheckBox, QMessageBox
+        shown = []
+        monkeypatch.setattr(QMessageBox, 'exec',
+                            lambda self: shown.append(self.text()) or QMessageBox.Ok)
+        main_window.tab_sweep.sweep_measurement_type.setCurrentText('4-wire')
+        settings = main_window.gather_settings_for_mode('sweep')
+        main_window._on_instrument_identified('2450')
+        with monkeypatch.context() as ticked:
+            ticked.setattr(QCheckBox, 'isChecked', lambda self: True)
+            assert main_window._confirm_voltage_safety('sweep', settings)
+        assert len(shown) == 1 and 'up to 210 V' in shown[0]
+        assert 'live' not in main_window._running_status_message('sweep', settings)
+
+        main_window._confirm_voltage_safety('sweep', settings)
+        assert len(shown) == 1
+        # At another address there is another instrument, not known yet.
+        main_window.user_settings['measurement']['safety_sense_lead_silenced_until'] = None
+        elsewhere = {**settings, 'measurement': {
+            **settings['measurement'], 'gpib_address': 'GPIB0::7::INSTR'}}
+        main_window._confirm_voltage_safety('sweep', elsewhere)
+        assert len(shown) == 2 and 'up to 1100 V' in shown[1]
+        stored = main_window.config_manager.get_user_settings(main_window.current_user)
+        assert stored['measurement']['safety_voltage_warn_silenced'] is False
+        assert stored['measurement']['safety_sense_lead_silenced_until'] > time.time()
+        main_window.tab_voltage_source.vsource_voltage.setValue(60.0)
+        main_window._confirm_voltage_safety(
+            'source_v', main_window.gather_settings_for_mode('source_v'))
+        assert len(shown) == 3
+
+    def test_settings_shows_the_sense_lead_silence_and_clears_it(self, main_window):
+        import time
+        main_window.config_manager.merge_user_settings('test_user', {'measurement': {
+            'safety_sense_lead_silenced_until': time.time() + 3600.0}})
+        dialog = self._dialog(main_window, None)
+        assert dialog.safety_sense_lead_silenced.isChecked()
+        assert not dialog.safety_voltage_warn_silenced.isChecked()
+        dialog.safety_sense_lead_silenced.setChecked(False)
+        dialog.save_settings()
+        stored = main_window.config_manager.get_user_settings('test_user')['measurement']
+        assert stored['safety_sense_lead_silenced_until'] is None
+        dialog.close()
+
     def test_settings_left_alone_keeps_the_timed_silence(self, main_window):
         import time
         until = time.time() + 3600.0

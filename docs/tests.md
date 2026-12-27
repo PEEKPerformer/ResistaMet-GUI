@@ -2,7 +2,7 @@
 
 A mode says what the instrument does: source a current, sweep a voltage. A test says what the measurement is for. It takes one of the modes and adds the settings the question needs, the reason for each, the checks worth making first, and the calculation at the end. The plain modes are still there; a run without a test is a *Manual* run, and nothing about it has changed.
 
-Tests are run through the [API](api.md#tests); the desktop app does not offer them yet, and the PySide6 window has the plain modes only.
+The desktop app lists them in its rail, over the plain modes, and shows a test on its mode's own screen: what it fixes and why, what its checks find, its result as it comes, and the result first when the run ends. They can also be run through the [API](api.md#tests). The PySide6 window has the plain modes only.
 
 ## What a test does to a run
 
@@ -54,6 +54,7 @@ The standard-resistor check adds one line per run to `instrument_checks/<model>_
 
 Any test can be saved under a new title with some values changed, for yourself or for everyone who uses the same config file. A plain mode's settings can be saved the same way. This is how a lab keeps its defaults for a mode.
 
+- Each version keeps who saved it, and when.
 - A changed fixed setting carries who changed it, the value it replaced, and the reason if one was given.
 - Saving again under the same title adds a version. Withdrawing a test takes it off the list. Old versions stay in `config.json`, because data files cite them.
 - The calculation cannot be changed. It is part of the program (`resistamet_gui/testdefs/calculators.py`).
