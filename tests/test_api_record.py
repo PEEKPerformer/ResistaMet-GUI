@@ -117,6 +117,14 @@ class TestOpening:
             assert reply.status_code == 400, reply.text
         assert shown == []
 
+    def test_a_run_by_the_path_its_own_events_gave(self, client, data, monkeypatch):
+        """That one is from the folder the program works in, where a profile's
+        ``measurement_data`` is."""
+        path = write(data / 'Ben')
+        monkeypatch.chdir(data.parent)
+        opened = client.get('/results/run', params={'id': str(path.relative_to(data.parent))})
+        assert opened.json()['run']['id'] == str(path)
+
     def test_a_run_that_is_gone_is_not_found(self, client, data):
         path = write(data / 'Ben')
         path.unlink()

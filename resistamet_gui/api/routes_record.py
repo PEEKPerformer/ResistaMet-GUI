@@ -47,9 +47,18 @@ def _by_a_person(role: str = Depends(require_token)) -> str:
     return role
 
 
+def _path_of(request: Request, run_id: str) -> Path:
+    """The file an id names, inside a data folder or refused. A run's own
+    events give its path from the folder this program works in."""
+    path = Path(run_id).resolve()
+    if any(root in path.parents for root in _data_directories(request)):
+        return path
+    return _safe_path(request, run_id)
+
+
 def _found(request: Request, run_id: str) -> RunEntry:
     """The run or film an id names, from its files as they are now."""
-    path = _safe_path(request, run_id)
+    path = _path_of(request, run_id)
     if path.name.endswith(MAP_SUMMARY_SUFFIX):
         root = next(root for root in _data_directories(request) if root in path.parents)
         folder = path.parent.relative_to(root)
