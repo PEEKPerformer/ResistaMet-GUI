@@ -284,7 +284,7 @@ class SettingsDialog(QDialog):
         tab = QWidget()
         layout = QFormLayout()
         self.auto_save_interval = QSpinBox(minimum=1, maximum=3600, singleStep=10, suffix=" s")
-        self.auto_save_interval.setToolTip("How often to flush data to disk during measurement.\nLower values reduce data loss risk on crash but may\naffect performance. Default: 60 seconds.")
+        self.auto_save_interval.setToolTip("How often the CSV + JSON (legacy) format writes its checkpoint.\nRows are always on disk as they are measured.")
         layout.addRow("Auto-save Interval:", self.auto_save_interval)
         self.data_directory = QLineEdit()
         self.data_directory.setToolTip("Root directory where measurement data files are saved.\nA subdirectory is created for each user.")

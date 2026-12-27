@@ -174,7 +174,7 @@ python -m resistamet_gui.api --port 0 --config config.json --no-watchdog
 
 **Cause:** The backend process ended without the app asking it to: a crash, or something killed it.
 
-**Fix:** Look at the instrument first. A backend that dies this way never sent `:OUTP OFF`, so the output is in whatever state it was; turn it off at the front panel if it is on. Expect the run's file to end without its `# --- run completed ---` block and possibly without the rows since the last flush. Then press **Restart backend**. The newest `backend-….log` in the app's log directory ([where](desktop.md#where-things-are)) has the traceback if it was a crash. A run is not lost when only the *window* is closed; see [Desktop app → Closing the window](desktop.md#closing-the-window).
+**Fix:** Look at the instrument first. A backend that dies this way never sent `:OUTP OFF`, so the output is in whatever state it was; turn it off at the front panel if it is on. Expect the run's file to end without its `# --- run completed ---` block; it has every row up to that moment ([crash safety](outputs.md#csv-layout)). Then press **Restart backend**. The newest `backend-….log` in the app's log directory ([where](desktop.md#where-things-are)) has the traceback if it was a crash. A run is not lost when only the *window* is closed; see [Desktop app → Closing the window](desktop.md#closing-the-window).
 
 ## Plot / display
 

@@ -1165,7 +1165,7 @@ class LegacyDualExporter(_BaseExporter):
         try:
             self._dump(document, temp_path)
             _fsync_path(temp_path)
-            temp_path.replace(_with_extension(self.base_path, '.json.tmp'))
+            os.replace(temp_path, _with_extension(self.base_path, '.json.tmp'))
         except BaseException:
             _discard(temp_path)
             raise
