@@ -127,7 +127,7 @@ elapsed_s,V,I,V_over_I,Rs_ohm_sq,rho_ohm_cm,sigma_S_cm,V_unc_V,I_unc_A,complianc
 # spot_stats.end_reason: target_samples
 ```
 
-How this file was made (2026-11-16, development branch): the in-package simulator as a 2420 with a 12.5 Ω DUT and 0.2 % Gaussian noise, 1 mA, ten samples at 10 Hz, a 50.8 mm circular sample 525 µm thick (`fpp_diameter_cm` 5.08, which puts the rows on the F84 path, and the same circle as the `fpp_sample_*` outline), a spot 18 mm from the center. It shows the format, not a measurement: the simulator answers a read at once, so the row spacing is the sampling interval alone.
+How this file was made (2026-11-16, development branch): the in-package simulator as a 2420 with a 12.5 Ω DUT and 0.2 % Gaussian noise, 1 mA, ten samples at 10 Hz, a 50.8 mm circular sample 525 µm thick (`fpp_diameter_cm` 5.08, which puts the rows on the F84 path, and the same circle as the `fpp_sample_*` outline), a spot 18 mm from the center. It shows the format, not a measurement: the simulator answers a read at once, so the row spacing is the sampling interval alone. Files written since have `min`, `max`, `drift` and `u_drift` in each `spot_stats` group as well.
 
 Two metadata blocks: one at the top (everything known when the file is opened) and one at the bottom (written at finalize), delimited by `# --- run completed ---`. Nested values are flattened with dots. Comments use the `# ` prefix; the column header row is the first non-comment line. The `units:` line is parallel-indexed to the column header.
 
