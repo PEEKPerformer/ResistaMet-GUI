@@ -14,7 +14,7 @@ from typing import Optional
 import pyvisa
 
 from ..calculations import four_point_power_level, four_point_worst_case_power_w
-from ..formatting import format_power, four_point_power_warning
+from ..formatting import CABLE_NULL_IN_4_WIRE, format_power, four_point_power_warning
 from ..safety import FAMILY_MAX_SOURCE_V
 from ..status_word import AskedState
 
@@ -224,6 +224,8 @@ def configure_resistance(keithley, events, measurement_settings, nplc, max_sourc
         voltage_compliance_v=(float('inf') if effective_compliance is None
                               else effective_compliance),
         auto_range=bool(auto_range))
+    if measurement_type == "4-wire" and state.cable_null:
+        events.warn('cable_null_in_4_wire', f"Warning: {CABLE_NULL_IN_4_WIRE}")
     # Pull raw V and I alongside R so accuracy.py can propagate
     # the per-range V and I uncertainties into σ_R. The 2400's
     # ohms function senses V and I internally regardless of

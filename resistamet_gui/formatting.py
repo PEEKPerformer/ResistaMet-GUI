@@ -59,3 +59,11 @@ def four_point_power_warning(worst_case_w: float, warn_w: float, source_current:
     return (f"Worst-case power {format_power(worst_case_w)} (source current × voltage "
             f"compliance) is above the {format_power(warn_w)} warning threshold; {lower} "
             f"to bring it under.")
+
+
+#: Said before a run (``schema/resolve.py``) and in its log. It is a warning and
+#: not a refusal: the PySide6 window has always taken the null off here too, and
+#: a fixture can have a zero of its own.
+CABLE_NULL_IN_4_WIRE = (
+    "The cable null is taken off every reading, though a 4-wire reading does not include "
+    "the cables: R is low by it.")

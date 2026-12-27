@@ -5,6 +5,7 @@ on flowing through the shorted probe with nothing on screen to say so.
 
 The number is kept with who measured it, and the window measures it over the API.
 """
+import copy
 import threading
 import time
 
@@ -13,6 +14,8 @@ import pyvisa
 
 from resistamet_gui import output_marker
 from resistamet_gui._simulator import FakeKeithley
+from resistamet_gui.constants import DEFAULT_SETTINGS
+from resistamet_gui.schema.resolve import resolve_run_settings
 from resistamet_gui.session import ListSink, MeasurementSession, cable_null
 from resistamet_gui.session.instrument_lock import InstrumentBusy, hold_instrument
 
@@ -147,6 +150,28 @@ def test_a_record_that_cannot_be_read_is_no_record(fake_rm):
     (path,) = cable_null.default_record_dir().glob('*.json')
     path.write_text('{"resistance_ohm": 0.1')
     assert cable_null.last_measured(ADDRESS) is None
+
+
+@pytest.mark.parametrize('wires, null, warned', [
+    ('4-wire', 0.35, True), ('4-wire', 0.0, False), ('2-wire', 0.35, False)])
+def test_a_null_in_a_4_wire_run_is_taken_off_and_said(fake_rm, tmp_path, wires, null, warned):
+    """Before the run and in it; the number stays the one it has always been."""
+    profile = copy.deepcopy({key: DEFAULT_SETTINGS[key] for key in ('measurement', 'display')})
+    profile['file'] = {'auto_save_interval': 60, 'data_directory': str(tmp_path)}
+    profile['measurement'].update({
+        'sampling_rate': 100.0, 'settling_time': 0.0, 'res_auto_range': False,
+        'res_measurement_type': wires, 'res_cable_null': null})
+    preview = resolve_run_settings(profile, 'resistance', {}, strict=True).warnings
+    sink = ListSink()
+    session = MeasurementSession(sink)
+    session.start(profile, 'resistance', 's', 'Ana')
+    deadline = time.monotonic() + 10
+    while not sink.of_type('sample') and time.monotonic() < deadline:
+        time.sleep(0.01)
+    session.close()
+    assert ('cable_null_in_4_wire' in [event.payload['code'] for event in sink.of_type('log')]) is warned
+    assert bool([w for w in preview if 'res_cable_null' in w.keys]) is warned
+    assert sink.of_type('sample')[0].payload['values']['resistance'] == pytest.approx(100.0 - null)
 
 
 ASKED = {'username': 'Ana', 'test_current_a': 1e-3}
