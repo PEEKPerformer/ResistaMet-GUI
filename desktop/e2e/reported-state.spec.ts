@@ -75,3 +75,19 @@ test("van der Pauw shows 4-wire as asked until a wiring has been read, and stops
   await app.main.getByRole("button", { name: /^Measure/ }).click();
   await expect(app.main.getByRole("alert")).toContainText("Stopped: the instrument reports 2-wire.");
 });
+
+test.describe("with an instrument that takes its time", () => {
+  test.use({ instrument: { readingS: 0.25 } });
+
+  test("a sweep shows its wires as asked until its first leg is in", async ({ app }) => {
+    await app.open({ operator: "Ada", sample: "film 3", view: "sweep" });
+    await app.setField("Points", "13");
+    await app.main.getByRole("button", { name: "More" }).click();
+    await app.main.getByRole("radio", { name: "Up and back" }).check({ force: true });
+    await app.startRun();
+    await expect(item(app, "2-wire")).toHaveAttribute("data-state", "asked");
+    // The second leg is going.
+    await expect(item(app, "2-wire")).toHaveAttribute("data-state", "reported");
+    await expect(app.runBar).toContainText("On");
+  });
+});
