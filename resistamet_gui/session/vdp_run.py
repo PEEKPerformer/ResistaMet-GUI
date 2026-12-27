@@ -17,7 +17,7 @@ from ..constants import KEITHLEY_STAT_BIT_COMPLIANCE as _STAT_BIT_COMPLIANCE
 from ..data_export import (build_metadata, effective_filter_type, get_column_config,
                            make_exporter)
 from ..connection import diagnose, wrong_command_set
-from ..instrument import Keithley2400
+from ..instrument import Keithley2400, limits_of
 from ..schema.connection import ConnectionDiagnosis
 from ..system_utils import SleepInhibitor
 from ..timing import TimingSettings, steady_clock
@@ -332,9 +332,7 @@ class VdpRun:
                 'address': gpib,
                 'idn': self._instrument_idn,
                 'model': self._model_name,
-                'max_source_v': spec.max_source_v if spec else None,
-                'max_source_i': spec.max_source_i if spec else None,
-                'max_power_w': spec.max_power_w if spec else None,
+                **limits_of(spec),
             })
         except Exception:
             pass

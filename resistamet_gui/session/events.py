@@ -18,7 +18,7 @@ Non-finite floats (NaN sigma, an unmeasured temperature) serialize as ``null``;
 in-process sinks receive the real float. JSON has no NaN, and a client that
 must special-case a non-standard token is a client that will get it wrong.
 """
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -72,6 +72,9 @@ class InstrumentConnectedPayload(EventModel):
     max_source_v: Optional[float] = None
     max_source_i: Optional[float] = None
     max_power_w: Optional[float] = None
+    #: The stepped envelope behind the first two: (V, A) corners, the voltage
+    #: rising. Up to a corner's voltage, up to its current.
+    source_limits: Optional[List[Tuple[float, float]]] = None
 
 
 class LineFrequencyPayload(EventModel):

@@ -56,6 +56,12 @@ function prepare(schema, { exact }) {
       // Text is pydantic's title; a schema is a field that is called "title".
       if (typeof node.title === "string") delete node.title;
       if (exact && node.additionalProperties === true) delete node.additionalProperties;
+      if (Array.isArray(node.prefixItems)) {
+        // A tuple, in the form the generator knows.
+        node.items = node.prefixItems;
+        node.additionalItems = false;
+        delete node.prefixItems;
+      }
       // A field that can hold any value (pydantic's Any) has no type in the
       // schema, and the generator reads that as "some object".
       for (const field of Object.values(node.properties ?? {})) {

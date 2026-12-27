@@ -128,7 +128,8 @@ One sidecar drives one instrument and one run at a time.
   "last_seq": 77,
   "pending_prompt": null,
   "instrument": {"address": "GPIB0::24::INSTR", "idn": "KEITHLEY …", "model": "2420",
-                 "max_source_v": 63.0, "max_source_i": 3.15, "max_power_w": 66.0},
+                 "max_source_v": 63.0, "max_source_i": 3.15, "max_power_w": 66.0,
+                 "source_limits": [[21.0, 3.15], [63.0, 1.05]]},
   "output_may_be_on": []
 }
 ```
@@ -309,7 +310,7 @@ log:cleanup, run_ended
 | `run_started` | `mode`, `sample_name`, `username`, `settings` (the full resolved settings the run uses), `started_at`, `started_by` (the role that [started the run](#who-started-a-run); `null` for a run started without the API) | First event of a run. |
 | `log` | `level` (`info`, `warning`, `error`), `code`, `message` | Progress in words. `message` is the text a UI shows; act on `code`. |
 | `error` | `code`, `source` (`smu`, `aux`, `file`, `run`), `message`, `fatal`, `diagnosis` | Something failed. `diagnosis` is null unless [the instrument could not be reached](#when-the-instrument-cannot-be-reached). |
-| `instrument_connected` | `address`, `idn`, `model`, `max_source_v`, `max_source_i`, `max_power_w` | `*IDN?` answered. |
+| `instrument_connected` | `address`, `idn`, `model`, `max_source_v`, `max_source_i`, `max_power_w`, `source_limits` | `*IDN?` answered. `source_limits` is the DC envelope of the datasheet, `[V, A]` corners with the voltage rising: up to a corner's voltage, up to its current. |
 | `line_frequency` | `hz`, `assumed` | Continuous modes and sweep; not van der Pauw. |
 | `aux_connected` | `driver`, `address`, `channels` | An auxiliary sensor opened. |
 | `profile_changed` | `username`, `changed_by` (the role), `created`, `changes` (each `section`, `key`, `old`, `new`) | A role other than `ui` changed a profile, or added a user (`created`, with no changes). It carries the current run's `run_id` while one is going, else null. An edit by the window is not announced. |

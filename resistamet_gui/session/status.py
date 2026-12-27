@@ -11,7 +11,7 @@ report; a list is then empty. No Qt.
 ``SafetyAckFields`` is the other half of a pending prompt: what an answer to
 the touch-safety question may carry beside its choice.
 """
-from typing import Any, Dict, List, Literal, Optional
+from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from pydantic import Field, StrictBool, model_validator
 
@@ -81,6 +81,9 @@ class InstrumentInfo(EventModel):
     max_source_v: Optional[float]
     max_source_i: Optional[float]
     max_power_w: Optional[float]
+    #: The stepped envelope behind the first two: (V, A) corners, the voltage
+    #: rising. Up to a corner's voltage, up to its current.
+    source_limits: Optional[List[Tuple[float, float]]] = None
 
 
 class OutputInDoubt(EventModel):

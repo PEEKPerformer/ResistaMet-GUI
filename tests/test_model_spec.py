@@ -70,22 +70,25 @@ class TestKnownModels:
         assert spec is not None
         assert spec.max_source_v == 1100.0  # the high-V variant
 
-    # (max V, max I, max W) as printed in each model's specifications:
-    # "SOURCE/SINK LIMITS" and "MAX. OUTPUT POWER" (2450: "Maximum output
-    # power and source limits"). The 2430's 3.15 A is its DC 3 A range.
-    @pytest.mark.parametrize("model,v,i,w", [
-        ("2400", 210.0, 1.05, 22.0),
-        ("2401", 21.0, 1.05, 22.0),
-        ("2410", 1100.0, 1.05, 22.0),
-        ("2420", 63.0, 3.15, 66.0),
-        ("2425", 105.0, 3.15, 110.0),
-        ("2430", 105.0, 3.15, 110.0),
-        ("2440", 42.0, 5.25, 55.0),
-        ("2450", 210.0, 1.05, 20.0),
+    # As printed on page 1 of each model's specifications: "SOURCE/SINK
+    # LIMITS" and "MAX. OUTPUT POWER" (2450: "Maximum output power and source
+    # limits"). The 2430's 21 V / 3.15 A in DC is from the Series 2400 User's
+    # Manual, p. 6-13; its sheet has the other corner only.
+    @pytest.mark.parametrize("model,corners,w", [
+        ("2400", [(21, 1.05), (210, 0.105)], 22),
+        ("2401", [(21, 1.05)], 22),
+        ("2410", [(21, 1.05), (1100, 0.021)], 22),
+        ("2420", [(21, 3.15), (63, 1.05)], 66),
+        ("2425", [(21, 3.15), (105, 1.05)], 110),
+        ("2430", [(21, 3.15), (105, 1.05)], 110),
+        ("2440", [(10.5, 5.25), (42, 1.05)], 55),
+        ("2450", [(21, 1.05), (210, 0.105)], 20),
     ])
-    def test_limits_match_the_spec_sheets(self, model, v, i, w):
+    def test_limits_match_the_spec_sheets(self, model, corners, w):
         spec = parse_model_from_idn(f"KEITHLEY,MODEL {model},x,y")
-        assert (spec.max_source_v, spec.max_source_i, spec.max_power_w) == (v, i, w)
+        assert (list(spec.source_limits), spec.max_power_w) == (corners, w)
+        # The largest of each is at opposite ends of the envelope.
+        assert (spec.max_source_v, spec.max_source_i) == (corners[-1][0], corners[0][1])
 
     def test_every_known_model_is_pinned(self):
         assert set(known_models()) == {

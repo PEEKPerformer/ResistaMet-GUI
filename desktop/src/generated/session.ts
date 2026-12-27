@@ -61,6 +61,7 @@ export interface IdentifyReply {
   max_source_i: number | null;
   max_source_v: number | null;
   model: string | null;
+  source_limits?: [number, number][] | null;
 }
 export interface ImportChoice {
   address?: string | null;
@@ -184,6 +185,7 @@ export interface InstrumentInfo {
   max_source_i: number | null;
   max_source_v: number | null;
   model: string | null;
+  source_limits?: [number, number][] | null;
 }
 /**
  * An instrument whose output was turned on and never confirmed off.

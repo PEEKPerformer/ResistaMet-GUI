@@ -404,7 +404,7 @@ class MeasurementSession:
         Raises ``SessionBusy``, ``InstrumentBusy`` when another process holds
         the address, and ``ConnectFailed`` with the diagnosis otherwise.
         """
-        from ..instrument import Keithley2400
+        from ..instrument import Keithley2400, limits_of
 
         with self._lock:
             if self._state != 'idle':
@@ -438,12 +438,10 @@ class MeasurementSession:
                 'address': address,
                 'idn': idn,
                 'model': spec.model if spec else None,
-                'max_source_v': spec.max_source_v if spec else None,
-                'max_source_i': spec.max_source_i if spec else None,
-                'max_power_w': spec.max_power_w if spec else None,
+                **limits_of(spec),
             }
             self._instrument = InstrumentInfo(**found)
-            return found
+            return self._instrument.model_dump()
         finally:
             self._recovering = None
             with self._lock:
