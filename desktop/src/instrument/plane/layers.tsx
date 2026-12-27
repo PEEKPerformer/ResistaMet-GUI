@@ -7,6 +7,7 @@ import type { Flag, Landing } from "./landing.ts";
 import { readableRange, type Ask, type Point, type Reading } from "./operating.ts";
 import {
   boxPaths,
+  LABEL_SIZE,
   labelBox,
   loadLine,
   overlap,
@@ -189,13 +190,16 @@ export function Dots(props: {
   );
 }
 
-/** What the drawing itself cannot say, under it. */
+/** What the drawing itself cannot say, under it: of the two lines the model's
+ *  where the voltage scale leaves room for one. */
 export function Notes({ frame, height, envelope }: { frame: Frame; height: number; envelope: Envelope | null }) {
   return (
     <>
-      <text x={px(frame.cx + 14)} y={height - 32}>
-        {`axes linear below ${setting(LINEAR_V, "V")}, ${setting(LINEAR_I, "A")}`}
-      </text>
+      {height - 32 - frame.cy > 2.2 * LABEL_SIZE && (
+        <text x={px(frame.cx + 14)} y={height - 32}>
+          {`axes linear below ${setting(LINEAR_V, "V")}, ${setting(LINEAR_I, "A")}`}
+        </text>
+      )}
       <text x={px(frame.cx + 14)} y={height - 14}>
         {modelText(envelope)}
       </text>

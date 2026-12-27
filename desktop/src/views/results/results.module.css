@@ -127,7 +127,7 @@
   padding: 0 !important;
 }
 
-/* The whole cell ticks: a gloved hand does not hit 18 pixels. */
+/* The whole cell ticks: a gloved hand does not hit the box. */
 .tick label {
   display: grid;
   place-items: center;
@@ -137,8 +137,8 @@
 }
 
 .tick input {
-  width: 18px;
-  height: 18px;
+  width: 22px;
+  height: 22px;
   accent-color: var(--ink);
 }
 
@@ -159,9 +159,7 @@
   scroll-margin: 4em 0 2em;
   display: block;
   max-width: 100%;
-  overflow: hidden;
   font-weight: 600;
-  text-overflow: ellipsis;
   cursor: pointer;
 }
 

@@ -138,7 +138,7 @@ function AboveThreshold() {
     <Screen
       mode="source_v"
       output={{ state: "on", volts: "60.0 V", limit: "1 mA", above: "30 V" }}
-      facts={[{ label: "Voltage source", value: "PVDF film 7" }, { label: "Elapsed", value: "2:11" }]}
+      facts={[{ label: "Voltage source", value: "PVDF film 7", name: true }, { label: "Elapsed", value: "2:11" }]}
       pane={<RunPane show="running-hazard" />}
       strip={<AskedStrip asked={["60 V", "limit 1 mA", "2-wire", "10 Hz"]} file="1798351390_PVDF_film_7_VSRC_60V.csv" />}
     >
@@ -160,7 +160,7 @@ function Prompt() {
     <Screen
       mode="source_v"
       output={OFF}
-      facts={[{ label: "Waiting for an answer", value: "PVDF film 7" }, { label: "Operator", value: "Ana", minor: true }]}
+      facts={[{ label: "Waiting for an answer", value: "PVDF film 7", name: true }]}
       strip={<AskedStrip asked={["60 V", "limit 1 mA", "2-wire", "10 Hz", "until stopped"]} />}
       asking
     >

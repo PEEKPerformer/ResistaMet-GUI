@@ -2,7 +2,8 @@
 // the spots of a sample compare. Drawing only: a mean or an uncertainty
 // shown here is the backend's and is passed in.
 
-import { formatEngineering, formatWithUncertainty } from "../format.ts";
+import { formatEngineering } from "../format.ts";
+import { readout } from "../readout.ts";
 import { plottable } from "../reading.ts";
 import { autoRange, project, unproject, type Range } from "./axis.ts";
 import { layoutPlot, type DataColor, type Frame, type PlotFigure } from "./figure.ts";
@@ -112,6 +113,6 @@ export function readSpotPlot(spots: SpotValue[], quantity: Quantity, figure: Plo
   const panel = figure.panels[0]!;
   const y = project(plottable(spot.value), panel.scale, panel.bottom, panel.top);
   const at = project(i + 1, figure.x.scale, figure.x.from, figure.x.to);
-  const value = Number.isNaN(plottable(spot.value)) ? "no result" : formatWithUncertainty(spot.value, spot.u, quantity.unit);
+  const value = Number.isNaN(plottable(spot.value)) ? "no result" : readout({ value: spot.value, u: spot.u }, quantity.unit).text;
   return { text: `${spot.label}   ${value}`, dots: Number.isFinite(y) ? [{ x: at, y }] : [] };
 }

@@ -43,7 +43,7 @@ test("a too-conductive finding is titled as one", () => {
 test("in compliance at the smallest current, the resistance is a lower bound and nothing else was measured", () => {
   const decision = fppCurrentDecision({
     verdict: "too_resistive",
-    message: "In compliance (5 V) at 1 µA: V/I > 5e+06 Ω.",
+    message: "At the 5 V limit at 1 µA: V/I > 5e+06 Ω.",
     current_a: 1e-6,
     requested_current_a: 1e-3,
     resistance_ohm: 5e6,

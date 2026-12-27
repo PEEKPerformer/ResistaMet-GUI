@@ -3,7 +3,7 @@
 import { memo, useId } from "react";
 import { LINEAR_I, LINEAR_V } from "./axis.ts";
 import { exitPoint, type Envelope } from "./envelope.ts";
-import { graticule, hazardBands, loadLine, outlinePath, px, scaleExponents, type Frame } from "./planeGeometry.ts";
+import { graticule, loadLine, outlinePath, px, scaleExponents, type Frame, type Rect } from "./planeGeometry.ts";
 import styles from "./plane.module.css";
 
 interface Props {
@@ -13,14 +13,13 @@ interface Props {
   envelope: Envelope;
   /** False: the model is not known and the outline is a stand-in. */
   known: boolean;
-  hazardV: number;
+  hazard: readonly Rect[];
   compact: boolean;
 }
 
-export const Ground = memo(function Ground({ width, height, frame, envelope, known, hazardV, compact }: Props) {
+export const Ground = memo(function Ground({ width, height, frame, envelope, known, hazard, compact }: Props) {
   const id = useId();
   const path = outlinePath(frame, envelope);
-  const bands = hazardBands(frame, envelope, hazardV);
   const rays = scaleExponents(envelope)
     .filter((e) => !compact || e % 3 === 0)
     .map((e) => {
@@ -46,7 +45,7 @@ export const Ground = memo(function Ground({ width, height, frame, envelope, kno
       <path className={styles.dots} d={graticule(frame, envelope)} />
       <path className={styles.rays} d={rays.join("")} />
       <g clipPath={`url(#${id}range)`}>
-        {bands.map((band) => (
+        {hazard.map((band) => (
           <rect
             key={band.left}
             className={styles.hazard}

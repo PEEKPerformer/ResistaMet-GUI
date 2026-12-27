@@ -17,7 +17,7 @@ test("groups over the limit are marked", () => {
 });
 
 test("an invalid result is not a comparison at all: it says why", () => {
-  const reason = "voltage compliance at V_32,41: those readings are the 5 V limit, not the sample";
+  const reason = "at V_32,41 the voltage limit was reached: those readings are the 5 V limit, not the sample";
   const verdict = vdpVerdict({ ...RESULT, valid: false, invalid_reason: reason, homogeneous: false, asymmetry_pct: 0 });
   assert.deepEqual(verdict, { tone: "danger", label: "Invalid result", detail: reason });
 });

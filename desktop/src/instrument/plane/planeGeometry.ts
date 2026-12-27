@@ -220,14 +220,18 @@ export function hatching(a: XY, b: XY, sign: 1 | -1, tick: number): string {
   return d;
 }
 
-/** The parts of the plane at or above the voltage that is dangerous to touch.
- *  None when the model does not reach it, or for a threshold of 0, which
- *  switches the warning off. */
-export function hazardBands(frame: Frame, envelope: Envelope, thresholdV: number): Rect[] {
+/** The parts of the plane at or above the voltage that is dangerous to touch,
+ *  on the sides where what is asked for can get there: on a 1 V screen there
+ *  is nothing to warn of. None when the model does not reach it, or for a
+ *  threshold of 0, which switches the warning off. */
+export function hazardBands(frame: Frame, envelope: Envelope, thresholdV: number, boxes: readonly Box[]): Rect[] {
   if (!(thresholdV > 0) || thresholdV >= envelope.maxV) return [];
   const [top, bottom] = [frame.y(envelope.maxI), frame.y(-envelope.maxI)];
-  return [
-    { left: frame.x(thresholdV), right: frame.x(envelope.maxV), top, bottom },
-    { left: frame.x(-envelope.maxV), right: frame.x(-thresholdV), top, bottom },
-  ];
+  return boxes
+    .filter(({ corner }) => Math.abs(corner.v) >= thresholdV)
+    .map(({ sign }) =>
+      sign > 0
+        ? { left: frame.x(thresholdV), right: frame.x(envelope.maxV), top, bottom }
+        : { left: frame.x(-envelope.maxV), right: frame.x(-thresholdV), top, bottom },
+    );
 }

@@ -73,8 +73,8 @@ export function toSignificant(value: number, digits: number): string {
   if (!Number.isFinite(value)) return "—";
   if (value === 0) return "0";
   const magnitude = Math.floor(Math.log10(Math.abs(value)));
-  const decimals = Math.max(0, digits - 1 - magnitude);
-  return value.toFixed(Math.min(decimals, 12));
+  const text = value.toFixed(Math.min(Math.max(0, digits - 1 - magnitude), 12));
+  return Number(text) === 0 ? "0" : text;
 }
 
 /** Elapsed seconds as h:mm:ss or m:ss. */
@@ -100,16 +100,4 @@ export const fileName = (path: string | null | undefined): string | undefined =>
 /** The time of day, "14:31:52". */
 export function clockTime(ms: number): string {
   return new Date(ms).toLocaleTimeString(undefined, { hour12: false });
-}
-
-/** A mean with its uncertainty under one prefix, the mean carried to the
- *  uncertainty's second significant figure: "5.6512 ± 0.0036 Ω/sq". Without
- *  a usable uncertainty it is the plain value. */
-export function formatWithUncertainty(mean: number | null | undefined, u: number | null | undefined, unit = ""): string {
-  if (typeof mean !== "number" || !Number.isFinite(mean)) return "—";
-  if (typeof u !== "number" || !Number.isFinite(u) || u <= 0) return formatEngineering(mean, unit);
-  const { scale, prefix } = prefixFor(Math.max(Math.abs(mean), u), unit);
-  const decimals = Math.min(9, Math.max(0, 1 - Math.floor(Math.log10(u / scale))));
-  const suffix = prefix + unit ? ` ${prefix}${unit}` : "";
-  return `${(mean / scale).toFixed(decimals)} ± ${(u / scale).toFixed(decimals)}${suffix}`;
 }

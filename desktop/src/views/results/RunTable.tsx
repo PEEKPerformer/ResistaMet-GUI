@@ -8,6 +8,7 @@ import type { RunEntry } from "../../generated/results";
 import { sentence } from "../../lib/format";
 import { listRows, step, type ListRow } from "../../lib/results/rows";
 import { endingOf, figureWords, measuredWith } from "../../lib/results/words";
+import { Shortened } from "../../ui";
 import styles from "./results.module.css";
 
 export interface RunTableProps {
@@ -134,7 +135,7 @@ function RunRow({ row, operators, open, reached, onOpen, ticked, onTick, filmOpe
       <td className={styles.time}>{time}</td>
       <td className={styles.sample}>
         <button type="button" data-name="true" tabIndex={tab} aria-current={open ? "true" : undefined}>
-          {name}
+          <Shortened>{name}</Shortened>
         </button>
         {operators && film === null ? <span className={styles.who}>{run.operator ?? run.folder}</span> : null}
         <Note run={run} />

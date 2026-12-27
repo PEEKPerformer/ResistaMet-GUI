@@ -98,7 +98,7 @@ class TestVersions:
 @pytest.mark.parametrize("one, other", [
     ('Bias +5 V', 'Bias -5 V'),
     ('Leak at 1 µA', 'Leak at 1 A'),
-    ('Van der Pauw', 'Van der Pauw?'),                                      # a shipped one's
+    ('Resistance over time', 'Resistance over time?'),                      # a shipped one's
     ('Anneal in forming gas, ' * 3 + 'I', 'Anneal in forming gas, ' * 3 + 'II'),
 ])
 @pytest.mark.parametrize("shared", [False, True])

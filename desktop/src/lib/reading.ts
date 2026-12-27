@@ -24,12 +24,12 @@ export function plottable(raw: unknown): number {
  *  or why there is no reading. */
 type SampleFlag = NonNullable<SamplePayload["compliance"]> | "OVERFLOW" | "MISSING";
 
-/** Only the operator's own limit is called compliance. */
+/** Only the operator's own limit is called a limit. */
 const FLAG_TEXT: Record<Exclude<SampleFlag, "OK">, string> = {
   STATE_MISMATCH: "reported state not as asked",
-  V_COMP: "voltage compliance",
-  I_COMP: "current compliance",
-  COMP: "compliance",
+  V_COMP: "at the voltage limit",
+  I_COMP: "at the current limit",
+  COMP: "at the limit",
   OVP: "held by overvoltage protection",
   RANGE_COMP: "held by the measurement range",
   OVERRANGE: "over range",

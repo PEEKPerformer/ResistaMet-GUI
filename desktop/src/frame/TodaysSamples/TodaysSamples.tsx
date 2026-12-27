@@ -5,6 +5,7 @@ import type { CSSProperties } from "react";
 import { axisLabels } from "../../lib/format";
 import { readout } from "../../lib/readout";
 import { sampleScale, type SampleScale } from "../../lib/sampleScale";
+import { Shortened } from "../../ui";
 import styles from "./TodaysSamples.module.css";
 
 export interface TodaysSample {
@@ -93,7 +94,10 @@ function Row({ sample, unit, scale, onOpen }: RowProps) {
   const words = (
     <>
       <span className={styles.name}>
-        <b>{name}</b> <small>{time}</small>
+        <b>
+          <Shortened>{name}</Shortened>
+        </b>{" "}
+        <small>{time}</small>
       </span>
       <span className={styles.value}>
         {value === null ? null : <span>{readout({ value, u }, unit).text}</span>}

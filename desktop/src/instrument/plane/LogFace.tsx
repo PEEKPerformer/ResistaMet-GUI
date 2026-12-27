@@ -59,9 +59,10 @@ function LogFace(props: LargeProps & SmallProps & { large: boolean }) {
     };
     // Nothing happens under zero amps when only positive levels are asked for.
     const upperHalf = large && boxes.every((box) => box.sign > 0);
-    return { known, envelope, boxes, frame: frameOf(area, envelope, upperHalf ? 0.86 : 0.5, large ? 40 : 8) };
-  }, [limits, ask, width, height, large, compact]);
-  const { known, envelope, frame } = plan;
+    const frame = frameOf(area, envelope, upperHalf ? 0.86 : 0.5, large ? 40 : 8);
+    return { known, envelope, boxes, frame, hazard: hazardBands(frame, envelope, hazardV, boxes) };
+  }, [limits, ask, width, height, large, compact, hazardV]);
+  const { known, envelope, frame, hazard } = plan;
 
   // Auto-ohms picks its own current, and each reading says which.
   const answered = ask !== null && plan.boxes.length === 0 && reading !== null && Math.abs(reading.i) > 0;
@@ -83,7 +84,7 @@ function LogFace(props: LargeProps & SmallProps & { large: boolean }) {
         frame={frame}
         envelope={envelope}
         known={known !== null}
-        hazardV={hazardV}
+        hazard={hazard}
         compact={compact}
       />
       <svg
@@ -148,7 +149,7 @@ function LogFace(props: LargeProps & SmallProps & { large: boolean }) {
           envelope={known}
           last={last}
           frame={frame}
-          clearOf={hazardBands(frame, envelope, hazardV)[1]?.right ?? 0}
+          clearOf={hazard.find(({ left }) => left < frame.cx)?.right ?? 0}
         />
       )}
       {!large && reading !== null && <Withheld reading={reading} frame={frame} />}

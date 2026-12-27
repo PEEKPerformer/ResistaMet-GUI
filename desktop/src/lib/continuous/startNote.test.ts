@@ -23,7 +23,7 @@ test("the backend's word on asking goes before the profile's silence", () => {
 
 test("a rate the settings cannot reach is said with the one they can", () => {
   const asked = (warnings: { keys: string[]; message: string }[]) => rateNote({ derived: { max_rate_hz: 5.237 }, warnings });
-  assert.equal(asked([{ keys: ["sampling_rate", "nplc"], message: "" }]), "At most 5.2\u00a0Hz with these settings.");
+  assert.equal(asked([{ keys: ["sampling_rate", "nplc"], message: "" }]), "Reads at about 5.2\u00a0Hz.");
   assert.equal(asked([]), null);
   assert.equal(asked([{ keys: ["aux_log_enabled"], message: "" }]), null);
 });

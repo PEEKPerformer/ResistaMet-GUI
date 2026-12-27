@@ -16,8 +16,14 @@
 }
 
 .facts div {
-  min-width: 0;
+  flex: none;
   white-space: nowrap;
+}
+
+.facts [data-name="true"] {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .facts dt {
@@ -27,15 +33,18 @@
 }
 
 .facts dd {
-  overflow: hidden;
   font-size: var(--type-title);
   font-weight: 600;
   line-height: 1.2;
-  text-overflow: ellipsis;
+}
+
+/* What is measured and for how long, to be read from a metre away. */
+.facts[data-running="true"] div:not([data-plate="true"]) dd {
+  font-size: calc(var(--type-lamp) * 0.8);
+  line-height: 1.1;
 }
 
 .facts [data-plate="true"] {
-  flex: none;
   padding: 3px var(--space-3) 5px;
   border-radius: var(--round-key);
   box-shadow: inset 0 0 0 2px var(--ink);

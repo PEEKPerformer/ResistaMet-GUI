@@ -180,7 +180,7 @@ test("a plain resistance run is not the test's, nor the test's a plain one", asy
 });
 
 test("the van der Pauw test is measured wiring by wiring, and its result is not said twice", async ({ app, backend }) => {
-  await begin(app, backend, "Van der Pauw", "film 3");
+  await begin(app, backend, "Van der Pauw (F76)", "film 3");
   await app.startRun();
   for (let n = 1; n <= 4; n++) await app.measureWiring(n);
   await expect(app.testResult).toContainText("It does not measure the Hall coefficient.");

@@ -1,3 +1,4 @@
+/* More opens over the fields, so that Start and the keys stay where they are. */
 .strip {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -9,6 +10,7 @@
 
 .fields {
   display: flex;
+  grid-row: 2;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: var(--space-2) var(--space-3);
@@ -16,6 +18,7 @@
 
 .start {
   display: flex;
+  grid-row: 2;
   align-items: center;
   gap: var(--space-4);
 }
@@ -42,10 +45,11 @@
   align-items: flex-end;
   gap: var(--space-2) var(--space-4);
   max-height: 38vh;
-  margin-top: calc(1.4 * var(--type-label));
-  padding-top: var(--space-3);
+  margin-bottom: var(--space-3);
+  /* At the foot, room for a refused number's line. */
+  padding-bottom: calc(1.4 * var(--type-label));
   overflow: auto;
-  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
 
 @media (max-width: 1199px) {

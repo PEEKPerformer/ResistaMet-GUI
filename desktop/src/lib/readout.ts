@@ -32,7 +32,8 @@ interface Readout {
 /** What a 2400 returns for "no number": over range, or not measured. */
 const OVERFLOW = 9.9e37;
 
-const DECIMALS_MAX = 9;
+/** The figures a 2400 sends of a reading. No number here has more. */
+const DIGITS_SENT = 7;
 
 /** A number without a unit, such as a gauge factor, takes no prefix: 0.5 is
  *  not "500 m". */
@@ -45,18 +46,20 @@ export function readout({ value, u, bound }: Reading, unit = "", digits = 5): Re
     const { number, unit: shown } = plain(value, unit, Math.min(digits, 3));
     return { bound, sure: number, doubtful: "", uncertainty: null, unit: shown, text: join(`${bound} ${number}`, shown) };
   }
-  if (typeof u !== "number" || !Number.isFinite(u) || u <= 0) {
+  const doubt = typeof u === "number" && Number.isFinite(u) ? u : 0;
+  const largest = Math.max(Math.abs(value), doubt);
+  const { scale, prefix } = prefixFor(largest, unit);
+  // The power of ten of the uncertainty's first figure, once rounded to two:
+  // 0.0996 is 0.10, whose first figure is in the tenths.
+  const first = powerOf(doubt / scale, 1);
+  const decimals = Math.max(0, Math.min(1 - first, DIGITS_SENT - 1 - powerOf(largest / scale, DIGITS_SENT - 1)));
+  const uncertainty = (doubt / scale).toFixed(decimals);
+  // None, or less than the last digit sent: what rounding left over.
+  if (!(Number(uncertainty) > 0)) {
     const { number, unit: shown } = plain(value, unit, digits);
     return { bound: "", sure: number, doubtful: "", uncertainty: null, unit: shown, text: join(number, shown) };
   }
-
-  const { scale, prefix } = prefixFor(Math.max(Math.abs(value), u), unit);
-  // The power of ten of the uncertainty's first figure, once rounded to two:
-  // 0.0996 is 0.10, whose first figure is in the tenths.
-  const first = Number((u / scale).toExponential(1).split("e")[1]);
-  const decimals = Math.min(DECIMALS_MAX, Math.max(0, 1 - first));
   const number = minus((value / scale).toFixed(decimals));
-  const uncertainty = (u / scale).toFixed(decimals);
   const cut = Math.max(signLength(number), positionOf(first, number));
   return {
     bound: "",
@@ -67,6 +70,10 @@ export function readout({ value, u, bound }: Reading, unit = "", digits = 5): Re
     text: join(`${number} ± ${uncertainty}`, prefix + unit),
   };
 }
+
+/** The power of ten of a number's first figure, once rounded to so many
+ *  decimals of it. */
+const powerOf = (x: number, decimals: number): number => Number(x.toExponential(decimals).split("e")[1]);
 
 /** Where in `number` the digit of a power of ten stands. */
 function positionOf(power: number, number: string): number {

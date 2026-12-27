@@ -38,6 +38,14 @@ test("without an uncertainty no digit is set apart", () => {
   }
 });
 
+// Every reading in the traces taken from the instrument (tests/fixtures) has
+// seven figures.
+test("no number has more digits than the instrument sends", () => {
+  assert.equal(readout({ value: 100.0000004, u: 3e-9 }, "Ω").text, "100.00 Ω");
+  assert.equal(readout({ value: 100.00004, u: 1e-4 }, "Ω").text, "100.0000 ± 0.0001 Ω");
+  assert.equal(readout({ value: 1.0002061, u: 2.4e-6 }, "V").text, "1.000206 ± 0.000002 V");
+});
+
 test("a bound says so and claims no uncertainty", () => {
   const shown = readout({ value: 5012, u: 3, bound: "≥" }, "Ω");
   assert.deepEqual([shown.bound, shown.sure, shown.doubtful, shown.uncertainty, shown.unit], ["≥", "5.01", "", null, "kΩ"]);

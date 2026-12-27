@@ -782,7 +782,7 @@ def test_a_van_der_pauw_reading_held_by_the_range_spoils_the_result(run):
     result = outcome.sink.of_type('vdp_result')[0].payload
     assert result['valid'] is False and result['compliance'] is True
     assert 'measurement range' in result['invalid_reason']
-    assert 'voltage compliance' not in result['invalid_reason']
+    assert 'voltage limit' not in result['invalid_reason']
 
 
 def test_the_current_finder_does_not_choose_from_a_reading_the_range_held(run):

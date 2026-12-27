@@ -46,7 +46,7 @@ export function LampFace({ width, height, limits, ask, reported, output, reading
         d={outlinePath(frame, envelope)}
       />
       <path className={styles.lampAxis} d={`M1 ${px(frame.cy)}H${width - 1}M${px(frame.cx)} 1V${height - 1}`} />
-      {hazardBands(frame, { ...envelope, maxI: envelope.corners[envelope.corners.length - 1]!.i }, hazardV).map(
+      {hazardBands(frame, { ...envelope, maxI: envelope.corners[envelope.corners.length - 1]!.i }, hazardV, boxes).map(
         (band) => (
           <rect
             key={band.left}

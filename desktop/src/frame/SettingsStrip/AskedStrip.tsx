@@ -1,6 +1,7 @@
 // The strip during a run: what was asked for, in one line, and where the
 // readings go. Nothing in it can be changed.
 
+import { Shortened } from "../../ui";
 import styles from "./AskedStrip.module.css";
 
 export interface AskedStripProps {
@@ -20,9 +21,9 @@ export function AskedStrip({ asked, file }: AskedStripProps) {
         ))}
       </ul>
       {file ? (
-        <p className={styles.file}>
-          <b>{file}</b>
-        </p>
+        <b className={styles.file}>
+          <Shortened ending={24}>{file}</Shortened>
+        </b>
       ) : null}
     </section>
   );

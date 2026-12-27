@@ -191,12 +191,16 @@ test("an unknown limit leaves the box open to the model's own", () => {
   assert.equal(boxesOf(amps(1e-3, null), M2420)[0]!.corner.v, 63);
 });
 
-test("the hazard zone begins at the threshold and ends with the model", () => {
+test("the hazard zone begins at the threshold and ends with the model, on the sides the ask reaches it", () => {
   const f = frameOf(AREA, M2420);
-  const [right, left] = hazardBands(f, M2420, 30);
-  assert.deepEqual([right!.left, right!.right, left!.left, left!.right], [f.x(30), 800, 0, f.x(-30)]);
-  assert.deepEqual(hazardBands(f, M2420, 0), [], "switched off");
-  assert.deepEqual(hazardBands(f, M2420, 63), [], "out of the model's reach");
+  const zone = (ask: Ask, threshold = 30) => hazardBands(f, M2420, threshold, boxesOf(ask, M2420)).map(({ left, right }) => [left, right]);
+  const [above, below] = [[f.x(30), 800], [0, f.x(-30)]];
+  assert.deepEqual(zone(amps(1e-3, 60)), [above]);
+  assert.deepEqual(zone(amps(-1e-3, 30)), [below]);
+  assert.deepEqual(zone(sweep(-40, 40)), [above, below]);
+  assert.deepEqual(zone(sweep(0, 1)), []);
+  assert.deepEqual(zone(amps(1e-3, 60), 0), [], "switched off");
+  assert.deepEqual(zone(amps(1e-3, 60), 63), [], "out of the model's reach");
 });
 
 /** Start of each tick, and where its other end is. */

@@ -124,7 +124,7 @@ Measures the sheet resistance of a film at one place with an in-line four-point 
 
 - ASTM F84, for silicon wafers: the source of the size, thickness and temperature factors.
 
-### Van der Pauw
+### Van der Pauw (F76)
 
 `van_der_pauw`, version 1; mode: Van der Pauw.
 

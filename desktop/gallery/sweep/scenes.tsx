@@ -85,7 +85,7 @@ function Going({ back }: { back: boolean }) {
     <Screen
       output={ON}
       mode="sweep"
-      facts={[{ label: "I-V sweep", value: "contact B2" }, { label: "Operator", value: "Ana", minor: true }, { label: "Elapsed", value: back ? "0:12" : "0:04" }]}
+      facts={[{ label: "I-V sweep", value: "contact B2", name: true }, { label: "Elapsed", value: back ? "0:12" : "0:04" }]}
       pane={<Pane compared={{ chosen: {}, onToggle: nothing }} />}
       strip={<AskedStrip asked={askedWords(SETTINGS, ask, { points: 41, legs: 2 })} file={NAME} />}
     >
@@ -112,7 +112,7 @@ function Result({ name }: { name: string }) {
     <Screen
       output={OFF}
       mode="sweep"
-      facts={[{ label: "I-V sweep", value: "contact B2" }, { label: "Operator", value: "Ana", minor: true }]}
+      facts={[{ label: "I-V sweep", value: "contact B2", name: true }]}
       pane={<Pane current={current} compared={{ chosen, onToggle: (id) => setChosen((now) => ({ ...now, [id]: !behind.includes(id) })) }} />}
       strip={<Strip sample="contact B3" after="run-12" />}
     >

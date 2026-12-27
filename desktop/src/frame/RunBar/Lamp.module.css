@@ -50,6 +50,14 @@
   border-bottom: 0;
 }
 
+/* The limit, too, is read from where the sample is, unless so much is said
+   that the sample's name would have no room. */
+.lamp[data-edge="on"] [data-long="false"],
+.lamp[data-edge="hazard"] [data-long="false"] {
+  font-size: var(--type-title);
+  line-height: 1.1;
+}
+
 .lamp[data-edge="on"] {
   background: var(--lit);
   color: var(--on-lit);

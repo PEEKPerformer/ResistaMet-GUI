@@ -50,6 +50,13 @@ export function Rail<Id extends string>({ groups, foot = [], log, current, live 
   useEffect(() => {
     here.current?.scrollIntoView({ block: "nearest" });
   }, [current, count]);
+  // Where the tests have to scroll, one that is cut by the edge is left out.
+  const tests = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const seen = new IntersectionObserver((list) => list.forEach(({ target, intersectionRatio }) => target.toggleAttribute("data-cut", intersectionRatio < 0.98)), { root: tests.current, threshold: 0.98 });
+    tests.current?.querySelectorAll("li").forEach((entry) => seen.observe(entry));
+    return () => seen.disconnect();
+  }, [count]);
   const entry = ({ id, label, icon }: RailEntry<Id>, test = false) => (
     <li key={id}>
       <button type="button" ref={id === current ? here : undefined} className={styles.entry} aria-current={id === current ? "page" : undefined} onClick={() => onGo(id)}>
@@ -69,7 +76,7 @@ export function Rail<Id extends string>({ groups, foot = [], log, current, live 
       <Brand simulated={simulated} />
       <div className={styles.groups}>
         {groups.map((group) => (
-          <section key={group.label} aria-label={group.label} data-tests={group.tests}>
+          <section key={group.label} ref={group.tests ? tests : undefined} aria-label={group.label} data-tests={group.tests}>
             <h2 className={styles.heading}>{group.label}</h2>
             <ul>{group.entries.map((e) => entry(e, group.tests))}</ul>
           </section>

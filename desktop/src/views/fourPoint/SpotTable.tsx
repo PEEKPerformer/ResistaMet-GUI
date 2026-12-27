@@ -65,7 +65,7 @@ export function SpotTable({ spots, live, readings, edgeWarnPct, selected, onSele
     },
     {
       id: "rs",
-      head: "Rs, Ω/sq",
+      head: "Rs,\u00a0Ω/sq",
       cell: ({ spot, live: running }) => {
         const [mean, u] = running ? [running.mean, running.u] : [spot?.stats.rs.mean ?? null, spot?.stats.rs.u_total];
         const { sure, doubtful, uncertainty, unit } = readout({ value: mean, u }, "Ω/sq", 4);
@@ -91,7 +91,7 @@ export function SpotTable({ spots, live, readings, edgeWarnPct, selected, onSele
     },
     {
       id: "readings",
-      head: ends ? `Readings, ${ends.low} to ${ends.high}` : "Readings",
+      head: ends ? `Readings, ${ends.low}\u00a0to\u00a0${ends.high}` : "Readings",
       text: true,
       cell: ({ spot, live: running }) => {
         if (running === null && spot?.excluded) return <em className={styles.why}>{spot.excluded.reason}</em>;

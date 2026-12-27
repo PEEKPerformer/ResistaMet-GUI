@@ -39,8 +39,7 @@ export const IDLE_FACTS: readonly Fact[] = [
 ];
 
 export const runFacts = (time: Fact): readonly Fact[] => [
-  { label: "Resistance", value: "wafer A3" },
-  { label: "Operator", value: "Ana", minor: true },
+  { label: "Resistance", value: "wafer A3", name: true },
   time,
 ];
 

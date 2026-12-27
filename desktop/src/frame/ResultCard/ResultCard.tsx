@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import type { Reading } from "../../lib/readout";
-import { Key, Readout, Stat, Stats, type ReadoutProps, type StatProps } from "../../ui";
+import { Key, Readout, Shortened, Stat, Stats, type ReadoutProps, type StatProps } from "../../ui";
 import { Caption } from "../Display/Display";
 import styles from "./ResultCard.module.css";
 
@@ -45,7 +45,9 @@ export function FileLine({ file, onOpenFolder, onCopy, copied = false }: Pick<Re
   return (
     <div className={styles.file}>
       <div>
-        <b>{file.name}</b>
+        <b>
+          <Shortened ending={24}>{file.name}</Shortened>
+        </b>
         <span>{file.note}</span>
       </div>
       {onOpenFolder ? (

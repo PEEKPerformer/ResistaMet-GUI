@@ -214,8 +214,8 @@ class Wirings:
         for flag, labels in _by_flag(readings).items():
             at = ', '.join(labels)
             if flag == 'V_COMP':
-                reasons.append(f"voltage compliance at {at}: those readings are the "
-                               f"{self._v_limit:g} V limit, not the sample")
+                reasons.append(f"at {at} the voltage limit was reached: those readings are "
+                               f"the {self._v_limit:g} V limit, not the sample")
             elif flag in OTHER_LIMITS:
                 reasons.append(f"at {at} {OTHER_LIMITS[flag].words}")
             elif flag == 'STATE_MISMATCH':

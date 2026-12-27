@@ -16,15 +16,11 @@
 }
 
 .file b {
-  display: block;
-  overflow: hidden;
   font-weight: 600;
   line-height: 1.25;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.file span {
+.file div > span {
   color: var(--ink-2);
   font-size: var(--type-label);
   line-height: 1.2;

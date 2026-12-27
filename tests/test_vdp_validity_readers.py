@@ -92,7 +92,7 @@ class TestTheSummarySaysInvalid:
         summary = summarise(_file_lines(sink))
         result = summary['result']
         assert result['valid'] is False
-        assert 'compliance at V_32,41' in result['invalid_reason']
+        assert 'at V_32,41 the voltage limit was reached' in result['invalid_reason']
         assert result['compliance_readings'] == ['V_32,41']
         assert result['headline'].startswith('INVALID result: ')
         assert result['invalid_reason'] in result['headline']

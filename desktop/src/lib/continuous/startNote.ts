@@ -10,12 +10,12 @@ export function startNote(resolved: Resolved | null, nowMs: number): string | un
   return [hazardNote(resolved, nowMs), rateNote(resolved)].filter(Boolean).join(" ") || undefined;
 }
 
-/** The backend's figure for the most readings a second these settings allow,
- *  once more are asked for. */
+/** The rate there will be, once more is asked for than these settings allow:
+ *  the backend's figure for the most they do. */
 export function rateNote(resolved: Pick<Resolved, "derived" | "warnings"> | null): string | null {
   const most = resolved?.derived.max_rate_hz;
   if (typeof most !== "number" || !resolved!.warnings.some((warning) => warning.keys.includes("sampling_rate"))) return null;
-  return `At most ${Number(most.toPrecision(2))}\u00a0Hz with these settings.`;
+  return `Reads at about ${Number(most.toPrecision(2))}\u00a0Hz.`;
 }
 
 export function hazardNote(resolved: Pick<Resolved, "hazard" | "settings"> | null, nowMs: number): string | null {
