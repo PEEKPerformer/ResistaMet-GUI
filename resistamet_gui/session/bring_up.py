@@ -95,19 +95,30 @@ def line_frequency(keithley, events) -> float:
     return line_hz
 
 
-def reset(keithley, events, auto_zero, output_in_doubt: bool,
-          spec: Optional[ModelSpec] = None) -> None:
-    """A known state: *RST, an empty error queue, and what every mode shares.
+def reset_as_selected(keithley, spec: Optional[ModelSpec]) -> bool:
+    """*RST and an empty error queue, at the terminals that were selected.
 
-    The *RST selects the front terminals (manual Table 18-5). On the 2400
-    series, which ``spec`` tells, the ones that were selected stay selected.
-
-    ``output_in_doubt``: the last run at this address could not confirm its
-    output off. The *RST settles it, and the log says so.
+    The *RST selects the front ones (manual Table 18-5). On the 2400 series,
+    which ``spec`` tells, the ones a person selected stay selected. True when
+    those are the rear ones.
     """
     rear = (spec is not None and spec.family == '2400'
             and keithley.query(":ROUT:TERM?").strip().upper().startswith('REAR'))
     keithley.write("*RST"); time.sleep(0.5)
+    keithley.write("*CLS")
+    if rear:
+        keithley.write(":ROUT:TERM REAR")
+    return rear
+
+
+def reset(keithley, events, auto_zero, output_in_doubt: bool,
+          spec: Optional[ModelSpec] = None) -> None:
+    """A known state: ``reset_as_selected``, and what every mode shares.
+
+    ``output_in_doubt``: the last run at this address could not confirm its
+    output off. The *RST settles it, and the log says so.
+    """
+    rear = reset_as_selected(keithley, spec)
     if output_in_doubt:
         # *RST is the first write of the run and leaves the output off on
         # this family, so the source the last run could not turn off is
@@ -115,9 +126,7 @@ def reset(keithley, events, auto_zero, output_in_doubt: bool,
         # record has it.
         events.log('output_off_recovered',
             "Output turned OFF after the previous run lost its link.")
-    keithley.write("*CLS")
     if rear:
-        keithley.write(":ROUT:TERM REAR")
         events.log('rear_terminals', "Measuring at the REAR terminals, as selected.")
     # Auto zero: ON (accurate), ONCE (fast), OFF (fastest)
     azer = str(auto_zero).upper()

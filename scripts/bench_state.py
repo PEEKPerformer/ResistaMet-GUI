@@ -61,7 +61,7 @@ from resistamet_gui.instrument import (  # noqa: E402
     Keithley2400, limits_of, parse_model_from_idn,
 )
 from resistamet_gui.session.bring_up import (  # noqa: E402
-    lock_front_panel, release_front_panel,
+    lock_front_panel, release_front_panel, reset_as_selected,
 )
 from resistamet_gui.session.configure import rejected_settings  # noqa: E402
 from resistamet_gui.session.read_back import (  # noqa: E402
@@ -317,6 +317,12 @@ def settings(keithley, report, _args, _hands):
     front = keithley.query(':ROUT:TERM?')
     report.item('*RST goes from the rear terminals to the front ones',
                 (rear, front) == ('REAR', 'FRON'), f':ROUT:TERM? {rear}, then {front}')
+    keithley.write(':ROUT:TERM REAR')
+    reset_as_selected(keithley, keithley.detect_model())
+    kept = keithley.query(':ROUT:TERM?')
+    report.item('a run, and a cable null, stay at the rear terminals when those are selected',
+                kept == 'REAR', f':ROUT:TERM? {kept}')
+    keithley.write('*RST')
     keithley.write('*CLS')
     report.item('*ESR? is 0 after *CLS', int(float(keithley.query('*ESR?'))) == 0)
     keithley.write(':RESISTAMET:NONSENSE 1')

@@ -1,5 +1,4 @@
 import re
-import time
 from dataclasses import dataclass
 from typing import Any, Dict, NamedTuple, Optional, Tuple
 
@@ -143,10 +142,6 @@ class VisaInstrument:
 
     def idn(self) -> str:
         return self.query("*IDN?").strip()
-
-    def reset_and_clear(self):
-        self.write("*RST"); time.sleep(0.5)
-        self.write("*CLS")
 
     def write(self, cmd: str):
         return self.dev.write(cmd)

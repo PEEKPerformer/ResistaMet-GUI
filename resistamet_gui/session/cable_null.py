@@ -17,6 +17,7 @@ from ..connection import ConnectFailed, diagnose
 from ..constants import KEITHLEY_COMPLIANCE_MAGIC_NUMBER
 from ..instrument import Keithley2400
 from ..schema.connection import ConnectionDiagnosis
+from .bring_up import reset_as_selected
 from .events import EventModel
 from .instrument_lock import address_file_stem, canonical_address, hold_instrument
 
@@ -112,7 +113,7 @@ def measure(address: str, test_current: float, measured_by: str, visa_library: s
 
 
 def _read(instrument: Keithley2400, test_current: float) -> float:
-    instrument.reset_and_clear()
+    reset_as_selected(instrument, instrument.detect_model())
     instrument.write(":SENS:FUNC:CONC OFF")
     instrument.write(":SENS:FUNC 'RES'")
     instrument.write(":SENS:RES:MODE MAN")

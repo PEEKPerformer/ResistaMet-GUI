@@ -64,6 +64,32 @@ def test_a_good_reading(fake_rm, closed):
     assert closed == [instrument] and _lock_is_free()
 
 
+@pytest.mark.parametrize('idn, asked', [
+    ('KEITHLEY INSTRUMENTS INC.,MODEL 2400,1,C30   Mar 17 2006 09:29:29/A02  /K/J', 1),
+    # Nobody has tried it on one: it is left as it was.
+    ('KEITHLEY INSTRUMENTS,MODEL 2450,04420000,1.7.12b', 0)])
+def test_it_is_measured_at_the_terminals_that_were_selected(fake_rm, idn, asked):
+    """The probe is at the rear, and so is the next run: *RST selects the front."""
+    fake_rm._idn = idn
+    at = []
+
+    def rear(dev):
+        dev.set_terminals('REAR')
+        write = dev.write
+
+        def hooked(cmd):
+            if cmd == ':OUTP ON':
+                at.append(dev.state['rout_term'])
+            return write(cmd)
+        dev.write = hooked
+    fake_rm.on_open = rear
+    assert _measure().error is None
+    (instrument,) = fake_rm.opened
+    commands = [cmd for _op, cmd in instrument.command_log]
+    assert commands.count(':ROUT:TERM?') == asked
+    assert at == [instrument.state['rout_term']] == ['REAR' if asked else 'FRON']
+
+
 @pytest.mark.parametrize('failing', [':READ?', ':OUTP ON', ':SENS:RES:NPLC 10'])
 def test_a_failure_part_way_turns_the_output_off_and_lets_go(fake_rm, closed, monkeypatch,
                                                              failing):

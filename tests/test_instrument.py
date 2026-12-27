@@ -47,16 +47,6 @@ class TestVisaInstrument:
         finally:
             inst.close()
 
-    def test_reset_and_clear_sequence(self, fake_rm):
-        inst = VisaInstrument("GPIB0::24::INSTR").connect()
-        try:
-            inst.reset_and_clear()
-            cmds = [c for op, c in inst.dev.command_log if op == "write"]
-            assert cmds[0] == "*RST"
-            assert "*CLS" in cmds
-        finally:
-            inst.close()
-
 
 # ------------------------------------------------ the live resistance configure
 
