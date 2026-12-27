@@ -1,0 +1,136 @@
+// One run of the record: its result as its own screen showed it, and on demand
+// its settings and everything its file says.
+
+import { useState } from "react";
+import { useApi } from "../../app/AppContext";
+import { ResultCard } from "../../frame";
+import type { RunDetail, RunEntry } from "../../generated/results";
+import { reasonText } from "../../lib/apiError";
+import { formatElapsed } from "../../lib/format";
+import { dayAndTime } from "../../lib/results/rows";
+import { basisOf, statsOf, within } from "../../lib/results/stats";
+import { counted, endingOf, measuredWith, notebookLine, spreadText, valueText } from "../../lib/results/words";
+import { changeRecord, useRecordState, type Face } from "../../state/record";
+import { Key, Notice, Segmented } from "../../ui";
+import { FileHeader, RunSettings } from "./RunRecord";
+import { FilmSpots } from "./FilmSpots";
+import { RunPlot } from "./RunPlot";
+import type { OpenedFile } from "./useRunFile";
+import styles from "./results.module.css";
+
+export interface OpenedRunProps {
+  /** As the list has it, until its own file has been read. */
+  run: RunEntry;
+  file: OpenedFile;
+  onOpen: (id: string) => void;
+  /** Its file was handed over and is in none of the data folders. */
+  given?: boolean;
+}
+
+export function OpenedRun({ run: listed, file: { detail, rows, problem }, onOpen, given = false }: OpenedRunProps) {
+  const { face } = useRecordState();
+  const run = detail?.run ?? listed;
+  const film = run.spots.length > 0;
+  const { copied, copy, trouble, show } = useFileKeys(run);
+  const summary = detail?.summary ?? null;
+  const faces: { value: Face; label: string }[] = [
+    { value: "plot", label: film ? "Spots" : run.mode === "sweep" ? "Curve" : run.mode === "vdp" ? "Wirings" : "Readings" },
+    { value: "settings", label: "Settings" },
+    ...(film ? [] : [{ value: "file" as const, label: "File header" }]),
+  ];
+  return (
+    <>
+      <ResultCard
+        size="small"
+        title={run.sample}
+        note={[measuredWith(run), dayAndTime(run.started_at, new Date()), run.operator].filter(Boolean).join(", ")}
+        reading={run.figure === null ? { value: null } : { value: run.figure.value, u: run.figure.u }}
+        unit={run.figure?.unit ?? ""}
+        stats={film ? spreadOf(run) : statsOf(run, summary)}
+        file={{ name: film ? counted(run.spots.length, "file") : run.name, note: [run.folder || (given ? "Not in the data folder" : ""), endNote(run)].filter(Boolean).join(". ") }}
+        onOpenFolder={given ? undefined : show}
+        onCopy={run.figure?.value == null ? undefined : () => copy(valueText(run.figure))}
+        copied={copied === valueText(run.figure)}
+      >
+        <p className={styles.basis}>{basisOf(run)}</p>
+        <Doubts run={run} detail={detail} />
+      </ResultCard>
+      <div className={styles.faces}>
+        <Segmented look="quiet" label="Shown of the run" options={faces} value={face === "file" && film ? "plot" : face} onChange={(next) => changeRecord({ face: next })} />
+        <Key size="small" onClick={() => copy(notebookLine(run))}>
+          {copied === notebookLine(run) ? "Copied" : "Copy line"}
+        </Key>
+      </div>
+      {trouble ? (
+        <Notice tone="attention" title={trouble.title}>
+          <code className={styles.path}>{trouble.path}</code>
+        </Notice>
+      ) : null}
+      <div className={styles.face} data-face={face}>
+        {face === "settings" ? (
+          <RunSettings run={run} summary={summary} />
+        ) : face === "file" && !film ? (
+          <FileHeader rows={rows} summary={summary} />
+        ) : film ? (
+          <FilmSpots film={run} onOpen={onOpen} />
+        ) : rows ? (
+          <RunPlot run={run} rows={rows} key={run.id} />
+        ) : problem ? (
+          <Notice tone="attention" title="The readings could not be shown">
+            <p>{problem}</p>
+          </Notice>
+        ) : run.state === "unreadable" || run.state === "going" ? null : (
+          <p className={styles.quiet}>Reading {run.name}</p>
+        )}
+      </div>
+    </>
+  );
+}
+
+const spreadOf = (film: RunEntry) => (film.figure?.sd ? [{ label: "SD between spots", value: spreadText(film.figure.sd, film.figure.unit) }] : []);
+
+function endNote(run: RunEntry): string {
+  if (run.spots.length > 0) return "";
+  const lasted = run.duration_s === null ? "" : ` after ${formatElapsed(run.duration_s)}`;
+  return `${endingOf(run).text}${lasted}`;
+}
+
+/** What speaks against the number, in full where the list has a few words. */
+function Doubts({ run, detail }: { run: RunEntry; detail: RunDetail | null }) {
+  if (run.state === "going") return <Notice tone="attention" title="This run is still going" />;
+  if (run.state === "unreadable") {
+    return (
+      <Notice tone="attention" title="The file could not be read">
+        <p>{run.error}</p>
+      </Notice>
+    );
+  }
+  const invalid = within(detail?.summary, "result", "invalid_reason") ?? within(detail?.summary, "end", "test_result.reason");
+  if (run.doubts.length === 0) return null;
+  const [first, ...others] = run.doubts;
+  return (
+    <Notice tone="attention" title={[first!.charAt(0).toUpperCase() + first!.slice(1), ...others].join(", ")}>
+      {run.state === "cut_off" ? <p>The file has no end block: the run was cut off, or another program is still writing it.</p> : null}
+      {typeof invalid === "string" && invalid ? <p>{invalid}</p> : null}
+    </Notice>
+  );
+}
+
+function useFileKeys(run: RunEntry) {
+  const api = useApi();
+  const [copied, setCopied] = useState<string | null>(null);
+  const [trouble, setTrouble] = useState<{ of: string; title: string; path: string } | null>(null);
+  const failed = (title: string, path: string) => (reason: unknown) => setTrouble({ of: run.id, title: `${title}: ${reasonText(reason)}`, path });
+  return {
+    copied,
+    copy: (text: string) => {
+      setTrouble(null);
+      navigator.clipboard.writeText(text).then(() => setCopied(text), failed("Not copied", text));
+    },
+    show: () => {
+      setTrouble(null);
+      api.showRun(run.id).catch(failed("The folder did not open", run.id));
+    },
+    trouble: trouble?.of === run.id ? trouble : null,
+  };
+}

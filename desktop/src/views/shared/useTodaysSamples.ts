@@ -55,7 +55,7 @@ export function useTodaysSamples(mode: Mode, test: string | null = null): Todays
 
   const own = answer?.of === of ? answer : null;
   return {
-    ...todaysList(own?.list?.runs ?? [], mode, lastRunEnded?.path ?? null),
+    ...todaysList(own?.list?.runs ?? [], mode, lastRunEnded?.path ?? null, test),
     problem: own?.problem,
     onOpen: openInResults,
   };

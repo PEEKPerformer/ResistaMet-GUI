@@ -1,0 +1,401 @@
+/* --- finding ------------------------------------------------------------ */
+
+.find {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.search {
+  flex: 1;
+  min-width: 0;
+  height: var(--key-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--edge);
+  border-radius: var(--round-key);
+  background: var(--well);
+  color: var(--ink);
+  font: inherit;
+}
+
+.search::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+
+.refused {
+  flex-basis: 100%;
+  color: var(--hazard-ink);
+}
+
+.arrange {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-2) 0;
+}
+
+.count {
+  flex: 1;
+  min-width: 4em;
+  text-align: right;
+  color: var(--ink-2);
+  font-size: var(--type-label);
+}
+
+.quiet,
+.basis {
+  color: var(--ink-2);
+}
+
+.basis {
+  padding-top: var(--space-1);
+  font-size: var(--type-label);
+}
+
+.flagged {
+  color: var(--hazard-ink);
+}
+
+/* --- the list ------------------------------------------------------------ */
+
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.runs {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.runs thead th {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding: 2px var(--space-2) 4px;
+  background: var(--glass);
+  color: var(--ink-2);
+  font-size: var(--type-label);
+  font-weight: 500;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.runs thead th[data-figure="true"] {
+  text-align: right;
+}
+
+.runs td {
+  height: clamp(36px, 5vh, 52px);
+  padding: 0 var(--space-2);
+  border-top: 1px solid var(--glass-line);
+  white-space: nowrap;
+}
+
+.heading th {
+  padding: var(--space-3) var(--space-2) var(--space-1);
+  color: var(--ink-2);
+  font-size: var(--type-label);
+  font-weight: 600;
+  text-align: left;
+}
+
+.runs tbody tr:not(.heading) {
+  cursor: pointer;
+}
+
+.runs tr[data-open="true"] td {
+  background: var(--inside);
+}
+
+.runs tr[data-open="true"] td:first-child {
+  box-shadow: inset 4px 0 0 var(--ink);
+}
+
+.runs tr[data-counted="false"] .figure {
+  color: var(--ink-3);
+  text-decoration: line-through;
+}
+
+.tick {
+  width: 1px;
+  padding: 0 !important;
+}
+
+/* The whole cell ticks: a gloved hand does not hit 18 pixels. */
+.tick label {
+  display: grid;
+  place-items: center;
+  width: clamp(36px, 5vh, 46px);
+  height: 100%;
+  cursor: pointer;
+}
+
+.tick input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--ink);
+}
+
+.runs td.time {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  white-space: normal;
+}
+
+.sample {
+  width: 99%;
+  max-width: 0;
+}
+
+.sample button {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.runs tr[data-again="true"] .sample button {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+.runs tr[data-again="true"] td:not(:first-child) {
+  border-top-style: dotted;
+}
+
+.runs tr[data-spot="true"] .sample {
+  padding-left: var(--space-5);
+}
+
+.runs tr[data-spot="true"] .sample button {
+  font-weight: 500;
+}
+
+.mode > span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.figure {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.figure b {
+  font-size: var(--type-title);
+  font-weight: 600;
+}
+
+.figure small,
+.runs td.operator {
+  color: var(--ink-2);
+  font-size: var(--type-label);
+}
+
+/* In two lines before it takes the width of the names. */
+.runs td.ended {
+  max-width: 8.5em;
+  line-height: 1.1;
+  white-space: normal;
+}
+
+.ended button {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.note[data-flagged="true"] {
+  color: var(--hazard-ink);
+  font-weight: 600;
+}
+
+.note[data-brief="true"],
+.who {
+  display: none;
+  font-size: var(--type-label);
+  line-height: 1.1;
+}
+
+.who {
+  color: var(--ink-2);
+}
+
+.more {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-2);
+  border-top: 1px solid var(--glass-line);
+}
+
+/* With less room the mode is its icon and the operator goes under the
+   sample's name; in a small window so does what is doubtful about the run.
+   How an ordinary run ended is in the open run. */
+@media (max-width: 1599px), (max-height: 720px) {
+  .operator {
+    display: none;
+  }
+
+  .who {
+    display: block;
+  }
+
+  .wide {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@media (max-width: 1199px), (max-height: 720px) {
+  .runs thead th:nth-child(6),
+  .ended {
+    display: none;
+  }
+
+  .note[data-brief="true"] {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .who:has(+ .note) {
+    display: none;
+  }
+}
+
+/* --- the open run -------------------------------------------------------- */
+
+.pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.faces,
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3) 0 var(--space-2);
+}
+
+.faces {
+  justify-content: space-between;
+  margin-top: var(--space-3);
+  border-top: 1px solid var(--glass-line);
+}
+
+.face {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* A plot has no height of its own to ask for. */
+.face[data-face="plot"] {
+  min-height: 240px;
+}
+
+.path {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.quantity {
+  height: calc(var(--key-height) - 16px);
+  border: 1px solid var(--edge);
+  border-radius: var(--round-key);
+  background: var(--well);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--type-label);
+}
+
+/* --- its record ---------------------------------------------------------- */
+
+.record dl > div {
+  display: grid;
+  grid-template-columns: minmax(8em, 1fr) minmax(0, 2fr);
+  gap: var(--space-3);
+  padding: 5px 0;
+  border-top: 1px solid var(--glass-line);
+}
+
+.record dt {
+  color: var(--ink-2);
+}
+
+.record dd {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.record h3 {
+  padding: var(--space-3) 0 var(--space-1);
+  font-size: var(--type-body);
+  font-weight: 600;
+}
+
+.record ol {
+  list-style: none;
+}
+
+.record time {
+  display: inline-block;
+  min-width: 4em;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.block {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--type-label);
+}
+
+.block th,
+.block td {
+  padding: 2px var(--space-2) 2px 0;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.block th {
+  width: 42%;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+/* --- several runs -------------------------------------------------------- */
+
+.compared {
+  max-height: 45%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.drop {
+  width: 32px;
+  color: var(--ink-2);
+  font-size: var(--type-title);
+}
