@@ -314,6 +314,7 @@ ws://127.0.0.1:<port>/session/events/ws?token=<token>[&run_id=run-3&since_seq=12
 
 - Without `since_seq` (or with 0) you receive live events from the moment you connect, for every run. Connect before you call `start`.
 - With `since_seq=N` the server first replays the retained events with `seq > N` (of `run_id`, if given), then goes live. It subscribes before replaying, so an event can arrive twice: drop any `seq` you have already seen for that run. `run_id` filters the replay only, not the live stream.
+- With `since_cursor=C`, the `cursor` of the last event you saw, the replay is every event after it, of whatever run; no event comes twice. Send the last run you heard of as `run_id` with it. `cursor` starts again with the sidecar: if the run is not one of this process, you get everything from its first event, whose `cursor` is then not above `C`.
 - If the history no longer reaches back to `N`, the first message is `{"type": "gap", "detail": "…", "since_seq": N}`, which is not an event envelope. Treat the stream as incomplete and re-read the run's file.
 - The server ignores anything the client sends.
 

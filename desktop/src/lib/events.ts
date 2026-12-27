@@ -7,7 +7,7 @@
 // first seen part-way through and its beginning cannot be fetched, listeners
 // get a `gap` and the UI says the chart is partial rather than draw one with
 // a hole nobody can see. If the backend that comes back is a new process,
-// counting its runs from 1 again, listeners get `restarted` and everything is
+// counting its events from 1 again, listeners get `restarted` and everything is
 // read afresh (see streamCursor.ts for how that is told).
 //
 // A page that has seen nothing yet — first load, or a reload — starts by
@@ -38,6 +38,9 @@ export class EventStream {
   private socket: WebSocket | null = null;
   private listeners = new Set<StreamListener>();
   private cursor: Cursor = { runId: null, lastSeq: 0, hub: null };
+  /** The last run heard of, which an event outside any run leaves as it is:
+   *  by it the backend knows a place of its own from an earlier process's. */
+  private lastRun: string | null = null;
   /** Where the open socket resumed from; null while reading the history. */
   private resume: ResumePoint = null;
   /** Live events waiting for the head of their run to be fetched. */
@@ -120,7 +123,7 @@ export class EventStream {
       }
     }
     this.resume = { ...this.cursor };
-    const socket = new WebSocket(this.api.eventsSocketUrl(this.cursor.runId, this.cursor.lastSeq, this.cursor.hub));
+    const socket = new WebSocket(this.api.eventsSocketUrl(this.lastRun, this.cursor.lastSeq, this.cursor.hub));
     this.socket = socket;
 
     socket.onopen = () => {
@@ -184,6 +187,7 @@ export class EventStream {
 
   private deliver(event: AnyEvent): void {
     this.cursor = { runId: event.run_id ?? null, lastSeq: event.seq, hub: event.cursor ?? null };
+    this.lastRun = event.run_id ?? this.lastRun;
     this.emit({ kind: "event", event });
   }
 
@@ -212,6 +216,7 @@ export class EventStream {
    *  listeners, and read the new one from its history on. */
   private startOver(): void {
     this.cursor = { runId: null, lastSeq: 0, hub: null };
+    this.lastRun = null;
     this.backfilled = false;
     this.emit({ kind: "restarted" });
     this.dropSocket();

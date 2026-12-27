@@ -101,7 +101,8 @@ def read_events(request: Request, since_seq: int = Query(default=0, ge=0),
     because ``seq`` restarts with every run (``EventHub.history``).
     """
     hub = request.app.state.api.hub
-    events, gap = hub.history(run_id or None, since_seq, limit, since_cursor=since_cursor)
+    events, gap = hub.history(run_id or None, since_seq, limit,
+                              since_cursor=request.app.state.api.place_of(run_id, since_cursor))
     if events:
         cursor = events[-1].cursor
     else:

@@ -76,7 +76,8 @@ async def stream_events(websocket: WebSocket, token: str = Query(default=""),
             # that started since. Subscribed first, and nothing is awaited
             # between subscribing and reading the history, so an event is
             # either in the replay or in the queue, never both or neither.
-            missed, gap = hub.history(run_id or None, since_seq, since_cursor=since_cursor)
+            missed, gap = hub.history(run_id or None, since_seq,
+                                      since_cursor=state.place_of(run_id, since_cursor))
             if gap:
                 await websocket.send_json({
                     'type': 'gap',
