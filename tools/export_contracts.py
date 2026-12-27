@@ -85,8 +85,10 @@ def maps_schema():
 
 def session_schema():
     """What ``GET /session`` and the session commands answer with, the
-    ``fields`` an answer to the touch-safety prompt may carry, and what the
-    instrument routes answer, a refusal included."""
+    ``fields`` an answer to the touch-safety prompt may carry, what the
+    instrument routes answer, a refusal included, and the offer, choice and
+    result of a version 1 import (``POST /settings/import``)."""
+    from resistamet_gui.schema.v1_import import ImportChoice, ImportOffer, ImportResult
     from resistamet_gui.session.status import (
         ConnectionRefusal, IdentifyReply, SafetyAckFields, ScanReply, SessionStatus)
 
@@ -96,6 +98,9 @@ def session_schema():
         'ScanReply': ScanReply.model_json_schema(),
         'IdentifyReply': IdentifyReply.model_json_schema(),
         'ConnectionRefusal': ConnectionRefusal.model_json_schema(),
+        'ImportOffer': ImportOffer.model_json_schema(),
+        'ImportChoice': ImportChoice.model_json_schema(),
+        'ImportResult': ImportResult.model_json_schema(),
     }}
 
 

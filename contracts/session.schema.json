@@ -256,6 +256,292 @@
       "title": "IdentifyReply",
       "type": "object"
     },
+    "ImportChoice": {
+      "$defs": {
+        "OperatorChoice": {
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "enum": [
+                "add",
+                "overwrite"
+              ],
+              "title": "Action",
+              "type": "string"
+            },
+            "data_directory": {
+              "default": false,
+              "title": "Data Directory",
+              "type": "boolean"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "action"
+          ],
+          "title": "OperatorChoice",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "address": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Address"
+        },
+        "operators": {
+          "items": {
+            "$ref": "#/$defs/OperatorChoice"
+          },
+          "title": "Operators",
+          "type": "array"
+        },
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "ImportChoice",
+      "type": "object"
+    },
+    "ImportOffer": {
+      "$defs": {
+        "LeftOut": {
+          "additionalProperties": false,
+          "description": "Something in the file that is not brought in, and why.",
+          "properties": {
+            "operators": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Operators",
+              "type": "array"
+            },
+            "reason": {
+              "title": "Reason",
+              "type": "string"
+            },
+            "setting": {
+              "title": "Setting",
+              "type": "string"
+            },
+            "value": {
+              "title": "Value"
+            }
+          },
+          "required": [
+            "operators",
+            "setting",
+            "value",
+            "reason"
+          ],
+          "title": "LeftOut",
+          "type": "object"
+        },
+        "OfferedAddress": {
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "title": "Address",
+              "type": "string"
+            },
+            "computer": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Computer"
+            },
+            "this_computer": {
+              "title": "This Computer",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "address",
+            "computer",
+            "this_computer"
+          ],
+          "title": "OfferedAddress",
+          "type": "object"
+        },
+        "OfferedOperator": {
+          "additionalProperties": false,
+          "properties": {
+            "data_directory": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Data Directory"
+            },
+            "exists": {
+              "title": "Exists",
+              "type": "boolean"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "settings": {
+              "items": {
+                "$ref": "#/$defs/OfferedSetting"
+              },
+              "title": "Settings",
+              "type": "array"
+            }
+          },
+          "required": [
+            "name",
+            "exists",
+            "settings",
+            "data_directory"
+          ],
+          "title": "OfferedOperator",
+          "type": "object"
+        },
+        "OfferedSetting": {
+          "additionalProperties": false,
+          "description": "One setting an operator would get, beside what they have here now.",
+          "properties": {
+            "current": {
+              "title": "Current"
+            },
+            "key": {
+              "title": "Key",
+              "type": "string"
+            },
+            "section": {
+              "title": "Section",
+              "type": "string"
+            },
+            "value": {
+              "title": "Value"
+            }
+          },
+          "required": [
+            "section",
+            "key",
+            "value",
+            "current"
+          ],
+          "title": "OfferedSetting",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "addresses": {
+          "items": {
+            "$ref": "#/$defs/OfferedAddress"
+          },
+          "title": "Addresses",
+          "type": "array"
+        },
+        "current_address": {
+          "title": "Current Address",
+          "type": "string"
+        },
+        "left_out": {
+          "items": {
+            "$ref": "#/$defs/LeftOut"
+          },
+          "title": "Left Out",
+          "type": "array"
+        },
+        "operators": {
+          "items": {
+            "$ref": "#/$defs/OfferedOperator"
+          },
+          "title": "Operators",
+          "type": "array"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "operators",
+        "addresses",
+        "current_address",
+        "left_out"
+      ],
+      "title": "ImportOffer",
+      "type": "object"
+    },
+    "ImportResult": {
+      "additionalProperties": false,
+      "properties": {
+        "address": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Address"
+        },
+        "backups": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Backups",
+          "type": "array"
+        },
+        "operators": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Operators",
+          "type": "array"
+        }
+      },
+      "required": [
+        "operators",
+        "address",
+        "backups"
+      ],
+      "title": "ImportResult",
+      "type": "object"
+    },
     "SafetyAckFields": {
       "additionalProperties": false,
       "description": "The ``fields`` of an answer to ``safety_voltage_ack``.\n\n``silence_for_profile`` silences the warning on the run's profile for\ngood; ``silence_for_days`` for that many days from the answer. Either\nis saved only with ``acknowledge``: a person who cancelled has not\nagreed to stop being asked. One or the other, not both. Unknown keys\nare refused, so a misspelt one is an error rather than a silence that\nquietly never happened.\n\nThe silence applies to the runs a person starts; a run an agent\nstarted asks regardless (``docs/design/mcp_layer.md`` M5).",

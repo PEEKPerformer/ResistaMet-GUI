@@ -204,6 +204,21 @@ Settings are kept in `config.json` in the working directory (gitignored — per-
 
 When a user is selected, their per-user overrides deep-merge on top of the global defaults, and the current PC's [machine-local](#machine-local-settings) values are filled in from `~/.resistamet/machine.json`. The file is written atomically (temporary file, `fsync`, then rename), so a crash during a save leaves the previous file intact. A save takes an operating-system lock on `config.json.lock`, re-reads the file and applies only what this program changed, so the PySide6 window and a backend on the same PC do not undo each other's edits (two users added from two programs are both kept; the same key changed in both ends with the later value). The lock does not reach across a file-sync service: between two PCs sharing the file that way, the last sync still wins. Editing this file by hand works but is error-prone — prefer the dialog. A `config.json` that cannot be read (a half-synced file, say) is left exactly as found: ResistaMet runs on the defaults in memory, and copies the unreadable file aside before the first deliberate save writes over it. To start over, delete the file and ResistaMet will recreate it from `DEFAULT_SETTINGS` (in [`resistamet_gui/constants.py`](https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/resistamet_gui/constants.py)).
 
+### Coming from version 1
+
+The desktop app has a `config.json` of its own and starts with no operators. A version 1 `config.json` (beside the program, or wherever it was started from) can be brought in: the file is read, what it holds is shown, and only what is picked is stored. The file itself is not changed. An operator who is already here is only replaced when that is chosen for them; settings version 1 did not have are kept then.
+
+The data folder is offered as the full path of the one version 1 used, and only if it is on this computer. These stay behind, each with its reason:
+
+| Setting | Why |
+|---|---|
+| Output format and compression | Version 1 stored them and always wrote plain CSV. |
+| Cable null | It belongs to the leads of the day it was measured, and would be subtracted from every reading. |
+| A silenced voltage warning, or a threshold above 30 V or at 0 | The question starts switched on here; each operator can change it. |
+| A value outside the bounds on this page, or a setting this version does not have | |
+
+A four-point profile saved before 1.13 is mentioned as well: 1.13 chose the current by itself for it, and here that is off until switched on.
+
 ## Profiles menu
 
 The top-level **Profiles** menu has two entries that operate on the currently-active tab (Resistance / Voltage Source / Current Source / Four-Point Probe — Sweep and vdP are excluded):

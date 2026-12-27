@@ -184,6 +184,15 @@ Non-finite floats (an unmeasured temperature, an uncertainty that could not be c
 
 `/schema/settings` gives, per mode, the keys a run accepts (`override_keys`), and in `keys` each one's JSON-schema fragment from the settings models: `type`, `enum` for a choice, `minimum` / `maximum` / `exclusiveMinimum` / `exclusiveMaximum`, `default`, `description` where the name does not explain the key, `nullable` where null is allowed, and `unit` where the key's name says it (`…_cm`, `…_hours`, `…_current` in A, `sampling_rate` in Hz). `fixed` holds the values the mode always runs with, whatever the profile or the request says: `auto_zero` `on` and `filter_count` 10 for four-point and van der Pauw. `vdp` has `wiring`, the four wirings its prompts will ask for, in order: `index`, `name`, `force_hi`, `force_lo`, `sense_hi`, `sense_lo` (contacts as `C1`…`C4`) and the `message` each prompt will carry. `prompt_timeout_s` is how long a run's prompts wait when `POST /session/start` does not say, and the most it may say, in s. JSON Schemas of the settings, events, session status and maps are in the repository under `contracts/`.
 
+### Bringing in version 1 settings
+
+| Method and path | Request | Reply | Errors |
+|---|---|---|---|
+| `POST /settings/import/preview` | `{"path"}`: the full path of a version 1 `config.json` | `ImportOffer`: `operators` with each setting beside its present value, `addresses`, `current_address`, `left_out` with reasons, and the file's `sha256`. Nothing is changed. | 403 role is not `ui`; 422 not a file that can be used, with the reason |
+| `POST /settings/import` | `ImportChoice`: `path`, `sha256` from the offer, `operators` (`name`, `action` `add` or `overwrite`, `data_directory`), `address` (one of the offered, or null) | `ImportResult`: `operators`, `address`, `backups` | 403 role is not `ui`; 409 a run is on, the file changed since the offer, or an operator to `add` is already here; 422 something that was not offered; 500 not saved |
+
+The backend opens only the file it is given and never writes to it. All the operators are stored in one save or none is, and the settings files as they were are kept beside themselves as `….before-import-<UTC time>`. What is left out, and why, is in [Settings](settings.md#coming-from-version-1).
+
 ### Instruments
 
 | Method and path | Request | Reply | Errors |

@@ -49,6 +49,62 @@ export interface IdentifyReply {
   max_source_v: number | null;
   model: string | null;
 }
+export interface ImportChoice {
+  address?: string | null;
+  operators?: OperatorChoice[];
+  path: string;
+  sha256: string;
+}
+export interface OperatorChoice {
+  action: "add" | "overwrite";
+  data_directory?: boolean;
+  name: string;
+}
+
+export interface ImportOffer {
+  addresses: OfferedAddress[];
+  current_address: string;
+  left_out: LeftOut[];
+  operators: OfferedOperator[];
+  path: string;
+  sha256: string;
+}
+export interface OfferedAddress {
+  address: string;
+  computer: string | null;
+  this_computer: boolean;
+}
+/**
+ * Something in the file that is not brought in, and why.
+ */
+export interface LeftOut {
+  operators: string[];
+  reason: string;
+  setting: string;
+  value: unknown;
+}
+export interface OfferedOperator {
+  data_directory: string | null;
+  exists: boolean;
+  name: string;
+  settings: OfferedSetting[];
+}
+/**
+ * One setting an operator would get, beside what they have here now.
+ */
+export interface OfferedSetting {
+  current: unknown;
+  key: string;
+  section: string;
+  value: unknown;
+}
+
+export interface ImportResult {
+  address: string | null;
+  backups: string[];
+  operators: string[];
+}
+
 /**
  * The ``fields`` of an answer to ``safety_voltage_ack``.
  *

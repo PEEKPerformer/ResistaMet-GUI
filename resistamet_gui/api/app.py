@@ -226,6 +226,7 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
     """
     from .event_hub import EventHub
     from .events_ws import router as events_router
+    from .routes_import import router as import_router
     from .routes_maps import router as maps_router
     from .routes_results import router as results_router
     from .routes_session import router as session_router
@@ -248,6 +249,7 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
                               profile_provider, config, hub or EventHub(), connection_file)
     app.include_router(session_router)
     app.include_router(settings_router)
+    app.include_router(import_router)
     app.include_router(results_router)
     app.include_router(maps_router)
     app.include_router(spots_router)
