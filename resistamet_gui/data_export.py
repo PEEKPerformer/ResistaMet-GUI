@@ -659,13 +659,34 @@ def _discard(path: Path) -> None:
         logger.warning(f"Could not remove {path}: {e}")
 
 
+def _fsync_path(path: Path) -> None:
+    with open(path, 'r+b') as f:
+        _fsync(f.fileno())
+
+
+def _fsync_directory(path: Path) -> None:
+    """Put a new name in ``path`` on the disk. Windows cannot be asked to:
+    it opens no directory, and NTFS journals its names itself."""
+    if os.name == 'nt':
+        return
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        _fsync(fd)
+    finally:
+        os.close(fd)
+
+
 def _publish(part_path: Path, final_path: Path) -> None:
     """Give the finished ``part_path`` its final name, never over a file.
 
+    Once this returns the file and its name are on the disk, so whatever it
+    replaces may be deleted; if it raises there is no ``final_path`` of ours.
+
     The name is taken with a hard link, which fails if it exists; where the
-    file system has no hard links, with an exclusive create whose partial
-    result is removed on failure. The caller removes ``part_path``.
+    file system has no hard links, with an exclusive create. The caller
+    removes ``part_path``.
     """
+    _fsync_path(part_path)
     try:
         os.link(part_path, final_path)
     except FileExistsError:
@@ -680,6 +701,11 @@ def _publish(part_path: Path, final_path: Path) -> None:
                 dst.close()
                 final_path.unlink()
                 raise
+    try:
+        _fsync_directory(final_path.parent)
+    except BaseException:
+        final_path.unlink()
+        raise
 
 
 class _DurableFile:
@@ -911,29 +937,54 @@ class CsvExporter(_BaseExporter):
         if self.compression == "auto" and size_mb < self.threshold_mb:
             return self.csv_path
         try:
-            # The .csv.gz name was free when the run started; if another
-            # process has taken it since, the archive gets the next name.
-            def create_gz(base: Path):
-                # Another run's .csv holds its .csv.gz name too.
-                if base != self.base_path and _with_extension(base, '.csv').exists():
-                    raise FileExistsError(str(base))
-                return gzip.open(_with_extension(base, '.csv.gz'), 'xb', compresslevel=6)
-
-            gz_base, dst = _create_unused(self.base_path, ('.csv.gz',), create_gz)
-            gz_path = _with_extension(gz_base, '.csv.gz')
-            with open(self.csv_path, 'rb') as src, dst:
-                shutil.copyfileobj(src, dst)
-            self.csv_path.unlink()
-            gz_size_mb = gz_path.stat().st_size / (1024 * 1024)
-            if self.on_compress:
-                try:
-                    self.on_compress(self.csv_path, gz_path, size_mb, gz_size_mb)
-                except Exception as e:
-                    logger.debug(f"on_compress callback raised (ignored): {e}")
-            return gz_path
+            gz_path = self._replace_csv('.csv.gz', self._write_gzip)
         except Exception as e:
             logger.warning(f"Failed to compress CSV (keeping uncompressed): {e}")
             return self.csv_path
+        if self.on_compress:
+            try:
+                gz_size_mb = gz_path.stat().st_size / (1024 * 1024)
+                self.on_compress(self.csv_path, gz_path, size_mb, gz_size_mb)
+            except Exception as e:
+                logger.debug(f"on_compress callback raised (ignored): {e}")
+        return gz_path
+
+    def _write_gzip(self, path: Path) -> None:
+        with open(self.csv_path, 'rb') as src, open(path, 'wb') as raw:
+            with gzip.GzipFile(filename=self.csv_path.name, mode='wb', compresslevel=6, fileobj=raw) as dst:
+                shutil.copyfileobj(src, dst)
+
+    def _replace_csv(self, extension: str, write: Callable[[Path], None]) -> Path:
+        """Put the finished run under ``extension`` and delete the CSV.
+
+        ``write`` fills a temporary file. The CSV goes only once that file is
+        whole and on the disk under its own name; if anything fails before
+        that, the CSV is what is left, and nothing else.
+        """
+        part_path = _with_extension(self.base_path, extension + '.part')
+
+        def publish(base: Path) -> None:
+            # Another run's .csv holds its other names too.
+            if base != self.base_path and _with_extension(base, '.csv').exists():
+                raise FileExistsError(str(base))
+            _publish(part_path, _with_extension(base, extension))
+
+        try:
+            write(part_path)
+            # The name was free when the run started; if another process has
+            # taken it since, this run gets the next one.
+            base, _ = _create_unused(self.base_path, (extension,), publish)
+        finally:
+            _discard(part_path)
+        new_path = _with_extension(base, extension)
+        try:
+            self.csv_path.unlink()
+        except FileNotFoundError:
+            pass  # moved away by someone; new_path is then the only copy here
+        except OSError:
+            new_path.unlink()
+            raise
+        return new_path
 
     @property
     def output_paths(self) -> List[Path]:
@@ -1129,6 +1180,7 @@ class LegacyDualExporter(_BaseExporter):
         temp_path = _with_extension(self.base_path, '.json.tmp.writing')
         try:
             self._dump(document, temp_path)
+            _fsync_path(temp_path)
             temp_path.replace(_with_extension(self.base_path, '.json.tmp'))
         except BaseException:
             _discard(temp_path)
@@ -1139,8 +1191,6 @@ class LegacyDualExporter(_BaseExporter):
     def _dump(document: Dict[str, Any], path: Path) -> None:
         with open(path, 'w', encoding='utf-8') as f:
             json.dump(document, f, indent=2, ensure_ascii=False)
-            f.flush()
-            _fsync(f.fileno())
 
     def finalize(self, end_metadata: Optional[Dict[str, Any]] = None) -> None:
         if self._finalized:

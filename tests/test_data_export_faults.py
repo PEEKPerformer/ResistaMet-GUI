@@ -10,6 +10,7 @@ import errno
 import io
 import json
 import os
+import stat
 
 import pytest
 
@@ -213,3 +214,59 @@ class TestTheLegacyJson:
         with pytest.raises(OSError):
             exporter.finalize({'end_reason': 'completed'})
         assert (tmp_path / 'run.json.tmp').exists()
+
+
+class TestTheCompressedCopy:
+    """The CSV is deleted only for a compressed copy that is on the disk."""
+
+    @pytest.fixture
+    def finished(self, tmp_path, disk):
+        exporter = CsvExporter(tmp_path / 'run', {'sample': 's'}, COLUMNS, compression='always')
+        exporter.write_row([0.5, 1.0, ''])
+        return exporter
+
+    def _assert_only_the_csv(self, exporter, directory):
+        assert [p.name for p in directory.iterdir()] == ['run.csv']
+        assert exporter.output_paths == [directory / 'run.csv']
+        assert parse_metadata(directory / 'run.csv')['end_reason'] == 'completed'
+        assert _rows(directory / 'run.csv') == [['0.5', '1', '']]
+
+    def test_one_that_does_not_fit(self, finished, tmp_path, disk):
+        disk.free = len("# --- run completed ---\n# end_reason: completed\n") + 20
+        finished.finalize({'end_reason': 'completed'})
+        self._assert_only_the_csv(finished, tmp_path)
+
+    @pytest.mark.parametrize('unsynced', [
+        stat.S_ISREG,
+        pytest.param(stat.S_ISDIR, marks=pytest.mark.skipif(os.name == 'nt', reason="no directory fsync"))])
+    def test_one_that_is_written_but_not_synced(self, finished, tmp_path, monkeypatch, unsynced):
+        """The copy, or its name in the directory, is gone after a power cut."""
+        real = os.fsync
+        csv_file = finished.csv_path.stat().st_ino
+
+        def fsync(fd):
+            asked = os.fstat(fd)
+            if unsynced(asked.st_mode) and asked.st_ino != csv_file:
+                raise OSError(errno.EIO, os.strerror(errno.EIO))
+            real(fd)
+        monkeypatch.setattr(os, 'fsync', fsync)
+        finished.finalize({'end_reason': 'completed'})
+        self._assert_only_the_csv(finished, tmp_path)
+
+    def test_a_csv_that_another_program_holds_open(self, finished, tmp_path, monkeypatch):
+        """Windows refuses to delete it: one file per run, so the copy goes."""
+        unlink = type(tmp_path).unlink
+
+        def held(self, *args, **kwargs):
+            if self.name == 'run.csv':
+                raise PermissionError(errno.EACCES, os.strerror(errno.EACCES))
+            unlink(self, *args, **kwargs)
+        monkeypatch.setattr(type(tmp_path), 'unlink', held)
+        finished.finalize({'end_reason': 'completed'})
+        self._assert_only_the_csv(finished, tmp_path)
+
+    def test_one_that_works(self, finished, tmp_path):
+        finished.finalize({'end_reason': 'completed'})
+        assert [p.name for p in tmp_path.iterdir()] == ['run.csv.gz']
+        assert finished.output_paths == [tmp_path / 'run.csv.gz']
+        assert parse_metadata(tmp_path / 'run.csv.gz')['end_reason'] == 'completed'
