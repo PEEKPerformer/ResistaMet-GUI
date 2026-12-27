@@ -8,14 +8,18 @@
 // So the arrays are two regions. The tail is the newest samples, untouched.
 // The history before it is thinned: every four rows become two, holding each
 // column's minimum and maximum of the four in the order they occurred, so a
-// spike or a dropout stays on the plot however long ago it was. When the
-// history outgrows its limit the whole of it is thinned again, which keeps
+// spike or a dropout stays on the plot however long ago it was. A missing
+// reading among the four has no row left to be; the block's flag says it was
+// there, and the plot breaks the line on it. When the history outgrows its limit the whole of it is thinned again, which keeps
 // its resolution uniform over the run rather than fading with age.
+
+import { isGapFlag } from "./reading.ts";
 
 export interface Columns {
   t: number[];
   values: Record<string, number[]>;
-  compliance: string[];
+  /** What is said about each row (lib/reading.ts); "OK" for most. */
+  flags: string[];
 }
 
 export interface Thinning {
@@ -68,23 +72,20 @@ export function halveRows(columns: Columns, from: number, to: number): number {
   const rows = to - from;
   if (rows < 4) return to;
   const t: number[] = [];
-  const compliance: string[] = [];
+  const flags: string[] = [];
   for (let b = from; b + 4 <= to; b += 4) {
     t.push(columns.t[b] as number, columns.t[b + 2] as number);
     let worst = "OK";
     for (let i = b; i < b + 4; i++) {
-      const c = columns.compliance[i] ?? "OK";
-      if (c !== "OK") {
-        worst = c;
-        break;
-      }
+      const flag = columns.flags[i] ?? "OK";
+      if (worst === "OK" || (isGapFlag(flag) && !isGapFlag(worst))) worst = flag;
     }
-    compliance.push(worst, worst);
+    flags.push(worst, worst);
   }
   columns.t.splice(from, rows);
   insert(columns.t, from, t);
-  columns.compliance.splice(from, rows);
-  insert(columns.compliance, from, compliance);
+  columns.flags.splice(from, rows);
+  insert(columns.flags, from, flags);
   for (const column of Object.values(columns.values)) {
     const out: number[] = [];
     for (let b = from; b + 4 <= to; b += 4) {
