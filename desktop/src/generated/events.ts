@@ -582,6 +582,12 @@ export interface TestResultPayload {
  * F76 labels, ``label_pos`` and/or ``label_neg``); empty when neither was.
  * Such a reading is the limit, not the sample. ``flag`` is the row's, as in
  * ``sample.compliance``, and says which limit.
+ *
+ * ``resistance_ohm`` is (V(+I) - V(-I)) / 2I, null when a voltage
+ * overflowed. ``problem`` says why the reading cannot be right, '' when
+ * nothing speaks against it; the wiring is then asked for again.
+ * ``replaces_row`` is the row of the data file, counted from 1, whose
+ * reading of the same geometry this one replaces; null for a first reading.
  */
 export interface VdpGeometryCompletePayload {
   compliance?: string[];
@@ -592,6 +598,9 @@ export interface VdpGeometryCompletePayload {
   label_neg: string;
   label_pos: string;
   name: string;
+  problem?: string;
+  replaces_row?: number | null;
+  resistance_ohm?: number | null;
   v_neg: number;
   v_pos: number;
 }
@@ -622,6 +631,9 @@ export interface VdpResultPayload {
   invalid_reason?: string;
   q_a: number;
   q_b: number;
+  resistances?: {
+    [k: string]: number | undefined;
+  };
   rho_a: number | null;
   rho_avg: number | null;
   rho_avg_uncertainty?: number | null;

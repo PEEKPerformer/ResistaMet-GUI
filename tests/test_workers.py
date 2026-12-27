@@ -1099,6 +1099,17 @@ class TestVdpWorkerEndToEnd:
         ]
         assert len(rows) == 5
 
+    def test_a_doubtful_reading_does_not_hold_the_window_up(self, qapp, fake_rm, tmp_path):
+        """The run asks for such a wiring again; the window has no way to say
+        that its reading is kept, and went on with it before the run asked."""
+        settings = _vdp_settings(tmp_path)
+        # 100 ohm on the simulator: 60 mA needs 6 V of a 5 V limit.
+        settings["measurement"].update(vdp_current=0.06, vdp_voltage_compliance=5.0)
+        worker = VdpMeasurementWorker("sample", "alice", settings)
+        spies = _drive_vdp_worker(qapp, worker)
+        assert [index for index, _ in spies["geometry_ready"]] == [0, 1, 2, 3]
+        assert spies["vdp_complete"][0]["valid"] is False
+
     def test_json_contains_vdp_result_summary(self, qapp, fake_rm, tmp_path):
         worker = VdpMeasurementWorker("sample", "alice", _vdp_settings(tmp_path))
         _drive_vdp_worker(qapp, worker)

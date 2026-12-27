@@ -18,7 +18,7 @@ from ..data_export import (build_metadata, effective_filter_type, get_column_con
                            make_exporter)
 from ..instrument import Keithley2400, limits_of
 from ..schema.connection import ConnectionDiagnosis
-from ..status_word import COMPLIANCE, LIMIT_FLAGS, most_serious
+from ..status_word import COMPLIANCE, most_serious
 from ..system_utils import SleepInhibitor
 from ..timing import TimingSettings, steady_clock
 from . import touch_safety
@@ -31,6 +31,7 @@ from .reading import volts_and_status
 from .run_files import create_base_path, finalize_failure, missing_rows
 from .samples import is_overflow, measured
 from .state_check import OTHER_LIMITS, StateCheck
+from .vdp_wirings import GEOMETRIES, RETAKE, Polarity, Wirings
 
 logger = logging.getLogger(__name__)
 
@@ -70,28 +71,8 @@ def _step(reason: str, source: str, doing: str) -> Iterator[None]:
         raise _VdpFailed(reason, source, f"{doing}: {e}") from e
 
 
-class _Reading:
-    """One polarity of one geometry: N raw ``:READ?`` reduced to a voltage.
-
-    ``voltage`` is the mean of the raw voltages, or NaN when one of them is
-    not a voltage at all (the 9.9e37 overflow value, or not finite), so that
-    one overflow among several is not averaged into a number that looks like
-    a measurement. ``unusable`` counts them. ``flag`` is the most serious one
-    of the raw readings: V_COMP when any had the compliance status bit set or
-    was within 1 % of the voltage limit.
-    """
-
-    __slots__ = ('voltage', 'flag', 'unusable', 'count')
-
-    def __init__(self, voltage, flag, unusable, count):
-        self.voltage = voltage
-        self.flag = flag
-        self.unusable = unusable
-        self.count = count
-
-
 #: A polarity that was not measured, because the run ended before it.
-_NOT_TAKEN = _Reading(float('nan'), 'OK', 0, 0)
+_NOT_TAKEN = Polarity(float('nan'))
 
 
 def wiring_message(geometry) -> str:
@@ -113,17 +94,15 @@ def wiring_message(geometry) -> str:
 def wiring_protocol() -> List[Dict[str, Any]]:
     """The four wirings a run will ask for, before it is started.
 
-    From ``f76_geometries``, which the run walks, with each prompt's own
+    From the geometries the run walks, with each prompt's own
     message, so a client can tell a person beforehand what the run will
     ask of them, in the words it will use.
     """
-    from ..calculations_vdp import f76_geometries
-
     return [{'index': index, 'name': geometry.name,
              'force_hi': f"C{geometry.source_high}", 'force_lo': f"C{geometry.source_low}",
              'sense_hi': f"C{geometry.sense_high}", 'sense_lo': f"C{geometry.sense_low}",
              'message': wiring_message(geometry)}
-            for index, geometry in enumerate(f76_geometries())]
+            for index, geometry in enumerate(GEOMETRIES)]
 
 
 class VdpRun:
@@ -158,10 +137,7 @@ class VdpRun:
         #: A HeldInstrument the caller already took, or None to take it here.
         self._instrument_lock = instrument_lock
         self._control = control
-        self._voltages: Dict[str, float] = {}
-        #: F76 labels of the readings that cannot carry the result, by the flag
-        #: of each: held by a limit, or with a status that could not be read.
-        self._flagged: Dict[str, List[str]] = {}
+        self._wirings: Wirings  # once the voltage limit is known
         #: Holds every reading against what the run asked for; from the
         #: configure step on.
         self._state_check = None
@@ -427,6 +403,7 @@ class VdpRun:
                                        self._instrument_idn)
         self._i_mag = i_mag
         self._v_comp = v_comp
+        self._wirings = Wirings(v_comp)
         #: The voltage range sent when auto range is off (the compliance
         #: value, above), else None: the accuracy lookup then uses the range
         #: the instrument was on, not the one the reading would fit.
@@ -477,18 +454,32 @@ class VdpRun:
         self._sleep_inhibitor.inhibit(f"ResistaMet: vdP on {self.sample_name}")
 
     def _run_geometries(self) -> None:
-        from ..calculations_vdp import f76_geometries
+        """Ask for a wiring and measure it, until all four are measured."""
+        index = self._wirings.next()
+        while index is not None:
+            choice = self._ask_for(index)
+            if choice.startswith(RETAKE):
+                index = int(choice[len(RETAKE):]) - 1
+                continue
+            if choice == 'proceed':
+                self._measure(index)
+            elif choice == 'keep':
+                self._wirings.keep(index)
+            else:
+                # Only an explicit 'proceed' says the leads are where this
+                # wiring needs them. Anything else leaves the output off.
+                raise _VdpAborted()
+            index = self._wirings.next()
 
-        for idx, geom in enumerate(f76_geometries()):
-            self._ask_for(idx, geom)
-            self._measure(idx, geom)
-
-    def _ask_for(self, idx: int, geom) -> None:
-        """Wait until the leads are on a geometry's contacts."""
+    def _ask_for(self, idx: int) -> str:
+        """Ask for a wiring and wait. The answer: 'proceed' when the leads
+        are on it, 'keep' to go on with the reading it has, or 'retake_N'."""
         if not self.running:
             raise _VdpAborted()
 
-        prompt = self._control.raise_prompt('vdp_geometry', ['proceed', 'abort'], detail={
+        geom, problem = GEOMETRIES[idx], self._wirings.problem(idx)
+        why = problem.text if problem else ''
+        prompt = self._control.raise_prompt('vdp_geometry', self._wirings.options(idx), detail={
             'index': idx,
             'name': geom.name,
             'source_high': geom.source_high,
@@ -498,7 +489,10 @@ class VdpRun:
             'label_pos': geom.label_pos,
             'label_neg': geom.label_neg,
             'group': geom.group,
-            'message': wiring_message(geom),
+            #: Why the reading it has cannot be right, when it is asked for
+            #: again for that; '' otherwise.
+            'problem': why,
+            'message': f"{why} {wiring_message(geom)}".strip(),
         })
         self._events.emit('prompt', {
             'prompt_id': prompt.prompt_id,
@@ -516,13 +510,13 @@ class VdpRun:
             self._events.warn('prompt_timeout',
                                "No answer at this geometry; abandoning the run.")
             raise _VdpAborted()
-        if not self.running or choice != 'proceed':
-            # Only an explicit 'proceed' says the leads are where this
-            # geometry needs them. Anything else leaves the output off.
+        if not self.running or choice is None:
             raise _VdpAborted()
+        return choice
 
-    def _measure(self, idx: int, geom) -> None:
+    def _measure(self, idx: int) -> None:
         """Both polarities of one geometry, into the file and out as an event."""
+        geom = GEOMETRIES[idx]
         measurement = self.settings['measurement']
         settling = float(measurement.get('vdp_settling_s', 0.2))
         n_avg = max(1, int(measurement.get('vdp_readings_per_polarity', 1)))
@@ -531,17 +525,17 @@ class VdpRun:
             self.keithley.write(":OUTP ON")
         with _step('read_error', 'smu', f"Read error at {geom.name}"):
             pos, neg = self._read_both_polarities(geom, settling, n_avg)
-        v_pos, v_neg = pos.voltage, neg.voltage
 
-        row_flag = most_serious((pos.flag, neg.flag))
-        if idx == 0:
+        reading = self._wirings.read(idx, self.exporter.row_count + 1, pos, neg, self._i_mag)
+        if self.exporter.row_count == 0:
             hint = OpenCircuitHint(self._events, self._state_check, 'current', readings=2)
-            for reading in (pos, neg):
-                hint.look(reading.voltage, self._i_mag, reading.flag)
-        held = self._note_flags(geom, pos, neg)
-
-        self._voltages[geom.label_pos] = v_pos
-        self._voltages[geom.label_neg] = v_neg
+            for polarity in (pos, neg):
+                hint.look(polarity.voltage, self._i_mag, polarity.flag)
+        for label in reading.held:
+            other = OTHER_LIMITS.get(reading.flags[label])
+            self._events.emit('compliance', {
+                'kind': 'Voltage', 'limit': other.name if other else 'compliance',
+                'stop_on_compliance': False})
 
         elapsed = steady_clock() - self._started
         # Taken off the queue only once they are in the file, as in
@@ -551,20 +545,22 @@ class VdpRun:
             elapsed, geom.name, geom.group,
             geom.source_high, geom.source_low,
             geom.sense_high, geom.sense_low,
-            geom.label_pos, v_pos,
-            geom.label_neg, v_neg,
-            self._i_mag,
-            row_flag,
+            geom.label_pos, pos.voltage,
+            geom.label_neg, neg.voltage,
+            self._i_mag, reading.resistance,
+            # The earlier row stays as it is: the file is only added to.
+            '' if reading.replaces_row is None else reading.replaces_row,
+            reading.flag,
             "; ".join(marks),
         ]
         try:
             self.exporter.write_row(row)
             self._control.consume_marks(len(marks))
         except Exception as e:
-            # A vdP file is four rows and each one is a rewiring by
-            # hand, so there is no "three in a row" as in the continuous
-            # modes: the first row the file does not take ends the run,
-            # with their end reason. The output is already off.
+            # Each row of a vdP file is a rewiring by hand, so there is no
+            # "three in a row" as in the continuous modes: the first row the
+            # file does not take ends the run, with their end reason. The
+            # output is already off.
             logger.warning("vdP: failed to write export row", exc_info=True)
             self._events.error('write_failed', 'file',
                 f"CRITICAL: could not write the row for {geom.name}: {e}. "
@@ -573,72 +569,25 @@ class VdpRun:
             self._control.fail('write_error')
             raise _VdpAborted()
 
+        problem = self._wirings.record(idx, reading)
         if self._state_check.ended_run:
             raise _VdpAborted()     # the run has ended, and has said why
 
         self._events.emit('vdp_geometry_complete', {
             'index': idx,
             'name': geom.name,
-            'label_pos': geom.label_pos, 'v_pos': v_pos,
-            'label_neg': geom.label_neg, 'v_neg': v_neg,
+            'label_pos': geom.label_pos, 'v_pos': pos.voltage,
+            'label_neg': geom.label_neg, 'v_neg': neg.voltage,
             'current_a': self._i_mag,
             'group': geom.group,
-            'compliance': held,
-            'flag': row_flag,
+            'compliance': reading.held,
+            'flag': reading.flag,
+            'resistance_ohm': reading.resistance,
+            'replaces_row': reading.replaces_row,
+            'problem': problem.text if problem else '',
         })
-
-        for label, reading in ((geom.label_pos, pos), (geom.label_neg, neg)):
-            if reading.unusable:
-                # No result can come of this run, so it ends here rather
-                # than after the remaining rewirings.
-                raise _VdpFailed('read_error', 'smu',
-                    f"{label} is not a usable voltage: {reading.unusable} of "
-                    f"{reading.count} raw reading(s) at {geom.name} overflowed or "
-                    f"were not a number. Check the connections "
-                    f"and the voltage range for that geometry and measure again.")
-
-    def _note_flags(self, geom, pos: _Reading, neg: _Reading) -> List[str]:
-        """Keep and report what is wrong with a geometry's two readings.
-
-        Returns the labels of those that a limit held. The run goes on (the
-        other geometries are still worth having for diagnosis), but the
-        readings are marked in the file and the result will not be a valid one.
-        """
-        held: List[str] = []
-        for label, reading in ((geom.label_pos, pos), (geom.label_neg, neg)):
-            if reading.flag != 'OK':
-                self._flagged.setdefault(reading.flag, []).append(label)
-            if reading.flag not in LIMIT_FLAGS:
-                continue
-            held.append(label)
-            other = OTHER_LIMITS.get(reading.flag)
-            self._events.emit('compliance', {
-                'kind': 'Voltage', 'limit': other.name if other else 'compliance',
-                'stop_on_compliance': False})
-            why = (f"{other.words}." if other else
-                   f"voltage compliance (limit {self._v_comp:g} V). The reading is the "
-                   f"limit, not the sample")
-            self._events.warn('vdp_compliance',
-                f"{geom.name}, {label}: {why}; this run's result will be marked invalid.")
-        return held
-
-    def _why_flagged(self) -> List[str]:
-        """What the flagged readings do to the result, a sentence per flag."""
-        reasons = []
-        for flag, labels in self._flagged.items():
-            at = ', '.join(labels)
-            if flag == 'V_COMP':
-                reasons.append(f"voltage compliance at {at}: those readings are the "
-                               f"{self._v_comp:g} V limit, not the sample")
-            elif flag in OTHER_LIMITS:
-                reasons.append(f"at {at} {OTHER_LIMITS[flag].words}")
-            elif flag == 'STATE_MISMATCH':
-                reasons.append(f"at {at} the instrument reported another state than asked, "
-                               f"which is not confirmed for this model")
-            else:
-                reasons.append(f"the status of {at} could not be read, so 4-wire sense was not "
-                               f"verified there")
-        return reasons
+        if problem:
+            self._events.warn(problem.code, f"{geom.name}: {problem.text}")
 
     def _compute_vdp_combined_uncertainty(self, result):
         """Thin wrapper around calculations_vdp.vdp_combined_uncertainty.
@@ -650,7 +599,7 @@ class VdpRun:
         from ..calculations_vdp import vdp_combined_uncertainty
         nplc = float(self.settings['measurement'].get('nplc', 1.0))
         u = vdp_combined_uncertainty(
-            voltages=dict(self._voltages),
+            voltages=self._wirings.voltages(),
             current=float(self._i_mag),
             sheet_resistance=float(result.sheet_resistance),
             rho_avg=float(result.rho_avg),
@@ -661,7 +610,7 @@ class VdpRun:
         return u.u_rs, u.u_rho
 
     def _read_both_polarities(self, geom, settling: float, n_avg: int
-                              ) -> Tuple[_Reading, _Reading]:
+                              ) -> Tuple[Polarity, Polarity]:
         """The readings at +I and at -I, leaving the output off. No -I one when
         the +I one has ended the run."""
         self.keithley.write(f":SOUR:CURR {self._i_mag}")
@@ -679,7 +628,7 @@ class VdpRun:
         self.keithley.write(":OUTP OFF")
         return pos, neg
 
-    def _read_averaged(self, n: int, label: str) -> _Reading:
+    def _read_averaged(self, n: int, label: str) -> Polarity:
         """Issue N :READ? queries; each raw reading is checked, then the mean.
 
         Overflow, compliance and the instrument's state are properties of a
@@ -702,14 +651,14 @@ class VdpRun:
                                                  is_overflow(volts), where=label))
         unusable = sum(not math.isfinite(v) for v in values)
         voltage = float('nan') if unusable else sum(values) / len(values)
-        return _Reading(voltage, most_serious(flags), unusable, len(values))
+        return Polarity(voltage, most_serious(flags), unusable, len(values))
 
     def _compute_and_emit_result(self) -> None:
         from ..calculations_vdp import calculate_van_der_pauw
 
         # 0 is "not given": the result carries R_s and no resistivity.
         thickness = float(self.settings['measurement'].get('vdp_thickness_cm') or 0.0)
-        result = calculate_van_der_pauw(self._voltages, self._i_mag, thickness)
+        result = calculate_van_der_pauw(self._wirings.voltages(), self._i_mag, thickness)
 
         # Combined uncertainty on Rs and ρ. Mirrors the GUI computation in
         # _vdp_on_complete (kept in sync intentionally so the CSV finalize
@@ -724,9 +673,9 @@ class VdpRun:
         reasons = []
         if not result.valid:
             reasons.append(result.invalid_reason)
-        reasons.extend(self._why_flagged())
-        held = [label for flag, labels in self._flagged.items() if flag in LIMIT_FLAGS
-                for label in labels]
+        in_force = self._wirings.in_force()
+        reasons.extend(self._wirings.why_flagged(in_force))
+        held = [label for reading in in_force for label in reading.held]
         valid = not reasons
         invalid_reason = "; ".join(reasons)
 
@@ -744,7 +693,8 @@ class VdpRun:
             # summary) then shows it as failing, not as a clean result.
             'homogeneous': bool(result.homogeneous and valid),
             'asymmetry_pct': result.asymmetry_pct,
-            'voltages': dict(self._voltages),
+            'voltages': self._wirings.voltages(),
+            'resistances': self._wirings.resistances(),
             'current_a': self._i_mag,
             'thickness_cm': thickness,
             'sheet_resistance_uncertainty': u_rs,
@@ -754,7 +704,11 @@ class VdpRun:
             'compliance': bool(held),
             # Space-separated: the labels themselves contain commas.
             'compliance_readings': " ".join(held),
-            'state_verified': self._state_check.verified,
+            # Of the readings the result is worked out from: a replaced one
+            # still counts for the run as a whole (run_ended).
+            'state_verified': self._state_check.verified or bool(
+                self._wirings.replaced_rows and self._state_check.layout_known
+                and not self._wirings.flagged()),
         }
         # The file first: a result that cannot be announced is still recorded.
         self._shut_down(result_dict)
@@ -804,7 +758,8 @@ class VdpRun:
         if self.exporter.refused_rows:
             self._control.fail('write_error')   # before the footer, which says why it ended
         if self._state_check is not None:
-            self._state_check.conclude()        # as may this
+            self._state_check.conclude(         # as may this
+                stands='STATE_MISMATCH' in self._wirings.flagged())
         try:
             end_metadata = {
                 'ended_at': datetime.now().isoformat(),
@@ -815,6 +770,8 @@ class VdpRun:
             leftover_marks = self._control.pending_marks()
             if leftover_marks:
                 end_metadata['marks_unwritten'] = "; ".join(leftover_marks)
+            if self._wirings.replaced_rows:
+                end_metadata['replaced_rows'] = " ".join(map(str, self._wirings.replaced_rows))
             if self._state_check is not None:
                 end_metadata['instrument_state'] = self._state_check.footer()
             if result_dict is not None:

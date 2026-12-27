@@ -351,20 +351,24 @@ def get_column_config(mode: str, measurement_settings: Optional[Dict[str, Any]] 
             ['point', 'V_source', 'I_meas', 'compliance'],
             ['', 'V', 'A', '']
         ),
-        # Van der Pauw (F76 Method A): 4 rows, one per physical geometry.
-        # Each row captures both polarities of that geometry; the summary
-        # rho/Rs lands in metadata at finalize(). compliance is V_COMP when
+        # Van der Pauw (F76 Method A): one row per wiring measured, four
+        # unless one was measured again. Each row captures both polarities of
+        # that geometry, and its R from them; the summary rho/Rs lands in
+        # metadata at finalize(). replaces_row is the row, counted from 1,
+        # whose reading of the same geometry this one replaces, blank for a
+        # first reading; the footer's replaced_rows lists them all.
+        # compliance is V_COMP when
         # either polarity of the row was read in voltage compliance (the
         # footer's vdp_result.compliance_readings says which), else OK.
         'vdp': (
             ['elapsed_s', 'geometry', 'group',
              'source_high', 'source_low', 'sense_high', 'sense_low',
              'label_pos', 'V_pos', 'label_neg', 'V_neg', 'current_A',
-             'compliance', 'event'],
+             'R_geometry_ohm', 'replaces_row', 'compliance', 'event'],
             ['s', '', '',
              '', '', '', '',
              '', 'V', '', 'V', 'A',
-             '', '']
+             'Ω', '', '', '']
         ),
     }
     cols, units = configs.get(mode, (['elapsed_s', 'value'], ['s', '']))

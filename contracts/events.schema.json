@@ -2288,7 +2288,7 @@
     },
     "vdp_geometry_complete": {
       "additionalProperties": false,
-      "description": "One F76 geometry measured: the +I and -I voltages at this wiring.\n\n``compliance`` names the readings of this geometry held by a limit (their\nF76 labels, ``label_pos`` and/or ``label_neg``); empty when neither was.\nSuch a reading is the limit, not the sample. ``flag`` is the row's, as in\n``sample.compliance``, and says which limit.",
+      "description": "One F76 geometry measured: the +I and -I voltages at this wiring.\n\n``compliance`` names the readings of this geometry held by a limit (their\nF76 labels, ``label_pos`` and/or ``label_neg``); empty when neither was.\nSuch a reading is the limit, not the sample. ``flag`` is the row's, as in\n``sample.compliance``, and says which limit.\n\n``resistance_ohm`` is (V(+I) - V(-I)) / 2I, null when a voltage\noverflowed. ``problem`` says why the reading cannot be right, '' when\nnothing speaks against it; the wiring is then asked for again.\n``replaces_row`` is the row of the data file, counted from 1, whose\nreading of the same geometry this one replaces; null for a first reading.",
       "properties": {
         "compliance": {
           "items": {
@@ -2336,6 +2336,35 @@
         "name": {
           "title": "Name",
           "type": "string"
+        },
+        "problem": {
+          "default": "",
+          "title": "Problem",
+          "type": "string"
+        },
+        "replaces_row": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Replaces Row"
+        },
+        "resistance_ohm": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resistance Ohm"
         },
         "v_neg": {
           "title": "V Neg",
@@ -2405,6 +2434,13 @@
         "q_b": {
           "title": "Q B",
           "type": "number"
+        },
+        "resistances": {
+          "additionalProperties": {
+            "type": "number"
+          },
+          "title": "Resistances",
+          "type": "object"
         },
         "rho_a": {
           "anyOf": [
