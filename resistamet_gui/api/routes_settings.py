@@ -20,11 +20,14 @@ from ..schema.resolve import allowed_override_keys, resolve_run_settings
 from ..schema.settings_common import (AgentLimitSettings, AuxSensorSettings, DisplaySettings,
                                        FileSettings, InstrumentSettings, OutputSettings,
                                        SafetySettings)
-from ..schema.settings_modes import MODE_MODELS, PROMPT_TIMEOUT_MAX_S, RunRequest
+from ..schema.settings_modes import (MODE_MODELS, PROMPT_TIMEOUT_MAX_S, RunRequest,
+                                     TestRequest)
 from ..session.manager import MeasurementSession, SessionBusy
 from ..session.vdp_run import wiring_protocol
+from ..testdefs.resolve import resolve_test_run
 from .app import (UI_ROLE, agent_limit_verdict, busy_as_conflict, get_session,
                   require_token)
+from .routes_tests import named_definition
 
 router = APIRouter(tags=["settings"])
 
@@ -59,6 +62,8 @@ class ResolveRequest(BaseModel):
     username: str = Field(min_length=1)
     overrides: Dict[str, Any] = Field(default_factory=dict)
     strict: bool = True
+    #: The test the run would carry out. Always strict, as its start is.
+    test: Optional[TestRequest] = None
 
 
 class ProfilePatch(BaseModel):
@@ -332,12 +337,25 @@ def resolve(body: ResolveRequest, request: Request,
     ``warnings`` (``SettingsWarning``) are what the run will warn about once
     it is going -- a sampling rate the timing cannot reach, a four-point
     power above its warning threshold. They never make ``ok`` false.
+
+    With ``test``, ``settings.test`` (``TestRecord``) is what the run's file
+    would say of it: the inputs, every departure from what the test fixes,
+    and what the pre-checks found. An input that is missing or wrong, and a
+    pre-check that refuses, is an issue keyed ``test.<name>``.
     """
     if body.mode not in MODE_MODELS:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                              detail=f"unknown mode '{body.mode}'")
     profile = _config(request).get_user_settings(body.username)
-    resolved = resolve_run_settings(profile, body.mode, body.overrides, strict=body.strict)
+    if body.test is None:
+        resolved = resolve_run_settings(profile, body.mode, body.overrides, strict=body.strict)
+    else:
+        definition = named_definition(request, body.username, body.test)
+        if definition.mode != body.mode:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                 detail=f"test '{definition.id}' is for mode "
+                                        f"'{definition.mode}', not '{body.mode}'")
+        resolved = resolve_test_run(profile, definition, body.test.inputs, body.overrides)
     hazard = resolved.hazard
     verdict = None
     if resolved.ok:

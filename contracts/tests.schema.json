@@ -1,0 +1,728 @@
+{
+  "definitions": {
+    "SaveTest": {
+      "$defs": {
+        "TestRequest": {
+          "additionalProperties": false,
+          "description": "The test a run is asked to carry out (``testdefs``), and what was\nentered for it. ``version`` left out is the newest; one that is given and\nis no longer there is refused rather than replaced.",
+          "properties": {
+            "id": {
+              "maxLength": 64,
+              "minLength": 1,
+              "title": "Id",
+              "type": "string"
+            },
+            "inputs": {
+              "additionalProperties": true,
+              "title": "Inputs",
+              "type": "object"
+            },
+            "version": {
+              "anyOf": [
+                {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Version"
+            }
+          },
+          "required": [
+            "id"
+          ],
+          "title": "TestRequest",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "A request to keep a test: a copy of ``based_on`` with ``settings`` and\n``inputs`` changed or, without one, a plain ``mode``'s settings.\n\nSaving under a title that is already there adds a version to that test.\n``why`` is written beside every fixed setting that changes.",
+      "properties": {
+        "based_on": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/TestRequest"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "inputs": {
+          "additionalProperties": true,
+          "title": "Inputs",
+          "type": "object"
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Mode"
+        },
+        "settings": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "title": "Settings",
+          "type": "object"
+        },
+        "shared": {
+          "default": false,
+          "title": "Shared",
+          "type": "boolean"
+        },
+        "title": {
+          "maxLength": 80,
+          "minLength": 1,
+          "title": "Title",
+          "type": "string"
+        },
+        "username": {
+          "maxLength": 64,
+          "minLength": 1,
+          "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+          "title": "Username",
+          "type": "string"
+        },
+        "why": {
+          "default": "",
+          "maxLength": 500,
+          "title": "Why",
+          "type": "string"
+        }
+      },
+      "required": [
+        "username",
+        "title"
+      ],
+      "title": "SaveTest",
+      "type": "object"
+    },
+    "TestList": {
+      "$defs": {
+        "Definition": {
+          "additionalProperties": false,
+          "description": "One test, whole. See the module's docstring and ``docs/tests.md``.",
+          "properties": {
+            "asks": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Asks"
+            },
+            "based_on": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Based On"
+            },
+            "calculator": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Calculator"
+            },
+            "confirms": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Confirms",
+              "type": "array"
+            },
+            "does_not": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Does Not",
+              "type": "array"
+            },
+            "ends_after": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Ends After"
+            },
+            "fixed": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Fixed"
+              },
+              "title": "Fixed",
+              "type": "object"
+            },
+            "further_reading": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Further Reading",
+              "type": "array"
+            },
+            "headline": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Headline"
+            },
+            "id": {
+              "pattern": "^[a-z][a-z0-9_]{2,63}$",
+              "title": "Id",
+              "type": "string"
+            },
+            "inputs": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Input"
+              },
+              "title": "Inputs",
+              "type": "object"
+            },
+            "instrument_log": {
+              "default": false,
+              "title": "Instrument Log",
+              "type": "boolean"
+            },
+            "mode": {
+              "enum": [
+                "resistance",
+                "source_v",
+                "source_i",
+                "four_point",
+                "sweep",
+                "vdp"
+              ],
+              "title": "Mode",
+              "type": "string"
+            },
+            "open": {
+              "additionalProperties": {
+                "$ref": "#/$defs/Open"
+              },
+              "title": "Open",
+              "type": "object"
+            },
+            "plot": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Plot"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "prechecks": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Prechecks",
+              "type": "array"
+            },
+            "procedure": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Procedure",
+              "type": "array"
+            },
+            "purpose": {
+              "minLength": 1,
+              "title": "Purpose",
+              "type": "string"
+            },
+            "records": {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "title": "Records",
+              "type": "object"
+            },
+            "step": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/HandStep"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null
+            },
+            "title": {
+              "maxLength": 80,
+              "minLength": 1,
+              "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+              "title": "Title",
+              "type": "string"
+            },
+            "version": {
+              "minimum": 1,
+              "title": "Version",
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "title",
+            "version",
+            "mode",
+            "purpose"
+          ],
+          "title": "Definition",
+          "type": "object"
+        },
+        "Fixed": {
+          "additionalProperties": false,
+          "description": "A setting the test holds, and why. A person may still change it.",
+          "properties": {
+            "reason": {
+              "minLength": 1,
+              "title": "Reason",
+              "type": "string"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Value"
+            }
+          },
+          "required": [
+            "value",
+            "reason"
+          ],
+          "title": "Fixed",
+          "type": "object"
+        },
+        "HandStep": {
+          "additionalProperties": false,
+          "description": "A quantity set by hand during the run; its value is typed at each step.",
+          "properties": {
+            "quantity": {
+              "pattern": "^[A-Za-z][A-Za-z ]*$",
+              "title": "Quantity",
+              "type": "string"
+            },
+            "unit": {
+              "default": "",
+              "title": "Unit",
+              "type": "string"
+            }
+          },
+          "required": [
+            "quantity"
+          ],
+          "title": "HandStep",
+          "type": "object"
+        },
+        "Input": {
+          "additionalProperties": false,
+          "description": "Something the test has to be told that is not an instrument setting.\n\nWithout a default it must be entered, unless it is optional.",
+          "properties": {
+            "above": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Above"
+            },
+            "at_least": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "At Least"
+            },
+            "default": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Default"
+            },
+            "kind": {
+              "default": "number",
+              "enum": [
+                "number",
+                "whole number",
+                "text"
+              ],
+              "title": "Kind",
+              "type": "string"
+            },
+            "label": {
+              "title": "Label",
+              "type": "string"
+            },
+            "note": {
+              "default": "",
+              "title": "Note",
+              "type": "string"
+            },
+            "optional": {
+              "default": false,
+              "title": "Optional",
+              "type": "boolean"
+            },
+            "unit": {
+              "default": "",
+              "title": "Unit",
+              "type": "string"
+            }
+          },
+          "required": [
+            "label"
+          ],
+          "title": "Input",
+          "type": "object"
+        },
+        "Listed": {
+          "additionalProperties": false,
+          "description": "A test as a client lists it: the definition whole, its hash, whose it\nis, and the same definition as a page of Markdown.",
+          "properties": {
+            "definition": {
+              "$ref": "#/$defs/Definition"
+            },
+            "hash": {
+              "title": "Hash",
+              "type": "string"
+            },
+            "page": {
+              "title": "Page",
+              "type": "string"
+            },
+            "scope": {
+              "enum": [
+                "built-in",
+                "shared",
+                "personal"
+              ],
+              "title": "Scope",
+              "type": "string"
+            }
+          },
+          "required": [
+            "scope",
+            "hash",
+            "definition",
+            "page"
+          ],
+          "title": "Listed",
+          "type": "object"
+        },
+        "Open": {
+          "additionalProperties": false,
+          "description": "A setting left to the person. No suggestion: the profile's value.",
+          "properties": {
+            "note": {
+              "default": "",
+              "title": "Note",
+              "type": "string"
+            },
+            "suggested": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Suggested"
+            }
+          },
+          "title": "Open",
+          "type": "object"
+        },
+        "Plot": {
+          "additionalProperties": false,
+          "description": "What the test's plot shows: columns of the file, or of the result.",
+          "properties": {
+            "x": {
+              "title": "X",
+              "type": "string"
+            },
+            "y": {
+              "title": "Y",
+              "type": "string"
+            }
+          },
+          "required": [
+            "x",
+            "y"
+          ],
+          "title": "Plot",
+          "type": "object"
+        },
+        "Unreadable": {
+          "additionalProperties": false,
+          "description": "A saved test this version of the program cannot use, and why.",
+          "properties": {
+            "id": {
+              "title": "Id",
+              "type": "string"
+            },
+            "reason": {
+              "title": "Reason",
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "reason"
+          ],
+          "title": "Unreadable",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "``never_held``: settings a run can be given and a test may not hold,\nwith the reason, so that a client leaves them out of what it saves.",
+      "properties": {
+        "never_held": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Never Held",
+          "type": "object"
+        },
+        "tests": {
+          "items": {
+            "$ref": "#/$defs/Listed"
+          },
+          "title": "Tests",
+          "type": "array"
+        },
+        "unreadable": {
+          "items": {
+            "$ref": "#/$defs/Unreadable"
+          },
+          "title": "Unreadable",
+          "type": "array"
+        }
+      },
+      "required": [
+        "tests",
+        "unreadable",
+        "never_held"
+      ],
+      "title": "TestList",
+      "type": "object"
+    },
+    "TestRecord": {
+      "$defs": {
+        "CheckFound": {
+          "additionalProperties": false,
+          "properties": {
+            "message": {
+              "title": "Message",
+              "type": "string"
+            },
+            "status": {
+              "enum": [
+                "ok",
+                "warning",
+                "skipped",
+                "refused"
+              ],
+              "title": "Status",
+              "type": "string"
+            }
+          },
+          "required": [
+            "status",
+            "message"
+          ],
+          "title": "CheckFound",
+          "type": "object"
+        },
+        "Departure": {
+          "additionalProperties": false,
+          "description": "A setting the test fixes and this run does not keep.",
+          "properties": {
+            "test": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "title": "Test"
+            },
+            "used": {
+              "title": "Used"
+            }
+          },
+          "required": [
+            "test",
+            "used"
+          ],
+          "title": "Departure",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "What a run's file says about its test, before the first reading.\n\n``definition`` is the hash of the definition used. ``inputs`` has every\ninput, null where an optional one was left empty.",
+      "properties": {
+        "based_on": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Based On"
+        },
+        "definition": {
+          "title": "Definition",
+          "type": "string"
+        },
+        "departures": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Departure"
+          },
+          "title": "Departures",
+          "type": "object"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "inputs": {
+          "additionalProperties": true,
+          "title": "Inputs",
+          "type": "object"
+        },
+        "prechecks": {
+          "additionalProperties": {
+            "$ref": "#/$defs/CheckFound"
+          },
+          "title": "Prechecks",
+          "type": "object"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "version",
+        "definition",
+        "inputs",
+        "departures",
+        "prechecks"
+      ],
+      "title": "TestRecord",
+      "type": "object"
+    }
+  }
+}

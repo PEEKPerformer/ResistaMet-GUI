@@ -9,7 +9,7 @@ import time
 from typing import Annotated, Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, Field, StringConstraints, ValidationError
+from pydantic import BaseModel, Field, StringConstraints, ValidationError, model_validator
 
 from ..schema.settings_modes import RunRequest
 from ..schema.spots import LABEL_PATTERN
@@ -18,6 +18,7 @@ from ..session.manager import MeasurementSession, SessionBusy
 from ..session.status import SafetyAckFields
 from .app import (UI_ROLE, agent_limit_verdict, busy_as_conflict, get_session,
                   require_token)
+from .routes_tests import named_definition
 
 router = APIRouter(prefix="/session", tags=["session"])
 
@@ -37,6 +38,15 @@ class MarkRequest(BaseModel):
     # label of a spot.
     label: Annotated[str, StringConstraints(
         strip_whitespace=True, min_length=1, max_length=80, pattern=LABEL_PATTERN)] = 'MARK'
+    # The new value of the quantity a test steps by hand (a strain), instead
+    # of a label: the backend writes the mark, in the form it reads back.
+    step: Optional[float] = Field(default=None, allow_inf_nan=False)
+
+    @model_validator(mode='after')
+    def _a_label_or_a_step(self) -> 'MarkRequest':
+        if self.step is not None and 'label' in self.model_fields_set:
+            raise ValueError("send label or step, not both")
+        return self
 
 
 @router.get("")
@@ -122,7 +132,10 @@ def start(body: RunRequest, request: Request,
                                 spot=body.spot, client=body.client,
                                 check=None if role == UI_ROLE else within_agent_limits,
                                 ignore_safety_silence=role != UI_ROLE,
-                                started_by=role)
+                                started_by=role,
+                                test=None if body.test is None else named_definition(
+                                    request, body.username, body.test),
+                                test_inputs=None if body.test is None else body.test.inputs)
     except _BeyondAgentLimits as exc:
         violations = exc.verdict.violations
         raise HTTPException(
@@ -178,10 +191,20 @@ def resume(session: MeasurementSession = Depends(get_session),
 @router.post("/mark")
 def mark(body: MarkRequest, session: MeasurementSession = Depends(get_session),
           role: str = Depends(require_token)):
+    """Mark the next row: with a label, or with the step a test is now at.
+
+    A step is 422 when the run's test has none, or there is no test.
+    """
     try:
-        session.mark_event(body.label)
+        if body.step is not None:
+            session.mark_step(body.step)
+        else:
+            session.mark_event(body.label)
     except SessionBusy as exc:
         raise busy_as_conflict(exc)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                             detail=str(exc))
     return session.status()
 
 

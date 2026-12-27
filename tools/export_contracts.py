@@ -10,7 +10,9 @@ Usage::
     python tools/export_contracts.py
 
 Writes ``contracts/settings.schema.json``, ``contracts/events.schema.json``,
-``contracts/maps.schema.json`` and ``contracts/session.schema.json``.
+``contracts/maps.schema.json``, ``contracts/session.schema.json`` and
+``contracts/tests.schema.json``, and the definitions printed in
+``docs/tests.md``.
 ``tests/test_contracts_up_to_date.py`` fails when the committed files are
 stale.
 """
@@ -22,6 +24,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
 CONTRACT_DIR = REPO_ROOT / "contracts"
+TESTS_PAGE = REPO_ROOT / "docs" / "tests.md"
 
 
 def settings_schema():
@@ -94,6 +97,33 @@ def session_schema():
     }}
 
 
+def tests_schema():
+    """What ``GET /tests`` answers with and ``POST /tests`` takes, and the
+    ``settings.test`` block of a preview, of ``run_started`` and of a file."""
+    from resistamet_gui.testdefs.library import SaveTest, TestList
+    from resistamet_gui.testdefs.resolve import TestRecord
+
+    return {'definitions': {
+        'TestList': TestList.model_json_schema(),
+        'SaveTest': SaveTest.model_json_schema(),
+        'TestRecord': TestRecord.model_json_schema(),
+    }}
+
+
+#: What stands before the generated half of docs/tests.md.
+PAGES_BEGIN = "<!-- The definitions, printed by tools/export_contracts.py. -->\n"
+
+
+def tests_page(text):
+    """docs/tests.md with the shipped definitions printed below its marker."""
+    from resistamet_gui.testdefs.builtin import BUILTIN
+
+    written, marker, _ = text.partition(PAGES_BEGIN)
+    if not marker:
+        raise SystemExit("docs/tests.md has lost its marker line")
+    return written + marker + ''.join(f"\n{d.page()}\n" for d in BUILTIN)
+
+
 def render(schema):
     """Stable text: sorted keys, fixed indent, trailing newline."""
     return json.dumps(schema, indent=2, sort_keys=True) + "\n"
@@ -102,10 +132,13 @@ def render(schema):
 def main():
     CONTRACT_DIR.mkdir(exist_ok=True)
     for name, schema in (('settings', settings_schema()), ('events', events_schema()),
-                         ('maps', maps_schema()), ('session', session_schema())):
+                         ('maps', maps_schema()), ('session', session_schema()),
+                         ('tests', tests_schema())):
         path = CONTRACT_DIR / f"{name}.schema.json"
         path.write_text(render(schema))
         print(f"wrote {path.relative_to(REPO_ROOT)}")
+    TESTS_PAGE.write_text(tests_page(TESTS_PAGE.read_text(encoding='utf-8')), encoding='utf-8')
+    print(f"wrote {TESTS_PAGE.relative_to(REPO_ROOT)}")
 
 
 if __name__ == "__main__":

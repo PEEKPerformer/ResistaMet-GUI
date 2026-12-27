@@ -708,3 +708,26 @@ class ConfigManager:
             if username in self.config.get('users', []):
                 self.config['last_user'] = username
                 self.save_config()
+
+    # --- saved tests -----------------------------------------------------
+
+    def get_saved_tests(self) -> Dict[str, Any]:
+        """The tests a lab has saved: ``{'shared': {id: {version: definition}},
+        'users': {username: {id: {...}}}}``. What a definition is, and who
+        may use which, is ``testdefs/library.py``'s business."""
+        with self._lock:
+            tests = self.config.get('tests')
+            return copy.deepcopy(tests) if isinstance(tests, dict) else {}
+
+    def add_test_version(self, username: Optional[str], test_id: str, version: int,
+                         definition: Optional[Dict]) -> None:
+        """Keep one version of a saved test, for ``username`` or (None) for everyone.
+
+        Versions are only ever added: a data file cites one by its hash.
+        """
+        with self._lock:
+            tests = self.config.setdefault('tests', {})
+            kept = (tests.setdefault('shared', {}) if username is None
+                    else tests.setdefault('users', {}).setdefault(username, {}))
+            kept.setdefault(test_id, {})[str(version)] = definition
+            self.save_config()
