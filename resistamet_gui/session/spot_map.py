@@ -145,15 +145,22 @@ class SpotMap(EventModel):
 
 
 def inter_spot_statistics(means: List[Optional[float]]) -> InterSpotStats:
-    """n, mean, sample SD and RSD over the finite values of ``means``."""
+    """n, mean, sample SD and RSD over the finite values of ``means``.
+
+    Only ``n`` when the arithmetic overflows, as one mean of 1e200 in a
+    footer edited by hand makes it: the map still has its other spots.
+    """
     finite = [float(m) for m in means if isinstance(m, (int, float)) and math.isfinite(m)]
     n = len(finite)
     if n == 0:
         return InterSpotStats(n=0)
-    mean = math.fsum(finite) / n
-    if n < 2:
-        return InterSpotStats(n=n, mean=mean)
-    sd = math.sqrt(math.fsum((m - mean) ** 2 for m in finite) / (n - 1))
+    try:
+        mean = math.fsum(finite) / n
+        if n < 2:
+            return InterSpotStats(n=n, mean=mean)
+        sd = math.sqrt(math.fsum((m - mean) ** 2 for m in finite) / (n - 1))
+    except OverflowError:
+        return InterSpotStats(n=n)
     rsd_pct = sd / abs(mean) * 100.0 if mean != 0 else None
     return InterSpotStats(n=n, mean=mean, sd=sd, rsd_pct=rsd_pct)
 

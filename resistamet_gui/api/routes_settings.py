@@ -7,24 +7,25 @@ Resolution is exposed deliberately. A client should be able to ask "what would
 this run actually use, and does it have problems?" without starting anything,
 which is also how a UI shows validation before the Start button.
 """
-import math
 import os
+import time
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, ValidationError
 
-from .. import visa_backend
+from .. import connection, visa_backend
 from ..schema.describe import fixed_values, key_descriptions
+from ..schema.hazard import preview as hazard_preview
+from ..schema.profile import SECTION_MODELS, section_issues
 from ..schema.resolve import allowed_override_keys, resolve_run_settings
-from ..schema.settings_common import (AgentLimitSettings, AuxSensorSettings, DisplaySettings,
-                                       FileSettings, InstrumentSettings, OutputSettings,
-                                       SafetySettings)
+from ..schema.settings_common import InstrumentSettings, SafetySettings
 from ..schema.settings_modes import MODE_MODELS, PROMPT_TIMEOUT_MAX_S, RunRequest
 from ..session.manager import MeasurementSession, SessionBusy
+from ..session.status import IdentifyReply, ScanReply
 from ..session.vdp_run import wiring_protocol
-from .app import (UI_ROLE, agent_limit_verdict, busy_as_conflict, get_session,
-                  require_token)
+from .app import (UI_ROLE, agent_limit_verdict, busy_as_conflict, config_status, get_session,
+                  json_safe, refuse_unknown_user, refuse_unread_settings, require_token)
 
 router = APIRouter(tags=["settings"])
 
@@ -42,16 +43,6 @@ SAFETY_KEYS = tuple(SafetySettings.model_fields)
 #: VISA backends a client may name. Anything else is a path that pyvisa hands
 #: to ctypes, so it is only ever taken from this machine's stored settings.
 NAMED_VISA_LIBRARIES = (visa_backend.AUTO, visa_backend.IVI, visa_backend.PY)
-
-#: The models that describe each section of a stored profile.
-SECTION_MODELS = {
-    'measurement': (*MODE_MODELS.values(), InstrumentSettings, AuxSensorSettings,
-                    SafetySettings),
-    'display': (DisplaySettings,),
-    'file': (FileSettings,),
-    'output': (OutputSettings,),
-    'agent_limits': (AgentLimitSettings,),
-}
 
 
 class ResolveRequest(BaseModel):
@@ -116,6 +107,32 @@ def _bus_overrides(request: Request, visa_library: Optional[str],
     return visa_library, gpib_interface
 
 
+@router.get("/config")
+def read_config_status(request: Request, role: str = Depends(require_token)):
+    """Whether the settings files could be read (``ConfigStatus``).
+
+    Asking again is trying again: a file that is whole by now is taken up.
+    """
+    return config_status(request.app.state.api).model_dump()
+
+
+@router.post("/config/acknowledge")
+def go_on_without_settings(request: Request, role: str = Depends(require_token)):
+    """Go on with the defaults in place of a file that cannot be read.
+
+    The file is copied aside first, and the reply says where. The ``ui`` role
+    only: what is missing is the lab's settings and an agent's limits, and
+    running without them is a person's decision.
+    """
+    if role != UI_ROLE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                             detail="only the user interface can go on without the settings")
+    config = request.app.state.api.stored_config
+    if config is not None:
+        config.go_on_without_unreadable()
+    return config_status(request.app.state.api).model_dump()
+
+
 @router.get("/users")
 def list_users(request: Request, role: str = Depends(require_token)):
     return {"users": _config(request).config.get('users', []),
@@ -126,17 +143,29 @@ class NewUser(BaseModel):
     username: str = Field(min_length=1, max_length=64)
 
 
-@router.post("/users", status_code=status.HTTP_201_CREATED)
-def add_user(body: NewUser, request: Request, role: str = Depends(require_token)):
-    """Create a profile. Idempotent: an existing name is simply selected."""
+@router.post("/users", status_code=status.HTTP_201_CREATED,
+             dependencies=[Depends(refuse_unread_settings)])
+def add_user(body: NewUser, request: Request,
+             session: MeasurementSession = Depends(get_session),
+             role: str = Depends(require_token)):
+    """Create a profile. Idempotent: an existing name is simply selected.
+
+    Selected by the window only: ``last_user`` is who the next launch starts
+    as, and that is the person at the bench, not whoever an agent added.
+    """
     config = _config(request)
     username = body.username.strip()
     if not username:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                              detail="username is empty")
+    created = username not in config.get_users()
     config.add_user(username)
-    config.set_last_user(username)
-    return {"users": config.config.get('users', []), "last_user": username}
+    if role == UI_ROLE:
+        config.set_last_user(username)
+    elif created:
+        session.announce('profile_changed', {
+            'username': username, 'changed_by': role, 'created': True})
+    return {"users": config.get_users(), "last_user": config.get_last_user()}
 
 
 @router.get("/profiles/{username}")
@@ -152,26 +181,6 @@ def read_profile(username: str, request: Request, role: str = Depends(require_to
 
 def _profile_sections(settings: Dict[str, Any]) -> Dict[str, Any]:
     return {section: settings[section] for section in SECTION_MODELS if section in settings}
-
-
-def _section_issues(section: str, values: Dict[str, Any]) -> List[Dict[str, str]]:
-    """What the schema models say about one section of a profile."""
-    issues = []
-    for model in SECTION_MODELS[section]:
-        subset = {name: values[name] for name in model.model_fields if name in values}
-        # "Not measured" is NaN in a stored profile and None to the model.
-        if isinstance(subset.get('fpp_temperature_c'), float) and \
-                math.isnan(subset['fpp_temperature_c']):
-            subset['fpp_temperature_c'] = None
-        try:
-            model(**subset)
-        except ValidationError as exc:
-            for error in exc.errors():
-                key = str(error['loc'][0]) if error['loc'] else model.__name__
-                issue = {'section': section, 'key': key, 'message': error['msg']}
-                if issue not in issues:
-                    issues.append(issue)
-    return issues
 
 
 def _refuse_a_worse_profile(sections: Dict[str, Any], role: str):
@@ -227,8 +236,8 @@ def _refuse_a_worse_profile(sections: Dict[str, Any], role: str):
             before = current.get(section, {})
             changed = {key for key, value in sent.items()
                        if key not in before or before[key] != value}
-            already = _section_issues(section, before)
-            for issue in _section_issues(section, merged.get(section, {})):
+            already = section_issues(section, before)
+            for issue in section_issues(section, merged.get(section, {})):
                 if issue['key'] in changed or issue not in already:
                     blocking.append(issue)
         if blocking:
@@ -238,11 +247,27 @@ def _refuse_a_worse_profile(sections: Dict[str, Any], role: str):
     return check
 
 
-@router.patch("/profiles/{username}")
+def _profile_changes(before: Dict[str, Any], after: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The settings that differ, as ``profile_changed`` lists them.
+
+    As a client sees them: "not measured" is NaN in a stored profile and null
+    in a reply, and one sent back is not a change.
+    """
+    old, new = json_safe(before), json_safe(after)
+    return [{'section': section, 'key': key, 'old': old.get(section, {}).get(key), 'new': value}
+            for section in SECTION_MODELS for key, value in new.get(section, {}).items()
+            if old.get(section, {}).get(key) != value]
+
+
+@router.patch("/profiles/{username}", dependencies=[Depends(refuse_unread_settings)])
 def patch_profile(username: str, body: ProfilePatch, request: Request,
                    session: MeasurementSession = Depends(get_session),
                    role: str = Depends(require_token)):
-    """Change the keys sent; every other key of the profile stays as stored."""
+    """Change the keys sent; every other key of the profile stays as stored.
+
+    A change by a role other than ``ui`` is announced as ``profile_changed``,
+    with each old and new value, so that the person at the window sees it.
+    """
     sections = body.sections()
     if not sections:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -258,8 +283,21 @@ def patch_profile(username: str, body: ProfilePatch, request: Request,
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
                              detail="cannot change the instrument address during a run")
     agents_were_allowed = config.get_allow_agents()
-    merged = config.merge_user_settings(username, sections,
-                                        check=_refuse_a_worse_profile(sections, role))
+    refuse = _refuse_a_worse_profile(sections, role)
+    changes: List[Dict[str, Any]] = []
+
+    def check(current: Dict[str, Any], after: Dict[str, Any]) -> None:
+        refuse(current, after)
+        changes.extend(_profile_changes(current, after))
+
+    try:
+        merged = config.merge_user_settings(username, sections, check=check)
+    finally:
+        # Said even when the save failed: the change is in memory, and the
+        # next run uses it.
+        if changes and role != UI_ROLE:
+            session.announce('profile_changed', {
+                'username': username, 'changed_by': role, 'changes': changes})
     if config.get_allow_agents() != agents_were_allowed:
         # Takes effect now, in this backend: an agent turned out gets 401 on
         # its next request, not after a restart. Only a change does
@@ -332,13 +370,19 @@ def resolve(body: ResolveRequest, request: Request,
     ``warnings`` (``SettingsWarning``) are what the run will warn about once
     it is going -- a sampling rate the timing cannot reach, a four-point
     power above its warning threshold. They never make ``ok`` false.
+
+    ``hazard`` (``HazardPreview``) is the touch-safety check as a start by
+    this role would make it, and whether that start would stop to ask.
     """
     if body.mode not in MODE_MODELS:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                              detail=f"unknown mode '{body.mode}'")
+    refuse_unknown_user(request.app.state.api, body.username, role)
     profile = _config(request).get_user_settings(body.username)
     resolved = resolve_run_settings(profile, body.mode, body.overrides, strict=body.strict)
-    hazard = resolved.hazard
+    hazard = None
+    if resolved.hazard is not None:  # else the voltage it reads has an error
+        hazard = hazard_preview(resolved.settings, body.mode, role == UI_ROLE, time.time())
     verdict = None
     if resolved.ok:
         try:
@@ -355,12 +399,7 @@ def resolve(body: ResolveRequest, request: Request,
         'issues': [{'key': i.key, 'message': i.message, 'severity': i.severity}
                     for i in resolved.issues],
         'warnings': [warning.model_dump() for warning in resolved.warnings],
-        'hazard': None if hazard is None else {
-            'hazardous': hazard.hazardous,
-            'voltage_v': hazard.voltage_v,
-            'threshold_v': hazard.threshold_v,
-            'reason': hazard.reason,
-        },
+        'hazard': None if hazard is None else hazard.model_dump(),
     }
 
 
@@ -376,23 +415,17 @@ def list_resources(request: Request, visa_library: Optional[str] = None,
     which implementation actually answered. ``gpib_interface`` works the same
     way: the reply names the interface that is open, or None (none asked for,
     or a vendor library ignored it), and one that does not open is the 503.
+    ``diagnosis`` says what is wrong when this machine's address is not there.
     """
     if session.state != 'idle':
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
                              detail=f"session is {session.state}")
     visa_library, gpib_interface = _bus_overrides(request, visa_library, gpib_interface)
-    try:
-        rm = visa_backend.resource_manager(visa_library, gpib_interface)
-        resources = list(rm.list_resources())
-    except visa_backend.GpibInterfaceError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                             detail=str(exc))
-    except Exception as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                             detail=f"VISA unavailable: {exc}")
-    return {"resources": resources,
-            "backend": visa_backend.describe(rm, visa_library),
-            "gpib_interface": visa_backend.held_gpib_interface(rm)}
+    rm, resources, diagnosis = connection.scan(_config(request).get_gpib_address(),
+                                               visa_library, gpib_interface)
+    return ScanReply(resources=resources, backend=visa_backend.describe(rm, visa_library),
+                     gpib_interface=visa_backend.held_gpib_interface(rm),
+                     diagnosis=diagnosis).model_dump()
 
 
 @router.post("/instruments/identify")
@@ -402,9 +435,8 @@ def identify(body: IdentifyRequest, request: Request,
     visa_library, gpib_interface = _bus_overrides(request, body.visa_library,
                                                   body.gpib_interface)
     try:
-        return session.identify(body.address, visa_library, gpib_interface)
+        found = session.identify(body.address, visa_library, gpib_interface)
     except SessionBusy as exc:
         raise busy_as_conflict(exc)
-    except Exception as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                             detail=str(exc))
+    return IdentifyReply(
+        **found, diagnosis=connection.unsupported_model(body.address, found['idn'])).model_dump()

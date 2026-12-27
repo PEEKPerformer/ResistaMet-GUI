@@ -9,15 +9,16 @@ import time
 from typing import Annotated, Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, Field, StringConstraints, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
+from ..constants import MAX_WAIT_S
 from ..schema.settings_modes import RunRequest
 from ..schema.spots import LABEL_PATTERN
-from ..session.instrument_lock import InstrumentBusy
 from ..session.manager import MeasurementSession, SessionBusy
 from ..session.status import SafetyAckFields
 from .app import (UI_ROLE, agent_limit_verdict, busy_as_conflict, get_session,
-                  require_token)
+                  refuse_unknown_user, refuse_unread_settings, require_token)
+from .waiting import parse_until, wait_for
 
 router = APIRouter(prefix="/session", tags=["session"])
 
@@ -37,6 +38,18 @@ class MarkRequest(BaseModel):
     # label of a spot.
     label: Annotated[str, StringConstraints(
         strip_whitespace=True, min_length=1, max_length=80, pattern=LABEL_PATTERN)] = 'MARK'
+
+
+class WaitRequest(BaseModel):
+    """What to wait for, and which prompt the wait may go through (``waiting``)."""
+
+    model_config = ConfigDict(extra='forbid')
+
+    until: str
+    timeout_s: float = Field(default=60.0, ge=0, le=MAX_WAIT_S)
+    then_stop: bool = False
+    ignore_prompt_id: Optional[str] = None
+    known_prompt_id: Optional[str] = None
 
 
 @router.get("")
@@ -86,7 +99,31 @@ def read_events(request: Request, since_seq: int = Query(default=0, ge=0),
     }
 
 
-@router.post("/start", status_code=status.HTTP_202_ACCEPTED)
+@router.post("/wait")
+async def wait(body: WaitRequest, request: Request,
+                session: MeasurementSession = Depends(get_session),
+                role: str = Depends(require_token)):
+    """Wait on the current run and answer once (``waiting.wait_for``).
+
+    422 for a condition that is none. A client that hangs up ends its wait,
+    and a ``then_stop`` it asked for with it.
+    """
+    try:
+        until = parse_until(body.until)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+    server = getattr(request.app.state.api, 'server', None)
+
+    async def given_up() -> bool:
+        return getattr(server, 'should_exit', False) or await request.is_disconnected()
+
+    return await wait_for(session, until, body.timeout_s, then_stop=body.then_stop,
+                          known_prompt=body.known_prompt_id,
+                          ignore_prompt=body.ignore_prompt_id, given_up=given_up)
+
+
+@router.post("/start", status_code=status.HTTP_202_ACCEPTED,
+             dependencies=[Depends(refuse_unread_settings)])
 def start(body: RunRequest, request: Request,
            session: MeasurementSession = Depends(get_session),
            role: str = Depends(require_token)):
@@ -96,18 +133,21 @@ def start(body: RunRequest, request: Request,
     model, and it forbids unknown fields, so a misspelt one is a 422 naming
     it rather than a run that quietly ignored what the client asked for.
 
-    Every role but ``ui`` is held to the profile's agent limits and the
-    connected model's (``docs/design/mcp_layer.md`` M4), on the settings the
-    session resolved for this run, before anything opens. Beyond them is a
-    422 whose detail lists each violation. The window is never checked.
+    Every role but ``ui`` must name a user who has a profile, and is held to
+    this machine's agent limits and the connected model's
+    (``docs/design/mcp_layer.md`` M4), on the settings the session resolved
+    for this run, before anything opens. Beyond them is a 422 whose detail
+    lists each violation. The window is never checked.
 
     The same roles are asked the touch-safety question on a hazardous run
-    even where the profile silenced it (M5): a person silenced it for the
-    runs they start, not for an agent's.
+    even where the profile silenced it, turned it off or raised its
+    threshold (M5): a person chose that for the runs they start, not for an
+    agent's.
 
     The run records the role that started it (M6), from the token: the body
     cannot say, and a ``started_by`` in it is refused like any unknown field.
     """
+    refuse_unknown_user(request.app.state.api, body.username, role)
     profile = request.app.state.api.profile_provider(body.username)
 
     def within_agent_limits(settings):
@@ -122,7 +162,11 @@ def start(body: RunRequest, request: Request,
                                 spot=body.spot, client=body.client,
                                 check=None if role == UI_ROLE else within_agent_limits,
                                 ignore_safety_silence=role != UI_ROLE,
-                                started_by=role)
+                                started_by=role,
+                                # Unless the request names a time, a person at
+                                # the window rewires for as long as it takes.
+                                wait_for_rewiring=(role == UI_ROLE and 'prompt_timeout_s'
+                                                   not in body.model_fields_set))
     except _BeyondAgentLimits as exc:
         violations = exc.verdict.violations
         raise HTTPException(
@@ -132,9 +176,6 @@ def start(body: RunRequest, request: Request,
                     'violations': [v.model_dump() for v in violations]})
     except SessionBusy as exc:
         raise busy_as_conflict(exc)
-    except InstrumentBusy as exc:
-        # Another process holds the bus. Refused now, not failed later.
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                              detail=str(exc))
@@ -152,6 +193,27 @@ def stop(session: MeasurementSession = Depends(get_session),
 def abort(session: MeasurementSession = Depends(get_session),
            role: str = Depends(require_token)):
     session.abort()
+    return session.status()
+
+
+class OutputChecked(BaseModel):
+    address: str = Field(min_length=1)
+
+
+@router.post("/output-checked")
+def output_checked(body: OutputChecked, session: MeasurementSession = Depends(get_session),
+                    role: str = Depends(require_token)):
+    """A person has looked at the front panel: the output is off.
+
+    Ends the report in ``output_may_be_on`` for an instrument that will not
+    answer any more. Not needed otherwise: the next identify or run at the
+    address turns the output off and confirms it. The ``ui`` role only;
+    software cannot have looked. 409 while somebody is using the instrument.
+    """
+    if role != UI_ROLE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                             detail="only a person can say what the front panel shows")
+    session.output_checked(body.address)
     return session.status()
 
 

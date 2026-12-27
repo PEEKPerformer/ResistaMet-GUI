@@ -13,7 +13,7 @@ This walks you through your first measurement and the per-mode workflows. If a t
 5. **Set source level and compliance** on the active tab. Type natural units like `1mA`, `5V`, `100uA`, `0.001` — the spinboxes accept engineering notation directly.
 6. **Click Start.** Live readings appear, the plot updates in real time, the bottom strip shows V / I / R / P with their `± σ` uncertainties.
 
-**What success looks like:** The status bar reads `Status: Running`, the live readout has actual numbers (not `--`), and the plot fills in over time. If the readout shows `9.91e37` or stays at `--`, see [Troubleshooting → Compliance hit / 9.91e37](troubleshooting.md#compliance-hit-readings-show-991e37).
+**What success looks like:** The status bar reads `Status: Running`, the live readout has actual numbers (not `--`), and the plot fills in over time. If the readout shows no number, see [Troubleshooting → Compliance hit](troubleshooting.md#compliance-hit-readings-show-nan).
 
 ## Per-mode workflows
 

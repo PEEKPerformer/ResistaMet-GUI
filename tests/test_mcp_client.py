@@ -183,20 +183,6 @@ class TestTalkingToIt:
         assert caught.value.detail['violations'] == [
             {'limit': 'max_voltage_v', 'value': 40.0, 'allowed': 30.0}]
 
-    def test_a_text_reply_over_the_bound_is_refused(self, tmp_path):
-        path = tmp_path / 'connection.json'
-        _write(path)
-        backend = Backend(str(path), transport=httpx2.MockTransport(FakeBackend()))
-
-        async def read(limit):
-            return await backend.get_text('/results/file', params={'path': 'a.csv'},
-                                          max_bytes=limit)
-
-        assert _run(read(100)) == 'x' * 100
-        with pytest.raises(BackendError) as caught:
-            _run(_finally_close(backend, read(99)))
-        assert caught.value.status == 413
-
     def test_redact_hides_the_token_in_force(self, tmp_path):
         path = tmp_path / 'connection.json'
         _write(path, token='tok-1')

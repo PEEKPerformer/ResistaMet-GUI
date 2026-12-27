@@ -1,5 +1,609 @@
 {
   "definitions": {
+    "ConnectionRefusal": {
+      "$defs": {
+        "ConnectionDiagnosis": {
+          "additionalProperties": false,
+          "description": "What is wrong, what to check next, and what was found on the way.",
+          "properties": {
+            "address": {
+              "default": "",
+              "title": "Address",
+              "type": "string"
+            },
+            "code": {
+              "enum": [
+                "no_visa_library",
+                "no_adapter",
+                "adapter_fault",
+                "no_answer",
+                "unsupported_model",
+                "wrong_command_set",
+                "busy_resistamet",
+                "busy_other_program",
+                "permission_denied",
+                "timeout",
+                "link_lost",
+                "bad_address",
+                "unknown"
+              ],
+              "title": "Code",
+              "type": "string"
+            },
+            "detail": {
+              "default": "",
+              "title": "Detail",
+              "type": "string"
+            },
+            "identity": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Identity"
+            },
+            "next_step": {
+              "title": "Next Step",
+              "type": "string"
+            },
+            "on_bus": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "On Bus"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "title",
+            "next_step"
+          ],
+          "title": "ConnectionDiagnosis",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "The body of a 503, or of a 409 for an address another ResistaMet\nprocess holds. ``detail`` is the diagnosis as one line of text.",
+      "properties": {
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        },
+        "diagnosis": {
+          "$ref": "#/$defs/ConnectionDiagnosis"
+        }
+      },
+      "required": [
+        "detail",
+        "diagnosis"
+      ],
+      "title": "ConnectionRefusal",
+      "type": "object"
+    },
+    "Health": {
+      "additionalProperties": false,
+      "description": "What ``GET /health`` answers: the backend is up, and which one it is.",
+      "properties": {
+        "client": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client"
+        },
+        "client_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Client Version"
+        },
+        "commit": {
+          "title": "Commit",
+          "type": "string"
+        },
+        "dirty": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Dirty"
+        },
+        "status": {
+          "const": "ok",
+          "title": "Status",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "status",
+        "version",
+        "commit",
+        "dirty",
+        "client",
+        "client_version"
+      ],
+      "title": "Health",
+      "type": "object"
+    },
+    "IdentifyReply": {
+      "$defs": {
+        "ConnectionDiagnosis": {
+          "additionalProperties": false,
+          "description": "What is wrong, what to check next, and what was found on the way.",
+          "properties": {
+            "address": {
+              "default": "",
+              "title": "Address",
+              "type": "string"
+            },
+            "code": {
+              "enum": [
+                "no_visa_library",
+                "no_adapter",
+                "adapter_fault",
+                "no_answer",
+                "unsupported_model",
+                "wrong_command_set",
+                "busy_resistamet",
+                "busy_other_program",
+                "permission_denied",
+                "timeout",
+                "link_lost",
+                "bad_address",
+                "unknown"
+              ],
+              "title": "Code",
+              "type": "string"
+            },
+            "detail": {
+              "default": "",
+              "title": "Detail",
+              "type": "string"
+            },
+            "identity": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Identity"
+            },
+            "next_step": {
+              "title": "Next Step",
+              "type": "string"
+            },
+            "on_bus": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "On Bus"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "title",
+            "next_step"
+          ],
+          "title": "ConnectionDiagnosis",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "What ``POST /instruments/identify`` answers when something did.\n\n``diagnosis`` is set when that something is not a supported model.",
+      "properties": {
+        "address": {
+          "title": "Address",
+          "type": "string"
+        },
+        "diagnosis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConnectionDiagnosis"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "idn": {
+          "title": "Idn",
+          "type": "string"
+        },
+        "max_power_w": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Max Power W"
+        },
+        "max_source_i": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Max Source I"
+        },
+        "max_source_v": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Max Source V"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Model"
+        }
+      },
+      "required": [
+        "address",
+        "idn",
+        "model",
+        "max_source_v",
+        "max_source_i",
+        "max_power_w",
+        "diagnosis"
+      ],
+      "title": "IdentifyReply",
+      "type": "object"
+    },
+    "ImportChoice": {
+      "$defs": {
+        "OperatorChoice": {
+          "additionalProperties": false,
+          "properties": {
+            "action": {
+              "enum": [
+                "add",
+                "overwrite"
+              ],
+              "title": "Action",
+              "type": "string"
+            },
+            "data_directory": {
+              "default": false,
+              "title": "Data Directory",
+              "type": "boolean"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "action"
+          ],
+          "title": "OperatorChoice",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "address": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Address"
+        },
+        "operators": {
+          "items": {
+            "$ref": "#/$defs/OperatorChoice"
+          },
+          "title": "Operators",
+          "type": "array"
+        },
+        "path": {
+          "minLength": 1,
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256"
+      ],
+      "title": "ImportChoice",
+      "type": "object"
+    },
+    "ImportOffer": {
+      "$defs": {
+        "LeftOut": {
+          "additionalProperties": false,
+          "description": "Something in the file that is not brought in, and why.",
+          "properties": {
+            "operators": {
+              "items": {
+                "type": "string"
+              },
+              "title": "Operators",
+              "type": "array"
+            },
+            "reason": {
+              "title": "Reason",
+              "type": "string"
+            },
+            "setting": {
+              "title": "Setting",
+              "type": "string"
+            },
+            "value": {
+              "title": "Value"
+            }
+          },
+          "required": [
+            "operators",
+            "setting",
+            "value",
+            "reason"
+          ],
+          "title": "LeftOut",
+          "type": "object"
+        },
+        "OfferedAddress": {
+          "additionalProperties": false,
+          "properties": {
+            "address": {
+              "title": "Address",
+              "type": "string"
+            },
+            "computer": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Computer"
+            },
+            "this_computer": {
+              "title": "This Computer",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "address",
+            "computer",
+            "this_computer"
+          ],
+          "title": "OfferedAddress",
+          "type": "object"
+        },
+        "OfferedOperator": {
+          "additionalProperties": false,
+          "properties": {
+            "data_directory": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Data Directory"
+            },
+            "exists": {
+              "title": "Exists",
+              "type": "boolean"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "settings": {
+              "items": {
+                "$ref": "#/$defs/OfferedSetting"
+              },
+              "title": "Settings",
+              "type": "array"
+            }
+          },
+          "required": [
+            "name",
+            "exists",
+            "settings",
+            "data_directory"
+          ],
+          "title": "OfferedOperator",
+          "type": "object"
+        },
+        "OfferedSetting": {
+          "additionalProperties": false,
+          "description": "One setting an operator would get, beside what they have here now.",
+          "properties": {
+            "current": {
+              "title": "Current"
+            },
+            "key": {
+              "title": "Key",
+              "type": "string"
+            },
+            "section": {
+              "title": "Section",
+              "type": "string"
+            },
+            "value": {
+              "title": "Value"
+            }
+          },
+          "required": [
+            "section",
+            "key",
+            "value",
+            "current"
+          ],
+          "title": "OfferedSetting",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "addresses": {
+          "items": {
+            "$ref": "#/$defs/OfferedAddress"
+          },
+          "title": "Addresses",
+          "type": "array"
+        },
+        "current_address": {
+          "title": "Current Address",
+          "type": "string"
+        },
+        "left_out": {
+          "items": {
+            "$ref": "#/$defs/LeftOut"
+          },
+          "title": "Left Out",
+          "type": "array"
+        },
+        "operators": {
+          "items": {
+            "$ref": "#/$defs/OfferedOperator"
+          },
+          "title": "Operators",
+          "type": "array"
+        },
+        "path": {
+          "title": "Path",
+          "type": "string"
+        },
+        "sha256": {
+          "title": "Sha256",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "operators",
+        "addresses",
+        "current_address",
+        "left_out"
+      ],
+      "title": "ImportOffer",
+      "type": "object"
+    },
+    "ImportResult": {
+      "additionalProperties": false,
+      "properties": {
+        "address": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Address"
+        },
+        "backups": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Backups",
+          "type": "array"
+        },
+        "operators": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Operators",
+          "type": "array"
+        }
+      },
+      "required": [
+        "operators",
+        "address",
+        "backups"
+      ],
+      "title": "ImportResult",
+      "type": "object"
+    },
     "SafetyAckFields": {
       "additionalProperties": false,
       "description": "The ``fields`` of an answer to ``safety_voltage_ack``.\n\n``silence_for_profile`` silences the warning on the run's profile for\ngood; ``silence_for_days`` for that many days from the answer. Either\nis saved only with ``acknowledge``: a person who cancelled has not\nagreed to stop being asked. One or the other, not both. Unknown keys\nare refused, so a misspelt one is an error rather than a silence that\nquietly never happened.\n\nThe silence applies to the runs a person starts; a run an agent\nstarted asks regardless (``docs/design/mcp_layer.md`` M5).",
@@ -25,6 +629,179 @@
         }
       },
       "title": "SafetyAckFields",
+      "type": "object"
+    },
+    "ScanReply": {
+      "$defs": {
+        "ConnectionDiagnosis": {
+          "additionalProperties": false,
+          "description": "What is wrong, what to check next, and what was found on the way.",
+          "properties": {
+            "address": {
+              "default": "",
+              "title": "Address",
+              "type": "string"
+            },
+            "code": {
+              "enum": [
+                "no_visa_library",
+                "no_adapter",
+                "adapter_fault",
+                "no_answer",
+                "unsupported_model",
+                "wrong_command_set",
+                "busy_resistamet",
+                "busy_other_program",
+                "permission_denied",
+                "timeout",
+                "link_lost",
+                "bad_address",
+                "unknown"
+              ],
+              "title": "Code",
+              "type": "string"
+            },
+            "detail": {
+              "default": "",
+              "title": "Detail",
+              "type": "string"
+            },
+            "identity": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Identity"
+            },
+            "next_step": {
+              "title": "Next Step",
+              "type": "string"
+            },
+            "on_bus": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "On Bus"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "title",
+            "next_step"
+          ],
+          "title": "ConnectionDiagnosis",
+          "type": "object"
+        },
+        "VisaBackend": {
+          "additionalProperties": false,
+          "description": "Which VISA implementation answered (``visa_backend.describe``).",
+          "properties": {
+            "kind": {
+              "enum": [
+                "ivi",
+                "py",
+                "unknown"
+              ],
+              "title": "Kind",
+              "type": "string"
+            },
+            "library": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Library"
+            },
+            "requested": {
+              "title": "Requested",
+              "type": "string"
+            },
+            "version": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          },
+          "required": [
+            "requested",
+            "kind",
+            "library",
+            "version"
+          ],
+          "title": "VisaBackend",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "What ``GET /instruments/resources`` answers.\n\n``diagnosis`` says why the address this machine is set to is not among\n``resources``; None when it is.",
+      "properties": {
+        "backend": {
+          "$ref": "#/$defs/VisaBackend"
+        },
+        "diagnosis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConnectionDiagnosis"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "gpib_interface": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Gpib Interface"
+        },
+        "resources": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Resources",
+          "type": "array"
+        }
+      },
+      "required": [
+        "resources",
+        "backend",
+        "gpib_interface",
+        "diagnosis"
+      ],
+      "title": "ScanReply",
       "type": "object"
     },
     "SessionStatus": {
@@ -95,6 +872,33 @@
             "max_power_w"
           ],
           "title": "InstrumentInfo",
+          "type": "object"
+        },
+        "OutputInDoubt": {
+          "additionalProperties": false,
+          "description": "An instrument whose output was turned on and never confirmed off.\n\n``since`` is when it was turned on, a Unix time; None when unknown.",
+          "properties": {
+            "address": {
+              "title": "Address",
+              "type": "string"
+            },
+            "since": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          "required": [
+            "address",
+            "since"
+          ],
+          "title": "OutputInDoubt",
           "type": "object"
         },
         "PendingPrompt": {
@@ -178,6 +982,13 @@
             }
           ],
           "title": "Mode"
+        },
+        "output_may_be_on": {
+          "items": {
+            "$ref": "#/$defs/OutputInDoubt"
+          },
+          "title": "Output May Be On",
+          "type": "array"
         },
         "path": {
           "anyOf": [

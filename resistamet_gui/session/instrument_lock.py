@@ -19,17 +19,16 @@ second backend each looking beside their own config and both opening the
 instrument. The bus is a property of the machine, so the lock's home is too.
 """
 import logging
+import os
 import re
 import time
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
 
+from ..connection import InstrumentBusy
+
 logger = logging.getLogger(__name__)
-
-
-class InstrumentBusy(RuntimeError):
-    """Another process holds this instrument."""
 
 
 def default_lock_dir() -> Path:
@@ -70,10 +69,14 @@ def canonical_address(address: str) -> str:
     return '::'.join(parts + ['INSTR'])
 
 
+def address_file_stem(address: str) -> str:
+    """The name, without a suffix, of the files kept about one instrument."""
+    return re.sub(r'[^A-Za-z0-9_.-]', '_', canonical_address(address)) or 'unnamed'
+
+
 def lock_path(address: str, lock_dir: Optional[str] = None) -> Path:
     """Where the lock file for ``address`` lives."""
-    safe = re.sub(r'[^A-Za-z0-9_.-]', '_', canonical_address(address)) or 'unnamed'
-    return _lock_dir(lock_dir) / f"{safe}.lock"
+    return _lock_dir(lock_dir) / f"{address_file_stem(address)}.lock"
 
 
 def _acquire(handle) -> None:
@@ -105,6 +108,48 @@ def _release(handle) -> None:
 #: the previous run still holding the file for a moment.
 ACQUIRE_GRACE_S = 3.0
 _POLL_S = 0.05
+
+
+#: What this process is called when another one is refused because of it.
+_program = 'ResistaMet'
+
+
+def name_this_process(program: str) -> None:
+    """Say which ResistaMet this is, for whoever finds an instrument taken."""
+    global _program
+    _program = program
+
+
+def _holder_path(path: Path) -> Path:
+    """Who holds ``path``, beside it: Windows does not let anybody read the
+    byte of the lock file that is locked."""
+    return path.with_suffix('.holder')
+
+
+def _write_holder(path: Path) -> None:
+    try:
+        _holder_path(path).write_text(f"{_program}, PID {os.getpid()}", encoding='utf-8')
+    except OSError as exc:
+        logger.debug("could not say who holds %s: %s", path, exc)
+
+
+def _forget_holder(path: Path) -> None:
+    try:
+        _holder_path(path).unlink()
+    except OSError as exc:  # never written, or being read this moment on Windows
+        logger.debug("could not remove the holder's name from %s: %s", path, exc)
+
+
+def _read_holder(path: Path) -> Optional[str]:
+    """The program and PID that hold ``path``, or None when nobody said.
+
+    Only the lock decides whether the instrument is held; this only names the
+    holder, and the next one overwrites what a crash left behind.
+    """
+    try:
+        return _holder_path(path).read_text(encoding='utf-8').strip() or None
+    except (OSError, UnicodeDecodeError):
+        return None
 
 
 class HeldInstrument:
@@ -150,14 +195,23 @@ def hold_instrument(address: str, lock_dir: Optional[str] = None,
         except OSError as exc:
             if time.monotonic() >= deadline:
                 handle.close()
-                raise InstrumentBusy(
-                    f"{address} is in use by another ResistaMet process"
-                ) from exc
+                raise InstrumentBusy(address, _read_holder(path)) from exc
             time.sleep(_POLL_S)
     try:
+        _write_holder(path)
         yield path
     finally:
         try:
+            _forget_holder(path)
             _release(handle)
         finally:
             handle.close()
+
+
+def is_held(address: str) -> bool:
+    """Whether some process, this one included, holds ``address`` right now."""
+    try:
+        with hold_instrument(address, wait_s=0):
+            return False
+    except InstrumentBusy:
+        return True

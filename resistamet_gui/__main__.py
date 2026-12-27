@@ -6,6 +6,7 @@ the two paths stay identical.
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import signal
 import sys
@@ -107,7 +108,6 @@ def _start_logging():
     ``.resistamet`` that is a file) is not a reason to refuse to start: log
     to the terminal alone and say why.
     """
-    import logging
     from resistamet_gui.logging_config import setup_logging
 
     try:
@@ -140,7 +140,12 @@ def main():
         )
 
     from PySide6.QtWidgets import QApplication
+    from resistamet_gui.build_info import build_info
+    from resistamet_gui.session.instrument_lock import name_this_process
     from resistamet_gui.ui.main_window import ResistanceMeterApp
+
+    name_this_process("ResistaMet GUI window")
+    logging.getLogger("resistamet_gui").info("ResistaMet GUI %s", build_info())
 
     # HighDPI is always-on in Qt6; the AA_* attributes are no-op
     # DeprecationWarnings here, so they're dropped.

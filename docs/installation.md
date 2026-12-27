@@ -92,7 +92,7 @@ If you launch without `--simulate` you need a VISA backend so PyVISA can reach t
 
     Reported to work with Prologix USB-GPIB adapters and serial-port sourcemeters, but only NI-VISA + Keithley 2420 on Windows is verified in-house. Bench reports from other configurations are welcome via [GitHub issues](https://github.com/PEEKPerformer/ResistaMet-GUI/issues).
 
-If neither backend is installed and you're not using `--simulate`, the **Test Connection** button on each tab will fail with `ValueError: Could not locate a VISA implementation`. See [Troubleshooting → VISA backend not found](troubleshooting.md#visa-backend-not-found-valueerror-could-not-locate-a-visa-implementation).
+If neither backend is installed and you're not using `--simulate`, the **Test Connection** button on each tab fails with "No VISA library on this computer". See [Troubleshooting](troubleshooting.md#what-a-failed-connection-says).
 
 ## Linux system packages (PySide6 runtime)
 

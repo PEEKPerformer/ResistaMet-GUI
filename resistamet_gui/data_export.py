@@ -5,7 +5,8 @@ Pluggable backends for measurement-data export. A single ``make_exporter()``
 factory selects the implementation from the ``output`` config section:
 
 - ``csv`` (default)        single ``.csv`` with ``#``-prefixed metadata header
-- ``hdf5``                 single ``.h5``, gzip-compressed, metadata in attrs
+- ``hdf5``                 single ``.h5``, gzip-compressed, metadata in attrs;
+                           a ``.csv`` until finalize
 - ``csv+legacy_json``      pre-2.0 dual ``.csv`` + ``.json`` emit (back-compat)
 
 Compression is orthogonal to format: the CSV path can optionally be gzipped at
@@ -21,7 +22,9 @@ Usage:
 
 import ast
 import csv
+import errno
 import gzip
+import io
 import json
 import logging
 import math
@@ -29,6 +32,7 @@ import os
 import re
 import shutil
 from datetime import datetime
+from itertools import islice
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple, Union
 
@@ -40,14 +44,30 @@ LEGACY_FORMAT_VERSION = "1.0"
 _CSV_END_MARKER = "# --- run completed ---"
 
 
-def _format_value(value: float) -> str:
-    """A float as a CSV cell: ten significant digits, as the HDF5 writer has.
+def _csv_cell(value: Any) -> str:
+    """One cell. A float gets ten significant digits, in CSV as in HDF5.
 
     It was six. The instrument returns seven, so the last one was dropped
     from every reading, and an elapsed time past 100 000 s (28 h) was written
     to the whole second, several rows to a timestamp.
+
+    A line break in a text is written as ``\\n`` (``_one_line``). A mark's
+    label is any text, and a break in it, quoted as CSV allows, would start a
+    line of the file that the label chooses: on the last row, one that reads
+    as part of the footer. A ``#`` is quoted, though CSV does not ask for it:
+    ``pandas.read_csv(comment='#')`` cuts an unquoted ``probe #2`` short.
     """
-    return f"{value:.10g}"
+    if isinstance(value, float):
+        return f"{value:.10g}"
+    text = "" if value is None else _one_line(str(value))
+    if any(special in text for special in ',"#'):
+        return '"' + text.replace('"', '""') + '"'
+    return text
+
+
+def _csv_line(cells: Iterable[Any]) -> str:
+    return ",".join(map(_csv_cell, cells)) + "\r\n"
+
 
 # Continuous polling modes that support auxiliary-sensor co-logging. Sweep
 # (atomic :READ?) and vdP (manual geometry protocol) are excluded. Public:
@@ -119,7 +139,8 @@ def _parse_scalar(value: str) -> Any:
         return float('-inf')
     try:
         return ast.literal_eval(value)
-    except (ValueError, SyntaxError):
+    except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+        # Every way literal_eval has of saying no; {[]} is a TypeError.
         return value
 
 
@@ -149,12 +170,8 @@ def _metadata_line(key: str, value: Any) -> str:
     return f"# {_one_line(str(key)).replace(':', '_')}: {_one_line(_format_scalar(value))}\n"
 
 
-def _write_metadata_block(f, meta: Dict[str, Any], units: Optional[List[str]] = None) -> None:
-    f.write(_metadata_line('resistamet_format_version', FORMAT_VERSION))
-    for key, value in _flatten_metadata(meta):
-        f.write(_metadata_line(key, value))
-    if units:
-        f.write(_metadata_line('units', ','.join(units)))
+def _metadata_block(meta: Dict[str, Any]) -> str:
+    return "".join(_metadata_line(key, value) for key, value in _flatten_metadata(meta))
 
 
 def _absorb_metadata_line(meta: Dict[str, Any], line: str, text_keys: frozenset) -> None:
@@ -190,6 +207,26 @@ def metadata_from_lines(lines: Iterable[str], text_keys: Iterable[str] = ()) -> 
         if line.startswith('#'):
             _absorb_metadata_line(meta, line, text_keys)
     return meta
+
+
+#: The column names: the first line of a data file that is not metadata.
+_COLUMN_LINE = re.compile(r'^[^#\r\n].*$', re.MULTILINE)
+
+
+def without_cut_row(text: str) -> str:
+    """A data file's text, less a last row that was cut short.
+
+    A machine that lost power in the middle of a write can leave one, and its
+    last number then reads as a smaller one. It has no line break after it
+    and fewer cells than there are columns; a whole row that only lacks the
+    break, as an editor may leave it, stays.
+    """
+    whole, line_break, last = text.rpartition('\n')
+    columns = _COLUMN_LINE.search(whole)
+    if not last or last.startswith('#') or columns is None:
+        return text
+    cells, names = (next(csv.reader([line])) for line in (last, columns.group()))
+    return whole + line_break if len(cells) < len(names) else text
 
 
 def parse_metadata(path: Union[str, Path], text_keys: Iterable[str] = ()) -> Dict[str, Any]:
@@ -322,11 +359,11 @@ def get_column_config(mode: str, measurement_settings: Optional[Dict[str, Any]] 
             ['elapsed_s', 'geometry', 'group',
              'source_high', 'source_low', 'sense_high', 'sense_low',
              'label_pos', 'V_pos', 'label_neg', 'V_neg', 'current_A',
-             'compliance'],
+             'compliance', 'event'],
             ['s', '', '',
              '', '', '', '',
              '', 'V', '', 'V', 'A',
-             '']
+             '', '']
         ),
     }
     cols, units = configs.get(mode, (['elapsed_s', 'value'], ['s', '']))
@@ -631,11 +668,205 @@ def _create_unused(base_path: Path, extensions: Tuple[str, ...],
         f"No free file name for {base_path} after {MAX_NAME_ATTEMPTS} tries")
 
 
+# ------------------------------- Durable files ------------------------------
+
+
+#: How a file system says it has no fsync, as some network and FUSE mounts do,
+#: rather than that one failed.
+_FSYNC_UNSUPPORTED = (errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSYS)
+
+
+def _discard(path: Path) -> None:
+    """Remove a temporary file; one that will not go is left, and logged."""
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        pass
+    except OSError as e:
+        logger.warning(f"Could not remove {path}: {e}")
+
+
+def _fsync_path(path: Path) -> None:
+    with open(path, 'r+b') as f:
+        os.fsync(f.fileno())
+
+
+def _fsync_directory(path: Path) -> None:
+    """Put a new name in ``path`` on the disk, where that can be asked for.
+    Windows opens no directory, and NTFS journals its names itself; some
+    network mounts flush files and not directories."""
+    if os.name == 'nt':
+        return
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    except OSError as e:
+        if e.errno not in _FSYNC_UNSUPPORTED:
+            raise
+    finally:
+        os.close(fd)
+
+
+def _publish(part_path: Path, final_path: Path, fsync: bool) -> None:
+    """Give the finished ``part_path`` its final name, never over a file.
+
+    Once this returns the file and its name are on the disk, so whatever it
+    replaces may be deleted; if it raises there is no ``final_path`` of ours.
+    ``fsync`` is False on a drive that has none (``_DurableFile.fsyncs``).
+
+    The name is taken with a hard link, which fails if it exists; where the
+    file system has no hard links, with an exclusive create. The caller
+    removes ``part_path``.
+    """
+    if fsync:
+        _fsync_path(part_path)
+    try:
+        os.link(part_path, final_path)
+    except FileExistsError:
+        raise
+    except OSError:
+        with open(part_path, 'rb') as src, open(final_path, 'xb') as dst:
+            try:
+                shutil.copyfileobj(src, dst)
+                dst.flush()
+                if fsync:
+                    os.fsync(dst.fileno())
+            except BaseException:
+                dst.close()
+                final_path.unlink()
+                raise
+    if fsync:
+        try:
+            _fsync_directory(final_path.parent)
+        except BaseException:
+            final_path.unlink()
+            raise
+
+
+class _DurableFile:
+    """A new text file that grows by whole pieces, each on disk or not there.
+
+    ``append`` returns once its text has been written and fsync'd. If either
+    fails twice it raises, with whatever part did get in taken back: a row cut
+    short by a full disk (``1.234567`` as ``1.2``) reads as a measurement.
+    Where even that is refused, as by a share that has gone away, the next
+    ``append`` does it before writing anything.
+
+    Unbuffered, so that text which failed to be written is not kept to be
+    tried again after the caller was told it was lost.
+    """
+
+    def __init__(self, path: Path):
+        self.path = path
+        # 'x': never open an existing file for writing (_create_unused).
+        self._file = open(path, 'xb', buffering=0)
+        #: False once the first piece has shown that this drive has no fsync.
+        self.fsyncs = True
+        self.size = 0  # of the whole pieces
+        self._cut = False  # part of a failed piece may follow them
+
+    def append(self, text: str) -> None:
+        data = text.encode('utf-8')
+        try:
+            self._append(data)
+        except OSError as e:
+            # Once more, from the start of the piece: a share or a USB drive
+            # can fail one call and take the next, and the row is the only
+            # copy of its reading.
+            logger.warning(f"{self.path}: {e}; trying once more")
+            self._append(data)
+
+    def _append(self, data: bytes) -> None:
+        if self._cut:
+            self._take_back()
+        try:
+            rest = memoryview(data)
+            while rest:
+                rest = rest[self._file.write(rest):]
+            self._fsync()
+        except BaseException:
+            self._cut = True
+            try:
+                self._take_back()
+            except OSError as e:
+                logger.error(f"{self.path} may end in part of a row: {e}")
+            raise
+        self.size += len(data)
+
+    def _fsync(self) -> None:
+        """Flush to the drive. Only the first piece, the header, can find out
+        that the drive has no flush: after one has worked, any failure is a
+        failure. Windows answers every flush that fails with EBADF, so there
+        that counts as having none, or no run could start on such a drive.
+        """
+        if not self.fsyncs:
+            return
+        try:
+            os.fsync(self._file.fileno())
+        except OSError as e:
+            if self.size or e.errno not in _FSYNC_UNSUPPORTED + (errno.EBADF,):
+                raise
+            self.fsyncs = False
+
+    def _take_back(self) -> None:
+        self._file.truncate(self.size)
+        self._file.seek(self.size)
+        self._cut = False
+
+    def check_in_place(self) -> None:
+        """Raise if the file is not where it was opened. If its folder has
+        been moved or deleted, every write still succeeds; Windows allows
+        neither while the file is open."""
+        os.stat(self.path)
+
+    def close(self) -> None:
+        self._file.close()
+
+
 # --------------------------------- Backends ---------------------------------
 
 
 class _BaseExporter:
-    """Minimal interface every backend implements."""
+    """Minimal interface every backend implements.
+
+    A ``write_row``, ``flush`` or ``finalize`` that fails raises: the run
+    decides what to do about it, and only the run can tell the operator.
+    """
+
+    #: Rows ``write_row`` raised for. They are in no file: a run that has any
+    #: is not complete, however it ended.
+    refused_rows: int = 0
+
+    #: ``(code, message)`` of what the operator should know and the run can go
+    #: on with; ``EventEmitter.warn`` takes the same two.
+    on_warning: Optional[Callable[[str, str], Any]] = None
+
+    def _warn(self, code: str, message: str) -> None:
+        logger.warning(message)
+        if self.on_warning is not None:
+            self.on_warning(code, message)
+
+    def _start_csv(self, base_path: Union[str, Path], extensions: Tuple[str, ...], head: str) -> None:
+        """Create the run's CSV, holding ``head``, under the first free name.
+
+        A file that cannot take its own header is removed again: it holds no
+        measurement.
+        """
+        base_path = Path(base_path)
+        base_path.parent.mkdir(parents=True, exist_ok=True)
+        self.base_path, self._csv_file = _create_unused(
+            base_path, extensions, lambda base: _DurableFile(_with_extension(base, '.csv')))
+        self.csv_path = self._csv_file.path
+        try:
+            self._csv_file.append(head)
+        except Exception:
+            self._csv_file.close()
+            self.csv_path.unlink()
+            raise
+        if not self._csv_file.fsyncs:
+            self._warn('fsync_unsupported',
+                       f"The drive with {self.csv_path.parent} does not flush to disk: "
+                       f"a power cut can cost the last rows of this run.")
 
     def write_row(self, row: List[Any]) -> None:
         raise NotImplementedError
@@ -661,7 +892,9 @@ class _BaseExporter:
         try:
             self.finalize()
         except Exception:
-            pass
+            if exc_type is None:
+                raise
+            logger.exception("Could not finalize the export")
         return False
 
 
@@ -682,15 +915,20 @@ class CsvExporter(_BaseExporter):
         # ended_at: ...
         # total_samples: ...
 
-    Crash safety: each row is flushed and fsync'd as it is written, so a
-    process that is killed outright loses at most the row it was in the
-    middle of; the partial CSV is itself the recovery artifact, and no
-    checkpoint sidecar is needed. (fsync hands the row to the operating
+    Crash safety: each row is written and fsync'd before ``write_row``
+    returns, so a process that is killed outright loses at most the row it
+    was in the middle of; the partial CSV is itself the recovery artifact,
+    and no checkpoint sidecar is needed. (fsync hands the row to the operating
     system and the drive. A drive that acknowledges before its own cache is
     on the medium -- macOS without F_FULLFSYNC, some consumer SSDs -- can
     still lose the last moments to a power cut, and nothing here can help
     that.) This holds while the run is going, whatever ``compression`` says:
     the file is plain CSV until finalize.
+
+    A row or footer the disk does not take raises and leaves no part of
+    itself in the file. The footer then counts the rows that were refused
+    (``rows_unwritten``); a file whose footer was refused has none, like any
+    run that did not reach finalize.
 
     Compression: if ``compression == 'always'`` the file is gzipped on
     finalize. ``auto`` only gzips if the file is larger than
@@ -699,6 +937,10 @@ class CsvExporter(_BaseExporter):
     original_size_mb, compressed_size_mb)`` so the UI can surface a status-
     bar message.
     """
+
+    #: Every name the run may end up under. All must be free when it starts:
+    #: finalize must not land on another run's file.
+    EXTENSIONS: Tuple[str, ...] = ('.csv', '.csv.gz')
 
     def __init__(
         self,
@@ -711,11 +953,9 @@ class CsvExporter(_BaseExporter):
         on_compress: Optional[Callable[[Path, Path, float, float], None]] = None,
         on_large_file: Optional[Callable[[Path, float], None]] = None,
         large_file_notify_mb: float = LARGE_FILE_NOTIFY_MB,
+        on_warning: Optional[Callable[[str, str], Any]] = None,
     ):
-        # '.csv.gz' too: finalize may compress, and must not land on another
-        # run's compressed file.
-        self._requested_base_path = Path(base_path)
-        self.metadata = metadata
+        self.on_warning = on_warning
         self.columns = list(columns)
         self.units = list(units or [])
         self.compression = compression
@@ -725,73 +965,42 @@ class CsvExporter(_BaseExporter):
         self.large_file_notify_mb = float(large_file_notify_mb)
 
         self._row_count = 0
-        self._csv_file = None
-        self._csv_writer = None
         self._finalized = False
 
-        self._init_csv()
+        head = _metadata_line('resistamet_format_version', FORMAT_VERSION) + _metadata_block(metadata)
+        if self.units:
+            head += _metadata_line('units', ','.join(self.units))
+        self._start_csv(base_path, self.EXTENSIONS, head + _csv_line(self.columns))
         self._final_path = self.csv_path
-
-    def _init_csv(self) -> None:
-        try:
-            self._requested_base_path.parent.mkdir(parents=True, exist_ok=True)
-            # 'x': never open an existing file for writing (_create_unused).
-            self.base_path, self._csv_file = _create_unused(
-                self._requested_base_path, ('.csv', '.csv.gz'),
-                lambda base: open(_with_extension(base, '.csv'), 'x',
-                                  newline='', encoding='utf-8'))
-            self.csv_path = _with_extension(self.base_path, '.csv')
-            _write_metadata_block(self._csv_file, self.metadata, self.units)
-            self._csv_writer = csv.writer(self._csv_file)
-            self._csv_writer.writerow(self.columns)
-            self._csv_file.flush()
-            logger.debug(f"Initialized CSV export: {self.csv_path}")
-        except Exception as e:
-            logger.error(f"Failed to initialize CSV export: {e}")
-            raise
 
     def write_row(self, row: List[Any]) -> None:
         if self._finalized:
             raise RuntimeError("Cannot write to finalized exporter")
-        if self._csv_writer:
-            formatted = [
-                _format_value(v) if isinstance(v, float) else str(v)
-                for v in row
-            ]
-            self._csv_writer.writerow(formatted)
-            self._row_count += 1
-            # Per row, not per auto-save interval: Python holds up to 8 kB of
-            # rows in its own buffer, which is minutes of a slow run, and a
-            # killed process takes that buffer with it.
-            self.flush()
+        try:
+            self._csv_file.append(_csv_line(row))
+        except Exception:
+            self.refused_rows += 1
+            raise
+        self._row_count += 1
 
     def flush(self, checkpoint: bool = True) -> None:
-        if self._csv_file:
-            try:
-                self._csv_file.flush()
-                os.fsync(self._csv_file.fileno())
-            except Exception as e:
-                logger.warning(f"Failed to flush CSV: {e}")
+        """Every row is on the disk already: see that they can be found."""
+        self._csv_file.check_in_place()
 
     def finalize(self, end_metadata: Optional[Dict[str, Any]] = None) -> None:
         if self._finalized:
             return
-        if self._csv_file:
-            try:
-                if end_metadata:
-                    self._csv_file.write(f"{_CSV_END_MARKER}\n")
-                    for key, value in _flatten_metadata(end_metadata):
-                        self._csv_file.write(_metadata_line(key, value))
-                self._csv_file.flush()
-                self._csv_file.close()
-            except Exception as e:
-                logger.warning(f"Error closing CSV: {e}")
-            finally:
-                self._csv_file = None
-                self._csv_writer = None
-
-        self._final_path = self._maybe_compress()
         self._finalized = True
+        try:
+            if end_metadata:
+                if self.refused_rows:
+                    end_metadata = {**end_metadata, 'rows_unwritten': self.refused_rows}
+                self._csv_file.append(f"{_CSV_END_MARKER}\n" + _metadata_block(end_metadata))
+            self._csv_file.check_in_place()
+        finally:
+            self._csv_file.close()
+
+        self._final_path = self._archive(end_metadata or {})
         logger.info(f"Export finalized: {self._row_count} rows -> {self._final_path}")
         # Passive nudge: if the final artifact is an uncompressed .csv that's
         # crossed the notification threshold, tell the user. Compressed runs
@@ -810,7 +1019,9 @@ class CsvExporter(_BaseExporter):
                 except Exception as e:
                     logger.debug(f"on_large_file callback raised (ignored): {e}")
 
-    def _maybe_compress(self) -> Path:
+    def _archive(self, end_metadata: Dict[str, Any]) -> Path:
+        """Turn the finished CSV into the file asked for. Returns its path:
+        the CSV's, when it is to stay or could not be replaced."""
         if self.compression == "never":
             return self.csv_path
         try:
@@ -820,29 +1031,55 @@ class CsvExporter(_BaseExporter):
         if self.compression == "auto" and size_mb < self.threshold_mb:
             return self.csv_path
         try:
-            # The .csv.gz name was free when the run started; if another
-            # process has taken it since, the archive gets the next name.
-            def create_gz(base: Path):
-                # Another run's .csv holds its .csv.gz name too.
-                if base != self.base_path and _with_extension(base, '.csv').exists():
-                    raise FileExistsError(str(base))
-                return gzip.open(_with_extension(base, '.csv.gz'), 'xb', compresslevel=6)
-
-            gz_base, dst = _create_unused(self.base_path, ('.csv.gz',), create_gz)
-            gz_path = _with_extension(gz_base, '.csv.gz')
-            with open(self.csv_path, 'rb') as src, dst:
-                shutil.copyfileobj(src, dst)
-            self.csv_path.unlink()
-            gz_size_mb = gz_path.stat().st_size / (1024 * 1024)
-            if self.on_compress:
-                try:
-                    self.on_compress(self.csv_path, gz_path, size_mb, gz_size_mb)
-                except Exception as e:
-                    logger.debug(f"on_compress callback raised (ignored): {e}")
-            return gz_path
+            gz_path = self._replace_csv('.csv.gz', self._write_gzip)
         except Exception as e:
-            logger.warning(f"Failed to compress CSV (keeping uncompressed): {e}")
+            self._warn('conversion_failed', f"Could not compress the data file: {e}. "
+                                            f"The run is saved uncompressed: {self.csv_path}")
             return self.csv_path
+        if self.on_compress:
+            try:
+                gz_size_mb = gz_path.stat().st_size / (1024 * 1024)
+                self.on_compress(self.csv_path, gz_path, size_mb, gz_size_mb)
+            except Exception as e:
+                logger.debug(f"on_compress callback raised (ignored): {e}")
+        return gz_path
+
+    def _write_gzip(self, path: Path) -> None:
+        with open(self.csv_path, 'rb') as src, open(path, 'wb') as raw:
+            with gzip.GzipFile(filename=self.csv_path.name, mode='wb', compresslevel=6, fileobj=raw) as dst:
+                shutil.copyfileobj(src, dst)
+
+    def _replace_csv(self, extension: str, write: Callable[[Path], None]) -> Path:
+        """Put the finished run under ``extension`` and delete the CSV.
+
+        ``write`` fills a temporary file. The CSV goes only once that file is
+        whole and on the disk under its own name; if anything fails before
+        that, the CSV is what is left, and nothing else.
+        """
+        part_path = _with_extension(self.base_path, extension + '.part')
+
+        def publish(base: Path) -> None:
+            # Another run's .csv holds its other names too.
+            if base != self.base_path and _with_extension(base, '.csv').exists():
+                raise FileExistsError(str(base))
+            _publish(part_path, _with_extension(base, extension), self._csv_file.fsyncs)
+
+        try:
+            write(part_path)
+            # The name was free when the run started; if another process has
+            # taken it since, this run gets the next one.
+            base, _ = _create_unused(self.base_path, (extension,), publish)
+        finally:
+            _discard(part_path)
+        new_path = _with_extension(base, extension)
+        try:
+            self.csv_path.unlink()
+        except FileNotFoundError:
+            pass  # moved away by someone; new_path is then the only copy here
+        except OSError:
+            new_path.unlink()
+            raise
+        return new_path
 
     @property
     def output_paths(self) -> List[Path]:
@@ -853,7 +1090,7 @@ class CsvExporter(_BaseExporter):
         return self._row_count
 
 
-class Hdf5Exporter(_BaseExporter):
+class Hdf5Exporter(CsvExporter):
     """Single ``.h5`` with chunked gzip-compressed dataset and metadata in attrs.
 
     Lazy-imports ``h5py``; raises a clear ``ImportError`` if not installed.
@@ -861,13 +1098,18 @@ class Hdf5Exporter(_BaseExporter):
     dtype, so mixed-type modes (vdP labels, compliance flags) work without
     a separate schema per mode. Numeric callers can re-cast on read.
 
-    Crash safety is weaker than the CSV's, and that is the format: rows reach
-    the file when ``flush()`` is called -- the run loop does that every
-    ``auto_save_interval`` seconds -- and HDF5 makes no promise that a file
-    whose writer was killed between flushes can be opened at all. A run that
-    must survive a hard kill row by row should be written as CSV.
+    Until finalize the run is the CSV that ``CsvExporter`` writes, with its
+    crash safety; finalize converts it. An HDF5 file cannot be written row by
+    row with that safety. Killed between flushes it cannot be opened at all.
+    Flushed after every row it still cannot be read if the kill lands in a
+    flush, which rewrites the chunk in place (7 of 60 tries). SWMR mode
+    orders its writes, but a file whose writer died stays marked as open and
+    needs ``h5clear`` before anything will read it.
+
+    A CSV that cannot be converted is kept, footer and all.
     """
 
+    EXTENSIONS = ('.csv', '.csv.gz', '.h5')
     DATASET_NAME = "data"
     CHUNK_ROWS = 1024
 
@@ -877,6 +1119,7 @@ class Hdf5Exporter(_BaseExporter):
         metadata: Dict[str, Any],
         columns: List[str],
         units: Optional[List[str]] = None,
+        on_warning: Optional[Callable[[str, str], Any]] = None,
     ):
         try:
             import h5py
@@ -886,93 +1129,67 @@ class Hdf5Exporter(_BaseExporter):
                 "Install with: pip install h5py"
             ) from e
         self._h5py = h5py
-
-        self._requested_base_path = Path(base_path)
         self.metadata = metadata
-        self.columns = list(columns)
-        self.units = list(units or [])
+        super().__init__(base_path, metadata, columns, units, on_warning=on_warning)
+        self._rows_start = self._csv_file.size
 
-        self._row_count = 0
-        self._finalized = False
+    def _archive(self, end_metadata: Dict[str, Any]) -> Path:
+        try:
+            return self._replace_csv('.h5', lambda path: self._write_h5(path, end_metadata))
+        except Exception as e:
+            self._warn('conversion_failed', f"Could not convert the data file to HDF5: {e}. "
+                                            f"The run is saved as a CSV: {self.csv_path}")
+            return self.csv_path
 
-        self._init_h5()
+    def _write_h5(self, path: Path, end_metadata: Dict[str, Any]) -> None:
+        import numpy as np
 
-    def _init_h5(self) -> None:
-        self._requested_base_path.parent.mkdir(parents=True, exist_ok=True)
-        # 'x': create, fail if it exists (_create_unused).
-        self.base_path, self._file = _create_unused(
-            self._requested_base_path, ('.h5',),
-            lambda base: self._h5py.File(_with_extension(base, '.h5'), 'x'))
-        self.h5_path = _with_extension(self.base_path, '.h5')
-        vlen_str = self._h5py.string_dtype(encoding='utf-8')
-        dtype = [(c, vlen_str) for c in self.columns]
-        self._dataset = self._file.create_dataset(
-            self.DATASET_NAME,
-            shape=(0,),
-            maxshape=(None,),
-            chunks=(self.CHUNK_ROWS,),
-            dtype=dtype,
-            compression='gzip',
-            compression_opts=6,
-        )
-        self._set_attrs(self.metadata)
-        if self.units:
-            self._file.attrs['units'] = self.units
-        self._file.attrs['columns'] = self.columns
-        self._file.attrs['resistamet_format_version'] = FORMAT_VERSION
+        text = self._h5py.string_dtype(encoding='utf-8')
+        dtype = np.dtype([(column, text) for column in self.columns])
+        # Built in memory: HDF5 that meets a full disk while closing a file
+        # does not only fail, it takes the process down with it (a segfault,
+        # h5py 3.16 with HDF5 2.0). About 130 bytes a row for five columns.
+        image = io.BytesIO()
+        with self._h5py.File(image, 'w') as h5:
+            dataset = h5.create_dataset(
+                self.DATASET_NAME,
+                shape=(self._row_count,),
+                maxshape=(None,),
+                chunks=(self.CHUNK_ROWS,),
+                dtype=dtype,
+                compression='gzip',
+                compression_opts=6,
+            )
+            self._set_attrs(h5, self.metadata)
+            if self.units:
+                h5.attrs['units'] = self.units
+            h5.attrs['columns'] = self.columns
+            h5.attrs['resistamet_format_version'] = FORMAT_VERSION
+            self._set_attrs(h5, end_metadata)
+            with open(self.csv_path, 'rb') as raw:
+                raw.seek(self._rows_start)
+                rows = csv.reader(io.TextIOWrapper(raw, encoding='utf-8', newline=''))
+                for start in range(0, self._row_count, self.CHUNK_ROWS):
+                    stop = min(start + self.CHUNK_ROWS, self._row_count)
+                    dataset[start:stop] = np.array(
+                        [tuple(row) for row in islice(rows, stop - start)], dtype=dtype)
+        with open(path, 'wb') as f:
+            f.write(image.getbuffer())
 
-    def _set_attrs(self, meta: Dict[str, Any]) -> None:
+    @staticmethod
+    def _set_attrs(h5, meta: Dict[str, Any]) -> None:
         for key, value in _flatten_metadata(meta):
             try:
                 if value is None:
-                    self._file.attrs[key] = ""
+                    h5.attrs[key] = ""
                 elif isinstance(value, (str, bool, int, float)):
-                    self._file.attrs[key] = value
+                    h5.attrs[key] = value
                 elif isinstance(value, (list, tuple)):
-                    self._file.attrs[key] = list(value)
+                    h5.attrs[key] = list(value)
                 else:
-                    self._file.attrs[key] = repr(value)
+                    h5.attrs[key] = repr(value)
             except (TypeError, ValueError):
-                self._file.attrs[key] = repr(value)
-
-    def write_row(self, row: List[Any]) -> None:
-        if self._finalized:
-            raise RuntimeError("Cannot write to finalized exporter")
-        new_size = self._row_count + 1
-        self._dataset.resize((new_size,))
-        record = tuple(
-            ("" if v is None else (f"{v:.10g}" if isinstance(v, float) else str(v)))
-            for v in row
-        )
-        self._dataset[self._row_count] = record
-        self._row_count = new_size
-
-    def flush(self, checkpoint: bool = True) -> None:
-        try:
-            self._file.flush()
-        except Exception as e:
-            logger.warning(f"Failed to flush HDF5: {e}")
-
-    def finalize(self, end_metadata: Optional[Dict[str, Any]] = None) -> None:
-        if self._finalized:
-            return
-        if end_metadata:
-            self._set_attrs(end_metadata)
-        try:
-            self._file.flush()
-            self._file.close()
-        except Exception as e:
-            logger.warning(f"Error closing HDF5: {e}")
-        self._finalized = True
-        logger.info(f"HDF5 export finalized: {self._row_count} rows -> {self.h5_path}")
-
-    @property
-    def output_paths(self) -> List[Path]:
-        return [self.h5_path]
-
-    @property
-    def row_count(self) -> int:
-        return self._row_count
+                h5.attrs[key] = repr(value)
 
 
 class LegacyDualExporter(_BaseExporter):
@@ -981,9 +1198,10 @@ class LegacyDualExporter(_BaseExporter):
     Identical behavior to the original ``DualExporter`` so anyone with pipelines
     parsing the ``.json`` file keeps working through one or two more releases.
 
-    Crash safety, as it always was for this format: rows are flushed to the
-    CSV and checkpointed when ``flush()`` is called, which the run loop does
-    every ``auto_save_interval`` seconds, not per row.
+    Crash safety: the CSV has every row as it is written, as in
+    ``CsvExporter``. The metadata is only in the JSON, so ``flush()``, which
+    the run loop calls every ``auto_save_interval`` seconds, writes a
+    ``.json.tmp`` checkpoint with it.
     """
 
     FORMAT_VERSION = LEGACY_FORMAT_VERSION
@@ -994,150 +1212,92 @@ class LegacyDualExporter(_BaseExporter):
         metadata: Dict[str, Any],
         columns: List[str],
         units: Optional[List[str]] = None,
+        on_warning: Optional[Callable[[str, str], Any]] = None,
     ):
-        self._requested_base_path = Path(base_path)
+        self.on_warning = on_warning
         self.metadata = metadata
         self.columns = columns
         self.units = units or []
         self._data_rows: List[List[Any]] = []
-        self._csv_file = None
-        self._csv_writer = None
         self._finalized = False
         self._last_checkpoint_count = 0
-        self._init_csv()
-
-    def _init_csv(self) -> None:
-        try:
-            self._requested_base_path.parent.mkdir(parents=True, exist_ok=True)
-            # 'x': never open an existing file for writing (_create_unused).
-            # The CSV's name holds the pair: a name whose .json or .json.tmp
-            # exists is skipped, and finalize never replaces a .json.
-            self.base_path, self._csv_file = _create_unused(
-                self._requested_base_path, ('.csv', '.json', '.json.tmp'),
-                lambda base: open(_with_extension(base, '.csv'), 'x',
-                                  newline='', encoding='utf-8'))
-            self.csv_path = _with_extension(self.base_path, '.csv')
-            self.json_path = _with_extension(self.base_path, '.json')
-            self._csv_writer = csv.writer(self._csv_file)
-            self._csv_writer.writerow(self.columns)
-            self._csv_file.flush()
-        except Exception as e:
-            logger.error(f"Failed to initialize CSV export: {e}")
-            raise
+        # The CSV's name holds the pair: a name whose .json or .json.tmp
+        # exists is skipped, and finalize never replaces a .json.
+        self._start_csv(base_path, ('.csv', '.json', '.json.tmp'), _csv_line(columns))
+        self.json_path = _with_extension(self.base_path, '.json')
 
     def write_row(self, row: List[Any]) -> None:
         if self._finalized:
             raise RuntimeError("Cannot write to finalized exporter")
+        try:
+            self._csv_file.append(_csv_line(row))
+        except Exception:
+            self.refused_rows += 1
+            raise
         self._data_rows.append(row)
-        if self._csv_writer:
-            formatted = [
-                _format_value(v) if isinstance(v, float) else str(v)
-                for v in row
-            ]
-            self._csv_writer.writerow(formatted)
 
     def flush(self, checkpoint: bool = True) -> None:
-        if self._csv_file:
-            try:
-                self._csv_file.flush()
-                os.fsync(self._csv_file.fileno())
-            except Exception as e:
-                logger.warning(f"Failed to flush CSV: {e}")
+        self._csv_file.check_in_place()
         if checkpoint and len(self._data_rows) > self._last_checkpoint_count:
             self._write_checkpoint()
 
+    def _document(self, metadata: Dict[str, Any]) -> Dict[str, Any]:
+        if self.refused_rows:
+            metadata = {**metadata, 'rows_unwritten': self.refused_rows}
+        return {
+            "format_version": self.FORMAT_VERSION,
+            "meta": metadata,
+            "columns": self.columns,
+            "units": self.units,
+            "row_count": len(self._data_rows),
+            "data": self._data_rows,
+        }
+
     def _write_checkpoint(self) -> None:
-        checkpoint_path = _with_extension(self.base_path, '.json.tmp')
+        document = self._document({
+            **self.metadata,
+            "_checkpoint": True,
+            "_checkpoint_time": datetime.now().isoformat(),
+        })
+        temp_path = _with_extension(self.base_path, '.json.tmp.writing')
         try:
-            checkpoint_data = {
-                "format_version": self.FORMAT_VERSION,
-                "meta": {
-                    **self.metadata,
-                    "_checkpoint": True,
-                    "_checkpoint_time": datetime.now().isoformat(),
-                },
-                "columns": self.columns,
-                "units": self.units,
-                "row_count": len(self._data_rows),
-                "data": self._data_rows
-            }
-            temp_path = _with_extension(self.base_path, '.json.tmp.writing')
-            with open(temp_path, 'w', encoding='utf-8') as f:
-                json.dump(checkpoint_data, f, indent=2, ensure_ascii=False)
-            temp_path.replace(checkpoint_path)
-            self._last_checkpoint_count = len(self._data_rows)
-        except Exception as e:
-            logger.warning(f"Failed to write checkpoint: {e}")
+            self._dump(document, temp_path)
+            if self._csv_file.fsyncs:
+                _fsync_path(temp_path)
+            os.replace(temp_path, _with_extension(self.base_path, '.json.tmp'))
+        except BaseException:
+            _discard(temp_path)
+            raise
+        self._last_checkpoint_count = len(self._data_rows)
+
+    @staticmethod
+    def _dump(document: Dict[str, Any], path: Path) -> None:
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(document, f, indent=2, ensure_ascii=False)
 
     def finalize(self, end_metadata: Optional[Dict[str, Any]] = None) -> None:
         if self._finalized:
             return
-        if self._csv_file:
-            try:
-                self._csv_file.flush()
-                self._csv_file.close()
-            except Exception as e:
-                logger.warning(f"Error closing CSV: {e}")
-            finally:
-                self._csv_file = None
-                self._csv_writer = None
-        final_meta = dict(self.metadata)
-        if end_metadata:
-            final_meta.update(end_metadata)
-        json_data = {
-            "format_version": self.FORMAT_VERSION,
-            "meta": final_meta,
-            "columns": self.columns,
-            "units": self.units,
-            "row_count": len(self._data_rows),
-            "data": self._data_rows
-        }
-        try:
-            self._write_json(json_data)
-            checkpoint_path = _with_extension(self.base_path, '.json.tmp')
-            if checkpoint_path.exists():
-                try:
-                    checkpoint_path.unlink()
-                except Exception as e:
-                    logger.warning(f"Failed to remove checkpoint file: {e}")
-        except Exception as e:
-            logger.error(f"Failed to write JSON: {e}")
-            raise
+        self._csv_file.close()
+        self._csv_file.check_in_place()
+        self._write_json(self._document({**self.metadata, **(end_metadata or {})}))
         self._finalized = True
+        _discard(_with_extension(self.base_path, '.json.tmp'))
 
     def _write_json(self, json_data: Dict[str, Any]) -> None:
         """Write the JSON whole, or not at all, and never over another file.
 
         The document is written to ``<name>.json.part`` first (the base name
-        is this exporter's: it created the CSV exclusively) and only a
-        complete file is given the final name. A finalize that fails part-way
-        therefore leaves no truncated ``.json`` behind, and calling
-        ``finalize()`` again can still succeed. The final name is taken with
-        a hard link, which fails if the name exists; where the file system
-        has no hard links, with an exclusive create whose partial result is
-        removed on failure.
+        is this exporter's: it created the CSV exclusively). A finalize that
+        fails part-way therefore leaves no truncated ``.json`` behind, and
+        calling ``finalize()`` again can still succeed.
         """
         part_path = _with_extension(self.base_path, '.json.part')
         try:
-            with open(part_path, 'w', encoding='utf-8') as f:
-                json.dump(json_data, f, indent=2, ensure_ascii=False)
-            try:
-                os.link(part_path, self.json_path)
-            except FileExistsError:
-                raise
-            except OSError:
-                with open(part_path, 'rb') as src, open(self.json_path, 'xb') as dst:
-                    try:
-                        shutil.copyfileobj(src, dst)
-                    except BaseException:
-                        dst.close()
-                        self.json_path.unlink()
-                        raise
+            self._dump(json_data, part_path)
+            _publish(part_path, self.json_path, self._csv_file.fsyncs)
         finally:
-            try:
-                part_path.unlink()
-            except OSError:
-                pass
+            _discard(part_path)
 
     @property
     def output_paths(self) -> List[Path]:
@@ -1190,6 +1350,7 @@ def make_exporter(
     output_settings: Optional[Dict[str, Any]] = None,
     on_compress: Optional[Callable[[Path, Path, float, float], None]] = None,
     on_large_file: Optional[Callable[[Path, float], None]] = None,
+    on_warning: Optional[Callable[[str, str], Any]] = None,
 ) -> _BaseExporter:
     """Construct the exporter chosen by ``output_settings['format']``.
 
@@ -1207,14 +1368,19 @@ def make_exporter(
             "compression_threshold_mb": 5,
         }
 
+    ``on_warning(code, message)`` hears what the operator should know: that
+    the file could not be converted to the format above and stays a CSV
+    (``conversion_failed``), or that the drive has no fsync
+    (``fsync_unsupported``).
+
     Unknown formats fall back to ``csv`` with a logged warning.
     """
     output_settings = output_settings or {}
     fmt = output_settings.get('format', 'csv')
     if fmt == 'hdf5':
-        return Hdf5Exporter(base_path, metadata, columns, units)
+        return Hdf5Exporter(base_path, metadata, columns, units, on_warning=on_warning)
     if fmt == 'csv+legacy_json':
-        return LegacyDualExporter(base_path, metadata, columns, units)
+        return LegacyDualExporter(base_path, metadata, columns, units, on_warning=on_warning)
     if fmt != 'csv':
         logger.warning(f"Unknown output format '{fmt}', falling back to 'csv'")
     return CsvExporter(
@@ -1226,4 +1392,5 @@ def make_exporter(
         threshold_mb=float(output_settings.get('compression_threshold_mb', 5.0)),
         on_compress=on_compress,
         on_large_file=on_large_file,
+        on_warning=on_warning,
     )

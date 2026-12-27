@@ -438,7 +438,8 @@ class RunRequest(SettingsModel):
     sample_name: SampleName
     overrides: Dict[str, Any] = Field(default_factory=dict)
     # Session runs only: how long a prompt may sit unanswered before the run
-    # aborts with the output off. The PySide6 path never times out. Finite
+    # aborts with the output off. The PySide6 path never times out, nor do the
+    # wiring prompts of a run the window starts without naming a time. Finite
     # and bounded: "Infinity" would be a timeout that is not one.
     prompt_timeout_s: float = Field(default=900.0, gt=0.0, le=PROMPT_TIMEOUT_MAX_S,
                                     allow_inf_nan=False)

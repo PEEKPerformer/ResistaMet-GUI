@@ -26,16 +26,21 @@ from typing import Callable, Dict, Iterable, Optional
 import json
 import math
 
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from ..build_info import build_info
 from ..config import ConfigSaveError
+from ..connection import ConnectFailed, InstrumentBusy, diagnose
 from ..schema.agent_limits import AgentLimitCheck, check_agent_limits
+from ..schema.config_status import ConfigStatus, UnreadableFile
+from ..schema.settings_modes import CLIENT_TEXT_PATTERN
 from ..session.manager import MeasurementSession, SessionBusy
+from ..session.status import ConnectionRefusal, Health
 from .agent_access import AgentAccess
 
 logger = logging.getLogger(__name__)
@@ -47,7 +52,7 @@ AGENT_ROLE = 'agent'
 _bearer = HTTPBearer(auto_error=True)
 
 
-def _json_safe(value):
+def json_safe(value):
     """Replace non-finite floats with null, recursively.
 
     Settings and results legitimately carry NaN — an unmeasured temperature, a
@@ -58,9 +63,9 @@ def _json_safe(value):
     if isinstance(value, float):
         return value if math.isfinite(value) else None
     if isinstance(value, dict):
-        return {key: _json_safe(item) for key, item in value.items()}
+        return {key: json_safe(item) for key, item in value.items()}
     if isinstance(value, (list, tuple)):
-        return [_json_safe(item) for item in value]
+        return [json_safe(item) for item in value]
     return value
 
 
@@ -68,7 +73,7 @@ class NullNanJSONResponse(JSONResponse):
     """JSONResponse that renders non-finite floats as null."""
 
     def render(self, content) -> bytes:
-        return json.dumps(_json_safe(content), allow_nan=False,
+        return json.dumps(json_safe(content), allow_nan=False,
                            separators=(",", ":")).encode("utf-8")
 
 
@@ -172,10 +177,10 @@ def agent_limit_verdict(session: MeasurementSession, profile: dict, mode: str,
                          settings: dict) -> AgentLimitCheck:
     """Whether a run with these resolved settings is within an agent's reach.
 
-    The profile's ``agent_limits``, and the connected model's limits when the
+    The ``agent_limits`` every profile here carries, and the connected model's limits when the
     backend knows which model is at the run's address: the last ``identify``
     or run told it (``session.status()['instrument']``). When it does not
-    know -- nothing has spoken to that address yet -- only the profile is
+    know -- nothing has spoken to that address yet -- only those limits are
     checked, and the instrument enforces its own limits when the run
     configures it. Shared by start and resolve, so a dry run gives the
     verdict the start would.
@@ -185,6 +190,50 @@ def agent_limit_verdict(session: MeasurementSession, profile: dict, mode: str,
     if instrument is not None and instrument.get('address') != address:
         instrument = None
     return check_agent_limits(settings, mode, profile.get('agent_limits'), instrument)
+
+
+def refuse_unknown_user(state: ApiState, username: str, role: str) -> None:
+    """422 when a role other than ``ui`` names a user who has no profile here.
+
+    The run's file and settings belong to that person. A misspelt name would
+    file the run under somebody who does not exist, on the default settings,
+    and nobody at the window would have chosen either. A backend that was
+    given its profiles without a config has no list to check against.
+    """
+    config = state.stored_config
+    if role == UI_ROLE or config is None or username in config.get_users():
+        return
+    known = ', '.join(config.get_users()) or 'none yet'
+    raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                         detail=f"there is no user '{username}'; the users are: {known}")
+
+
+def config_status(state: ApiState) -> ConfigStatus:
+    """Which settings files could not be read, and whether that stops a run."""
+    config = state.stored_config
+    if config is None:
+        return ConfigStatus(unreadable=[], acknowledged=False, message='')
+    waiting = config.waiting_for_a_decision()
+    files = [UnreadableFile(**found) for found in config.unreadable.values()]
+    message = ''
+    if waiting:
+        message = (' '.join(f"The settings file {file.path} could not be read ({file.error})."
+                            for file in files)
+                   + " No run starts and no setting is saved until it can be, or until a "
+                     "person at the window goes on with the default settings.")
+    return ConfigStatus(unreadable=files, acknowledged=config.unreadable_acknowledged,
+                        message=message)
+
+
+def refuse_unread_settings(request: Request, role: str = Depends(require_token)) -> None:
+    """503 while a settings file cannot be read and nobody has said to go on.
+
+    A dependency of every route that would run on, or save over, the defaults
+    standing in for it.
+    """
+    message = config_status(request.app.state.api).message
+    if message:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=message)
 
 
 def busy_as_conflict(exc: SessionBusy) -> HTTPException:
@@ -224,6 +273,7 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
     """
     from .event_hub import EventHub
     from .events_ws import router as events_router
+    from .routes_import import router as import_router
     from .routes_maps import router as maps_router
     from .routes_results import router as results_router
     from .routes_session import router as session_router
@@ -246,6 +296,7 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
                               profile_provider, config, hub or EventHub(), connection_file)
     app.include_router(session_router)
     app.include_router(settings_router)
+    app.include_router(import_router)
     app.include_router(results_router)
     app.include_router(maps_router)
     app.include_router(spots_router)
@@ -259,6 +310,18 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
         # stock handler raised while reporting it and the client got a 500.
         return NullNanJSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                                    content={"detail": jsonable_encoder(exc.errors())})
+
+    @app.exception_handler(ConnectFailed)
+    @app.exception_handler(InstrumentBusy)
+    async def _not_reached(request: Request, exc: Exception):
+        # ``detail`` is text, as in every other refusal; the diagnosis beside
+        # it is the same thing for a client that lays it out. An address held
+        # by another process is a conflict, refused now and not failed later.
+        found = diagnose(exc, getattr(exc, 'address', ''))
+        return JSONResponse(
+            status_code=(status.HTTP_409_CONFLICT if found.code == 'busy_resistamet'
+                         else status.HTTP_503_SERVICE_UNAVAILABLE),
+            content=ConnectionRefusal(detail=found.message, diagnosis=found).model_dump())
 
     @app.exception_handler(ConfigSaveError)
     async def _settings_not_saved(request: Request, exc: ConfigSaveError):
@@ -275,9 +338,18 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
 
         app.state.api.hub.bind(asyncio.get_running_loop())
 
+    # Now, not at the first request: what git says later may not be what runs.
+    build = build_info()
+
     @app.get("/health")
-    def health():
-        """Unauthenticated: liveness only, nothing about the instrument."""
-        return {"status": "ok"}
+    def health(client: Optional[str] = Query(default=None, pattern=CLIENT_TEXT_PATTERN),
+               client_version: Optional[str] = Query(default=None, pattern=CLIENT_TEXT_PATTERN)):
+        """Unauthenticated: alive, and which build. Nothing about the instrument.
+
+        A client that names itself and its version gets them back, so that
+        the two halves of an install can be read off one reply.
+        """
+        return Health(status='ok', version=build.version, commit=build.commit, dirty=build.dirty,
+                      client=client, client_version=client_version).model_dump()
 
     return app

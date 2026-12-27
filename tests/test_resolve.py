@@ -299,10 +299,28 @@ class TestStartTimeChecks:
         assert [i.message for i in resolved.issues] == [
             "worst-case power 500 µW exceeds the probe-safety hard stop 100 µW"]
 
-    def test_aux_logging_unavailable_for_sweep(self, profile):
-        resolved = resolve_run_settings(profile, 'sweep',
-                                         {'aux_log_enabled': True}, strict=True)
-        assert _keys(resolved) == ['aux_log_enabled']
+    @pytest.mark.parametrize('mode', ['sweep', 'vdp'])
+    def test_a_request_for_aux_logging_where_there_is_none_is_refused(self, profile, mode):
+        resolved = resolve_run_settings(profile, mode, {'aux_log_enabled': True}, strict=True)
+        assert _keys(resolved) == ['aux_log_enabled'] and not resolved.ok
+
+    @pytest.mark.parametrize('mode', ['sweep', 'vdp'])
+    def test_aux_logging_left_on_in_the_profile_does_not_block_them(self, profile, mode):
+        """It is on for the resistance runs; the sweep between two of them runs without."""
+        profile['measurement']['aux_log_enabled'] = True
+        for overrides in ({}, {'aux_log_enabled': False}):
+            resolved = resolve_run_settings(profile, mode, overrides, strict=True)
+            assert resolved.ok and resolved.issues == []
+            assert resolved.settings['measurement']['aux_log_enabled'] is False
+            assert [w.keys for w in resolved.warnings] == \
+                ([['aux_log_enabled']] if not overrides else [])
+        assert profile['measurement']['aux_log_enabled'] is True
+
+    def test_aux_logging_in_the_profile_is_used_where_there_is_some(self, profile):
+        profile['measurement']['aux_log_enabled'] = True
+        resolved = resolve_run_settings(profile, 'resistance', {}, strict=True)
+        assert resolved.settings['measurement']['aux_log_enabled'] is True
+        assert 'aux_log_enabled' not in [key for w in resolved.warnings for key in w.keys]
 
     def test_start_time_checks_are_strict_only(self, profile):
         resolved = resolve_run_settings(profile, 'four_point', {

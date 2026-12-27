@@ -1,9 +1,12 @@
-"""open_exporter does not leave a file open behind a failure of its own."""
+"""open_exporter: a failure of its own, and what its exporter has to say."""
+import errno
+import os
 import time
 
 import pytest
 
 from resistamet_gui.session import run_files
+from resistamet_gui.session.emitter import EventEmitter, ListSink
 
 
 class _Exporter:
@@ -18,12 +21,12 @@ class _Exporter:
         self.finalized += 1
 
 
-def _open(tmp_path):
-    settings = {'measurement': {}, 'file': {}, 'output': {}}
+def _open(tmp_path, output=None, **options):
+    settings = {'measurement': {}, 'file': {}, 'output': output or {}}
     return run_files.open_exporter(
         base_path=tmp_path / 'run', mode='resistance', settings=settings,
         measurement_settings=settings['measurement'], username='alice', sample_name='s',
-        instrument_idn='', start_time=time.time(), aux_columns=[], aux_units=[])
+        instrument_idn='', start_time=time.time(), aux_columns=[], aux_units=[], **options)
 
 
 def test_a_failure_after_the_exporter_exists_finalizes_it(tmp_path, monkeypatch):
@@ -43,3 +46,29 @@ def test_a_finalize_that_also_fails_does_not_hide_the_first_error(tmp_path, monk
     monkeypatch.setattr(run_files, 'make_exporter', lambda **kwargs: made)
     with pytest.raises(RuntimeError, match="paths unavailable"):
         _open(tmp_path)
+
+
+@pytest.mark.parametrize('output, asked_for', [
+    ({'format': 'hdf5'}, 'HDF5'), ({'format': 'csv', 'compression': 'always'}, 'compress')])
+def test_a_file_that_is_not_the_one_asked_for_is_a_warning_in_the_run(tmp_path, monkeypatch, output, asked_for):
+    """The person set .h5 and finds a .csv; the Python log is not where they look."""
+    if output['format'] == 'hdf5':
+        pytest.importorskip('h5py')
+    sink = ListSink()
+    exporter, _ = _open(tmp_path, output, on_warning=EventEmitter(sink).warn)
+    real = os.fsync
+    csv_file = exporter.output_paths[0].stat().st_ino
+
+    def fsync(fd):
+        if os.fstat(fd).st_ino != csv_file:
+            raise OSError(errno.EIO, os.strerror(errno.EIO))
+        real(fd)
+    monkeypatch.setattr(os, 'fsync', fsync)
+    exporter.write_row([0.5, 0.1, 1e-3, 100.0, 0.1, 'OK', ''])
+    exporter.finalize({'end_reason': 'completed'})
+
+    (event,) = sink.of_type('log')
+    assert (event.payload['level'], event.payload['code']) == ('warning', 'conversion_failed')
+    assert asked_for in event.payload['message']
+    assert str(exporter.output_paths[0]) in event.payload['message']
+    assert exporter.output_paths[0].suffix == '.csv' and exporter.output_paths[0].exists()

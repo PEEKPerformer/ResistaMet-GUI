@@ -23,16 +23,16 @@ import json
 from typing import Annotated, Any, Dict, List, Optional
 from urllib.parse import quote
 
-import anyio
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
 from pydantic import Field
 
-from ..constants import __version__
-from . import audit, summary, waiting
+from ..constants import MAX_WAIT_S, __version__
+from . import audit
 from . import describe as describing
-from .client import Backend, BackendError, BackendUnavailable
+from .client import REQUEST_TIMEOUT_S, Backend, BackendError, BackendUnavailable
+from .digest import MAX_SAMPLES, digest
 
 #: Said wherever a prompt needs a person, so the agent can pass it on. The
 #: wait it names carries the prompt's id, so it works whether or not this
@@ -55,7 +55,7 @@ VDP_PROMPTS = (
     "its four wirings: the output is off while it waits, the prompt's detail.message "
     "says which contacts take Force HI/LO and Sense HI/LO, and a person rewires the "
     "leads and presses Measure at the ResistaMet window (the answer 'proceed'). If "
-    "vdp_voltage_compliance is at or above the profile's touch-safety threshold, a "
+    "vdp_voltage_compliance is at or above 30 V, or the profile's lower threshold, a "
     "touch-safety prompt (safety_voltage_ack) comes first. Each prompt waits "
     "prompt_timeout_s (900 s by default; start_run sets it), then the run ends. "
     "describe_mode('vdp') gives the four wirings in the words the prompts will use. A "
@@ -82,8 +82,10 @@ ACT_IDEMPOTENT = ToolAnnotations(read_only_hint=False, destructive_hint=False,
 #: The program that asks for a run, as the data file's client.* lines name it.
 CLIENT = {'name': 'resistamet-mcp', 'version': __version__}
 
-#: The largest file the backend serves (``routes_results.MAX_PREVIEW_BYTES``).
-MAX_FILE_BYTES = 32 * 1024 * 1024
+#: Rows ``read_result`` gives, and the most the backend gives at once.
+DEFAULT_ROWS, MAX_ROWS = 50, 500
+#: All the events the backend keeps (``event_hub.HISTORY_SIZE``), in one reply.
+MAX_HISTORY = 10000
 
 User = Annotated[str, Field(description="Operator name, as list_users gives it. Their "
                                         "profile supplies every setting not overridden.")]
@@ -116,9 +118,12 @@ def explain(error: BackendError) -> str:
     if error.status == 422:
         message = f"ResistaMet refused the request (HTTP 422): {detail}"
         if isinstance(error.detail, dict) and error.detail.get('violations'):
-            message += (" Agent limits are set per profile and only a person can change "
-                        "them, at the ResistaMet window; change the run to fit, or ask.")
+            message += (" Agent limits hold on this machine whatever user is named; "
+                        "only a person can change them, at the ResistaMet window; change the run to fit, or ask.")
         return message
+    if error.status == 404 and error.detail == 'Not Found':
+        return ("The ResistaMet that is running does not know this request: it is older than "
+                "this MCP server. Ask the user to update it.")
     return f"ResistaMet answered HTTP {error.status}: {detail}"
 
 
@@ -377,8 +382,8 @@ def _register_reads(server: MCPServer, backend: Backend, shown: ShownPrompt) -> 
         "worst_case_power_w), hazard (the touch-safety check, voltage_v against "
         "threshold_v), and agent_limits: whether the limits allow it, and each "
         "violation's limit, keys, value and allowed value. The limits (by default 30 V; "
-        "current and power left to the instrument) are per profile and only a person can "
-        "change them. notes: what these settings mean for the run that is easy to miss, "
+        "current and power left to the instrument) are this machine's, the same for every "
+        "user, and only a person can change them. notes: what these settings mean for the run that is easy to miss, "
         "e.g. a touch-safety prompt, or a resistance run in auto range, where the "
         "instrument chooses the test current and voltage limit itself."))
 
@@ -416,42 +421,37 @@ def _register_runs(server: MCPServer, backend: Backend, shown: ShownPrompt) -> N
         "backend's reasons: 422 for settings that do not resolve (each key and message) "
         "or a run beyond the agent limits (each violation: limit, keys, value, allowed; "
         "only a person can raise a limit), 409 when a run is already going or another "
-        "program holds the instrument. A run at or above the profile's touch-safety "
-        "threshold (30 V by default) first stops at a touch-safety prompt. A van der "
+        "program holds the instrument. A run at or above 30 V, or the profile's "
+        "touch-safety threshold if lower, first stops at a touch-safety prompt. A van der "
         "Pauw run stops at four more, one before each of its four wirings, with the "
         "output off, for a person to rewire the leads: someone must be at the bench for "
         "the whole run (describe_mode('vdp') says more). Only a person at the "
         "ResistaMet window can answer a prompt. The data file records started_by: "
         "agent. stop_run ends it."))
 
-    async def stop_run() -> CallToolResult:
-        return result(status_view(await ask(backend, 'POST', '/session/stop'), shown))
+    def command(path: str):
+        """A tool with no arguments: one POST, answered with the status."""
+        async def send() -> CallToolResult:
+            return result(status_view(await ask(backend, 'POST', path), shown))
+        return send
 
-    server.add_tool(stop_run, annotations=ACT_IDEMPOTENT, title="Stop run", description=(
-        "End the run in progress, whoever started it, the normal way: output off, data "
-        "file finished with its footer (reason user_stop). Always allowed; a no-op when "
-        "idle. Also releases a run waiting at a prompt. wait_for('run_ended') follows "
-        "the shutdown."))
-
-    async def abort_run() -> CallToolResult:
-        return result(status_view(await ask(backend, 'POST', '/session/abort'), shown))
-
-    server.add_tool(abort_run, annotations=ACT_IDEMPOTENT, title="Abort run", description=(
-        "End the run as stop_run does (output off, file finished) but record the reason "
-        "as aborted rather than user_stop. Always allowed."))
-
-    async def pause_run() -> CallToolResult:
-        return result(status_view(await ask(backend, 'POST', '/session/pause'), shown))
-
-    server.add_tool(pause_run, annotations=ACT_IDEMPOTENT, title="Pause run", description=(
-        "Pause a continuous run: sampling stops, the output stays on. No effect on a "
-        "van der Pauw run. 409 when no run is in progress."))
-
-    async def resume_run() -> CallToolResult:
-        return result(status_view(await ask(backend, 'POST', '/session/resume'), shown))
-
-    server.add_tool(resume_run, annotations=ACT_IDEMPOTENT, title="Resume run",
-                    description="Resume a paused run. 409 when no run is in progress.")
+    for name, path, description in (
+        ('stop_run', '/session/stop', (
+            "End the run in progress, whoever started it, the normal way: output off, data "
+            "file finished with its footer (reason user_stop). Always allowed; a no-op when "
+            "idle. Also releases a run waiting at a prompt. wait_for('run_ended') follows "
+            "the shutdown.")),
+        ('abort_run', '/session/abort', (
+            "End the run as stop_run does (output off, file finished) but record the reason "
+            "as aborted rather than user_stop. Always allowed.")),
+        ('pause_run', '/session/pause', (
+            "Pause a continuous run: sampling stops, the output stays on. No effect on a "
+            "van der Pauw run. 409 when no run is in progress.")),
+        ('resume_run', '/session/resume',
+            "Resume a paused run. 409 when no run is in progress."),
+    ):
+        server.add_tool(command(path), name=name, annotations=ACT_IDEMPOTENT,
+                        title=name.replace('_', ' ').capitalize(), description=description)
 
     async def mark_event(
             label: Annotated[str, Field(description=(
@@ -468,9 +468,6 @@ def _register_runs(server: MCPServer, backend: Backend, shown: ShownPrompt) -> N
 
 def _register_following(server: MCPServer, backend: Backend, shown: ShownPrompt) -> None:
 
-    async def get(path: str, params: Optional[Dict[str, Any]] = None) -> Any:
-        return await ask(backend, 'GET', path, params=params)
-
     async def wait_for(
             until: Annotated[str, Field(description=(
                 "run_ended, prompt (one pending now, or raised during the wait), "
@@ -478,7 +475,7 @@ def _register_following(server: MCPServer, backend: Backend, shown: ShownPrompt)
                 "samples:N (the run has written N samples) or state:<state> (idle, "
                 "identifying, running, paused, awaiting_prompt, stopping)."))],
             timeout_s: Annotated[float, Field(ge=0, description=(
-                f"Seconds to wait, at most {waiting.MAX_WAIT_S:g}."))] = 60.0,
+                f"Seconds to wait, at most {MAX_WAIT_S:g}."))] = 60.0,
             then_stop: Annotated[bool, Field(description=(
                 "Stop the run as soon as the condition holds, in this call, and wait "
                 "(within the same timeout) for it to end."))] = False,
@@ -487,18 +484,11 @@ def _register_following(server: MCPServer, backend: Backend, shown: ShownPrompt)
                 "told the user about. With prompt_answered, the prompt you expect to be "
                 "waiting on."))] = None,
     ) -> CallToolResult:
-        try:
-            condition = waiting.parse_until(until)
-        except ValueError as exc:
-            raise ToolError(str(exc)) from None
-
-        async def stop() -> None:
-            await ask(backend, 'POST', '/session/stop')
-
-        waited = await waiting.wait_for(get, condition, timeout_s,
-                                        stop=stop if then_stop else None,
-                                        known_prompt=shown.prompt_id,
-                                        ignore_prompt=ignore_prompt_id)
+        timeout_s = min(timeout_s, MAX_WAIT_S)
+        waited = await ask(backend, 'POST', '/session/wait', json_body={
+            'until': until, 'timeout_s': timeout_s, 'then_stop': then_stop,
+            'ignore_prompt_id': ignore_prompt_id, 'known_prompt_id': shown.prompt_id,
+        }, timeout=timeout_s + REQUEST_TIMEOUT_S)
         waited['status'] = status_view(waited['status'], shown)
         audit.note_run_id(waited['status'].get('run_id'))
         return result(waited)
@@ -518,13 +508,13 @@ def _register_following(server: MCPServer, backend: Backend, shown: ShownPrompt)
         "for the next one). A prompt already shown to you in this session does not end "
         "a run_ended, state: or samples: wait either, but a client that reconnects or "
         "restarts the server forgets what was shown. "
-        f"The timeout is at most {waiting.MAX_WAIT_S:g} s; call again to keep waiting. "
+        f"The timeout is at most {MAX_WAIT_S:g} s; call again to keep waiting. "
         "then_stop true stops the run the moment the condition holds and returns once it "
         "has ended (stopped true, run_ended with the final sample count). This is how to "
         "take a fixed number of readings in a mode without a sample count (resistance, "
         "source_v, source_i; four_point has fpp_samples): start_run, then "
         "wait_for('samples:N', then_stop=true). The file then holds N rows or a few more, "
-        "read while the stop was on its way (at most the readings of 0.1 s, plus one); "
+        "read while the stop was on its way (usually one); "
         "get_run_summary with first_rows=N summarises exactly N. A prompt or a timeout "
         "does not stop the run."))
 
@@ -538,25 +528,29 @@ def _register_following(server: MCPServer, backend: Backend, shown: ShownPrompt)
                 "Only these event types, e.g. [\"error\", \"prompt\", \"run_ended\"]."))]
             = None,
             include_samples: bool = False,
-            max_samples: Annotated[int, Field(ge=1, le=waiting.MAX_SAMPLES, description=(
+            max_samples: Annotated[int, Field(ge=1, le=MAX_SAMPLES, description=(
                 f"Samples returned at most, spread over the run; at most "
-                f"{waiting.MAX_SAMPLES}."))] = waiting.MAX_SAMPLES,
+                f"{MAX_SAMPLES}."))] = MAX_SAMPLES,
     ) -> CallToolResult:
-        run_id = run_id or (await get('/session')).get('run_id')
+        run_id = run_id or (await ask(backend, 'GET', '/session')).get('run_id')
         if not run_id:
             return result({'run_id': None, 'events': [], 'last_seq': since_seq})
-        events, gap, _ = await waiting.read_history(get, run_id, since_seq)
-        digested = waiting.digest(events, types=types, include_samples=include_samples,
-                                  max_samples=max_samples)
+        audit.note_run_id(run_id)
+        history = await ask(backend, 'GET', '/session/events', params={
+            'run_id': run_id, 'since_seq': since_seq, 'limit': MAX_HISTORY})
+        # The reply for one run also carries every run after it.
+        events = [event for event in history['events'] if event['run_id'] == run_id]
+        digested = digest(events, types=types, include_samples=include_samples,
+                          max_samples=max_samples)
         if digested['last_seq'] is None:
             digested['last_seq'] = since_seq
-        audit.note_run_id(run_id)
-        return result({'run_id': run_id, 'gap': gap, **digested})
+        return result({'run_id': run_id, 'gap': history['gap'], **digested})
 
     server.add_tool(get_run_events, annotations=READ, title="Run events", description=(
         "What happened in a run, as the backend reported it: lifecycle, logs, errors, "
-        "prompts, compliance changes, overpower trips, sweep segments and results "
-        "(vdp_result, spot_complete, run_ended). Progress logs and samples are left out "
+        "prompts, compliance changes, overpower trips, sweep segments, the statistics so "
+        "far (n, mean, SD, extremes and drift of the run's quantity) and results "
+        "(sweep_result, vdp_result, spot_complete, run_ended). Progress logs and samples are left out "
         "unless named in types; include_samples adds samples thinned to max_samples, "
         "and samples_total counts them either way. For statistics over every row use "
         "get_run_summary. gap true: the backend's memory no longer reaches back that far."))
@@ -567,46 +561,6 @@ def _register_results(server: MCPServer, backend: Backend) -> None:
     async def get(path: str, params: Optional[Dict[str, Any]] = None) -> Any:
         return await ask(backend, 'GET', path, params=params)
 
-    async def read_file(path: str) -> str:
-        try:
-            return await backend.get_text('/results/file', params={'path': path},
-                                          max_bytes=MAX_FILE_BYTES)
-        except BackendUnavailable as exc:
-            raise ToolError(str(exc)) from None
-        except BackendError as exc:
-            if exc.status == 415:
-                raise ToolError(f"{path} is not a plain .csv (a compressed .csv.gz or an HDF5 "
-                                "file), and only those can be read here; it is in the data "
-                                "directory.") from None
-            raise ToolError(explain(exc)) from None
-
-    async def run_file(run_id: Optional[str]):
-        """The listed path of the file a run wrote, and the run's id."""
-        status = await get('/session')
-        run_id = run_id or status.get('run_id')
-        if not run_id:
-            raise ToolError("No run yet. list_results lists the data files; pass one as path.")
-        if run_id == status.get('run_id'):
-            # The current or last run: its status names the file, after any
-            # compression at the end.
-            run_path = status.get('path')
-        else:
-            events, _, _ = await waiting.read_history(get, run_id, 0)
-            paths = [(event.get('payload') or {}).get('path') for event in events
-                     if event.get('type') in ('file_opened', 'file_finalized', 'run_ended')]
-            run_path = next((path for path in reversed(paths) if path), None)
-            if not events:
-                raise ToolError(f"The backend no longer remembers {run_id} (run ids restart "
-                                "with the backend). list_results lists the data files; pass "
-                                "one as path.")
-        if not run_path:
-            raise ToolError(f"{run_id} wrote no data file; get_run_events says how it ended.")
-        listing = await get('/results', params={'limit': 5000})
-        listed = summary.find_listed(run_path, listing.get('files', []))
-        if listed is None:
-            raise ToolError(f"{run_path} is not among the files the backend lists.")
-        return listed, run_id
-
     async def get_run_summary(
             run_id: Annotated[Optional[str], Field(description=(
                 "Which run; default the current or last."))] = None,
@@ -616,19 +570,18 @@ def _register_results(server: MCPServer, backend: Backend) -> None:
                 "Summarise only the first N data rows, e.g. the N readings asked for "
                 "when a run was stopped after N."))] = None,
     ) -> CallToolResult:
-        if path is None:
-            path, run_id = await run_file(run_id)
-        text = await read_file(path)
-        summarised = await anyio.to_thread.run_sync(summary.summarise, text, first_rows)
-        audit.note_run_id(run_id)
-        return result({'run_id': run_id, 'path': path, **summarised})
+        asked = {'path': path, 'run_id': run_id, 'first_rows': first_rows}
+        summary = await get('/results/summary', params={
+            key: value for key, value in asked.items() if value is not None})
+        audit.note_run_id(summary.get('run_id'))
+        return result(summary)
 
     server.add_tool(get_run_summary, annotations=READ, title="Run summary", description=(
         "Statistics of a run from its data file, which holds every row: per numeric "
         "column its unit, count, mean, sample SD, min, max and last value (over all rows, "
         "compliance rows included); rows in compliance, by kind; marks; the header "
         "(settings, instrument, started_by) and, once the run is over, the end block "
-        "(total_samples, duration, a four-point run's spot_stats, a van der Pauw result). "
+        "(total_samples, duration, the recorded statistics or result). "
         "finalized false: the run is still writing. Works during a run, too. "
         "result: the run's headline, a unit on every number, rows in compliance left "
         "out: resistance/source modes the main quantity's mean and SD; four_point Rs "
@@ -636,10 +589,11 @@ def _register_results(server: MCPServer, backend: Backend) -> None:
         "uncertainty and the F76 homogeneity verdict, criterion and threshold, or valid "
         "false and invalid_reason when the numbers are not a measurement (readings in "
         "compliance, inconsistent signs); sweep a "
-        "least-squares R with its standard error, intercept, n and r2. Its headline says "
-        "it in one line, and its uncertainty says what the uncertainties are (standard, "
+        "least-squares R with its standard error, intercept, n, r2 and nonlinearity, and "
+        "for an up-down sweep each leg's own line: R is null when the legs differ. Its "
+        "headline says it in one line, and its uncertainty says what the uncertainties are (standard, "
         "k = 1). first_rows=N: statistics, compliance and marks over the first N rows "
-        "only (rows_total says how many the file has). Plain .csv files only."))
+        "only (rows_total says how many the file has)."))
 
     async def list_results(
             user: Annotated[Optional[str], Field(description="Only this user's files.")] = None,
@@ -665,16 +619,15 @@ def _register_results(server: MCPServer, backend: Backend) -> None:
             path: Annotated[str, Field(description="A data file, as list_results gives it.")],
             offset: Annotated[int, Field(description=(
                 "First row, from 0; negative counts from the end (-10: the last ten)."))] = 0,
-            rows: Annotated[int, Field(ge=1, le=summary.MAX_ROWS, description=(
-                f"How many rows, at most {summary.MAX_ROWS}."))] = summary.DEFAULT_ROWS,
+            rows: Annotated[int, Field(ge=1, le=MAX_ROWS, description=(
+                f"How many rows, at most {MAX_ROWS}."))] = DEFAULT_ROWS,
     ) -> CallToolResult:
-        text = await read_file(path)
-        sliced = await anyio.to_thread.run_sync(summary.read_slice, text, offset, rows)
-        return result({'path': path, **sliced})
+        return result(await get('/results/rows', params={
+            'path': path, 'offset': offset, 'rows': rows}))
 
     server.add_tool(read_result, annotations=READ, title="Read result", description=(
         "A data file's header, end block, columns and units, and a slice of its rows "
-        f"(default {summary.DEFAULT_ROWS}, at most {summary.MAX_ROWS}), never the whole "
+        f"(default {DEFAULT_ROWS}, at most {MAX_ROWS}), never the whole "
         "file; total_rows says how many there are. For statistics use get_run_summary."))
 
     async def list_maps(user: User) -> CallToolResult:

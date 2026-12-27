@@ -33,6 +33,9 @@ const compileOptions = {
   style: { singleQuote: false, semi: true, trailingComma: "all" },
 };
 
+/** The keywords that say what a value is; a field with none can be anything. */
+const SHAPES = ["type", "$ref", "anyOf", "oneOf", "allOf", "enum", "const"];
+
 function prepare(schema, { exact }) {
   // pydantic puts a `title` on every model and every field. On a model it
   // overrides the name we pass to compile(); on a field it makes the generator
@@ -52,6 +55,11 @@ function prepare(schema, { exact }) {
     if (node && typeof node === "object") {
       delete node.title;
       if (exact && node.additionalProperties === true) delete node.additionalProperties;
+      // A field that can hold any value (pydantic's Any) has no type in the
+      // schema, and the generator reads that as "some object".
+      for (const field of Object.values(node.properties ?? {})) {
+        if (!SHAPES.some((key) => key in field)) field.tsType = "unknown";
+      }
       for (const value of Object.values(node)) walk(value);
     }
   };
@@ -70,10 +78,11 @@ function dedupeInterfaces(source) {
   // json-schema-to-typescript emits a nested model's interface wherever it is
   // referenced. Keep the first definition of each exported name.
   const seen = new Set();
-  const blocks = source.split(/\n(?=export )/);
+  // A block starts at its doc comment, or at `export` when it has none.
+  const blocks = source.split(/\n(?=\/\*\*)|(?<! \*\/)\n(?=export )/);
   const kept = [];
   for (const block of blocks) {
-    const match = block.match(/^export (?:interface|type) (\w+)/);
+    const match = block.match(/^export (?:interface|type) (\w+)/m);
     if (match) {
       if (seen.has(match[1])) continue;
       seen.add(match[1]);

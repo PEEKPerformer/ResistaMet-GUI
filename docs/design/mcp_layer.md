@@ -125,11 +125,12 @@ off the instrument.
 Everything else is open to an agent: reads, resolve, identify, start within the
 limits, stop, abort, pause, resume, mark, profile edits of any other key, new
 users, map photographs and shutdown. **Stopping is never restricted.** Either
-side may end any run, whoever started it. A profile edit by an agent is a
-change the operator will see in the window; the run records what it ran with
-either way.
+side may end any run, whoever started it. A profile edit by an agent is
+announced as a `profile_changed` event, with each old and new value, for the
+window to show; the run records what it ran with either way. An agent that
+adds a user does not make it the window's current one.
 
-**M4. Agent limits: a per-profile envelope only the UI can set. A start from
+**M4. Agent limits: one envelope per machine that only the UI can set. A start from
 the `agent` role is refused, before anything opens, when its resolved settings
 go beyond the envelope.**
 
@@ -140,6 +141,20 @@ agent_limits:
   max_power_w:   null   # largest V × I the run could deliver; null = the instrument's
 ```
 
+- **One set, not one per profile** (changed 2026-12-27). The limits were a
+  section of each profile, and an agent picks the profile by naming a user: it
+  could name the one with the widest limits, or make a new one with the
+  defaults. They now live in `~/.resistamet/machine.json` beside
+  `allow_agents`: who may drive this instrument, and how far. Every profile
+  still shows them, and an edit through any of them changes the one set.
+  "The strictest of all profiles" was the alternative. It cannot be widened
+  either, but raising a limit would mean raising it in every profile, former
+  members' included, and any new user would put it back to 30 V. Limits
+  already stored in profiles are read as the strictest of them until a person
+  sets the machine's own.
+- **A run needs a real user.** An agent's start, or dry run, for a name that
+  has no profile is refused: nobody chose that name's settings, and its file
+  would sit under a person who does not exist.
 - **What is checked.** The check runs on the resolved settings, the same
   values the hazard check sees. For each mode it takes the worst case of what
   the run could put on the device. A sweep takes its whole range. A current
@@ -148,10 +163,9 @@ agent_limits:
   bound the touch-safety check already uses. Current and power are not capped
   by default beyond the instrument's own limits: below 30 V they are a matter
   for the sample and the experiment, and the user is a scientist who knows the
-  sample. Any of the three can be set, raised or cleared from the window,
-  per profile.
+  sample. Any of the three can be set, raised or cleared from the window.
 - **Raising the voltage limit.** It does not remove the person from the loop.
-  Above the profile's touch-safety threshold, M5 applies to every such run.
+  At 30 V and above, M5 applies to every such run.
 - **Hardware limits.** `ModelSpec` limits are checked too: an agent asking a
   2400 for 3 A gets a clear refusal, not a SCPI error.
 - **Errors.** A refusal is a 422 that names the key, the value and the limit.
@@ -163,9 +177,11 @@ agent_limits:
 so even on a profile where a person once ticked "don't show again".
 
 The silence was given by a person, for runs they start themselves. It does not
-carry over to a run an agent chose. With the M4 defaults it comes up only at
+carry over to a run an agent chose. Nor does a threshold a person raised, or
+set to 0 to turn the warning off (2026-12-27): an agent's run is judged at the
+profile's threshold or 30 V, whichever is lower. With the M4 defaults it comes up only at
 exactly 30 V, the threshold itself. Once someone raises `max_voltage_v`,
-every agent run at or above the profile's threshold waits for a person at the
+every agent run at or above that threshold waits for a person at the
 window, as a vdP run does at each rewire.
 
 **M6. The server stamps the role into the run.** `RunRequest.client` stays
@@ -194,10 +210,10 @@ Tools map onto the routes one to one, with two exceptions:
 | `start_run(user, mode, sample_name, overrides, spot?)` | `POST /session/start` | 422 with issues; 409 if busy or the bus is held |
 | `stop_run`, `abort_run`, `pause_run`, `resume_run` | same | |
 | `mark_event(label)` | `POST /session/mark` | |
-| `wait_for(until, timeout_s ≤ 120, then_stop?, ignore_prompt_id?)` | polls `GET /session` | `until` ∈ `run_ended`, `prompt`, `prompt_answered`, `samples:N`, `state:<s>`; returns on whichever comes first, with a status snapshot; `prompt_answered` and `ignore_prompt_id` wait for a person with nothing remembered between calls; `then_stop` stops the run when the condition holds and waits for its end, the way to take N readings in a mode without a count |
+| `wait_for(until, timeout_s ≤ 120, then_stop?, ignore_prompt_id?)` | `POST /session/wait` | `until` ∈ `run_ended`, `prompt`, `prompt_answered`, `samples:N`, `state:<s>`; returns on whichever comes first, with a status snapshot; `prompt_answered` and `ignore_prompt_id` wait for a person with nothing remembered between calls; `then_stop` stops the run when the condition holds and waits for its end, the way to take N readings in a mode without a count |
 | `get_run_events(since_seq, types?)` | `GET /session/events` | lifecycle, errors, prompts, compliance, overpower and results; samples are left out unless asked for, and then decimated to at most 200 |
-| `get_run_summary(run_id?, first_rows?)` | the run's file via `GET /results/file` | count, mean, SD, min, max and last per column; compliance count; marks; the run's metadata block; `first_rows` limits it to the first N rows |
-| `list_results(user?, sample?)`, `read_result(path, rows?)` | `GET /results` | `read_result` returns the header and a bounded slice of rows, never a whole file |
+| `get_run_summary(run_id?, first_rows?)` | `GET /results/summary` | count, mean, SD, min, max and last per column; compliance count; marks; the run's metadata block; `first_rows` limits it to the first N rows |
+| `list_results(user?, sample?)`, `read_result(path, rows?)` | `GET /results`, `GET /results/rows` | `read_result` returns the header and a bounded slice of rows, never a whole file |
 | `get_map(map_id)` | `GET /maps/{map_id}` | four-point spots |
 
 - **No `answer_prompt` tool.** Every prompt today is `requires_human`. The tool
@@ -234,8 +250,9 @@ transcript.
 
 - **Packaging.**
   - `resistamet_gui/mcp/` holds `__main__.py`, `client.py` (HTTP), `tools.py`,
-    `waiting.py` (`wait_for`, the event digest), `summary.py`, `audit.py` and
-    `server.py`.
+    `describe.py`, `digest.py` (a run's events, cut down), `audit.py` and
+    `server.py`. Waiting on a run and summarising its file are the backend's
+    (`api/waiting.py`, `session/run_summary.py`).
   - It ships as the optional extra `mcp = ["mcp>=2,<3", "httpx2"]`: httpx2 is
     the HTTP client the SDK itself depends on, so there is no second one. The
     official Python SDK needs Python 3.10 or later, as the GPIB-USB driver
@@ -296,8 +313,8 @@ M1–M4 add a package nothing else imports.
 ## 11. Decisions (owner, 2026-10-07)
 
 1. **M4 defaults:** 30 V, the touch-safety bound; current and power uncapped
-   beyond the instrument. All three can be overridden per profile from the
-   window. Make the user safe without limiting what a scientist can do.
+   beyond the instrument. All three can be overridden from the
+   window (for the machine since 2026-12-27, M4). Make the user safe without limiting what a scientist can do.
 2. **Agent restrictions:** only what protects people or the machine (M3).
    An agent may edit the rest of a profile, add users, store map photographs
    and shut the backend down.

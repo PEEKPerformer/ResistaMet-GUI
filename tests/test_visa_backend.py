@@ -6,6 +6,7 @@ import pyvisa
 import pytest
 
 from resistamet_gui import visa_backend
+from resistamet_gui.connection import ConnectFailed
 from resistamet_gui.instrument import Keithley2400
 from tests.fakes.fake_prologix import IDN, FakePrologix
 
@@ -320,6 +321,51 @@ class TestReportGpibInterface:
         assert rm.opened == []
 
 
+class TestReportDiagnosis:
+    """What ``--check-visa`` says is wrong, for the address the machine is set to."""
+
+    ADDRESS = 'GPIB0::24::INSTR'
+
+    @pytest.fixture(autouse=True)
+    def _no_usb_on_this_machine(self, monkeypatch):
+        monkeypatch.setattr(visa_backend, '_user_space_gpib_boards', lambda: [])
+
+    def _code(self, **kwargs):
+        found = visa_backend.report('@py', address=self.ADDRESS, **kwargs)['diagnosis']
+        return found and found['code']
+
+    def test_no_library(self, monkeypatch):
+        def refuse(*args):
+            raise ValueError('Wrapper not found: No package named pyvisa_py')
+        monkeypatch.setattr(pyvisa, 'ResourceManager', refuse)
+        assert self._code() == 'no_visa_library'
+
+    def test_quiet_sees_that_no_adapter_is_plugged_in(self, one_rm):
+        rm = one_rm(_InterfaceRM('py'))
+        rm.list_resources = lambda *a: pytest.fail('quiet must not touch the bus')
+        assert self._code() == 'no_adapter'
+
+    def test_quiet_does_not_ask_a_vendor_library(self, one_rm):
+        rm = one_rm(_InterfaceRM('/usr/lib/libvisa.so'))
+        rm.list_resources = lambda *a: pytest.fail('quiet must not touch the bus')
+        assert self._code() is None
+
+    def test_bus_looks_for_the_address(self, one_rm, monkeypatch):
+        monkeypatch.setattr(visa_backend, '_user_space_gpib_boards', lambda: [0])
+        rm = one_rm(_InterfaceRM('py'))
+        assert self._code(probe_bus=True) == 'no_answer'
+        rm.list_resources = lambda: (self.ADDRESS,)
+        assert self._code(probe_bus=True) is None
+
+    def test_a_prologix_adapter_that_is_open_is_an_adapter(self, one_rm):
+        one_rm(_InterfaceRM('py'))
+        assert self._code(probe_bus=True, gpib_interface=PRLGX) == 'no_answer'
+
+    def test_an_interface_that_does_not_open_comes_first(self, one_rm):
+        one_rm(_InterfaceRM('py', error=OSError(13, 'could not open port')))
+        assert self._code(probe_bus=True, gpib_interface=PRLGX) == 'permission_denied'
+
+
 @pytest.fixture
 def prologix():
     # Python 3.9 resolves a pyvisa-py that predates its Prologix support.
@@ -513,7 +559,7 @@ class TestInstrumentUsesTheChoice:
 
     def test_an_interface_that_will_not_open_is_what_connect_reports(self, one_rm):
         one_rm(_InterfaceRM(error=OSError('could not open port')))
-        with pytest.raises(visa_backend.GpibInterfaceError, match='PRLGX-ASRL'):
+        with pytest.raises(ConnectFailed, match='PRLGX-ASRL'):
             Keithley2400('GPIB0::24::INSTR', visa_library='@py', gpib_interface=PRLGX).connect()
 
     @pytest.mark.xfail(strict=True, raises=RuntimeError, reason=(

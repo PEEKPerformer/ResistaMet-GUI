@@ -104,7 +104,7 @@ The per-geometry bar chart on the vdP result panel color-codes the four R values
 
 ## Compliance "magic number" (9.91 × 10³⁷)
 
-When a reading exceeds range or hits compliance, the Keithley 2400 family returns `+9.91E+37` for that channel as a sentinel — IEEE 754 "not-a-number"-ish. ResistaMet flags compliance from the status word's bit 3 and from the 99 %-of-limit test described under [Compliance](#compliance); the sentinel itself is what flags a Resistance-mode row in Auto range, where neither of the other two signs is available.
+When a reading exceeds range or hits compliance, the Keithley 2400 family returns `+9.91E+37` for that channel as a sentinel — IEEE 754 "not-a-number"-ish. ResistaMet flags compliance from the status word's bit 3 and from the 99 %-of-limit test described under [Compliance](#compliance); a sentinel flags the row in every mode, and is what does so for a Resistance-mode row in Auto range, where neither of the other two signs is available. It is never recorded as a reading: the file has `NaN` in its place, and the plots a gap.
 
 ## Touch-safety warning
 
@@ -114,6 +114,7 @@ Before any run whose gating voltage reaches the threshold, ResistaMet shows a wa
 
 - **Voltage Source mode**: the sourced V (`vsource_voltage`)
 - **Resistance / Current Source / Four-Point / Van der Pauw**: the configured V compliance — an open-circuit current source swings *up to* compliance, so even a 1 mA test current can put 200 V on the leads if compliance is set there
+- **Resistance mode in Auto range**: 21 V, the instrument's own limit, whatever the greyed-out compliance field says. Auto-ohms does not use that field
 - **I-V Sweep**: `max(|sweep_start|, |sweep_stop|)` when sourcing voltage, otherwise the compliance
 
 A run started through the [API](api.md) has no dialog to show, so the run itself stops at a `safety_voltage_ack` prompt before the instrument is opened and waits for a person to acknowledge or cancel; the desktop app presents that prompt as a dialog that cannot be dismissed.

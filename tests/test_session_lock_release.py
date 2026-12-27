@@ -11,6 +11,7 @@ import time
 import pytest
 
 from resistamet_gui.constants import DEFAULT_SETTINGS
+from resistamet_gui.session import touch_safety
 from resistamet_gui.session.continuous_run import ContinuousRun
 from resistamet_gui.session.control import RunControl
 from resistamet_gui.session.emitter import EventEmitter, ListSink
@@ -79,10 +80,10 @@ class TestARunThatDiesBeforeItsInstrument:
         sink = ListSink()
         return VdpRun('wafer1', 'alice', profile, RunControl(), EventEmitter(sink)), sink
 
-    @pytest.mark.parametrize('step', ['_safety_prompt_declined', '_check_spot'])
+    @pytest.mark.parametrize('step', ['declined', '_check_spot'])
     def test_a_continuous_run(self, fake_rm, profile, monkeypatch, step):
         run, sink = self._continuous(profile)
-        monkeypatch.setattr(run, step, _boom)
+        monkeypatch.setattr(touch_safety if step == 'declined' else run, step, _boom)
         run.execute()
         assert _ended(sink) == [('worker_error', False)]
         assert sink.types()[-1] == 'run_ended'
@@ -91,7 +92,7 @@ class TestARunThatDiesBeforeItsInstrument:
 
     def test_a_van_der_pauw_run(self, fake_rm, profile, monkeypatch):
         run, sink = self._vdp(profile)
-        monkeypatch.setattr(run, '_safety_prompt_declined', _boom)
+        monkeypatch.setattr(touch_safety, 'declined', _boom)
         run.execute()
         assert _ended(sink) == [('worker_error', False)]
         assert sink.types()[-1] == 'run_ended'

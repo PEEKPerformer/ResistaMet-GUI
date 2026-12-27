@@ -401,12 +401,12 @@ class TestResolver:
         assert again.ok, [(issue.key, issue.message) for issue in again.issues]
         assert repr(again.settings) == repr(resolved.settings)
 
-    @pytest.mark.xfail(strict=True, reason=(
-        "ResistanceSettings.res_cable_null is `ge=0.0` with no upper bound and "
-        "pydantic admits infinity by default, so a strict request of "
-        "res_cable_null = inf resolves ok and every reading has infinity "
-        "subtracted from it. SpotRequest and SampleGeometry say "
-        "allow_inf_nan=False; the mode models' one-sided bounds do not."))
-    def test_an_accepted_request_holds_only_finite_numbers(self):
-        resolved = resolve_run_settings(_profile(), "resistance", {"res_cable_null": float("inf")}, strict=True)
+    @pytest.mark.parametrize("value", [float("inf"), float("-inf"), float("nan")])
+    @pytest.mark.parametrize("mode, key", [
+        (mode, key) for mode in MODE_MODELS for key in sorted(allowed_override_keys(mode))
+        if key != "fpp_temperature_c" and isinstance(DEFAULT_SETTINGS["measurement"].get(key), float)])
+    def test_an_accepted_request_holds_only_finite_numbers(self, mode, key, value):
+        """fpp_temperature_c apart: there NaN is how a profile says "not measured"."""
+        resolved = resolve_run_settings(_profile(), mode, {key: value}, strict=True)
         assert not resolved.ok
+        assert key in {issue.key for issue in resolved.issues}

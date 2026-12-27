@@ -5,20 +5,19 @@ three are the same lines -- ``#`` header, column row, data rows, ``#`` end
 block -- so a client parses one format and needs to know nothing about the
 others.
 """
-import csv
 import gzip
-import io
 import zlib
 from pathlib import Path
 from typing import Iterator
 
-from ..data_export import _CSV_END_MARKER, _metadata_line
+from ..data_export import _CSV_END_MARKER, _csv_line, _metadata_line
 
 #: What a run writes when it ends (``ContinuousRun`` and ``VdpRun``). HDF5
 #: keeps all of a file's attributes in one unordered set, header and end
 #: alike; these tell the end block from the header.
-_END_KEYS = ('ended_at', 'total_samples', 'duration_s', 'end_reason', 'marks_unwritten')
-_END_BLOCKS = ('spot_stats.', 'vdp_result.')
+_END_KEYS = ('ended_at', 'total_samples', 'duration_s', 'end_reason', 'marks_unwritten',
+             'rows_unwritten')
+_END_BLOCKS = ('spot_stats.', 'statistics.', 'sweep_result.', 'vdp_result.')
 
 _CHUNK = 1 << 20
 _ROWS = 4096
@@ -35,19 +34,34 @@ class TooLarge(Exception):
 def read_text(path: Path, limit: int) -> str:
     """The text of a ``.csv``, ``.csv.gz`` or ``.h5`` result, at most
     ``limit`` characters of it: a small archive can hold a very long run."""
-    if path.name.endswith('.csv.gz'):
-        pieces = _gzip_pieces(path)
-    elif path.name.endswith('.h5'):
-        pieces = _hdf5_pieces(path)
-    else:
-        pieces = _plain_pieces(path)
     out, length = [], 0
-    for piece in pieces:
+    for piece in _pieces(path):
         length += len(piece)
         if length > limit:
             raise TooLarge()
         out.append(piece)
     return ''.join(out)
+
+
+def read_lines(path: Path) -> Iterator[str]:
+    """The same text a line at a time, each with its line break; as long a file
+    as there is, in the memory of a short one. A damaged file raises
+    ``Unreadable`` where the damage is reached."""
+    rest = ''
+    for piece in _pieces(path):
+        *whole, rest = (rest + piece).split('\n')
+        for line in whole:
+            yield line + '\n'
+    if rest:
+        yield rest
+
+
+def _pieces(path: Path) -> Iterator[str]:
+    if path.name.endswith('.csv.gz'):
+        return _gzip_pieces(path)
+    if path.name.endswith('.h5'):
+        return _hdf5_pieces(path)
+    return _plain_pieces(path)
 
 
 def _plain_pieces(path: Path) -> Iterator[str]:
@@ -96,9 +110,7 @@ def _hdf5_pieces(path: Path) -> Iterator[str]:
 
 
 def _rows(rows) -> str:
-    out = io.StringIO()
-    csv.writer(out).writerows(rows)
-    return out.getvalue()
+    return ''.join(map(_csv_line, rows))
 
 
 def _plain(value):

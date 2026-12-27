@@ -3,6 +3,121 @@
 // Do not edit. Regenerate with `npm run gen:types`.
 
 /**
+ * The body of a 503, or of a 409 for an address another ResistaMet
+ * process holds. ``detail`` is the diagnosis as one line of text.
+ */
+export interface ConnectionRefusal {
+  detail: string;
+  diagnosis: ConnectionDiagnosis;
+}
+/**
+ * What is wrong, what to check next, and what was found on the way.
+ */
+export interface ConnectionDiagnosis {
+  address?: string;
+  code:
+    | "no_visa_library"
+    | "no_adapter"
+    | "adapter_fault"
+    | "no_answer"
+    | "unsupported_model"
+    | "wrong_command_set"
+    | "busy_resistamet"
+    | "busy_other_program"
+    | "permission_denied"
+    | "timeout"
+    | "link_lost"
+    | "bad_address"
+    | "unknown";
+  detail?: string;
+  identity?: string | null;
+  next_step: string;
+  on_bus?: string[] | null;
+}
+
+/**
+ * What ``GET /health`` answers: the backend is up, and which one it is.
+ */
+export interface Health {
+  client: string | null;
+  client_version: string | null;
+  commit: string;
+  dirty: boolean | null;
+  status: "ok";
+  version: string;
+}
+
+/**
+ * What ``POST /instruments/identify`` answers when something did.
+ *
+ * ``diagnosis`` is set when that something is not a supported model.
+ */
+export interface IdentifyReply {
+  address: string;
+  diagnosis: ConnectionDiagnosis | null;
+  idn: string;
+  max_power_w: number | null;
+  max_source_i: number | null;
+  max_source_v: number | null;
+  model: string | null;
+}
+export interface ImportChoice {
+  address?: string | null;
+  operators?: OperatorChoice[];
+  path: string;
+  sha256: string;
+}
+export interface OperatorChoice {
+  action: "add" | "overwrite";
+  data_directory?: boolean;
+  name: string;
+}
+
+export interface ImportOffer {
+  addresses: OfferedAddress[];
+  current_address: string;
+  left_out: LeftOut[];
+  operators: OfferedOperator[];
+  path: string;
+  sha256: string;
+}
+export interface OfferedAddress {
+  address: string;
+  computer: string | null;
+  this_computer: boolean;
+}
+/**
+ * Something in the file that is not brought in, and why.
+ */
+export interface LeftOut {
+  operators: string[];
+  reason: string;
+  setting: string;
+  value: unknown;
+}
+export interface OfferedOperator {
+  data_directory: string | null;
+  exists: boolean;
+  name: string;
+  settings: OfferedSetting[];
+}
+/**
+ * One setting an operator would get, beside what they have here now.
+ */
+export interface OfferedSetting {
+  current: unknown;
+  key: string;
+  section: string;
+  value: unknown;
+}
+
+export interface ImportResult {
+  address: string | null;
+  backups: string[];
+  operators: string[];
+}
+
+/**
  * The ``fields`` of an answer to ``safety_voltage_ack``.
  *
  * ``silence_for_profile`` silences the warning on the run's profile for
@@ -21,12 +136,34 @@ export interface SafetyAckFields {
 }
 
 /**
+ * What ``GET /instruments/resources`` answers.
+ *
+ * ``diagnosis`` says why the address this machine is set to is not among
+ * ``resources``; None when it is.
+ */
+export interface ScanReply {
+  backend: VisaBackend;
+  diagnosis: ConnectionDiagnosis | null;
+  gpib_interface: string | null;
+  resources: string[];
+}
+/**
+ * Which VISA implementation answered (``visa_backend.describe``).
+ */
+export interface VisaBackend {
+  kind: "ivi" | "py" | "unknown";
+  library: string | null;
+  requested: string;
+  version: string | null;
+}
+/**
  * One session: its state and the run it is on, or was last on.
  */
 export interface SessionStatus {
   instrument: InstrumentInfo | null;
   last_seq: number;
   mode: ("resistance" | "source_v" | "source_i" | "four_point" | "sweep" | "vdp") | null;
+  output_may_be_on?: OutputInDoubt[];
   path: string | null;
   pending_prompt: PendingPrompt | null;
   run_id: string | null;
@@ -45,6 +182,15 @@ export interface InstrumentInfo {
   max_source_i: number | null;
   max_source_v: number | null;
   model: string | null;
+}
+/**
+ * An instrument whose output was turned on and never confirmed off.
+ *
+ * ``since`` is when it was turned on, a Unix time; None when unknown.
+ */
+export interface OutputInDoubt {
+  address: string;
+  since: number | null;
 }
 /**
  * The question a run is parked on. Same fields as the ``prompt`` event.

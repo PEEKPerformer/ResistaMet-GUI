@@ -55,7 +55,7 @@ _STAT_BIT_COMPLIANCE = 1 << 3
 
 
 def configure_vdp(k, source_current_a: float, v_compliance_v: float, nplc: float):
-    """Identical setup to VdpMeasurementWorker._connect_and_configure."""
+    """Identical setup to VdpRun._configure."""
     k.write("*RST"); time.sleep(0.5)
     k.write("*CLS")
     k.write(":SYST:AZER:STAT ON")
