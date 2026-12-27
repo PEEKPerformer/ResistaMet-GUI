@@ -1116,6 +1116,41 @@ class TestTwoProgramsOnOneMachineFile:
         assert self._stored(machine_file)['allow_agents'] is False
         assert self._stored(machine_file)['gpib_address'] == 'GPIB0::5::INSTR'
 
+    @pytest.mark.parametrize('save', ['user', 'shared'])
+    def test_a_first_machine_file_is_not_overwritten_with_the_defaults_shown(
+            self, temp_config_file, machine_file, save):
+        """The window opened before there was one, and OK is pressed unedited."""
+        window = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        shown = window.get_user_settings('alice')
+        backend = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        chosen = {'gpib_address': 'GPIB0::5::INSTR', 'allow_agents': True,
+                  'visa_library': '@py'}
+        for key, value in chosen.items():
+            backend.set_machine_local(key, value)
+
+        if save == 'user':
+            window.update_user_settings('alice', shown)
+        else:
+            window.update_global_settings(shown)
+
+        assert self._stored(machine_file) == chosen
+
+    def test_an_address_kept_from_an_older_version_is_not_written_back_either(
+            self, temp_config_file, machine_file):
+        Path(temp_config_file).write_text(json.dumps(
+            {'machines': {'HOST-A': {'gpib_address': 'GPIB0::9::INSTR'}}}))
+        # persist_on_open=False: resolved from the old slot, not carried over.
+        window = ConfigManager(config_file=temp_config_file, machine_file=machine_file,
+                               hostname='HOST-A', persist_on_open=False)
+        shown = window.get_user_settings('alice')
+        assert shown['measurement']['gpib_address'] == 'GPIB0::9::INSTR'
+        ConfigManager(config_file=temp_config_file, machine_file=machine_file,
+                      hostname='HOST-A', persist_on_open=False).set_gpib_address('GPIB0::5::INSTR')
+
+        window.update_user_settings('alice', shown)
+
+        assert self._stored(machine_file)['gpib_address'] == 'GPIB0::5::INSTR'
+
 
 class TestAgentLimitsAreTheMachines:
     """One set for every agent run here, so naming a user cannot choose the limits."""

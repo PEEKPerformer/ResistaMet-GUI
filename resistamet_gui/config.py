@@ -579,15 +579,15 @@ class ConfigManager:
     def _store_machine_local_from(self, measurement_in) -> None:
         """Route any machine-local keys in an incoming measurement block.
 
-        Only the ones that differ from what this manager last knew, judged
-        before the first is stored: a dialog that saves everything it showed
-        must not write back a value another program has changed since.
+        Only the ones that differ from what this manager last knew, stored
+        here or not, judged before the first is stored: a dialog that saves
+        everything it showed must not write back a value, or a default,
+        that another program has changed since.
         """
         if not isinstance(measurement_in, dict):
             return
         changed = [key for key in _MACHINE_LOCAL_MEASUREMENT_KEYS if key in measurement_in
-                   and not (key in self._machine
-                            and self.get_machine_local(key) == measurement_in[key])]
+                   and self.get_machine_local(key) != measurement_in[key]]
         for key in changed:
             self.set_machine_local(key, measurement_in[key])
 
