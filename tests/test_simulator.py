@@ -128,6 +128,13 @@ class TestLevelsAndRanges:
         _send(fake_instrument, ':SENS:FUNC:CONC OFF')
         assert fake_instrument.query(':SENS:FUNC?') == '"VOLT:DC"'
 
+    def test_two_functions_at_once_need_concurrent_measurement(self, fake_instrument):
+        """Manual 18-59. -108 is what it gives the 2430's pulse mode."""
+        _send(fake_instrument, ':SENS:FUNC:CONC OFF', ":SENS:FUNC 'CURR:DC','RES'")
+        assert _errors(fake_instrument) == [-108]
+        assert fake_instrument.query(':SENS:FUNC?') == '"VOLT:DC"'
+
+
     @pytest.mark.parametrize('model, volts, amps', [
         # "Source/sink limits" of each specification sheet.
         ('2400', 210, 1.05), ('2401', 21, 1.05), ('2410', 1100, 1.05), ('2420', 63, 3.15),

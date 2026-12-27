@@ -110,7 +110,7 @@ the 100 Ω traces add about 0.15 Ω.
 | A step larger than the sweep is refused with −221 | p. 18-88 |
 | `:SOUR:DEL` turns auto delay off, and auto delay replaces the delay with 1 ms | 2026-11-16 |
 | In auto-ohms, `:SOUR:CURR`, `:SOUR:CURR:RANG` and `:SENS:VOLT:PROT` are refused with 825 | Traces |
-| Turning concurrent measurement off leaves only volts selected | p. 18-58 |
+| Turning concurrent measurement off leaves only volts selected; then more than one function at once is refused | p. 18-58, 18-59. The manual gives the number, −108, for the 2430's pulse mode only |
 | `:INIT:CONT` and other unknown headers queue −113; an unknown query is not answered | Traces for `:INIT:CONT`; p. B-8 |
 
 ### Status

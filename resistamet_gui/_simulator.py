@@ -101,6 +101,7 @@ class _Refused(Exception):
 
 
 _ERRORS = {
+    -108: "Parameter not allowed",
     -109: "Missing parameter",
     -113: "Undefined header",
     -148: "Character data not allowed",
@@ -507,6 +508,8 @@ class FakeKeithley:
                 (limit for limit in offered if limit <= abs(value)), default=offered[0])
         elif header == ":SENS:FUNC" and state["sens_func_conc"]:
             value = _FUNCTIONS.parse(",".join(state[key] + value))
+        elif header == ":SENS:FUNC" and len(value) > 1:
+            raise _Refused(-108)                       # manual 18-59
 
         changed = value != state[key]
         state[key] = value
