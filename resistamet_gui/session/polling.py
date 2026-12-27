@@ -11,7 +11,6 @@ from ..constants import (
 )
 from ..data_export import splice_before_tail
 from .aux_log import AuxLog
-from .fpp_spot import SpotResult
 from .fpp_watch import FourPointWatch
 from .reading import Reader, Reading
 from .run_state import Acquisition, RunPlan
@@ -90,15 +89,13 @@ class PollingLoop:
     calls ``control.finish`` or the operator stops it.
     """
 
-    def __init__(self, run: Acquisition, plan: RunPlan, aux: Optional[AuxLog],
-                 spot: Optional[SpotResult]):
+    def __init__(self, run: Acquisition, plan: RunPlan, aux: Optional[AuxLog]):
         self._run = run
         self._control = run.control
         self._events = run.events
         self._plan = plan
         self._aux = aux
-        self._spot = spot       # four-point only, as the next two
-        self._watch = None
+        self._watch = None          # four-point only, as the next
         self._target_samples = 0    # 0 = until stopped
         delta_state = None
         if run.mode == 'four_point':
@@ -194,10 +191,6 @@ class PollingLoop:
         row, derived = self._build_row(reading, elapsed_s, values, compliance, event_marker)
         if not self._write_row(row, len(marks)):
             return False
-        # The failure count is zero exactly when this row reached the file,
-        # so the statistics cover the rows the file holds.
-        if self._spot is not None and self._write_failures == 0:
-            self._spot.keep(values, derived, compliance)
 
         payload = {
             't_unix': now,
@@ -261,6 +254,7 @@ class PollingLoop:
             self._run.exporter.write_row(row)
             self._write_failures = 0
             self._control.consume_marks(marks)
+            self._run.results.add_row(row)
         except Exception as e:
             self._write_failures += 1
             self._events.warn('write_failed',

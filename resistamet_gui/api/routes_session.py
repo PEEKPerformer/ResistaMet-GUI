@@ -9,8 +9,9 @@ import time
 from typing import Annotated, Any, Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, Field, StringConstraints, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
+from ..constants import MAX_WAIT_S
 from ..schema.settings_modes import RunRequest
 from ..schema.spots import LABEL_PATTERN
 from ..session.instrument_lock import InstrumentBusy
@@ -18,6 +19,7 @@ from ..session.manager import MeasurementSession, SessionBusy
 from ..session.status import SafetyAckFields
 from .app import (UI_ROLE, agent_limit_verdict, busy_as_conflict, get_session,
                   require_token)
+from .waiting import parse_until, wait_for
 
 router = APIRouter(prefix="/session", tags=["session"])
 
@@ -37,6 +39,18 @@ class MarkRequest(BaseModel):
     # label of a spot.
     label: Annotated[str, StringConstraints(
         strip_whitespace=True, min_length=1, max_length=80, pattern=LABEL_PATTERN)] = 'MARK'
+
+
+class WaitRequest(BaseModel):
+    """What to wait for, and which prompt the wait may go through (``waiting``)."""
+
+    model_config = ConfigDict(extra='forbid')
+
+    until: str
+    timeout_s: float = Field(default=60.0, ge=0, le=MAX_WAIT_S)
+    then_stop: bool = False
+    ignore_prompt_id: Optional[str] = None
+    known_prompt_id: Optional[str] = None
 
 
 @router.get("")
@@ -84,6 +98,29 @@ def read_events(request: Request, since_seq: int = Query(default=0, ge=0),
         'last_seq': events[-1].seq if events else since_seq,
         'cursor': cursor,
     }
+
+
+@router.post("/wait")
+async def wait(body: WaitRequest, request: Request,
+                session: MeasurementSession = Depends(get_session),
+                role: str = Depends(require_token)):
+    """Wait on the current run and answer once (``waiting.wait_for``).
+
+    422 for a condition that is none. A client that hangs up ends its wait,
+    and a ``then_stop`` it asked for with it.
+    """
+    try:
+        until = parse_until(body.until)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+    server = getattr(request.app.state.api, 'server', None)
+
+    async def given_up() -> bool:
+        return getattr(server, 'should_exit', False) or await request.is_disconnected()
+
+    return await wait_for(session, until, body.timeout_s, then_stop=body.then_stop,
+                          known_prompt=body.known_prompt_id,
+                          ignore_prompt=body.ignore_prompt_id, given_up=given_up)
 
 
 @router.post("/start", status_code=status.HTTP_202_ACCEPTED)

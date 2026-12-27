@@ -20,6 +20,7 @@ the same VISA resource.
 import logging
 import threading
 import time
+from dataclasses import dataclass
 from typing import Any, Callable, Dict, Optional
 
 from ..schema.resolve import resolve_run_settings
@@ -44,6 +45,16 @@ class SessionBusy(RuntimeError):
     """A command arrived in a state that cannot serve it."""
 
 
+@dataclass
+class RunRecord:
+    """What the session remembers of a run once its events have gone by."""
+
+    #: ``sample`` events sent so far.
+    samples: int = 0
+    #: The ``run_ended`` payload, once it has been sent.
+    ended: Optional[Dict[str, Any]] = None
+
+
 class MeasurementSession:
     """Runs one measurement at a time and reports it as events."""
 
@@ -63,8 +74,8 @@ class MeasurementSession:
         self._mode: Optional[str] = None
         #: Who started the current (or last) run, as start() was told.
         self._started_by: Optional[str] = None
-        #: Whether the current run has sent its run_ended; read by _execute.
-        self._run_ended_seen = False
+        #: Every run this process has started, by run id.
+        self._records: Dict[str, RunRecord] = {}
         #: The address of the current (or last) run, for _record.
         self._run_address: Optional[str] = None
         #: The address whose output the last run left in doubt (run_ended
@@ -115,6 +126,18 @@ class MeasurementSession:
             ),
             instrument=self._instrument,
         ).model_dump()
+
+    def run_record(self, run_id: str) -> Optional[RunRecord]:
+        """What is remembered of a run this process started, or None."""
+        return self._records.get(run_id)
+
+    def run_path(self, run_id: str) -> Optional[str]:
+        """The data file of a run this process started, or None if it has none."""
+        with self._lock:
+            if run_id == self._run_id:
+                return getattr(self._run, 'filename', '') or None
+        record = self._records.get(run_id)
+        return record.ended.get('path') if record is not None and record.ended else None
 
     # --- commands ---------------------------------------------------------
 
@@ -211,7 +234,7 @@ class MeasurementSession:
             self._started_by = started_by
             self._run_address = address
             self._control, self._run, self._thread = control, run, thread
-            self._run_ended_seen = False
+            self._records[run_id] = RunRecord()
 
         try:
             thread.start()
@@ -373,7 +396,7 @@ class MeasurementSession:
             # is what stops every later start being refused as "in use by
             # another process" by a lock this process still holds.
             held.release()
-            if not self._run_ended_seen:
+            if self._records[self._run_id].ended is None:
                 self._end_for(run, emitter)
             with self._lock:
                 self._state = 'idle'
@@ -399,8 +422,12 @@ class MeasurementSession:
 
     def _record(self, event) -> None:
         self._last_event_seq = event.seq
+        record = self._records.get(event.run_id)
+        if event.type == 'sample' and record is not None:
+            record.samples += 1
         if event.type == 'run_ended':
-            self._run_ended_seen = True
+            if record is not None:
+                record.ended = event.payload
             if event.payload.get('output_verified') is False:
                 # Remembered until a connection back to this address turns
                 # the output off: the run's *RST, or identify's :OUTP OFF.

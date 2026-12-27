@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
 from ..instrument import ModelSpec
+from .run_results import RunResults
 
 
 @dataclass(frozen=True)
@@ -79,6 +80,8 @@ class Acquisition:
     control: Any
     events: Any
     exporter: Any
+    #: Given every row that reaches the file, and every sweep leg.
+    results: RunResults
     mode: str
     #: The ``measurement`` settings in force, with the current finder's choice.
     measurement: Dict[str, Any]

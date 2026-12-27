@@ -3146,23 +3146,30 @@ class ResistanceMeterApp(QMainWindow):
     def _fpp_statistics(self, rows, run=None) -> Dict:
         """The statistics of 4PP table rows, as a run's file footer has them.
 
-        ``session.spot_stats`` is what a four-point run computes at its end,
-        so a spot saved here and the file of the run that measured it agree:
-        rows in compliance are counted and left out (they record a bound, not
-        a measurement), and a quantity with no finite value is NaN, never 0.
+        ``session.run_statistics`` is what a four-point run computes, so a
+        spot saved here and the file of the run that measured it agree: rows
+        in compliance are counted and left out (they record a bound, not a
+        measurement), and a quantity with no finite value is NaN, never 0.
+        The table's rows lack the file's two uncertainty columns, which are
+        worked out here as ``samples.build_row`` does.
         """
-        from ..session.spot_stats import SpotSamples, spot_statistics
-        samples = SpotSamples()
-        for row in rows:
-            samples.add(row[1], row[2], {'rs': row[4], 'rho': row[5], 'sigma': row[6]},
-                        row[7] if len(row) >= 8 else 'OK')
+        from ..accuracy import current_source_uncertainty, voltage_uncertainty
+        from ..data_export import get_column_config
+        from ..session.run_statistics import RunStatistics
         measurement = (run or {}).get('measurement') or {}
         try:
             nplc = float(measurement.get('nplc'))
         except (TypeError, ValueError):
             nplc = float(self.tab_four_point.nplc.value())
-        return spot_statistics(samples, model=self._active_model_name, nplc=nplc,
-                               v_fixed_range=self._fpp_fixed_voltage_range(measurement))
+        model = self._active_model_name
+        fixed_range = self._fpp_fixed_voltage_range(measurement)
+        statistics = RunStatistics('four_point', get_column_config('four_point')[0])
+        for row in rows:
+            statistics.add([*row[:7],
+                            voltage_uncertainty(row[1], model, nplc, fixed_range=fixed_range),
+                            current_source_uncertainty(row[2], model),
+                            row[7] if len(row) >= 8 else 'OK', ''])
+        return statistics.summary()
 
     def _fpp_fixed_voltage_range(self, measurement=None):
         """The voltage range a 4PP run was pinned to; None in auto range.

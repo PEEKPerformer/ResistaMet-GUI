@@ -316,24 +316,96 @@ export interface SpotStats {
   sigma: QuantityStats;
 }
 /**
- * One derived quantity over a spot's samples (``session.spot_stats``).
+ * One quantity over a run's readings (``session.run_statistics``).
  *
  * ``n`` counts the finite values. Every other field is null on the wire when
  * it does not exist: all of them with no finite value, ``sd`` and
- * ``rsd_pct`` with fewer than two.
+ * ``rsd_pct`` with fewer than two, ``drift`` with fewer than three.
+ * ``drift`` is the change from the first reading to the last along the
+ * least-squares line against time, ``u_drift`` its standard error.
  */
 export interface QuantityStats {
+  drift?: number | null;
+  max?: number | null;
   mean?: number | null;
+  min?: number | null;
   n: number;
   rsd_pct?: number | null;
   sd?: number | null;
+  u_drift?: number | null;
   u_inst?: number | null;
   u_stat?: number | null;
   u_total?: number | null;
 }
 
 /**
- * Paused, resumed or stopping, as observed by the acquisition thread.
+ * The run's statistics up to now, over the rows its file holds.
+ *
+ * Sent a few times a second at most, and once more after the last row, so the
+ * last one is what the footer records. ``n`` rows counted; ``n_excluded``
+ * were in compliance and are in none of the quantities. Which quantities
+ * there are depends on the mode: ``r`` in resistance; ``i`` and ``r``
+ * sourcing voltage; ``v`` and ``r`` sourcing current; ``rs``, ``rho`` and
+ * ``sigma`` on the four-point probe, the only ones with ``u_stat`` and
+ * ``u_total``. ``u_inst`` of the others is the mean of the readings' own
+ * instrument uncertainty.
+ */
+export interface StatisticsPayload {
+  i?: QuantityStats | null;
+  n: number;
+  n_excluded: number;
+  r?: QuantityStats | null;
+  rho?: QuantityStats | null;
+  rs?: QuantityStats | null;
+  sigma?: QuantityStats | null;
+  v?: QuantityStats | null;
+}
+/**
+ * One quantity over a run's readings (``session.run_statistics``).
+ *
+ * ``n`` counts the finite values. Every other field is null on the wire when
+ * it does not exist: all of them with no finite value, ``sd`` and
+ * ``rsd_pct`` with fewer than two, ``drift`` with fewer than three.
+ * ``drift`` is the change from the first reading to the last along the
+ * least-squares line against time, ``u_drift`` its standard error.
+ */
+export interface SweepResultPayload {
+  forward: SweepFit;
+  hysteresis_at: number | null;
+  hysteresis_pct: number | null;
+  legs_agree: boolean | null;
+  pooled: SweepFit | null;
+  reverse: SweepFit | null;
+  sourced: "voltage" | "current";
+}
+/**
+ * A straight line through points of a sweep (``calculations_sweep``).
+ *
+ * ``n`` points entered the fit; ``in_compliance`` and ``not_a_number`` were
+ * left out. ``r`` is in ohms and ``u_r`` its standard error (k = 1), from the
+ * scatter alone. ``offset`` is the measured quantity where the sourced one is
+ * zero, in A or V. ``nonlinearity_pct`` is how far a cubic through the points
+ * departs from the line at most, in percent of the readings' span,
+ * ``nonlinearity_p`` the probability that scatter alone gives such a
+ * departure, and ``curved`` whether that is below 1 %. Null where there are
+ * too few points.
+ */
+export interface SweepFit {
+  curved: boolean | null;
+  in_compliance: number;
+  n: number;
+  nonlinearity_p: number | null;
+  nonlinearity_pct: number | null;
+  not_a_number: number;
+  offset: number | null;
+  r: number | null;
+  r2: number | null;
+  u_offset: number | null;
+  u_r: number | null;
+}
+
+/**
+ * One completed sweep direction, returned by the instrument in bulk.
  */
 export interface SweepSegmentPayload {
   compliance?: string[];
@@ -424,7 +496,9 @@ export interface EventPayloadMap {
   run_started: RunStartedPayload;
   sample: SamplePayload;
   spot_complete: SpotCompletePayload;
+  statistics: StatisticsPayload;
   stopping: RunStatePayload;
+  sweep_result: SweepResultPayload;
   sweep_segment: SweepSegmentPayload;
   vdp_geometry_complete: VdpGeometryCompletePayload;
   vdp_result: VdpResultPayload;

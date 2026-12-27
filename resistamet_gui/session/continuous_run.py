@@ -13,6 +13,7 @@ here; the longer ones have a module of their own:
 * ``sweep_run.py``: the I-V sweep
 * ``fpp_spot.py`` and ``fpp_watch.py``: the four-point spot, and the checks on
   every sample
+* ``run_results.py``: what the run measured, live and for the footer
 * ``run_state.py``: what the steps hand to one another
 
 Used by the QThread adapter in ``workers.py`` and by the headless session. No
@@ -36,11 +37,12 @@ from .configure import (
     configure_source_v, configure_sweep, four_point_at_current, rejected_settings,
 )
 from .control import RunStopped
-from .fpp_spot import SpotResult, check_spot
+from .fpp_spot import SpotReport, check_spot
 from .polling import PollingLoop
 from .reading import allow_for_reading_time, estimate_reading_time_s
 from .run_base import RunAbandoned, RunBase
 from .run_files import create_base_path, open_exporter
+from .run_results import RunResults
 from .run_state import Acquisition, Instrument, RunPlan, Setup
 from .sweep_run import SweepRun
 
@@ -79,8 +81,10 @@ class ContinuousRun(RunBase):
         #: This run's spot resolved against the sample outline; None for a
         #: run that carries no spot.
         self._spot_record = None
-        #: The spot's samples, statistics and map; four-point runs only.
-        self._spot_result: Optional[SpotResult] = None
+        #: What the run measured, for the footer. Set when the file opens.
+        self._results: Optional[RunResults] = None
+        #: Set once a four-point run's file is whole.
+        self._spot_report: Optional[SpotReport] = None
         self._shut_down_started = False   # _shut_down runs once per run
 
     def execute(self) -> None:
@@ -313,12 +317,10 @@ class ContinuousRun(RunBase):
                 effective=effective_settings(setup.state),
                 spot=self._spot_record.header() if self._spot_record else None,
             )
-            # Hdf5Exporter does not expose them; the schema is still known
-            # to the caller, so an empty list means "ask get_column_config".
-            columns = getattr(self.exporter, 'columns', [])
-            units = getattr(self.exporter, 'units', [])
+            columns, units = list(self.exporter.columns), list(self.exporter.units)
+            self._results = RunResults(self.mode, columns, self._events)
             self._events.emit('file_opened', {
-                'path': self.filename, 'columns': list(columns), 'units': list(units)})
+                'path': self.filename, 'columns': columns, 'units': units})
             names = ", ".join(p.name for p in self.exporter.output_paths)
             self._events.log('file_opened', f"Data file: {names}")
         except Exception as e:
@@ -335,18 +337,16 @@ class ContinuousRun(RunBase):
         """
         run = Acquisition(
             keithley=self.keithley, control=self._control, events=self._events,
-            exporter=self.exporter, mode=self.mode, measurement=self.settings['measurement'],
-            state=setup.state, model=instrument.model, started_at=self.start_time)
-        if self.mode == 'four_point':
-            self._spot_result = SpotResult(self._control, self._events, self._spot_record,
-                                           run.measurement, run.model)
+            exporter=self.exporter, results=self._results, mode=self.mode,
+            measurement=self.settings['measurement'], state=setup.state,
+            model=instrument.model, started_at=self.start_time)
         # Prevent system sleep during measurement
         self._sleep_inhibitor.inhibit(f"ResistaMet: {self.mode} measurement on {self.sample_name}")
         try:
             if self.mode == 'sweep':
                 SweepRun(run, setup.reading_time_s).run()
             elif self._turn_output_on(plan, setup):
-                PollingLoop(run, plan, self._aux, self._spot_result).run()
+                PollingLoop(run, plan, self._aux).run()
         except RunStopped:
             pass
 
@@ -394,7 +394,8 @@ class ContinuousRun(RunBase):
             self._events.warn('output_off_failed', f"Warning: Could not turn off output - {str(e)}")
         spot_stats = self._finalize_file()
         if spot_stats is not None:
-            self._spot_result.announce(self.filename, spot_stats)
+            self._spot_report = SpotReport(self._events, self._spot_record)
+            self._spot_report.announce(self.filename, spot_stats)
         self._events.log('completed',
             f"Measurement ({self._mode_name}) completed! Data saved to: {self.filename}")
         self._events.emit('acquisition_finished', {'mode': self.mode})
@@ -417,14 +418,12 @@ class ContinuousRun(RunBase):
             leftover_marks = self._control.pending_marks()
             if leftover_marks:
                 end_metadata['marks_unwritten'] = "; ".join(leftover_marks)
-            spot_stats = self._spot_result.statistics() if self._spot_result else None
-            if spot_stats is not None:
-                end_metadata['spot_stats'] = spot_stats
+            end_metadata.update(self._results.footer(end_metadata['end_reason']))
             self.exporter.finalize(end_metadata)
             self._take_final_path()
             self._events.emit('file_finalized', {
                 'path': self.filename, 'end_metadata': end_metadata})
-            return spot_stats
+            return end_metadata.get('spot_stats')
         except Exception as e:
             self._events.warn('finalize_failed', f"Warning: Error finalizing export - {str(e)}")
             return None
@@ -464,5 +463,5 @@ class ContinuousRun(RunBase):
                 self._events.warn('cleanup', f"Warning: Error during aux-sensor cleanup: {str(e)}")
 
     def _after_release(self) -> None:
-        if self._spot_result is not None:
-            self._spot_result.refresh_map(self.filename)
+        if self._spot_report is not None:
+            self._spot_report.refresh_map(self.filename)
