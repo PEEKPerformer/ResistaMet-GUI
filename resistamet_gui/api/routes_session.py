@@ -13,7 +13,6 @@ from pydantic import BaseModel, Field, StringConstraints, ValidationError
 
 from ..schema.settings_modes import RunRequest
 from ..schema.spots import LABEL_PATTERN
-from ..session.instrument_lock import InstrumentBusy
 from ..session.manager import MeasurementSession, SessionBusy
 from ..session.status import SafetyAckFields
 from .app import (UI_ROLE, agent_limit_verdict, busy_as_conflict, get_session,
@@ -132,9 +131,6 @@ def start(body: RunRequest, request: Request,
                     'violations': [v.model_dump() for v in violations]})
     except SessionBusy as exc:
         raise busy_as_conflict(exc)
-    except InstrumentBusy as exc:
-        # Another process holds the bus. Refused now, not failed later.
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                              detail=str(exc))

@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Literal, Optional
 from pydantic import Field, StrictBool, model_validator
 
 from ..safety import MAX_SILENCE_DAYS, SECONDS_PER_DAY
+from ..schema.connection import ConnectionDiagnosis
 from .events import EventModel
 
 #: ``idle``; ``identifying`` while ``identify`` holds the bus; the rest belong
@@ -80,6 +81,45 @@ class InstrumentInfo(EventModel):
     max_source_v: Optional[float]
     max_source_i: Optional[float]
     max_power_w: Optional[float]
+
+
+class IdentifyReply(InstrumentInfo):
+    """What ``POST /instruments/identify`` answers when something did.
+
+    ``diagnosis`` is set when that something is not a supported model.
+    """
+
+    diagnosis: Optional[ConnectionDiagnosis]
+
+
+class VisaBackend(EventModel):
+    """Which VISA implementation answered (``visa_backend.describe``)."""
+
+    requested: str
+    kind: Literal['ivi', 'py', 'unknown']
+    library: Optional[str]
+    version: Optional[str]
+
+
+class ScanReply(EventModel):
+    """What ``GET /instruments/resources`` answers.
+
+    ``diagnosis`` says why the address this machine is set to is not among
+    ``resources``; None when it is.
+    """
+
+    resources: List[str]
+    backend: VisaBackend
+    gpib_interface: Optional[str]
+    diagnosis: Optional[ConnectionDiagnosis]
+
+
+class ConnectionRefusal(EventModel):
+    """The body of a 503, or of a 409 for an address another ResistaMet
+    process holds. ``detail`` is the diagnosis as one line of text."""
+
+    detail: str
+    diagnosis: ConnectionDiagnosis
 
 
 class SessionStatus(EventModel):

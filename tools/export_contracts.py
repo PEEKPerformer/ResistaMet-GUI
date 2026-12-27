@@ -84,13 +84,18 @@ def maps_schema():
 
 
 def session_schema():
-    """What ``GET /session`` and the session commands answer with, and the
-    ``fields`` an answer to the touch-safety prompt may carry."""
-    from resistamet_gui.session.status import SafetyAckFields, SessionStatus
+    """What ``GET /session`` and the session commands answer with, the
+    ``fields`` an answer to the touch-safety prompt may carry, and what the
+    instrument routes answer, a refusal included."""
+    from resistamet_gui.session.status import (
+        ConnectionRefusal, IdentifyReply, SafetyAckFields, ScanReply, SessionStatus)
 
     return {'definitions': {
         'SessionStatus': SessionStatus.model_json_schema(),
         'SafetyAckFields': SafetyAckFields.model_json_schema(),
+        'ScanReply': ScanReply.model_json_schema(),
+        'IdentifyReply': IdentifyReply.model_json_schema(),
+        'ConnectionRefusal': ConnectionRefusal.model_json_schema(),
     }}
 
 

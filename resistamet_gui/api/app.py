@@ -34,8 +34,10 @@ from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from ..config import ConfigSaveError
+from ..connection import ConnectFailed, InstrumentBusy, diagnose
 from ..schema.agent_limits import AgentLimitCheck, check_agent_limits
 from ..session.manager import MeasurementSession, SessionBusy
+from ..session.status import ConnectionRefusal
 from .agent_access import AgentAccess
 
 logger = logging.getLogger(__name__)
@@ -259,6 +261,18 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
         # stock handler raised while reporting it and the client got a 500.
         return NullNanJSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                                    content={"detail": jsonable_encoder(exc.errors())})
+
+    @app.exception_handler(ConnectFailed)
+    @app.exception_handler(InstrumentBusy)
+    async def _not_reached(request: Request, exc: Exception):
+        # ``detail`` is text, as in every other refusal; the diagnosis beside
+        # it is the same thing for a client that lays it out. An address held
+        # by another process is a conflict, refused now and not failed later.
+        found = diagnose(exc, getattr(exc, 'address', ''))
+        return JSONResponse(
+            status_code=(status.HTTP_409_CONFLICT if found.code == 'busy_resistamet'
+                         else status.HTTP_503_SERVICE_UNAVAILABLE),
+            content=ConnectionRefusal(detail=found.message, diagnosis=found).model_dump())
 
     @app.exception_handler(ConfigSaveError)
     async def _settings_not_saved(request: Request, exc: ConfigSaveError):

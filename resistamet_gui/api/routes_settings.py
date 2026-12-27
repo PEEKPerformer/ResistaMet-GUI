@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, ValidationError
 
-from .. import visa_backend
+from .. import connection, visa_backend
 from ..schema.describe import fixed_values, key_descriptions
 from ..schema.resolve import allowed_override_keys, resolve_run_settings
 from ..schema.settings_common import (AgentLimitSettings, AuxSensorSettings, DisplaySettings,
@@ -22,6 +22,7 @@ from ..schema.settings_common import (AgentLimitSettings, AuxSensorSettings, Dis
                                        SafetySettings)
 from ..schema.settings_modes import MODE_MODELS, PROMPT_TIMEOUT_MAX_S, RunRequest
 from ..session.manager import MeasurementSession, SessionBusy
+from ..session.status import IdentifyReply, ScanReply
 from ..session.vdp_run import wiring_protocol
 from .app import (UI_ROLE, agent_limit_verdict, busy_as_conflict, get_session,
                   require_token)
@@ -376,23 +377,17 @@ def list_resources(request: Request, visa_library: Optional[str] = None,
     which implementation actually answered. ``gpib_interface`` works the same
     way: the reply names the interface that is open, or None (none asked for,
     or a vendor library ignored it), and one that does not open is the 503.
+    ``diagnosis`` says what is wrong when this machine's address is not there.
     """
     if session.state != 'idle':
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
                              detail=f"session is {session.state}")
     visa_library, gpib_interface = _bus_overrides(request, visa_library, gpib_interface)
-    try:
-        rm = visa_backend.resource_manager(visa_library, gpib_interface)
-        resources = list(rm.list_resources())
-    except visa_backend.GpibInterfaceError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                             detail=str(exc))
-    except Exception as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                             detail=f"VISA unavailable: {exc}")
-    return {"resources": resources,
-            "backend": visa_backend.describe(rm, visa_library),
-            "gpib_interface": visa_backend.held_gpib_interface(rm)}
+    rm, resources, diagnosis = connection.scan(_config(request).get_gpib_address(),
+                                               visa_library, gpib_interface)
+    return ScanReply(resources=resources, backend=visa_backend.describe(rm, visa_library),
+                     gpib_interface=visa_backend.held_gpib_interface(rm),
+                     diagnosis=diagnosis).model_dump()
 
 
 @router.post("/instruments/identify")
@@ -402,9 +397,8 @@ def identify(body: IdentifyRequest, request: Request,
     visa_library, gpib_interface = _bus_overrides(request, body.visa_library,
                                                   body.gpib_interface)
     try:
-        return session.identify(body.address, visa_library, gpib_interface)
+        found = session.identify(body.address, visa_library, gpib_interface)
     except SessionBusy as exc:
         raise busy_as_conflict(exc)
-    except Exception as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                             detail=str(exc))
+    return IdentifyReply(
+        **found, diagnosis=connection.unsupported_model(body.address, found['idn'])).model_dump()
