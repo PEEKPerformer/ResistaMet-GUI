@@ -81,6 +81,7 @@ export interface ConnectionDiagnosis {
   identity?: string | null;
   next_step: string;
   on_bus?: string[] | null;
+  title: string;
 }
 
 /**
