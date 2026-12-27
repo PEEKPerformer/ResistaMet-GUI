@@ -25,7 +25,6 @@ const CLIENT: ClientInfo = { name: "resistamet-desktop", version: packageVersion
 // backend's SessionStatus model, re-exported here so callers keep one import.
 export type { InstrumentInfo, PendingPrompt, SessionStatus } from "../generated/session";
 export { ApiError };
-export type SessionState = SessionStatus["state"];
 
 /** What a view hands to start(): the backend's RunRequest, which is the model
  *  POST /session/start validates and which refuses a field it does not know.
