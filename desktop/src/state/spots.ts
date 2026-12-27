@@ -19,7 +19,7 @@ import { useSyncExternalStore } from "react";
 import type { Event, GeometryWarningPayload, SpotCompletePayload } from "../generated/events";
 import type { SpotMap } from "../generated/maps";
 import type { SpotRequest } from "../generated/settings";
-import { newMapId, nextFreeIndex, randomToken, sameOwner, spotLabel, type MapOwner } from "../lib/map/mapId";
+import { newMapId, nextFreeIndex, randomToken, sameOwner, spotLabel, type MapOwner } from "../lib/map/mapId.ts";
 
 /** Open question 3 of the spots design. false: a map outlives the
  *  application, and coming back to a sample continues its map. */
@@ -163,8 +163,13 @@ export function startNewMap(): void {
   publish({ ...state, current: null, map: null, mapError: null, lastSpot: null, warning: null, label: "", redo: null, pending: null });
 }
 
-export function setMap(map: SpotMap | null, error: string | null = null): void {
-  publish({ ...state, map, mapError: error });
+export function setMap(map: SpotMap | null): void {
+  publish({ ...state, map, mapError: null });
+}
+
+/** The map could not be read. What was last read of it stays. */
+export function setMapError(reason: string): void {
+  publish({ ...state, mapError: reason });
 }
 
 export function setSpotLabel(label: string): void {

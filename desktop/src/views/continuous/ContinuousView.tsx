@@ -12,19 +12,21 @@ import { useEffect, useMemo, useState } from "react";
 import { useApi } from "../../app/AppContext";
 import type { Mode } from "../../generated/settings";
 import { MODE_LABEL } from "../../lib/fields";
+import type { Blocker } from "../../lib/startBlockers";
 import { contactOf } from "../../lib/contact";
 import { formatEngineering } from "../../lib/format";
 import { selectedSourceCurrent, useSession } from "../../state/session";
 import { useLatestSample } from "../../state/samples";
 import { useUi } from "../../state/ui";
-import { useSpots } from "../../state/spots";
+import { mapUnread, prepareSpot } from "../../state/spotMap";
+import { activeMapId, useSpots } from "../../state/spots";
 import { Badge, Button, Notice, Panel } from "../../components/ui";
 import { AgentRunNotice } from "../../components/AgentRunNotice";
 import { Icons } from "../../components/icons";
 import { LivePlot } from "../../components/plot/LivePlot";
 import { isMarkKey } from "../../lib/markKey";
 import { FourPointPanel } from "./FourPointPanel";
-import { describeClearance, preflightFor, prepareSpot, useMapSync } from "./fourPointSpot";
+import { describeClearance, preflightFor, useMapSync } from "./fourPointSpot";
 import { MapPanel } from "./MapPanel";
 import { HazardNotice } from "../shared/HazardNotice";
 import { Warnings } from "../shared/Warnings";
@@ -79,7 +81,8 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
   const run = useRun(mode);
   const { overrides, resolved, locked, running: thisModeRunning } = run;
   const { waiting, error, send } = run.commands;
-  const { warning: spotWarning, pending: pendingSpot } = useSpots();
+  const spots = useSpots();
+  const { warning: spotWarning, pending: pendingSpot, mapError } = spots;
   const [windowS, setWindowS] = useState(300);
 
   // Four-point runs belong to a map of one operator on one sample name.
@@ -87,7 +90,7 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
     () => (mode === "four_point" && ui.username ? { user: ui.username, sample: ui.sampleName } : null),
     [mode, ui.username, ui.sampleName],
   );
-  useMapSync(api, owner);
+  const readMap = useMapSync(api, owner);
   // What the run would use: the backend's resolution, the tab's values until it answers.
   const measurement = resolved?.settings.measurement ?? overrides;
 
@@ -108,9 +111,10 @@ export function ContinuousView({ mode }: { mode: ContinuousMode }) {
   const spotPreflight = owner ? preflightFor(measurement, pendingSpot) : null;
   const spotOffSample = spotPreflight?.state === "off";
 
-  const blockers = run.blockers(
-    spotOffSample ? [{ text: `The spot is off the sample: ${describeClearance(spotPreflight!)}. Move it or clear its position.` }] : [],
-  );
+  const spotBlockers: Blocker[] = [];
+  if (spotOffSample) spotBlockers.push({ text: `The spot is off the sample: ${describeClearance(spotPreflight!)}. Move it or clear its position.` });
+  if (mapError !== null && activeMapId(spots, owner) !== null) spotBlockers.push({ text: mapUnread(mapError), retry: readMap });
+  const blockers = run.blockers(spotBlockers);
   const canStart = blockers.length === 0 && !waiting("start");
   // A four-point run is a spot of a map, and says which.
   const start = () => run.start(owner ? async () => ({ spot: await prepareSpot(api, owner) }) : undefined);
