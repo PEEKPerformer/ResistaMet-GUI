@@ -3,7 +3,7 @@
 
 export type Command = "start" | "pause" | "resume" | "mark" | "answer";
 
-export interface Commands {
+interface Commands {
   pending: readonly Command[];
   /** Why the last command was refused. */
   error: string | null;

@@ -14,7 +14,7 @@ const PREFIXES: [number, string][] = [
   [1e-15, "f"],
 ];
 
-export interface Engineering {
+interface Engineering {
   /** Scaled mantissa as text, e.g. "1.234". */
   mantissa: string;
   /** SI prefix plus unit, e.g. "mΩ". */
@@ -87,6 +87,15 @@ export function formatElapsed(seconds: number): string {
   const mm = h > 0 ? String(m).padStart(2, "0") : String(m);
   return h > 0 ? `${h}:${mm}:${String(s).padStart(2, "0")}` : `${mm}:${String(s).padStart(2, "0")}`;
 }
+
+/** 5 as "05". */
+export const twoDigits = (n: number): string => String(n).padStart(2, "0");
+
+/** Words that begin a sentence. */
+export const sentence = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
+
+/** The last part of a path, whichever system it is of. */
+export const fileName = (path: string | null | undefined): string | undefined => path?.split(/[\\/]/).at(-1);
 
 /** The time of day, "14:31:52". */
 export function clockTime(ms: number): string {

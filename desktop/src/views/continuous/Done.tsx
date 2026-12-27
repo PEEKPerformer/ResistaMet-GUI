@@ -9,10 +9,9 @@ import type { Reading } from "../../lib/readout";
 import { readout } from "../../lib/readout";
 import { useRunFacts } from "../../state/runFacts";
 import { originOf, useLatestSample } from "../../state/samples";
-import { useSession } from "../../state/session";
+import { useSession, type Ended } from "../../state/session";
 import { Key, Reason } from "../../ui";
 import { useResultFile } from "../shared/useResultFile";
-import type { Ended } from "./Idle";
 import { Trace } from "./Trace";
 
 export function Done({ mode, ended, onPutAway }: { mode: TimedMode; ended: Ended; onPutAway: () => void }) {

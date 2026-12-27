@@ -13,7 +13,7 @@ function labelOnTab(mode: Mode, key: string): string | null {
 }
 
 /** "Settings ▸ Timing ▸ NPLC", or null for a key Settings does not have. */
-export function placeInSettings(key: string): string | null {
+function placeInSettings(key: string): string | null {
   const ofProfile = PROFILE_GROUPS.some(({ specs }) => specs.some((f) => f.key === key));
   const found = ofProfile ? settingPlace(key) : null;
   return found && `Settings ▸ ${found.place} ▸ ${found.label}`;

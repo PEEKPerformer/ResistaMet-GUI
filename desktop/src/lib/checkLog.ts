@@ -20,7 +20,7 @@ export function lastCheck(logs: readonly InstrumentLog[], idn: string): { on: st
   return last ? { on: dayOf(last.date), how: howItWent(last) } : null;
 }
 
-export interface PlacedCheck {
+interface PlacedCheck {
   x: number;
   /** null: it gave no result. */
   y: number | null;

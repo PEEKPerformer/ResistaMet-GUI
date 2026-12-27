@@ -42,7 +42,7 @@ export interface FieldGroup<K extends string = string> {
 
 type Keys<T> = Extract<keyof T, string>;
 
-export const RESISTANCE_FIELDS: FieldGroup<Keys<ResistanceSettings>>[] = [
+const RESISTANCE_FIELDS: FieldGroup<Keys<ResistanceSettings>>[] = [
   {
     title: "Source",
     fields: [
@@ -75,7 +75,7 @@ export const RESISTANCE_FIELDS: FieldGroup<Keys<ResistanceSettings>>[] = [
   },
 ];
 
-export const VOLTAGE_SOURCE_FIELDS: FieldGroup<Keys<VoltageSourceSettings>>[] = [
+const VOLTAGE_SOURCE_FIELDS: FieldGroup<Keys<VoltageSourceSettings>>[] = [
   {
     title: "Source",
     fields: [
@@ -92,7 +92,7 @@ export const VOLTAGE_SOURCE_FIELDS: FieldGroup<Keys<VoltageSourceSettings>>[] = 
   },
 ];
 
-export const CURRENT_SOURCE_FIELDS: FieldGroup<Keys<CurrentSourceSettings>>[] = [
+const CURRENT_SOURCE_FIELDS: FieldGroup<Keys<CurrentSourceSettings>>[] = [
   {
     title: "Source",
     fields: [
@@ -184,7 +184,7 @@ export const FOUR_POINT_FIELDS: FieldGroup<Keys<FourPointSettings>>[] = [
   },
 ];
 
-export const SWEEP_FIELDS: FieldGroup<Keys<SweepSettings>>[] = [
+const SWEEP_FIELDS: FieldGroup<Keys<SweepSettings>>[] = [
   {
     title: "Sweep",
     fields: [
@@ -208,7 +208,7 @@ export const SWEEP_FIELDS: FieldGroup<Keys<SweepSettings>>[] = [
   },
 ];
 
-export const VDP_FIELDS: FieldGroup<Keys<VdpSettings>>[] = [
+const VDP_FIELDS: FieldGroup<Keys<VdpSettings>>[] = [
   {
     title: "Source",
     fields: [

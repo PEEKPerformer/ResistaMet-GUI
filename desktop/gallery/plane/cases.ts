@@ -2,8 +2,9 @@
 
 import type { InstrumentLimits } from "../../src/instrument/plane/envelope.ts";
 import type { Leg } from "../../src/instrument/plane/ivGeometry.ts";
-import type { Ask, Reading } from "../../src/instrument/plane/operating.ts";
+import type { Reading } from "../../src/instrument/plane/operating.ts";
 import type { PlaneProps } from "../../src/instrument/plane/Plane.tsx";
+import { amps, reversal, sweep, volts } from "../../src/instrument/plane/asks.fixture";
 
 /** From each model's specifications, "SOURCE/SINK LIMITS". */
 const CORNERS: Record<string, [number, number][]> = {
@@ -44,22 +45,6 @@ const model = (name: string, corners = true): InstrumentLimits => {
   };
 };
 
-const amps = (level: number | null, limit: number | null): Ask => ({
-  source: "current",
-  drive: { kind: "level", level },
-  limit,
-});
-const volts = (level: number, limit: number): Ask => ({ source: "voltage", drive: { kind: "level", level }, limit });
-const reversal = (level: number, limit: number): Ask => ({
-  source: "current",
-  drive: { kind: "reversal", level },
-  limit,
-});
-const sweep = (source: Ask["source"], start: number, stop: number, limit: number): Ask => ({
-  source,
-  drive: { kind: "sweep", start, stop },
-  limit,
-});
 
 const ASKED = { source: false, limit: false };
 const REPORTED = { source: true, limit: true };
@@ -246,7 +231,6 @@ export const CASES: Record<string, PlaneProps> = {
     ask: reversal(1e-4, 5),
     reading: reading(0.01013, 1e-4, { ohms: 101.3, uV: 4e-6, uI: 5e-8 }),
     recent: readings(100, 0.010133, 2e-6, 1e-4, 1.5e-8),
-    reversed: readings(100, -0.010128, 2e-6, -1e-4, 1.5e-8, 11),
   }),
   "running-negative": small({
     ask: amps(-1e-3, 5),

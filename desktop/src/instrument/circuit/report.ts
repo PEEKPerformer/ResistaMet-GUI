@@ -88,7 +88,7 @@ export interface Note {
 
 export const inOneLine = ({ kind, text, more }: Note): string => (more === undefined ? text : `${text}${kind === "volts" ? " " : ", "}${more}`);
 
-export interface Pressing {
+interface Pressing {
   report: CircuitReport;
   asked: 2 | 4;
   paused: boolean;
@@ -114,7 +114,7 @@ export function notesFor({ report, asked, paused, hazard, limit }: Pressing, on:
 
 export type Quantity = "R" | "V";
 
-export interface WiringFacts extends Pressing {
+interface WiringFacts extends Pressing {
   quantity: Quantity | null;
   sample: string;
 }

@@ -3,7 +3,7 @@
 
 import type { Mode } from "../generated/settings";
 import { MODE_FIELDS, MODE_LABEL, type FieldSpec } from "./fields.ts";
-import { formatEngineering, prefixFor } from "./format.ts";
+import { formatEngineering, prefixFor, sentence } from "./format.ts";
 import { PROFILE_GROUPS, SECTION_LABEL } from "./profileFields.ts";
 
 interface Known {
@@ -60,4 +60,3 @@ function figure(value: number, unit: string): string {
   return `${Number((value / scale).toPrecision(9))} ${prefix}${unit}`.trim();
 }
 
-const sentence = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);

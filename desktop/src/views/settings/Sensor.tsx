@@ -12,6 +12,7 @@ import { useForm } from "./form";
 import { Group, Section } from "./Section";
 import styles from "./settings.module.css";
 import { useAsk } from "./useAsk";
+import { clockTime } from "../../lib/format";
 
 const label = (key: string) => SENSOR.find((spec) => spec.key === key)!.label;
 
@@ -77,7 +78,7 @@ export function Sensor() {
               {read.channels.map((channel) => (
                 <Stat key={channel.key} label={channel.label} value={channel.value === null ? "no value" : `${channel.value} ${channel.unit}`} />
               ))}
-              <Stat label="Read" value={new Date(read.read_at * 1000).toLocaleTimeString(undefined, { hour12: false })} />
+              <Stat label="Read" value={clockTime(read.read_at * 1000)} />
             </Stats>
           ) : null}
         </div>

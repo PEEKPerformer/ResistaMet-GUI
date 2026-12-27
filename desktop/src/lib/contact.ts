@@ -1,6 +1,6 @@
 // Whether what is on screen is what the instrument is doing.
 
-export type Contact =
+type Contact =
   | "live"
   /** The backend answers but its event stream is down: no new readings. */
   | "stream-down"

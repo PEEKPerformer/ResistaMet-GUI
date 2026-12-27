@@ -9,7 +9,7 @@ import type { Mode } from "../generated/settings";
 
 /** A named test's screen, by the test's id. Marked as one, because a lab may
  *  well call a test of its own "Resistance". */
-export type TestView = `test:${string}`;
+type TestView = `test:${string}`;
 export type View = Mode | TestView | "tests" | "results" | "settings";
 
 export interface UiState {

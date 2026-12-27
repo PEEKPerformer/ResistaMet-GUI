@@ -4,12 +4,12 @@
 
 import { useState } from "react";
 import { useApi } from "../../app/AppContext";
+import { useKept } from "../../components/plot/useRemembered";
 import type { ImportOffer, ImportResult, OfferedOperator, OperatorChoice } from "../../generated/session";
 import { settingName, settingPlace, settingValue } from "../../lib/settingWords";
 import { invokeShell, inTauri } from "../../shell/tauri";
 import { profileChanged } from "../../state/profileRevision";
 import { Key, Notice, Segmented, Switch, Table, TextField } from "../../ui";
-import { useKept } from "./form";
 import { Group, Section } from "./Section";
 import styles from "./settings.module.css";
 import { useAsk } from "./useAsk";
@@ -24,7 +24,7 @@ export function Version1() {
 
 const KEEP_ADDRESS = "";
 
-export function Import({ onDone }: { onDone?: ((result: ImportResult) => void) | undefined }) {
+export function Import() {
   const api = useApi();
   const [path, setPath] = useKept("version 1 file", "");
   const [offer, setOffer] = useState<ImportOffer | null>(null);
@@ -54,11 +54,9 @@ export function Import({ onDone }: { onDone?: ((result: ImportResult) => void) |
   const choices = Object.values(picked);
   const store = () =>
     ask("store", async () => {
-      const stored = await api.importSettings({ path: offer!.path, sha256: offer!.sha256, operators: choices, address: address === KEEP_ADDRESS ? null : address });
-      setResult(stored);
+      setResult(await api.importSettings({ path: offer!.path, sha256: offer!.sha256, operators: choices, address: address === KEEP_ADDRESS ? null : address }));
       setOffer(null);
       profileChanged();
-      onDone?.(stored);
     });
 
   const pick = (operator: OfferedOperator, on: boolean) => {

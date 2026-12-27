@@ -61,7 +61,7 @@ export const VOLTAGE: FieldSpec[] = [{ key: "safety_voltage_warn_v", label: "Ask
 
 /** Shown as what they are, with one key to be asked again. They are set where
  *  a run asks, with its voltage and sample in view, and not here. */
-export const SILENCE: FieldSpec[] = [
+const SILENCE: FieldSpec[] = [
   { key: "safety_voltage_warn_silenced", label: "Not asked" },
   { key: "safety_voltage_warn_silenced_until", label: "Not asked until" },
   { key: "safety_sense_lead_silenced_until", label: "Not asked about sense leads until" },
@@ -93,7 +93,7 @@ export const OUTPUT: FieldSpec[] = [
 
 /** One group of a profile's settings: where it is stored, the schema model
  *  that describes it, and where Settings shows it. */
-export interface ProfileGroup {
+interface ProfileGroup {
   section: Section;
   stored: "measurement" | "file" | "output" | "agent_limits";
   model: string;

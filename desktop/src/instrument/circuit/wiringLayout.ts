@@ -19,7 +19,6 @@ export interface TerminalBlock {
 
 export interface WiringLayout {
   width: number;
-  height: number;
   /** Label size, px. */
   text: number;
   /** Width of a force lead, px. */
@@ -93,7 +92,6 @@ export function layoutWiring(width: number, height: number): WiringLayout {
 
   return {
     width,
-    height,
     text,
     lead,
     terminals,

@@ -1,6 +1,8 @@
 // What a saved plot says about where it came from. A picture that has left
 // the app has only this to be traced back to its run.
 
+import { twoDigits } from "../format.ts";
+
 export interface PlotAbout {
   sample: string | null;
   /** The mode as the UI names it, e.g. "I–V sweep". */
@@ -11,16 +13,15 @@ export interface PlotAbout {
   note?: string;
 }
 
-const two = (n: number) => String(n).padStart(2, "0");
 
 function day(d: Date, separator: string): string {
-  return [d.getFullYear(), two(d.getMonth() + 1), two(d.getDate())].join(separator);
+  return [d.getFullYear(), twoDigits(d.getMonth() + 1), twoDigits(d.getDate())].join(separator);
 }
 
 export function plotHeading(about: PlotAbout): { title: string; detail: string } {
   const at = about.startedAt;
   const detail = [
-    at ? `${day(at, "-")} ${two(at.getHours())}:${two(at.getMinutes())}:${two(at.getSeconds())}` : "date not known",
+    at ? `${day(at, "-")} ${twoDigits(at.getHours())}:${twoDigits(at.getMinutes())}:${twoDigits(at.getSeconds())}` : "date not known",
     about.operator,
     about.note,
   ];
@@ -30,7 +31,7 @@ export function plotHeading(about: PlotAbout): { title: string; detail: string }
 /** A file name, without its extension, that sorts by run. */
 export function plotFileStem(about: PlotAbout): string {
   const at = about.startedAt;
-  const stamp = at ? `${day(at, "")}-${two(at.getHours())}${two(at.getMinutes())}${two(at.getSeconds())}` : null;
+  const stamp = at ? `${day(at, "")}-${twoDigits(at.getHours())}${twoDigits(at.getMinutes())}${twoDigits(at.getSeconds())}` : null;
   return [stamp, about.sample, about.mode]
     .filter((part): part is string => part !== null)
     .map((part) => part.replace(/[^\p{L}\p{N}.-]+/gu, "_").replace(/^[_.]+|[_.]+$/g, ""))

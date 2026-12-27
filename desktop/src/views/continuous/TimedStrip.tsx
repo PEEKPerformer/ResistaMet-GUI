@@ -1,7 +1,7 @@
 // The settings of the next run in a timed mode: what is changed daily in
 // sight, the rest under More in groups.
 
-import { useRef, type ReactNode } from "react";
+import { useRef } from "react";
 import { SampleField, SettingsStrip } from "../../frame";
 import { useRemembered } from "../../components/plot/useRemembered";
 import { metaOf, specOf } from "../../lib/fieldOf";
@@ -12,6 +12,7 @@ import { settingValue } from "../../lib/settingWords";
 import type { Blocker } from "../../lib/startBlockers";
 import { setSampleName, useUi } from "../../state/ui";
 import { FixedField, Key, NumberField, Segmented } from "../../ui";
+import { Changed, Group, More } from "../shared/More";
 import { differs, held, Marked, refuses, SettingField, type Settings } from "../shared/SettingField";
 import type { Run } from "../shared/useRun";
 import { useStartReasons } from "../shared/useStartReasons";
@@ -56,7 +57,7 @@ export function TimedStrip({ mode, run, after }: Props) {
       moreOpen={open}
       onMore={() => setOpen({ open: !open })}
       more={
-        <fieldset className={styles.more} disabled={run.locked}>
+        <More locked={run.locked}>
           <Group title="Reading">
             {mode === "resistance" ? field("res_offset_comp") : field(KEYS[mode].range)}
             {field("nplc", 5, 3)}
@@ -78,17 +79,17 @@ export function TimedStrip({ mode, run, after }: Props) {
             </Group>
           ) : null}
           {changed.length > 0 ? (
-            <div className={styles.changed}>
+            <Changed>
               <span>
                 Not as in the {run.test ? "test" : "profile"}: {changed.join(", ")}
               </span>
               <Key size="small" onClick={run.reset}>
                 Reset to {run.test ? "the test" : "profile"}
               </Key>
-            </div>
+            </Changed>
           ) : null}
           {run.test ? null : <KeepAsTest mode={mode} run={run} />}
-        </fieldset>
+        </More>
       }
     >
       <fieldset key={run.resets} ref={fields} className={styles.fields} disabled={run.locked}>
@@ -122,15 +123,6 @@ const RANGES = [
   { value: "auto", label: "Auto" },
   { value: "fixed", label: "Fixed" },
 ] as const;
-
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div role="group" aria-label={title} className={styles.group}>
-      <h3>{title}</h3>
-      <div>{children}</div>
-    </div>
-  );
-}
 
 /** Kept in hours, asked in minutes; empty runs until stopped. */
 function StopAfter({ mode, settings }: { mode: TimedMode; settings: Settings }) {

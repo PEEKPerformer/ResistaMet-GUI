@@ -27,7 +27,7 @@ export type StreamMessage =
   | { kind: "restarted" }
   | { kind: "connection"; connected: boolean };
 
-export type StreamListener = (message: StreamMessage) => void;
+type StreamListener = (message: StreamMessage) => void;
 
 const BACKOFF_MS = [250, 500, 1000, 2000, 4000];
 

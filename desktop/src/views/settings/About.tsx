@@ -5,7 +5,7 @@ import type { Health } from "../../generated/session";
 import { buildText, citation, COPYRIGHT, LICENCE, REPOSITORY, TYPEFACE } from "../../lib/about";
 import { inTauri, invokeShell } from "../../shell/tauri";
 import { Key } from "../../ui";
-import { Group, Section } from "./Section";
+import { Fact, Group, Section } from "./Section";
 import styles from "./settings.module.css";
 
 export function About() {
@@ -20,10 +20,10 @@ export function About() {
   return (
     <Section title="About">
       <dl className={styles.facts}>
-        <Row label="ResistaMet" value={version} />
-        <Row label="Measurement backend" value={health?.version ?? "not answering"} />
-        <Row label="Commit" value={health ? buildText(health) : "not known"} />
-        <Row label="Logs" value={logs ?? "in the terminal the backend was started from"} />
+        <Fact label="ResistaMet" value={version} />
+        <Fact label="Measurement backend" value={health?.version ?? "not answering"} />
+        <Fact label="Commit" value={health ? buildText(health) : "not known"} />
+        <Fact label="Logs" value={logs ?? "in the terminal the backend was started from"} />
       </dl>
       <Group title="To cite">
         <div className={styles.line}>
@@ -39,15 +39,6 @@ export function About() {
         <p className={styles.path}>{REPOSITORY}</p>
       </Group>
     </Section>
-  );
-}
-
-function Row({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
   );
 }
 

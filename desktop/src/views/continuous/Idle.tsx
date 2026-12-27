@@ -12,7 +12,7 @@ import type { InstrumentInfo } from "../../lib/api";
 import { HEADLINE, QUANTITY, type TimedMode } from "../../lib/continuous/reading";
 import { offTheTab } from "../../lib/issueText";
 import { touchThreshold } from "../../lib/outputState";
-import { useSession, type SessionSnapshot } from "../../state/session";
+import { useSession, type Ended } from "../../state/session";
 import { Notice, Reason } from "../../ui";
 import { Stage } from "../shared/Stage";
 import type { Run } from "../shared/useRun";
@@ -22,8 +22,6 @@ import { Done } from "./Done";
 import { TimedStrip } from "./TimedStrip";
 import { useLastRun } from "./useLastRun";
 import styles from "./continuous.module.css";
-
-export type Ended = NonNullable<SessionSnapshot["lastRunEnded"]>;
 
 interface Props {
   mode: TimedMode;

@@ -4,11 +4,11 @@
 //
 // None is assumed. A colour nobody has set could be the wrong lead's.
 
-import { useSyncExternalStore } from "react";
 import type { Cable } from "../instrument/circuit/VdpWiring";
 import { LEADS, type Lead } from "../instrument/circuit/vdpMoves.ts";
+import { newKeptStore, useStore } from "./store.ts";
 
-export type Cables = Partial<Record<Lead, Cable>>;
+type Cables = Partial<Record<Lead, Cable>>;
 
 /** Colours leads are sold in. */
 export const CABLE_COLOURS: readonly Cable[] = [
@@ -45,36 +45,6 @@ export function withCable(cables: Cables, lead: Lead, name: string | null): Cabl
 
 export const storedCables = (cables: Cables): string => JSON.stringify(Object.fromEntries(LEADS.flatMap((lead) => (cables[lead] ? [[lead, cables[lead].name]] : []))));
 
-const KEY = "resistamet.cables";
-
-function load(): Cables {
-  try {
-    return readCables(localStorage.getItem(KEY));
-  } catch {
-    return {};
-  }
-}
-
-let cables = load();
-const listeners = new Set<() => void>();
-
-export function setCable(lead: Lead, name: string | null): void {
-  cables = withCable(cables, lead, name);
-  try {
-    localStorage.setItem(KEY, storedCables(cables));
-  } catch {
-    // storage full or unavailable; they hold until the window closes
-  }
-  for (const listener of listeners) listener();
-}
-
-export function useCables(): Cables {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => cables,
-    () => cables,
-  );
-}
+const cables = newKeptStore("resistamet.cables", readCables, storedCables);
+export const setCable = (lead: Lead, name: string | null): void => cables.set(withCable(cables.get(), lead, name));
+export const useCables = () => useStore(cables);

@@ -99,9 +99,9 @@ const MOVEMENTS: Record<Movement, ReactNode> = {
 };
 
 /** Decorative: the control it sits in carries the name. */
-export function ModeIcon({ name, test = false, size = 26 }: { name: Movement; test?: boolean; size?: number }) {
+export function ModeIcon({ name, test = false }: { name: Movement; test?: boolean }) {
   return (
-    <svg className={styles.icon} viewBox="0 0 26 20" width={size} height={(size * 20) / 26} aria-hidden="true">
+    <svg className={styles.icon} viewBox="0 0 26 20" width={26} height={20} aria-hidden="true">
       {!PAGES.has(name) && <path className={styles.iconAxis} d="M2 10H24M13 1V19" />}
       {test && !PAGES.has(name) && <rect className={styles.iconTest} x="1" y="1" width="24" height="18" rx="1.5" />}
       {MOVEMENTS[name]}

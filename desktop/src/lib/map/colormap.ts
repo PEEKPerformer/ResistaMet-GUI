@@ -38,14 +38,14 @@ const RESISTANCE: Rgb[] = [
 ];
 
 /** Drawn for a spot whose value is not a number. */
-export const NO_VALUE_COLOR = "#8a8f98";
+const NO_VALUE_COLOR = "#8a8f98";
 
 function hex(channel: number): string {
   return Math.round(channel).toString(16).padStart(2, "0");
 }
 
 /** A colour for a `t` in [0, 1]; values outside are clamped. */
-export type Ramp = (t: number) => string;
+type Ramp = (t: number) => string;
 
 export const viridis: Ramp = (t) => between(VIRIDIS, t);
 export const resistanceRamp: Ramp = (t) => between(RESISTANCE, t);

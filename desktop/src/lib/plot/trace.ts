@@ -14,7 +14,7 @@ export interface Run {
 }
 
 /** First index with t >= value. `t` rises. */
-export function lowerBound(t: number[], value: number): number {
+function lowerBound(t: number[], value: number): number {
   let lo = 0;
   let hi = t.length;
   while (lo < hi) {

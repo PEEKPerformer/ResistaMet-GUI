@@ -4,6 +4,7 @@
 
 import type { CableNullRecord as CableNull } from "../generated/session";
 import type { Overrides } from "./overridesModel";
+import { clock } from "./resultsToday.ts";
 
 export type { CableNull };
 
@@ -42,6 +43,6 @@ export function offeredNull(values: Overrides, record: CableNull | null): CableN
 }
 
 export function when(at: Date, withDay: boolean): string {
-  const time = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+  const time = clock(at.getTime() / 1000);
   return withDay ? `${at.toLocaleDateString(undefined, { day: "numeric", month: "short" })} ${time}` : time;
 }

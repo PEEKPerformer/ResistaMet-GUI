@@ -17,7 +17,7 @@ export interface Reading {
   bound?: "≥" | "≤" | undefined;
 }
 
-export interface Readout {
+interface Readout {
   bound: string;
   /** The digits above the uncertainty, with the sign. */
   sure: string;

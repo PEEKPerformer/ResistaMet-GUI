@@ -8,9 +8,9 @@
 import { LINEAR_I, LINEAR_V } from "./axis.ts";
 import { currentAt, voltageAt, type Envelope } from "./envelope.ts";
 
-export type Source = "current" | "voltage";
+type Source = "current" | "voltage";
 
-export type Drive =
+type Drive =
   /** One level, held. Null: the instrument chooses it (auto-ohms). */
   | { kind: "level"; level: number | null }
   /** The level, then its opposite, for every reading. */
@@ -133,7 +133,7 @@ export interface Reading extends Point {
   atLimit: boolean;
 }
 
-export type LineVerdict =
+type LineVerdict =
   "drawn" | "at limit" | "current too small" | "voltage too small" | "signs differ" | "no reading";
 
 /** Whether a load line may be drawn through a reading, or why not. V / I

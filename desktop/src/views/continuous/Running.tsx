@@ -10,6 +10,7 @@ import { contactOf } from "../../lib/contact";
 import { figuresOf } from "../../lib/continuous/figures";
 import { HEADLINE, QUANTITY, readingOf, type TimedMode } from "../../lib/continuous/reading";
 import { askedWords, isLongLog, limitWords, readingNote, setUpNote } from "../../lib/continuous/words";
+import { fileName } from "../../lib/format";
 import { endsAfter } from "../../lib/namedTest";
 import type { Overrides } from "../../lib/overridesModel";
 import { useRunFacts } from "../../state/runFacts";
@@ -56,7 +57,7 @@ export function Running({ mode, run }: Props) {
   return (
     <Stage
       pane={shown ? <RunPane mode={mode} settings={settings} ask={ask} sample={sample} facts={facts} paused={status?.state === "paused"} live={contact === "live"} /> : null}
-      strip={<AskedStrip asked={seen === null ? ["not seen by this window"] : askedWords(mode, settings, run.test && endsAfter(run.test.definition, run.test.inputs))} file={path?.split(/[\\/]/).at(-1)} />}
+      strip={<AskedStrip asked={seen === null ? ["not seen by this window"] : askedWords(mode, settings, run.test && endsAfter(run.test.definition, run.test.inputs))} file={fileName(path)} />}
     >
       <Caption
         title={title}

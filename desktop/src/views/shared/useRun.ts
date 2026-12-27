@@ -5,7 +5,7 @@
 import { createContext, useContext, useState } from "react";
 import { useApi } from "../../app/AppContext";
 import type { Mode } from "../../generated/settings";
-import type { Issue, StartRequest } from "../../lib/api";
+import type { StartRequest } from "../../lib/api";
 import type { Overrides } from "../../lib/overridesModel";
 import { runGoing } from "../../lib/runState";
 import { startBlockers, type Blocker } from "../../lib/startBlockers";
@@ -29,9 +29,9 @@ export interface Run extends ModeSettings {
   blockers: (own?: Blocker[]) => Blocker[];
   /** Start with the tab's settings and whatever the mode adds to a request. */
   start: (extra?: () => Promise<Partial<StartRequest>>) => Promise<void>;
-  /** What the settings panel shows: the run's settings while one is going.
-   *  `values` is null when they are not known. */
-  panel: { values: Overrides | null; issues: Issue[] };
+  /** What the screen shows as set: the run's settings while one is going, and
+   *  null for one whose are not known. */
+  panel: { values: Overrides | null };
 }
 
 /** The run of the screen that is open. Held over the view (ModeScreen), so that
@@ -51,7 +51,7 @@ export function useNewRun(mode: Mode): Run {
   const ui = useUi();
   const settings = useModeSettings(mode);
   const commands = useRunCommands();
-  const { overrides, resolved, check, retry, test } = settings;
+  const { overrides, check, retry, test } = settings;
   const refused = useRefused("run");
   const [ownRun, setOwnRun] = useState<string | null>(null);
 
@@ -87,7 +87,7 @@ export function useNewRun(mode: Mode): Run {
   // did not see has settings nobody can show, and the tab's are not them --
   // unless this view has just started it with them.
   const runValues = running ? (runPanelSettings(session, mode) ?? (status?.run_id === ownRun ? overrides : null)) : overrides;
-  const panel = { values: runValues, issues: running ? [] : (resolved?.issues ?? []) };
+  const panel = { values: runValues };
 
   return { ...settings, mode, own, running, locked, commands, blockers, start, panel };
 }

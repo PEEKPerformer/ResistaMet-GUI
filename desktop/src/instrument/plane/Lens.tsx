@@ -10,8 +10,6 @@ const AGE_OPACITY = [0.32, 0.6, 1];
 
 interface Props {
   recent: Readings;
-  /** Readings at the opposite current, turned over onto the others. */
-  reversed: Readings | null;
   u: Point | null;
   /** The operating point the lens looks at; null when the last reading failed. */
   from: XY | null;
@@ -19,12 +17,12 @@ interface Props {
   captioned: boolean;
 }
 
-export function Lens({ recent, reversed, u, from, place, captioned }: Props) {
-  const cloud = cloudOf(recent, reversed, u, place.r);
+export function Lens({ recent, u, from, place, captioned }: Props) {
+  const cloud = cloudOf(recent, u, place.r);
   if (cloud === null) return null;
   const leads = from === null ? null : tangents(from, place);
   const caption = [
-    reversed === null ? `last ${cloud.count} readings` : "+I solid, \u2212I turned over",
+    `last ${cloud.count} readings`,
     cloud.rim === null ? "square: \u00b1 instrument u" : rimText(cloud.rim),
   ];
   return (
@@ -36,12 +34,6 @@ export function Lens({ recent, reversed, u, from, place, captioned }: Props) {
         <circle className={styles.lens} r={place.r} />
         {cloud.ages.map(
           (d, age) => d !== "" && <path key={age} className={styles.cloud} opacity={AGE_OPACITY[age]} d={d} />,
-        )}
-        {cloud.turned !== "" && (
-          <>
-            <path className={styles.turned} d={cloud.turned} />
-            <path className={styles.turnedCore} d={cloud.turned} />
-          </>
         )}
         {cloud.square !== null && (
           <rect

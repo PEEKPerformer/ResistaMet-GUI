@@ -1,7 +1,7 @@
 // The test current of auto-ohms: the instrument takes it from the ohms range,
 // and the ohms range from the sample (2400 Series User's Manual, table 4-1).
 
-export interface OhmsRange {
+interface OhmsRange {
   /** Full scale. The instrument stays on a range up to 105 % of it. */
   ohms: number;
   amps: number;

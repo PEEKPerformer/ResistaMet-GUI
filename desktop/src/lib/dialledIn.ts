@@ -5,7 +5,7 @@ import type { Mode } from "../generated/settings.ts";
 import { MODE_FIELDS } from "./fields.ts";
 import { tabOf, same, type AllTabs } from "./overridesModel.ts";
 
-export interface DialledIn {
+interface DialledIn {
   mode: Mode;
   value: unknown;
 }

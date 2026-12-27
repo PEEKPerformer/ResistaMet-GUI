@@ -183,7 +183,7 @@ export function boxesOf(ask: Ask, envelope: Envelope): Box[] {
   });
 }
 
-export interface BoxPaths {
+interface BoxPaths {
   /** The sourced level, and the way to it. */
   source: string;
   /** The limit, from where the level meets it. */

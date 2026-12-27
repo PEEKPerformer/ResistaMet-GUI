@@ -5,7 +5,7 @@ export { Dialog, type DialogProps } from "./Dialog/Dialog";
 export { ALWAYS_LIVE, useModal } from "./Dialog/useModal";
 export { Drawer, type DrawerProps } from "./Drawer/Drawer";
 export { FixedField, TextField, type TextFieldProps } from "./Field/Field";
-export { NumberField, type NumberFieldProps } from "./Field/NumberField";
+export { NumberField, RefusalScopeContext, type NumberFieldProps } from "./Field/NumberField";
 export { Key, type KeyProps } from "./Key/Key";
 export { Notice, Reason, type NoticeProps } from "./Notice/Notice";
 export { Readout, readoutLength, type ReadoutProps } from "./Readout/Readout";

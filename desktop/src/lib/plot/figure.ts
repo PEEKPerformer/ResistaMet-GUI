@@ -11,7 +11,7 @@ import type { FlagSpan, Run } from "./trace.ts";
 /** "rest": the runs beside the one that is looked at. */
 export type DataColor = "r" | "v" | "i" | "aux" | "derived" | "rest";
 
-export interface PlotPalette {
+interface PlotPalette {
   background: string;
   /** Behind a hollow marker. */
   plot: string;
@@ -54,7 +54,7 @@ export const PRINT: PlotPalette = {
   fontFamily: "Helvetica, Arial, sans-serif",
 };
 
-export interface Curve {
+interface Curve {
   label: string;
   color: DataColor;
   /** A second curve is dashed as well as another colour. */
@@ -69,7 +69,7 @@ export interface Curve {
   unlisted?: boolean;
 }
 
-export interface Panel {
+interface Panel {
   /** Which quantity this is, for whoever asks where it was drawn. */
   key: string;
   label: string;
@@ -86,7 +86,7 @@ export interface Panel {
   level?: number;
 }
 
-export interface PlotSpec {
+interface PlotSpec {
   /** Prefix for clip ids, which are global to a page. */
   id: string;
   width: number;
@@ -106,7 +106,7 @@ export interface PlotSpec {
 /** What is the same for every plot: where it is drawn, and in what. */
 export type Frame = Pick<PlotSpec, "id" | "width" | "height" | "palette" | "text" | "heading">;
 
-export interface PlacedPanel {
+interface PlacedPanel {
   key: string;
   scale: Scale;
   top: number;

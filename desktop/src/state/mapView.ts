@@ -1,13 +1,13 @@
 // How the operator likes the map shown. UI-only, kept across restarts.
 
-import { useSyncExternalStore } from "react";
 import type { LabelMode, Quantity } from "../lib/map/figure";
 import type { Pattern } from "../lib/map/pattern";
+import { newKeptStore, useStore } from "./store.ts";
 
 /** How the spots are shown beside the map. */
 export type SpotsAs = "table" | "chart" | "readings" | "maps";
 
-export interface MapViewState {
+interface MapViewState {
   /** Where the next spot is suggested. */
   pattern: Pattern;
   spotsAs: SpotsAs;
@@ -21,40 +21,12 @@ export interface MapViewState {
   exportPhoto: boolean;
 }
 
-const STORAGE_KEY = "resistamet.map.view";
 const DEFAULTS: MapViewState = { pattern: "free", spotsAs: "table", quantity: "rs", labels: "none", cells: false, exportPhoto: true };
 
-function load(): MapViewState {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    // Without a quantity: earlier versions stored "none chosen" as null.
-    const kept = stored ? (JSON.parse(stored) as Partial<MapViewState>) : {};
-    return { ...DEFAULTS, ...kept, quantity: kept.quantity ?? DEFAULTS.quantity };
-  } catch {
-    return DEFAULTS;
-  }
-}
-
-let state = load();
-const listeners = new Set<() => void>();
-
-export function useMapView(): MapViewState {
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => state,
-    () => state,
-  );
-}
-
-export function setMapView(patch: Partial<MapViewState>): void {
-  state = { ...state, ...patch };
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // fine
-  }
-  for (const listener of listeners) listener();
-}
+const view = newKeptStore("resistamet.map.view", (text): MapViewState => {
+  // Without a quantity: earlier versions stored "none chosen" as null.
+  const kept = text ? (JSON.parse(text) as Partial<MapViewState>) : {};
+  return { ...DEFAULTS, ...kept, quantity: kept.quantity ?? DEFAULTS.quantity };
+});
+export const useMapView = () => useStore(view);
+export const setMapView = (patch: Partial<MapViewState>): void => view.set({ ...view.get(), ...patch });

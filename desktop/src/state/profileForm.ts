@@ -6,12 +6,14 @@
 // next change or when it is asked again. Beside each value stands what it was
 // when Settings was opened, to put back.
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect } from "react";
 import type { ApiClient, Profile } from "../lib/api";
 import { ApiError, reasonText } from "../lib/apiError.ts";
 import { patchIssues, type PatchIssue } from "../lib/patchIssues.ts";
-import { editsAfter, listed, same, withEdit, type Sections } from "../lib/profileEdits.ts";
+import { same } from "../lib/overridesModel.ts";
+import { editsAfter, listed, withEdit, type Sections } from "../lib/profileEdits.ts";
 import { profileChanged } from "./profileRevision.ts";
+import { newStore, useStorePart } from "./store.ts";
 
 export interface FormState {
   username: string;
@@ -43,7 +45,7 @@ const fresh = (username: string): FormState => ({
 });
 
 const forms = new Map<string, FormState>();
-const listeners = new Set<() => void>();
+const changes = newStore(0);
 
 export function formOf(username: string): FormState {
   let form = forms.get(username);
@@ -53,7 +55,7 @@ export function formOf(username: string): FormState {
 
 function update(username: string, change: Partial<FormState>): void {
   forms.set(username, { ...formOf(username), ...change });
-  for (const listener of listeners) listener();
+  changes.set(changes.get() + 1);
 }
 
 /** Read the profile. What it was on opening is forgotten with `opening`. */
@@ -139,11 +141,5 @@ export function valueIn(form: FormState, section: string, key: string): unknown 
 /** Read the profile when Settings opens, and follow it. */
 export function useProfileForm(api: StoreClient, username: string): FormState {
   useEffect(() => void readProfile(api, username, true), [api, username]);
-  return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    () => formOf(username),
-  );
+  return useStorePart(changes, () => formOf(username));
 }

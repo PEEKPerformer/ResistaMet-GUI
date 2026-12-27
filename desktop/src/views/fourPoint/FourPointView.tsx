@@ -5,6 +5,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AskedStrip, TodaysSamples } from "../../frame";
+import { fileName } from "../../lib/format";
 import { askedOfSpot } from "../../lib/map/correctionWords";
 import { useSession } from "../../state/session";
 import { Notice } from "../../ui";
@@ -48,7 +49,7 @@ export function FourPointView() {
       pane={<MapPane fp={fp} photo={photo} selected={selected} onSelect={setSelected} />}
       strip={
         run.running ? (
-          <AskedStrip asked={run.panel.values === null ? ["not seen by this window"] : askedOfSpot(fp.measurement, fp.foundCurrent)} file={path?.split(/[\\/]/).at(-1)} />
+          <AskedStrip asked={run.panel.values === null ? ["not seen by this window"] : askedOfSpot(fp.measurement, fp.foundCurrent)} file={fileName(path)} />
         ) : (
           <SpotStrip ref={strip} fp={fp} />
         )

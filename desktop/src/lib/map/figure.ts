@@ -49,11 +49,11 @@ export function edgeError(spot: Pick<MapSpot, "relative_error" | "relative_error
   return null;
 }
 
-export function hasPosition(spot: Pick<MapSpot, "x_mm" | "y_mm">): spot is { x_mm: number; y_mm: number } {
+function hasPosition(spot: Pick<MapSpot, "x_mm" | "y_mm">): spot is { x_mm: number; y_mm: number } {
   return typeof spot.x_mm === "number" && typeof spot.y_mm === "number" && Number.isFinite(spot.x_mm) && Number.isFinite(spot.y_mm);
 }
 
-export interface Palette {
+interface Palette {
   background: string;
   mapBackground: string;
   sampleFill: string;
@@ -108,17 +108,15 @@ export interface FigureModel {
   palette: Palette;
 }
 
-export interface FigureLayout {
+interface FigureLayout {
   scene: Scene;
-  view: Viewport;
-  mapBox: Box;
   scale: ColorScale;
   /** Spots that are drawn, in drawing order, with their figure positions. */
   placed: { spot: MapSpot; at: Point }[];
 }
 
-export const FIGURE_WIDTH = 640;
-export const FIGURE_HEIGHT = 460;
+const FIGURE_WIDTH = 640;
+const FIGURE_HEIGHT = 460;
 const MAP_BOX: Box = { x: 16, y: 56, width: 504, height: 360 };
 const MARKER_RADIUS = 7;
 const BAR = { x: MAP_BOX.x + MAP_BOX.width + 24, y: MAP_BOX.y + 28, width: 14, height: MAP_BOX.height - 56 };
@@ -140,7 +138,7 @@ export function figureHalfExtents(outline: Outline, photo: FigurePhoto | null, s
   return { x: half, y: half };
 }
 
-export function figureViewport(outline: Outline, photo: FigurePhoto | null, spots: MapSpot[]): Viewport {
+function figureViewport(outline: Outline, photo: FigurePhoto | null, spots: MapSpot[]): Viewport {
   const half = figureHalfExtents(outline, photo, spots);
   // A bounded sample gets air around it; a photograph fills the box.
   const margin = outline.shape === "unbounded" ? 0 : 0.06 * Math.max(half.x, half.y);
@@ -310,8 +308,6 @@ export function layoutFigure(model: FigureModel): FigureLayout {
 
   return {
     scene: { width: FIGURE_WIDTH, height: FIGURE_HEIGHT, fontFamily: palette.fontFamily, background: palette.background, clips, prims },
-    view,
-    mapBox: MAP_BOX,
     scale,
     placed,
   };

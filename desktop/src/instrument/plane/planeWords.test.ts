@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { amps, volts } from "./asks.fixture.ts";
 import { envelopeOf } from "./envelope.ts";
 import type { Ask, Reading } from "./operating.ts";
 import { askWords, planeDescription, sourceText, type LastRun } from "./planeWords.ts";
@@ -24,12 +25,6 @@ const M2420 = envelopeOf({
     [63, 1.05],
   ],
 });
-const amps = (level: number | null, limit: number | null): Ask => ({
-  source: "current",
-  drive: { kind: "level", level },
-  limit,
-});
-const volts = (level: number, limit: number): Ask => ({ source: "voltage", drive: { kind: "level", level }, limit });
 const last: LastRun = { name: "wafer A2", ohms: 102.47, ask: amps(1e-3, 5) };
 
 /** As it reads, with ordinary spaces; "!" marks a line that asks for a look. */

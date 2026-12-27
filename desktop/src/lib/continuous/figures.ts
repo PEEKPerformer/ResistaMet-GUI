@@ -25,7 +25,7 @@ function toDigitsOf(value: number | null | undefined, u: number | null | undefin
 }
 
 /** Two figures: neither a spread nor a percentage is known better. */
-const percent = (value: number): string => `${toSignificant(value, 2)} %`;
+export const percent = (value: number): string => `${toSignificant(value, 2)} %`;
 
 /** Mean, spread, extremes and drift of a run so far. A figure that does not
  *  exist yet keeps its place, so that nothing moves when it comes. */

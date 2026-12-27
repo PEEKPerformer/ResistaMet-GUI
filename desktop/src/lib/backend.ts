@@ -2,6 +2,8 @@
 // plain browser (UI development against `python -m resistamet_gui.api`) the
 // page is told through the query string and remembers it.
 
+import { inTauri, invokeShell } from "../shell/tauri";
+
 export interface BackendInfo {
   url: string;
   token: string;
@@ -9,15 +11,6 @@ export interface BackendInfo {
 }
 
 const STORAGE_KEY = "resistamet.backend";
-
-function inTauri(): boolean {
-  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-}
-
-async function fromTauri(): Promise<BackendInfo> {
-  const { invoke } = await import("@tauri-apps/api/core");
-  return invoke<BackendInfo>("backend_info");
-}
 
 function fromBrowser(): BackendInfo | null {
   const params = new URLSearchParams(window.location.search);
@@ -34,7 +27,7 @@ function fromBrowser(): BackendInfo | null {
 
 /** Resolve the backend once; callers cache the promise. */
 export async function discoverBackend(): Promise<BackendInfo> {
-  if (inTauri()) return fromTauri();
+  if (inTauri()) return invokeShell<BackendInfo>("backend_info");
   const info = fromBrowser();
   if (!info) {
     throw new Error(

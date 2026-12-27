@@ -209,20 +209,6 @@
   stroke-linecap: round;
 }
 
-.turned {
-  fill: none;
-  stroke: var(--ink-2);
-  stroke-width: 4.6;
-  stroke-linecap: round;
-}
-
-.turnedCore {
-  fill: none;
-  stroke: var(--glass);
-  stroke-width: 2.4;
-  stroke-linecap: round;
-}
-
 /* --- the words in the quadrant a passive sample never uses ----------------- */
 
 .words {

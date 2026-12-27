@@ -101,7 +101,7 @@ function splitRow(line: string): string[] {
 }
 
 /** How a sweep file is drawn: current against voltage, one trace per leg. */
-export interface SweepPreview {
+interface SweepPreview {
   x: string;
   y: string;
   /** Row ranges, `to` exclusive: one for a one-way sweep, two for up-down. */

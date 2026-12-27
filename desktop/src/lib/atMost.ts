@@ -1,7 +1,7 @@
 // Runs something at most once in an interval, and never loses the last call:
 // what came in between is caught up with when the interval is over.
 
-export interface Paced {
+interface Paced {
   /** Now, if the interval allows it; otherwise as soon as it does. */
   call: () => void;
   /** Now, whatever ran before. */

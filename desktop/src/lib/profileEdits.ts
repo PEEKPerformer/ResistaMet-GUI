@@ -3,7 +3,7 @@
 
 export type Sections = Record<string, Record<string, unknown>>;
 
-export const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+import { same } from "./overridesModel.ts";
 
 /** `edits` with one value set. Setting back what is stored is no edit. */
 export function withEdit(edits: Sections, stored: Sections, section: string, key: string, value: unknown): Sections {

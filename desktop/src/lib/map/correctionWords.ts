@@ -9,7 +9,7 @@ import { hasFactor, sizeWords, type SampleSize } from "./sampleSize.ts";
 
 type Facts = Pick<SpotPreflight, "correction" | "factor_rows" | "centre_error" | "edge_warn_pct">;
 
-export interface CorrectionWords {
+interface CorrectionWords {
   method: "K" | "F84";
   /** "Rs = 4.516 × V/I". */
   formula: string;
@@ -44,7 +44,7 @@ function rhoWords(c: Facts["correction"]): string {
   return `${rho}, from ${toSignificant(c.temperature_c, 3)} °C to 23 °C for ${c.dopant_type}-type Si`;
 }
 
-export interface Caution {
+interface Caution {
   title: string;
   text: string;
 }

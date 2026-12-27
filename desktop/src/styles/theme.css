@@ -22,7 +22,6 @@
   --round-glass: 7px;
 
   --time-key: 80ms; /* a key going down */
-  --time-plane: 280ms; /* the limit box following a setting */
   --time-lead: 900ms; /* a lead travelling to its next contact, once */
   --motion: cubic-bezier(0.2, 0, 0, 1);
 

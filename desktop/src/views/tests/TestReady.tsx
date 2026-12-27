@@ -14,6 +14,7 @@ import { KeepAsTest } from "./KeepAsTest";
 import type { NamedRun } from "./TestParts";
 import { TestPage } from "./TestPage";
 import styles from "./tests.module.css";
+import { sentence } from "../../lib/format";
 
 export function TestReady({ run, test }: NamedRun) {
   const { definition } = test;
@@ -65,7 +66,6 @@ export function Findings({ mode, record, against = false, onPutBack }: { mode: M
   );
 }
 
-const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** Modes measured through two ends. The others draw their own contacts. */
 const LEADS: Partial<Record<Mode, string | null>> = { resistance: "res_measurement_type", sweep: "sweep_measurement_type", source_v: null, source_i: null };

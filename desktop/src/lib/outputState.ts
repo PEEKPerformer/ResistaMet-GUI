@@ -11,7 +11,7 @@ import { clockTime, formatElapsed, formatEngineering } from "./format.ts";
 import { readingLeft, runGoing } from "./runState.ts";
 
 /** Touch threshold where a profile has none: IEC 61010-1's 30 V. */
-export const TOUCH_V = 30;
+const TOUCH_V = 30;
 
 /** The most the leads can carry with these settings, in volts: the voltage
  *  sourced, or the limit a current source runs up to when the circuit opens.

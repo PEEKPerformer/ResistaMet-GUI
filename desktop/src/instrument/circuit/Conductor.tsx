@@ -7,7 +7,7 @@ import type { Look } from "./report";
 import { TERMINALS, type TerminalBlock } from "./wiringLayout";
 import styles from "./circuit.module.css";
 
-export type LeadKind = "force" | "sense";
+type LeadKind = "force" | "sense";
 
 export const isLive = (look: Look | null): boolean => look === "live" || look === "hazard";
 

@@ -1,20 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { contrast, luminance } from "../../styles/contrast.fixture.ts";
 import { colorScale, inkOn, resistanceRamp, viridis } from "./colormap.ts";
-
-/** WCAG 2.2 relative luminance. */
-function luminance(hex: string): number {
-  const [r, g, b] = [1, 3, 5].map((at) => {
-    const c = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-}
-
-function contrast(a: string, b: string): number {
-  const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y) as [number, number];
-  return (high + 0.05) / (low + 0.05);
-}
 
 const SCALE = Array.from({ length: 101 }, (_, i) => i / 100);
 

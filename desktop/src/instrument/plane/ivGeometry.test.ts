@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { sweep } from "./asks.fixture.ts";
 import {
   curveFrame,
   fitEnds,
@@ -13,7 +14,7 @@ import {
   type Leg,
   type Window,
 } from "./ivGeometry.ts";
-import type { Ask } from "./operating.ts";
+import type { } from "./operating.ts";
 
 const leg = (points: [number, number][], direction: Leg["direction"] = "forward", stopped: number[] = []): Leg => ({
   direction,
@@ -22,11 +23,6 @@ const leg = (points: [number, number][], direction: Leg["direction"] = "forward"
   compliance: points.map((_, k) => (stopped.includes(k) ? "I_COMP" : "OK")),
 });
 const real = (points: (CurvePoint | null)[]): CurvePoint[] => points.filter((p) => p !== null);
-const sweep = (source: Ask["source"], start: number, stop: number, limit: number): Ask => ({
-  source,
-  drive: { kind: "sweep", start, stop },
-  limit,
-});
 
 const AREA = { left: 0, top: 0, right: 100, bottom: 100 };
 const TEN = { min: 0, max: 10, log: false };

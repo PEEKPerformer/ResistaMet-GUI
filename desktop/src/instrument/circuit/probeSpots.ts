@@ -55,7 +55,7 @@ export function rangeLabels(min: number, max: number, unit: string): { low: stri
 }
 
 /** A coordinate with a real minus sign: "−18.7". */
-export function signed(value: number, decimals = 1): string {
+function signed(value: number, decimals = 1): string {
   const text = Math.abs(value).toFixed(decimals);
   return value < 0 && Number(text) !== 0 ? `−${text}` : text;
 }

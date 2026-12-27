@@ -28,6 +28,16 @@ export function Group({ title, children }: { title: string; children: ReactNode 
   );
 }
 
+/** One of a <dl>. */
+export function Fact({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd>{value}</dd>
+    </div>
+  );
+}
+
 export interface FieldGroupProps extends Pick<FieldsProps, "stored" | "model" | "specs"> {
   title?: string | undefined;
 }

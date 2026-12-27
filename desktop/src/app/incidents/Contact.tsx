@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { LostContact } from "../../frame";
-import { clockTime, formatElapsed } from "../../lib/format";
+import { clockTime, fileName, formatElapsed } from "../../lib/format";
 import { useLatestSample } from "../../state/samples";
 import { noteSeenOff, useSession } from "../../state/session";
 import { Key, Notice } from "../../ui";
@@ -15,7 +15,7 @@ const TRYING = "Trying again every 2 s.";
 export function RunOutOfReach() {
   const latest = useLatestSample();
   const { runs, seenOffAt } = useSession();
-  const file = runs.going?.path?.split(/[\\/]/).at(-1);
+  const file = fileName(runs.going?.path);
   const kept = file ? `Its rows are in ${file}.` : "No data file had been reported.";
   const at = latest ? formatElapsed(latest.elapsedS) : null;
   if (seenOffAt !== null) {

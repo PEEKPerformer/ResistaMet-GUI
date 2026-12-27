@@ -30,7 +30,7 @@ export function wiresOf(mode: TimedMode, settings: Settings): 2 | 4 {
   return mode === "resistance" && settings.res_measurement_type === "4-wire" ? 4 : 2;
 }
 
-export function cableNullOf(settings: Settings): number {
+function cableNullOf(settings: Settings): number {
   const ohms = settings.res_cable_null;
   return typeof ohms === "number" ? ohms : 0;
 }
@@ -68,7 +68,7 @@ export function lessNull(settings: Settings): string | null {
   return ohms > 0 ? `less ${setting(ohms, "Ω")} cable null` : null;
 }
 
-export interface LimitWords {
+interface LimitWords {
   title: string;
   meaning: string;
 }

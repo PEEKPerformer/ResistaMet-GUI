@@ -6,18 +6,20 @@
 
 import { useState } from "react";
 import { useApi } from "../../app/AppContext";
+import { useKept } from "../../components/plot/useRemembered";
 import { WIRING } from "../../lib/profileFields";
 import { ApiError } from "../../lib/apiError";
 import { Drawing, type Draw } from "../../frame";
 import type { ConnectionDiagnosis, InstrumentInfo, ScanReply, VisaBackend } from "../../generated/session";
 import { Plane } from "../../instrument/plane/Plane";
 import { identityOf } from "../../lib/idn";
-import { same, wiringOf, type Wiring } from "../../lib/profileEdits";
+import { same } from "../../lib/overridesModel";
+import { wiringOf, type Wiring } from "../../lib/profileEdits";
 import { formatEngineering } from "../../lib/format";
 import { setIdentifiedInstrument, useSession } from "../../state/session";
 import { Key, Notice, Reason, Segmented, TextField } from "../../ui";
-import { useForm, useKept } from "./form";
-import { Group, Section } from "./Section";
+import { useForm } from "./form";
+import { Fact, Group, Section } from "./Section";
 import styles from "./settings.module.css";
 import { useAsk } from "./useAsk";
 
@@ -203,15 +205,6 @@ export function Instrument() {
 const reachOf =
   (limits: InstrumentInfo, hazardV: number): Draw =>
   (size) => <Plane face="small" {...size} limits={limits} ask={null} reported={{ source: false, limit: false }} output="off" reading={null} recent={null} hazardV={hazardV} />;
-
-function Fact({ label, value }: { label: string; value: string }) {
-  return (
-    <div>
-      <dt>{label}</dt>
-      <dd>{value}</dd>
-    </div>
-  );
-}
 
 export function Fault({ diagnosis }: { diagnosis: ConnectionDiagnosis }) {
   return (

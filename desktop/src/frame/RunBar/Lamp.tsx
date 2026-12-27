@@ -21,7 +21,7 @@ export function Lamp({ output, draw }: { output: Output; draw?: Draw | undefined
         </div>
       </div>
       {/* The word alone is announced; the volts change with every reading. */}
-      <div className={styles.announced} role="status">
+      <div className="spoken" role="status">
         {output.state === "unconnected" ? "Instrument" : "Output"} {word.toLowerCase()}
       </div>
     </div>

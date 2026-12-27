@@ -31,7 +31,7 @@ const LENGTH_EXPONENT: Record<string, number> = { cm: -2, mm: -3, um: -6, "µm":
 
 const NUMBER = /^([-+]?)(\d+\.?\d*|\.\d+)(?:[eE]([-+]?\d+))?\s*(\S*)$/;
 
-export interface EngineeringGrammar {
+interface EngineeringGrammar {
   /** The field's unit. When given it is the only unit that may be typed;
    *  without one no unit may be typed at all. */
   unit?: string | undefined;

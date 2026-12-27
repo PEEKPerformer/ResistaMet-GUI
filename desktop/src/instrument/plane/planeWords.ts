@@ -32,7 +32,7 @@ export function figure(value: number, unit: string, digits = 4): string {
 }
 
 /** A line of text with the part that matters set apart. */
-export interface Line {
+interface Line {
   text: (string | { strong: string })[];
   /** Worth a second look before Start. */
   attention: boolean;

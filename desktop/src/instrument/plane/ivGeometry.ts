@@ -40,7 +40,7 @@ const DIGITS = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
 
 /** The next round number away from zero, so that the scale holds still while
  *  points come in. */
-export function roundOut(x: number): number {
+function roundOut(x: number): number {
   if (x === 0) return 0;
   const power = 10 ** Math.floor(Math.log10(Math.abs(x)));
   const digit = Math.abs(x) / power;
@@ -132,7 +132,7 @@ export function legPaths(
   return { line, dots, stopped };
 }
 
-export const ring = (x: number, y: number, r: number): string =>
+const ring = (x: number, y: number, r: number): string =>
   `M${at(x - r, y)}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
 
 /** Where along a drawn leg an arrowhead goes, and which way it points: `share`

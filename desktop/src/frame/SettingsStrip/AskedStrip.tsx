@@ -8,11 +8,9 @@ export interface AskedStripProps {
   asked: readonly string[];
   /** The file's name. */
   file?: string | undefined;
-  /** "1 260 rows in it". */
-  rows?: string | undefined;
 }
 
-export function AskedStrip({ asked, file, rows }: AskedStripProps) {
+export function AskedStrip({ asked, file }: AskedStripProps) {
   return (
     <section className={styles.strip} aria-label="Asked settings">
       <span className={styles.quiet}>Asked</span>
@@ -24,7 +22,6 @@ export function AskedStrip({ asked, file, rows }: AskedStripProps) {
       {file ? (
         <p className={styles.file}>
           <b>{file}</b>
-          {rows ? <span className={styles.quiet}> {rows}</span> : null}
         </p>
       ) : null}
     </section>
