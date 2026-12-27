@@ -524,23 +524,19 @@ class TestThicknessCorrection:
         # w/S = 0.39
         assert f_thickness_correction(thickness_cm=0.039, spacing_cm=0.1) == 1.000
 
-    @pytest.mark.parametrize("w_over_s,expected,tol", [
-        (0.5, 0.997, 1e-3),
-        (0.6, 0.992, 1e-3),
-        (0.7, 0.982, 1e-3),
-        (0.8, 0.966, 1e-3),
-        (0.9, 0.944, 2.5e-3),
-        (1.0, 0.921, 1e-3),
-    ])
-    def test_against_table_4(self, w_over_s, expected, tol):
-        s = 0.1
-        w = w_over_s * s
-        # The X1.1 closed form agrees with the printed table to 6 parts in
-        # 1e4 except at w/S = 0.9, where it gives 0.9460 against the
-        # printed 0.944. Smits's Table III (below) brackets that point at
-        # 0.9600 and 0.9214 and agrees with the closed form to 2e-4, so the
-        # printed 0.944 is the odd one out.
-        assert f_thickness_correction(w, s) == pytest.approx(expected, abs=tol)
+    @pytest.mark.parametrize("w_over_s, expected", [
+        (0.5, 0.997), (0.6, 0.992), (0.7, 0.982), (0.8, 0.966), (1.0, 0.921)])
+    def test_against_table_4(self, w_over_s, expected):
+        # X1.2: the equation agrees with the table "to 6 parts in 10^4 or
+        # better", w/S = 0.9 excepted.
+        assert f_thickness_correction(w_over_s * 0.1, 0.1) == pytest.approx(expected, rel=6.5e-4)
+
+    @pytest.mark.parametrize("w_over_s, expected", [(0.9, 0.9460), (1.0, 0.9216)])
+    def test_against_the_values_x1_2_quotes(self, w_over_s, expected):
+        """F84-02 Appendix X1.2 gives what its equation yields at the two
+        points where that differs most from the tables: 0.944 is printed in
+        Table 4 for w/S = 0.9, a linear interpolation it calls an error."""
+        assert f_thickness_correction(w_over_s * 0.1, 0.1) == pytest.approx(expected, abs=5e-5)
 
     # Smits 1958, Table III: F(w/s) from Uhlir, to four places.
     @pytest.mark.parametrize("w_over_s,expected", [
@@ -653,30 +649,22 @@ class TestResistivityF84:
         assert result.rho_23 is None  # no T or dopant supplied
         assert result.f_w_s == 1.000
 
-    def test_f_sp_is_applied(self):
-        baseline = calculate_resistivity_f84(50.0, 0.1, 0.001)
-        with_fsp = calculate_resistivity_f84(50.0, 0.1, 0.001, f_sp=1.05)
-        assert with_fsp.rho_T == pytest.approx(baseline.rho_T * 1.05)
+    def test_a_wafer_worked_by_hand_from_the_printed_tables(self):
+        """F84-02, sections 13.3 to 13.8, for R = 10.2 Ohm on n-type silicon.
 
-    def test_diameter_applies_f2(self):
-        # S/D = 0.05 -> F2 = 4.436 instead of 4.532.
-        s, w = 0.1, 0.001  # cm; w/S = 0.01 < 0.4 so F(w/S) = 1
-        result = calculate_resistivity_f84(50.0, s, w, diameter_cm=s / 0.05)
-        expected = 4.436 * w * 50.0
-        assert result.rho_T == pytest.approx(expected, rel=1e-3)
-        assert result.f2 == pytest.approx(4.436, abs=1e-3)
-
-    def test_temperature_correction_applied(self):
-        # rho ~ 1 Ω·cm n-type at 25 C: C_T = 0.00736.
-        # F_T = 1 - 0.00736 * (25 - 23) = 0.98528.
-        R = 1.0 / (4.532 * 0.001)  # makes rho(T) ~ 1
+        S = 0.1 cm and D = 1 cm: S/D = 0.1, F2 = 4.171 (Table 3).
+        w = 0.1 cm: w/S = 1.0, F(w/S) = 0.9216 (Appendix X1.2). F_sp = 1.02.
+        F = 4.171 x 0.1 x 0.9216 x 1.02 = 0.392087 cm, rho(T) = 3.99929 Ohm cm.
+        C_T = 0.00785 at 4.0 Ohm cm (Table 5). At 25 C, F_T = 1 - 2 C_T =
+        0.98430 and rho(23) = 3.93650 Ohm cm.
+        """
         result = calculate_resistivity_f84(
-            R, spacing_cm=0.1, thickness_cm=0.001,
-            temperature_c=25.0, dopant_type='n',
-        )
-        assert result.rho_23 is not None
-        assert result.f_T == pytest.approx(0.98528, abs=1e-4)
-        assert result.rho_23 == pytest.approx(result.rho_T * 0.98528, rel=1e-3)
+            10.2, spacing_cm=0.1, thickness_cm=0.1, diameter_cm=1.0, f_sp=1.02,
+            temperature_c=25.0, dopant_type='n')
+        assert result.geometric_factor == pytest.approx(0.392087, rel=5e-5)
+        assert result.rho_T == pytest.approx(3.99929, rel=5e-5)
+        assert result.f_T == pytest.approx(0.98430, abs=1e-5)
+        assert result.rho_23 == pytest.approx(3.93650, rel=5e-5)
 
     def test_invalid_inputs_propagate_nan(self):
         result = calculate_resistivity_f84(float('nan'), 0.1, 0.001)
