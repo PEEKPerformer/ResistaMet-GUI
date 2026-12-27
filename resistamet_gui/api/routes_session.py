@@ -14,6 +14,7 @@ from pydantic import (BaseModel, ConfigDict, Field, StrictBool, StringConstraint
                       ValidationError, model_validator)
 
 from ..constants import MAX_WAIT_S
+from ..safety import silence_for_today
 from ..schema.settings_modes import RunRequest
 from ..schema.spots import LABEL_PATTERN
 from ..session.manager import MeasurementSession, SessionBusy
@@ -363,11 +364,11 @@ def answer_prompt(body: AnswerRequest, request: Request,
     silence, owner = {}, None
     if body.prompt_id == pending['prompt_id'] and pending['kind'] == 'safety_voltage_ack':
         fields = _safety_fields(body.fields)
-        if body.choice == 'acknowledge' and not is_practising():
+        if body.choice == 'acknowledge' and fields.silence_today and not is_practising():
             # Agreed to for a made-up voltage, it must not cover a real one.
             detail = pending['detail']
-            silence = fields.profile_change(
-                time.time(), detail['voltage_v'] if detail['only_if_sense_lead_off'] else None)
+            silence = silence_for_today(time.time(), detail['voltage_v'],
+                                        detail['only_if_sense_lead_off'])
         if silence:
             if request.app.state.api.stored_config is None:
                 # Given profiles and no config: there is nowhere to keep the

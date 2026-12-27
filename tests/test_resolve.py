@@ -1,10 +1,12 @@
 """Resolver behaviour beyond parity: strict checks, issues, derived values."""
 import copy
 import math
+import time
 
 import pytest
 
 from resistamet_gui.constants import DEFAULT_SETTINGS
+from resistamet_gui.safety import silence_for_today
 from resistamet_gui.schema.resolve import allowed_override_keys, resolve_run_settings
 from resistamet_gui.schema.settings_common import SafetySettings
 from resistamet_gui.schema.settings_modes import MODE_MODELS
@@ -152,7 +154,7 @@ class TestSafetyGroupIsProfileOwned:
     a run request may not arrange never to be asked."""
 
     SAFETY_OVERRIDES = [
-        {'safety_voltage_warn_silenced': True},
+        {'safety_voltage_warn_silenced_v': 1100.0},
         {'safety_voltage_warn_silenced_until': 4102444800.0},
         {'safety_voltage_warn_v': 200.0},
         {'safety_voltage_warn_v': 0.0},  # 0 disables the check
@@ -160,7 +162,7 @@ class TestSafetyGroupIsProfileOwned:
 
     def _hazardous(self, profile):
         profile['measurement'].update({
-            'safety_voltage_warn_v': 30.0, 'safety_voltage_warn_silenced': False})
+            'safety_voltage_warn_v': 30.0, 'safety_voltage_warn_silenced_v': None})
         return profile
 
     @pytest.mark.parametrize("override", SAFETY_OVERRIDES)
@@ -179,27 +181,29 @@ class TestSafetyGroupIsProfileOwned:
                                          {'vsource_voltage': 60.0, **override}, strict=True)
         measurement = resolved.settings['measurement']
         assert measurement['safety_voltage_warn_v'] == 30.0
-        assert measurement['safety_voltage_warn_silenced'] is False
+        assert measurement['safety_voltage_warn_silenced_v'] is None
         assert resolved.hazard.hazardous
         assert resolved.hazard.threshold_v == 30.0
 
     def test_a_profile_without_the_keys_gains_none_from_a_request(self, profile):
-        del profile['measurement']['safety_voltage_warn_silenced']
+        del profile['measurement']['safety_voltage_warn_silenced_v']
         resolved = resolve_run_settings(profile, 'source_v',
-                                         {'safety_voltage_warn_silenced': True}, strict=True)
-        assert 'safety_voltage_warn_silenced' not in resolved.settings['measurement']
+                                         {'safety_voltage_warn_silenced_v': 1100.0}, strict=True)
+        assert 'safety_voltage_warn_silenced_v' not in resolved.settings['measurement']
 
     @pytest.mark.parametrize("mode", sorted(MODE_MODELS))
     def test_no_mode_offers_a_safety_key(self, mode):
         assert not set(SafetySettings.model_fields) & allowed_override_keys(mode)
 
-    def test_the_profile_s_own_silenced_flag_still_resolves(self, profile):
-        """Silencing is the profile owner's decision and stays one."""
-        profile['measurement']['safety_voltage_warn_silenced'] = True
+    def test_the_profile_s_own_silence_still_resolves(self, profile):
+        """Silencing is the profile owner's decision and stays one. A key from
+        when it could be for ever stands in the way of nothing."""
+        given = silence_for_today(time.time(), 60.0)
+        profile['measurement'].update(given, safety_voltage_warn_silenced=True)
         resolved = resolve_run_settings(profile, 'source_v',
                                          {'vsource_voltage': 60.0}, strict=True)
-        assert resolved.ok
-        assert resolved.settings['measurement']['safety_voltage_warn_silenced'] is True
+        assert resolved.issues == []
+        assert given.items() <= resolved.settings['measurement'].items()
 
     def test_a_threshold_the_settings_dialog_can_save_still_runs(self, profile):
         """The dialog goes to 1100 V; at le=200 a 250 V profile failed every

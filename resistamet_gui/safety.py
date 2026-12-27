@@ -9,13 +9,10 @@ with a hot output.
 
 This module exposes a pure-data check the GUI uses to decide whether
 to warn before a measurement starts. Threshold is per-user-profile
-(``safety_voltage_warn_v``, default 30 V; ``0`` disables). A sticky
-``safety_voltage_warn_silenced`` lets power users acknowledge once
-and never see the modal again — the Settings dialog has a re-enable
-toggle so paranoid users / new technicians can flip warnings back on
-without JSON editing. ``safety_voltage_warn_silenced_until`` silences
-it for a while instead: a Unix time after which the warning is back on
-its own. :func:`warning_silenced` is the one place either is read.
+(``safety_voltage_warn_v``, default 30 V; ``0`` disables). Whoever
+answers the question can have it left out for the rest of the day, up
+to the voltage it showed: :func:`silence_for_today` is what is stored
+for that, and :func:`covering_silence` the one place that goes by it.
 
 The *compliance* voltage matters, not the sourced — an open-circuit
 current source swings up to compliance, so even a 1 mA test current
@@ -35,7 +32,8 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Mapping, Optional, Tuple
+from datetime import datetime, timedelta
+from typing import Dict, Mapping, NamedTuple, Optional, Tuple
 
 
 # Default human-touch-safety threshold. IEC 61010-1 calls 30 V DC the
@@ -56,11 +54,12 @@ AUTO_OHMS_MAX_V = 21.0
 #: the instrument's own limit bounds when the model is not known.
 FAMILY_MAX_SOURCE_V = 1100.0
 
-#: The longest a timed silence may run. A year is long enough for anyone who
-#: means "for now"; anyone who means "for ever" has the sticky flag.
-MAX_SILENCE_DAYS = 365.0
-
-SECONDS_PER_DAY = 86400.0
+#: Where a profile keeps a silence: until when, as a Unix time, and up to how
+#: many volts. By whether it is about lost sense leads alone.
+SILENCE_KEYS = {
+    False: ('safety_voltage_warn_silenced_until', 'safety_voltage_warn_silenced_v'),
+    True: ('safety_sense_lead_silenced_until', 'safety_sense_lead_silenced_v'),
+}
 
 
 @dataclass(frozen=True)
@@ -248,84 +247,84 @@ def check_run(settings: Mapping, mode: str, by_a_person: bool,
         settings, mode, None if by_a_person else agent_threshold_v(settings), instrument)
 
 
-def warning_silenced(settings: Mapping, now: float, check: Optional[HazardCheck] = None) -> bool:
-    """Whether the profile has silenced the touch-safety warning at ``now``.
+class Silence(NamedTuple):
+    """A person's word not to be asked again, until a Unix time and up to a voltage."""
 
-    A ``check`` that only a lost sense lead takes past the threshold has a
-    silence of its own, ``safety_sense_lead_silenced_until``. Whoever runs a
-    1 V sweep thirty times a day can stop that question, and is still asked
-    before a voltage they set. It covers no more than the voltage it was given
-    for, ``safety_sense_lead_silenced_v``: another model can do more. While the
-    model is not known it holds, and the run compares again (:func:`agreed_v`).
+    until: float
+    volts: float
 
-    Silenced when ``safety_voltage_warn_silenced`` is set, or while
-    ``safety_voltage_warn_silenced_until`` (Unix time) is still ahead of
-    ``now``. An expired time is simply ignored rather than cleared, so
-    nothing has to write the profile for the warning to come back.
 
-    The session runs and the PySide6 window both ask here, so the two
-    cannot disagree about whether a person is warned. A run an agent
-    started never asks at all: the silence is a person's choice for their
-    own runs (``docs/design/mcp_layer.md`` M5).
+def _end_of_day(now: float) -> float:
+    """The next local midnight: 23 or 25 hours on, where the clocks change."""
+    tomorrow = datetime.fromtimestamp(now).date() + timedelta(days=1)
+    return datetime.combine(tomorrow, datetime.min.time()).timestamp()
 
-    Args:
-        settings: The full settings mapping, with a 'measurement'
-            sub-mapping, as for :func:`is_potentially_hazardous`.
-        now: The current Unix time, passed in so callers and tests decide
-            the clock.
+
+def silence_for_today(now: float, volts: float, about_sense_leads: bool = False) -> Dict[str, float]:
+    """The ``measurement`` keys that keep the question away until midnight, for
+    runs up to ``volts``, the voltage it showed.
+
+    ``about_sense_leads``: only where a lost sense lead alone takes a run past
+    the threshold. Whoever runs a 1 V sweep thirty times a day can stop that
+    question, and is still asked before a voltage they set.
+    """
+    return dict(zip(SILENCE_KEYS[about_sense_leads], (_end_of_day(now), volts)))
+
+
+def silence_in_force(settings: Mapping, now: float,
+                     about_sense_leads: bool = False) -> Optional[Silence]:
+    """The profile's silence at ``now``, if it has one.
+
+    One that names no voltage, or would last beyond today, is none: before,
+    "don't ask again" was for any voltage and could be for ever. A silence that
+    has run out is ignored, not cleared, so nothing has to write the profile
+    for the question to come back.
     """
     m = settings.get('measurement', {}) if isinstance(settings, Mapping) else {}
-    if bool(m.get('safety_voltage_warn_silenced', False)):
-        return True
-    until = silenced_until(settings, check)
-    return until is not None and until > now
-
-
-def silenced_until(settings: Mapping, check: Optional[HazardCheck] = None) -> Optional[float]:
-    """When a timed silence that covers ``check`` runs out, as a Unix time,
-    past or not.
-
-    None when there is none, or when the warning is silenced for good, which
-    has no end.
-    """
-    m = settings.get('measurement', {}) if isinstance(settings, Mapping) else {}
-    if bool(m.get('safety_voltage_warn_silenced', False)):
+    until, volts = found = [m.get(key) for key in SILENCE_KEYS[about_sense_leads]]
+    if not all(isinstance(value, (int, float)) and not isinstance(value, bool)
+               and math.isfinite(value) for value in found):
         return None
-    ends = [m.get('safety_voltage_warn_silenced_until')]
-    if check is not None and check.only_if_sense_lead_off and _lead_silence_v(m) >= (
-            check.voltage_v if check.model_known else 0.0):
-        ends.append(m.get('safety_sense_lead_silenced_until'))
-    return max((float(end) for end in ends if isinstance(end, (int, float))
-                and not isinstance(end, bool) and math.isfinite(end)), default=None)
+    return Silence(until, volts) if now < until <= _end_of_day(now) else None
+
+
+def covering_silence(settings: Mapping, now: float, check: HazardCheck) -> Optional[Silence]:
+    """The silence that stands for a person's answer to ``check``; None: ask.
+
+    It covers no voltage above the one it was given for: other settings, or
+    another model, can do more. While the model is not known the largest only
+    stands in for it, so the silence is held against what the settings ask
+    for, and the run compares again (:func:`agreed_v`).
+
+    The session runs and the PySide6 window both ask here, so the two cannot
+    disagree about whether a person is asked. For a run an agent started it
+    does not count: it is a person's choice for their own runs
+    (``docs/design/mcp_layer.md`` M5).
+    """
+    needed = check.voltage_v if check.model_known else check.asked_v
+    # Hazardous or not: where this model stays low, another may not.
+    on_sense_leads = check.asked_v < min(check.voltage_v, check.threshold_v)
+    given = [silence_in_force(settings, now),
+             silence_in_force(settings, now, about_sense_leads=True) if on_sense_leads else None]
+    return max((silence for silence in given if silence and silence.volts >= needed),
+               key=lambda silence: silence.volts, default=None)
 
 
 def may_go_unasked(settings: Mapping, now: float) -> bool:
     """Whether a person has arranged that some voltage of 30 V or more goes
     unasked in the runs they start: by either silence, or by a threshold that
     is off or higher. It was arranged for the voltages that person sets."""
-    m = settings['measurement']
-    lead_silence = m.get('safety_sense_lead_silenced_until')
-    return (warning_silenced(settings, now)
-            or isinstance(lead_silence, (int, float)) and lead_silence > now
-            or m.get('safety_voltage_warn_v', DEFAULT_THRESHOLD_V) != agent_threshold_v(settings))
-
-
-def _lead_silence_v(m: Mapping) -> float:
-    """What the silence about sense leads was given for; -1 when it does not say."""
-    given_for = m.get('safety_sense_lead_silenced_v')
-    return float(given_for) if isinstance(given_for, (int, float)) else -1.0
+    return (any(silence_in_force(settings, now, leads) for leads in SILENCE_KEYS)
+            or settings['measurement'].get('safety_voltage_warn_v', DEFAULT_THRESHOLD_V)
+            != agent_threshold_v(settings))
 
 
 def agreed_v(settings: Mapping, now: float, check: HazardCheck, by_a_person: bool) -> float:
-    """The voltage a run's go-ahead was for, once ``check`` has let it start:
-    the one it was judged by or, under a silence about sense leads, the one
-    that was given for."""
-    m = settings.get('measurement', {}) if isinstance(settings, Mapping) else {}
-    until, silenced_v = m.get('safety_sense_lead_silenced_until'), _lead_silence_v(m)
-    if not (by_a_person and check.only_if_sense_lead_off and silenced_v >= 0
-            and isinstance(until, (int, float)) and until > now):
-        return check.voltage_v
-    return max(silenced_v, check.voltage_v) if check.model_known else silenced_v
+    """The voltage a run's go-ahead was for, once ``check`` has let it start at
+    ``now``: the one it was judged by or, under a silence, the one that was
+    given for."""
+    silence = covering_silence(settings, now, check) if by_a_person else None
+    return silence.volts if silence else check.voltage_v
 
 
 def silence_note(fields: Mapping, check: HazardCheck) -> Optional[str]:
@@ -335,14 +334,11 @@ def silence_note(fields: Mapping, check: HazardCheck) -> Optional[str]:
     stream; saving it to the profile is for whoever owns the profile file
     (the API, as it takes the answer).
     """
-    if fields.get('silence_for_profile') is True:
-        return "Touch-safety warning silenced for this profile."
-    days = fields.get('silence_for_days')
-    if isinstance(days, (int, float)) and not isinstance(days, bool) \
-            and math.isfinite(days) and days > 0:
-        about = " about a lost sense lead" if check.only_if_sense_lead_off else ""
-        return f"Touch-safety warning{about} silenced for this profile for {days:g} days."
-    return None
+    if fields.get('silence_today') is not True:
+        return None
+    about = " about a lost sense lead" if check.only_if_sense_lead_off else ""
+    return (f"Touch-safety warning{about} silenced for this profile until midnight, "
+            f"up to {check.voltage_v:g} V.")
 
 
 def warning_message(check: HazardCheck) -> str:

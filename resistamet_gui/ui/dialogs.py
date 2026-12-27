@@ -11,7 +11,7 @@ from PySide6.QtCore import Qt
 
 from .. import connection, visa_backend
 from ..config import ConfigManager
-from ..safety import warning_silenced
+from ..safety import SILENCE_KEYS, silence_in_force
 from .visa_helpers import gpib_interface_problem
 from .widgets import EngineeringSpinBox
 
@@ -205,8 +205,7 @@ class SettingsDialog(QDialog):
         adv_layout.addRow(self.res_offset_comp)
 
         # Human-touch-safety voltage warning (resistamet_gui/safety.py).
-        # threshold=0 disables; "silenced" flips off-then-on if a user
-        # checked "don't show again" and later wants the modal back.
+        # threshold=0 disables.
         self.safety_voltage_warn_v = QDoubleSpinBox(
             decimals=0, minimum=0.0, maximum=1100.0, singleStep=10.0, suffix=" V",
         )
@@ -216,16 +215,10 @@ class SettingsDialog(QDialog):
             "this threshold. 30 V matches the IEC 61010-1 SELV upper bound\n"
             "(safe to touch under any skin condition). 0 disables.")
         adv_layout.addRow("Touch-safety warn threshold:", self.safety_voltage_warn_v)
-        self.safety_voltage_warn_silenced = QCheckBox(
-            "Suppress touch-safety warning for this profile"
-        )
-        self.safety_voltage_warn_silenced.setToolTip(
-            "Equivalent to clicking 'Don't show again' on the warning modal.\n"
-            "Uncheck to re-enable the warning dialog at the start of every run.")
-        adv_layout.addRow(self.safety_voltage_warn_silenced)
-        # Shown while that silence is in force; the question itself sets it.
-        self.safety_sense_lead_silenced = QCheckBox()
-        adv_layout.addRow(self.safety_sense_lead_silenced)
+        # Each shown while that silence is in force; only the question gives one.
+        self.silences = {about_sense_leads: QCheckBox() for about_sense_leads in SILENCE_KEYS}
+        for box in self.silences.values():
+            adv_layout.addRow(box)
 
         # Auxiliary-sensor co-logging (global, Keithley-centric). When enabled,
         # every continuous-mode run co-logs the chosen aux source's channels
@@ -406,21 +399,13 @@ class SettingsDialog(QDialog):
         self.filter_count.setValue(int(m_cfg.get('filter_count', 10)))
         self.res_offset_comp.setChecked(bool(m_cfg.get('res_offset_comp', False)))
         self.safety_voltage_warn_v.setValue(float(m_cfg.get('safety_voltage_warn_v', 30.0)))
-        # Checked while any silence is in force, the timed one too, so a
-        # person who sees the warning missing can see why and turn it back
-        # on. save_settings writes only when the box was changed.
-        self._safety_silenced_loaded = warning_silenced(self.settings, time.time())
-        self.safety_voltage_warn_silenced.setChecked(self._safety_silenced_loaded)
-        until = m_cfg.get('safety_voltage_warn_silenced_until')
-        if self._safety_silenced_loaded and not m_cfg.get('safety_voltage_warn_silenced'):
-            self.safety_voltage_warn_silenced.setText(
-                "Suppress touch-safety warning for this profile "
-                f"(until {datetime.fromtimestamp(until):%Y-%m-%d %H:%M})")
-        until = float(m_cfg.get('safety_sense_lead_silenced_until') or 0.0)
-        self.safety_sense_lead_silenced.setVisible(until > time.time())
-        self.safety_sense_lead_silenced.setChecked(until > time.time())
-        self.safety_sense_lead_silenced.setText(
-            f"Do not ask about lost sense leads (until {datetime.fromtimestamp(until):%Y-%m-%d})")
+        for about_sense_leads, box in self.silences.items():
+            silence = silence_in_force(self.settings, time.time(), about_sense_leads)
+            box.setVisible(silence is not None)
+            box.setChecked(silence is not None)
+            if silence:
+                box.setText(f"Do not ask {'about lost sense leads ' if about_sense_leads else ''}"
+                            f"today, up to {silence.volts:g} V")
         self.aux_log_enabled.setChecked(bool(m_cfg.get('aux_log_enabled', False)))
         drv = str(m_cfg.get('aux_driver', 'arduino_thermocouple'))
         idx = self.aux_driver.findText(drv)
@@ -493,14 +478,9 @@ class SettingsDialog(QDialog):
         m_cfg['filter_count'] = self.filter_count.value()
         m_cfg['res_offset_comp'] = self.res_offset_comp.isChecked()
         m_cfg['safety_voltage_warn_v'] = float(self.safety_voltage_warn_v.value())
-        silenced = self.safety_voltage_warn_silenced.isChecked()
-        if silenced != self._safety_silenced_loaded:
-            m_cfg['safety_voltage_warn_silenced'] = silenced
-            if not silenced:
-                # Unchecked means warn again now, timed silence included.
-                m_cfg['safety_voltage_warn_silenced_until'] = None
-        if not self.safety_sense_lead_silenced.isChecked():
-            m_cfg['safety_sense_lead_silenced_until'] = None
+        for about_sense_leads, box in self.silences.items():
+            if not box.isChecked():
+                m_cfg.update(dict.fromkeys(SILENCE_KEYS[about_sense_leads]))
         m_cfg['aux_log_enabled'] = self.aux_log_enabled.isChecked()
         m_cfg['aux_driver'] = self.aux_driver.currentText()
         m_cfg['aux_address'] = self.aux_address.text().strip()

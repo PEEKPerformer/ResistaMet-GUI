@@ -2275,24 +2275,23 @@ class ResistanceMeterApp(QMainWindow):
 
         Per the 1.9.1 design (resistamet_gui/safety.py): runs the pure
         hazard check; returns True immediately when the run is safe or
-        when the profile has silenced it, for good ("don't show again")
-        or for a while (a timed silence saved from the desktop prompt);
-        ``safety.warning_silenced`` decides, as it does for the session
-        runs. On hazard + not-silenced, shows a modal with a sticky
-        checkbox that flips ``safety_voltage_warn_silenced`` and persists
-        the user profile; where only a lost sense lead takes the run there,
-        the checkbox silences that question alone. Always returns True after
-        the dialog — warn-then-proceed per the design memo, "users are domain experts."
+        when the profile has silenced it; ``safety.covering_silence`` decides,
+        as it does for the session runs. On hazard + not-silenced, shows a
+        modal whose checkbox silences the question for the rest of the day, up
+        to the voltage it shows, and persists the user profile; where only a
+        lost sense lead takes the run there, that question alone. Always
+        returns True after the dialog — warn-then-proceed per the design memo,
+        "users are domain experts."
         """
-        from ..safety import (MAX_SILENCE_DAYS, SECONDS_PER_DAY, is_potentially_hazardous,
-                              warning_message, warning_silenced)
+        from ..safety import (covering_silence, is_potentially_hazardous, silence_for_today,
+                              warning_message)
         if not self.user_settings or not settings:
             return True
         m = self.user_settings.get('measurement', {})
         # The gathered settings carry the live widget values; the stored
         # profile can be stale by tens of volts.
         check = is_potentially_hazardous(settings, mode, instrument=self._known_at(settings))
-        if not check.hazardous or warning_silenced(self.user_settings, time.time(), check):
+        if not check.hazardous or covering_silence(self.user_settings, time.time(), check):
             return True
 
         box = QMessageBox(self)
@@ -2301,17 +2300,12 @@ class ResistanceMeterApp(QMainWindow):
         box.setText(warning_message(check))
         box.setStandardButtons(QMessageBox.Ok)
         lead_only = check.only_if_sense_lead_off
-        dont_show = QCheckBox("Don't ask about lost sense leads for a year" if lead_only
-                              else "Don't show this again for this profile")
+        dont_show = QCheckBox(f"Don't ask {'about lost sense leads' if lead_only else 'again'} "
+                              f"today, up to {check.voltage_v:g} V")
         box.setCheckBox(dont_show)
         box.exec()
         if dont_show.isChecked():
-            if lead_only:
-                m['safety_sense_lead_silenced_until'] = (
-                    time.time() + MAX_SILENCE_DAYS * SECONDS_PER_DAY)
-                m['safety_sense_lead_silenced_v'] = check.voltage_v
-            else:
-                m['safety_voltage_warn_silenced'] = True
+            m.update(silence_for_today(time.time(), check.voltage_v, lead_only))
             try:
                 # Measurement section only. res_cable_null is a per-session
                 # bench reference (set live at _do_cable_null), not a profile
@@ -2320,8 +2314,8 @@ class ResistanceMeterApp(QMainWindow):
                 m_save.pop('res_cable_null', None)
                 self.config_manager.update_user_settings(self.current_user, {'measurement': m_save})
             except Exception:
-                # Persistence is best-effort; in-memory flag is already set
-                # so the rest of this session is silenced.
+                # Persistence is best-effort; the silence is in memory
+                # already, for the rest of this session.
                 pass
         return True
 

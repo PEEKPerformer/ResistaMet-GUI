@@ -215,7 +215,7 @@ class TestTouchSafetyKeysNeedTheUiRole:
             test_client.headers.update({'Authorization': f'Bearer {TOKEN}'})
             yield test_client
 
-    @pytest.mark.parametrize('patch', [{'safety_voltage_warn_silenced': True},
+    @pytest.mark.parametrize('patch', [{'safety_voltage_warn_silenced_v': 1100.0},
                                         {'safety_voltage_warn_silenced_until': 4102444800.0},
                                         {'safety_voltage_warn_v': 150.0}])
     def test_another_role_is_refused(self, agent, config, patch):
@@ -238,9 +238,9 @@ class TestTouchSafetyKeysNeedTheUiRole:
 
     def test_the_ui_role_may_change_them(self, client):
         response = client.patch('/profiles/alice',
-                                 json={'measurement': {'safety_voltage_warn_silenced': True}})
+                                 json={'measurement': {'safety_voltage_warn_silenced_v': 40.0}})
         assert response.status_code == 200
-        assert response.json()['measurement']['safety_voltage_warn_silenced'] is True
+        assert response.json()['measurement']['safety_voltage_warn_silenced_v'] == 40.0
 
 
 class TestSchema:

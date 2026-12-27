@@ -27,6 +27,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from .config import _CONFIG_TYPES, ConfigManager, ConfigSaveError, _check_types
 from .constants import DEFAULT_SETTINGS, OUTPUT_RESET_MIGRATION
+from .safety import SILENCE_KEYS
 from .schema.profile import section_issues
 from .schema.settings_modes import has_an_address
 from .schema.v1_import import (ImportChoice, ImportOffer, ImportResult, LeftOut, OfferedAddress,
@@ -269,6 +270,10 @@ def _data_directory(value: Any, folder: str) -> Tuple[Optional[str], Optional[st
 
 def _not_brought(section: str, key: str, value: Any, data: Dict[str, Any]) -> Optional[str]:
     """Why this setting stays behind; '' when it is only its default."""
+    if key == 'safety_voltage_warn_silenced' or key in sum(SILENCE_KEYS.values(), ()):
+        # The first was for any voltage and for ever; no version has it now.
+        return ("the voltage warning starts switched on; each operator may silence it here, "
+                "a day at a time") if value else ''
     if key not in DEFAULT_SETTINGS[section]:
         return "this version has no such setting"
     if value == DEFAULT_SETTINGS[section][key]:
@@ -279,9 +284,6 @@ def _not_brought(section: str, key: str, value: Any, data: Dict[str, Any]) -> Op
     if key == 'res_cable_null':
         # Subtracted from every reading, and nothing on the screen says so.
         return "measured with the leads of that day; null them again"
-    if key in ('safety_voltage_warn_silenced', 'safety_voltage_warn_silenced_until',
-               'safety_sense_lead_silenced_until', 'safety_sense_lead_silenced_v'):
-        return "the voltage warning starts switched on; each operator may silence it here"
     if key == 'safety_voltage_warn_v' and not _asks_sooner(value):
         return (f"it would ask later than this version's {_DEFAULT_WARN_V:g} V, or not at all; "
                 "set it again in Settings if that is wanted")

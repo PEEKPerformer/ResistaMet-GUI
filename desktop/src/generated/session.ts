@@ -140,20 +140,18 @@ export interface ImportResult {
 /**
  * The ``fields`` of an answer to ``safety_voltage_ack``.
  *
- * ``silence_for_profile`` silences the warning on the run's profile for
- * good; ``silence_for_days`` for that many days from the answer. Either
- * is saved only with ``acknowledge``: a person who cancelled has not
- * agreed to stop being asked. One or the other, not both. Unknown keys
- * are refused, so a misspelt one is an error rather than a silence that
- * quietly never happened. Where the question was only about a lost sense
- * lead, ``silence_for_days`` silences that question and no other.
+ * ``silence_today`` silences the question on the run's profile until midnight
+ * and up to the voltage it showed (``safety.silence_for_today``); one about a
+ * lost sense lead, for that question and no other. It is saved only with
+ * ``acknowledge``: a person who cancelled has not agreed to stop being asked.
+ * Unknown keys are refused, so a misspelt one is an error rather than a
+ * silence that quietly never happened.
  *
  * The silence applies to the runs a person starts; a run an agent
  * started asks regardless (``docs/design/mcp_layer.md`` M5).
  */
 export interface SafetyAckFields {
-  silence_for_days?: number | null;
-  silence_for_profile?: boolean;
+  silence_today?: boolean;
 }
 
 /**

@@ -238,7 +238,7 @@ class TestCommands:
 class TestPromptAuthorization:
     def _hazardous(self, profile):
         profile['measurement'].update({
-            'safety_voltage_warn_v': 30.0, 'safety_voltage_warn_silenced': False,
+            'safety_voltage_warn_v': 30.0,
             'vsource_voltage': 60.0, 'vsource_duration_hours': 0.0,
         })
         # 60 V is above the 30 V an agent may ask for by default; the person
@@ -267,7 +267,7 @@ class TestPromptAuthorization:
 
         response = client.post('/session/prompt', json={
             'prompt_id': prompt['prompt_id'], 'choice': 'acknowledge',
-            'fields': {'silence_for_days': 7}})
+            'fields': {'silence_today': True}})
 
         assert response.status_code == 409
         assert client.get('/session').json()['pending_prompt'] == prompt
@@ -293,14 +293,14 @@ class TestPromptAuthorization:
             client.post('/session/abort')
 
     @pytest.mark.parametrize("override", [
-        {'safety_voltage_warn_silenced': True},
+        {'safety_voltage_warn_silenced_v': 1100.0},
         {'safety_voltage_warn_silenced_until': 4102444800.0},
         {'safety_voltage_warn_v': 200.0},
     ])
     def test_non_ui_role_cannot_avoid_the_question_either(self, session, profile, fake_rm,
                                                           sink, override):
         """D4 from the other side: the answer it may not give, it may not
-        make unnecessary by moving the threshold or the silenced flag."""
+        make unnecessary by moving the threshold or giving a silence."""
         self._hazardous(profile)
         app = create_app(session, token=TOKEN, role='mcp',
                           profile_provider=lambda username: profile)

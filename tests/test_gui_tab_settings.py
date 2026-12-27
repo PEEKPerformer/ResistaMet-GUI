@@ -446,7 +446,7 @@ class TestProfileFiles:
                                                                  monkeypatch, tmp_path):
         path = tmp_path / 'foreign.json'
         path.write_text(json.dumps({'gpib_address': 'GPIB0::9::INSTR', 'settling_time': 9.0,
-                                    'safety_voltage_warn_silenced': True,
+                                    'safety_voltage_warn_silenced_v': 1100.0,
                                     'res_cable_null': 3.0, 'fpp_current': 2e-3}))
         before = main_window.gather_settings_for_mode('four_point')['measurement']
 

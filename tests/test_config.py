@@ -197,13 +197,13 @@ class TestEffectiveSettingsLayers:
         before = self._flat(manager.get_user_settings("alice"))
 
         manager.update_user_settings(
-            "alice", {'measurement': {'safety_voltage_warn_silenced': True}})
+            "alice", {'measurement': {'safety_voltage_warn_silenced_v': 40.0}})
 
         after = self._flat(manager.get_user_settings("alice"))
         changed = {key for key in before
                    if not (before[key] == after[key]
                            or (before[key] != before[key] and after[key] != after[key]))}
-        assert changed == {('measurement', 'safety_voltage_warn_silenced')}
+        assert changed == {('measurement', 'safety_voltage_warn_silenced_v')}
         assert set(after) == set(before)
 
     def test_a_key_in_no_layer_but_the_defaults_is_the_default(self, temp_config_file):

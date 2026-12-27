@@ -69,6 +69,8 @@ class RunBase:
         #: The NamedTest this run carries out; None for a Manual run.
         self._test = test
         self._safety_ack = safety_ack
+        #: When the run was asked for: which silences count is settled then.
+        self._asked_for_at = time.time()
         #: What was last seen at this address (``InstrumentInfo``), if anything.
         self._known_instrument = known_instrument
         #: None = wait forever (the GUI has an operator at the bench).
@@ -186,7 +188,8 @@ class RunBase:
         """The voltage at the leads first, then what the test asks, if it does."""
         if (touch_safety.declined(self._control, self._events, self.settings, self.mode,
                                   self.sample_name, self.username, self._safety_ack,
-                                  self._prompt_timeout_s, self._known_instrument)
+                                  self._prompt_timeout_s, self._asked_for_at,
+                                  self._known_instrument)
                 or (self._test and self._test.declined(self._prompt_timeout_s))):
             # finish() keeps the first reason, so a timeout reports as one.
             self._control.finish('cancelled')
@@ -196,7 +199,7 @@ class RunBase:
         """*IDN? has answered, the output has not been on: is the go-ahead for this one?"""
         if touch_safety.declined_for_model(
                 self._control, self._events, self.settings, self.mode, self.sample_name,
-                self.username, self._safety_ack, self._prompt_timeout_s,
+                self.username, self._safety_ack, self._prompt_timeout_s, self._asked_for_at,
                 self._known_instrument, spec):
             self._control.finish('cancelled')
             raise RunAbandoned(refused=True)

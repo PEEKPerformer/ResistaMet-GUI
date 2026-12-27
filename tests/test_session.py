@@ -13,6 +13,7 @@ import pytest
 
 from resistamet_gui.connection import ConnectFailed
 from resistamet_gui.constants import DEFAULT_SETTINGS
+from resistamet_gui.safety import silence_for_today
 from resistamet_gui.session.emitter import ListSink
 from resistamet_gui.session.manager import MeasurementSession, SessionBusy
 
@@ -423,7 +424,7 @@ class TestSafetyPrompt:
 
     def _hazardous(self, profile):
         profile['measurement'].update({
-            'safety_voltage_warn_v': 30.0, 'safety_voltage_warn_silenced': False,
+            'safety_voltage_warn_v': 30.0,
             'vsource_voltage': 60.0, 'vsource_current_compliance': 0.1,
             'vsource_duration_hours': 0.0,
         })
@@ -477,7 +478,7 @@ class TestSafetyPrompt:
 
     def test_cancelling_a_van_der_pauw_run_is_logged_too(self, session, sink, fake_rm, profile):
         profile['measurement'].update({
-            'safety_voltage_warn_v': 30.0, 'safety_voltage_warn_silenced': False,
+            'safety_voltage_warn_v': 30.0,
             'vdp_voltage_compliance': 60.0, 'vdp_thickness_cm': 0.05})
         session.start(profile, 'vdp', 'wafer1', 'alice')
         assert _wait_for(lambda: self._pending(session) is not None)
@@ -505,7 +506,7 @@ class TestSafetyPrompt:
         compliance is 60 V on the leads, and is asked about exactly as a
         60 V source is."""
         profile['measurement'].update({
-            'safety_voltage_warn_v': 30.0, 'safety_voltage_warn_silenced': False})
+            'safety_voltage_warn_v': 30.0})
         session.start(profile, 'sweep', 'wafer1', 'alice', overrides={
             'sweep_source': 'current', 'sweep_start': 0.0, 'sweep_stop': 1e-3,
             'sweep_step': 1e-4, 'sweep_compliance': 60.0})
@@ -540,7 +541,7 @@ class TestSafetyPrompt:
 
     def test_acknowledged_the_60_v_sweep_runs(self, session, sink, fake_rm, profile):
         profile['measurement'].update({
-            'safety_voltage_warn_v': 30.0, 'safety_voltage_warn_silenced': False})
+            'safety_voltage_warn_v': 30.0})
         session.start(profile, 'sweep', 'wafer1', 'alice', overrides={
             'sweep_source': 'current', 'sweep_start': 0.0, 'sweep_stop': 1e-3,
             'sweep_step': 1e-4, 'sweep_compliance': 60.0})
@@ -553,7 +554,7 @@ class TestSafetyPrompt:
 
     def test_a_low_voltage_compliance_asks_nothing(self, session, sink, fake_rm, profile):
         profile['measurement'].update({
-            'safety_voltage_warn_v': 30.0, 'safety_voltage_warn_silenced': False})
+            'safety_voltage_warn_v': 30.0})
         session.start(profile, 'sweep', 'wafer1', 'alice', overrides={
             'sweep_source': 'current', 'sweep_start': 0.0, 'sweep_stop': 1e-3,
             'sweep_step': 1e-4, 'sweep_compliance': 21.0})
@@ -582,46 +583,30 @@ class TestSafetyPrompt:
             session.close(timeout=5.0)
         assert asked[0] != asked[1]
 
-    def test_silenced_profile_asks_nothing(self, session, sink, fake_rm, profile):
+    @pytest.mark.parametrize('up_to, asked', [(60.0, False), (40.0, True)])
+    def test_a_silence_covers_what_it_was_given_for(self, session, sink, fake_rm, profile,
+                                                    up_to, asked):
+        profile = self._hazardous(profile)
+        profile['measurement'].update(silence_for_today(time.time(), up_to))
+        session.start(profile, 'source_v', 'wafer1', 'alice')
+        assert _wait_for(lambda: sink.of_type('sample') or self._pending(session))
+        assert bool(sink.of_type('prompt')) is asked
+        session.abort()
+        assert _wait_for(lambda: session.state == 'idle')
+
+    def test_the_old_silence_for_ever_asks(self, session, sink, fake_rm, profile):
         profile = self._hazardous(profile)
         profile['measurement']['safety_voltage_warn_silenced'] = True
         session.start(profile, 'source_v', 'wafer1', 'alice')
-        assert _wait_for(lambda: sink.of_type('sample'))
-        assert sink.of_type('prompt') == []
-        session.stop()
-
-    def test_a_timed_silence_asks_nothing_until_it_runs_out(self, session, sink, fake_rm,
-                                                            profile):
-        profile = self._hazardous(profile)
-        profile['measurement']['safety_voltage_warn_silenced_until'] = time.time() + 3600.0
-        session.start(profile, 'source_v', 'wafer1', 'alice')
-        assert _wait_for(lambda: sink.of_type('sample'))
-        assert sink.of_type('prompt') == []
-        session.stop()
-
-    def test_an_expired_timed_silence_asks_again(self, session, sink, fake_rm, profile):
-        profile = self._hazardous(profile)
-        profile['measurement']['safety_voltage_warn_silenced_until'] = time.time() - 1.0
-        session.start(profile, 'source_v', 'wafer1', 'alice')
         assert _wait_for(lambda: self._pending(session) is not None)
         assert self._pending(session)['kind'] == 'safety_voltage_ack'
         session.answer_prompt(self._pending(session)['prompt_id'], 'cancel')
         assert _wait_for(lambda: session.state == 'idle')
 
-    def test_ignoring_the_silence_asks_on_a_timed_silence(self, session, sink, fake_rm,
-                                                          profile):
-        profile = self._hazardous(profile)
-        profile['measurement']['safety_voltage_warn_silenced_until'] = time.time() + 3600.0
-        session.start(profile, 'source_v', 'wafer1', 'alice', ignore_safety_silence=True)
-        assert _wait_for(lambda: self._pending(session) is not None)
-        assert self._pending(session)['kind'] == 'safety_voltage_ack'
-        session.answer_prompt(self._pending(session)['prompt_id'], 'cancel')
-        assert _wait_for(lambda: session.state == 'idle')
-
-    def test_a_van_der_pauw_run_honours_a_timed_silence(self, session, sink, fake_rm, profile):
+    def test_a_van_der_pauw_run_honours_a_silence(self, session, sink, fake_rm, profile):
         profile['measurement'].update({
-            'safety_voltage_warn_v': 30.0, 'safety_voltage_warn_silenced': False,
-            'safety_voltage_warn_silenced_until': time.time() + 3600.0,
+            'safety_voltage_warn_v': 30.0,
+            **silence_for_today(time.time(), 60.0),
             'vdp_voltage_compliance': 60.0, 'vdp_thickness_cm': 0.05})
         session.start(profile, 'vdp', 'wafer1', 'alice')
         # The first question a silenced vdP run asks is the rewiring one.
@@ -634,7 +619,7 @@ class TestSafetyPrompt:
                                                               profile):
         """What the API asks for on an agent's run (mcp_layer.md M5)."""
         profile = self._hazardous(profile)
-        profile['measurement']['safety_voltage_warn_silenced'] = True
+        profile['measurement'].update(silence_for_today(time.time(), 1100.0))
         session.start(profile, 'source_v', 'wafer1', 'alice', ignore_safety_silence=True)
         assert _wait_for(lambda: self._pending(session) is not None)
 
@@ -647,7 +632,7 @@ class TestSafetyPrompt:
 
     def test_and_so_does_a_van_der_pauw_run(self, session, sink, fake_rm, profile):
         profile['measurement'].update({
-            'safety_voltage_warn_v': 30.0, 'safety_voltage_warn_silenced': True,
+            'safety_voltage_warn_v': 30.0, **silence_for_today(time.time(), 1100.0),
             'vdp_voltage_compliance': 60.0, 'vdp_thickness_cm': 0.05})
         session.start(profile, 'vdp', 'wafer1', 'alice', ignore_safety_silence=True)
         assert _wait_for(lambda: self._pending(session) is not None)
@@ -660,7 +645,7 @@ class TestSafetyPrompt:
     def test_ignoring_the_silence_asks_nothing_below_the_threshold(self, session, sink,
                                                                     fake_rm, profile):
         profile['measurement'].update({'safety_voltage_warn_v': 30.0,
-                                        'safety_voltage_warn_silenced': True,
+                                        **silence_for_today(time.time(), 1100.0),
                                         'vsource_voltage': 1.0,
                                         'vsource_duration_hours': 0.0})
         session.start(profile, 'source_v', 'wafer1', 'alice', ignore_safety_silence=True)
@@ -669,7 +654,7 @@ class TestSafetyPrompt:
         session.stop()
 
     @pytest.mark.parametrize("override", [
-        {'safety_voltage_warn_silenced': True},
+        {'safety_voltage_warn_silenced_v': 1100.0},
         {'safety_voltage_warn_silenced_until': 4102444800.0},
         {'safety_voltage_warn_v': 200.0},
     ])
@@ -718,9 +703,10 @@ class TestSafetyPrompt:
         prompt = self._pending(session)
 
         session.answer_prompt(prompt['prompt_id'], 'acknowledge',
-                               fields={'silence_for_profile': True})
-        assert _wait_for(lambda: any(e.payload['code'] == 'safety_silenced'
-                                      for e in sink.of_type('log')))
+                               fields={'silence_today': True})
+        assert _wait_for(lambda: [e.payload['message'] for e in sink.of_type('log')
+                                  if e.payload['code'] == 'safety_silenced'] == [
+            "Touch-safety warning silenced for this profile until midnight, up to 60 V."])
         session.stop()
 
 
@@ -783,7 +769,7 @@ class TestAbort:
 
     def test_abort_releases_a_pending_prompt(self, session, sink, fake_rm, profile):
         profile['measurement'].update({
-            'safety_voltage_warn_v': 30.0, 'safety_voltage_warn_silenced': False,
+            'safety_voltage_warn_v': 30.0,
             'vsource_voltage': 60.0, 'vsource_duration_hours': 0.0,
         })
         session.start(profile, 'source_v', 'wafer1', 'alice')
@@ -803,7 +789,7 @@ class TestPromptTimeout:
 
     def _hazardous(self, profile):
         profile['measurement'].update({
-            'safety_voltage_warn_v': 30.0, 'safety_voltage_warn_silenced': False,
+            'safety_voltage_warn_v': 30.0,
             'vsource_voltage': 60.0, 'vsource_duration_hours': 0.0,
         })
         return profile

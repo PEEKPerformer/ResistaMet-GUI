@@ -1,6 +1,8 @@
 """Tests for the human-touch-safety voltage check."""
 
 import math
+import time
+from datetime import datetime, timezone
 
 import pytest
 
@@ -9,10 +11,12 @@ from resistamet_gui.safety import (
     HAZARD_KEYS,
     HazardCheck,
     is_potentially_hazardous,
+    may_go_unasked,
+    silence_for_today,
     warning_message,
     agent_threshold_v,
+    covering_silence,
     voltage_on_leads,
-    warning_silenced,
 )
 
 
@@ -259,67 +263,69 @@ class TestWarningMessage:
         assert 'will proceed' in msg.lower()
 
 
-class TestWarningSilenced:
-    """The one rule for "is the warning silenced now", with the clock given."""
+def _utc(*date) -> float:
+    return datetime(*date, tzinfo=timezone.utc).timestamp()
 
+
+def _source(volts: float) -> HazardCheck:
+    return is_potentially_hazardous(_settings({'vsource_voltage': volts}), 'source_v')
+
+
+class TestASilenceLastsTheDay:
+    @pytest.fixture(autouse=True)
+    def new_york(self, monkeypatch):
+        if not hasattr(time, 'tzset'):
+            pytest.skip("the zone of a process cannot be set on Windows")
+        with monkeypatch.context() as patched:
+            patched.setenv('TZ', 'America/New_York')
+            time.tzset()
+            yield
+        time.tzset()
+
+    @pytest.mark.parametrize('given, midnight', [
+        # UTC-5 in winter: 14:00 on 27 December, and that day's end.
+        (_utc(2027, 12, 27, 19), _utc(2027, 12, 28, 5)),
+        # 14 March 2027 has 23 hours and 7 November 25; given at half past midnight.
+        (_utc(2027, 3, 14, 5, 30), _utc(2027, 3, 15, 4)),
+        (_utc(2027, 11, 7, 4, 30), _utc(2027, 11, 8, 5)),
+    ])
+    def test_and_ends_at_local_midnight(self, given, midnight):
+        silenced = _settings(silence_for_today(given, 40.0))
+        for now, holds in ((given, True), (midnight - 1.0, True), (midnight, False)):
+            assert bool(covering_silence(silenced, now, _source(40.0))) is holds
+        assert covering_silence(silenced, given, _source(40.0)) == (midnight, 40.0)
+
+    @pytest.mark.parametrize('stored', [
+        {'safety_voltage_warn_silenced': True},                                 # for ever, any voltage
+        {'safety_voltage_warn_silenced_until': _utc(2027, 12, 28, 5)},          # any voltage
+        {'safety_voltage_warn_silenced_until': _utc(2028, 1, 3, 19),            # seven days
+         'safety_voltage_warn_silenced_v': 1100.0},
+        {'safety_sense_lead_silenced_until': _utc(2028, 12, 27, 19),            # a year
+         'safety_sense_lead_silenced_v': 1100.0},
+    ])
+    def test_one_from_before_covers_nothing(self, stored):
+        now = _utc(2027, 12, 27, 19)
+        lead_off = is_potentially_hazardous(_settings(
+            {'sweep_stop': 1.0, 'sweep_measurement_type': '4-wire', **stored}), 'sweep')
+        assert lead_off.hazardous
+        for check in (_source(40.0), lead_off):
+            assert not covering_silence(_settings(stored), now, check)
+        assert not may_go_unasked(_settings(stored), now)
+
+
+class TestASilenceCoversAVoltage:
     NOW = 1_800_000_000.0
 
-    def test_nothing_set_is_not_silenced(self):
-        assert warning_silenced(_settings({}), self.NOW) is False
+    @pytest.mark.parametrize('volts, covered', [(35.0, True), (40.0, True), (40.1, False), (200.0, False)])
+    def test_and_nothing_above_it(self, volts, covered):
+        silenced = _settings(silence_for_today(self.NOW, 40.0))
+        assert bool(covering_silence(silenced, self.NOW, _source(volts))) is covered
 
-    def test_the_sticky_flag_silences(self):
-        assert warning_silenced(_settings({'safety_voltage_warn_silenced': True}), self.NOW)
-
-    def test_a_future_time_silences(self):
-        s = _settings({'safety_voltage_warn_silenced': False,
-                       'safety_voltage_warn_silenced_until': self.NOW + 60.0})
-        assert warning_silenced(s, self.NOW) is True
-
-    def test_a_past_time_is_ignored(self):
-        s = _settings({'safety_voltage_warn_silenced': False,
-                       'safety_voltage_warn_silenced_until': self.NOW - 60.0})
-        assert warning_silenced(s, self.NOW) is False
-
-    def test_the_moment_it_expires_the_warning_is_back(self):
-        s = _settings({'safety_voltage_warn_silenced_until': self.NOW})
-        assert warning_silenced(s, self.NOW) is False
-
-    def test_none_is_not_silenced(self):
-        s = _settings({'safety_voltage_warn_silenced': False,
-                       'safety_voltage_warn_silenced_until': None})
-        assert warning_silenced(s, self.NOW) is False
-
-    def test_the_flag_wins_over_an_expired_time(self):
-        s = _settings({'safety_voltage_warn_silenced': True,
-                       'safety_voltage_warn_silenced_until': self.NOW - 60.0})
-        assert warning_silenced(s, self.NOW) is True
-
-    @pytest.mark.parametrize('until', ['2100-01-01', True, float('inf'), float('nan')])
-    def test_a_value_that_is_not_a_time_does_not_silence(self, until):
-        s = _settings({'safety_voltage_warn_silenced_until': until})
-        assert warning_silenced(s, self.NOW) is False
-
-
-class TestSafetyAckFields:
-    """What an answer to the touch-safety prompt stores, with the clock given."""
-
-    NOW = 1_800_000_000.0
-
-    def _change(self, **fields):
-        from resistamet_gui.session.status import SafetyAckFields
-        return SafetyAckFields.model_validate(fields).profile_change(self.NOW)
-
-    def test_for_good_is_the_sticky_flag(self):
-        assert self._change(silence_for_profile=True) == {'safety_voltage_warn_silenced': True}
-
-    def test_for_seven_days_is_a_time_seven_days_on(self):
-        change = self._change(silence_for_days=7)
-        assert change == {'safety_voltage_warn_silenced_until': self.NOW + 7 * 86400.0}
-        assert warning_silenced(_settings(change), self.NOW + 7 * 86400.0 - 1)
-        assert not warning_silenced(_settings(change), self.NOW + 7 * 86400.0)
-
-    def test_no_fields_store_nothing(self):
-        assert self._change() == {}
+    @pytest.mark.parametrize('key', ['safety_voltage_warn_silenced_until', 'safety_voltage_warn_silenced_v'])
+    @pytest.mark.parametrize('junk', [None, '2100-01-01', True, float('inf'), float('nan')])
+    def test_one_that_is_not_two_numbers_covers_nothing(self, key, junk):
+        stored = {**silence_for_today(self.NOW, 1100.0), key: junk}
+        assert not covering_silence(_settings(stored), self.NOW, _source(40.0))
 
 
 class TestTheThresholdForAnAgentsRun:

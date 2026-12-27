@@ -145,13 +145,11 @@ DEFAULT_SETTINGS = {
         "sweep_measurement_type": "2-wire",  # "2-wire" or "4-wire" (remote sense)
         # Human-touch-safety voltage warning. See resistamet_gui/safety.py
         # for the rationale (IEC 61010-1 SELV at 30 V DC). Set to 0 to
-        # disable; the silenced flag flips when a user clicks "don't show
-        # again" on the warning dialog and stays per-profile until they
-        # re-enable in Settings. silenced_until is the timed form: a Unix
-        # time, after which the warning returns on its own.
+        # disable. An answer to the question can silence it until midnight,
+        # a Unix time, and up to the voltage it showed.
         "safety_voltage_warn_v": 30.0,       # threshold in V; 0 disables
-        "safety_voltage_warn_silenced": False,
         "safety_voltage_warn_silenced_until": None,
+        "safety_voltage_warn_silenced_v": None,
         "safety_sense_lead_silenced_until": None,
         "safety_sense_lead_silenced_v": None,
     },
