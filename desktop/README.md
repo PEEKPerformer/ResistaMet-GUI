@@ -18,7 +18,8 @@ desktop/
 │   │                    display, settings strip, prompt, result  (props only)
 │   ├── instrument/      the drawings, props only: plane/ and circuit/ (wiring, probe, van der Pauw)
 │   ├── components/      the shell, primitives, plots, dialogs and forms before the redesign
-│   └── views/           one directory per measurement view + results
+│   └── views/           registry.tsx lists them; one directory each, shared/ for
+│                        what every measurement view has
 ├── gallery/             every primitive, frame state and drawing from fixed data (dev only)
 ├── public/fonts/        the bundled typeface and its licence
 ├── src-tauri/           Rust shell: backend process, window, bundling
