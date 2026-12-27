@@ -18,6 +18,7 @@ is idle, and ``identify`` and ``start`` exclude each other, because both open
 the same VISA resource.
 """
 import logging
+import secrets
 import threading
 import time
 from contextlib import contextmanager
@@ -284,7 +285,9 @@ class MeasurementSession:
             safety_ack = 'always' if ignore_safety_silence else 'prompt'
             try:
                 self._run_count += 1
-                run_id = f"run-{self._run_count}"
+                # Random too: the count starts again with the process, and an
+                # answer to the old run-1 fitted the question of the new one.
+                run_id = f"run-{secrets.token_hex(4)}-{self._run_count}"
                 control = RunControl(run_id=run_id, started_by=started_by)
                 emitter = EventEmitter(self._record, run_id=run_id, clock=self._clock)
                 named = None if test is None else NamedTest(

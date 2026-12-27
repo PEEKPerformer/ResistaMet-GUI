@@ -123,7 +123,7 @@ One sidecar drives one instrument and one run at a time.
 ```json
 {
   "state": "paused",
-  "run_id": "run-1",
+  "run_id": "run-3f9a1c04-1",
   "mode": "resistance",
   "started_by": "ui",
   "path": "measurement_data/alice/1789858920_lock-demo_R_auto.csv",
@@ -166,7 +166,7 @@ Non-finite floats (an unmeasured temperature, an uncertainty that could not be c
 |---|---|---|---|
 | `GET /health` | query `client`, `client_version` (optional) | `{"status": "ok", "version", "commit", "dirty", "client", "client_version"}`. No token. `commit` is the commit the backend was built or run from, `dirty` whether the code had been changed since; `"unknown"` and null for an install that does not say. `client` and `client_version` are the caller's own, handed back. | 422 a name or version that is not a short plain token |
 | `GET /session` | | `SessionStatus` | |
-| `POST /session/start` | `RunRequest` (below) | **202** `{"run_id": "run-3"}` | 409 session not idle; 409 [instrument held by another process](#the-instrument-lock); 422 request malformed (FastAPI's error list: an unknown field, an unknown mode, a spot on a mode other than four-point) or settings rejected (`detail` is a string of `key: message` pairs); 422 a role other than `ui` asks for a run beyond the [agent limits](#agent-limits) (`detail` is an object with `message` and `violations`), or names a user who has no profile |
+| `POST /session/start` | `RunRequest` (below) | **202** `{"run_id": "run-3f9a1c04-3"}` | 409 session not idle; 409 [instrument held by another process](#the-instrument-lock); 422 request malformed (FastAPI's error list: an unknown field, an unknown mode, a spot on a mode other than four-point) or settings rejected (`detail` is a string of `key: message` pairs); 422 a role other than `ui` asks for a run beyond the [agent limits](#agent-limits) (`detail` is an object with `message` and `violations`), or names a user who has no profile |
 | `POST /session/stop` | | `SessionStatus` | Never fails; a no-op when idle |
 | `POST /session/abort` | | `SessionStatus` | Never fails |
 | `POST /session/pause`, `POST /session/resume` | | `SessionStatus` | 409 no run in progress; `pause` also where nothing would keep it: a sweep, a van der Pauw run, a question, or a run that has not begun to read (`can_pause` false) |
@@ -291,7 +291,7 @@ Passing `visa_library` or `gpib_interface` tries a value before it is saved. The
 A run reports everything as events: the same objects reach an in-process sink, the WebSocket and the polling route.
 
 ```json
-{"v": 1, "type": "sample", "run_id": "run-1", "seq": 14, "t": 1789858920.41,
+{"v": 1, "type": "sample", "run_id": "run-3f9a1c04-1", "seq": 14, "t": 1789858920.41,
  "payload": {"t_unix": 1789858920.40, "elapsed_s": 0.422, "compliance": "OK", "event_marker": "",
              "values": {"voltage": 0.1, "current": 0.001, "resistance": 100.0, "resistance_unc": 0.06},
              "derived": null, "delta": null}}
@@ -301,7 +301,7 @@ A run reports everything as events: the same objects reach an in-process sink, t
 |---|---|
 | `v` | Event schema version, `1`. |
 | `type` | One of the types below. Ignore types you do not know. |
-| `run_id` | `run-1`, `run-2`, … counted per sidecar process. Not unique across restarts. |
+| `run_id` | `run-3f9a1c04-1`, `run-b82e6d17-2`, …: a random part, so that no run of another process has the same, and a count that starts again with each process. |
 | `seq` | Per-run counter starting at 1. With `run_id` it is the resume cursor. |
 | `t` | Wall-clock emit time, Unix seconds. |
 | `payload` | One model per type. |
@@ -376,7 +376,7 @@ After a run ended with `output_verified: false`, or a program died with the outp
 
 ## Prompts
 
-A prompt is a decision the run cannot make. The run emits `prompt`, the session state becomes `awaiting_prompt`, and `GET /session` shows it under `pending_prompt`, so a client that connects late still sees the question. Answer with `POST /session/prompt`, quoting the prompt's `prompt_id` (for example `run-2:safety_voltage_ack-1`; the run id is part of it, so an answer left over from an earlier run cannot be taken by the next) and one of its `options`. The first valid answer wins. Anything else is a 409 and the prompt stays pending. A prompt is pending until it is answered or the run is stopped: from that moment `pending_prompt` is null, also in the reply to `POST /session/stop`, and an answer is a 409.
+A prompt is a decision the run cannot make. The run emits `prompt`, the session state becomes `awaiting_prompt`, and `GET /session` shows it under `pending_prompt`, so a client that connects late still sees the question. Answer with `POST /session/prompt`, quoting the prompt's `prompt_id` (for example `run-b82e6d17-2:safety_voltage_ack-1`; the run id is part of it, so an answer left over from an earlier run, or from before the backend was started again, cannot be taken by another) and one of its `options`. The first valid answer wins. Anything else is a 409 and the prompt stays pending. A prompt is pending until it is answered or the run is stopped: from that moment `pending_prompt` is null, also in the reply to `POST /session/stop`, and an answer is a 409.
 
 | `kind` | Raised | `options` | `detail` |
 |---|---|---|---|

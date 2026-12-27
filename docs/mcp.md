@@ -138,10 +138,10 @@ The MCP server writes one JSON line per tool call to `~/.resistamet/logs/mcp/<UT
 ```json
 {"time": "2026-10-07T19:31:11.279+00:00", "client": {"name": "claude-code", "version": "2.1.0"},
  "tool": "start_run", "arguments": {"user": "alice", "mode": "resistance", "sample_name": "s1"},
- "outcome": "ok", "http_status": 202, "run_id": "run-1",
- "result": {"run_id": "run-1", "status": {"state": "running", "...": "..."}}}
+ "outcome": "ok", "http_status": 202, "run_id": "run-3f9a1c04-1",
+ "result": {"run_id": "run-3f9a1c04-1", "status": {"state": "running", "...": "..."}}}
 ```
 
-`client` is what the MCP client said about itself when it connected. `http_status` is the highest status the backend answered during the call. A result or argument set longer than 4000 characters of JSON is cut and marked (`{"truncated": true, "chars": …, "head": …}`). Tokens are never written. Run ids restart with each backend, so read `run_id` together with the time.
+`client` is what the MCP client said about itself when it connected. `http_status` is the highest status the backend answered during the call. A result or argument set longer than 4000 characters of JSON is cut and marked (`{"truncated": true, "chars": …, "head": …}`). Tokens are never written.
 
 The data file records the run; the audit log records what the agent asked for and was told. The agent's reasoning is in neither: it lives in the MCP client's transcript. For a paper's data statement keep all three. Claude Code keeps each session as a JSONL file under `~/.claude/projects/` and deletes old ones after a while, so copy the session's file next to the data, or export the conversation with `/export`. In Claude Desktop, export the conversation from the app.

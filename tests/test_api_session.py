@@ -114,7 +114,7 @@ class TestStart:
     def test_start_returns_the_run_id(self, client, fake_rm, sink):
         response = _start(client)
         assert response.status_code == 202
-        assert response.json()['run_id'] == 'run-1'
+        assert response.json()['run_id'] == client.get('/session').json()['run_id']
         assert _wait_for(lambda: sink.of_type('sample'))
         client.post('/session/stop')
 
