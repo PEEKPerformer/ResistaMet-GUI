@@ -160,6 +160,12 @@ class MeasurementSession:
         record = self._records.get(run_id)
         return record.ended.get('path') if record is not None and record.ended else None
 
+    def file_being_written(self) -> Optional[str]:
+        """The data file of the run that is going, or None."""
+        with self._lock:
+            run = self._run
+        return (getattr(run, 'filename', '') or None) if self.state != 'idle' else None
+
     # --- commands ---------------------------------------------------------
 
     def start(self, profile: Dict[str, Any], mode: str, sample_name: str, username: str,

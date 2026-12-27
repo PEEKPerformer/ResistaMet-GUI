@@ -10,6 +10,7 @@ import platform
 import subprocess
 import sys
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -214,3 +215,18 @@ def get_platform_info() -> dict:
         'machine': platform.machine(),
         'python_version': sys.version,
     }
+
+
+def show_in_file_manager(path: Path) -> None:
+    """Open the folder ``path`` is in, with the file selected where the
+    platform can. Does not wait; raises ``OSError`` when it cannot be started."""
+    if IS_WINDOWS:
+        # Explorer reads its command line itself and wants the quotes just
+        # there, which a list of arguments would not give. No Windows file
+        # name holds a quote.
+        command = f'explorer /select,"{path}"'
+    elif IS_MACOS:
+        command = ['open', '-R', str(path)]
+    else:
+        command = ['xdg-open', str(path.parent)]
+    subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
