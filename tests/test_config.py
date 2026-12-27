@@ -1226,6 +1226,46 @@ class TestAgentLimitsAreTheMachines:
         harmless = {'measurement': {'vsource_voltage': 1.0}}
         assert not check_agent_limits(harmless, 'source_v', manager.get_agent_limits()).ok
 
+    def test_a_limit_lowered_by_another_program_holds_here_at_once(self, temp_config_file,
+                                                                   machine_file):
+        """Two backends on one PC: the limits are the PC's, not each one's."""
+        here = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        there = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        assert here.get_user_settings('alice')['agent_limits']['max_voltage_v'] == 30.0
+
+        there.set_agent_limits({'max_voltage_v': 2.0})
+
+        assert here.get_user_settings('alice')['agent_limits']['max_voltage_v'] == 2.0
+
+    @pytest.mark.parametrize('broken', ['{"agent_li', '{"agent_limits": null}', '[]'])
+    def test_a_file_that_breaks_meanwhile_does_not_widen_them(self, temp_config_file,
+                                                              machine_file, broken):
+        manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        manager.set_agent_limits({'max_voltage_v': 2.0})
+        Path(machine_file).write_text(broken)
+        assert manager.get_agent_limits()['max_voltage_v'] == 2.0
+        assert Path(machine_file).read_text() == broken
+
+    def test_nor_does_one_that_is_deleted(self, temp_config_file, machine_file):
+        manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        manager.set_agent_limits({'max_voltage_v': 2.0})
+        os.unlink(machine_file)
+        assert manager.get_agent_limits()['max_voltage_v'] == 2.0
+
+    def test_looking_at_the_limits_does_not_change_what_the_window_was_shown(
+            self, temp_config_file, machine_file):
+        """The address is compared with what was shown (OK in Settings): reading
+        the limits must not quietly take up another one."""
+        here = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        shown = here.get_user_settings('alice')
+        ConfigManager(config_file=temp_config_file,
+                      machine_file=machine_file).set_gpib_address('GPIB0::5::INSTR')
+        here.get_agent_limits()
+        here.update_user_settings('alice', shown)
+        assert json.loads(Path(machine_file).read_text()) == {
+            'gpib_address': 'GPIB0::5::INSTR'}
+
+
 
 class TestMachineLocalVisaLibrary:
     """The VISA backend is per-machine too: it describes this PC's driver stack."""
@@ -1380,6 +1420,24 @@ class TestMachineLocalAllowAgents:
 
         other_pc = ConfigManager(config_file=temp_config_file, machine_file=other_machine_file)
         assert other_pc.get_allow_agents() is False
+
+    @pytest.mark.parametrize('content, turned_off', [
+        ('{"allow_agents": false}', True), ('{"visa_library": ""}', True),
+        ('{"allow_agents": "yes"}', True), ('{"allow_agents": true, "visa_library": ""}', False),
+        ('{"allow_ag', False), (None, False)])
+    def test_turned_off_by_another_program_is_noticed_once(self, temp_config_file, machine_file,
+                                                           content, turned_off):
+        manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        manager.set_machine_local('allow_agents', True)
+        assert manager.agents_were_turned_off() is False
+        if content is None:
+            os.unlink(machine_file)
+        else:
+            Path(machine_file).write_text(content)
+
+        assert manager.agents_were_turned_off() is turned_off
+        assert manager.get_allow_agents() is not turned_off
+        assert manager.agents_were_turned_off() is False
 
     def test_turning_it_off_is_stored(self, temp_config_file, machine_file):
         manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)

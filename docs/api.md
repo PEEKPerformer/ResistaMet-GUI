@@ -62,6 +62,8 @@ While it is on, the sidecar writes the agent token to a connection file, which i
 - The file is created readable by this user only (mode 0600, in a 0700 directory). On Windows the mode bits do nothing; the user's profile directory is what keeps other accounts out.
 - It is written once the port is bound, and removed when the sidecar exits or access is turned off. The agent token never appears on stdout or in the log.
 - The `ui` role turns access on or off at once by changing `allow_agents` with `PATCH /profiles/{username}`. Off withdraws the token: an agent holding it gets 401 on its next request. Each time access is turned on, the token is new.
+- Off is for the PC. Turned off in any window, it is off at every backend from its agent's next request, also one started with `--allow-agents`. Turning it on lets agents in only at the backend that was asked.
+- A run an agent started is not stopped by turning agents off. The backend logs `agents_turned_off` for the person at the window, and until that run ends the agent keeps two uses of its token: `GET` requests, and `POST /session/stop` or `/session/abort`. Everything else is 401, and so is everything once the run is over.
 - One file serves one backend. If the file names a process that is still running, another backend is serving agents: this one leaves the file alone, runs without agent access and logs an error saying so. A file whose process is gone is stale and is replaced.
 - `GET /agents` tells the `ui` role whether access is in force (`{"enabled": true}`), which is not always the stored setting: `--allow-agents` turns it on without the setting, and another backend holding the file keeps it off.
 

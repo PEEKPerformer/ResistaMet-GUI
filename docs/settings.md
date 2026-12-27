@@ -170,7 +170,7 @@ See [Data Outputs](outputs.md) for the full format reference; this tab just sele
 
 ## Agent limits
 
-The most a run started by an AI agent may put on the device ([API → Agent limits](api.md#agent-limits)). There is one set per PC, stored in `~/.resistamet/machine.json`, so an agent cannot get wider limits by naming another user. Every profile shows it as its `agent_limits` section, and changing it from any profile changes it for all. The desktop app edits it under Settings → AI agents; the PySide6 window does not show it. Limits that an earlier version stored per profile are read as the strictest of them, never wider than the defaults, until somebody sets the PC's own. They never apply to a run a person starts.
+The most a run started by an AI agent may put on the device ([API → Agent limits](api.md#agent-limits)). There is one set per PC, stored in `~/.resistamet/machine.json`, so an agent cannot get wider limits by naming another user. Every profile shows it as its `agent_limits` section, and changing it from any profile, in any window on the PC, changes it for all, from an agent's next run. The desktop app edits it under Settings → AI agents; the PySide6 window does not show it. Limits that an earlier version stored per profile are read as the strictest of them, never wider than the defaults, until somebody sets the PC's own. They never apply to a run a person starts.
 
 | Setting | Default | Notes |
 |---|---|---|

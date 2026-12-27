@@ -334,11 +334,11 @@ def patch_profile(username: str, body: ProfilePatch, request: Request,
         # its next request, not after a restart. Only a change does
         # anything, so a client resending the stored value cannot withdraw
         # access that --allow-agents gave.
-        access = request.app.state.api.agent_access
+        state = request.app.state.api
         if config.get_allow_agents():
-            access.enable()
+            state.agent_access.enable()
         else:
-            access.disable()
+            state.turn_agents_out()
     return _profile_sections(merged)
 
 
@@ -354,7 +354,9 @@ def agent_access_status(request: Request, role: str = Depends(require_token)):
     if role != UI_ROLE:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
                              detail="only the user interface can see agent access")
-    return {"enabled": request.app.state.api.agent_access.enabled}
+    state = request.app.state.api
+    state.heed_the_switch()
+    return {"enabled": state.agent_access.enabled}
 
 
 @router.get("/schema/settings")

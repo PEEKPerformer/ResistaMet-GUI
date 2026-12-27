@@ -324,6 +324,9 @@ class ConfigManager:
         #: True once a person has said to go on with the defaults
         #: (:meth:`go_on_without_unreadable`).
         self.unreadable_acknowledged = False
+        # The machine file when _take_up() last read it, and which it was.
+        self._machine_now: Dict = {}
+        self._machine_version: Optional[tuple] = None
         self._open()
 
     @property
@@ -551,6 +554,40 @@ class ConfigManager:
         """
         return self.get_machine_local('allow_agents') is True
 
+    def agents_were_turned_off(self) -> bool:
+        """Whether a person, in any window, has turned agents off on this PC
+        since this manager last knew.
+
+        Only from on to off counts. A backend started with ``--allow-agents``
+        lets them in while the setting is off, and goes on doing so.
+        """
+        with self._lock:
+            were_allowed = self.get_allow_agents()
+            self._take_up('allow_agents')
+            return were_allowed and not self.get_allow_agents()
+
+    def _take_up(self, key: str) -> None:
+        """Know ``key`` as the machine file has it now.
+
+        Only for what must hold for every program on this PC at once. The
+        rest stays as it was when this one opened: what a window showed is
+        what its OK is compared with (:meth:`_store_machine_local_from`).
+        The file is read when it has changed, so asking costs a stat. One
+        that is gone or broken by now changes nothing.
+        """
+        try:
+            found = os.stat(self.machine_file)
+            version = (found.st_mtime_ns, found.st_size, found.st_ino)
+            if version != self._machine_version:
+                self._machine_now = _read_machine_file(self.machine_file)
+                self._machine_version = version
+        except Exception:
+            return
+        if key in self._machine_now:
+            self._machine[key] = self._machine_now[key]
+        elif key in _MACHINE_FILE_ONLY_KEYS:
+            self._machine.pop(key, None)  # a switch that is not there is off
+
     def get_agent_limits(self) -> Dict:
         """The one set of limits every agent run on this machine is held to.
 
@@ -558,8 +595,13 @@ class ConfigManager:
         whatever config.json holds: limits used to be stored per profile, and
         that file may be shared with, or written by, another PC. So it can
         narrow what an agent may do here and never widen it.
+
+        Taken from the machine file as it is now: they are this PC's, and a
+        person may have changed them in another window.
         """
-        stored = self._machine.get(_AGENT_LIMITS)
+        with self._lock:
+            self._take_up(_AGENT_LIMITS)
+            stored = self._machine.get(_AGENT_LIMITS)
         if isinstance(stored, dict):
             return {**DEFAULT_SETTINGS[_AGENT_LIMITS], **stored}
         limits = dict(DEFAULT_SETTINGS[_AGENT_LIMITS])

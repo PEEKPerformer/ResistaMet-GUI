@@ -16,7 +16,9 @@ role, which is the only role allowed to answer a prompt marked
 truthfully do (design doc, decision D4). A second token, the ``agent`` role,
 exists only while this machine allows AI agents to connect (``agent_access``,
 ``docs/design/mcp_layer.md`` M2). Every role check asks for ``ui``, so a
-token of any other role is refused wherever a person is required.
+token of any other role is refused wherever a person is required. Agent
+access is this PC's, not one backend's: turned off in any window, it is off
+at every backend from an agent's next request (``ApiState.heed_the_switch``).
 """
 import logging
 import secrets
@@ -44,6 +46,12 @@ logger = logging.getLogger(__name__)
 UI_ROLE = 'ui'
 #: The role of the token an MCP server presents on an agent's behalf.
 AGENT_ROLE = 'agent'
+#: What becomes of it when agents are turned off during a run one of them
+#: started: until that run ends it may read, and stop the run. Nobody else
+#: may be minding it -- a backend can run without a window -- and an agent
+#: that was going to stop after N readings would otherwise leave the output on.
+LEAVING_ROLE = 'agent (turned off)'
+_MAY_STILL_POST = ('/session/stop', '/session/abort')
 
 _bearer = HTTPBearer(auto_error=True)
 
@@ -94,11 +102,14 @@ class ApiState:
         # removes one.
         self._tokens: Dict[str, str] = {token: role}
         self._tokens_lock = threading.Lock()
+        #: The run a token in LEAVING_ROLE is good for.
+        self._leaving: Dict[str, str] = {}
+        self._switch_lock = threading.Lock()
         self._config = config
         self._profile_provider = profile_provider
         self.agent_access = AgentAccess(
             grant=lambda agent_token: self.add_token(agent_token, AGENT_ROLE),
-            revoke=self.remove_token, path=connection_file)
+            revoke=self._withdraw_agent_token, path=connection_file)
 
     def add_token(self, token: str, role: str) -> None:
         with self._tokens_lock:
@@ -110,8 +121,59 @@ class ApiState:
             self._tokens = {known: role for known, role in self._tokens.items()
                             if known != token}
 
+    def _agents_run(self) -> Optional[str]:
+        """The id of the run that is going, if an agent started it."""
+        now = self.session.status()
+        going = now['state'] not in ('idle', 'identifying')
+        return now['run_id'] if going and now['started_by'] == AGENT_ROLE else None
+
+    def _withdraw_agent_token(self, token: str) -> None:
+        run_id = self._agents_run()
+        if run_id is None:
+            self.remove_token(token)
+        else:
+            self._leaving = {**self._leaving, token: run_id}
+            self.add_token(token, LEAVING_ROLE)
+
+    def turn_agents_out(self) -> None:
+        """A person turned agents off: from now on theirs is a 401.
+
+        A run one of them started is not stopped: that is for the person at
+        the window, who is told here, and for the agent (``LEAVING_ROLE``).
+        """
+        going = self._agents_run() is not None
+        self.agent_access.disable()
+        logger.info("agent access was turned off")
+        if going:
+            self.session.announce('log', {
+                'level': 'warning', 'code': 'agents_turned_off',
+                'message': "AI agents were turned off. The run one of them started goes on "
+                           "until it is stopped here, or by that agent."})
+
+    def heed_the_switch(self) -> None:
+        """Turn agents out if a person has done so in another window on this PC.
+
+        Asked whenever an agent's token is presented, so it holds at every
+        backend at once and not only at the one the person was using.
+        """
+        config = self.stored_config
+        with self._switch_lock:
+            if config is not None and config.agents_were_turned_off():
+                self.turn_agents_out()
+
     def role_for(self, presented: str) -> Optional[str]:
-        """The role of the token presented, or None when it is not one of ours.
+        """The role of the token presented, or None when it is good for nothing."""
+        role = self._role_of(presented)
+        if role == AGENT_ROLE:
+            self.heed_the_switch()
+            role = self._role_of(presented)
+        if role == LEAVING_ROLE and self._leaving.get(presented) != self._agents_run():
+            self.remove_token(presented)
+            return None
+        return role
+
+    def _role_of(self, presented: str) -> Optional[str]:
+        """The role of a token we know, or None.
 
         Compared with every known token, in constant time each, and without
         stopping at a match: how long the check takes says as little as
@@ -159,6 +221,9 @@ def require_token(request: Request,
     """Check the bearer token; return the role it carries."""
     state: ApiState = request.app.state.api
     role = state.role_for(credentials.credentials)
+    if role == LEAVING_ROLE and request.method != 'GET' \
+            and request.url.path not in _MAY_STILL_POST:
+        role = None
     if role is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
                              detail="invalid token")
