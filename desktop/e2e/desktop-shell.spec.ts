@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { DesktopShell } from "./harness/desktopShell.ts";
 import { expect, test } from "./harness/test.ts";
 
@@ -69,17 +70,16 @@ test("a backend that cannot be started says why, and trying again asks for anoth
 
 const FOLDER = { managed: true, folder: "/Users/ada/Documents/ResistaMet", chosen: false, default_folder: "/Users/ada/Documents/ResistaMet", default_is_fallback: false, unavailable: null, legacy: null };
 
-test("where the files go is asked at the first launch and not at the next", async ({ app, backend, page, context }) => {
+test("a first launch says where the files go beside the name, and the next asks only who", async ({ app, backend, page, context }) => {
   await DesktopShell.around(page, backend, { data_folder_state: () => FOLDER });
   await app.open();
-  await expect(app.dialog).toContainText("Data folder");
-  await app.dialog.getByRole("button", { name: /Cancel|Keep/ }).click();
-  await expect(app.dialog).toContainText("Who is measuring?");
+  await expect(app.dialog).toContainText(`Files go to ${FOLDER.folder}`);
+  await app.selectOperator("Ada");
 
   const next = await context.newPage();
   await DesktopShell.around(next, backend, { data_folder_state: () => FOLDER });
   await next.goto("http://localhost:1420/");
-  await expect(next.getByRole("alertdialog")).toContainText("Who is measuring?");
+  await expect(next.getByRole("alertdialog").getByRole("button", { name: "Ada" })).toBeFocused();
 
   // A folder that was chosen and is gone is another matter.
   const gone = await context.newPage();
@@ -88,19 +88,26 @@ test("where the files go is asked at the first launch and not at the next", asyn
   await expect(gone.getByRole("dialog")).toContainText("/Volumes/lab/data");
 });
 
-test("the touch-safety question is not under a dialog that was opened from another", async ({ app, backend, page }) => {
-  await DesktopShell.around(page, backend, { data_folder_state: () => ({ ...FOLDER, chosen: true }) });
+test("a folder half typed is still there after a question from a run", async ({ app, backend, page }) => {
+  const shell = await DesktopShell.around(page, backend, { data_folder_state: () => ({ ...FOLDER, chosen: true }) });
   await app.open({ operator: "Ada", sample: "film 3" });
-  await app.openSettings("Files & output");
-  await app.dialog.getByText("Change…", { exact: true }).click();
-  const folder = page.getByRole("dialog", { name: "Data folder" });
-  await expect(folder).toBeVisible();
+  await app.openSettings("Data folder");
+  await app.box("Folder").fill("/Volumes/lab/ad");
   await backend.call("POST", "/session/start", { mode: "source_v", sample_name: "other", username: "Ada", overrides: { vsource_voltage: 40 } });
-  const question = page.getByRole("alertdialog", { name: /40 V on the leads/ });
-  await expect(question).toBeVisible();
-  await expect(app.dialog).toHaveCount(1);
-  await question.getByRole("button", { name: "Do not start" }).click();
-  await expect(folder).toBeVisible();
+  await app.answerPrompt("Do not start");
+  await expect(app.box("Folder")).toHaveValue("/Volumes/lab/ad");
+  expect(shell.commands).not.toContain("set_data_folder");
+});
+
+test("the file that is picked is read, and About says where the logs are", async ({ app, backend, page }) => {
+  const v1 = join(import.meta.dirname, "..", "..", "tests", "fixtures", "v1_config", "v1.13.1.json");
+  await DesktopShell.around(page, backend, { pick_settings_file: () => v1, log_folder: () => "/Users/ada/Library/Logs/resistamet" });
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await app.openSettings("Version 1 settings");
+  await app.main.getByRole("button", { name: "Browse" }).click();
+  await expect(app.main.getByRole("button", { name: "Bring in Ana, Bo, Cy" })).toBeEnabled();
+  await app.openSettings("About");
+  await expect(app.main).toContainText("/Users/ada/Library/Logs/resistamet");
 });
 
 test("a simulated instrument is called so on every view", async ({ app, backend, page }) => {

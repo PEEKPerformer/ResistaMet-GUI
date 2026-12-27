@@ -24,7 +24,7 @@ test("a number is stored when the next click is anywhere else, and still there a
   await app.box("Rate").click();
   await app.page.keyboard.type("4");
   await app.goTo("I-V sweep");
-  await expect.poll(async () => (await backend.config()).user_settings.Ada?.measurement?.sampling_rate).toBe(4);
+  await expect.poll(async () => (await backend.config()).user_settings?.Ada?.measurement?.sampling_rate).toBe(4);
 
   await app.page.reload();
   await app.expectConnected();
