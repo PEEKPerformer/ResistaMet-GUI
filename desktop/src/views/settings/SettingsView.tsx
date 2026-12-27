@@ -3,7 +3,6 @@
 // the bar below says so, or why not.
 
 import type { ReactNode } from "react";
-import { RefusalScopeContext } from "../../components/ui/EngineeringInput";
 import { MODE_FIELDS, MODE_LABEL } from "../../lib/fields";
 import { clockTime } from "../../lib/format";
 import { MODE_MODEL, type Mode } from "../../generated/settings";
@@ -13,7 +12,7 @@ import { settingName } from "../../lib/settingWords";
 import { useRefused } from "../../state/refusedText";
 import { showPlace, usePlace, type Place } from "../../state/settingsPlace";
 import { setTheme, useUi } from "../../state/ui";
-import { Key, Reason, Segmented } from "../../ui";
+import { Key, Reason, RefusalScopeContext, Segmented } from "../../ui";
 import { Stage } from "../shared/Stage";
 import { About } from "./About";
 import { Agents } from "./Agents";

@@ -42,11 +42,11 @@ export function TextField({ label, value, onChange, placeholder, figures = 16, i
 }
 
 /** A label around a control that draws its own well's contents. */
-export function Well({ label, figures, className, children }: { label: string; figures: number; className?: string | undefined; children: ReactNode }) {
+export function Well({ label, figures, children }: { label: string; figures: number; children: ReactNode }) {
   return (
     <label className={styles.field}>
       <span className={styles.label}>{label}</span>
-      <span className={[styles.well, className].filter(Boolean).join(" ")} style={wide(figures)}>
+      <span className={styles.well} style={wide(figures)}>
         {children}
       </span>
     </label>

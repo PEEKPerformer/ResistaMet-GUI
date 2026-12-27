@@ -9,7 +9,7 @@
 // Text that cannot be read, or a number out of bounds, is refused: it stays
 // on show with the reason, and the value in force does not move.
 //
-// Pure: EngineeringInput.tsx holds one Edit and calls these.
+// Pure: NumberField.tsx holds one Edit and calls these.
 
 import { outOfBounds, parseEngineering, typedSuffix } from "./engineeringParse.ts";
 import { prefixFor, toSignificant } from "./format.ts";
