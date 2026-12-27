@@ -126,11 +126,19 @@ One sidecar drives one instrument and one run at a time.
   "last_seq": 77,
   "pending_prompt": null,
   "instrument": {"address": "GPIB0::24::INSTR", "idn": "KEITHLEY …", "model": "2420",
-                 "max_source_v": 63.0, "max_source_i": 3.15, "max_power_w": 66.0}
+                 "max_source_v": 63.0, "max_source_i": 3.15, "max_power_w": 66.0},
+  "instrument_state": {"reported": {"sense": "4-wire", "source": "current",
+                                    "measure": ["resistance"], "auto_ohms": true,
+                                    "offset_compensation": false, "filter": false,
+                                    "terminals": "front"},
+                       "asked": {"sense": "4-wire", "source": "current",
+                                 "measure": "resistance", "auto_ohms": true,
+                                 "offset_compensation": false, "filter": false},
+                       "status_word": 4236292, "unverified_because": null}
 }
 ```
 
-`run_id`, `mode`, `started_by` and `path` describe the current run, or the last one after it ends; all are `null` before the first. `started_by` is the role that [started the run](#who-started-a-run). `instrument` is the instrument the last run connected to or the last identify found (`model` and the limits are `null` when `*IDN?` names a model the limits table does not know). `pending_prompt` has the fields of the `prompt` event. Every key is always present.
+`run_id`, `mode`, `started_by` and `path` describe the current run, or the last one after it ends; all are `null` before the first. `started_by` is the role that [started the run](#who-started-a-run). `instrument` is the instrument the last run connected to or the last identify found (`model` and the limits are `null` when `*IDN?` names a model the limits table does not know). `instrument_state` is the run's newest [`instrument_state`](#event-types) event, `null` before the first reading. `pending_prompt` has the fields of the `prompt` event. Every key is always present.
 
 ## Routes
 
@@ -267,24 +275,25 @@ log:cleanup, run_ended
 | `error` | `code`, `source` (`smu`, `aux`, `file`, `run`), `message`, `fatal` | Something failed. |
 | `instrument_connected` | `address`, `idn`, `model`, `max_source_v`, `max_source_i`, `max_power_w` | `*IDN?` answered. |
 | `line_frequency` | `hz`, `assumed` | Continuous modes and sweep; not van der Pauw. |
+| `instrument_state` | `reported` (`sense`, `source`, `measure`, `auto_ohms`, `offset_compensation`, `filter`, `terminals`; or `null`), `asked` (the same but `terminals`), `status_word`, `unverified_because` (`model`, `unreadable` or `null`) | What the instrument [says it is doing](concepts.md#what-is-verified), at the first reading and whenever that changes. Show 4-wire only on the strength of `reported`. |
 | `aux_connected` | `driver`, `address`, `channels` | An auxiliary sensor opened. |
 | `file_opened` | `path`, `columns`, `units` | The data file exists and its columns are fixed. |
-| `sample` | `t_unix`, `elapsed_s`, `compliance` (`OK`, `V_COMP`, `I_COMP`), `event_marker`, `values`, `derived`, `delta` | One row. `values` has `voltage`, `current` and per mode `resistance`, `resistance_unc`, `voltage_unc`, `current_unc`, plus auxiliary channels. `derived` (four-point): `ratio`, `rs`, `rho`, `sigma`, `v_unc`, `i_unc`, `method` (`f84` or `legacy`). `delta` (four-point delta mode): `v_plus`, `v_minus`, `r_f`, `r_r`. |
-| `compliance` | `kind` (`Voltage`, `Current`), `stop_on_compliance` | The source is in compliance (transitions only on the wire). |
+| `sample` | `t_unix`, `elapsed_s`, `compliance` (the row's [flag](outputs.md#the-compliance-column)), `event_marker`, `values`, `derived`, `delta` | One row. `values` has `voltage`, `current` and per mode `resistance`, `resistance_unc`, `voltage_unc`, `current_unc`, plus auxiliary channels. `derived` (four-point): `ratio`, `rs`, `rho`, `sigma`, `v_unc`, `i_unc`, `method` (`f84` or `legacy`). `delta` (four-point delta mode): `v_plus`, `v_minus`, `r_f`, `r_r`. |
+| `compliance` | `kind` (`Voltage`, `Current`), `limit` (`compliance`, `range`, `overvoltage`, `over_range`), `stop_on_compliance` | Something holds the source (transitions only on the wire). Only `limit: compliance` is the operator's own. |
 | `overpower_trip` | `measured_w`, `stop_w` | Four-point probe-safety hard stop. |
-| `sweep_segment` | `direction` (`forward`, `reverse`), `voltages`, `currents`, `compliance` (`OK` / `COMP` per point) | One sweep direction, in bulk. An up-down sweep sends two. |
+| `sweep_segment` | `direction` (`forward`, `reverse`), `voltages`, `currents`, `compliance` (a [flag](outputs.md#the-compliance-column) per point; `COMP` for the operator's limit) | One sweep direction, in bulk. An up-down sweep sends two. |
 | `geometry_warning` | `refused`, `reason` (`off_sample`, `near_edge`), `message`, `spot`, `edge_clearance_s`, `edge_warn_pct`, `factor_here`, `factor_centre`, `relative_error`, `factor_rows`, `relative_error_rows`, `compared_with` (`rows`, `centre`) | A four-point spot's position is a problem, said before the instrument is opened. Fields as in [`spot.*`](outputs.md#spot-four-point-runs-that-carry-a-spot). |
 | `spot_complete` | `spot` (or null), `path`, `stats` (`n`, `n_excluded`, `end_reason`, `rs`, `rho`, `sigma`) | A four-point file was finalized; `stats` is its [`spot_stats`](outputs.md#spot_stats-every-four-point-run) footer. |
-| `vdp_geometry_complete` | `index`, `name`, `group`, `label_pos`, `v_pos`, `label_neg`, `v_neg`, `current_a`, `compliance` | One F76 geometry measured. `compliance` lists the labels (`label_pos`, `label_neg`) of the readings taken in voltage compliance; empty when neither was. |
+| `vdp_geometry_complete` | `index`, `name`, `group`, `label_pos`, `v_pos`, `label_neg`, `v_neg`, `current_a`, `compliance`, `flag` | One F76 geometry measured. `compliance` lists the labels (`label_pos`, `label_neg`) of the readings a limit held; empty when neither was. `flag` is the row's. |
 | `vdp_result` | `rho_a`, `rho_b`, `rho_avg`, `sheet_resistance`, `q_a`, `q_b`, `f_a`, `f_b`, `homogeneous`, `asymmetry_pct`, `voltages`, `current_a`, `thickness_cm`, `sheet_resistance_uncertainty`, `rho_avg_uncertainty`, `valid`, `invalid_reason`, `compliance`, `compliance_readings` | The finished van der Pauw result, as in the file footer. With no thickness (`thickness_cm` 0) the four resistivity fields are null. `valid` false: the numbers are not a measurement (a reading in compliance, or signs that cannot be one sample's) and `invalid_reason` says why; `homogeneous` is then false, and with inconsistent signs `sheet_resistance` and `asymmetry_pct` are null. |
 | `prompt` | `prompt_id`, `kind`, `options`, `requires_human`, `detail` | The run is blocked. |
 | `prompt_resolved` | `prompt_id`, `choice` (null when a stop or the timeout ended the wait), `answered_by` (always null at this commit) | |
 | `paused`, `resumed`, `stopping` | `reason` | As observed by the acquisition thread. |
 | `file_finalized` | `path`, `end_metadata` | File closed with its footer. |
 | `acquisition_finished` | `mode` | The loop ended; cleanup follows. |
-| `run_ended` | `reason`, `ok`, `samples`, `duration_s`, `path`, `output_verified` | Always last. `output_verified` is false when the cleanup could not confirm the instrument output is off (its `:OUTP OFF` raised, or `:OUTP?` did not read back 0); a `log` with code `output_unverified` precedes it, and the source may still be on. |
+| `run_ended` | `reason`, `ok`, `samples`, `duration_s`, `path`, `output_verified`, `state_verified` | Always last. `state_verified` is true when every reading's status word was read and as asked, false when any was not, null without a reading. `output_verified` is false when the cleanup could not confirm the instrument output is off (its `:OUTP OFF` raised, or `:OUTP?` did not read back 0); a `log` with code `output_unverified` precedes it, and the source may still be on. |
 
-`run_ended.reason` values: `completed`, `target_samples`, `duration`, `user_stop` (these four are `ok: true`); `aborted`, `cancelled`, `prompt_timeout`, `spot_refused`, `instrument_busy`, `compliance_stop`, `overpower`, `power_envelope`, `connect_failed`, `configure_failed`, `output_on_failed`, `aux_connect_failed`, `file_create_failed`, `read_error`, `write_error`, `worker_error`.
+`run_ended.reason` values: `completed`, `target_samples`, `duration`, `user_stop` (these four are `ok: true`); `aborted`, `cancelled`, `prompt_timeout`, `spot_refused`, `instrument_busy`, `compliance_stop`, `overpower`, `power_envelope`, `connect_failed`, `configure_failed`, `output_on_failed`, `aux_connect_failed`, `file_create_failed`, `read_error`, `write_error`, `state_mismatch`, `worker_error`.
 
 After a run ended with `output_verified: false`, the session's first connection back to that address turns the output off before anything else (the run's `*RST`, or `:OUTP OFF` right after `*IDN?` in `identify`) and logs `output_off_recovered`; that `log` has no `run_id` when it comes from `identify`.
 
