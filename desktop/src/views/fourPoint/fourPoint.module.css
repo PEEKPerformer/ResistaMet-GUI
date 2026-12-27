@@ -1,0 +1,399 @@
+/* The film left, its probe right. Only the list of spots scrolls: the number,
+   the drawing and what the hands do next stay in sight. */
+
+.film {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+
+.film > section,
+.film > div {
+  flex-shrink: 0;
+}
+
+/* --- before a run ------------------------------------------------------- */
+
+.asked {
+  padding: 0.12em 0 0.06em;
+  font-size: var(--type-head);
+  font-weight: 600;
+  line-height: 1.05;
+}
+
+.asked b {
+  color: var(--quantity-i);
+  font-weight: 600;
+}
+
+.asked small {
+  display: block;
+  padding-top: 0.25em;
+  color: var(--ink-2);
+  font-size: var(--type-title);
+  font-weight: 400;
+}
+
+.head {
+  display: flex;
+  flex-direction: column;
+}
+
+.head dl {
+  column-gap: clamp(14px, 1.25vw, 28px);
+}
+
+/* --- the correction ----------------------------------------------------- */
+
+.correction {
+  max-width: 62em;
+  padding-top: var(--space-2);
+  color: var(--ink-2);
+  line-height: 1.35;
+}
+
+.correction b,
+.correction strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.correction[data-stale="true"] {
+  color: var(--ink-3);
+}
+
+.correction .method {
+  display: inline-block;
+  margin-right: 0.5em;
+  padding: 0 0.45em;
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  font-weight: 700;
+}
+
+.correction [data-missing="true"] {
+  color: var(--ink);
+  text-decoration: underline dashed 1px;
+  text-underline-offset: 3px;
+}
+
+/* --- the spots ---------------------------------------------------------- */
+
+/* The list scrolls and what can be done about a spot stays under it. */
+.film > .panel {
+  display: flex;
+  flex: 1 0 200px;
+  flex-direction: column;
+  min-height: 200px;
+}
+
+.film > .panel:has(.actions) {
+  min-height: 260px;
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.plot {
+  display: flex;
+  flex: 1 0 190px;
+  flex-direction: column;
+  min-height: 190px;
+}
+
+.panel td {
+  height: clamp(33px, 4.4vh, 46px);
+}
+
+.chip {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.75em;
+  height: 1.75em;
+  padding: 0 0.3em;
+  border: 1.5px solid var(--ink-3);
+  border-radius: 1em;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.chip[data-out="true"] {
+  border-style: dashed;
+}
+
+.chip[data-live="true"] {
+  border-color: var(--ink);
+  background: var(--lit);
+  color: var(--on-lit);
+}
+
+.rs {
+  font-weight: 600;
+}
+
+.rs i {
+  color: var(--ink-3);
+  font-style: normal;
+}
+
+.rs small {
+  color: var(--ink-2);
+  font-size: 0.86em;
+  font-weight: 400;
+}
+
+.histogram {
+  display: block;
+  width: clamp(84px, 9vw, 190px);
+  height: 30px;
+}
+
+.histogram line {
+  stroke: var(--glass-line);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.histogram .mean {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.histogram rect {
+  fill: var(--quantity-r);
+}
+
+.why {
+  color: var(--ink);
+  font-style: normal;
+}
+
+.early {
+  color: var(--hazard-ink);
+}
+
+.panel td [data-mark="true"] {
+  color: var(--hazard-ink);
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--glass-line);
+}
+
+.actions b {
+  align-self: center;
+  margin-right: var(--space-2);
+}
+
+.usual {
+  display: flex;
+  flex-wrap: wrap;
+  flex-basis: 100%;
+  gap: var(--space-2);
+}
+
+.quiet {
+  color: var(--ink-2);
+  font-size: var(--type-label);
+}
+
+/* --- before the first spot ---------------------------------------------- */
+
+.before {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--glass-line);
+}
+
+.earlier header {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding-bottom: var(--space-1);
+}
+
+.earlier h2 {
+  font-size: var(--type-body);
+  font-weight: 600;
+}
+
+/* --- what the hands do -------------------------------------------------- */
+
+.step {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: 2px solid var(--ink);
+  line-height: 1.25;
+}
+
+.step p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-4);
+}
+
+.step button {
+  flex-shrink: 0;
+}
+
+.step b {
+  font-size: var(--type-stat);
+  font-weight: 600;
+}
+
+.step span {
+  font-size: var(--type-title);
+}
+
+/* --- the question of the current finder --------------------------------- */
+
+.decision {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-width: 46em;
+  padding-bottom: var(--space-4);
+}
+
+.decision h2 {
+  font-size: var(--type-head);
+  font-weight: 600;
+  line-height: 1.05;
+}
+
+.off {
+  font-size: var(--type-title);
+}
+
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+/* --- the map ------------------------------------------------------------ */
+
+.places,
+.options,
+.photo,
+.align,
+.place,
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+
+.place {
+  flex-wrap: nowrap;
+}
+
+.tools {
+  margin-left: auto;
+  gap: var(--space-2);
+}
+
+.place label {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.options {
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--glass-line);
+}
+
+.photo,
+.align {
+  flex-basis: 100%;
+  align-items: center;
+}
+
+.align label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.saved {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  color: var(--ink-2);
+  font-size: var(--type-label);
+  overflow-wrap: anywhere;
+}
+
+.saved b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* --- the strip ---------------------------------------------------------- */
+
+.strip {
+  display: contents;
+}
+
+.size {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2);
+}
+
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+  min-width: 0;
+}
+
+.group h3 {
+  padding-bottom: 2px;
+  font-size: var(--type-label);
+  font-weight: 700;
+}
+
+.group > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+
+.unused {
+  min-height: var(--key-height);
+  color: var(--ink-2);
+  line-height: var(--key-height);
+}
+
+.changed {
+  display: flex;
+  flex: 1 0 100%;
+  align-items: center;
+  gap: var(--space-4);
+  color: var(--ink-2);
+}

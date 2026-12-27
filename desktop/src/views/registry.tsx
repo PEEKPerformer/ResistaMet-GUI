@@ -6,7 +6,7 @@ import { MODE_LABEL } from "../lib/fields";
 import type { View } from "../state/ui";
 import type { TimedMode } from "../lib/continuous/reading";
 import { ContinuousView } from "./continuous/ContinuousView";
-import { OldFourPoint } from "./continuous/OldFourPoint";
+import { FourPointView } from "./fourPoint/FourPointView";
 import { ResultsView } from "./results/ResultsView";
 import { SettingsView } from "./settings/SettingsView";
 import { SweepView } from "./sweep/SweepView";
@@ -35,7 +35,7 @@ export const VIEWS: readonly ViewEntry[] = [
   { id: "resistance", label: MODE_LABEL.resistance, group: "manual", icon: "resistance", component: continuous("resistance") },
   { id: "source_v", label: MODE_LABEL.source_v, group: "manual", icon: "source_v", component: continuous("source_v") },
   { id: "source_i", label: MODE_LABEL.source_i, group: "manual", icon: "source_i", component: continuous("source_i") },
-  { id: "four_point", label: MODE_LABEL.four_point, group: "manual", icon: "four_point", component: () => <OldFourPoint mode="four_point" /> },
+  { id: "four_point", label: MODE_LABEL.four_point, group: "manual", icon: "four_point", component: FourPointView },
   { id: "sweep", label: MODE_LABEL.sweep, group: "manual", icon: "sweep", component: SweepView },
   { id: "vdp", label: MODE_LABEL.vdp, group: "manual", icon: "vdp", component: VdpView },
   { id: "results", label: "Results", group: "review", icon: "results", component: ResultsView },

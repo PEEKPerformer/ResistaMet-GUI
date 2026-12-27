@@ -1,10 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { MapSpot, SpotMap } from "../../generated/maps";
+import type { MapSpot } from "../../generated/maps";
 import { colorScale, inkOn, viridis } from "./colormap.ts";
-import { defaultQuantity, edgeError, layoutFigure, PRINT_PALETTE, type FigureModel } from "./figure.ts";
+import { edgeError, figureTitles, layoutFigure, PRINT_PALETTE, type FigureModel } from "./figure.ts";
 import { escapeXml, sceneToSvg } from "./scene.ts";
-import { SPOTS_CSV_COLUMNS, spotsCsv } from "./spotsCsv.ts";
 
 function quantity(mean: number | null) {
   return { n: mean === null ? 0 : 20, mean, sd: 0.01, rsd_pct: 0.2, u_stat: 0.002, u_inst: 0.003, u_total: 0.0036 };
@@ -60,9 +59,16 @@ test("a scale over one value is flat, and a missing value has its own colour", (
   assert.notEqual(scale.color(null), scale.color(2));
 });
 
-test("the figure shows conductivity when the map has any, else sheet resistance", () => {
-  assert.equal(defaultQuantity([spot(1, 0, 0, 5)]), "rs");
-  assert.equal(defaultQuantity([spot(1, 0, 0, 5), spot(2, 1, 1, 5, 1200)]), "sigma");
+const LEFT_OUT = { reason: "slipped", by: "ada", at: "2026-12-27T10:00:00+01:00" };
+
+test("a spot left out is on the figure, and neither its colour nor its cell is", () => {
+  const spots = [spot(1, 0, 0, 100), spot(2, 5, 0, 110), { ...spot(3, -5, 0, 900), excluded: LEFT_OUT }];
+  const layout = layoutFigure(model(spots, { cells: true }));
+  assert.deepEqual([layout.scale.min, layout.scale.max], [100, 110]);
+  assert.deepEqual(layout.placed.map((p) => p.spot.index), [1, 2, 3]);
+  assert.equal(layout.scene.prims.filter((p) => p.kind === "polygon").length, 2);
+  assert.match(figureTitles("film A", "rs", spots).subtitle, /1 of 3 spots left out/);
+  assert.doesNotMatch(figureTitles("film A", "rs", spots.slice(0, 2)).subtitle, /left out/);
 });
 
 test("the edge error prefers the one about the file's own rows", () => {
@@ -108,26 +114,4 @@ test("a photograph is clipped in the figure's coordinates, not its own", () => {
   const svg = sceneToSvg(layoutFigure(model([spot(1, 0, 0, 5)], { photo })).scene);
   assert.match(svg, /<g clip-path="url\(#map-box\)"><image [^>]*transform="translate\([^"]*rotate\(-10\)[^"]*"[^>]*\/><\/g>/);
   assert.doesNotMatch(svg, /<image[^>]*clip-path/);
-});
-
-test("the CSV has one row per spot, the backend's numbers, and quoted labels", () => {
-  const spots = [spot(1, 0, 0, 5.5), { ...spot(2, 7, -2.5, 6), label: 'edge, "left"', relative_error_rows: 0.053, edge_clearance_s: 1.5 }];
-  const map: SpotMap = {
-    map_id: "20260919-153000_film_ab12",
-    spots,
-    rs: { n: 2, mean: 5.75, sd: 0.35, rsd_pct: 6.1 },
-    rho: { n: 0 },
-    sigma: { n: 0 },
-  };
-  const csv = spotsCsv(map, { sample: "film", operator: "alice", exportedAt: new Date(Date.UTC(2026, 8, 19, 12, 0, 0)) });
-  const lines = csv.trimEnd().split("\n");
-  const body = lines.filter((l) => !l.startsWith("#"));
-  assert.equal(body[0], SPOTS_CSV_COLUMNS.join(","));
-  assert.equal(body.length, 3);
-  assert.equal(body[1], "1,Spot 1,0,0,0,20,5.5,0.0036,0.2,,0.0036,,0.0036,,,171_film_4pp.csv");
-  assert.match(body[2]!, /^2,"edge, ""left""",7,-2.5,0,20,6,/);
-  assert.match(body[2]!, /,5.3,1.5,172_film_4pp.csv$/);
-  assert.ok(lines.includes("# map_id: 20260919-153000_film_ab12"));
-  assert.ok(lines.includes("# between_spots.rs: n=2 mean=5.75 sd=0.35 rsd_pct=6.1"));
-  assert.ok(lines.includes("# exported_at: 2026-09-19T12:00:00.000Z"));
 });

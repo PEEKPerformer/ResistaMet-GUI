@@ -4,7 +4,7 @@ import { settingName, settingValue } from "./settingWords.ts";
 
 test("a setting is called what its field is called, with the mode where only one has it", () => {
   assert.equal(settingName("sampling_rate"), "Sampling rate");
-  assert.equal(settingName("fpp_current"), "Four-point probe, source current");
+  assert.equal(settingName("fpp_current"), "Four-point probe, current");
   assert.equal(settingName("res_cable_null"), "Resistance, cable null");
   // No field for it anywhere: still words, not a key.
   assert.equal(settingName("a_later_setting"), "A later setting");

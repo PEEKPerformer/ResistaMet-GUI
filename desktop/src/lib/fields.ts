@@ -113,95 +113,68 @@ export const FOUR_POINT_FIELDS: FieldGroup<Keys<FourPointSettings>>[] = [
   {
     title: "Source",
     fields: [
-      // As in the PySide6 tab: while the finder is on this is the current
-      // its probe starts at, locked, and during a run the one it chose.
-      {
-        key: "fpp_current",
-        label: "Source current",
-        unit: "A",
-        overriddenBy: { key: "fpp_autoselect_current", when: true, hint: "Probe current; the selected one during a run." },
-      },
-      { key: "fpp_voltage_compliance", label: "Voltage compliance", unit: "V" },
+      { key: "fpp_current", label: "Current", unit: "A" },
+      { key: "fpp_voltage_compliance", label: "Voltage limit", unit: "V" },
       { key: "fpp_voltage_range_auto", label: "Auto range" },
-      { key: "fpp_samples", label: "Samples per spot", hint: "0 runs until stopped." },
+      { key: "fpp_samples", label: "Readings per spot" },
     ],
   },
   {
-    title: "Auto-select current",
+    title: "Current finder",
     fields: [
-      { key: "fpp_autoselect_current", label: "Probe and select" },
-      { key: "fpp_autoselect_sigfigs", label: "Target sig figs", showWhen: { key: "fpp_autoselect_current", in: [true] } },
+      { key: "fpp_autoselect_current", label: "Find the current first" },
+      { key: "fpp_autoselect_sigfigs", label: "Figures wanted", showWhen: { key: "fpp_autoselect_current", in: [true] } },
     ],
   },
   {
-    title: "Geometry",
+    title: "Both polarities",
     fields: [
-      { key: "fpp_spacing_cm", label: "Probe spacing", unit: "cm" },
-      { key: "fpp_thickness_um", label: "Thickness", unit: "µm", hint: "0 = unknown; sheet resistance only." },
-      { key: "fpp_diameter_cm", label: "Specimen diameter", unit: "cm", hint: "0 = infinite." },
-      {
-        key: "fpp_geometry",
-        label: "Specimen shape",
-        options: {
-          circle: "Circle",
-          square: "Square",
-          rectangle_2: "Rectangle 2:1",
-          rectangle_3: "Rectangle 3:1",
-          rectangle_4: "Rectangle 4:1",
-        },
-      },
+      { key: "fpp_delta_mode", label: "Read at +I and −I" },
+      { key: "fpp_delta_settling", label: "Wait after reversing", unit: "s", showWhen: { key: "fpp_delta_mode", in: [true] } },
+    ],
+  },
+  {
+    title: "Probe",
+    fields: [
+      { key: "fpp_spacing_cm", label: "Tip spacing", unit: "cm" },
+      { key: "fpp_array_angle_deg", label: "Array angle", unit: "°" },
+      { key: "fpp_edge_warn_pct", label: "Mark edge effects above", unit: "%" },
+    ],
+  },
+  {
+    title: "Correction",
+    fields: [
+      { key: "fpp_k_factor", label: "K" },
+      { key: "fpp_alpha", label: "α" },
       {
         key: "fpp_model",
-        label: "Correction model",
-        options: {
-          thin_film: "Thin film",
-          semi_infinite: "Semi-infinite",
-          finite_thin: "Finite, thin",
-          finite_alpha: "Finite, α",
-        },
+        label: "Model",
+        options: { thin_film: "Thin film, K·α", finite_thin: "Thin film, K", semi_infinite: "Bulk, 2πs", finite_alpha: "Bulk, α·2πs" },
       },
-      { key: "fpp_alpha", label: "α" },
-      { key: "fpp_k_factor", label: "K factor" },
-    ],
-  },
-  // The outline the map draws and a spot's position is checked against. The
-  // per-sample correction still reads Specimen diameter / shape above; when
-  // the two describe different samples the backend says so on the Outline row.
-  {
-    title: "Sample",
-    fields: [
-      {
-        key: "fpp_sample_shape",
-        label: "Outline",
-        options: { unbounded: "None", circle: "Circle", rectangle: "Rectangle" },
-      },
-      { key: "fpp_sample_diameter_mm", label: "Diameter", unit: "mm", showWhen: { key: "fpp_sample_shape", in: ["circle"] } },
-      { key: "fpp_sample_length_mm", label: "Length (x)", unit: "mm", showWhen: { key: "fpp_sample_shape", in: ["rectangle"] } },
-      { key: "fpp_sample_width_mm", label: "Width (y)", unit: "mm", showWhen: { key: "fpp_sample_shape", in: ["rectangle"] } },
-      { key: "fpp_edge_warn_pct", label: "Edge warning above", unit: "%", hint: "Error in Rs from assuming a centered probe." },
-      { key: "fpp_array_angle_deg", label: "Array angle", unit: "°", hint: "Counterclockwise from +x." },
+      { key: "fpp_temperature_c", label: "Temperature", unit: "°C" },
+      { key: "fpp_dopant_type", label: "Silicon", options: { none: "Not silicon", n: "n-type", p: "p-type" } },
     ],
   },
   {
-    title: "Temperature (ASTM F84 F_T)",
-    fields: [
-      { key: "fpp_temperature_c", label: "Temperature", unit: "°C", hint: "Blank = not measured." },
-      { key: "fpp_dopant_type", label: "Dopant", options: { none: "None", n: "n-type", p: "p-type" } },
-    ],
-  },
-  {
-    title: "Delta mode",
-    fields: [
-      { key: "fpp_delta_mode", label: "Current reversal" },
-      { key: "fpp_delta_settling", label: "Polarity settle", unit: "s" },
-    ],
-  },
-  {
-    title: "Probe safety",
+    title: "Power at the tips",
     fields: [
       { key: "fpp_power_warn_w", label: "Warn above", unit: "W" },
-      { key: "fpp_power_stop_w", label: "Hard stop above", unit: "W" },
-      { key: "fpp_stop_on_overpower", label: "Stop on overpower" },
+      { key: "fpp_power_stop_w", label: "Stop above", unit: "W" },
+      { key: "fpp_stop_on_overpower", label: "Stop the run" },
+    ],
+  },
+  {
+    // Entered as one size on the strip (lib/map/sampleSize.ts); named here
+    // for what the backend says about them.
+    title: "Film",
+    fields: [
+      { key: "fpp_thickness_um", label: "Thickness", unit: "µm" },
+      { key: "fpp_sample_shape", label: "Size" },
+      { key: "fpp_sample_diameter_mm", label: "Size", unit: "mm" },
+      { key: "fpp_sample_length_mm", label: "Size", unit: "mm" },
+      { key: "fpp_sample_width_mm", label: "Size", unit: "mm" },
+      { key: "fpp_geometry", label: "Size" },
+      { key: "fpp_diameter_cm", label: "Size", unit: "cm" },
     ],
   },
 ];
@@ -300,7 +273,7 @@ export const MODE_TIMING: Record<Mode, string[]> = {
   resistance: TIMED,
   source_v: TIMED,
   source_i: TIMED,
-  four_point: ["nplc", "sampling_rate"],
+  four_point: ["sampling_rate", "nplc"],
   sweep: ["nplc"],
   vdp: ["nplc"],
 };

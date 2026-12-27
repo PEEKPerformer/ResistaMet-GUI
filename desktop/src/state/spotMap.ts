@@ -4,9 +4,9 @@
 
 import { ApiError, reasonText } from "../lib/apiError.ts";
 import type { MapOwner } from "../lib/map/mapId";
-import type { SpotMap } from "../generated/maps";
+import type { MapEditRequest, SpotMap } from "../generated/maps";
 import type { SpotRequest } from "../generated/settings";
-import { activeMapId, getSpots, setMap, setMapError, spotForRun } from "./spots.ts";
+import { activeMapId, getSpots, setMap, setMapError, spotForRun, type SpotsState } from "./spots.ts";
 
 interface MapSource {
   map(mapId: string, user: string): Promise<SpotMap>;
@@ -32,6 +32,16 @@ export async function fetchMap(api: MapSource, user: string, mapId: string): Pro
   }
 }
 
+interface MapEditor {
+  editMap(mapId: string, user: string, edit: MapEditRequest): Promise<SpotMap>;
+}
+
+/** Record a decision about a spot, and show the map as it is with it. */
+export async function editSpot(api: MapEditor, user: string, mapId: string, edit: MapEditRequest): Promise<void> {
+  const map = await api.editMap(mapId, user, edit);
+  if (getSpots().current?.mapId === mapId) setMap(map);
+}
+
 /** Why a spot cannot be numbered. */
 export function mapUnread(reason: string): string {
   return `The map could not be read, so the next spot's number is not known. ${reason}`;
@@ -40,11 +50,11 @@ export function mapUnread(reason: string): string {
 /** The spot of a run that starts now. The map is fetched first, so the index
  *  is free even when the previous run ended a moment ago. Without it there is
  *  no run: a guessed index 1 would stand for the real spot 1 in the map. */
-export async function prepareSpot(api: MapSource, owner: MapOwner): Promise<SpotRequest> {
+export async function prepareSpot(api: MapSource, owner: MapOwner, at: SpotsState["pending"] = null): Promise<SpotRequest> {
   const mapId = activeMapId(getSpots(), owner);
-  if (mapId === null) return spotForRun(owner, null);
+  if (mapId === null) return spotForRun(owner, null, at);
   try {
-    return spotForRun(owner, await fetchMap(api, owner.user, mapId));
+    return spotForRun(owner, await fetchMap(api, owner.user, mapId), at);
   } catch (e) {
     throw new Error(mapUnread(reasonText(e)));
   }

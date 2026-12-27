@@ -1,6 +1,7 @@
-// The map figure, laid out: sample outline to scale, the photograph under
-// it, one marker per spot coloured by the chosen quantity, a colour bar, a
-// scale bar and a title. Pure: a model in, a Scene out.
+// The map as a figure for a report: sample outline to scale, the photograph
+// under it, one marker per spot coloured by the chosen quantity, a colour bar, a
+// scale bar and a title. Pure: a model in, a Scene out. On the screen the map is
+// the probe's own drawing (instrument/circuit/Probe.tsx).
 //
 // Imports carry their .ts extension in this directory so that `node --test`
 // can run the modules as they are (see package.json, "test").
@@ -39,12 +40,6 @@ export function spotValue(spot: MapSpot, quantity: Quantity): number | null {
   return typeof mean === "number" && Number.isFinite(mean) ? mean : null;
 }
 
-/** What the figure shows first: conductivity when the map has any (the
- *  thickness was entered), sheet resistance otherwise. */
-export function defaultQuantity(spots: MapSpot[]): Quantity {
-  return spots.some((s) => spotValue(s, "sigma") !== null) ? "sigma" : "rs";
-}
-
 /** The error in the file's own Rs when the backend could work it out,
  *  else the error against the centre of the outline. A fraction. */
 export function edgeError(spot: Pick<MapSpot, "relative_error" | "relative_error_rows">): number | null {
@@ -72,21 +67,7 @@ export interface Palette {
   fontFamily: string;
 }
 
-/** The screen: the app's tokens, so the map follows the theme. */
-export const SCREEN_PALETTE: Palette = {
-  background: "transparent",
-  mapBackground: "var(--bg-inset)",
-  sampleFill: "var(--bg-active)",
-  outline: "var(--fg-muted)",
-  text: "var(--fg)",
-  muted: "var(--fg-muted)",
-  markerStroke: "var(--fg)",
-  warn: "var(--warn)",
-  halo: "var(--bg-inset)",
-  fontFamily: "inherit",
-};
-
-/** The exported file: dark on white, whatever the app's theme. */
+/** Dark on white, whatever the app's theme: the figure is for paper. */
 export const PRINT_PALETTE: Palette = {
   background: "#ffffff",
   mapBackground: "#ffffff",
@@ -193,10 +174,12 @@ export function layoutFigure(model: FigureModel): FigureLayout {
 
   // --- spots -----------------------------------------------------------------
   const drawn = model.spots.filter(hasPosition);
-  const scale = colorScale(drawn.map((s) => spotValue(s, model.quantity)));
+  // One that is left out has no colour, and must not stretch the others' scale.
+  const scale = colorScale(drawn.filter(counts).map((s) => spotValue(s, model.quantity)));
   const placed = drawn.map((spot) => ({ spot, at: toFigure(view, { x: spot.x_mm!, y: spot.y_mm! }) }));
 
-  if (model.cells && placed.length > 1) {
+  const counted = placed.filter(({ spot }) => counts(spot));
+  if (model.cells && counted.length > 1) {
     if (outline.shape === "circle") clips.push({ id: "map-sample", kind: "circle", cx: origin.x, cy: origin.y, r: half!.x * view.pxPerMm });
     else if (outline.shape === "rectangle") {
       clips.push({
@@ -214,13 +197,13 @@ export function layoutFigure(model: FigureModel): FigureLayout {
       { x: MAP_BOX.x + MAP_BOX.width, y: MAP_BOX.y + MAP_BOX.height },
       { x: MAP_BOX.x, y: MAP_BOX.y + MAP_BOX.height },
     ];
-    const cells = nearestSiteCells(placed.map((p) => p.at), corners);
+    const cells = nearestSiteCells(counted.map((p) => p.at), corners);
     cells.forEach((cell, i) => {
       if (cell.length < 3) return;
       prims.push({
         kind: "polygon",
         points: cell.map((p) => [p.x, p.y]),
-        fill: scale.color(spotValue(placed[i]!.spot, model.quantity)),
+        fill: scale.color(spotValue(counted[i]!.spot, model.quantity)),
         opacity: overPhoto ? 0.5 : 0.85,
         clip: half ? "map-sample" : "map-box",
       });
@@ -235,7 +218,8 @@ export function layoutFigure(model: FigureModel): FigureLayout {
 
   for (const { spot, at } of placed) {
     const value = spotValue(spot, model.quantity);
-    const fill = scale.color(value);
+    const out = !counts(spot);
+    const fill = out ? palette.mapBackground : scale.color(value);
     // The probe's footprint, to scale: three spacings along the array.
     const tips = probeTips({ x: spot.x_mm!, y: spot.y_mm! }, spot.angle_deg ?? model.arrayAngleDeg, model.spacingMm);
     const first = toFigure(view, tips[0]);
@@ -250,6 +234,7 @@ export function layoutFigure(model: FigureModel): FigureLayout {
     }
     prims.push({ kind: "circle", cx: at.x, cy: at.y, r: MARKER_RADIUS, fill, stroke: palette.markerStroke, strokeWidth: 1.25, spot: spot.index });
     prims.push({ kind: "text", x: at.x, y: at.y + 3, text: String(spot.index), size: 8.5, fill: inkOn(fill), anchor: "middle", weight: 600 });
+    if (out) prims.push({ kind: "line", x1: at.x - MARKER_RADIUS, y1: at.y + MARKER_RADIUS, x2: at.x + MARKER_RADIUS, y2: at.y - MARKER_RADIUS, stroke: palette.markerStroke, strokeWidth: 1.25 });
     const label =
       model.labels === "name" ? spot.label : model.labels === "value" ? formatEngineering(value ?? NaN, QUANTITIES[model.quantity].unit) : "";
     if (label) {
@@ -311,7 +296,7 @@ export function layoutFigure(model: FigureModel): FigureLayout {
   const notes = [`s = ${num(model.spacingMm, 3)} mm`, `array ${num(model.arrayAngleDeg, 1)}°`];
   if (!realScale) notes.unshift("scale not set");
   prims.push({ kind: "text", x: MAP_BOX.x + MAP_BOX.width, y: footY, text: notes.join(" · "), size: 11, fill: palette.muted, anchor: "end" });
-  if (model.cells && placed.length > 1) {
+  if (model.cells && counted.length > 1) {
     prims.push({
       kind: "text",
       x: MAP_BOX.x + MAP_BOX.width,
@@ -329,6 +314,19 @@ export function layoutFigure(model: FigureModel): FigureLayout {
     mapBox: MAP_BOX,
     scale,
     placed,
+  };
+}
+
+const counts = (spot: MapSpot): boolean => spot.excluded == null;
+
+/** What the figure is of: "Sheet resistance, Rs, 2026-12-27, 1 of 6 spots left out". */
+export function figureTitles(sample: string, quantity: Quantity, spots: MapSpot[]): { title: string; subtitle: string } {
+  const q = QUANTITIES[quantity];
+  const measured = spots.find((s) => typeof s.started_at === "string")?.started_at?.slice(0, 10);
+  const out = spots.filter((spot) => !counts(spot)).length;
+  return {
+    title: sample.trim() || "Sample",
+    subtitle: [`${q.name}, ${q.symbol}`, measured, out > 0 && `${out} of ${spots.length} spots left out`].filter(Boolean).join(" · "),
   };
 }
 
