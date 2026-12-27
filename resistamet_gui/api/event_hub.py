@@ -93,7 +93,7 @@ class EventHub:
         self._high_water = high_water
         self._loop: Optional[asyncio.AbstractEventLoop] = None
         self._clients: Set[ClientStream] = set()
-        self._last_compliance: Dict[str, Optional[str]] = {}
+        self._last_compliance: Dict[str, Optional[Tuple[str, str]]] = {}
         #: None until the first progress log, so the first one is never eaten.
         self._last_progress: Optional[float] = None
         self._history: deque = deque(maxlen=HISTORY_SIZE)
@@ -189,10 +189,10 @@ class EventHub:
             # needs the transitions, and sample.compliance still carries the
             # per-sample truth.
             run = event.run_id or ''
-            kind = event.payload.get('kind')
-            if self._last_compliance.get(run) == kind:
+            held_by = (event.payload.get('kind'), event.payload.get('limit'))
+            if self._last_compliance.get(run) == held_by:
                 return False
-            self._last_compliance[run] = kind
+            self._last_compliance[run] = held_by
             return True
         if event.type == 'sample':
             if event.payload.get('compliance') == 'OK':
