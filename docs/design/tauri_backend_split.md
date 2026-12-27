@@ -1030,7 +1030,7 @@ MW:2014-2049; widget reads MW:1950-2012 stay). No `api.py` or session god object
 |---|---|---|---|
 | **D1** | Pause semantics | Output stays **on** (unchanged); the duration limit counts **active** time only | PR-46, §3.3 |
 | **D2** | Compliance event rate | Run procedure keeps per-sample emits (Qt unchanged); the API hub forwards **transitions** only | PR-51a, §3.4 |
-| **D3** | Prompt timeout | Session runs abort after `prompt_timeout_s` (default 900 s) with output off and the file finalized; the PySide6 path never times out | PR-42c, §3.5 |
+| **D3** | Prompt timeout | Session runs abort after `prompt_timeout_s` (default 900 s) with output off and the file finalized; the PySide6 path never times out, nor (2026-12-27) do the van der Pauw wiring prompts of a run the window starts | PR-42c, §3.5 |
 | **D4** | Who answers `requires_human` prompts | **UI credential only**; any other role gets 403. No pre-answering — `RunRequest.acknowledge` is dropped | §3.5, §7.4, PR-41 |
 | **D5** | Mark events | **Queue** them; all marks pending at the next sample are joined with `; ` | PR-05 |
 | **D6** | Profiles carrying long-dead `output` settings | Reset every profile's `output` to the CSV defaults **once**, recorded in an additive top-level `migrations` list | PR-02 |

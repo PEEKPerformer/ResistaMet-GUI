@@ -104,7 +104,7 @@ class VdpRun:
 
     def __init__(self, sample_name, username, settings, control, events,
                   safety_ack='skip', prompt_timeout_s=None, instrument_lock=None,
-                  recover_output=False):
+                  recover_output=False, wait_for_rewiring=False):
         #: See ContinuousRun: the *RST at connect settles an output the last
         #: run left in doubt, and this makes the run say so.
         self._recover_output = recover_output
@@ -115,6 +115,9 @@ class VdpRun:
         self._safety_ack = safety_ack
         #: None = wait forever (the GUI has an operator at the bench).
         self._prompt_timeout_s = prompt_timeout_s
+        #: For the wiring prompts, which come with the output off: a person
+        #: who is there rewires for as long as it takes.
+        self._rewire_timeout_s = None if wait_for_rewiring else prompt_timeout_s
         #: A HeldInstrument the caller already took, or None to take it here.
         self._instrument_lock = instrument_lock
         self._control = control
@@ -441,7 +444,7 @@ class VdpRun:
                 'detail': prompt.detail,
             })
             self._events.log('geometry_prompt', prompt.detail['message'])
-            choice, _fields = self._control.wait_for_prompt(self._prompt_timeout_s)
+            choice, _fields = self._control.wait_for_prompt(self._rewire_timeout_s)
             self._events.emit('prompt_resolved', {
                 'prompt_id': prompt.prompt_id, 'choice': choice})
             if choice is None and not self._control.stopped():

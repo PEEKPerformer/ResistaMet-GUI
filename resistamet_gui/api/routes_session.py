@@ -126,7 +126,11 @@ def start(body: RunRequest, request: Request,
                                 spot=body.spot, client=body.client,
                                 check=None if role == UI_ROLE else within_agent_limits,
                                 ignore_safety_silence=role != UI_ROLE,
-                                started_by=role)
+                                started_by=role,
+                                # Unless the request names a time, a person at
+                                # the window rewires for as long as it takes.
+                                wait_for_rewiring=(role == UI_ROLE and 'prompt_timeout_s'
+                                                   not in body.model_fields_set))
     except _BeyondAgentLimits as exc:
         violations = exc.verdict.violations
         raise HTTPException(

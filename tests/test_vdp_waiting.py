@@ -85,3 +85,54 @@ class TestARunToItsFirstGeometry:
         assert instrument.state['outp'] is False
         assert sink.of_type('vdp_geometry_complete') == [], "part of a set is not a reading"
         assert sink.of_type('run_ended')[0].payload['reason'] == 'user_stop'
+
+
+class TestHowLongAWiringMayTake:
+    """The output is off while the run waits, so a slow rewiring costs nothing.
+
+    Giving the run up costs the geometries already measured by hand.
+    """
+
+    @pytest.fixture
+    def waits(self, fake_rm, settings, monkeypatch):
+        """Start over the API; the timeouts the run's questions were asked with."""
+        pytest.importorskip("fastapi")
+        pytest.importorskip("httpx")
+        from fastapi.testclient import TestClient
+
+        from resistamet_gui.api import create_app
+        from resistamet_gui.api.app import AGENT_ROLE
+        from resistamet_gui.session.manager import MeasurementSession
+
+        asked = {}
+
+        def waiting(control, timeout=None):
+            asked[control._prompt.kind] = timeout
+            return ('acknowledge' if control._prompt.kind == 'safety_voltage_ack'
+                    else 'abort'), {}
+        monkeypatch.setattr(RunControl, 'wait_for_prompt', waiting)
+        settings['agent_limits'] = {'max_voltage_v': 100.0}
+        session = MeasurementSession(ListSink())
+        app = create_app(session, token='ui', profile_provider=lambda name: settings)
+        app.state.api.add_token('agent', AGENT_ROLE)
+
+        def start(token, **body):
+            reply = TestClient(app, headers={'Authorization': f'Bearer {token}'}).post(
+                '/session/start', json={
+                    'mode': 'vdp', 'username': 'alice', 'sample_name': 's',
+                    'overrides': {'vdp_voltage_compliance': 60.0}, **body})
+            assert reply.status_code == 202
+            assert _wait_for(lambda: session.state == 'idle')
+            return asked
+        yield start
+        session.close(timeout=5.0)
+
+    def test_a_person_at_the_window_is_waited_for(self, waits):
+        assert waits('ui') == {'safety_voltage_ack': 900.0, 'vdp_geometry': None}
+
+    def test_an_agents_run_is_given_up_as_before(self, waits):
+        """Nobody may have noticed that it is waiting, holding the instrument."""
+        assert waits('agent') == {'safety_voltage_ack': 900.0, 'vdp_geometry': 900.0}
+
+    def test_a_time_the_request_names_is_kept(self, waits):
+        assert waits('ui', prompt_timeout_s=60.0)['vdp_geometry'] == 60.0

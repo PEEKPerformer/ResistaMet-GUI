@@ -137,7 +137,8 @@ class MeasurementSession:
               client: Optional[Any] = None,
               check: Optional[Callable[[Dict[str, Any]], None]] = None,
               ignore_safety_silence: bool = False,
-              started_by: Optional[str] = None) -> str:
+              started_by: Optional[str] = None,
+              wait_for_rewiring: bool = False) -> str:
         """Resolve settings, then run them. Returns the run id immediately.
 
         ``spot`` (a ``SpotRequest`` or its dict) says which placement of the
@@ -167,6 +168,11 @@ class MeasurementSession:
         body said (M6). It rides as ``settings['started_by']`` into the
         ``run_started`` event and the file header, and status() reports it.
         None, the default, records nothing.
+
+        ``wait_for_rewiring`` exempts the van der Pauw wiring prompts from
+        ``prompt_timeout_s``: the output is off while they wait, and giving
+        the run up would lose the geometries already measured. For a run
+        somebody is known to be standing next to.
 
         Raises ``SessionBusy`` unless idle, ``InstrumentBusy`` when another
         process holds the instrument, and ``ValueError`` when the strict
@@ -210,7 +216,8 @@ class MeasurementSession:
                 if mode == VDP_MODE:
                     run = VdpRun(sample_name, username, resolved.settings, control, emitter,
                                   safety_ack=safety_ack, prompt_timeout_s=prompt_timeout_s,
-                                  instrument_lock=held, recover_output=recover_output)
+                                  instrument_lock=held, recover_output=recover_output,
+                                  wait_for_rewiring=wait_for_rewiring)
                 else:
                     run = ContinuousRun(mode, sample_name, username, resolved.settings,
                                          control, emitter, safety_ack=safety_ack,
