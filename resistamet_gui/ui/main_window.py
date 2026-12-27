@@ -26,6 +26,7 @@ from ..resources import app_icon
 from ..schema.map_session import MapSession
 from ..schema.resolve import resolve_run_settings
 from ..session import cable_null
+from ..instrument import _MODELS, limits_of
 from ..session.instrument_lock import InstrumentBusy
 from ..session.samples import fixed_range_for
 from ..constants import (
@@ -98,6 +99,8 @@ class ResistanceMeterApp(QMainWindow):
         # uncertainty in 4PP / vdP results. Falls back to "2400" if no
         # measurement has run yet or the IDN didn't match a known model.
         self._active_model_name = "2400"
+        #: Its address and limits; None until an instrument has said what it is.
+        self._known_instrument: Optional[Dict] = None
         # Last derived 4PP values from the worker (see _on_sample_derived).
         self._last_fpp_derived = None
         # The four-point run the table's rows came from: the settings it was
@@ -2247,6 +2250,12 @@ class ResistanceMeterApp(QMainWindow):
         to "2400" if the worker emits an empty string.
         """
         self._active_model_name = model_name or "2400"
+        self._known_instrument = {'address': self._gpib_address(self.user_settings),
+                                  **limits_of(_MODELS.get(model_name))}
+
+    @staticmethod
+    def _gpib_address(settings: Optional[Dict]) -> Optional[str]:
+        return ((settings or {}).get('measurement') or {}).get('gpib_address')
 
     def _running_status_message(self, mode: str, settings: Dict) -> str:
         """Build the status-bar 'Measurement running' string, with the
@@ -2262,8 +2271,8 @@ class ResistanceMeterApp(QMainWindow):
         if not settings:
             return base
         check = is_potentially_hazardous(settings, mode)
-        if check.hazardous:
-            return f"{base}   ⚡ {check.voltage_v:g} V live (> {check.threshold_v:g} V)"
+        if check.hazardous and not check.only_if_sense_lead_off:
+            return f"{base}   ⚡ {check.asked_v:g} V live (> {check.threshold_v:g} V)"
         return base
 
     def _confirm_voltage_safety(self, mode: str, settings: Dict) -> bool:
@@ -2276,19 +2285,22 @@ class ResistanceMeterApp(QMainWindow):
         ``safety.warning_silenced`` decides, as it does for the session
         runs. On hazard + not-silenced, shows a modal with a sticky
         checkbox that flips ``safety_voltage_warn_silenced`` and persists
-        the user profile. Always returns True after the dialog — warn-
-        then-proceed per the design memo, "users are domain experts."
+        the user profile; where only a lost sense lead takes the run there,
+        the checkbox silences that question alone. Always returns True after
+        the dialog — warn-then-proceed per the design memo, "users are domain experts."
         """
-        from ..safety import is_potentially_hazardous, warning_message, warning_silenced
+        from ..safety import (MAX_SILENCE_DAYS, SECONDS_PER_DAY, is_potentially_hazardous,
+                              warning_message, warning_silenced)
         if not self.user_settings or not settings:
             return True
         m = self.user_settings.get('measurement', {})
-        if warning_silenced(self.user_settings, time.time()):
-            return True
         # The gathered settings carry the live widget values; the stored
         # profile can be stale by tens of volts.
-        check = is_potentially_hazardous(settings, mode)
-        if not check.hazardous:
+        known = self._known_instrument
+        if known and known['address'] != self._gpib_address(settings):
+            known = None        # another instrument, which has not said what it is
+        check = is_potentially_hazardous(settings, mode, instrument=known)
+        if not check.hazardous or warning_silenced(self.user_settings, time.time(), check):
             return True
 
         box = QMessageBox(self)
@@ -2296,11 +2308,17 @@ class ResistanceMeterApp(QMainWindow):
         box.setWindowTitle("Touch-safety voltage warning")
         box.setText(warning_message(check))
         box.setStandardButtons(QMessageBox.Ok)
-        dont_show = QCheckBox("Don't show this again for this profile")
+        lead_only = check.only_if_sense_lead_off
+        dont_show = QCheckBox("Don't ask about lost sense leads for a year" if lead_only
+                              else "Don't show this again for this profile")
         box.setCheckBox(dont_show)
         box.exec()
         if dont_show.isChecked():
-            m['safety_voltage_warn_silenced'] = True
+            if lead_only:
+                m['safety_sense_lead_silenced_until'] = (
+                    time.time() + MAX_SILENCE_DAYS * SECONDS_PER_DAY)
+            else:
+                m['safety_voltage_warn_silenced'] = True
             try:
                 # Measurement section only. res_cable_null is a per-session
                 # bench reference (set live at _do_cable_null), not a profile

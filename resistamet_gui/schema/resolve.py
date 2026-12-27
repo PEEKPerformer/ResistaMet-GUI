@@ -444,7 +444,7 @@ _TIMING_KEYS = ('nplc', 'auto_zero', 'filter_enabled', 'filter_type', 'filter_co
 _SWEEP_POINT_KEYS = ('sweep_step', 'sweep_start', 'sweep_stop', 'sweep_direction')
 _VDP_TIME_KEYS = ('vdp_settling_s', 'vdp_readings_per_polarity') + _TIMING_KEYS
 _POWER_KEYS = ('fpp_current', 'fpp_voltage_compliance', 'fpp_power_stop_w')
-_SWEEP_HAZARD_KEYS = ('sweep_source', 'sweep_start', 'sweep_stop')
+_SWEEP_HAZARD_KEYS = ('sweep_source', 'sweep_start', 'sweep_stop', 'sweep_measurement_type')
 
 #: What arithmetic on a settings value can raise.
 _ARITHMETIC_ERRORS = (TypeError, ValueError, ArithmeticError)

@@ -287,7 +287,8 @@ class MeasurementSession:
                                          control, emitter, safety_ack=safety_ack,
                                          prompt_timeout_s=prompt_timeout_s,
                                          instrument_lock=held, recover_output=recover_output,
-                                         test=named)
+                                         test=named,
+                                         known_instrument=self.instrument_at(address))
                 thread = threading.Thread(target=self._execute, args=(run, held, emitter),
                                            name=f"resistamet-{run_id}", daemon=True)
             except Exception:
@@ -507,6 +508,12 @@ class MeasurementSession:
         finally:
             with self._lock:
                 self._state = 'idle'
+
+    def instrument_at(self, address: Optional[str]) -> Optional[Dict[str, Any]]:
+        """The ``InstrumentInfo`` last seen at ``address`` by an ``identify`` or a
+        run; None when nothing has spoken to that address yet."""
+        known = self._instrument
+        return known.model_dump() if known and known.address == address else None
 
     def output_checked(self, address: str) -> None:
         """A person has looked: the output at ``address`` is off.

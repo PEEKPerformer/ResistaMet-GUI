@@ -63,6 +63,13 @@ export interface Hazard {
   /** Whether the run will ask before the output turns on. Absent from a
    *  backend that does not say; the profile's silence tells then. */
   will_prompt?: boolean | null;
+  /** The voltage in words. */
+  explanation?: string;
+  /** What the settings ask for: below `voltage_v` only where a lost sense
+   *  lead takes a 4-wire sweep there. */
+  asked_v?: number | null;
+  /** When the silence that covers this run ends, a Unix time. */
+  silenced_until?: number | null;
 }
 
 export interface Resolved {

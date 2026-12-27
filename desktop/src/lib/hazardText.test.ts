@@ -32,3 +32,8 @@ test("the backend's own word on whether it will ask is the one that counts", () 
   assert.match(text({ ...HAZARD, will_prompt: true }, { safety_voltage_warn_silenced: true })!, /You will be asked/);
   assert.match(text({ ...HAZARD, will_prompt: false })!, /You will not be asked/);
 });
+
+test("the backend's words and its end of the silence are used", () => {
+  const lost = { ...HAZARD, explanation: "If a sense lead comes off, up to 63 V.", will_prompt: false, silenced_until: NOW / 1000 + 3600 };
+  assert.match(text(lost)!, /^If a sense lead comes off, up to 63 V\. You will not be asked: the warning is silenced until /);
+});

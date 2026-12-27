@@ -631,7 +631,7 @@
     },
     "SafetyAckFields": {
       "additionalProperties": false,
-      "description": "The ``fields`` of an answer to ``safety_voltage_ack``.\n\n``silence_for_profile`` silences the warning on the run's profile for\ngood; ``silence_for_days`` for that many days from the answer. Either\nis saved only with ``acknowledge``: a person who cancelled has not\nagreed to stop being asked. One or the other, not both. Unknown keys\nare refused, so a misspelt one is an error rather than a silence that\nquietly never happened.\n\nThe silence applies to the runs a person starts; a run an agent\nstarted asks regardless (``docs/design/mcp_layer.md`` M5).",
+      "description": "The ``fields`` of an answer to ``safety_voltage_ack``.\n\n``silence_for_profile`` silences the warning on the run's profile for\ngood; ``silence_for_days`` for that many days from the answer. Either\nis saved only with ``acknowledge``: a person who cancelled has not\nagreed to stop being asked. One or the other, not both. Unknown keys\nare refused, so a misspelt one is an error rather than a silence that\nquietly never happened. Where the question was only about a lost sense\nlead, ``silence_for_days`` silences that question and no other.\n\nThe silence applies to the runs a person starts; a run an agent\nstarted asks regardless (``docs/design/mcp_layer.md`` M5).",
       "properties": {
         "silence_for_days": {
           "anyOf": [
