@@ -61,9 +61,7 @@ from resistamet_gui.constants import DEFAULT_SETTINGS  # noqa: E402
 from resistamet_gui.instrument import (  # noqa: E402
     Keithley2400, limits_of, parse_model_from_idn,
 )
-from resistamet_gui.session.bring_up import (  # noqa: E402
-    lock_front_panel, release_front_panel, reset_as_selected,
-)
+from resistamet_gui.session.bring_up import reset_as_selected  # noqa: E402
 from resistamet_gui.session.configure import rejected_settings  # noqa: E402
 from resistamet_gui.session.read_back import (  # noqa: E402
     ESR_COMMAND_ERROR, ESR_EXECUTION_ERROR, ESR_LOCAL_KEY, ESR_POWER_ON, differences,
@@ -424,11 +422,6 @@ def _four_point(keithley):
     _send_golden(keithley, GOLDENS / 'four_point.json', model.protection_steps)
 
 
-def _local_and_filter(dev):
-    dev.press_local()
-    dev.press_filter()
-
-
 def _register(keithley) -> int:
     return int(float(keithley.query('*ESR?')))
 
@@ -450,28 +443,6 @@ def hands(keithley, report, _args, people):
     wrong = differences(keithley, vital_only=True)
     report.item('the short check finds 2-wire', [d.header for d in wrong] == [':SYST:RSEN'],
                 '; '.join(map(str, wrong)))
-
-    _four_point(keithley)
-
-    class Log:
-        said = []
-        log = warn = staticmethod(lambda code, message: Log.said.append(message))
-    if report.item('the front panel can be locked', lock_front_panel(
-            keithley, Log, {'front_panel_lockout': True}), '; '.join(Log.said)):
-        # Not by *ESR?: the 2400 sets the LOCAL bit though the key does nothing.
-        filtered = keithley.query(':SENS:AVER?')
-        people.please('The front panel is locked. Press LOCAL, then FILTER, once each.',
-                      _local_and_filter)
-        report.item('a locked front panel does nothing', keithley.query(':SENS:AVER?') == filtered,
-                    f'the filter was {filtered}; *ESR? {_register(keithley)}')
-        release_front_panel(keithley, Log)
-        # The next run addresses it again.
-        _four_point(keithley)
-        people.please('It should be free again. Press LOCAL, then FILTER, once each.',
-                      _local_and_filter)
-        report.item('after the release the keys work in the next run',
-                    keithley.query(':SENS:AVER?') != filtered,
-                    f'the filter was {filtered}: if this fails, lockout outlives the run')
 
     _four_point(keithley)
     people.please('Switch the instrument off, wait 5 s, on, and wait until it is ready.',

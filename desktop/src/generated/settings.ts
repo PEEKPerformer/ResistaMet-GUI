@@ -316,10 +316,6 @@ export interface InstrumentSettings {
    * repeat: each reading averages filter_count new conversions; moving: a running average.
    */
   filter_type?: "repeat" | "moving";
-  /**
-   * Lock the instrument's LOCAL key during a run (GPIB local lockout). Its OUTPUT key goes on working.
-   */
-  front_panel_lockout?: boolean;
   gpib_address?: string;
   /**
    * Interface resource of a Prologix-style GPIB adapter (Prologix GPIB-USB / GPIB-ETHERNET, AR488), opened before the instrument so that GPIB<board>::<addr>::INSTR resolves; pyvisa-py only. Empty = none. Serial: PRLGX-ASRL[board]::<device>::INTFC, where <device> is the port path on macOS and Linux (PRLGX-ASRL::/dev/cu.usbserial-PX12345::INTFC, PRLGX-ASRL::/dev/ttyUSB0::INTFC) and the COM port number alone on Windows (PRLGX-ASRL::5::INTFC for COM5). Ethernet: PRLGX-TCPIP[board]::<host>[::port]::INTFC, port 1234 by default. [board] defaults to 0 and is the <board> of the instrument address.
@@ -1051,11 +1047,6 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
       ],
       "default": "repeat",
       "description": "repeat: each reading averages filter_count new conversions; moving: a running average."
-    },
-    "front_panel_lockout": {
-      "type": "boolean",
-      "default": false,
-      "description": "Lock the instrument's LOCAL key during a run (GPIB local lockout). Its OUTPUT key goes on working."
     },
     "gpib_address": {
       "type": "string",

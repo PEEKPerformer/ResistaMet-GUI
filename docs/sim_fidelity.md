@@ -173,7 +173,7 @@ the same instrument as it was left: an output left on by a crash is still on.
 
 | | |
 |---|---|
-| `press_local()`, `set_terminals('REAR')`, `power_cycle()` | What a person at the front panel can do. LOCAL ends a sweep setup, turns source auto range off and concurrent measurement on, and leaves the output as it is (p. 14-3, 18-73). Under local lockout (`control_ren`) it does nothing (p. 14-6) |
+| `press_local()`, `set_terminals('REAR')`, `power_cycle()` | What a person at the front panel can do. LOCAL ends a sweep setup, turns source auto range off and concurrent measurement on, and leaves the output as it is (p. 14-3, 18-73). |
 | `drop_link()`, `restore_link()` | The cable; the output stays as it was |
 | `ignore(':SYST:RSEN')`, `ignore(':OUTP OFF')` | A setting, or one command, that is accepted and does nothing |
 | `coerce(':SOUR:CURR', 2e-3)` | A setting that takes another value than the one sent |

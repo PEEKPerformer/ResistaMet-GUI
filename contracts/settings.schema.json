@@ -726,12 +726,6 @@
           "title": "Filter Type",
           "type": "string"
         },
-        "front_panel_lockout": {
-          "default": false,
-          "description": "Lock the instrument's LOCAL key during a run (GPIB local lockout). Its OUTPUT key goes on working.",
-          "title": "Front Panel Lockout",
-          "type": "boolean"
-        },
         "gpib_address": {
           "default": "GPIB0::24::INSTR",
           "minLength": 1,

@@ -49,10 +49,6 @@ DEFAULT_SETTINGS = {
         # from this machine's own file (config.py).
         "allow_agents": False,
         "stop_on_compliance": False,
-        # GPIB local lockout for the length of a run: the LOCAL key does
-        # nothing. OUTPUT ON/OFF works all the same (manual 14-6). Off,
-        # because a person at the instrument expects its keys to work.
-        "front_panel_lockout": False,
         # auto_zero=once cuts each reading from 3 integrations to 1 (a 3×
         # speedup) by caching the zero/reference at run start. Acceptable
         # for sensor work where R/R0 vs t is the signal of interest and

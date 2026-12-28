@@ -24,7 +24,6 @@ python scripts/bench_state.py GPIB0::24::INSTR --ohms 470 --out bench_2420
 | settings | every overvoltage protection; `*RST` | The steps of the manual are the model's, and the next run starts without one | A step reads back as another one: correct `protection_steps`. Until then a 4-wire voltage sweep does not start on that model |
 | hands | LOCAL, with no error bit beside it | A press while the leads are moved is recorded, and the run goes on | If settings moved, the detail says which: those belong in the check after LOCAL |
 | hands | LOCAL and 2-wire | A run stops before its output comes on | |
-| hands | lockout, by the FILTER key | The option can be offered. If only the last item fails, lockout outlives the run: the keys stay dead in later runs, and the option needs another way to let go. `*ESR?` does not tell: it has the LOCAL bit though the key did nothing (2400) | Leave the option out |
 | hands | power cycle | Told apart from a setting that moved | |
 | runs | six short runs of the app | Nothing in the read-back or the state check stops a healthy run | The reason is in the detail, and the files are in the folder |
 | last | a Stop just before the output | It was never on, and reads back off | **Do not merge.** The commands are in the order they were sent; the Stop came too late for one of them |
