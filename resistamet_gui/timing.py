@@ -91,6 +91,9 @@ class TimingSettings:
     filter_type: str = 'repeat'
     filter_count: int = 10
     offset_comp: bool = False
+    #: Seconds of settling before each of the two readings of a row, with
+    #: current reversal; None without it.
+    reversal_settling_s: Optional[float] = None
     #: Of the mains, whose periods NPLC counts.
     line_hz: float = 60.0
 
@@ -104,6 +107,7 @@ class TimingSettings:
         # that knows the mode says so: counted for every mode, it halved the
         # rate the preview promised a four-point run (0.9 Hz for 1.8).
         offset_comp = bool(m.get('res_offset_comp', False)) and mode in (None, 'resistance')
+        reversal = mode == 'four_point' and m.get('fpp_delta_mode', False)
         return cls(
             nplc=float(m.get('nplc', 1.0)),
             auto_zero=str(m.get('auto_zero', 'on')),
@@ -111,6 +115,7 @@ class TimingSettings:
             filter_type=effective_filter_type(mode, m),
             filter_count=int(m.get('filter_count', 10)),
             offset_comp=offset_comp,
+            reversal_settling_s=float(m.get('fpp_delta_settling', 0.1)) if reversal else None,
             line_hz=line_hz,
         )
 
@@ -164,8 +169,12 @@ class TimingSettings:
                    self.leg_s(points, delay_s))
 
     def max_rate_hz(self) -> float:
-        """The most readings a second."""
-        return 1.0 / self.reading_s()
+        """The most rows a second. With current reversal a row is two readings,
+        each after its settling."""
+        row_s = self.reading_s()
+        if self.reversal_settling_s is not None:
+            row_s = 2 * (self.reversal_settling_s + row_s)
+        return 1.0 / row_s
 
 
 def suggest_change_for_rate(

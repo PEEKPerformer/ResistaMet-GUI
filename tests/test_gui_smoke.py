@@ -344,6 +344,19 @@ class TestSpotManagement:
         assert s['measurement']['fpp_delta_mode'] is True
         assert s['measurement']['fpp_delta_settling'] == 0.2
 
+    def test_the_rate_cap_goes_by_the_current_reversal_on_the_tab(self, main_window):
+        """A row is then two readings of 0.553 s (auto zero on, ten conversions
+        at 1 PLC), each after its settling."""
+        w = main_window.tab_four_point
+        w.nplc.setValue(1.0)
+        w.fpp_delta_mode.setChecked(False)
+        assert w._sampling_rate_cap == 1.8
+        w.fpp_delta_settling.setValue(0.1)
+        w.fpp_delta_mode.setChecked(True)
+        assert w._sampling_rate_cap == 0.7      # 1 / 1.31 s, rounded down
+        w.fpp_delta_settling.setValue(1.0)
+        assert w._sampling_rate_cap == 0.3      # 1 / 3.11 s
+
 
 class TestSafetyWarningSilence:
     """The question before a hazardous run, and the box in it for the rest of today."""

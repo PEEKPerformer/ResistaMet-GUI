@@ -78,6 +78,8 @@ ROWS = [
     ('2420', 'source_i', {}, 0.130),
     ('2400', 'resistance', {}, 0.128),
     ('2400', 'resistance', {'res_offset_comp': True}, 0.218),
+    ('2400', 'four_point', {'fpp_delta_mode': True, 'fpp_delta_settling': 0.1}, 0.454),
+    ('2420', 'four_point', {'fpp_delta_mode': True, 'fpp_delta_settling': 0.1}, 0.458),
     # NI's, on Windows.
     ('2420', 'four_point', {'auto_zero': 'on', 'filter_count': 10}, 0.639),
 ]

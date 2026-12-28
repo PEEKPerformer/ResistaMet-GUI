@@ -219,7 +219,7 @@ The PySide6 window is the released application. The desktop app and the API are 
 
 ## Rate-cap predictor
 
-The per-tab **Sampling Rate** spinbox is dynamically capped based on a model of the Keithley's actual per-reading time (`resistamet_gui/timing.py`). The cap depends on NPLC, auto-zero mode, hardware-filter count, and (for resistance mode) the Enhanced-accuracy / offset-compensated-ohms checkbox.
+The per-tab **Sampling Rate** spinbox is dynamically capped based on a model of the Keithley's actual per-reading time (`resistamet_gui/timing.py`). The cap depends on NPLC, auto-zero mode, hardware-filter count, (for resistance mode) the Enhanced-accuracy / offset-compensated-ohms checkbox, and (for four-point) current reversal, where a row is two readings, each after its settling time.
 
 When you type a rate above what the instrument can sustain, the spinbox clamps to the cap and the status bar reads (e.g.):
 

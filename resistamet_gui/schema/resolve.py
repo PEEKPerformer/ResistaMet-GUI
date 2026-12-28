@@ -445,6 +445,8 @@ def _describe(outline) -> str:
 #: out of ``derived`` rather than computed from a value nobody accepted.
 _TIMING_KEYS = ('nplc', 'auto_zero', 'filter_enabled', 'filter_type', 'filter_count',
                 'res_offset_comp')
+#: What a row takes with current reversal, two readings each after a settling.
+_REVERSAL_KEYS = ('fpp_delta_mode', 'fpp_delta_settling')
 _SWEEP_POINT_KEYS = ('sweep_step', 'sweep_start', 'sweep_stop', 'sweep_direction')
 _VDP_TIME_KEYS = ('vdp_settling_s', 'vdp_readings_per_polarity') + _TIMING_KEYS
 _POWER_KEYS = ('fpp_current', 'fpp_voltage_compliance', 'fpp_power_stop_w')
@@ -498,7 +500,8 @@ def _derive(m_cfg: Dict[str, Any], mode: str, failed: set,
     ``except`` is for a value that validates and still cannot be computed
     with; it is reported under the first key the computation reads.
     """
-    wanted = [('max_rate_hz', _TIMING_KEYS,
+    rate_keys = _TIMING_KEYS + (_REVERSAL_KEYS if mode == 'four_point' else ())
+    wanted = [('max_rate_hz', rate_keys,
                lambda m: TimingSettings.from_dict(m, mode).max_rate_hz())]
     if mode == 'sweep':
         wanted.append(('sweep_points', _SWEEP_POINT_KEYS, _sweep_points))
@@ -540,6 +543,8 @@ def _warnings(m_cfg: Dict[str, Any], mode: str, failed: set,
         if rate is not None and rate > max_rate:
             keys = ['sampling_rate'] + [key for key in _TIMING_KEYS
                                         if key != 'res_offset_comp' or mode == 'resistance']
+            if mode == 'four_point' and m_cfg.get('fpp_delta_mode'):
+                keys += _REVERSAL_KEYS
             warnings.append(SettingsWarning(keys=keys, message=(
                 f"{rate:g} Hz is more than these timing settings can deliver "
                 f"(about {max_rate:.1f} Hz); the run will sample as fast as it can.")))

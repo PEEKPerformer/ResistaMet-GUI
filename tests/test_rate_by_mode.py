@@ -29,6 +29,13 @@ class TestRateEstimateByMode:
         # A moving filter gives a reading with every conversion.
         assert TimingSettings.from_dict(moving, 'source_v').reading_s() == pytest.approx(0.0616)
 
+    def test_a_reversal_pair_is_two_readings_each_after_its_settling(self):
+        pair = {**self.SETTINGS, 'fpp_delta_mode': True, 'fpp_delta_settling': 0.25}
+        assert TimingSettings.from_dict(pair, 'four_point').max_rate_hz() == pytest.approx(
+            1 / (2 * (0.25 + 0.5529)))
+        # A profile keeps the flag whatever mode runs.
+        assert TimingSettings.from_dict(pair, 'source_v').max_rate_hz() == pytest.approx(1 / 0.5529)
+
     def test_the_preview_promises_a_four_point_run_the_full_rate(self):
         from resistamet_gui.schema.resolve import resolve_run_settings
         profile = copy.deepcopy(DEFAULT_SETTINGS)
