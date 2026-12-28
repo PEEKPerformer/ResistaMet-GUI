@@ -93,6 +93,9 @@ def line_frequency(keithley, events) -> float:
     return line_hz
 
 
+#: Said of an output that the last run, a dead program or a hand left in doubt.
+OUTPUT_TURNED_OFF = "Output turned OFF. It may have been on until now."
+
 _TERMINALS = {'front': 'FRON', 'rear': 'REAR'}
 
 
@@ -134,17 +137,15 @@ def reset(keithley, events, auto_zero, output_in_doubt: bool,
           spec: Optional[ModelSpec] = None, terminals: Optional[str] = None) -> None:
     """A known state: ``select_after_reset``, and what every mode shares.
 
-    ``output_in_doubt``: the last run at this address could not confirm its
-    output off. The *RST settles it, and the log says so.
+    ``output_in_doubt``: an output at this address may have been left on
+    (``output_marker``). The *RST settles it, and the log says so.
     """
     selected = select_after_reset(keithley, spec, terminals)
     if output_in_doubt:
         # *RST is the first write of the run and leaves the output off on
-        # this family, so the source the last run could not turn off is
-        # off here, before anything is configured. Said out loud so the
-        # record has it.
-        events.log('output_off_recovered',
-            "Output turned OFF after the previous run lost its link.")
+        # this family, so whatever was left on is off here, before anything
+        # is configured. Said out loud so the record has it.
+        events.log('output_off_recovered', OUTPUT_TURNED_OFF)
     if selected == 'rear':
         events.log('rear_terminals', "Measuring at the REAR terminals, as "
                                      + ("set for this mode." if terminals else "selected."))

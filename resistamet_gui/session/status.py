@@ -87,9 +87,12 @@ class OutputInDoubt(EventModel):
 class IdentifyReply(InstrumentInfo):
     """What ``POST /instruments/identify`` answers when something did.
 
-    ``diagnosis`` is set when that something is not a supported model.
+    ``output`` is 'off' when the instrument said so and 'on' when it did not;
+    None for a model that is not asked, one outside the 2400 series.
+    ``diagnosis`` is set when what answered is not a supported model.
     """
 
+    output: Optional[Literal['off', 'on']]
     diagnosis: Optional[ConnectionDiagnosis]
 
 

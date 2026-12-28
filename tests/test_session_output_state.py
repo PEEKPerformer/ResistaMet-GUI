@@ -212,7 +212,7 @@ class TestARunWithItsLinkIntact:
         assert 'output_unverified' not in _warnings(sink)
 
 
-RECOVERED = "Output turned OFF after the previous run lost its link."
+RECOVERED = "Output turned OFF. It may have been on until now."
 
 
 def _lose_the_link_for_one_run(session, sink, profile, monkeypatch, mode='resistance'):
@@ -281,9 +281,30 @@ class TestIdentifyTurnsTheOutputOff:
         assert said.payload['level'] == 'info'
 
     def test_a_clean_session_identifies_without_writing(self, session, sink, fake_rm):
-        session.identify(ADDRESS)
-        assert [op for op, _ in fake_rm.opened[-1].command_log] == ['query', 'query']
+        found = session.identify(ADDRESS)
+        # It asks for the output, too, so that the window can say that it is off.
+        commands = _commands(fake_rm.opened[-1])
+        assert {op for op, _ in commands} == {'query'} and commands[-1][1] == ':OUTP?'
+        assert found['output'] == 'off'
         assert sink.events == []
+
+    def test_an_output_that_was_on_already_is_said_and_left_on(self, session, sink, fake_rm):
+        """Turned on at the front panel, or by another program that is measuring."""
+        fake_rm.on_open = lambda fake: fake.state.update(outp=True)
+        found = session.identify(ADDRESS)
+        assert found['output'] == 'on'
+        fake = fake_rm.opened[-1]
+        assert fake.state['outp'] is True
+        assert [op for op, _ in _commands(fake)] == ['query'] * 3
+        assert _in_doubt(session) == [ADDRESS]
+        assert session.status()['output_may_be_on'][0]['since'] is None
+        assert _warnings(sink) == ['output_found_on']
+
+    def test_a_2450_is_not_asked(self, session, fake_rm):
+        """The question is tried on the 2400 series only."""
+        fake_rm._idn = 'KEITHLEY INSTRUMENTS,MODEL 2450,04420000,1.7.12b'
+        assert session.identify(ADDRESS)['output'] is None
+        assert ('query', ':OUTP?') not in _commands(fake_rm.opened[-1])
 
     def test_a_read_back_of_1_leaves_the_doubt(self, session, sink, fake_rm, profile,
                                                 monkeypatch):
@@ -313,7 +334,7 @@ class TestIdentifyTurnsTheOutputOff:
         _lose_the_link_for_one_run(session, sink, profile, monkeypatch)
         session.identify(ADDRESS)
         session.identify(ADDRESS)
-        assert [op for op, _ in fake_rm.opened[-1].command_log] == ['query', 'query']
+        assert [op for op, _ in fake_rm.opened[-1].command_log] == ['query'] * 3
 
 
 class TestTheNextRunTurnsTheOutputOff:

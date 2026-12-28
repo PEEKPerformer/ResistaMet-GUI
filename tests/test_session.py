@@ -395,6 +395,8 @@ class TestStatus:
 
     def test_identify_also_sets_the_status_instrument(self, session, fake_rm):
         found = session.identify('GPIB0::24::INSTR')
+        # The output is as it was then, and no part of what the instrument is.
+        assert found.pop('output') == 'off'
         assert session.status()['instrument'] == found
         assert sorted(found) == ['address', 'idn', 'max_power_w', 'max_source_i',
                                  'max_source_v', 'model', 'protection_steps', 'source_limits']
@@ -409,7 +411,7 @@ class TestStatus:
         monkeypatch.setattr(instrument.Keithley2400, 'connect', refuse)
         with pytest.raises(ConnectFailed):
             session.identify('GPIB0::7::INSTR')
-        assert session.status()['instrument'] == found
+        assert session.status()['instrument']['idn'] == found['idn']
 
     def test_close_joins_the_thread(self, sink, fake_rm, profile):
         session = MeasurementSession(sink)

@@ -117,6 +117,10 @@ class TestTheDriver:
         output_marker.clear(marker.address)
         assert output_marker.left_on() == []
 
+    def test_an_output_found_on_is_kept_without_a_time(self, fake_rm):
+        output_marker.found_on('gpib::24')
+        assert output_marker.left_on() == [output_marker.Marker(ADDRESS, None)]
+
     def test_a_marker_that_cannot_be_written_holds_in_this_process(self, fake_rm, tmp_path,
                                                                   monkeypatch):
         """A full disk must not stop the run, nor lose the doubt."""

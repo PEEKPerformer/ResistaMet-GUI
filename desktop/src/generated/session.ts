@@ -69,7 +69,9 @@ export interface Health {
 /**
  * What ``POST /instruments/identify`` answers when something did.
  *
- * ``diagnosis`` is set when that something is not a supported model.
+ * ``output`` is 'off' when the instrument said so and 'on' when it did not;
+ * None for a model that is not asked, one outside the 2400 series.
+ * ``diagnosis`` is set when what answered is not a supported model.
  */
 export interface IdentifyReply {
   address: string;
@@ -79,6 +81,7 @@ export interface IdentifyReply {
   max_source_i: number | null;
   max_source_v: number | null;
   model: string | null;
+  output: ("off" | "on") | null;
   protection_steps?: number[] | null;
   source_limits?: [number, number][] | null;
 }

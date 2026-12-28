@@ -36,6 +36,7 @@ from ..testdefs.resolve import resolve_test_run
 from ..timing import steady_clock
 from . import cable_null
 from .aux_log import aux_connection_message, read_once
+from .bring_up import OUTPUT_TURNED_OFF
 from .cable_null import CableNullRecord
 from .continuous_run import ContinuousRun
 from .control import InvalidPromptChoice, RunControl
@@ -58,6 +59,8 @@ VDP_MODE = 'vdp'
 LONG_READING_S = 2.0
 
 OUTPUT_UNVERIFIED = "Instrument output may still be ON — check the front panel."
+OUTPUT_FOUND_ON = ("The instrument's output is on, and nothing here turned it on. "
+                   "It was left as it is.")
 
 
 class SessionBusy(RuntimeError):
@@ -450,7 +453,13 @@ class MeasurementSession:
 
     def identify(self, address: str, visa_library: str = '',
                  gpib_interface: str = '') -> Dict[str, Any]:
-        """Ask what is at an address. Refused while a run owns the bus.
+        """Ask what is at an address, and on a 2400-series instrument whether its
+        output is off. Refused while a run owns the bus.
+
+        ``output``: 'off' only when the instrument said so, None where it was not
+        asked. One found on is reported as may be on, and left as it is: a hand, or
+        another program that is measuring, turned it on. An output that is in
+        doubt already is turned off.
 
         Raises ``SessionBusy``, ``InstrumentBusy`` when another process holds
         the address, and ``ConnectFailed`` with the diagnosis otherwise.
@@ -465,17 +474,23 @@ class MeasurementSession:
                 try:
                     instrument.connect()
                     idn = instrument.idn()
+                    output = None
                     if self._recovering is not None:
                         # Identify sends no *RST, so an output left in doubt
                         # is turned off here, first thing after *IDN?, and
                         # only once the instrument confirms it.
-                        if instrument.turn_output_off():
-                            self._say('output_off_recovered',
-                                      "Output turned OFF after the previous run lost its link.")
+                        output = 'off' if instrument.turn_output_off() else 'on'
+                        if output == 'off':
+                            self._say('output_off_recovered', OUTPUT_TURNED_OFF)
                         else:
                             self._say('output_unverified',
                                       OUTPUT_UNVERIFIED, level='warning')
                     spec = instrument.detect_model()
+                    if output is None and spec is not None and spec.family == '2400':
+                        output = 'off' if instrument.output_is_off() else 'on'
+                        if output == 'on':
+                            output_marker.found_on(address)
+                            self._say('output_found_on', OUTPUT_FOUND_ON, level='warning')
                 except Exception as exc:
                     raise ConnectFailed(diagnose(exc, address, instrument)) from exc
                 finally:
@@ -487,7 +502,7 @@ class MeasurementSession:
                 **limits_of(spec),
             }
             self._instrument = InstrumentInfo(**found)
-            return self._instrument.model_dump()
+            return {**self._instrument.model_dump(), 'output': output}
 
     def measure_cable_null(self, measured_by: str, test_current: float, address: str,
                            visa_library: str = '', gpib_interface: str = '',

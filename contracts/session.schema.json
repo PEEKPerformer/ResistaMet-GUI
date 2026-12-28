@@ -301,7 +301,7 @@
         }
       },
       "additionalProperties": false,
-      "description": "What ``POST /instruments/identify`` answers when something did.\n\n``diagnosis`` is set when that something is not a supported model.",
+      "description": "What ``POST /instruments/identify`` answers when something did.\n\n``output`` is 'off' when the instrument said so and 'on' when it did not;\nNone for a model that is not asked, one outside the 2400 series.\n``diagnosis`` is set when what answered is not a supported model.",
       "properties": {
         "address": {
           "title": "Address",
@@ -365,6 +365,21 @@
           ],
           "title": "Model"
         },
+        "output": {
+          "anyOf": [
+            {
+              "enum": [
+                "off",
+                "on"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Output"
+        },
         "protection_steps": {
           "anyOf": [
             {
@@ -413,6 +428,7 @@
         "max_source_v",
         "max_source_i",
         "max_power_w",
+        "output",
         "diagnosis"
       ],
       "title": "IdentifyReply",

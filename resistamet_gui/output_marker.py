@@ -2,7 +2,8 @@
 
 One file per instrument address, ``~/.resistamet/output/<address>.json``. The
 driver (``instrument.Keithley2400``) writes it before it sends ``:OUTP ON``
-and deletes it when ``:OUTP?`` has answered 0, and at no other time. Anything
+and deletes it when ``:OUTP?`` has answered 0, and at no other time. An
+identify writes one too when it finds the output on (``found_on``). Anything
 that ends a program in between -- a crash, a kill, a cable pulled out --
 leaves the file, because the source may still be driving the sample.
 
@@ -35,7 +36,8 @@ _OUTPUT_ON = re.compile(r'^:?OUTP(UT)?(:STAT(E)?)?\s+(ON|1)$', re.IGNORECASE)
 
 
 class Marker(NamedTuple):
-    """An address whose output may be on. ``since``: when it was turned on."""
+    """An address whose output may be on. ``since``: when it was turned on, None
+    where that is not known."""
 
     address: str
     since: Optional[float]
@@ -65,15 +67,23 @@ def turns_output_on(command: str) -> bool:
 
 
 def set_on(address: str) -> None:
-    """The output at ``address`` is about to be turned on.
+    """The output at ``address`` is about to be turned on."""
+    _write(address, time.time())
 
-    A marker that cannot be written is logged and kept in memory: failing the
-    run instead would trade a warning after a crash for the measurement.
-    """
+
+def found_on(address: str) -> None:
+    """The instrument at ``address`` says that its output is on, and nothing
+    here knows of it: turned on at the front panel, or by another program."""
+    _write(address, None)
+
+
+def _write(address: str, since: Optional[float]) -> None:
+    """A marker that cannot be written is logged and kept in memory: failing the
+    run instead would trade a warning after a crash for the measurement."""
     from .session.instrument_lock import canonical_address
 
     path = _path(address)
-    marker = Marker(canonical_address(address), time.time())
+    marker = Marker(canonical_address(address), since)
     try:
         write_json_atomically(str(path), marker._asdict())
         _unwritten.pop(path, None)
@@ -108,7 +118,8 @@ def pending(address: str) -> Optional[Marker]:
 def _read(path: Path) -> Marker:
     try:
         stored = json.loads(path.read_text())
-        return Marker(str(stored['address']), float(stored['since']))
+        since = stored['since']
+        return Marker(str(stored['address']), None if since is None else float(since))
     except (OSError, ValueError, KeyError, TypeError):
         # That it exists is what matters; the name says which instrument.
         return Marker(path.stem, None)
