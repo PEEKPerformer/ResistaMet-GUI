@@ -318,17 +318,25 @@ def words(keithley, report, args, _hands):
 
 # -------------------------------------------------------------------- settings
 
+def _send_golden(keithley, path, steps):
+    """What the app sends before its output comes on, from a pinned sequence. It
+    was recorded for a 2420. The protection becomes the model's own lowest:
+    nothing is sourced here."""
+    writes = json.loads(path.read_text(encoding='utf-8'))['writes']
+    for command in writes[:writes.index(':OUTP ON')]:
+        if command.startswith(':SOUR:VOLT:PROT'):
+            if not steps:
+                continue
+            command = f':SOUR:VOLT:PROT {steps[0]}'
+        keithley.write(command)
+
+
 def settings(keithley, report, _args, _hands):
     """Output off throughout."""
     answers = {}
     steps = parse_model_from_idn(keithley.idn()).protection_steps
     for path in sorted(GOLDENS.glob('*.json')):
-        writes = json.loads(path.read_text(encoding='utf-8'))['writes']
-        for command in writes[:writes.index(':OUTP ON')]:
-            # Recorded for a 2420. For 0.5 V it is the lowest there is on any model.
-            if command.startswith(':SOUR:VOLT:PROT') and steps:
-                command = f':SOUR:VOLT:PROT {steps[0]}'
-            keithley.write(command)
+        _send_golden(keithley, path, steps)
         refused = rejected_settings(keithley)
         began = time.perf_counter()
         wrong = differences(keithley)
@@ -412,9 +420,8 @@ class Hands:
 
 
 def _four_point(keithley):
-    writes = json.loads((GOLDENS / 'four_point.json').read_text(encoding='utf-8'))['writes']
-    for command in writes[:writes.index(':OUTP ON')]:
-        keithley.write(command)
+    model = parse_model_from_idn(keithley.idn())
+    _send_golden(keithley, GOLDENS / 'four_point.json', model.protection_steps)
 
 
 def _local_and_filter(dev):

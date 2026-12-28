@@ -71,6 +71,8 @@ class ResistanceState:
     cable_null: float = 0.0
     voltage_compliance_v: float = float('inf')
     auto_range: bool = False
+    #: The overvoltage protection that was set, if any.
+    protection_v: Optional[float] = None
 
 
 def _read_back_voltage_limit(keithley, events, max_source_v: Optional[float]) -> Optional[float]:
@@ -140,6 +142,8 @@ class FourPointState:
     power_warn_w: float
     power_stop_w: float
     stop_on_overpower: bool
+    #: The overvoltage protection that was set, if any.
+    protection_v: Optional[float] = None
 
 
 @dataclass(frozen=True)
@@ -180,11 +184,27 @@ def voltage_label(volts: float) -> str:
     return _level_label(volts, 3, (('V', 1), ('mV', 1e3), ('uV', 1e6)))
 
 
-def configure_resistance(keithley, events, measurement_settings, nplc, max_source_v=None):
+def protect_the_output(keithley, volts, instrument) -> Optional[float]:
+    """The overvoltage protection of a 4-wire run of up to ``volts``: the lowest
+    the model has that leaves it alone. Returns it; None where there is none.
+
+    A voltage source senses 0 V when a sense lead comes off, and its output rises
+    to make up for it. A current source does not hold its voltage limit at the
+    output then: at 0.1 V a 2400 put about 0.8 V on a multimeter and said that it
+    was at its limit (28 Dec 2026). ``instrument``: what is known of the model
+    (``instrument.limits_of``).
+    """
+    protection_v = protection_step(abs(volts), instrument)
+    if protection_v is not None:
+        keithley.write(f":SOUR:VOLT:PROT {protection_v:g}")
+    return protection_v
+
+
+def configure_resistance(keithley, events, measurement_settings, nplc, instrument=None):
     """Source I, measure R. 2-wire or 4-wire, optional offset compensation.
 
-    ``max_source_v`` is the connected model's, when known; it bounds what is
-    accepted as a read-back of the voltage limit.
+    ``instrument``: what is known of the model (``instrument.limits_of``). Its
+    largest voltage bounds what is accepted as a read-back of the voltage limit.
 
     Returns (state, source_value_str).
     """
@@ -194,6 +214,10 @@ def configure_resistance(keithley, events, measurement_settings, nplc, max_sourc
     auto_range = measurement_settings['res_auto_range']
 
     keithley.write(":SYST:RSEN ON" if measurement_type == "4-wire" else ":SYST:RSEN OFF")
+    # Auto-ohms has a voltage limit of its own, and what it makes of a
+    # protection has not been tried on an instrument.
+    protection_v = (protect_the_output(keithley, voltage_compliance, instrument)
+                    if measurement_type == "4-wire" and not auto_range else None)
     keithley.write(":SENS:FUNC 'RES'")
     # Disable auto-ohms before configuring source/compliance
     # (auto-ohms is ON by default after selecting RES function
@@ -217,7 +241,8 @@ def configure_resistance(keithley, events, measurement_settings, nplc, max_sourc
     # status word does not report compliance in the ohms function, so in
     # manual range the loop compares readings against this number. In auto
     # range it is recorded and not compared: see ResistanceState.
-    effective_compliance = _read_back_voltage_limit(keithley, events, max_source_v)
+    effective_compliance = _read_back_voltage_limit(
+        keithley, events, (instrument or {}).get('max_source_v'))
     # Cable null: software subtraction (2400 series lacks :SENS:RES:REL)
     state = ResistanceState(
         cable_null=cable_null_in_force(measurement_settings),
@@ -226,7 +251,8 @@ def configure_resistance(keithley, events, measurement_settings, nplc, max_sourc
         # back to the requested limit for flagging.
         voltage_compliance_v=(float('inf') if effective_compliance is None
                               else effective_compliance),
-        auto_range=bool(auto_range))
+        auto_range=bool(auto_range),
+        protection_v=protection_v)
     if measurement_settings.get('res_cable_null') and not state.cable_null:
         events.warn('cable_null_in_4_wire', CABLE_NULL_IN_4_WIRE)
     # Pull raw V and I alongside R so accuracy.py can propagate
@@ -297,8 +323,9 @@ def configure_source_i(keithley, events, measurement_settings, nplc):
 
     return state, source_value_str
 
-def configure_four_point(keithley, events, measurement_settings, nplc):
+def configure_four_point(keithley, events, measurement_settings, nplc, instrument=None):
     """Four-point probe. Returns None when the pre-flight refuses the power envelope.
+    ``instrument``: what is known of the model (``instrument.limits_of``).
 
     Returns (state, source_value_str).
     """
@@ -314,6 +341,7 @@ def configure_four_point(keithley, events, measurement_settings, nplc):
     # carrying outer pair — i.e. a 2-wire measurement that includes contact
     # and spreading resistance.
     keithley.write(":SYST:RSEN ON")
+    protection_v = protect_the_output(keithley, voltage_compliance, instrument)
     keithley.write(":SENS:FUNC 'VOLT:DC'")
     keithley.write(":SOUR:FUNC CURR")
     keithley.write(f":SOUR:CURR:RANG {abs(source_current)}")
@@ -335,6 +363,7 @@ def configure_four_point(keithley, events, measurement_settings, nplc):
         power_warn_w=float(measurement_settings.get('fpp_power_warn_w', 1.0e-2)),
         power_stop_w=float(measurement_settings.get('fpp_power_stop_w', 1.0e-1)),
         stop_on_overpower=bool(measurement_settings.get('fpp_stop_on_overpower', True)),
+        protection_v=protection_v,
     )
 
     # Pre-flight power envelope check: worst case is the user
@@ -407,12 +436,10 @@ def configure_sweep(keithley, events, measurement_settings, nplc, instrument=Non
     keithley.write(":SYST:RSEN ON" if measurement_type == "4-wire" else ":SYST:RSEN OFF")
     src_func = 'VOLT' if sweep_source == 'voltage' else 'CURR'
     protection_v = None
-    if measurement_type == '4-wire' and src_func == 'VOLT':
-        # A sense lead that comes off reads 0 V, and the output rises to make
-        # up for it, to all the model has unless this holds it.
-        protection_v = protection_step(max(abs(sweep_start), abs(sweep_stop)), instrument)
-        if protection_v is not None:
-            keithley.write(f":SOUR:VOLT:PROT {protection_v:g}")
+    if measurement_type == '4-wire':
+        protection_v = protect_the_output(
+            keithley, max(abs(sweep_start), abs(sweep_stop)) if src_func == 'VOLT'
+            else sweep_compliance, instrument)
     # For down direction, swap start/stop
     if sweep_direction == 'down':
         sweep_start, sweep_stop = sweep_stop, sweep_start

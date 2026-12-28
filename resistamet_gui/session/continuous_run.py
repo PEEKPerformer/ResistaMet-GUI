@@ -59,18 +59,19 @@ def effective_settings(state) -> Optional[Dict[str, float]]:
     the ohms range, so the number says what the instrument had before the
     output came on, not what any row was measured under.
 
-    ``effective.overvoltage_protection_V`` is that of a 4-wire voltage sweep,
-    read back like every setting before its output comes on.
+    ``effective.overvoltage_protection_V`` is that of a 4-wire run
+    (``configure.protect_the_output``), read back like every setting before
+    its output comes on.
     """
+    found = {}
+    limit = getattr(state, 'voltage_compliance_v', None)
+    if limit is not None and math.isfinite(limit):
+        found['voltage_compliance_V' + (
+            '_at_configure' if getattr(state, 'auto_range', False) else '')] = limit
     protection = getattr(state, 'protection_v', None)
     if protection is not None:
-        return {'overvoltage_protection_V': protection}
-    limit = getattr(state, 'voltage_compliance_v', None)
-    if limit is None or not math.isfinite(limit):
-        return None
-    if getattr(state, 'auto_range', False):
-        return {'voltage_compliance_V_at_configure': limit}
-    return {'voltage_compliance_V': limit}
+        found['overvoltage_protection_V'] = protection
+    return found or None
 
 
 class ContinuousRun(RunBase):
@@ -168,17 +169,17 @@ class ContinuousRun(RunBase):
     def _configure_mode(self, plan: RunPlan, instrument: Instrument):
         """Returns ``(state, source label)`` from this mode's configure step."""
         args = (self.keithley, self._events, self.settings['measurement'], plan.nplc)
+        limits = limits_of(instrument.spec)
         if self.mode == 'resistance':
-            configured = configure_resistance(
-                *args, max_source_v=instrument.spec.max_source_v if instrument.spec else None)
+            configured = configure_resistance(*args, instrument=limits)
         elif self.mode == 'source_v':
             configured = configure_source_v(*args)
         elif self.mode == 'source_i':
             configured = configure_source_i(*args)
         elif self.mode == 'four_point':
-            configured = configure_four_point(*args)
+            configured = configure_four_point(*args, instrument=limits)
         else:
-            configured = configure_sweep(*args, instrument=limits_of(instrument.spec))
+            configured = configure_sweep(*args, instrument=limits)
         if configured is None:
             # The four-point pre-flight refused the power envelope.
             self._control.fail('power_envelope')

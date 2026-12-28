@@ -30,6 +30,7 @@ from resistamet_gui.session.continuous_run import ContinuousRun
 from resistamet_gui.session.control import RunControl
 from resistamet_gui.session.emitter import EventEmitter, ListSink
 from resistamet_gui.session.manager import MeasurementSession
+from resistamet_gui.session.vdp_run import VdpRun
 
 SWEEP = {'sweep_source': 'voltage', 'sweep_start': 0.0, 'sweep_stop': 1.0, 'sweep_step': 0.5,
          'sweep_compliance': 0.01, 'sweep_measurement_type': '4-wire'}
@@ -465,9 +466,9 @@ class TestTheProtection:
 
     @pytest.mark.parametrize('changes', [
         {'sweep_measurement_type': '2-wire'},
-        {'sweep_source': 'current', 'sweep_stop': 1e-3, 'sweep_step': 5e-4,
-         'sweep_compliance': 5.0}])
-    def test_no_other_sweep_sets_one(self, fake_rm, tmp_path, changes):
+        {'sweep_measurement_type': '2-wire', 'sweep_source': 'current', 'sweep_stop': 1e-3,
+         'sweep_step': 5e-4, 'sweep_compliance': 5.0}])
+    def test_no_two_wire_sweep_sets_one(self, fake_rm, tmp_path, changes):
         sink, before = self._sweep(fake_rm, tmp_path, **changes)
         assert not any('VOLT:PROT' in cmd and cmd.startswith(':SOUR') for cmd in before)
 
@@ -486,3 +487,76 @@ class TestTheProtection:
         with open(sink.of_type('run_ended')[0].payload['path']) as file:
             rows = [line for line in file if line[:1].isdigit()]
         assert rows and all(line.strip().endswith('OVP') for line in rows)
+
+
+#: A mode with a 4-wire current source, and its voltage limit.
+FOUR_WIRE_CURRENT = {
+    'four_point': ('fpp_voltage_compliance', {'fpp_samples': 2}),
+    'vdp': ('vdp_voltage_compliance', {'vdp_readings_per_polarity': 1, 'vdp_settling_s': 0.0}),
+    'resistance': ('res_voltage_compliance', {
+        'res_auto_range': False, 'res_measurement_type': '4-wire'}),
+    'sweep': ('sweep_compliance', {
+        'sweep_source': 'current', 'sweep_measurement_type': '4-wire', 'sweep_start': 1e-4,
+        'sweep_stop': 1e-3, 'sweep_step': 3e-4, 'sweep_delay': 0.0}),
+}
+
+
+class TestTheProtectionOfACurrentSource:
+    """Its voltage limit is not held at the output without the sense leads: at 0.1 V a
+    2400 put about 0.8 V on a multimeter and said that it was at its limit (28 Dec 2026)."""
+
+    @pytest.fixture(autouse=True)
+    def _no_waiting(self, monkeypatch):
+        monkeypatch.setattr('time.sleep', lambda seconds: None)
+
+    def _run(self, fake_rm, tmp_path, mode, volts, **changes):
+        limit, others = FOUR_WIRE_CURRENT[mode]
+        settings = copy.deepcopy(DEFAULT_SETTINGS)
+        settings['measurement'].update({
+            'gpib_address': 'GPIB0::24::INSTR', 'settling_time': 0.0, 'nplc': 0.1,
+            'sampling_rate': 100.0, limit: volts, **others, **changes})
+        settings['file']['data_directory'] = str(tmp_path)
+        sink, control = ListSink(), RunControl()
+
+        def drive(event):
+            sink(event)
+            if event.type == 'prompt':
+                options = event.payload['options']
+                control.answer_prompt(event.payload['prompt_id'],
+                                      'keep' if 'keep' in options else 'proceed')
+            elif len(sink.of_type('sample')) >= 2:
+                control.finish('user_stop')
+        inputs = ('film', 'alice', settings, control, EventEmitter(drive))
+        (VdpRun(*inputs) if mode == 'vdp' else ContinuousRun(mode, *inputs)).execute()
+        writes = [cmd for op, cmd in fake_rm.opened[-1].command_log if op == 'write']
+        ended = sink.of_type('run_ended')[0].payload
+        return ended, parse_metadata(ended['path']), writes[:writes.index(':OUTP ON')]
+
+    @pytest.mark.parametrize('volts, step', [(5.0, 12), (3.0, 6), (21.0, 30)])
+    @pytest.mark.parametrize('mode', FOUR_WIRE_CURRENT)
+    def test_it_leaves_the_limit_alone_and_is_recorded(self, fake_rm, tmp_path, mode, volts, step):
+        ended, recorded, before = self._run(fake_rm, tmp_path, mode, volts)
+        assert before.count(f':SOUR:VOLT:PROT {step}') == 1
+        assert float(recorded['effective.overvoltage_protection_V']) == step
+        if mode == 'resistance':
+            assert float(recorded['effective.voltage_compliance_V']) == volts
+        assert ended['ok'] and ended['state_verified']
+
+    @pytest.mark.parametrize('mode', FOUR_WIRE_CURRENT)
+    def test_there_is_none_above_the_highest_step(self, fake_rm, tmp_path, mode):
+        ended, recorded, before = self._run(fake_rm, tmp_path, mode, 55.0, fpp_current=1e-5)
+        assert not any(cmd.startswith(':SOUR:VOLT:PROT') for cmd in before)
+        assert 'effective.overvoltage_protection_V' not in recorded
+
+    @pytest.mark.parametrize('changes', [
+        {'res_measurement_type': '2-wire'}, {'res_auto_range': True}])
+    def test_not_in_two_wire_nor_where_auto_ohms_has_a_limit_of_its_own(
+            self, fake_rm, tmp_path, changes):
+        _ended, _recorded, before = self._run(fake_rm, tmp_path, 'resistance', 5.0, **changes)
+        assert not any(cmd.startswith(':SOUR:VOLT:PROT') for cmd in before)
+
+    def test_the_question_is_still_about_the_limit(self):
+        k2420 = limits_of(_MODELS['2420'])
+        check = is_potentially_hazardous(
+            {'measurement': {'fpp_voltage_compliance': 40.0}}, 'four_point', instrument=k2420)
+        assert (check.voltage_v, check.asked_v, check.hazardous) == (40.0, 40.0, True)

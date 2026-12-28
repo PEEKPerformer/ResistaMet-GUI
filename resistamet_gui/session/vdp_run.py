@@ -10,10 +10,11 @@ from typing import Any, Dict, List, Tuple
 
 from ..calculations_vdp import calculate_van_der_pauw, vdp_combined_uncertainty
 from ..constants import F76_HOMOGENEITY_TOLERANCE_PCT
+from ..instrument import limits_of
 from ..status_word import COMPLIANCE, LIMIT_FLAGS, most_serious
 from ..timing import TimingSettings, steady_clock
 from .bring_up import confirm_output_off, output_on, turn_filter_on
-from .configure import current_label
+from .configure import current_label, protect_the_output
 from .control import RunStopped
 from .events import PAYLOAD_MODELS
 from .open_circuit import OpenCircuitHint
@@ -119,7 +120,10 @@ class VdpRun(RunBase):
                 self._configure(instrument)
             self._stop_if_stopped()
             with self._step('file_create_failed', 'file', "Error creating output files"):
-                self._open_file(instrument, current_label(self._i_mag))
+                self._open_file(
+                    instrument, current_label(self._i_mag),
+                    effective=self._protection_v and {
+                        'overvoltage_protection_V': self._protection_v})
                 self._sleep_inhibitor.inhibit(f"ResistaMet: vdP on {self.sample_name}")
             self._run_geometries()
             self._compute_and_emit_result(instrument)
@@ -152,6 +156,7 @@ class VdpRun(RunBase):
         # would re-add contact and lead resistance to every reading --
         # this is the same lesson as the 4PP RSEN bug fixed in v1.7.0.
         self.keithley.write(":SYST:RSEN ON")
+        self._protection_v = protect_the_output(self.keithley, v_comp, limits_of(instrument.spec))
         self.keithley.write(":SENS:FUNC 'VOLT:DC'")
         self.keithley.write(":SOUR:FUNC CURR")
         self.keithley.write(f":SOUR:CURR:RANG {i_mag}")
