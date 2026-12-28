@@ -50,6 +50,19 @@ The table `BENCH_SEEN` matters less with this branch: where a status word is in 
 
 Send the folder: `report.json`, `answers.json` (what each setting was answered with) and `traces/`.
 
+## On the bench, 28 December 2026
+
+A MODEL 2400 (firmware C30) and a MODEL 2420 (C30), 680 Ω, 4-wire, FRONT terminals, through `gpib_usb` on a Mac.
+
+- **`settings`**: 25 of 25 on each.
+- **`words`, `runs`, `last`**: all but the 1 PLC leg against the timing model (see `last`), after two repairs. With offset compensation in manual ohms, `:SOUR:CURR?` answers 0 once a reading was taken (2400). After a query that was given up, the late answer stays in the output buffer and is given to the next question; `*CLS` leaves it there, a device clear takes it away, changes no setting and leaves the output on.
+- **`hands`**: LOCAL, 2-WIRE from the menu and the power cycle are told apart on each.
+- **The protection holds.** 25 V asked for under 20 V: 20.04 V on a multimeter (2400). 7.5 V under 6 V: 5.993 V (2420).
+- **Without its sense leads a 2420 leaves the voltage that was set**, up to the protection. With both HI leads off, a voltage source of 10 mV and a 1 µA current source with a limit of 0.1 V each put about 5 V on the multimeter, fluctuating, under a protection of 6 V. The current source said that it was at its limit. The 2400 put less than 0.1 V and about 0.8 V there.
+- **With SENSE HI alone off, a reading can be wrong without a flag.** 0.5 mA through 680 Ω read 0.30 V on the 2400 and 0.31 V on the 2420, not 0.34 V.
+- **With the protection on the 4-wire current sources too**: `settings` 25 of 25 and `runs` 6 of 6 on the 2420.
+- **A front panel lock outlives the run** (2420): after go-to-local, the next command brings it back. The option was taken out.
+
 ## What it does not try
 
 - **A 4-wire voltage source**, outside the part above.
