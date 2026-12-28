@@ -50,6 +50,7 @@ import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Optional
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -74,6 +75,11 @@ from resistamet_gui.status_word import (  # noqa: E402
 
 OVER_RANGE = 1 << 0     #: of the status word
 MAX_VOLTS, MAX_AMPS = 1.0, 1e-3
+#: Beyond a volt only with an overvoltage protection set: up to this many times
+#: the protection, and with no more current than this.
+PAST_PROTECTION, PAST_PROTECTION_AMPS = 1.25, 1e-5
+#: The output stays on for somebody to read a multimeter, for so long at most.
+METER_S, METER_OHMS = 90.0, 1e7
 GOLDENS = ROOT / 'tests' / 'goldens' / 'scpi'
 
 
@@ -120,7 +126,11 @@ class Bench(Keithley2400):
             volts, amps = max(ask(':SOUR:VOLT' + s) for s in levels), ask(':SENS:CURR:PROT')
         else:
             volts, amps = ask(':SENS:VOLT:PROT'), max(ask(':SOUR:CURR' + s) for s in levels)
-        if volts > MAX_VOLTS * 1.001 or amps > MAX_AMPS * 1.001:
+        most, most_amps = MAX_VOLTS, MAX_AMPS
+        if volts > most and self.protection is not None and (
+                ask(':SOUR:VOLT:PROT') <= self.protection):
+            most, most_amps = PAST_PROTECTION * self.protection, PAST_PROTECTION_AMPS
+        if volts > most * 1.001 or amps > most_amps * 1.001:
             raise TooMuch(f'{volts:g} V and {amps:g} A are set')
 
 
@@ -128,18 +138,21 @@ class Report:
     def __init__(self, out: Path):
         self.out, self.items = out, []
 
-    def item(self, name: str, good: bool, detail: str = '') -> bool:
-        self.items.append({'item': name, 'pass': bool(good), 'detail': detail})
-        print(f"{'PASS' if good else 'FAIL'}  {name}" + (f"\n      {detail}" if detail else ''),
+    def item(self, name: str, good: Optional[bool], detail: str = '') -> bool:
+        """``good`` None: something to know, which nothing is judged by."""
+        self.items.append({'item': name, 'pass': None if good is None else bool(good),
+                           'detail': detail})
+        print(f"{'NOTE' if good is None else 'PASS' if good else 'FAIL'}  {name}" + (f"\n      {detail}" if detail else ''),
               flush=True)
         return bool(good)
 
     def finish(self, idn: str) -> int:
-        failed = [item for item in self.items if not item['pass']]
+        failed = [item for item in self.items if item['pass'] is False]
+        passed = sum(item['pass'] is True for item in self.items)
         path = self.out / 'report.json'
         path.write_text(json.dumps({'instrument': idn, 'items': self.items}, indent=2) + '\n',
                         encoding='utf-8')
-        print(f"\n{len(self.items) - len(failed)} passed, {len(failed)} failed. {path}")
+        print(f"\n{passed} passed, {len(failed)} failed. {path}")
         for item in failed:
             print(f"  FAIL  {item['item']}: {item['detail']}")
         return 1 if failed else 0
@@ -189,9 +202,7 @@ WORDS = [
 ]
 
 
-def _read_words(keithley, writes, hold_s=0.0):
-    """*RST, the writes, and the status words of one :READ?; output off again.
-    ``hold_s``: the output is on for that long before it."""
+def _set_up(keithley, writes):
     keithley.write('*RST')
     keithley.write('*CLS')
     keithley.events = [{'op': 'write', 'cmd': '*RST', 'response': None},
@@ -199,6 +210,12 @@ def _read_words(keithley, writes, hold_s=0.0):
     for command in [':SENS:FUNC:CONC OFF', ':OUTP:SMOD HIMP', *writes,
                     ':FORM:ELEM VOLT,CURR,STAT', ':TRIG:DEL 0']:
         keithley.write(command)
+
+
+def _read_words(keithley, writes, hold_s=0.0):
+    """*RST, the writes, and the status words of one :READ?; output off again.
+    ``hold_s``: the output is on for that long before it."""
+    _set_up(keithley, writes)
     try:
         keithley.write(':OUTP ON')
         time.sleep(hold_s)
@@ -206,6 +223,37 @@ def _read_words(keithley, writes, hold_s=0.0):
     finally:
         keithley.write(':OUTP OFF')
     return reply, [parse_status_word(text) for text in reply[2::3]]
+
+
+def _with_a_meter(keithley, people, which, at_most, writes):
+    """The output on until somebody has typed what a multimeter shows, or for
+    ``METER_S``. Returns that value (None: none), the last status word, and both
+    in words."""
+    _set_up(keithley, writes)
+    typed = []
+    person = threading.Thread(daemon=True, target=lambda: typed.append(people.please(
+        f'{which}. THE OUTPUT IS ON, at most {at_most:g} V and 10 uA. Hands off the leads.',
+        lambda dev: None, 'What does the multimeter show, in V? (Enter: no multimeter) ')))
+    try:
+        keithley.write(':OUTP ON')
+        began = time.monotonic()
+        person.start()
+        while True:
+            reply = keithley.query(':READ?').split(',')
+            if typed or time.monotonic() - began > METER_S:
+                break
+            time.sleep(0.15)
+    finally:
+        keithley.write(':OUTP OFF')
+    late = not typed
+    person.join()
+    try:
+        volts = float(typed[0].lower().replace(',', '.').strip(' v'))
+    except ValueError:
+        volts = None
+    # What it says once the output is off says nothing.
+    return (None if late else volts), int(float(reply[2])), (
+        f"multimeter: {typed[0] or 'none'}{', too late' if late else ''}; {','.join(reply)}")
 
 
 def connected(keithley, args) -> str:
@@ -369,6 +417,11 @@ def _four_point(keithley):
         keithley.write(command)
 
 
+def _local_and_filter(dev):
+    dev.press_local()
+    dev.press_filter()
+
+
 def _register(keithley) -> int:
     return int(float(keithley.query('*ESR?')))
 
@@ -385,7 +438,7 @@ def hands(keithley, report, _args, people):
                 '; '.join(map(str, moved)))
 
     _four_point(keithley)
-    people.please('Press LOCAL, then CONFIG, MEAS V, SENSE MODE, 2-WIRE, ENTER.',
+    people.please('Press LOCAL, then CONFIG, MEAS V, SENSE MODE, ENTER, 2-WIRE, ENTER.',
                   lambda dev: (dev.press_local(), dev.state.update(syst_rsen=False)))
     wrong = differences(keithley, vital_only=True)
     report.item('the short check finds 2-wire', [d.header for d in wrong] == [':SYST:RSEN'],
@@ -398,19 +451,20 @@ def hands(keithley, report, _args, people):
         log = warn = staticmethod(lambda code, message: Log.said.append(message))
     if report.item('the front panel can be locked', lock_front_panel(
             keithley, Log, {'front_panel_lockout': True}), '; '.join(Log.said)):
-        _register(keithley)
-        people.please('Press LOCAL. It should do nothing.', lambda dev: dev.press_local())
-        register = _register(keithley)
-        report.item('a locked LOCAL key does nothing', not register & ESR_LOCAL_KEY,
-                    f'*ESR? {register}')
+        # Not by *ESR?: the 2400 sets the LOCAL bit though the key does nothing.
+        filtered = keithley.query(':SENS:AVER?')
+        people.please('The front panel is locked. Press LOCAL, then FILTER, once each.',
+                      _local_and_filter)
+        report.item('a locked front panel does nothing', keithley.query(':SENS:AVER?') == filtered,
+                    f'the filter was {filtered}; *ESR? {_register(keithley)}')
         release_front_panel(keithley, Log)
-        people.please('Press LOCAL twice. Do the keys work again?', lambda dev: None)
+        # The next run addresses it again.
         _four_point(keithley)
-        people.please('Press LOCAL once more, now that the app has addressed it again.',
-                      lambda dev: dev.press_local())
-        register = _register(keithley)
-        report.item('after the release LOCAL works in the next run', register & ESR_LOCAL_KEY,
-                    f'*ESR? {register}: if this fails, lockout outlives the run')
+        people.please('It should be free again. Press LOCAL, then FILTER, once each.',
+                      _local_and_filter)
+        report.item('after the release the keys work in the next run',
+                    keithley.query(':SENS:AVER?') != filtered,
+                    f'the filter was {filtered}: if this fails, lockout outlives the run')
 
     _four_point(keithley)
     people.please('Switch the instrument off, wait 5 s, on, and wait until it is ready.',
@@ -625,13 +679,15 @@ def last(keithley, report, args, _people):
                     len(asked) >= 5 and not any(float(answer) for answer in asked),
                     f":OUTP? {', '.join(asked)}; {detail}")
 
-        said.clear()
-        run_base.Keithley2400.spoil = 3
-        good, _recorded, detail, _ended = _run_of_the_app(
-            report, args, 'source_v', dict(RUNS)['source_v'])
-        run_base.Keithley2400.spoil = 0
-        report.item('a read that failed is taken again, and every setting still holds',
-                    good and [cmd for _t, cmd, _a in said].count('*CLS') == 2, detail)
+        # The second is with offset compensation, whose level reads 0 by then.
+        for mode in ('source_v', 'resistance'):
+            said.clear()
+            run_base.Keithley2400.spoil = 3
+            good, _recorded, detail, _ended = _run_of_the_app(
+                report, args, mode, dict(RUNS)[mode])
+            run_base.Keithley2400.spoil = 0
+            report.item(f'a read that failed is taken again, and every setting still holds: {mode}',
+                        good and [cmd for _t, cmd, _a in said].count('*CLS') == 2, detail)
 
         if not 220 <= args.ohms <= 1000:
             print('SKIP  auto range in its first rows: it sources 1 mA from 220 Ohm to 1 kOhm, '
@@ -666,38 +722,54 @@ def sense(keithley, report, args, people):
                 good and held is not None and float(held) == lowest, f'{detail}; {held} V')
     keithley.connect()
     keithley.protection = lowest
+    protect, past = f':SOUR:VOLT:PROT {lowest}', PAST_PROTECTION * lowest
+    no_lead = [':SYST:RSEN ON', protect]
 
-    def reading(name, *writes, hold_s=0.0):
-        reply, (word,) = _read_words(keithley, [
-            ':SYST:RSEN ON', f':SOUR:VOLT:PROT {lowest}', *writes], hold_s)
-        bits = 0 if word is None else word
-        _save_trace(keithley, report, args, name)
-        return bits & COMPLIANCE, bits & OVERVOLTAGE_PROTECTION, f"{','.join(reply)}"
-
-    people.please('Take SENSE HI off the resistor. INPUT HI stays on. Then hands off.',
-                  lambda dev: setattr(dev, 'sense_lead_off', True))
-    limit, protection, detail = reading(
-        'sense_lead_off_source_v', *_SOURCE_V, ':SOUR:VOLT 0.01')
-    report.item('without SENSE HI the voltage source goes on up to its current limit',
-                limit and not protection, f'{detail}: 1 mA, where 10 mV was asked for')
+    def flags(word):
+        return bool(word & COMPLIANCE), bool(word & OVERVOLTAGE_PROTECTION)
 
     people.please(
-        f'Take INPUT HI off too, so that nothing is on either HI. A multimeter from INPUT '
-        f'HI to INPUT LO, if you have one. The output is on for five seconds, at up to '
-        f'{lowest} V and 1 uA. Hands off.',
-        lambda dev: setattr(dev, 'dut_resistance', float('inf')))
-    limit, protection, detail = reading(
-        'sense_lead_off_open_source_v', *_SOURCE_V, ':SOUR:VOLT 0.01', ':SENS:CURR:PROT 1e-6',
-        hold_s=5.0)
-    volts = people.please('The output is off again.', lambda dev: None,
-                          'What did the multimeter read, in V? (Enter: no multimeter) ')
-    report.item(f'the overvoltage protection holds it at {lowest} V: bit 4 and not bit 3',
-                protection and not limit, f'{detail}; multimeter: {volts or "none"}')
+        'The output is off. Take INPUT HI and SENSE HI off, so that nothing is on either. '
+        'A multimeter on DC VOLTS, its probes on the front INPUT HI and INPUT LO jacks: they '
+        'stay there for three readings.',
+        lambda dev: (setattr(dev, 'sense_lead_off', True),
+                     setattr(dev, 'dut_resistance', METER_OHMS)))
 
-    limit, protection, detail = reading(
-        'sense_lead_off_open_source_i', *_SOURCE_I, ':SOUR:CURR 1e-6', ':SENS:VOLT:PROT 0.1')
-    report.item('a current source stays at its voltage limit without a sense lead: '
-                'bit 3 and not bit 4', limit and not protection, detail)
+    volts, word, detail = _with_a_meter(keithley, people, '1 of 3', past, [
+        ':SYST:RSEN OFF', protect, *_SOURCE_V, f':SOUR:VOLT:RANG {past:g}', f':SOUR:VOLT {past:g}',
+        ':SENS:CURR:PROT 1e-5'])
+    _save_trace(keithley, report, args, 'past_the_overvoltage_protection')
+    report.item(f'{past:g} V asked for under a protection of {lowest} V stops there, bit 4 and '
+                f'not bit 3', flags(word) == (False, True)
+                and (volts is None or abs(volts) <= 1.06 * lowest), detail)
+
+    volts, word, detail = _with_a_meter(keithley, people, '2 of 3', lowest, [
+        *no_lead, *_SOURCE_V, ':SOUR:VOLT 0.01', ':SENS:CURR:PROT 1e-5'])
+    _save_trace(keithley, report, args, 'sense_lead_off_open_source_v')
+    report.item('a voltage source without its leads stays under the protection',
+                None if volts is None else abs(volts) <= 1.06 * lowest, detail)
+
+    volts, word, detail = _with_a_meter(keithley, people, '3 of 3', lowest, [
+        *no_lead, *_SOURCE_I, ':SOUR:CURR:RANG 1e-6', ':SOUR:CURR 1e-6', ':SENS:VOLT:PROT 0.1'])
+    _save_trace(keithley, report, args, 'sense_lead_off_open_source_i')
+    # The 2400 of 28 Dec 2026 said that it was at its 0.1 V, and the meter about 0.8 V.
+    report.item('a current source without its leads stays under the protection',
+                None if volts is None else abs(volts) <= 1.06 * lowest, detail)
+
+    people.please(
+        'The output is off. The multimeter off, and INPUT HI back on the resistor. SENSE HI '
+        'stays off. Then hands off.',
+        lambda dev: setattr(dev, 'dut_resistance', args.ohms))
+    # The manual (2-7) has the output rise until a limit holds it. The 2400 of
+    # 28 Dec 2026 put 32 mV on 680 Ohm: whatever comes here is a note.
+    for name, writes in (('v', [*_SOURCE_V, ':SOUR:VOLT 0.01']), ('i', _SOURCE_I)):
+        reply, _words = _read_words(keithley, [*no_lead, *writes], 1.0)
+        _save_trace(keithley, report, args, f'sense_lead_off_source_{name}')
+        report.item(f"with SENSE HI off a {'voltage' if name == 'v' else 'current'} source puts "
+                    f"on the resistor", None,
+                    f"{float(reply[1]) * args.ohms * 1e3:.4g} mV; {','.join(reply)}")
+    people.please('The output is off. SENSE HI back on the resistor.',
+                  lambda dev: setattr(dev, 'sense_lead_off', False))
 
 
 # ------------------------------------------------------------------------ main

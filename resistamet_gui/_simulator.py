@@ -448,15 +448,21 @@ class FakeKeithley:
         """Press LOCAL (manual 14-3, 15-11, 18-73).
 
         The output stays as it is: readings go on "if OUTPUT is on". Under
-        local lockout the key does nothing.
+        local lockout the key does nothing, but the register says that it was
+        pressed (2400, 2026-12-28).
         """
+        self._esr |= 1 << 6
         if self.locked:
             return
-        self._esr |= 1 << 6
         self.state["sens_func_conc"] = True
         for unit in ("volt", "curr"):
             self.state[f"sour_{unit}_mode"] = "FIX"
             self.state[f"sour_{unit}_rang_auto"] = False
+
+    def press_filter(self) -> None:
+        """Press FILTER, after LOCAL."""
+        if not self.locked:
+            self.state["sens_aver"] = not self.state["sens_aver"]
 
     def set_terminals(self, which: str) -> None:
         """Press FRONT/REAR until ``which`` is selected (manual 2-2)."""

@@ -24,27 +24,28 @@ python scripts/bench_state.py GPIB0::24::INSTR --ohms 470 --out bench_2420
 | settings | every overvoltage protection; `*RST` | The steps of the manual are the model's, and the next run starts without one | A step reads back as another one: correct `protection_steps`. Until then a 4-wire voltage sweep does not start on that model |
 | hands | LOCAL, with no error bit beside it | A press while the leads are moved is recorded, and the run goes on | If settings moved, the detail says which: those belong in the check after LOCAL |
 | hands | LOCAL and 2-wire | A run stops before its output comes on | |
-| hands | lockout | The option can be offered. If only the last item fails, lockout outlives the run: the LOCAL key stays dead in later runs, and the option needs another way to let go | Leave the option out |
+| hands | lockout, by the FILTER key | The option can be offered. If only the last item fails, lockout outlives the run: the keys stay dead in later runs, and the option needs another way to let go. `*ESR?` does not tell: it has the LOCAL bit though the key did nothing (2400) | Leave the option out |
 | hands | power cycle | Told apart from a setting that moved | |
 | runs | six short runs of the app | Nothing in the read-back or the state check stops a healthy run | The reason is in the detail, and the files are in the folder |
 | last | a Stop just before the output | It was never on, and reads back off | **Do not merge.** The commands are in the order they were sent; the Stop came too late for one of them |
 | last | a Stop in a sweep leg of about 15 s, and quitting in one | The output goes off when the leg ends, and the detail says how long after | The seconds are in the detail. Longer than 2 s: what the window says of it is too short. Not at all: do not merge |
-| last | a leg against the timing model, at two settings | "The output stays on until the leg ends, in about …" is right to a quarter | Send both numbers: the model is `TimingSettings.max_rate_hz`, and the source delay for each point |
+| last | a leg against the timing model, at two settings | "The output stays on until the leg ends, in about …" is right to a quarter | On the 2400 (28 Dec 2026) it is not for 1 PLC without a delay: 100 points took 1.94 s and not 2.57, because the model gives every point the 6 ms round trip that a leg has once. 50 points: 1.07 s, not 1.28. 20 points averaged 5 times: 2.06, not 2.09; with 50 ms delay 3.33, not 3.09; averaged twice with it 2.21, not 1.91. Nothing else hangs on it: a leg may take half as long again and 5 s more before it is given up |
 | last | a sweep with a moving filter in the profile | The instrument answers `REP`: every point is averaged by itself | **Do not merge**: each point is averaged with the points before it |
 | last | `:OUTP?` before each wiring | Nobody is told to move a lead before the instrument has said that it is off | **Do not merge.** The answers are in the detail |
-| last | a read given up after 10 ms | A reading that was missed costs that reading. The settings are asked for right after it, and answer | Send the folder. An old answer was taken for that of a setting: a run on a poor link would be stopped for nothing |
+| last | a read given up after 10 ms, also with offset compensation | A reading that was missed costs that reading. The device clear before the retry took the late answer away, and the settings answer | Send the folder. An old answer was taken for that of a setting: a run on a poor link would be stopped for nothing |
 | last | auto range in its first rows (220 Ω to 1 kΩ only) | `current_used.changes` in a file is a real change | The first rows are the instrument looking for its range. `TestCurrent` has to start after them |
 
 ## Without a sense lead
 
-Only with `--only sense`, about three minutes, and only for somebody who stays with it: the output goes on with leads taken off, at no more than 1 mA and the lowest overvoltage protection the model has, 6 V on a 2420 and 20 V on a 2400. The script says which lead to take off and when the output is on. Touch nothing while it is.
+Only with `--only sense`, about three minutes, and only for somebody who stays with it: the output goes on with leads taken off, at no more than 1 mA and the lowest overvoltage protection the model has, 6 V on a 2420 and 20 V on a 2400. The script says which lead to take off and when the output is on: for the multimeter until its value is typed, or for 90 s. Touch nothing while it is.
 
 | Item | If it passes | If it fails |
 |---|---|---|
 | a 4-wire voltage sweep under the protection | The protection does not disturb a healthy sweep | Send the folder; the step needs more room |
-| without SENSE HI, on up to the current limit | The hazard is what the manual says: 10 mV asked for, 1 mA delivered | The instrument holds its output by itself, and none of this is needed on that model |
-| the protection holds it | The voltage a run is judged by is the right one. A multimeter reading beside it is worth more than the status bit | **Do not merge**: a run would be judged by a voltage it can exceed |
-| a current source stays at its voltage limit | Nothing to do | The voltage limit is measured at the sense leads. Four-point, van der Pauw and 4-wire resistance runs then go past it when one comes off, and need the same protection and the same question |
+| 25 V (7.5 V) asked for under a protection of 20 V (6 V) | The voltage a run is judged by is the right one. The 2400 stopped at 20.04 V on a multimeter, with bit 4 set | **Do not merge**: a run would be judged by a voltage it can exceed |
+| a voltage source without its leads | It stays under the protection whatever the sense leads pick up | **Do not merge** |
+| a current source without its leads | It stays under the protection | The runs with a 4-wire current source need the protection as well |
+| with SENSE HI off, what comes on the resistor | A note. The manual (2-7) has the output rise until a limit holds it; the 2400 put 32 mV on 680 Ω for 10 mV asked | |
 
 The table `BENCH_SEEN` matters less with this branch: where a status word is in doubt, the run asks the instrument for the setting itself, once, and believes that.
 

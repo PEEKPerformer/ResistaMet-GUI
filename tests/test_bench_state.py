@@ -1,6 +1,7 @@
 """The bench script, against the simulator: what it says, and what it never does."""
 import importlib.util
 import json
+import threading
 from pathlib import Path
 
 import pytest
@@ -38,7 +39,7 @@ def _run(bench, tmp_path, *arguments):
 
 def test_every_part_passes_on_a_healthy_instrument(bench, tmp_path, capsys):
     code, items = _run(bench, tmp_path)
-    assert [name for name, item in items.items() if not item['pass']] == []
+    assert [name for name, item in items.items() if item['pass'] is False] == []
     assert code == 0 and len(items) > 46
     # 10 mA into the 100 Ohm it is told of.
     assert 'SKIP  auto range' in capsys.readouterr().out
@@ -79,6 +80,40 @@ def test_it_refuses_to_switch_on_more(bench, fake_rm, writes, why):
     with pytest.raises(bench.TooMuch, match=why):
         keithley.write(':OUTP ON')
     assert fake_rm.opened[-1].state['outp'] is False
+
+
+@pytest.mark.parametrize('model, lowest', [('2400', 20), ('2420', 6)])
+def test_beyond_a_volt_only_under_the_protection_and_at_ten_microamps(bench, tmp_path, model,
+                                                                      lowest, monkeypatch):
+    seen = []
+    compute = FakeKeithley._compute_read
+
+    def watched(self):
+        state = self.state
+        if state['sour_func'] == 'VOLT' and (state['sour_volt'] > 1 or state['syst_rsen']):
+            seen.append((state['sour_volt'], state['sens_curr_prot'], state['sour_volt_prot']))
+        return compute(self)
+    monkeypatch.setattr(FakeKeithley, '_compute_read', watched)
+    bench.main(['--simulate', model, '--out', str(tmp_path), '--only', 'sense'])
+    assert {protection for _volts, _amps, protection in seen} == {lowest}
+    assert max(volts for volts, _amps, _protection in seen) == 1.25 * lowest
+    assert max(amps for volts, amps, _protection in seen if volts > 1) <= 1e-5
+
+
+def test_an_output_nobody_reads_the_meter_of_goes_off(bench, tmp_path, monkeypatch):
+    monkeypatch.setattr(bench, 'METER_S', 0.0)
+
+    def later(self, what, stand_in, then=''):
+        stand_in(self.simulated())
+        if 'multimeter show' in then:
+            threading.Event().wait(0.3)     # by then the output is off
+            return '20.0'
+        return ''
+    monkeypatch.setattr(bench.Hands, 'please', later)
+    _code, items = _run(bench, tmp_path, '--only', 'sense')
+    late = [item for item in items.values() if 'too late' in item['detail']]
+    assert len(late) == 3
+    assert [item['pass'] for item in late if 'without its leads' in item['item']] == [None, None]
 
 
 def test_without_the_sense_leads_nothing_is_measured(bench, tmp_path, monkeypatch):
