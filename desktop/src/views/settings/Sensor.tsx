@@ -60,9 +60,13 @@ export function Sensor() {
           {ports.map((port) => (
             <li key={port}>
               <span>{port}</span>
-              <Key size="small" aria-label={`Use ${port}`} disabled={port === address} onClick={() => put("aux_address")(port)}>
-                Use
-              </Key>
+              {port === address ? (
+                <b>In use</b>
+              ) : (
+                <Key size="small" aria-label={`Use ${port}`} onClick={() => put("aux_address")(port)}>
+                  Use
+                </Key>
+              )}
             </li>
           ))}
         </ul>

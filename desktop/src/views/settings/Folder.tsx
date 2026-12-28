@@ -93,9 +93,11 @@ function Chooser({ state }: { state: DataFolderState }) {
     <>
       <FolderFields state={state} choice={choice} />
       <div className={styles.line}>
-        <Key kind="primary" disabled={choice.busy || !choice.usable || !choice.changed} onClick={() => void choice.store()}>
-          {choice.busy ? "Changing" : "Use this folder"}
-        </Key>
+        {choice.changed ? (
+          <Key kind="primary" disabled={choice.busy || !choice.usable} onClick={() => void choice.store()}>
+            {choice.busy ? "Changing" : "Use this folder"}
+          </Key>
+        ) : null}
         <p>Files already written stay where they are.</p>
       </div>
     </>

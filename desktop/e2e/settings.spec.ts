@@ -187,6 +187,30 @@ test("the sensor's own words, now", async ({ app }) => {
   await expect(app.main).toContainText("nothing found at ASRL9::INSTR");
 });
 
+test("nothing on a page of Settings lies over another field", async ({ app, page }) => {
+  await app.open({ operator: "Ada", sample: "film 3" });
+  for (const width of [1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const section of ["AI agents", "Files", "Timing", "Four-point probe", "Voltage warning"]) {
+      await app.openSettings(section);
+      // What can be typed or pressed, by what it is called and where it is.
+      const boxes = await app.main.locator("section input:not([type=radio]), section select, section [role=radiogroup], section [role=switch]").evaluateAll((all) =>
+        all.map((one) => {
+          const { x, y, width, height } = one.getBoundingClientRect();
+          // A choice is as wide as its words, whatever room it was given.
+          return { name: one.closest("label")?.textContent ?? one.getAttribute("aria-label"), x, y, right: x + Math.max(width, one.scrollWidth), bottom: y + height };
+        }),
+      );
+      expect(boxes.length).toBeGreaterThan(0);
+      for (const box of boxes) {
+        expect(box.right - box.x, `${box.name} at ${width}`).toBeGreaterThan(24);
+        const over = boxes.filter((other) => other !== box && other.x < box.right - 1 && box.x < other.right - 1 && other.y < box.bottom - 1 && box.y < other.bottom - 1);
+        expect(over.map(({ name }) => name), `over ${box.name} at ${width}`).toEqual([]);
+      }
+    }
+  }
+});
+
 test("agents are let in, and held to limits, for the whole PC", async ({ app, backend }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.openSettings("AI agents");

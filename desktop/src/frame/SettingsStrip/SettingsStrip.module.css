@@ -28,7 +28,7 @@
 }
 
 .why {
-  max-width: 15em;
+  max-width: 16.5em;
   color: var(--ink-2);
   line-height: 1.22;
   text-align: right;
@@ -36,6 +36,12 @@
 
 .why button {
   text-align: right;
+}
+
+/* A note says little: the fields have the room. */
+.why p {
+  max-width: 12em;
+  margin-left: auto;
 }
 
 .more {
@@ -74,7 +80,8 @@
   }
 
   /* Over Start here. On one line a long note left the fields a single column. */
-  .why {
+  .why,
+  .why p {
     max-width: 22em;
   }
 }

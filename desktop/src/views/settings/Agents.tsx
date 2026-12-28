@@ -8,6 +8,7 @@ import { Key, Switch } from "../../ui";
 import { Fields, useReset } from "./Fields";
 import { useForm } from "./form";
 import { Group, Section } from "./Section";
+import styles from "./settings.module.css";
 
 const LIMITS = { stored: "agent_limits", model: "AgentLimitSettings", specs: AGENT_LIMITS };
 
@@ -30,12 +31,17 @@ export function Agents() {
       />
       {note ? <p>{note}</p> : null}
       <Group title="The most a run of theirs may put on the sample">
-        <Fields {...LIMITS} />
-        <p>Left empty, the instrument's own limit holds. A run a person starts is never held to these.</p>
-        <div>
-          <Key size="small" disabled={count === 0} onClick={reset}>
-            Back to defaults
-          </Key>
+        {/* Not beside its name: the note and the key would take the fields' room. */}
+        <div className={styles.stack}>
+          <Fields {...LIMITS} />
+          <p>Left empty, the instrument's own limit holds. A run a person starts is never held to these.</p>
+          {count > 0 ? (
+            <div>
+              <Key size="small" onClick={reset}>
+                Back to defaults
+              </Key>
+            </div>
+          ) : null}
         </div>
       </Group>
     </Section>

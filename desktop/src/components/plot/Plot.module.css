@@ -46,6 +46,10 @@
   cursor: pointer;
 }
 
+.tool {
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
 .tool:hover:not(:disabled) {
   color: var(--ink);
 }

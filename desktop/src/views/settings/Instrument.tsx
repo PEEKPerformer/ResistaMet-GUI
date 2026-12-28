@@ -100,7 +100,7 @@ export function Instrument() {
           </div>
         ) : null}
         <p className={styles.model}>
-          {answered ? (instrument.model === null ? "Unknown model" : `Keithley ${instrument.model}`) : "Not asked yet"}
+          {answered ? (instrument.model === null ? "Unknown model" : `Keithley ${instrument.model}`) : last.failed?.address === stored.gpib_address ? "No answer" : "Not asked yet"}
           {simulated ? <span className={styles.plate}>Simulated</span> : null}
         </p>
         <dl className={styles.facts}>
@@ -171,12 +171,16 @@ export function Instrument() {
         <Group title="Set the address by hand">
           <div className={styles.line}>
             <TextField label="Address" figures={26} value={wiring.gpib_address} onChange={(value) => type("gpib_address", value)} disabled={held} />
-            <Key disabled={held || !wiring.gpib_address.trim() || !changed} onClick={() => void identify(wiring.gpib_address.trim())}>
-              Ask, then use
-            </Key>
-            <Key disabled={held || !wiring.gpib_address.trim() || !changed} onClick={() => (clear(), keep(wiring))}>
-              Use without asking
-            </Key>
+            {changed ? (
+              <>
+                <Key disabled={held || !wiring.gpib_address.trim()} onClick={() => void identify(wiring.gpib_address.trim())}>
+                  Ask, then use
+                </Key>
+                <Key disabled={held || !wiring.gpib_address.trim()} onClick={() => (clear(), keep(wiring))}>
+                  Use without asking
+                </Key>
+              </>
+            ) : null}
             <Key aria-expanded={more} onClick={() => setMore(!more)}>
               More
             </Key>

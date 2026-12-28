@@ -65,11 +65,7 @@
 }
 
 .correction .method {
-  display: inline-block;
   margin-right: 0.5em;
-  padding: 0 0.45em;
-  border: 1.5px solid var(--ink);
-  border-radius: 3px;
   font-weight: 700;
 }
 

@@ -14,6 +14,9 @@
 .track[data-look="quiet"] {
   gap: 2px;
   height: calc(var(--key-height) - 12px);
+  border-radius: var(--round-key);
+  /* Without it the words that are not chosen are a line of text. */
+  box-shadow: inset 0 0 0 1px var(--line);
   font-size: var(--type-label);
 }
 

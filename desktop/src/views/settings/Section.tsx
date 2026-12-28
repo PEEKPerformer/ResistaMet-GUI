@@ -59,9 +59,11 @@ export function FieldSection({ title, note, groups, children }: { title: string;
               Explain
             </Key>
           ) : null}
-          <Key size="small" disabled={count === 0} onClick={reset}>
-            Back to defaults
-          </Key>
+          {count > 0 ? (
+            <Key size="small" onClick={reset}>
+              Back to defaults
+            </Key>
+          ) : null}
         </>
       }
     >

@@ -139,6 +139,11 @@
   min-width: 0;
 }
 
+/* A choice in longer words ran into the field beside it. */
+.field[data-wide="true"] {
+  grid-column: span 2;
+}
+
 /* A switch has no label above it: it lines up with the wells beside it. */
 .field > label:has([role="switch"]) {
   min-height: var(--key-height);

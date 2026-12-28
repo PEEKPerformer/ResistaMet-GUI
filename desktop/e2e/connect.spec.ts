@@ -46,6 +46,7 @@ test("an instrument that is off is no alarm, and is asked again only by a press 
   // What is wrong is one press away.
   await app.runBar.getByRole("button", { name: "What to check" }).click();
   await expect(app.main.getByRole("heading", { level: 1, name: "Instrument" })).toBeVisible();
+  await expect(app.main).toContainText("No answer");
   await expect(app.main).toContainText("Check that the instrument is on");
   expect(questions).toHaveLength(2);
 

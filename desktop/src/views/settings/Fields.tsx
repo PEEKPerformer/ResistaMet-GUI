@@ -56,7 +56,7 @@ function Field({ spec, stored, model, explained, disabled, valueOf }: FieldProps
   const about = explained ? explain(model, spec.key) : null;
 
   return (
-    <div className={styles.field}>
+    <div className={styles.field} data-wide={choiceLength(spec) > 20}>
       <SettingField
         spec={spec}
         meta={meta}
@@ -95,6 +95,9 @@ function Field({ spec, stored, model, explained, disabled, valueOf }: FieldProps
     </div>
   );
 }
+
+/** The letters of a choice whose options all stand in a row. */
+const choiceLength = ({ options = {} }: FieldSpec): number => Object.values(options).join("").length;
 
 /** What putting these fields back to the program's defaults would change. */
 export function useReset(groups: readonly Pick<FieldsProps, "stored" | "model" | "specs">[]) {
