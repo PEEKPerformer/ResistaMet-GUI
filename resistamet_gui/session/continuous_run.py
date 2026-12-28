@@ -28,6 +28,7 @@ from typing import Dict, Optional, Tuple
 from ..constants import FPP_AUTOSELECT_DISCARD_READINGS
 from ..data_export import AUX_LOG_MODES
 from ..instrument import limits_of
+from ..timing import TimingSettings
 from . import current_finder
 from .aux_log import AuxLog, aux_connection_message
 from .bring_up import line_frequency, output_on, say_the_model, turn_filter_on
@@ -38,7 +39,6 @@ from .configure import (
 from .control import OK_REASONS, RunStopped
 from .fpp_spot import SpotReport, check_spot
 from .polling import PollingLoop
-from .reading import estimate_reading_time_s
 from .run_base import RunAbandoned, RunBase
 from .run_header import temperature_factor
 from .run_results import RunResults
@@ -162,9 +162,9 @@ class ContinuousRun(RunBase):
                 # delay the points never had.
                 self.keithley.write(":SOUR:DEL:AUTO ON")
             self._hold_to_the_settings(instrument)
-            reading_time_s = estimate_reading_time_s(measurement, line_hz, self.mode)
-            self.keithley.allow_reading_time(reading_time_s)
-            return Setup(state, source_label, reading_time_s)
+            timing = TimingSettings.from_dict(measurement, self.mode, line_hz)
+            self.keithley.allow_reading_time(timing)
+            return Setup(state, source_label, timing)
 
     def _configure_mode(self, plan: RunPlan, instrument: Instrument):
         """Returns ``(state, source label)`` from this mode's configure step."""
@@ -281,7 +281,7 @@ class ContinuousRun(RunBase):
         self._sleep_inhibitor.inhibit(f"ResistaMet: {self.mode} measurement on {self.sample_name}")
         try:
             if self.mode == 'sweep':
-                SweepRun(run, setup.reading_time_s).run()
+                SweepRun(run, setup.timing).run()
             else:
                 self._turn_output_on(plan, setup)
                 PollingLoop(run, plan, self._aux).run()

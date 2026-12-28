@@ -5,6 +5,7 @@ from typing import List
 
 from ..constants import MAX_WRITE_FAILURES
 from ..status_word import COMPLIANCE, LIMIT_FLAGS, most_serious, parse_status_word
+from ..timing import TimingSettings
 from .bring_up import output_on
 from .control import RunStopped
 from .open_circuit import OpenCircuitHint
@@ -90,7 +91,7 @@ class SweepRun:
     points flagged, and the one after it is not run.
     """
 
-    def __init__(self, run: Acquisition, reading_time_s: float):
+    def __init__(self, run: Acquisition, timing: TimingSettings):
         self._keithley = run.keithley
         self._control = run.control
         self._events = run.events
@@ -100,7 +101,7 @@ class SweepRun:
         self._state_check = run.state_check
         self._settings_check = run.settings_check
         self._delay_s = run.measurement.get('sweep_delay', 0.0)
-        self._reading_time_s = reading_time_s
+        self._timing = timing
         self._stop_at_limit = bool(run.measurement.get('stop_on_compliance', False))
         self._short = False         # fewer points came back than were asked for
         self._write_failures = 0    # in a row
@@ -169,17 +170,14 @@ class SweepRun:
         return True
 
     def _allow_for_whole_leg(self) -> None:
-        """Give the one :READ? the time the whole leg takes.
-
-        That is every point's conversions (NPLC, averaging, auto-zero) and
-        its step delay. A flat second a point timed out any sweep slower than
-        that, with no rows.
-        """
+        """Give the one :READ? the time the whole leg takes, half as long again,
+        and 5 s."""
         if self._keithley.dev:
             delay_s = max(0.0, float(self._delay_s or 0.0))
-            leg_s = self._state.points * (self._reading_time_s + delay_s)
-            self._keithley.reading_time_s = leg_s
-            self._keithley.dev.timeout = max(10000, int(leg_s * 1500) + 5000)
+            points = self._state.points
+            self._keithley.reading_time_s = self._timing.leg_s(points, delay_s)
+            self._keithley.dev.timeout = max(
+                10000, int(self._timing.longest_leg_s(points, delay_s) * 1500) + 5000)
 
     def _read_leg(self, direction: str, start: float, stop: float, first_row: int) -> SweepLeg:
         """Run the leg the instrument is set up for, write its points and tell them."""

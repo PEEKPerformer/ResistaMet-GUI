@@ -219,13 +219,15 @@ The PySide6 window is the released application. The desktop app and the API are 
 
 ## Rate-cap predictor
 
-The per-tab **Sampling Rate** spinbox is dynamically capped based on a model of the Keithley's actual per-reading time (`timing.estimate_max_sample_rate_hz`). The cap depends on NPLC, auto-zero mode, hardware-filter count, and (for resistance mode) the Enhanced-accuracy / offset-compensated-ohms checkbox.
+The per-tab **Sampling Rate** spinbox is dynamically capped based on a model of the Keithley's actual per-reading time (`resistamet_gui/timing.py`). The cap depends on NPLC, auto-zero mode, hardware-filter count, and (for resistance mode) the Enhanced-accuracy / offset-compensated-ohms checkbox.
 
 When you type a rate above what the instrument can sustain, the spinbox clamps to the cap and the status bar reads (e.g.):
 
 > *"15.0 Hz is above what the instrument sustains right now (8.5 Hz). To get there: set auto\_zero to 'once' (re-zeros are cached during the run)."*
 
-The suggestion tries the cheapest accuracy-cost change first (`auto_zero` ON→ONCE), then `filter_count` reductions, then NPLC reductions. The tooltip on the spinbox always shows the current ceiling and the next cheapest change to raise it. Bench-validated within ~5% across 27 (NPLC, auto-zero, filter-count) combinations.
+The suggestion tries the cheapest accuracy-cost change first (`auto_zero` ON→ONCE), then `filter_count` reductions, then NPLC reductions. The tooltip on the spinbox always shows the current ceiling and the next cheapest change to raise it. Within 5 % of the bench for 27 (NPLC, auto-zero, filter-count) combinations, one reading after another. A run adds its own time to each row, so its rows come up to a quarter less often than the cap.
+
+The same model says how long a sweep leg, and so its output, lasts. A sweep measures in auto range, and at each change of range the instrument repeats the source delay and the conversion (User's Manual p. 7-3): about five times in a leg that starts at zero, which a long delay makes noticeable.
 
 ## Wong palette
 

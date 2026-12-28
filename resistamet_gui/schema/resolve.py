@@ -39,6 +39,7 @@ from ..constants import MAX_SWEEP_POINTS, MODE_DISPLAY_NAMES, MODE_TIMING_OVERRI
 from ..data_export import cable_null_in_force, why_not_moving
 from ..formatting import (CABLE_NULL_IN_4_WIRE, format_power, four_point_power_warning,
                           repeat_filter_note)
+from ..timing import TimingSettings
 from .settings_common import (
     AgentLimitSettings,
     AuxSensorSettings,
@@ -452,12 +453,6 @@ _POWER_KEYS = ('fpp_current', 'fpp_voltage_compliance', 'fpp_power_stop_w')
 _ARITHMETIC_ERRORS = (TypeError, ValueError, ArithmeticError)
 
 
-def _max_rate_hz(m_cfg: Dict[str, Any], mode: Optional[str] = None) -> float:
-    from ..timing import TimingSettings
-
-    return TimingSettings.from_dict(m_cfg, mode).max_rate_hz()
-
-
 def _points_one_way(m_cfg: Dict[str, Any]) -> Optional[int]:
     step = abs(float(m_cfg.get('sweep_step', 0.0)))
     if not step > 0:
@@ -475,17 +470,19 @@ def _sweep_points(m_cfg: Dict[str, Any]) -> Optional[int]:
 def _vdp_wiring_s(m_cfg: Dict[str, Any]) -> float:
     """About how long the output is on at one wiring: at each polarity the
     settling, then the readings."""
-    reading_s = 1.0 / _max_rate_hz(m_cfg, 'vdp')
+    reading_s = TimingSettings.from_dict(m_cfg, 'vdp').reading_s()
     return 2 * (float(m_cfg['vdp_settling_s'])
                 + int(m_cfg['vdp_readings_per_polarity']) * reading_s)
 
 
 def _sweep_duration_s(m_cfg: Dict[str, Any]) -> Optional[float]:
-    """About how long the output is on: every point's reading and its delay."""
-    points = _sweep_points(m_cfg)
+    """About how long the output is on: every leg of the sweep."""
+    points = _points_one_way(m_cfg)
     if points is None:
         return None
-    return points * (1.0 / _max_rate_hz(m_cfg, 'sweep') + float(m_cfg.get('sweep_delay', 0.0)))
+    leg_s = TimingSettings.from_dict(m_cfg, 'sweep').leg_s(
+        points, float(m_cfg.get('sweep_delay', 0.0)))
+    return leg_s * (2 if m_cfg.get('sweep_direction') == 'up_down' else 1)
 
 
 def _worst_case_power_w(m_cfg: Dict[str, Any]) -> float:
@@ -501,7 +498,8 @@ def _derive(m_cfg: Dict[str, Any], mode: str, failed: set,
     ``except`` is for a value that validates and still cannot be computed
     with; it is reported under the first key the computation reads.
     """
-    wanted = [('max_rate_hz', _TIMING_KEYS, lambda m: _max_rate_hz(m, mode))]
+    wanted = [('max_rate_hz', _TIMING_KEYS,
+               lambda m: TimingSettings.from_dict(m, mode).max_rate_hz())]
     if mode == 'sweep':
         wanted.append(('sweep_points', _SWEEP_POINT_KEYS, _sweep_points))
         wanted.append(('sweep_duration_s', _SWEEP_POINT_KEYS + ('sweep_delay',) + _TIMING_KEYS,

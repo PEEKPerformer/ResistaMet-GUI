@@ -318,7 +318,7 @@ class TestResolve:
 
     def test_what_the_run_will_warn_about_is_said_and_does_not_block(self, client):
         # NPLC 1, auto-zero once, no filter, no offset compensation:
-        # (1/60 s + 3 ms) + 6 ms = 25.7 ms a reading, 38.96 Hz; asked for 50.
+        # 1/60 s + 2 ms + 7.3 ms on the bus = 26.0 ms a reading, 38.5 Hz; asked for 50.
         body = client.post('/settings/resolve', json={
             'mode': 'resistance', 'username': 'alice', 'overrides': {
                 'nplc': 1.0, 'auto_zero': 'once', 'filter_enabled': False,
@@ -328,7 +328,7 @@ class TestResolve:
             'keys': ['sampling_rate', 'nplc', 'auto_zero', 'filter_enabled', 'filter_type',
                      'filter_count', 'res_offset_comp'],
             'message': "50 Hz is more than these timing settings can deliver (about "
-                       "39.0 Hz); the run will sample as fast as it can."}]
+                       "38.5 Hz); the run will sample as fast as it can."}]
 
     def test_no_warning_is_an_empty_list(self, client):
         body = client.post('/settings/resolve', json={

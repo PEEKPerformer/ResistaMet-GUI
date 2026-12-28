@@ -1,21 +1,30 @@
-"""Keithley 2400-family timing model.
+"""How long the Keithley 2400 family takes: a reading, a row, a sweep leg.
 
-The per-reading time on a 2400-series sourcemeter is dominated by a few
-documented behaviours (User's Manual §3-10, §7-7, §7-9). The model below
-was validated against a Keithley 2400 (firmware C30) wired in 2-point
-probe configuration: across 27 (auto_zero, NPLC, filter_count) combos
-the formula is within 5% of the measured rate on 20 of them. It is up to
-14.4% low (conservative) in the low-NPLC / high-filter corner, and up to
-5.7% high (over-promising) on 8 combos, the worst at NPLC 0.5 with a
-filter count of 1. Raw bench data is checked in at
-``docs/keithley_2400_timing_bench.json``.
+Five constants, fitted together by least squares on the relative error to
+what was measured with a 60 Hz line, which they give within 5 %:
 
-Why this exists:
-  Stored ``sampling_rate`` defaults were "aspirational" — the timer
-  would target 10 Hz while the instrument physically delivered 1.8 Hz
-  at the configured NPLC/filter/auto-zero. UI now caps the spinbox to
-  the achievable rate and surfaces a one-line suggestion when the user
-  asks for more than the current configuration allows.
+- 27 combinations of auto zero, NPLC and filter count, single ``:READ?`` on a
+  2400 (firmware C30) under Windows with NI's driver:
+  ``docs/keithley_2400_timing_bench.json``.
+- Nine sweep legs at 1 PLC with auto zero once, on a 2400 and a 2420, on a Mac
+  with the driver in ``gpib_usb`` (28 Dec 2026): ``tests/test_timing.py``. No
+  leg with auto zero on has been measured.
+
+**The round trip is NI's.** Through ``gpib_usb`` a single ``:READ?`` took 110 to
+120 ms where the model says 103, and a run adds its own time to every row: a
+tenth of the sampling interval between looks at the clock, and writing the row.
+At 10 Hz asked for, rows came every 125 ms where the model says 103 (Mac), and
+every 635 ms where it says 553 (Windows). That was measured at one rate only and
+is not in the model, so a rate given here is the most the instrument does.
+
+The User's Manual gives the rest:
+
+- p. 7-7: a conversion integrates for NPLC line periods.
+- p. 3-10: with auto zero enabled, signal, reference and zero are measured "for
+  each reading", three integrations; disabled, one. ONCE measures the other two
+  when it is sent, and was as fast as OFF on the bench.
+- p. 7-3: when it has to change range, the instrument repeats the whole
+  source-delay-measure cycle, "any programmed source delay" included.
 """
 from __future__ import annotations
 
@@ -49,76 +58,45 @@ steady_clock = _steady_clock()
 
 # --- timing model ----------------------------------------------------------
 
-# Per the manual, 1 NPLC = 1/line_freq seconds per raw A/D conversion. With
-# auto_zero=ON the instrument performs three integrations per returned
-# conversion (zero / reference / signal); with ONCE or OFF only the signal
-# integration runs and the cached zero/ref are reused.
-def _per_conversion_overhead_s(auto_zero: str) -> float:
-    """ADC-pipeline / settling overhead per raw conversion, in seconds.
+#: Seconds a conversion takes beyond its integration: one, or the three of auto
+#: zero.
+_CONVERSION_S = 0.0020
+_CONVERSION_AUTO_ZERO_S = 0.0043
+#: Seconds an averaged reading takes beyond its conversions.
+_AVERAGING_S = 0.0026
+#: Seconds a ``:READ?`` takes beyond its readings: the round trip on the bus.
+#: Once for a sweep leg, however many points it has.
+_ROUND_TRIP_S = 0.0073
+#: How often a sweep leg changes its measuring range, on average. Each repeats
+#: the source delay and one conversion. The legs ran from 0 to 0.1 V on
+#: 680 ohms, through four or five ranges; one that stays within a range has
+#: fewer, and is over sooner than it is said to be.
+_RANGE_CHANGES_A_LEG = 5.4
 
-    Empirically ~3 ms for AZ=OFF/ONCE and ~6 ms for AZ=ON (the extra
-    integrations have their own settling). Fitted from bench sweep on
-    a 2400 over GPIB."""
-    return 0.006 if auto_zero.lower() == 'on' else 0.003
+#: What a conversion was allowed beyond its integration before the legs were
+#: measured, and a ``:READ?`` beyond its conversions. The time before a read is
+#: given up is still worked out with these where they give more: a read given
+#: up too soon loses a leg, one given up later costs a second.
+_ALLOWED_CONVERSION_S = 0.003
+_ALLOWED_CONVERSION_AUTO_ZERO_S = 0.006
+_ALLOWED_ROUND_TRIP_S = 0.006
 
-
-# Fixed per-call overhead (pyvisa GPIB round-trip + Python loop). ~6 ms
-# observed on the lab rig.
-_PER_READING_OVERHEAD_S = 0.006
-
-
-def estimate_max_sample_rate_hz(
-    nplc: float = 1.0,
-    auto_zero: str = 'on',
-    filter_enabled: bool = True,
-    filter_type: str = 'repeat',
-    filter_count: int = 10,
-    line_frequency_hz: float = 60.0,
-    offset_comp: bool = False,
-) -> float:
-    """Predict the maximum sustainable :READ? rate at the given settings.
-
-    On the bench data the measured rate is between 5.7% below and 14.4%
-    above this estimate, so a UI cap based on it can over-promise by up
-    to about 6%.
-
-    ``offset_comp`` doubles the per-reading time when True: the
-    Keithley's offset-compensated ohms function samples once with
-    current applied and once with current off, then subtracts the
-    paired readings. Documented in 2400 User's Manual §3-10 ("Offset
-    Compensated Ohms — measurement speed is halved"). The rate cap
-    must reflect this so the UI doesn't quietly let users pick a
-    sampling rate that the instrument cannot deliver when Enhanced
-    accuracy is active.
-    """
-    plc_s = 1.0 / line_frequency_hz
-    az = auto_zero.lower()
-    az_factor = 3.0 if az == 'on' else 1.0
-    per_conv = _per_conversion_overhead_s(az)
-    if filter_enabled and filter_type.lower() == 'repeat':
-        fc = max(1, int(filter_count))
-    else:
-        fc = 1
-    per_reading_s = (az_factor * nplc * plc_s + per_conv) * fc + _PER_READING_OVERHEAD_S
-    if offset_comp:
-        per_reading_s *= 2.0
-    return 1.0 / per_reading_s
-
-
-# --- "smart options" suggestions ------------------------------------------
 
 @dataclass(frozen=True)
 class TimingSettings:
-    """The subset of measurement settings that affect per-reading time."""
-    nplc: float
-    auto_zero: str
-    filter_enabled: bool
-    filter_type: str
-    filter_count: int
+    """The measurement settings that decide how long a reading takes."""
+    nplc: float = 1.0
+    auto_zero: str = 'on'
+    filter_enabled: bool = True
+    filter_type: str = 'repeat'
+    filter_count: int = 10
     offset_comp: bool = False
+    #: Of the mains, whose periods NPLC counts.
+    line_hz: float = 60.0
 
     @classmethod
-    def from_dict(cls, m: dict, mode: Optional[str] = None) -> 'TimingSettings':
+    def from_dict(cls, m: dict, mode: Optional[str] = None,
+                  line_hz: float = 60.0) -> 'TimingSettings':
         # Offset-compensated ohms is a resistance-mode toggle (the SCPI
         # command :SENS:RES:OCOM only applies when SENS:FUNC='RES'). It
         # halves throughput because each reading is a paired I-on / I-off
@@ -133,21 +111,66 @@ class TimingSettings:
             filter_type=effective_filter_type(mode, m),
             filter_count=int(m.get('filter_count', 10)),
             offset_comp=offset_comp,
+            line_hz=line_hz,
         )
 
-    def max_rate_hz(self, line_frequency_hz: float = 60.0) -> float:
-        return estimate_max_sample_rate_hz(
-            nplc=self.nplc, auto_zero=self.auto_zero,
-            filter_enabled=self.filter_enabled, filter_type=self.filter_type,
-            filter_count=self.filter_count, line_frequency_hz=line_frequency_hz,
-            offset_comp=self.offset_comp,
-        )
+    @property
+    def _zeroes_each(self) -> bool:
+        return self.auto_zero.lower() == 'on'
+
+    @property
+    def _conversions(self) -> int:
+        """Conversions averaged into a reading. A moving filter gives a reading
+        with every one."""
+        averages = self.filter_enabled and self.filter_type.lower() == 'repeat'
+        return max(1, int(self.filter_count)) if averages else 1
+
+    @property
+    def _samples(self) -> int:
+        """With offset compensation a reading is a pair: current on, current off."""
+        return 2 if self.offset_comp else 1
+
+    def _integration_s(self) -> float:
+        return (3 if self._zeroes_each else 1) * self.nplc / self.line_hz
+
+    def _conversion_s(self) -> float:
+        return self._integration_s() + (
+            _CONVERSION_AUTO_ZERO_S if self._zeroes_each else _CONVERSION_S)
+
+    def _point_s(self) -> float:
+        """A reading without its round trip: a point of a sweep."""
+        averaging = _AVERAGING_S if self._conversions > 1 else 0.0
+        return self._conversions * self._conversion_s() + averaging
+
+    def reading_s(self) -> float:
+        """About how long one ``:READ?`` of one reading takes."""
+        return self._samples * (self._point_s() + _ROUND_TRIP_S)
+
+    def leg_s(self, points: int, delay_s: float) -> float:
+        """About how long the one ``:READ?`` of a whole sweep leg takes."""
+        return (_ROUND_TRIP_S + points * (self._point_s() + delay_s)
+                + _RANGE_CHANGES_A_LEG * (self._conversion_s() + delay_s))
+
+    def longest_reading_s(self) -> float:
+        """What a read is allowed for one reading: never less than it takes."""
+        conversion_s = self._integration_s() + (
+            _ALLOWED_CONVERSION_AUTO_ZERO_S if self._zeroes_each else _ALLOWED_CONVERSION_S)
+        allowed_s = self._samples * (self._conversions * conversion_s + _ALLOWED_ROUND_TRIP_S)
+        return max(allowed_s, self.reading_s())
+
+    def longest_leg_s(self, points: int, delay_s: float) -> float:
+        """What a read is allowed for a leg: never less than it takes."""
+        return max(points * (self.longest_reading_s() + delay_s),
+                   self.leg_s(points, delay_s))
+
+    def max_rate_hz(self) -> float:
+        """The most readings a second."""
+        return 1.0 / self.reading_s()
 
 
 def suggest_change_for_rate(
     target_hz: float,
     current: TimingSettings,
-    line_frequency_hz: float = 60.0,
 ) -> Optional[str]:
     """Return a one-line human-readable suggestion that would let the user
     reach ``target_hz`` from ``current``, or None if no single change does.
@@ -157,7 +180,7 @@ def suggest_change_for_rate(
     then NPLC down (less line-noise rejection per conversion).
     """
     def reaches(s: TimingSettings) -> bool:
-        return s.max_rate_hz(line_frequency_hz) >= target_hz
+        return s.max_rate_hz() >= target_hz
 
     if current.auto_zero.lower() == 'on':
         cand = replace(current, auto_zero='once')

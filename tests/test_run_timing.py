@@ -10,7 +10,7 @@ from resistamet_gui.constants import DEFAULT_SETTINGS, MAX_SWEEP_POINTS
 from resistamet_gui.session import ListSink
 from resistamet_gui.session.bring_up import line_frequency
 from resistamet_gui.session.emitter import EventEmitter
-from resistamet_gui.session.reading import estimate_reading_time_s
+from resistamet_gui.timing import TimingSettings
 
 
 class TestSweepLimits:
@@ -30,16 +30,17 @@ class TestReadsAreGivenTheTimeTheyTake:
     def _run(self, **measurement):
         settings = copy.deepcopy(DEFAULT_SETTINGS['measurement'])
         settings.update(measurement)
-        return estimate_reading_time_s(settings, 60.0)
+        return TimingSettings.from_dict(settings).reading_s()
 
     def test_slow_settings_take_longer_than_the_old_five_seconds(self):
         slow = self._run(nplc=10.0, filter_enabled=True, filter_type='repeat',
                          filter_count=10, auto_zero='on', res_offset_comp=False)
-        # Ten conversions of 3 x 10 / 60 s and 6 ms each, and 6 ms on the bus.
-        assert slow == pytest.approx(5.066)
-        # One conversion of 0.01 / 60 s and 3 ms, and 6 ms on the bus.
+        # Ten conversions of 3 x 10 / 60 s and 4.3 ms each, 2.6 ms for averaging
+        # them and 7.3 ms on the bus.
+        assert slow == pytest.approx(5.0529)
+        # One conversion of 0.01 / 60 s and 2 ms, and 7.3 ms on the bus.
         fast = self._run(nplc=0.01, filter_enabled=False, auto_zero='off', res_offset_comp=False)
-        assert fast == pytest.approx(0.009167, abs=1e-6)
+        assert fast == pytest.approx(0.009467, abs=1e-6)
 
     def test_the_timeout_is_raised_to_three_readings(self):
         from resistamet_gui.instrument import Keithley2400
@@ -49,10 +50,13 @@ class TestReadsAreGivenTheTimeTheyTake:
 
         keithley = Keithley2400('GPIB0::24::INSTR')
         keithley.dev = Dev()
-        keithley.allow_reading_time(5.0)
-        assert keithley.dev.timeout == 17_000       # 3 x 5 s, and 2 s to spare
-        keithley.allow_reading_time(0.01)
-        assert keithley.dev.timeout == 17_000       # never lowered
+        # Ten times 3 x 10 PLC and 6 ms, and 6 ms: 5.066 s. Three times that,
+        # and 2 s to spare.
+        keithley.allow_reading_time(TimingSettings(nplc=10.0))
+        assert keithley.dev.timeout == pytest.approx(17_198, abs=1)
+        given = keithley.dev.timeout
+        keithley.allow_reading_time(TimingSettings(nplc=0.01))
+        assert keithley.dev.timeout == given        # never lowered
 
 
     @pytest.mark.parametrize('answer, line_hz, assumed', [
