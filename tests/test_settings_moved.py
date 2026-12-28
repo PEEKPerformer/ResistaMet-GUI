@@ -33,6 +33,10 @@ def _doubled(dev):
     dev.state.update(sour_curr=2e-3)
 
 
+def _limit_moved(dev):
+    dev.state.update(sens_volt_prot=5.0)
+
+
 def _entries(folder):
     index = RunIndex()
     try:
@@ -43,7 +47,10 @@ def _entries(folder):
 
 @pytest.fixture
 def moved(run):  # noqa: F811
-    return run('resistance', res_auto_range=False, react=_on_sample(3, _doubled))
+    # With offset compensation the instrument says 0 for a level that was moved,
+    # and the ohms stay right.
+    return run('resistance', res_auto_range=False, res_offset_comp=False,
+               react=_on_sample(3, _doubled))
 
 
 class TestTheRun:
@@ -81,7 +88,7 @@ class TestTheRun:
 
 class TestATest:
     def test_a_standard_resistor_check_does_not_pass(self, bench, profile):  # noqa: F811
-        bench.after_row = {2: lambda: _doubled(bench.instrument)}
+        bench.after_row = {2: lambda: _limit_moved(bench.instrument)}
         path = bench.run(profile, STANDARD_RESISTOR,
                          test_session_named_test.TestStandardResistorCheck.INPUTS)
         assert (bench.result['valid'], bench.result['verdict']) == (False, None)
