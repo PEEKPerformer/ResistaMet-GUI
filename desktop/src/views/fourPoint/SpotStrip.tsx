@@ -12,7 +12,7 @@ import { NumberField } from "../../ui";
 import { Changed, Group, More, WayBack } from "../shared/More";
 import { Marked, SettingField, held, startedFrom, type Settings } from "../shared/SettingField";
 import { useStartReasons } from "../shared/useStartReasons";
-import { useOutputAt } from "../shared/TerminalsSwitch";
+import { TerminalsSwitch, useOutputAt } from "../shared/TerminalsSwitch";
 import { KeepAsTest } from "../tests/KeepAsTest";
 import { SizeFields } from "./SizeFields";
 import type { FourPoint } from "./useFourPoint";
@@ -48,6 +48,7 @@ export function SpotStrip({ fp }: { fp: FourPoint }) {
         </Marked>
         <Thickness settings={run} />
         <SettingField mode="four_point" name="fpp_current" settings={run} figures={5} />
+        <TerminalsSwitch run={run} />
       </SettingsStrip>
     </div>
   );

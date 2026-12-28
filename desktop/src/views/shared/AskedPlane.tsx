@@ -12,7 +12,6 @@ import { touchThreshold } from "../../lib/outputState";
 import { useSession } from "../../state/session";
 import { Reason } from "../../ui";
 import styles from "./AskedPlane.module.css";
-import { TerminalsSwitch } from "./TerminalsSwitch";
 import type { Run } from "./useRun";
 
 /** Lower than this the plane's words would run into its axes: a small window
@@ -23,29 +22,26 @@ export function AskedPlane({ ask, last, run }: { ask: Ask | null; last: LastRun 
   const { instrument } = useSession();
   const { output } = useOutput();
   return (
-    <>
-      <TerminalsSwitch run={run} />
-      <Drawing
-        draw={(size) =>
-          size.height < PLANE_MIN ? (
-            <InWords ask={ask} limits={instrument} last={last} />
-          ) : (
-            <Plane
-              face="large"
-              {...size}
-              limits={instrument}
-              ask={ask}
-              reported={{ source: false, limit: false }}
-              // On is another mode's run: nothing of this one's is live.
-              output={output.state === "off" ? "off" : "unknown"}
-              reading={null}
-              hazardV={touchThreshold(run.resolved?.settings.measurement ?? null)}
-              last={last}
-            />
-          )
-        }
-      />
-    </>
+    <Drawing
+      draw={(size) =>
+        size.height < PLANE_MIN ? (
+          <InWords ask={ask} limits={instrument} last={last} />
+        ) : (
+          <Plane
+            face="large"
+            {...size}
+            limits={instrument}
+            ask={ask}
+            reported={{ source: false, limit: false }}
+            // On is another mode's run: nothing of this one's is live.
+            output={output.state === "off" ? "off" : "unknown"}
+            reading={null}
+            hazardV={touchThreshold(run.resolved?.settings.measurement ?? null)}
+            last={last}
+          />
+        )
+      }
+    />
   );
 }
 

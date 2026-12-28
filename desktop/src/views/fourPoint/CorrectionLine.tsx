@@ -8,6 +8,7 @@ import { reasonText } from "../../lib/apiError";
 import { cautions, correctionWords, differsWords } from "../../lib/map/correctionWords";
 import { editSpot } from "../../state/spotMap";
 import { Key, Notice, Reason } from "../../ui";
+import { LeadTo } from "./LeadTo";
 import type { FourPoint } from "./useFourPoint";
 import styles from "./fourPoint.module.css";
 
@@ -22,7 +23,7 @@ export function CorrectionLine({ fp }: { fp: FourPoint }) {
     <p className={styles.correction} data-stale={!check.current}>
       <b className={styles.method}>{words.method}</b>
       {was ? <strong>Switched from {was}. </strong> : null}
-      <b>{words.formula}</b>{words.because ? `, ${words.because}` : null}. <span data-missing={words.rho.includes("needs")}>{words.rho}</span>.
+      <b>{words.formula}</b>{words.because ? `, ${words.because}` : null}. {check.answer.correction.rho_from === "none" ? <LeadTo field="Thickness">{words.rho}</LeadTo> : words.rho}.
     </p>
   );
 }

@@ -79,6 +79,27 @@ const four = test.extend<{ fp: FourPoint }>({
   fp: async ({ app, page, backend }, use) => use(new FourPoint(page, app, backend)),
 });
 
+four("places need the film's size: the pattern waits for it, and a press leads there", async ({ app, fp, page }) => {
+  await app.open(FILM);
+  const film = page.getByRole("combobox", { name: "Film" });
+  await app.main.getByRole("button", { name: "A place needs the film’s size" }).click();
+  await expect(film).toBeFocused();
+  await page.getByRole("radio", { name: "9 points" }).click();
+  await expect(film).toBeFocused();
+  const missing = app.main.getByRole("button", { name: "9 points need the film’s size" });
+  await expect(missing).toBeVisible();
+  // A hand can press beside a field that is off; Playwright takes the label for off too.
+  await app.main.getByText("x, mm").click({ force: true });
+  await expect(film).toBeFocused();
+  // The thickness is led to in the same way.
+  await app.main.getByRole("button", { name: "ρ needs the thickness" }).click();
+  await expect(page.getByRole("textbox", { name: "Thickness" })).toBeFocused();
+
+  await fp.film("circle", { Diameter: "50.8" });
+  await expect(app.main.getByText(/Spot 1, 1 of 9, at x/)).toBeVisible();
+  await expect(missing).toBeHidden();
+});
+
 four("five places on a wafer, one after the other, by Enter", async ({ app, fp, page }) => {
   await app.open(FILM);
   await fp.film("circle", { Diameter: "50.8" });

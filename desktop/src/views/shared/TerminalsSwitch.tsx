@@ -1,18 +1,18 @@
-// Front | Rear, at the drawing of a mode's wiring: where its leads are on this
-// PC's instrument (lib/terminals.ts). Remembered at once. During a run it is
-// what the instrument reports.
+// Front | Rear, among the settings before Start: where a mode's leads are on
+// this PC's instrument (lib/terminals.ts). Remembered at once. During a run the
+// report says which the instrument has.
 
 import { useId, useState } from "react";
 import { useApi } from "../../app/AppContext";
 import type { Mode } from "../../generated/settings";
 import { reasonText } from "../../lib/apiError";
 import { canSelect, outputAt, sideOf, terminalsOf, type Side, type Terminals } from "../../lib/terminals";
+import { useInstrumentAsk } from "../../state/instrumentAsk";
 import { profileChanged } from "../../state/profileRevision";
 import { setRefused } from "../../state/refusedText";
 import { useSession } from "../../state/session";
 import { useUi } from "../../state/ui";
 import { Reason, Segmented } from "../../ui";
-import styles from "./TerminalsSwitch.module.css";
 import type { Run } from "./useRun";
 
 const SIDES = [
@@ -46,18 +46,18 @@ export function useChooseSide() {
   return { choose, error };
 }
 
-export function TerminalsSwitch({ run }: { run: Run }) {
+export function TerminalsSwitch({ run }: { run: Pick<Run, "mode" | "profile" | "locked"> }) {
   const { status } = useSession();
+  const { asking } = useInstrumentAsk();
   const { choose, error } = useChooseSide();
   if (!canSelect(status?.instrument)) return null;
-  const side = run.running ? status?.instrument_state?.reported?.terminals : sideOf(terminalsOf(run.profile), run.mode);
+  // Neither is lit until one is chosen: useOutputAt says what holds then.
+  const side = sideOf(terminalsOf(run.profile), run.mode) ?? ("" as Side);
   return (
-    <div className={styles.terminals}>
-      <span aria-hidden="true">Terminals</span>
-      <Segmented look="quiet" label="Terminals" options={SIDES} value={side ?? ("" as Side)} onChange={(next) => void choose(run.mode, next)} disabled={run.locked || run.profile === null} />
-      {side === undefined && !run.running ? <span>As on the instrument</span> : null}
+    <>
+      <Segmented label="Terminals" options={SIDES} value={side} onChange={(next) => void choose(run.mode, next)} disabled={run.locked || asking || run.profile === null} />
       {error ? <Reason>{error}</Reason> : null}
-    </div>
+    </>
   );
 }
 

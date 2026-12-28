@@ -20,7 +20,7 @@ import { Notice } from "../../ui";
 import { AskedPlane } from "../shared/AskedPlane";
 import { RunReport } from "../shared/RunReport";
 import { Stage } from "../shared/Stage";
-import { useOutputAt } from "../shared/TerminalsSwitch";
+import { TerminalsSwitch, useOutputAt } from "../shared/TerminalsSwitch";
 import { useNextSample } from "../shared/useNextSample";
 import { useResultFile } from "../shared/useResultFile";
 import { useRun } from "../shared/useRun";
@@ -107,6 +107,7 @@ export function SweepView() {
           <SweepStrip
             key={run.resets}
             sample={<SampleField value={sampleName} onChange={setSampleName} after={after} />}
+            terminals={<TerminalsSwitch run={run} />}
             run={run}
             reasons={reasons}
             note={note || undefined}

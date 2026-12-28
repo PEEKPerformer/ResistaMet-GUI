@@ -27,7 +27,7 @@ import { inForce, leadsOn } from "../../state/vdp";
 import { Dialog, Key, Notice } from "../../ui";
 import { RunReport } from "../shared/RunReport";
 import { Stage } from "../shared/Stage";
-import { TerminalsSwitch, useOutputAt } from "../shared/TerminalsSwitch";
+import { useOutputAt } from "../shared/TerminalsSwitch";
 import { useNextSample } from "../shared/useNextSample";
 import { useRun, type Run } from "../shared/useRun";
 import { useTodaysSamples } from "../shared/useTodaysSamples";
@@ -82,7 +82,6 @@ function Idle({ run }: { run: Run }) {
         </div>
       ) : null}
       {ended !== null && steps !== null ? <Finished vdp={vdp} steps={steps} ended={ended} sample={originOf(vdp.runId).sample ?? "the sample"} /> : null}
-      {first ? <TerminalsSwitch run={run} /> : null}
       {first ? (
         <Wiring
           current={0}

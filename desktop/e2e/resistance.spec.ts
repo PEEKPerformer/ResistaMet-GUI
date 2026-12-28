@@ -261,7 +261,9 @@ test("Start stays where it is while More is open", async ({ app }) => {
   const at = await app.startButton.boundingBox();
   await app.main.getByRole("button", { name: "More" }).click();
   await expect(app.field("NPLC")).toBeVisible();
-  expect(await app.startButton.boundingBox()).toEqual(at);
+  const now = await app.startButton.boundingBox();
+  // Not by as much as a pixel: two rows of fields can end on part of one.
+  for (const side of ["x", "y", "width", "height"] as const) expect(Math.abs(now![side] - at![side])).toBeLessThan(1);
 });
 
 test("a result that made way for new settings does not come back with the view", async ({ app }) => {

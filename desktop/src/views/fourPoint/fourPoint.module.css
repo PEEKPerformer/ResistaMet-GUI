@@ -73,10 +73,13 @@
   font-weight: 700;
 }
 
-.correction [data-missing="true"] {
+.leadTo {
   color: var(--ink);
-  text-decoration: underline dashed 1px;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline 1px;
   text-underline-offset: 3px;
+  cursor: pointer;
 }
 
 .unusedRun {
@@ -327,6 +330,20 @@
 .tools {
   margin-left: auto;
   gap: var(--space-2);
+}
+
+/* A press on a field that is off goes to what it needs. */
+.place[data-needs-size="true"] {
+  cursor: pointer;
+}
+
+.place[data-needs-size="true"] input {
+  pointer-events: none;
+}
+
+.needs {
+  padding: var(--space-1) 0 var(--space-2);
+  font-size: var(--type-label);
 }
 
 .place label {

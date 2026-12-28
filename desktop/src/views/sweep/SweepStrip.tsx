@@ -28,6 +28,8 @@ import styles from "./SweepView.module.css";
 interface Props {
   /** The sample's name, as the first field. */
   sample: ReactNode;
+  /** Where the leads are, after how many there are. */
+  terminals?: ReactNode;
   run: Settings & Pick<Run, "again" | "changed" | "reset" | "test">;
   reasons: readonly StartReason[];
   note: string | undefined;
@@ -39,7 +41,7 @@ interface Props {
 /** The smallest number above zero: these have to be more than nothing. */
 const ABOVE_ZERO = Number.EPSILON;
 
-export function SweepStrip({ sample, run, reasons, note, onStart, keep }: Props) {
+export function SweepStrip({ sample, terminals, run, reasons, note, onStart, keep }: Props) {
   const values = run.overrides;
   const now = sweepValues(values);
   const [form, setForm] = useRemembered<{ moreOpen: boolean; held: Held }>("sweep-strip", { moreOpen: false, held: "step" });
@@ -137,6 +139,7 @@ export function SweepStrip({ sample, run, reasons, note, onStart, keep }: Props)
       {held(run, "sweep_step") ? null : <NumberField label={now.direction === "up_down" ? "Points/leg" : "Points"} integer figures={4} min={2} value={pointsOneWay(now)} invalid={refuses(run, "sweep_step")} onChange={(points) => points !== null && edit({ points })} />}
       {own("sweep_compliance", <NumberField label={now.source === "voltage" ? "Current limit" : "Voltage limit"} unit={limitUnit(now.source)} min={ABOVE_ZERO} value={typeof limit === "number" ? limit : null} invalid={refuses(run, "sweep_compliance")} onChange={(value) => set("sweep_compliance", value)} />)}
       {field("sweep_measurement_type")}
+      {terminals}
     </SettingsStrip>
   );
 }

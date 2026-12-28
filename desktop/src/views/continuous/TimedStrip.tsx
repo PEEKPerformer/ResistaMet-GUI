@@ -16,7 +16,7 @@ import { Changed, Group, More, WayBack } from "../shared/More";
 import { differs, held, Marked, refuses, SettingField, startedFrom, type Settings } from "../shared/SettingField";
 import type { Run } from "../shared/useRun";
 import { useStartReasons } from "../shared/useStartReasons";
-import { useOutputAt } from "../shared/TerminalsSwitch";
+import { TerminalsSwitch, useOutputAt } from "../shared/TerminalsSwitch";
 import { KeepAsTest } from "../tests/KeepAsTest";
 import { CableNullMeasure, CableNullTag } from "./CableNull";
 import { useNulling } from "./useNulling";
@@ -111,6 +111,7 @@ export function TimedStrip({ mode, run, after }: Props) {
           </>
         )}
         {mode === "resistance" ? field("res_measurement_type") : <FixedField label="Leads" value="2-wire" />}
+        <TerminalsSwitch run={run} />
         {field("sampling_rate", 4, 3)}
         {run.test?.definition.ends_after ? null : <StopAfter mode={mode} settings={run} />}
         <CableNullTag nulling={nulling} />

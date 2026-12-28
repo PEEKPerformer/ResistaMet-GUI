@@ -9,6 +9,7 @@ import { setSampleName, useUi } from "../../state/ui";
 import { Key, LiveKey } from "../../ui";
 import { WayBack } from "../shared/More";
 import { SettingField } from "../shared/SettingField";
+import { TerminalsSwitch } from "../shared/TerminalsSwitch";
 import type { Run } from "../shared/useRun";
 import { useStartReasons } from "../shared/useStartReasons";
 import { KeepAsTest } from "../tests/KeepAsTest";
@@ -48,6 +49,7 @@ export function SettingsOfNext({ run, after, note }: { run: Run; after: string |
       <SettingField {...field} name="vdp_current" />
       <SettingField {...field} name="vdp_voltage_compliance" digits={2} figures={4} />
       <SettingField {...field} name="vdp_readings_per_polarity" figures={3} />
+      <TerminalsSwitch run={run} />
     </SettingsStrip>
   );
 }

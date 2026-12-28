@@ -21,9 +21,9 @@ import { useRunFacts } from "../../state/runFacts";
 import { useSession } from "../../state/session";
 import { setPending } from "../../state/spots";
 import { useReadableSample } from "../../state/samples";
-import { Key, NumberField, Segmented, Select, Switch } from "../../ui";
+import { goToField, Key, NumberField, Segmented, Select, Switch } from "../../ui";
 import { RunReport } from "../shared/RunReport";
-import { TerminalsSwitch } from "../shared/TerminalsSwitch";
+import { LeadTo } from "./LeadTo";
 import { PhotoBar, type PhotoMode } from "./PhotoBar";
 import type { FourPoint } from "./useFourPoint";
 import type { SamplePhoto } from "./useSamplePhoto";
@@ -63,7 +63,13 @@ export function MapPane({ fp, photo, selected, onSelect }: Props) {
   // A place is in mm: it needs a film with a size, or a photograph with a scale.
   const scaled = outline !== null && (outline.shape !== "unbounded" || photo.photo?.calibrated === true);
   const placing = scaled && !run.locked && mode === null;
+  const needsSize = !scaled && !run.locked;
   const place = (next: Point | null) => setPending(next && { x_mm: next.x, y_mm: next.y });
+
+  const choosePattern = (pattern: Pattern) => {
+    setMapView({ pattern });
+    if (needsSize && pattern !== "free") goToField("Film");
+  };
 
   const volts = typeof measurement.fpp_voltage_compliance === "number" ? Math.abs(measurement.fpp_voltage_compliance) : null;
   const hazardous = volts !== null && volts >= touchThreshold(measurement);
@@ -79,8 +85,8 @@ export function MapPane({ fp, photo, selected, onSelect }: Props) {
   return (
     <>
       <div className={styles.places}>
-        <Segmented look="quiet" label="Where the spots go" options={PATTERNS} value={view.pattern} disabled={run.locked || !scaled} onChange={(pattern) => setMapView({ pattern })} />
-        <div className={styles.place}>
+        <Segmented look="quiet" label="Where the spots go" options={PATTERNS} value={view.pattern} disabled={run.locked} onChange={choosePattern} />
+        <div className={styles.place} data-needs-size={needsSize} onClick={needsSize ? () => goToField("Film") : undefined}>
           <NumberField label="x, mm" value={at?.x ?? null} nullable disabled={!placing} figures={4} digits={3} placeholder="–" onChange={(x) => place(typed(at, "x", x))} />
           <NumberField label="y, mm" value={at?.y ?? null} nullable disabled={!placing} figures={4} digits={3} placeholder="–" onChange={(y) => place(typed(at, "y", y))} />
         </div>
@@ -90,7 +96,11 @@ export function MapPane({ fp, photo, selected, onSelect }: Props) {
           </Key>
         </span>
       </div>
-      <TerminalsSwitch run={run} />
+      {needsSize ? (
+        <p className={styles.needs}>
+          <LeadTo field="Film">{view.pattern === "free" ? "A place needs the film’s size" : `${PATTERNS.find(({ value }) => value === view.pattern)!.label} need the film’s size`}</LeadTo>
+        </p>
+      ) : null}
       {options ? (
         <div className={styles.options}>
           <Select

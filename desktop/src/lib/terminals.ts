@@ -19,7 +19,8 @@ export const canSelect = (instrument: Pick<InstrumentInfo, "model"> | null | und
   !instrument || (instrument.model !== null && instrument.model !== "2450");
 
 /** What to say beside Start: the output comes on at the back, or no longer
- *  does. `last` is the side of the last run. */
+ *  does, or where nobody has said here. `last` is the side of the last run. */
 export function outputAt(side: Side | undefined, last: Side | undefined): string | null {
+  if (side === undefined) return "The FRONT/REAR key decides the terminals.";
   return side === "rear" || (side === "front" && last === "rear") ? `Output at the ${side} terminals.` : null;
 }

@@ -7,14 +7,13 @@ import { expect, test } from "./harness/test.ts";
 test("the four-point probe is at the rear, and nothing else is", async ({ app, backend }) => {
   await app.open({ operator: "Ada", sample: "film 1", view: "four_point" });
   const side = (name: string) => app.main.getByRole("radiogroup", { name: "Terminals" }).getByRole("radio", { name });
-  await expect(app.main).toContainText("As on the instrument");
+  await expect(app.main).toContainText("The FRONT/REAR key decides the terminals.");
   await expect(side("Front")).not.toBeChecked();
   // Checked once it is stored.
   await side("Rear").click({ force: true });
   await expect(side("Rear")).toBeChecked();
   await expect(app.main).toContainText("Output at the rear terminals.");
   await app.startRun();
-  await expect(side("Rear")).toBeDisabled();
   await expect(app.main).toContainText("Rear terminals");
   await app.stop();
   await expect(app.main.getByRole("button", { name: "Start spot 2" })).toBeVisible();

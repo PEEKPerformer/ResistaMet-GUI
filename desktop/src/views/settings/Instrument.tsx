@@ -209,7 +209,7 @@ export function Instrument() {
               All as on the instrument
             </Key>
           ) : null}
-          <p className={styles.quiet}>Of this PC, for the 2400 series. Chosen at each measurement's drawing.</p>
+          <p className={styles.quiet}>Of this PC, for the 2400 series. Chosen beside Start in each measurement.</p>
         </Group>
       )}
 

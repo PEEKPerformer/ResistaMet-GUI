@@ -7,8 +7,8 @@ test("a side that is not in sight, or not the last one, is named before Start", 
   assert.equal(outputAt("rear", "rear"), "Output at the rear terminals.");
   assert.equal(outputAt("front", "rear"), "Output at the front terminals.");
   assert.equal(outputAt("front", "front"), null);
-  // Not chosen: the key on the instrument decides, and nothing is known of it.
-  assert.equal(outputAt(undefined, "rear"), null);
+  // Not chosen: the key on the instrument decides, whatever it was the last time.
+  assert.match(outputAt(undefined, "rear")!, /FRONT\/REAR key/);
 });
 
 test("once a side is chosen for one mode the others are at the front", () => {
