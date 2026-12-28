@@ -206,7 +206,10 @@ def test_the_front_panel_can_be_locked_for_a_run_and_is_given_back(run, mode):  
         react(event, dev, control)
     outcome = run(mode, react=watched, front_panel_lockout=True)
     assert True in locked and outcome.dev.locked is False
-    assert outcome.ended['ok'] is True and 'local_key_pressed' not in _read_back(outcome)
+    # The 2400 says that LOCAL was pressed, though it did nothing.
+    recorded = _read_back(outcome)
+    assert outcome.ended['ok'] is True and recorded['at_end'] == 'as sent'
+    assert 'local_key_pressed' in recorded
 
 
 def test_the_front_panel_is_left_alone_unless_asked(run):  # noqa: F811
