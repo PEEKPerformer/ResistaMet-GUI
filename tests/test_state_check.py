@@ -879,6 +879,20 @@ def _with_emf(volts):
     return lambda dev: setattr(dev, 'dut_voltage_offset', volts)
 
 
+def _loses_a_negative_current(dev):
+    """As one 2420 did (28 Dec 2026, a 680 Ohm resistor): on its 100 uA and 10 uA source
+    ranges it holds no negative current past two thirds of the range, and drives up to
+    6.4 mA, or up to the voltage limit. Only that limit has a status bit."""
+    at_the_terminals = dev._at_the_terminals
+
+    def driven(level, sensed, unsensed):
+        top = dev.state['sour_curr_rang']
+        lost = dev.state['sour_func'] == 'CURR' and top < 2e-4 and level < -0.66 * top
+        return at_the_terminals(-6.4e-3 if lost else level, sensed, unsensed)
+    dev._at_the_terminals = driven
+    dev.dut_resistance = 680.0
+
+
 REVERSED = {'fpp_delta_mode': True, 'fpp_current': 1e-4, 'fpp_voltage_compliance': 5.0,
             'fpp_samples': 4}
 
@@ -886,7 +900,7 @@ REVERSED = {'fpp_delta_mode': True, 'fpp_current': 1e-4, 'fpp_voltage_compliance
 def test_a_reversed_current_that_reads_another_resistance_is_said_once(run):
     outcome = run('four_point', before=_one_way(750.0, 32000.0), **REVERSED)
     (said,) = outcome.logged('fpp_directions_differ')
-    assert '750 Ω' in said and '32 kΩ' in said and 'contacts' in said
+    assert '750 Ω' in said and '32 kΩ' in said and 'contact' in said
     # A word, and nothing else: whether such a run counts is not decided here.
     assert outcome.ended['ok'] is True and outcome.flags == ['OK'] * 4
     assert [float(row['V_over_I']) for row in outcome.rows] == pytest.approx([16375.0] * 4)
@@ -907,6 +921,24 @@ def test_an_offset_is_only_said_when_it_is_large_and_not_thermal(run, sample, em
         _with_emf(emf)(dev)
     outcome = run('four_point', before=before, **REVERSED)
     assert bool(outcome.logged('fpp_directions_differ')) is warned
+
+
+@pytest.mark.parametrize('current, limit, said, flag', [
+    (1e-4, 5.0, True, 'OK'),            # -4.352 V: under the limit, and no bit for it
+    (1e-4, 0.2, False, 'V_COMP'),       # the limit has its own word, and such rows do not count
+    (5e-4, 5.0, False, 'OK'),           # the 1 mA range holds it
+])
+def test_an_instrument_that_does_not_hold_a_negative_current(run, current, limit, said, flag):
+    outcome = run('four_point', before=_loses_a_negative_current,
+                  **{**REVERSED, 'fpp_current': current, 'fpp_voltage_compliance': limit})
+    messages = outcome.logged('fpp_directions_differ')
+    assert outcome.flags == [flag] * 4
+    assert bool(messages) is said
+    if said:
+        assert '680 Ω forward, 43.5 kΩ reversed' in messages[0]
+        assert 'instrument' in messages[0] and 'known value' in messages[0]
+        # 6.4 mA went through a sample that was given 0.1 mA.
+        assert 'far above' in messages[0]
 
 
 # ------------------------------------------------------------ a 2450

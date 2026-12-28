@@ -62,9 +62,11 @@ class FourPointWatch:
         """Say so, once, when the reversed current finds another resistance.
 
         Half their difference is taken for the sample's voltage and what they have
-        in common is dropped unseen. That is right for a thermal voltage. A run
-        that read 68 mV one way and -4.36 V the other came out at 22 kΩ, in
-        compliance with nothing and with a scatter of 0.05 %.
+        in common is dropped unseen. That is right for a thermal voltage. A run on
+        680 Ω that read 68 mV one way and -4.36 V the other came out at 22 kΩ, with a
+        scatter of 0.05 % and no status bit: the instrument, a 2420, did not hold
+        -100 uA on its 100 uA source range and drove 6.4 mA. A loose contact or a
+        junction in the sample can look the same.
 
         A warning only, as for the sign: ASTM F84 (11.2.2.2) keeps the two
         resistances for a person to compare.
@@ -78,8 +80,11 @@ class FourPointWatch:
             self._events.warn('fpp_directions_differ',
                 f"Warning: The two directions of the current disagree: "
                 f"{format_resistance(polarities['r_f'])} forward, "
-                f"{format_resistance(polarities['r_r'])} reversed. Check the four contacts. "
-                f"If they are good, the sample conducts better one way.")
+                f"{format_resistance(polarities['r_r'])} reversed. A contact may be loose, the "
+                f"sample may conduct better one way, or the instrument may not hold a negative "
+                f"current on this range. Measure a resistor of known value with the same "
+                f"settings: if its two directions disagree as well, it is not the sample. The "
+                f"current that way may have been far above the one set, up to the voltage limit.")
 
     def _check_power(self, values) -> None:
         """Measured V*I against the configured warn and hard-stop thresholds."""
