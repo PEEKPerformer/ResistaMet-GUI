@@ -28,10 +28,10 @@ class OpenCircuitHint:
             return
         self._left -= 1
         if not self._left:
-            at = (self._state_check.terminals or 'selected').upper()
+            at = self._state_check.terminals or 'selected'
             self._events.warn('looks_open',
-                f"Warning: the first readings look like an open circuit. This run measures at "
-                f"the {at} terminals.")
+                f"Warning: Nothing seems to be connected at the {at} terminals. The first "
+                f"readings look like an open circuit.")
 
     def _looks_open(self, volts, amps, flag) -> bool:
         if self._source == 'current':

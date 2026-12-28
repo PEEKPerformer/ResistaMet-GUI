@@ -34,3 +34,19 @@ test("the four-point probe is at the rear, and nothing else is", async ({ app, b
   await expect(app.main).toContainText("Four-point probe: as on the instrument");
   expect((await backend.call("GET", "/profiles/Ada")).measurement.terminals).toEqual({});
 });
+
+test.describe("with nothing connected", () => {
+  test.use({ instrument: { ohms: 1e12 } });
+
+  test("a run names the side it is at, and offers the other for the next one only", async ({ app, backend }) => {
+    await app.open({ operator: "Ada", sample: "contact 7", view: "source_i" });
+    await app.startRun();
+    await expect(app.main).toContainText("Nothing seems to be connected at the front terminals.");
+    await expect(app.main.getByRole("button", { name: "Use rear next time" })).toHaveCount(0);
+    await app.stop();
+    await app.main.getByRole("button", { name: "Use rear next time" }).click();
+    await expect(app.main).toContainText("Output at the rear terminals.");
+    expect((await backend.call("GET", "/session")).state).toBe("idle");
+    expect((await backend.call("GET", "/profiles/Ada")).measurement.terminals).toEqual({ source_i: "rear" });
+  });
+});

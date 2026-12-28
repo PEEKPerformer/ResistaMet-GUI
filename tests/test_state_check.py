@@ -858,7 +858,7 @@ def test_one_garbled_word_is_one_flagged_row(run):
 def test_a_run_that_looks_open_says_where_it_measures(run, mode, settings):
     outcome = run(mode, before=lambda dev: setattr(dev, 'dut_resistance', 1e12), **settings)
     said = outcome.logged('looks_open')
-    assert len(said) == 1 and 'FRONT terminals' in said[0]
+    assert len(said) == 1 and 'connected at the front terminals' in said[0]
 
 
 @pytest.mark.parametrize('mode, settings', [
