@@ -2,12 +2,12 @@
 
 A mode says what the instrument does: source a current, sweep a voltage. A test says what the measurement is for. It takes one of the modes and adds the settings the question needs, the reason for each, the checks worth making first, and the calculation at the end. The plain modes are still there; a run without a test is a *Manual* run, and nothing about it has changed.
 
-The desktop app lists them in its rail, over the plain modes, and shows a test on its mode's own screen: what it fixes and why, what its checks find, its result as it comes, and the result first when the run ends. They can also be run through the [API](api.md#tests). The PySide6 window has the plain modes only.
+The desktop app lists them in its rail, over the plain modes, and shows a test on its mode's own screen: what it presets and why, what its checks find, its result as it comes, and the result first when the run ends. They can also be run through the [API](api.md#tests). The PySide6 window has the plain modes only.
 
 ## What a test does to a run
 
-- **Settings.** The order is the profile, then the test, then what you change. A test *fixes* some settings and leaves the rest *open*, some with a suggested value.
-- **Departures.** A fixed setting can be changed like any other. The run goes ahead, and the change is a departure: shown before the start and written in the file with both values.
+- **Settings.** The order is the profile, then the test, then what you change. A test *presets* some settings (`fixed` in its definition) and leaves the rest to you (`open`), some with a suggested value.
+- **Departures.** A preset setting can be changed like any other. The run goes ahead, and the change is a departure: shown before the start and written in the file with both values.
 - **What a test cannot set.** The touch-safety settings, the agent limits, the instrument's address and bus, the settling time, the four-point probe power limits, which auxiliary sensor is connected, and a measured lead resistance. These belong to a person, a machine or a day. A definition that holds one is refused.
 - **Checks before the start** read the settings only. One that cannot be made is recorded as skipped, with the reason. One that finds the run could not give a result refuses the start.
 - **Checks on the first reading.** Every reading carries the instrument's own status word. The states a test depends on (4-wire sense, averaging filter, offset compensation) are compared with the settings of the run. If one differs, the run warns, and the result is kept but marked not valid.
@@ -25,7 +25,7 @@ The header has a `test.*` block:
 | `test.definition` | `sha256:` and the hash of the whole definition, reasons included |
 | `test.based_on` | For a saved test: the one it was copied from |
 | `test.inputs.*` | What was entered for the test, defaults included; empty for an optional one left out |
-| `test.departures.<setting>.test`, `.used` | The value the test fixes and the one the run used. `test.departures: none` when there are none |
+| `test.departures.<setting>.test`, `.used` | The value the test presets and the one the run used. `test.departures: none` when there are none |
 | `test.prechecks.<name>.status`, `.message` | `ok`, `warning` or `skipped`, and what was found |
 
 The footer has:
@@ -59,7 +59,7 @@ The standard-resistor check adds one line per run to `instrument_checks/<model>_
 Any test can be saved under a new title with some values changed, for yourself or for everyone who uses the same config file. A plain mode's settings can be saved the same way. This is how a lab keeps its defaults for a mode.
 
 - Each version keeps who saved it, and when.
-- A changed fixed setting carries who changed it, the value it replaced, and the reason if one was given.
+- A changed preset setting carries who changed it, the value it replaced, and the reason if one was given.
 - Saving again under the same title adds a version. Withdrawing a test takes it off the list. Old versions stay in `config.json`, because data files cite them.
 - The calculation cannot be changed. It is part of the program (`resistamet_gui/testdefs/calculators.py`).
 - An AI agent can run a test and cannot save one.

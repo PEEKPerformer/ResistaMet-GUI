@@ -275,7 +275,7 @@ What happens after the footer is written, such as an output that could not be co
 
 ### `test.*` — which test the run carried out
 
-The test, its version and hash, what was entered for it, every departure from what it fixes, and what its pre-checks found. Absent from a Manual run. See [Tests → In the file](tests.md#in-the-file).
+The test, its version and hash, what was entered for it, every departure from what it presets, and what its pre-checks found. Absent from a Manual run. See [Tests → In the file](tests.md#in-the-file).
 
 ### `client.*` — which program asked for the run
 

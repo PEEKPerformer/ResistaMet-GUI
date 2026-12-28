@@ -35,12 +35,12 @@ export function TestPage({ run, test: { listed, definition }, record, onClose }:
           {whose(listed) ? `, ${whose(listed)}` : ""}
           {definition.based_on ? `, from ${definition.based_on.replace(/_/g, " ")}` : ""}
         </p>
-        <Part title="Fixed">
+        <Part title="Preset by this test">
           {entriesOf(definition.fixed).map(([key, { value, reason }]) => (
             <Fixed key={key} run={run} name={key} value={value} reason={reason} departed={record !== null && key in record.departures} />
           ))}
         </Part>
-        <Part title="Open">
+        <Part title="Yours to set">
           {entriesOf(definition.open).map(([key, { suggested, note }]) => (
             <li key={key}>
               <b>{labelIn(mode, key)}</b>

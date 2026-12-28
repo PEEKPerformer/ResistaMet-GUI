@@ -30,7 +30,7 @@ export function TestReady({ run, test }: NamedRun) {
         </div>
         <div className={styles.keys}>
           <Key aria-haspopup="dialog" onClick={() => setOpen(true)}>
-            {fixed > 0 ? `Fixes ${fixed} ${fixed === 1 ? "setting" : "settings"}` : "About"}
+            {fixed > 0 ? `${fixed} preset ${fixed === 1 ? "setting" : "settings"}` : "About"}
           </Key>
           <KeepAsTest mode={definition.mode} run={run} />
         </div>

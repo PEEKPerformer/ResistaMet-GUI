@@ -22,7 +22,7 @@ async function checkResistor(app: App, nominal: string): Promise<void> {
   await expect(app.testResult).toContainText(/Pass|Fail/);
 }
 
-test("every shipped test opens on its mode's screen, with what it is for and what it fixes", async ({ app, backend }) => {
+test("every shipped test opens on its mode's screen, with what it is for and what it presets", async ({ app, backend }) => {
   await backend.addOperator("Ada");
   await app.open({ operator: "Ada", sample: "film 3" });
   const { tests } = await backend.call("GET", "/tests?user=Ada");
@@ -30,7 +30,7 @@ test("every shipped test opens on its mode's screen, with what it is for and wha
   for (const { definition } of tests) {
     await app.openTest(definition.title);
     await expect(app.main).toContainText(definition.purpose);
-    await expect(app.main.getByRole("button", { name: `Fixes ${Object.keys(definition.fixed).length} settings` })).toBeVisible();
+    await expect(app.main.getByRole("button", { name: `${Object.keys(definition.fixed).length} preset settings` })).toBeVisible();
     const entered = app.main.getByRole("group", { name: "Entered for the test" });
     for (const { label } of Object.values<{ label: string }>(definition.inputs)) await expect(entered).toContainText(label);
   }
@@ -81,11 +81,12 @@ test("a check that is stopped early says so where its verdict would be, and is n
   await expect(app.runBar).toContainText(/Checked .*stopped at \d+ of 5000/);
 });
 
-test("a fixed setting can be changed: it is named before the run, on the result and in the file", async ({ app, backend, page }) => {
+test("a preset setting can be changed: it is named before the run, on the result and in the file", async ({ app, backend, page }) => {
   await begin(app, backend, "Resistance over time");
   await app.setField("Window at each end", "0.2");
-  await page.getByRole("button", { name: /^Fixes 3 settings/ }).click();
-  await expect(app.dialog).toContainText("A moving filter carries earlier readings into later ones.");
+  await page.getByRole("button", { name: /^3 preset settings/ }).click();
+  await expect(app.dialog.getByRole("region", { name: "Preset by this test" })).toContainText("A moving filter carries earlier readings into later ones.");
+  await expect(app.dialog.getByRole("region", { name: "Yours to set" })).toBeVisible();
   await app.dialog.getByRole("button", { name: "Change Filter type" }).click();
   await app.dialog.getByRole("radio", { name: "Moving" }).check({ force: true });
   await app.dialog.getByRole("button", { name: "Close" }).click();
