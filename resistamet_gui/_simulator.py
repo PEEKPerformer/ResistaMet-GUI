@@ -474,6 +474,7 @@ class FakeKeithley:
     def _reset(self) -> None:
         self.state = {_key(header): setting.reset for header, setting in _SETTINGS.items()}
         self.state["sour_volt_prot"] = self._ovp_limits[-1]
+        self._level_reads_zero = False
 
     def _dispatch_write(self, cmd: str) -> None:
         header, _, argument = cmd.partition(" ")
@@ -532,6 +533,8 @@ class FakeKeithley:
 
         changed = value != state[key]
         state[key] = value
+        if header == ":SOUR:CURR":
+            self._level_reads_zero = False
 
         if header in (":SYST:RSEN", ":ROUT:TERM") and changed:
             state["outp"] = False                      # manual 2-2 and 2-12
@@ -604,6 +607,8 @@ class FakeKeithley:
             return self._compute_read()
         if header in _STEPS:
             return _scientific(self._span(header) / (self.state["sour_swe_poin"] - 1))
+        if header == ":SOUR:CURR" and self._level_reads_zero:
+            return _scientific(0.0)
         if header in _SETTINGS:
             return _SETTINGS[header].kind.show(self.state[_key(header)])
         self._queue_error(-113)
@@ -627,6 +632,10 @@ class FakeKeithley:
         for level in levels:
             v, i, r, reached = self._compute_one_point(level)
             readings.append(self._format_elements(v, i, r, self._status_word(reached)))
+        if self._measures("RES") and self.state["sens_res_ocom"]:
+            # Its second half is at 0 A, and that is what the level reads from
+            # then on, whatever the next readings are taken at.
+            self._level_reads_zero = True
         return ",".join(readings)
 
     def _levels(self) -> list[float]:

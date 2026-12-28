@@ -17,7 +17,7 @@ from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Tu
 
 import pyvisa
 
-from ..instrument import ModelSpec
+from ..instrument import ModelSpec, is_zero
 from .configure import rejected_settings
 from .run_log import local_time
 
@@ -190,6 +190,17 @@ def differences(keithley, vital_only: bool = False,
 
 # ---------------------------------------------------------------- in a run
 
+def _left_by_compensation(sent: Dict[str, str], found: Difference) -> bool:
+    """The source level reads 0 from the first reading with offset compensation
+    on, until a level is sent again (2400, 28 Dec 2026): its second half is taken
+    at 0 A. A level that somebody moved reads 0 as well and is not seen. R is
+    right all the same: the instrument divides by the current it sources.
+    """
+    return (found.header == ':SOUR:CURR' and is_zero(found.answer)
+            and _word(sent.get(':SENS:RES:OCOM', 'OFF')) == '1'
+            and _word(sent.get(':SENS:FUNC', '')) == 'RES')
+
+
 class SettingsCheck:
     """One run's read-backs, and what came of them.
 
@@ -279,6 +290,7 @@ class SettingsCheck:
         cleared = self._status_cleared
         wrong = differences(self._keithley, vital_only=not (local or power or cleared),
                             leave_out=_LOCAL_CHANGES if local or cleared else ())
+        wrong = [d for d in wrong if not _left_by_compensation(self._keithley.sent, d)]
         self._status_cleared = False
         if wrong:
             self._stop("Stopped: "

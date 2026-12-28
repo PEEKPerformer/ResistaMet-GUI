@@ -264,6 +264,29 @@ def test_a_level_that_moved_in_mid_run_fails_the_run_at_its_end(run):  # noqa: F
     assert parse_metadata(outcome.ended['path'])['end_reason'] == 'state_mismatch'
 
 
+COMPENSATED = {'res_auto_range': False, 'res_offset_comp': True, 'res_test_current': 5e-4}
+
+
+def test_the_level_that_offset_compensation_leaves_at_zero_ends_no_run(run):  # noqa: F811
+    outcome = run('resistance', **COMPENSATED)
+    assert outcome.ended['ok'] and outcome.ended['state_verified']
+    assert _read_back(outcome)['at_end'] == 'as sent'
+
+
+@pytest.mark.parametrize('command', [':SOUR:CURR 0.0004', ':SENS:VOLT:PROT 0.5'])
+def test_any_other_answer_of_a_compensated_run_still_does(run, command):  # noqa: F811
+    outcome = run('resistance', **COMPENSATED, before=lambda dev: _after_command(
+        dev, ':OUTP OFF', 1, lambda dev: dev.write(command)))
+    assert outcome.ended['reason'] == 'state_mismatch'
+
+
+def test_a_level_of_zero_is_not_excused_without_compensation(run):  # noqa: F811
+    outcome = run('resistance', **{**COMPENSATED, 'res_offset_comp': False},
+                  before=lambda dev: _after_command(
+                      dev, ':OUTP OFF', 1, lambda dev: dev.write(':SOUR:CURR 0')))
+    assert outcome.ended['reason'] == 'state_mismatch'
+
+
 def test_no_van_der_pauw_result_from_a_level_that_moved(run):  # noqa: F811
     outcome = run('vdp', before=lambda dev: _after_command(
         dev, ':OUTP OFF', 4, lambda dev: dev.state.update(sens_volt_prot=20.0)))

@@ -168,7 +168,7 @@ class VisaInstrument:
             self.rm = None
 
 
-def _is_zero(reply: str) -> bool:
+def is_zero(reply: str) -> bool:
     try:
         return float(reply) == 0
     except (TypeError, ValueError):
@@ -228,7 +228,7 @@ class Keithley2400(VisaInstrument):
             reply = super().query(cmd)
         finally:
             self.under_way = None
-        if cmd.strip().upper() == ':OUTP?' and _is_zero(reply):
+        if cmd.strip().upper() == ':OUTP?' and is_zero(reply):
             output_marker.clear(self.resource_str)
         return reply
 
@@ -253,7 +253,7 @@ class Keithley2400(VisaInstrument):
 
     def output_is_off(self) -> bool:
         """The instrument's own answer to ``:OUTP?``."""
-        return _is_zero(self.query(":OUTP?"))
+        return is_zero(self.query(":OUTP?"))
 
     def detect_model(self) -> Optional[ModelSpec]:
         """Identify the connected instrument from its *IDN? response.
