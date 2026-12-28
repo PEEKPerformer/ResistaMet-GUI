@@ -8,6 +8,7 @@ import math
 
 #: Largest first. Probe-safety thresholds sit between microwatts and watts.
 _POWER_UNITS = ((1.0, 'W'), (1e-3, 'mW'), (1e-6, 'µW'), (1e-9, 'nW'))
+_RESISTANCE_UNITS = ((1e9, 'GΩ'), (1e6, 'MΩ'), (1e3, 'kΩ'), (1.0, 'Ω'), (1e-3, 'mΩ'), (1e-6, 'µΩ'))
 
 
 def format_power(watts: float) -> str:
@@ -19,21 +20,32 @@ def format_power(watts: float) -> str:
     so a 0.1 mW hard stop read "0 mW" and the message contradicted itself
     ("0.5 mW exceeds the hard stop 0 mW").
     """
-    if not math.isfinite(watts):
-        return f"{watts} W"
+    return _with_prefix(watts, _POWER_UNITS)
+
+
+def format_resistance(ohms: float) -> str:
+    """``680.04`` -> ``"680 Ω"``, ``43682.0`` -> ``"43.7 kΩ"``; signed."""
+    return _with_prefix(ohms, _RESISTANCE_UNITS)
+
+
+def _with_prefix(value: float, units) -> str:
+    """To three figures, in the largest of ``units`` (factor, name) it fills."""
+    base = next(name for factor, name in units if factor == 1.0)
+    if not math.isfinite(value):
+        return f"{value} {base}"
     # Round first and pick the unit from the rounded value, so 0.9996 mW
     # reads "1 mW" and not "1e+03 µW".
-    rounded = float(f"{watts:.3g}")
+    rounded = float(f"{value:.3g}")
     if rounded == 0:
-        return "0 W"
-    scale, unit = _POWER_UNITS[-1]
-    for candidate_scale, candidate_unit in _POWER_UNITS:
+        return f"0 {base}"
+    scale, unit = units[-1]
+    for candidate_scale, candidate_unit in units:
         if abs(rounded) >= candidate_scale:
             scale, unit = candidate_scale, candidate_unit
             break
     scaled = rounded / scale
     if abs(scaled) >= 1000:
-        # Kilowatts are beyond any SourceMeter; plain digits, no exponent.
+        # Past the largest unit, as kilowatts are; plain digits, no exponent.
         return f"{scaled:.0f} {unit}"
     return f"{scaled:.3g} {unit}"
 

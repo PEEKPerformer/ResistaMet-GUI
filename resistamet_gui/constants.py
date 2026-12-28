@@ -258,6 +258,13 @@ MAX_SWEEP_POINTS = 2500
 # Keithley compliance heuristics
 KEITHLEY_COMPLIANCE_MAGIC_NUMBER = 9.9e37
 
+# A reversed four-point pair whose two directions disagree. What the reversal is
+# there to take off is a thermal voltage: copper to constantan, among the largest
+# of the common pairs, gives 40 uV/K, so 1 mV is 25 K between the tips. More, and
+# more than this part of the signal, is a contact or a junction.
+FPP_THERMAL_OFFSET_V = 1.0e-3
+FPP_DIRECTIONS_DIFFER = 0.10
+
 # 4PP pre-run current finder.
 FPP_AUTOSELECT_MIN_SNR = 10.0        # below this (under ~1 significant figure): 'too_conductive'
 FPP_AUTOSELECT_MIN_CURRENT = 1.0e-6  # smallest current it selects, A (the 2400's lowest source range)

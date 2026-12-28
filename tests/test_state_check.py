@@ -867,6 +867,48 @@ def test_a_connected_sample_does_not_look_open(run, mode, settings):
     assert run(mode, **settings).logged('looks_open') == []
 
 
+# ------------------------------------------------- the two directions of the current
+
+def _one_way(forward, reverse):
+    """A contact, or a sample, whose resistance is another one for the reversed current."""
+    return lambda dev: setattr(dev, '_dut_r_callable',
+                               lambda: forward if dev.state['sour_curr'] > 0 else reverse)
+
+
+def _with_emf(volts):
+    return lambda dev: setattr(dev, 'dut_voltage_offset', volts)
+
+
+REVERSED = {'fpp_delta_mode': True, 'fpp_current': 1e-4, 'fpp_voltage_compliance': 5.0,
+            'fpp_samples': 4}
+
+
+def test_a_reversed_current_that_reads_another_resistance_is_said_once(run):
+    outcome = run('four_point', before=_one_way(750.0, 32000.0), **REVERSED)
+    (said,) = outcome.logged('fpp_directions_differ')
+    assert '750 Ω' in said and '32 kΩ' in said and 'contacts' in said
+    # A word, and nothing else: whether such a run counts is not decided here.
+    assert outcome.ended['ok'] is True and outcome.flags == ['OK'] * 4
+    assert [float(row['V_over_I']) for row in outcome.rows] == pytest.approx([16375.0] * 4)
+
+
+@pytest.mark.parametrize('sample, emf, warned', [
+    # Copper to constantan is about 40 uV/K: 20 K between the tips is 0.8 mV. It is
+    # what the reversal is there to take off, however small the signal beside it.
+    (1.0, 0.8e-3, False),
+    (1.0, 3e-3, True),
+    # 5 % of 100 mV, and 20 % of it.
+    (1000.0, 5e-3, False),
+    (1000.0, -20e-3, True),
+])
+def test_an_offset_is_only_said_when_it_is_large_and_not_thermal(run, sample, emf, warned):
+    def before(dev):
+        dev.dut_resistance = sample
+        _with_emf(emf)(dev)
+    outcome = run('four_point', before=before, **REVERSED)
+    assert bool(outcome.logged('fpp_directions_differ')) is warned
+
+
 # ------------------------------------------------------------ a 2450
 
 @pytest.mark.parametrize('idn, named', [

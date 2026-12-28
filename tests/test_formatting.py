@@ -1,7 +1,7 @@
-"""format_power: the one way a power is written into a message."""
+"""The one way a power, and a resistance, is written into a message."""
 import pytest
 
-from resistamet_gui.formatting import format_power, four_point_power_warning
+from resistamet_gui.formatting import format_power, format_resistance, four_point_power_warning
 
 
 @pytest.mark.parametrize("watts, text", [
@@ -20,6 +20,13 @@ from resistamet_gui.formatting import format_power, four_point_power_warning
 ])
 def test_prefix_and_digits(watts, text):
     assert format_power(watts) == text
+
+
+@pytest.mark.parametrize("ohms, text", [
+    (680.04, "680 Ω"), (43682.0, "43.7 kΩ"), (-0.0021, "-2.1 mΩ"), (5e9, "5 GΩ"),
+    (0.0, "0 Ω"), (float('nan'), "nan Ω")])
+def test_a_resistance_in_the_same_way(ohms, text):
+    assert format_resistance(ohms) == text
 
 
 def test_rounding_up_moves_to_the_next_prefix():

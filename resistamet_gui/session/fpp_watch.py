@@ -1,12 +1,14 @@
 """What a four-point run checks on every sample."""
 import numpy as np
 
-from ..constants import KEITHLEY_COMPLIANCE_MAGIC_NUMBER
-from ..formatting import format_power
+from ..constants import (
+    FPP_DIRECTIONS_DIFFER, FPP_THERMAL_OFFSET_V, KEITHLEY_COMPLIANCE_MAGIC_NUMBER)
+from ..formatting import format_power, format_resistance
 
 
 class FourPointWatch:
-    """Checks every four-point sample: the sign of V/I, then the power.
+    """Checks every four-point sample: the sign of V/I or, with the current
+    reversed, whether both directions say the same; then the power.
 
     Each warning is given once a run. The same line on every row buried the
     rest of the log.
@@ -18,10 +20,14 @@ class FourPointWatch:
         self._events = events
         self._state = state
         self._negative_warned = False
+        self._directions_warned = False
         self._power_warned = False
 
-    def check(self, values, compliance) -> None:
+    def check(self, values, compliance, polarities=None) -> None:
+        """``polarities``: the two halves of a reversed pair, None for one reading."""
         self._warn_if_ratio_negative(values, compliance)
+        if polarities is not None:
+            self._warn_if_directions_differ(polarities, compliance)
         self._check_power(values)
 
     def _warn_if_ratio_negative(self, values, compliance):
@@ -51,6 +57,29 @@ class FourPointWatch:
                 f"Warning: four-point V/I is negative (V = {voltage:.4g} V at "
                 f"I = {current:.4g} A). The sense leads are probably open or swapped."
             )
+
+    def _warn_if_directions_differ(self, polarities, compliance) -> None:
+        """Say so, once, when the reversed current finds another resistance.
+
+        Half their difference is taken for the sample's voltage and what they have
+        in common is dropped unseen. That is right for a thermal voltage. A run
+        that read 68 mV one way and -4.36 V the other came out at 22 kΩ, in
+        compliance with nothing and with a scatter of 0.05 %.
+
+        A warning only, as for the sign: ASTM F84 (11.2.2.2) keeps the two
+        resistances for a person to compare.
+        """
+        if self._directions_warned or compliance != 'OK':
+            return
+        forward, reverse = polarities['v_plus'], polarities['v_minus']
+        offset, signal = abs(forward + reverse) / 2, abs(forward - reverse) / 2
+        if offset > FPP_THERMAL_OFFSET_V and offset > FPP_DIRECTIONS_DIFFER * signal:
+            self._directions_warned = True
+            self._events.warn('fpp_directions_differ',
+                f"Warning: The two directions of the current disagree: "
+                f"{format_resistance(polarities['r_f'])} forward, "
+                f"{format_resistance(polarities['r_r'])} reversed. Check the four contacts. "
+                f"If they are good, the sample conducts better one way.")
 
     def _check_power(self, values) -> None:
         """Measured V*I against the configured warn and hard-stop thresholds."""
