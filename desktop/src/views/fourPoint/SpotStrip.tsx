@@ -12,6 +12,7 @@ import { NumberField } from "../../ui";
 import { Changed, Group, More, WayBack } from "../shared/More";
 import { Marked, SettingField, held, startedFrom, type Settings } from "../shared/SettingField";
 import { useStartReasons } from "../shared/useStartReasons";
+import { useOutputAt } from "../shared/TerminalsSwitch";
 import { KeepAsTest } from "../tests/KeepAsTest";
 import { SizeFields } from "./SizeFields";
 import type { FourPoint } from "./useFourPoint";
@@ -31,7 +32,7 @@ export function SpotStrip({ fp }: { fp: FourPoint }) {
       <SettingsStrip
         startLabel={state.redo ? `Redo spot ${index}` : `Start spot ${index}`}
         reasons={useStartReasons(fp.blockers)}
-        note={hazardNote(run.resolved) ?? undefined}
+        note={[useOutputAt(run), hazardNote(run.resolved)].filter(Boolean).join(" ") || undefined}
         onStart={fp.start}
         // The hands are at the probe. After the last place there is no next.
         enter={run.again && !(fp.patternDone && state.pending === null)}

@@ -60,12 +60,12 @@ logger = logging.getLogger(__name__)
 #: address: a run opens its instrument through them, and a library path is
 #: loaded into the backend as code, which only the window may choose
 #: (``docs/design/mcp_layer.md`` M3). A run request used to be able to name
-#: either.
+#: either. ``terminals`` is where this machine's leads are.
 PROFILE_OWNED_KEYS = ('settling_time', 'gpib_address', 'allow_agents', 'visa_library',
-                      'gpib_interface')
+                      'gpib_interface', 'terminals')
 #: The profile-owned keys a profile may lack (an older one, or a test's):
 #: then the run has none either, rather than one a request supplied.
-_OPTIONAL_PROFILE_KEYS = ('visa_library', 'gpib_interface')
+_OPTIONAL_PROFILE_KEYS = ('visa_library', 'gpib_interface', 'terminals')
 
 #: Who may drive this machine's instrument, not how a run measures. The
 #: profile carries them (``ConfigManager`` injects the machine's switch),

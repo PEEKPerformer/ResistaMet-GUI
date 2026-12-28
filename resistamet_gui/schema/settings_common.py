@@ -23,7 +23,7 @@ of range must still open.
 No Qt, no pyvisa: this module is importable from anywhere.
 """
 import re
-from typing import List, Literal, Optional
+from typing import Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, field_validator
 
@@ -57,7 +57,7 @@ class SettingsModel(BaseModel):
 class InstrumentSettings(SettingsModel):
     """Knobs that apply to every mode, wherever the value comes from.
 
-    ``gpib_address``, ``visa_library``, ``gpib_interface`` and
+    ``gpib_address``, ``visa_library``, ``gpib_interface``, ``terminals`` and
     ``allow_agents`` are machine-local — ``ConfigManager`` keeps them in this
     machine's own file and injects them into the profile on read, so they are
     never stored per user (``config.py``).
@@ -83,6 +83,11 @@ class InstrumentSettings(SettingsModel):
             "address."
         ),
     )
+    terminals: Dict[Literal['resistance', 'source_v', 'source_i', 'four_point', 'sweep', 'vdp'],
+                    Literal['front', 'rear']] = Field(
+        default_factory=dict,
+        description="Where the leads of each mode are, on a 2400-series instrument. A mode that "
+                    "is not in it uses the terminals its FRONT/REAR key has selected.")
     #: Strict: a switch that lets an AI agent drive the instrument is true or
     #: false, never a string or a number that happens to read as one.
     allow_agents: StrictBool = Field(

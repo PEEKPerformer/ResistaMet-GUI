@@ -49,6 +49,7 @@ export const WIRING: FieldSpec[] = [
   { key: "gpib_address", label: "Address" },
   { key: "visa_library", label: "VISA", options: { "": "Automatic", "@ivi": "NI-VISA", "@py": "pyvisa-py" } },
   { key: "gpib_interface", label: "Prologix interface" },
+  { key: "terminals", label: "Terminals" },
 ];
 
 export const SENSOR: FieldSpec[] = [

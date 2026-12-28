@@ -1337,6 +1337,24 @@ class TestMachineLocalGpibInterface:
         manager.set_machine_local('gpib_interface', '')
         assert manager.get_gpib_interface() == ''
 
+    def test_the_terminals_are_this_machines_and_never_from_a_shared_config(
+            self, temp_config_file, machine_file, other_machine_file):
+        """The wiring belongs to the PC: another one must not turn its output on at the back."""
+        manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        assert manager.get_user_settings('alice')['measurement']['terminals'] == {}
+        manager.update_user_settings('alice', {'measurement': {'terminals': {'four_point': 'rear'}}})
+        with open(machine_file) as f:
+            assert json.load(f)['terminals'] == {'four_point': 'rear'}
+        with open(temp_config_file) as f:
+            shared = json.load(f)
+        assert 'terminals' not in shared['user_settings'].get('alice', {}).get('measurement', {})
+
+        shared['measurement']['terminals'] = {'four_point': 'rear'}
+        with open(temp_config_file, 'w') as f:
+            json.dump(shared, f)
+        other_pc = ConfigManager(config_file=temp_config_file, machine_file=other_machine_file)
+        assert other_pc.get_user_settings('alice')['measurement']['terminals'] == {}
+
     def test_profile_carries_the_machine_interface_not_the_users(self, temp_config_file,
                                                                  machine_file, other_machine_file):
         manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)

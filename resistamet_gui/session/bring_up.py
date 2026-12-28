@@ -93,30 +93,40 @@ def line_frequency(keithley, events) -> float:
     return line_hz
 
 
-def reset_as_selected(keithley, spec: Optional[ModelSpec]) -> bool:
-    """*RST and an empty error queue, at the terminals that were selected.
+_TERMINALS = {'front': 'FRON', 'rear': 'REAR'}
 
-    The *RST selects the front ones (manual Table 18-5). On the 2400 series,
-    which ``spec`` tells, the ones a person selected stay selected. True when
-    those are the rear ones.
+
+def select_after_reset(keithley, spec: Optional[ModelSpec],
+                       terminals: Optional[str] = None) -> Optional[str]:
+    """*RST and an empty error queue, at the terminals the leads are on.
+
+    The *RST selects the front ones (manual Table 18-5). ``terminals``: 'front' or
+    'rear', whatever the instrument's own key says; None: as that key has them.
+    For the 2400 series, which ``spec`` tells; another model stays as its reset
+    leaves it. Returns what was selected here, None where nothing was sent.
     """
-    rear = (spec is not None and spec.family == '2400'
-            and keithley.query(":ROUT:TERM?").strip().upper().startswith('REAR'))
+    if terminals is not None and terminals not in _TERMINALS:     # config edited by hand
+        raise ValueError(f"The terminals are 'front' or 'rear', not {terminals!r}.")
+    known = spec is not None and spec.family == '2400'
+    if known and terminals is None and keithley.query(
+            ":ROUT:TERM?").strip().upper().startswith('REAR'):
+        terminals = 'rear'
     keithley.write("*RST"); time.sleep(0.5)
     keithley.write("*CLS")
-    if rear:
-        keithley.write(":ROUT:TERM REAR")
-    return rear
+    if not known or terminals is None:
+        return None
+    keithley.write(f":ROUT:TERM {_TERMINALS[terminals]}")
+    return terminals
 
 
 def reset(keithley, events, auto_zero, output_in_doubt: bool,
-          spec: Optional[ModelSpec] = None) -> None:
-    """A known state: ``reset_as_selected``, and what every mode shares.
+          spec: Optional[ModelSpec] = None, terminals: Optional[str] = None) -> None:
+    """A known state: ``select_after_reset``, and what every mode shares.
 
     ``output_in_doubt``: the last run at this address could not confirm its
     output off. The *RST settles it, and the log says so.
     """
-    rear = reset_as_selected(keithley, spec)
+    selected = select_after_reset(keithley, spec, terminals)
     if output_in_doubt:
         # *RST is the first write of the run and leaves the output off on
         # this family, so the source the last run could not turn off is
@@ -124,8 +134,13 @@ def reset(keithley, events, auto_zero, output_in_doubt: bool,
         # record has it.
         events.log('output_off_recovered',
             "Output turned OFF after the previous run lost its link.")
-    if rear:
-        events.log('rear_terminals', "Measuring at the REAR terminals, as selected.")
+    if selected == 'rear':
+        events.log('rear_terminals', "Measuring at the REAR terminals, as "
+                                     + ("set for this mode." if terminals else "selected."))
+    elif selected is None and terminals:
+        events.warn('terminals_not_selected',
+            f"Warning: the {terminals} terminals are set, and only the 2400 series is told. "
+            f"This model was left as it is.")
     # Auto zero: ON (accurate), ONCE (fast), OFF (fastest)
     azer = str(auto_zero).upper()
     if azer == 'ONCE':

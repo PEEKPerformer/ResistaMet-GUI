@@ -684,7 +684,7 @@
     },
     "InstrumentSettings": {
       "additionalProperties": true,
-      "description": "Knobs that apply to every mode, wherever the value comes from.\n\n``gpib_address``, ``visa_library``, ``gpib_interface`` and\n``allow_agents`` are machine-local \u2014 ``ConfigManager`` keeps them in this\nmachine's own file and injects them into the profile on read, so they are\nnever stored per user (``config.py``).",
+      "description": "Knobs that apply to every mode, wherever the value comes from.\n\n``gpib_address``, ``visa_library``, ``gpib_interface``, ``terminals`` and\n``allow_agents`` are machine-local \u2014 ``ConfigManager`` keeps them in this\nmachine's own file and injects them into the profile on read, so they are\nnever stored per user (``config.py``).",
       "properties": {
         "allow_agents": {
           "default": false,
@@ -767,6 +767,28 @@
           "description": "End the run when the output reaches its compliance limit.",
           "title": "Stop On Compliance",
           "type": "boolean"
+        },
+        "terminals": {
+          "additionalProperties": {
+            "enum": [
+              "front",
+              "rear"
+            ],
+            "type": "string"
+          },
+          "description": "Where the leads of each mode are, on a 2400-series instrument. A mode that is not in it uses the terminals its FRONT/REAR key has selected.",
+          "propertyNames": {
+            "enum": [
+              "resistance",
+              "source_v",
+              "source_i",
+              "four_point",
+              "sweep",
+              "vdp"
+            ]
+          },
+          "title": "Terminals",
+          "type": "object"
         },
         "visa_library": {
           "default": "",

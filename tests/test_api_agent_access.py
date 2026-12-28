@@ -227,7 +227,8 @@ class TestTheAgentIsRefusedWhereAPersonIsRequired:
         assert config.get_visa_library() == ''
 
     @pytest.mark.parametrize('key,value', [('visa_library', '/tmp/libvisa.so'),
-                                           ('gpib_interface', 'PRLGX-ASRL::5::INTFC')])
+                                           ('gpib_interface', 'PRLGX-ASRL::5::INTFC'),
+                                           ('terminals', {'resistance': 'rear'})])
     def test_naming_the_bus_for_one_run(self, agent, session, key, value):
         """Not through the profile, and not through a run's overrides either."""
         response = agent.post('/session/start', json={
@@ -236,6 +237,12 @@ class TestTheAgentIsRefusedWhereAPersonIsRequired:
         assert response.status_code == 422
         assert f"'{key}' comes from the profile" in response.text
         assert session.state == 'idle'
+
+    def test_choosing_the_terminals(self, agent, config):
+        """Where the output comes on."""
+        response = agent.patch('/profiles/alice', json={'measurement': {'terminals': {'vdp': 'rear'}}})
+        assert response.status_code == 403 and 'terminals' in response.text
+        assert config.get_machine_local('terminals') == {}
 
     @pytest.mark.parametrize('value', [True, False])
     def test_changing_allow_agents(self, agent, config, value):

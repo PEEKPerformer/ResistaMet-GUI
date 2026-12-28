@@ -20,6 +20,7 @@ import { Notice } from "../../ui";
 import { AskedPlane } from "../shared/AskedPlane";
 import { RunReport } from "../shared/RunReport";
 import { Stage } from "../shared/Stage";
+import { useOutputAt } from "../shared/TerminalsSwitch";
 import { useNextSample } from "../shared/useNextSample";
 import { useResultFile } from "../shared/useResultFile";
 import { useRun } from "../shared/useRun";
@@ -70,7 +71,7 @@ export function SweepView() {
   const { overrides, resolved } = run;
   const nextAsk = useMemo(() => askFor(MODE, overrides), [overrides]);
   const plan = sweepPlan(resolved);
-  const note = [plan && planWords(plan, sweepValues(overrides).source), startNote(resolved)].filter(Boolean).join(" ");
+  const note = [useOutputAt(run), plan && planWords(plan, sweepValues(overrides).source), startNote(resolved)].filter(Boolean).join(" ");
   const newest = feed.samples.find(({ value }) => value !== null);
   const lastAsk = newest === undefined ? null : askOf(newest.id);
   const last = newest === undefined || newest.value === null || lastAsk === null ? null : { name: newest.name, ohms: newest.value, ask: lastAsk };

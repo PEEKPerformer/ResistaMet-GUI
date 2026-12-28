@@ -36,9 +36,9 @@ from .routes_tests import named_definition
 router = APIRouter(tags=["settings"])
 
 #: The machine-local keys that say which instrument a run is talking to, and
-#: so cannot change under a run. ``allow_agents`` can: a person must be able
-#: to turn agents out while one is running something.
-BUS_KEYS = ('gpib_address', 'visa_library', 'gpib_interface')
+#: where its output is, and so cannot change under a run. ``allow_agents`` can:
+#: a person must be able to turn agents out while one is running something.
+BUS_KEYS = ('gpib_address', 'visa_library', 'gpib_interface', 'terminals')
 
 #: Keys that decide whether the hazardous-voltage prompt is asked.
 SAFETY_KEYS = tuple(SafetySettings.model_fields)
@@ -203,6 +203,7 @@ A_PERSONS = {
     **dict.fromkeys(SAFETY_KEYS, "it decides whether a person is asked about a voltage"),
     'allow_agents': "a person decides whether agents may connect",
     'agent_limits': "a person decides how far an agent may go",
+    'terminals': "it decides at which terminals the output comes on",
     'res_cable_null': "it is taken off every 2-wire resistance this person measures",
     'data_directory': "it is where this person's runs are kept",
     'output': "it decides how this person's files are written",
@@ -509,6 +510,7 @@ def measure_cable_null(body: CableNullRequest, request: Request,
     try:
         return session.measure_cable_null(
             body.username, body.test_current_a, config.get_gpib_address(),
-            config.get_visa_library(), config.get_gpib_interface())
+            config.get_visa_library(), config.get_gpib_interface(),
+            config.get_machine_local('terminals').get('resistance'))
     except SessionBusy as exc:
         raise busy_as_conflict(exc)

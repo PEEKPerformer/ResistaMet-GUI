@@ -17,7 +17,7 @@ python scripts/bench_state.py GPIB0::24::INSTR --ohms 470 --out bench_2420
 | words | the others: 2-wire ohms, negative current, moving filter, current sweep | Nothing to do: the bits were known one by one, this shows them together | A healthy run raises a false alarm. Do not merge before it is understood |
 | words | held by the range, held by the limit | Copy the first: no recording has range compliance. `RANGE_COMP` and `V_COMP` / `I_COMP` are told apart rightly | The flags are wrong: the words of the row and the event have to change |
 | settings | one line a mode | The read-back can go in: no false refusal, and the time it adds is printed | The detail names the setting and the answer. A rule in `read_back.RULES` is too strict, or the instrument did not take it, which is the bug this was built for |
-| settings | `*RST` and the terminals | The branch keeps the terminals the person had selected: it asks before its reset and goes back to the rear ones after it | If the reset leaves them alone, `bring_up.reset_as_selected` need not ask |
+| settings | `*RST` and the terminals | The branch keeps the terminals the person had selected: it asks before its reset and goes back to the rear ones after it | If the reset leaves them alone, `bring_up.select_after_reset` need not ask |
 | settings | a run, and a cable null, at the rear terminals | The leads can stay at the rear for both | **Do not merge**: the next run would turn its output on at the front |
 | settings | `*ESR?` and refused level | Late refusals are found at the end of a run | `still_holds` has to ask `:SYST:ERR?` instead |
 | settings | changing the sense mode turns the output off | A sense change in mid-run shows as a read error, not as a wrong number | It shows as `STATE_MISMATCH` |

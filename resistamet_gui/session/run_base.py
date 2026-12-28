@@ -237,7 +237,8 @@ class RunBase:
     def _reset(self, instrument: Instrument) -> None:
         """``bring_up.reset``: what every mode starts from."""
         reset(self.keithley, self._events, self.settings['measurement'].get('auto_zero', 'on'),
-              output_in_doubt=self._recover_output, spec=instrument.spec)
+              output_in_doubt=self._recover_output, spec=instrument.spec,
+              terminals=self.settings['measurement'].get('terminals', {}).get(self.mode))
 
     def _hold_to_the_settings(self, instrument: Instrument) -> None:
         """End here if the instrument refused one of them, or answers another

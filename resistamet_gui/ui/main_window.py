@@ -3717,7 +3717,9 @@ class ResistanceMeterApp(QMainWindow):
         gpib_interface = self.user_settings['measurement'].get('gpib_interface', '')
         try:
             null = cable_null.measure(addr, self.tab_resistance.res_test_current.value(),
-                                      self.current_user, visa_library, gpib_interface)
+                                      self.current_user, visa_library, gpib_interface,
+                                      self.user_settings['measurement'].get(
+                                          'terminals', {}).get('resistance'))
         except InstrumentBusy as e:
             QMessageBox.warning(self, "Busy", str(e))
             return

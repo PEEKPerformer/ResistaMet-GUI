@@ -27,6 +27,7 @@ import { inForce, leadsOn } from "../../state/vdp";
 import { Dialog, Key, Notice } from "../../ui";
 import { RunReport } from "../shared/RunReport";
 import { Stage } from "../shared/Stage";
+import { TerminalsSwitch, useOutputAt } from "../shared/TerminalsSwitch";
 import { useNextSample } from "../shared/useNextSample";
 import { useRun, type Run } from "../shared/useRun";
 import { useTodaysSamples } from "../shared/useTodaysSamples";
@@ -58,6 +59,7 @@ function Idle({ run }: { run: Run }) {
   // With nothing of a run to show, what the next one begins with.
   const first = ended === null || vdp.readings.length === 0;
   const { overrides, resolved } = run;
+  const at = useOutputAt(run);
   // Said whatever is on the display: with the question silenced, only here.
   const high = highVoltage(resolved?.hazard ?? null);
   return (
@@ -69,7 +71,7 @@ function Idle({ run }: { run: Run }) {
           {measured ? <Groups result={vdp.result!} /> : null}
         </>
       }
-      strip={<SettingsOfNext run={run} after={after} note={first || high === null ? undefined : `${high.title}. ${high.asks}`} />}
+      strip={<SettingsOfNext run={run} after={after} note={[at, first || high === null ? null : `${high.title}. ${high.asks}`].filter(Boolean).join(" ") || undefined} />}
     >
       {run.commands.error ? <Notice tone="alarm" title={run.commands.error} /> : null}
       {first && high !== null ? (
@@ -80,6 +82,7 @@ function Idle({ run }: { run: Run }) {
         </div>
       ) : null}
       {ended !== null && steps !== null ? <Finished vdp={vdp} steps={steps} ended={ended} sample={originOf(vdp.runId).sample ?? "the sample"} /> : null}
+      {first ? <TerminalsSwitch run={run} /> : null}
       {first ? (
         <Wiring
           current={0}

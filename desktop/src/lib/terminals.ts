@@ -1,0 +1,22 @@
+// Where the leads of each measurement are on this PC's instrument: the probe
+// may stay wired at the back while the front is free. A mode without a side of
+// its own goes by the instrument's FRONT/REAR key.
+
+import type { InstrumentInfo } from "../generated/session";
+import type { Mode } from "../generated/settings";
+
+export type Side = "front" | "rear";
+export type Terminals = Partial<Record<Mode, Side>>;
+
+export const terminalsOf = (measurement: Readonly<Record<string, unknown>> | null | undefined): Terminals => (measurement?.terminals ?? {}) as Terminals;
+
+/** Whether a side can be chosen there: the 2400 series is told, another model
+ *  is left as it is. True before any instrument has answered. */
+export const canSelect = (instrument: Pick<InstrumentInfo, "model"> | null | undefined): boolean =>
+  !instrument || (instrument.model !== null && instrument.model !== "2450");
+
+/** What to say beside Start: the output comes on at the back, or no longer
+ *  does. `last` is the side of the last run. */
+export function outputAt(side: Side | undefined, last: Side | undefined): string | null {
+  return side === "rear" || (side === "front" && last === "rear") ? `Output at the ${side} terminals.` : null;
+}

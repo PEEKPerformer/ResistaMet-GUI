@@ -16,6 +16,7 @@ import { Changed, Group, More, WayBack } from "../shared/More";
 import { differs, held, Marked, refuses, SettingField, startedFrom, type Settings } from "../shared/SettingField";
 import type { Run } from "../shared/useRun";
 import { useStartReasons } from "../shared/useStartReasons";
+import { useOutputAt } from "../shared/TerminalsSwitch";
 import { KeepAsTest } from "../tests/KeepAsTest";
 import { CableNullMeasure, CableNullTag } from "./CableNull";
 import { useNulling } from "./useNulling";
@@ -52,7 +53,7 @@ export function TimedStrip({ mode, run, after }: Props) {
   return (
     <SettingsStrip
       reasons={run.commands.waiting("start") ? [{ text: "" }] : reasons}
-      note={startNote(run.resolved)}
+      note={[useOutputAt(run), startNote(run.resolved)].filter(Boolean).join(" ") || undefined}
       onStart={() => void run.start()}
       enter={run.again}
       moreOpen={open}

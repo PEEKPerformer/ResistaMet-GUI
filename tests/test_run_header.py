@@ -92,6 +92,8 @@ def _another(model_field, value):
     """A different value the setting could have."""
     if isinstance(value, bool):
         return not value
+    if isinstance(value, dict):         # by mode
+        return dict.fromkeys(MODES, 'rear')
     choices = getattr(model_field.annotation, '__args__', ())
     if choices and isinstance(choices[0], str):
         return next(choice for choice in choices if choice != value)

@@ -12,6 +12,7 @@ Development branch `phase0/reviewable-baseline`. The measuring code is separated
 **If you parse the data files, read "Changed → Data files" first.**
 
 ### Added
+- **Front or rear terminals for each mode, without the key on the instrument.** A four-point probe can stay wired at the back while the front is free for everything else. Chosen at the drawing of each mode, remembered on this PC, sent after the reset of every run and read back before the output comes on. In the file: `params.terminals`, and `instrument_state.terminals` as reported.
 - **Settings as a page in the desktop app.** The instrument first, with what answered and what is wrong when nothing does; each operator's defaults for every mode and test; a first launch that asks one thing, a name. A change is stored as it is made, beside what it was. Every setting a run uses has a field: a stored cable null was applied without being shown.
 - **A simulated instrument in the installed desktop app**, to practise on. Its files have a folder of their own, `SIMULATED` in the name and `simulated: true` in the header; the next launch is on the real instrument. The header line is also written under `--simulate`.
 - **Try an auxiliary sensor before a run**: `GET /sensors` lists the drivers and `POST /sensors/read` takes one reading.

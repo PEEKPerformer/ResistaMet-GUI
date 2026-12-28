@@ -17,7 +17,7 @@ from ..connection import ConnectFailed, diagnose
 from ..constants import KEITHLEY_COMPLIANCE_MAGIC_NUMBER
 from ..instrument import Keithley2400, parse_model_from_idn
 from ..schema.connection import ConnectionDiagnosis
-from .bring_up import reset_as_selected
+from .bring_up import select_after_reset
 from .events import EventModel
 from .instrument_lock import address_file_stem, canonical_address, hold_instrument
 
@@ -73,9 +73,9 @@ def _keep(record: CableNullRecord) -> None:
 
 
 def measure(address: str, test_current: float, measured_by: str, visa_library: str = '',
-            gpib_interface: str = '') -> CableNull:
+            gpib_interface: str = '', terminals: Optional[str] = None) -> CableNull:
     """Source ``test_current``, read once at 10 PLC, turn the output off, and
-    keep the number.
+    keep the number. ``terminals``: as for ``bring_up.select_after_reset``.
 
     Whatever fails, the output is turned off and read back, and the
     instrument let go of. Raises ``InstrumentBusy``, and sends nothing, when
@@ -91,7 +91,8 @@ def measure(address: str, test_current: float, measured_by: str, visa_library: s
             return CableNull(None, exc, True)
         try:
             record = CableNullRecord(
-                resistance_ohm=_read(instrument, test_current), test_current_a=test_current,
+                resistance_ohm=_read(instrument, test_current, terminals),
+                test_current_a=test_current,
                 measured_at=time.time(), measured_by=measured_by,
                 address=canonical_address(address))
             _keep(record)
@@ -112,10 +113,10 @@ def measure(address: str, test_current: float, measured_by: str, visa_library: s
     return CableNull(record, error, output_off)
 
 
-def _read(instrument: Keithley2400, test_current: float) -> float:
+def _read(instrument: Keithley2400, test_current: float, terminals: Optional[str]) -> float:
     # No answer ends it here: without the model the reset would select the front
     # terminals, whatever a person had selected.
-    reset_as_selected(instrument, parse_model_from_idn(instrument.idn()))
+    select_after_reset(instrument, parse_model_from_idn(instrument.idn()), terminals)
     instrument.write(":SENS:FUNC:CONC OFF")
     instrument.write(":SENS:FUNC 'RES'")
     instrument.write(":SENS:RES:MODE MAN")

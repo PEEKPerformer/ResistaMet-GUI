@@ -27,13 +27,14 @@ logger = logging.getLogger(__name__)
 # config.json may be opened from another lab PC with different wiring. They
 # live in a file of this machine's own (``default_machine_file``).
 _MACHINE_LOCAL_MEASUREMENT_KEYS = ('gpib_address', 'visa_library', 'gpib_interface',
-                                   'allow_agents')
+                                   'terminals', 'allow_agents')
 
 # Machine-local keys that never lived in config.json, so nothing there is
 # consulted or carried over for them. ``allow_agents`` lets an AI agent drive
 # this PC's instrument: a shared config.json that some other machine, or an
-# old version, wrote must not be able to turn that on.
-_MACHINE_FILE_ONLY_KEYS = ('allow_agents',)
+# old version, wrote must not be able to turn that on. ``terminals`` is where the
+# output comes on, and another PC's leads are not on this one.
+_MACHINE_FILE_ONLY_KEYS = ('terminals', 'allow_agents')
 
 # The sections a user profile can override.
 _USER_SECTIONS = ('measurement', 'display', 'file', 'output')
@@ -158,7 +159,7 @@ def _stricter_cap(one, other):
 #: read as something else: another instrument, or limits nobody set.
 #: ``allow_agents`` is not here: anything but true already means no.
 _MACHINE_TYPES = {'gpib_address': str, 'visa_library': str, 'gpib_interface': str,
-                  _AGENT_LIMITS: dict}
+                  'terminals': dict, _AGENT_LIMITS: dict}
 
 _CONFIG_TYPES = {**{key: dict for key, default in DEFAULT_SETTINGS.items()
                     if isinstance(default, dict)},

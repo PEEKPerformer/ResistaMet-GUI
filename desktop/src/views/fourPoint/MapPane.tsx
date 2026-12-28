@@ -23,6 +23,7 @@ import { setPending } from "../../state/spots";
 import { useReadableSample } from "../../state/samples";
 import { Key, NumberField, Segmented, Select, Switch } from "../../ui";
 import { RunReport } from "../shared/RunReport";
+import { TerminalsSwitch } from "../shared/TerminalsSwitch";
 import { PhotoBar, type PhotoMode } from "./PhotoBar";
 import type { FourPoint } from "./useFourPoint";
 import type { SamplePhoto } from "./useSamplePhoto";
@@ -89,6 +90,7 @@ export function MapPane({ fp, photo, selected, onSelect }: Props) {
           </Key>
         </span>
       </div>
+      <TerminalsSwitch run={run} />
       {options ? (
         <div className={styles.options}>
           <Select

@@ -505,3 +505,47 @@ def test_an_unconfirmed_model_is_read_back_like_the_others(run, fake_rm):  # noq
     fake_rm._idn = OTHER
     outcome = run('four_point', before=lambda dev: dev.ignore(':SYST:RSEN'))
     assert outcome.sent(':OUTP ON') == 0 and 'sense mode' in outcome.errors[0]
+
+
+@pytest.mark.parametrize('mode', ['resistance', 'source_v', 'source_i', 'four_point', 'vdp',
+                                  'sweep'])
+@pytest.mark.parametrize('chosen, sent, other', [('rear', 'REAR', 'FRON'), ('front', 'FRON', 'REAR')])
+def test_the_terminals_of_the_settings_need_no_key(run, mode, chosen, sent, other):  # noqa: F811
+    """Whatever the key on the front panel says, and before anything else is set."""
+    outcome = run(mode, before=lambda dev: dev.set_terminals(other), terminals={mode: chosen},
+                  **(SWEEP if mode == 'sweep' else {}))
+    assert outcome.ended['ok'] is True
+    assert outcome.footer['terminals'] == chosen
+    assert parse_metadata(outcome.ended['path'])['params.terminals'] == chosen
+    commands = [command for _op, command in outcome.dev.command_log]
+    assert ':ROUT:TERM?' not in commands[:commands.index('*RST')]
+    assert commands[commands.index('*RST'):][:3] == ['*RST', '*CLS', f':ROUT:TERM {sent}']
+    # Read back like every other setting before the output comes on.
+    assert ':ROUT:TERM?' in commands[:commands.index(':OUTP ON')]
+
+
+def test_the_terminals_of_another_mode_are_not_this_ones(run):  # noqa: F811
+    outcome = run('source_v', terminals={'four_point': 'rear'})
+    assert outcome.footer['terminals'] == 'front'
+    assert parse_metadata(outcome.ended['path'])['params.terminals'] == 'as_selected'
+    assert not [c for op, c in outcome.dev.command_log if op == 'write' and 'ROUT' in c]
+
+
+def test_the_output_stays_off_when_the_terminals_were_not_taken(run):  # noqa: F811
+    outcome = run('four_point', terminals={'four_point': 'rear'}, before=lambda dev: dev.ignore(':ROUT:TERM'))
+    assert outcome.ended['ok'] is False
+    assert outcome.sent(':OUTP ON') == 0
+
+
+def test_a_model_it_was_not_tried_on_is_left_as_it_is(run, fake_rm):  # noqa: F811
+    fake_rm._idn = 'KEITHLEY INSTRUMENTS,MODEL 2450,04420000,1.7.12b'
+    outcome = run('source_v', terminals={'source_v': 'rear'})
+    assert not [c for op, c in outcome.dev.command_log if 'ROUT' in c]
+    assert outcome.logged('terminals_not_selected')
+
+
+def test_a_side_that_is_none_ends_the_run_before_anything_is_sent(run):  # noqa: F811
+    """Written into the file by hand; the front ones would be a guess."""
+    outcome = run('source_v', terminals={'source_v': 'Rear'})
+    assert outcome.ended['ok'] is False
+    assert not [c for op, c in outcome.dev.command_log if op == 'write' and c in ('*RST', ':OUTP ON')]

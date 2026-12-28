@@ -7,7 +7,10 @@
 import { useState } from "react";
 import { useApi } from "../../app/AppContext";
 import { useKept } from "../../components/plot/useRemembered";
+import type { Mode } from "../../generated/settings";
+import { MODE_LABEL } from "../../lib/fields";
 import { WIRING } from "../../lib/profileFields";
+import { terminalsOf } from "../../lib/terminals";
 import { ApiError } from "../../lib/apiError";
 import { Drawing, type Draw } from "../../frame";
 import type { ConnectionDiagnosis, InstrumentInfo, ScanReply, VisaBackend } from "../../generated/session";
@@ -182,6 +185,29 @@ export function Instrument() {
               </p>
             </div>
           ) : null}
+        </Group>
+      )}
+
+      {practice ? null : (
+        <Group title="Terminals">
+          <ul className={styles.found}>
+            {(Object.keys(MODE_LABEL) as Mode[]).map((mode) => {
+              const { [mode]: side, ...others } = terminalsOf(state.stored?.measurement);
+              return (
+                <li key={mode}>
+                  <span>
+                    {MODE_LABEL[mode]}: {side ?? "as on the instrument"}
+                  </span>
+                  {side ? (
+                    <Key size="small" disabled={held} aria-label={`${MODE_LABEL[mode]} as on the instrument`} onClick={() => set([{ section: "measurement", key: "terminals", value: others }])}>
+                      As on the instrument
+                    </Key>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+          <p className={styles.quiet}>Of this PC, for the 2400 series. Chosen at each measurement's drawing.</p>
         </Group>
       )}
 

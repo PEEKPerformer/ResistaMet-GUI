@@ -39,7 +39,7 @@ logger = logging.getLogger(__name__)
 SECTIONS = ('measurement', 'display', 'file', 'output')
 
 #: Settings of the computer, not of an operator. The address is offered apart.
-_OF_THE_COMPUTER = ('gpib_address', 'visa_library', 'gpib_interface', 'allow_agents')
+_OF_THE_COMPUTER = ('gpib_address', 'visa_library', 'gpib_interface', 'terminals', 'allow_agents')
 
 #: The longest name ``POST /users`` takes.
 _MAX_NAME = 64

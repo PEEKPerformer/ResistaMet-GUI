@@ -43,6 +43,10 @@ DEFAULT_SETTINGS = {
         # "PRLGX-ASRL::/dev/cu.usbserial-XXXX::INTFC". "" = none. Machine-local
         # like gpib_address (visa_backend.py).
         "gpib_interface": "",
+        # Where the leads of each mode are on this PC's instrument: mode ->
+        # "front" or "rear". A mode that is not in it goes by the instrument's
+        # FRONT/REAR key (session/bring_up.py). Machine-local like gpib_address.
+        "terminals": {},
         # Whether a backend on this machine lets AI agents connect through an
         # MCP server (docs/design/mcp_layer.md, M2). Off unless a person turns
         # it on from the user interface. Machine-local, and only ever read

@@ -13,6 +13,7 @@ The tab layout below is the PySide6 window's. The [desktop app](desktop.md) edit
 | **GPIB Address** (`gpib_address`) | `GPIB0::24::INSTR` | VISA resource string, not empty | Where to find the instrument. **Detect Devices** scans the VISA buses and offers the result in a picker. [Machine-local](#machine-local-settings). |
 | **VISA backend** (`visa_library`) | `""` (Automatic) | `""`, `@ivi`, `@py`, or the path of a VISA library | Which VISA implementation opens the bus. Automatic is pyvisa's own default: the vendor library (NI-VISA) when one is installed, otherwise pyvisa-py. `@py` forces pyvisa-py, which is the route to an NI GPIB-USB-HS on macOS or Linux, a Prologix adapter, or a serial link. See [GPIB and VISA backends](gpib.md). [Machine-local](#machine-local-settings). |
 | **GPIB interface** (`gpib_interface`) | `""` (none) | `""`, `PRLGX-ASRL[board]::<device>::INTFC` or `PRLGX-TCPIP[board]::<host>[::port]::INTFC` | The interface resource of a Prologix-style adapter, opened before the instrument. pyvisa-py only; ignored with a logged warning under a vendor library. See [GPIB → Prologix and AR488](gpib.md#prologix-and-ar488-adapters) for the grammar and for what does not work yet. [Machine-local](#machine-local-settings). |
+| **Terminals** (`terminals`) | `{}` | mode → `front` or `rear` | Where the leads of each mode are, so that the four-point probe can stay wired at the back while the front is free. Chosen at the drawing of each mode in the desktop app, and sent right after the reset, whatever the FRONT/REAR key says. A mode without one goes by that key; the cable null uses that of Resistance. 2400 series only. The output comes on at these terminals. [Machine-local](#machine-local-settings). |
 | **Sampling Rate** | `10.0 Hz` | `0.1 – 100 Hz` | Default readings per second. Each measurement tab has its own spinbox that overrides this. Each per-tab spinbox is dynamically capped based on the active (NPLC × auto-zero × filter × offset-comp) combination; if you commit a value above the cap the status bar reports the cap and suggests the cheapest single setting change to reach the requested rate. See [Concepts → Rate-cap predictor](concepts.md#rate-cap-predictor). |
 | **NPLC** | `1` | `0.01 – 10` | [Integration time](concepts.md#nplc-number-of-power-line-cycles) per reading. Lower = faster + noisier; higher = slower + cleaner. |
 | **Settling Time** | `0.2 s` | `0 – 10 s` | Delay after output enable before the first reading. Lets DUT + instrument stabilize. |
@@ -21,7 +22,7 @@ The PySide6 Settings dialog has the three as **GPIB Address**, **VISA Backend** 
 
 ### Machine-local settings
 
-`gpib_address`, `visa_library` and `gpib_interface` describe a PC and its cabling, not an operator. They are not stored in `config.json` at all. Each PC keeps them in a small file of its own, in the home directory of the user account that runs ResistaMet, beside the instrument locks:
+`gpib_address`, `visa_library`, `gpib_interface` and `terminals` describe a PC and its cabling, not an operator. They are not stored in `config.json` at all. Each PC keeps them in a small file of its own, in the home directory of the user account that runs ResistaMet, beside the instrument locks:
 
 ```
 ~/.resistamet/machine.json          (Windows: C:\Users\<you>\.resistamet\machine.json)
@@ -37,10 +38,10 @@ The PySide6 Settings dialog has the three as **GPIB Address**, **VISA Backend** 
 What that means when one `config.json` is shared between PCs through a synced folder or a network drive:
 
 - Operators, profiles and every other setting travel with `config.json`. The address, the VISA backend and the GPIB interface stay on the PC, because its file is outside the shared folder.
-- When a profile is read, the three values of the current PC are filled into its `measurement` section, so a run, the API and both UIs see them as ordinary settings. When a profile is saved, they are taken back out and written to `machine.json`; stale copies in `config.json` are removed.
+- When a profile is read, the values of the current PC are filled into its `measurement` section, so a run, the API and both UIs see them as ordinary settings. When a profile is saved, they are taken back out and written to `machine.json`; stale copies in `config.json` are removed.
 - The file is per user account, not per PC: two accounts on one PC each have their own.
 - An empty `gpib_address` is never stored. An empty `visa_library` or `gpib_interface` is a real choice (Automatic, none) and is stored.
-- Through the API these three keys cannot be changed while a run is in progress (409), and `gpib_address` can never be sent as a run override.
+- Through the API these keys cannot be changed while a run is in progress (409), and none of them can be sent as a run override. An AI agent may not change `terminals` (403).
 
 `allow_agents` (`false` by default) is kept in the same file: whether a backend on this PC lets AI agents connect ([API → Agent access](api.md#agent-access)). It is read from `machine.json` only, never from `config.json` or an older version's entry, and anything there but `true` means off. Through the API only the `ui` role may change it (403 otherwise), also during a run, and a run request may not send it. It is not a setting of a run: resolved run settings, the `run_started` event and the data files leave it out. In the desktop app it is **Allow AI agents to connect**, under Settings → AI agents.
 

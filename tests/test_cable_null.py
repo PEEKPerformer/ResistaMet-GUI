@@ -90,6 +90,14 @@ def test_it_is_measured_at_the_terminals_that_were_selected(fake_rm, idn, asked)
     assert at == [instrument.state['rout_term']] == ['REAR' if asked else 'FRON']
 
 
+@pytest.mark.parametrize('chosen', ['rear', 'front'])
+def test_it_is_measured_at_the_terminals_of_the_settings(fake_rm, chosen):
+    assert cable_null.measure(ADDRESS, 1e-3, 'Ana', terminals=chosen).error is None
+    (instrument,) = fake_rm.opened
+    writes = [cmd for op, cmd in instrument.command_log if op == 'write']
+    assert writes[:3] == ['*RST', '*CLS', f":ROUT:TERM {chosen.upper()[:4]}"]
+
+
 def test_it_does_not_go_on_at_the_front_when_the_instrument_does_not_say_what_it_is(fake_rm):
     def rear_and_silent(dev):
         dev.set_terminals('REAR')

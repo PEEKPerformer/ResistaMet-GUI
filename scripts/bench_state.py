@@ -61,7 +61,7 @@ from resistamet_gui.constants import DEFAULT_SETTINGS  # noqa: E402
 from resistamet_gui.instrument import (  # noqa: E402
     Keithley2400, limits_of, parse_model_from_idn,
 )
-from resistamet_gui.session.bring_up import reset_as_selected  # noqa: E402
+from resistamet_gui.session.bring_up import select_after_reset  # noqa: E402
 from resistamet_gui.session.configure import rejected_settings  # noqa: E402
 from resistamet_gui.session.read_back import (  # noqa: E402
     ESR_COMMAND_ERROR, ESR_EXECUTION_ERROR, ESR_LOCAL_KEY, ESR_POWER_ON, differences,
@@ -372,7 +372,7 @@ def settings(keithley, report, _args, _hands):
     report.item('*RST goes from the rear terminals to the front ones',
                 (rear, front) == ('REAR', 'FRON'), f':ROUT:TERM? {rear}, then {front}')
     keithley.write(':ROUT:TERM REAR')
-    reset_as_selected(keithley, keithley.detect_model())
+    select_after_reset(keithley, keithley.detect_model())
     kept = keithley.query(':ROUT:TERM?')
     report.item('a run, and a cable null, stay at the rear terminals when those are selected',
                 kept == 'REAR', f':ROUT:TERM? {kept}')

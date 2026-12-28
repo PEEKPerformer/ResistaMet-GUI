@@ -131,6 +131,8 @@ _EVERY_MODE = (
     Line('filter.type', 'filter_type',
          lambda run: _FILTER(run) or why_not_moving(run.mode, run.m)),
     Line('filter.count', 'filter_count', _FILTER),
+    # What was asked for; ``terminals`` in the end block is what was reported.
+    Line('params.terminals', lambda run: run.m.get('terminals', {}).get(run.mode, 'as_selected')),
     Line('params.auto_zero', 'auto_zero'),
     Line('params.stop_on_compliance', 'stop_on_compliance', _STOPS),
 )

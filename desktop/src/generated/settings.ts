@@ -293,7 +293,7 @@ export interface HazardPreview {
 /**
  * Knobs that apply to every mode, wherever the value comes from.
  *
- * ``gpib_address``, ``visa_library``, ``gpib_interface`` and
+ * ``gpib_address``, ``visa_library``, ``gpib_interface``, ``terminals`` and
  * ``allow_agents`` are machine-local — ``ConfigManager`` keeps them in this
  * machine's own file and injects them into the profile on read, so they are
  * never stored per user (``config.py``).
@@ -337,6 +337,12 @@ export interface InstrumentSettings {
    * End the run when the output reaches its compliance limit.
    */
   stop_on_compliance?: boolean;
+  /**
+   * Where the leads of each mode are, on a 2400-series instrument. A mode that is not in it uses the terminals its FRONT/REAR key has selected.
+   */
+  terminals?: {
+    [k: string]: "front" | "rear" | undefined;
+  };
   visa_library?: string;
 }
 
@@ -1082,6 +1088,10 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
       "type": "boolean",
       "default": false,
       "description": "End the run when the output reaches its compliance limit."
+    },
+    "terminals": {
+      "type": "object",
+      "description": "Where the leads of each mode are, on a 2400-series instrument. A mode that is not in it uses the terminals its FRONT/REAR key has selected."
     },
     "visa_library": {
       "type": "string",

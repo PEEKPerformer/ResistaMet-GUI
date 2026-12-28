@@ -490,7 +490,8 @@ class MeasurementSession:
             return self._instrument.model_dump()
 
     def measure_cable_null(self, measured_by: str, test_current: float, address: str,
-                           visa_library: str = '', gpib_interface: str = '') -> CableNullRecord:
+                           visa_library: str = '', gpib_interface: str = '',
+                           terminals: Optional[str] = None) -> CableNullRecord:
         """Measure the cables at ``address`` with the probe tips shorted.
 
         Raises as ``identify`` does, and ``SessionBusy`` on the practice
@@ -502,7 +503,7 @@ class MeasurementSession:
             raise SessionBusy("the practice instrument has no cables to measure")
         with self._bus('nulling'):
             null = cable_null.measure(address, test_current, measured_by, visa_library,
-                                      gpib_interface)
+                                      gpib_interface, terminals)
             if not null.output_off:
                 self._say('output_unverified', OUTPUT_UNVERIFIED, level='warning')
         if null.error is not None:
