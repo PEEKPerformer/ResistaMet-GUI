@@ -1,6 +1,6 @@
 [package]
 name = "resistamet-desktop"
-version = "2.0.0-9"
+version = "2.0.0-10"
 description = "ResistaMet desktop shell"
 authors = ["Brenden Ferland"]
 license = "MIT"
