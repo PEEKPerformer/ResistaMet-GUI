@@ -1,5 +1,5 @@
 # Script version and metadata
-__version__ = "2.0.0rc8"
+__version__ = "2.0.0rc9"
 __original_version__ = "0.9.2"
 __author__ = "Brenden Ferland"
 
