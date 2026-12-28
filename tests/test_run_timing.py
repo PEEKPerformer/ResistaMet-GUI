@@ -2,11 +2,14 @@
 """
 import copy
 import time
+from types import SimpleNamespace
 
 import pytest
 
 from resistamet_gui.constants import DEFAULT_SETTINGS, MAX_SWEEP_POINTS
 from resistamet_gui.session import ListSink
+from resistamet_gui.session.bring_up import line_frequency
+from resistamet_gui.session.emitter import EventEmitter
 from resistamet_gui.session.reading import estimate_reading_time_s
 
 
@@ -50,6 +53,16 @@ class TestReadsAreGivenTheTimeTheyTake:
         assert keithley.dev.timeout == 17_000       # 3 x 5 s, and 2 s to spare
         keithley.allow_reading_time(0.01)
         assert keithley.dev.timeout == 17_000       # never lowered
+
+
+    @pytest.mark.parametrize('answer, line_hz, assumed', [
+        ('50.0', 50.0, False), ('0.0', 50.0, True), ('nan', 50.0, True)])
+    def test_a_mains_frequency_that_cannot_be_is_taken_as_the_slower_one(
+            self, answer, line_hz, assumed):
+        sink = ListSink()
+        asked = SimpleNamespace(query=lambda _cmd: answer)
+        assert line_frequency(asked, EventEmitter(sink)) == line_hz
+        assert [e.payload['assumed'] for e in sink.of_type('line_frequency')] == [assumed]
 
 
 class SteppedClock:
