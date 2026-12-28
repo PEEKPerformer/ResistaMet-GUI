@@ -363,6 +363,28 @@ def test_a_read_that_failed_with_nothing_changed_goes_on(run):  # noqa: F811
     assert outcome.sent(':SENS:VOLT:NPLC?') == 2
 
 
+@pytest.mark.parametrize('mode, measurement', [
+    ('source_v', {}), ('resistance', COMPENSATED), ('four_point', {'fpp_delta_mode': True})])
+def test_one_retry_is_enough_after_an_answer_that_came_too_late(run, mode, measurement):  # noqa: F811
+    outcome = run(mode, react=_on_sample(3, lambda dev: dev.fail_next_query(1)), **measurement)
+    assert len(outcome.logged('retry')) == 1
+    assert outcome.ended['ok'] and outcome.ended['output_verified']
+
+
+@pytest.mark.parametrize('mode', ['sweep', 'vdp'])
+def test_the_output_is_confirmed_off_after_a_read_that_ended_the_run(run, mode):  # noqa: F811
+    def before(dev):
+        query = dev.query
+
+        def hooked(cmd):
+            if cmd == ':READ?':
+                dev.fail_next_query(1)
+            return query(cmd)
+        dev.query = hooked
+    outcome = run(mode, before=before, **(SWEEP if mode == 'sweep' else {}))
+    assert not outcome.ended['ok'] and outcome.ended['output_verified']
+
+
 def test_the_local_key_changes_one_setting_by_itself(run):  # noqa: F811
     """...which is not to end a run whose retry cleared the key's bit."""
     def hand(dev):

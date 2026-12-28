@@ -111,6 +111,7 @@ the 100 Ω traces add about 0.15 Ω.
 | A sweep's levels are held to the resolution of one range (`BEST`), of the best range for each (`AUTO`), or of the present range, which they then do not pass (`FIXed`) | p. 18-83 |
 | A step larger than the sweep is refused with −221 | p. 18-88 |
 | `:SOUR:DEL` turns auto delay off, and auto delay replaces the delay with 1 ms | 2026-11-16 |
+| After a query that was given up nothing is answered until a device clear; `*CLS` does not help. The clear changes no setting and leaves the output on | 2400, 2026-12-28 |
 | After a reading with offset compensation `:SOUR:CURR?` answers 0 until a level is sent, and the readings go on at the level that was sent | 2400, 2026-12-28 |
 | In auto-ohms, `:SOUR:CURR`, `:SOUR:CURR:RANG` and `:SENS:VOLT:PROT` are refused with 825 | Traces |
 | Turning concurrent measurement off leaves only volts selected; then more than one function at once is refused | p. 18-58, 18-59. The manual gives the number, −108, for the 2430's pulse mode only |

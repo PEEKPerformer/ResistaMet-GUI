@@ -610,6 +610,10 @@ class TestWhatATestCanDoToIt:
         dev.write(':TRIG:COUN 61')
         assert _times_out(dev, ':READ?')
         assert waited == [30.0, 30.0]
+        # Its answer is still on its way, and *CLS does not stop it.
+        dev.write('*CLS')
+        assert _times_out(dev, ':OUTP?')
+        dev.clear()
         assert dev.query(':OUTP?') == '1'
 
 

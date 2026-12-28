@@ -1,3 +1,4 @@
+import logging
 import re
 from dataclasses import dataclass
 from typing import Any, Dict, NamedTuple, Optional, Tuple
@@ -9,6 +10,8 @@ from .calculations_sweep import points_one_way
 from .connection import Attempt, ConnectFailed, NotListed, diagnose
 from .constants import MAX_SWEEP_POINTS
 from .timing import steady_clock
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -206,8 +209,27 @@ class Keithley2400(VisaInstrument):
         #: The last value sent for each setting since the last *RST: what the
         #: instrument should answer when asked (``session/read_back.py``).
         self.sent: Dict[str, str] = {}
+        #: A query was given up, and its answer may still come.
+        self._late_answer = False
+
+    def _drop_late_answer(self) -> None:
+        """Device clear after a query that was given up.
+
+        The 2400 keeps the answer that nobody took, through ``*CLS`` too, and
+        every later question gets none, or the one before it: four retries of a
+        reading timed out one after the other, and ``:OUTP?`` was answered with
+        a reading (28 Dec 2026). The clear changes no setting and leaves the
+        output as it is. A link that cannot do it goes on as it would have.
+        """
+        if self._late_answer:
+            self._late_answer = False
+            try:
+                self.dev.clear()
+            except Exception as exc:
+                logger.warning("no device clear after a query without an answer: %s", exc)
 
     def write(self, cmd: str):
+        self._drop_late_answer()
         if output_marker.turns_output_on(cmd):
             # Before it is sent: a program that dies here must be found to
             # have left the output on, not the other way round.
@@ -221,11 +243,15 @@ class Keithley2400(VisaInstrument):
         return result
 
     def query(self, cmd: str) -> str:
+        self._drop_late_answer()
         if cmd == ':READ?':
             now = steady_clock()
             self.under_way = UnderWay(now, now + self.reading_time_s, now + self.dev.timeout / 1000)
         try:
             reply = super().query(cmd)
+        except pyvisa.errors.VisaIOError:
+            self._late_answer = True
+            raise
         finally:
             self.under_way = None
         if cmd.strip().upper() == ':OUTP?' and is_zero(reply):

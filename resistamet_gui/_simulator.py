@@ -353,6 +353,8 @@ class FakeKeithley:
         # While set, the measured quantity is past its range: 9.9E37 and bit 0.
         self.over_range = False
 
+        #: The answer to a query that was given up is still on its way out.
+        self._late_answer = False
         self._link_error: Optional[BaseException] = None
         self._faults: deque = deque()               # one per coming query, None for no fault
         self._ignored: set[str] = set()
@@ -398,10 +400,19 @@ class FakeKeithley:
         self._check_link()
         fault = self._faults.popleft() if self._faults else None
         if fault is not None:
+            self._late_answer = getattr(fault, 'error_code', None) == StatusCode.error_timeout
             raise fault
+        if self._late_answer:
+            raise self._no_reply()
         self.last_command = cmd
         self.command_log.append(("query", cmd))
         return self._dispatch_query(cmd)
+
+    def clear(self) -> None:
+        """Device clear: what was on its way out is gone. No setting changes, and
+        the output stays as it is (2400, 2026-12-28)."""
+        self._check_link()
+        self._late_answer = False
 
     def close(self) -> None:
         # Mirror real-device cleanup; no real resources to free.
@@ -627,6 +638,7 @@ class FakeKeithley:
         duration, patience = len(levels) * self.reading_duration_s, self.timeout / 1000
         self.wait(min(duration, patience))
         if duration > patience:
+            self._late_answer = True
             raise self._no_reply()
         readings = []
         for level in levels:
