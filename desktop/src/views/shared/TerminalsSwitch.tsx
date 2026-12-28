@@ -6,7 +6,7 @@ import { useId, useState } from "react";
 import { useApi } from "../../app/AppContext";
 import type { Mode } from "../../generated/settings";
 import { reasonText } from "../../lib/apiError";
-import { canSelect, outputAt, terminalsOf, type Side, type Terminals } from "../../lib/terminals";
+import { canSelect, outputAt, sideOf, terminalsOf, type Side, type Terminals } from "../../lib/terminals";
 import { profileChanged } from "../../state/profileRevision";
 import { setRefused } from "../../state/refusedText";
 import { useSession } from "../../state/session";
@@ -50,7 +50,7 @@ export function TerminalsSwitch({ run }: { run: Run }) {
   const { status } = useSession();
   const { choose, error } = useChooseSide();
   if (!canSelect(status?.instrument)) return null;
-  const side = run.running ? status?.instrument_state?.reported?.terminals : terminalsOf(run.profile)[run.mode];
+  const side = run.running ? status?.instrument_state?.reported?.terminals : sideOf(terminalsOf(run.profile), run.mode);
   return (
     <div className={styles.terminals}>
       <span aria-hidden="true">Terminals</span>
@@ -64,5 +64,5 @@ export function TerminalsSwitch({ run }: { run: Run }) {
 /** Where the output will come on, for the line beside Start. */
 export function useOutputAt({ profile, mode }: Pick<Run, "profile" | "mode">): string | null {
   const { status } = useSession();
-  return canSelect(status?.instrument) ? outputAt(terminalsOf(profile)[mode], status?.instrument_state?.reported?.terminals) : null;
+  return canSelect(status?.instrument) ? outputAt(sideOf(terminalsOf(profile), mode), status?.instrument_state?.reported?.terminals) : null;
 }

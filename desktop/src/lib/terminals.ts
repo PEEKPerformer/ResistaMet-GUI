@@ -1,6 +1,5 @@
 // Where the leads of each measurement are on this PC's instrument: the probe
-// may stay wired at the back while the front is free. A mode without a side of
-// its own goes by the instrument's FRONT/REAR key.
+// may stay wired at the back while the front is free.
 
 import type { InstrumentInfo } from "../generated/session";
 import type { Mode } from "../generated/settings";
@@ -9,6 +8,10 @@ export type Side = "front" | "rear";
 export type Terminals = Partial<Record<Mode, Side>>;
 
 export const terminalsOf = (measurement: Readonly<Record<string, unknown>> | null | undefined): Terminals => (measurement?.terminals ?? {}) as Terminals;
+
+/** The side a run of a mode will be at: session/bring_up.py's side_of. With none
+ *  chosen for any mode, the instrument's FRONT/REAR key decides. */
+export const sideOf = (chosen: Terminals, mode: Mode): Side | undefined => chosen[mode] ?? (Object.keys(chosen).length > 0 ? "front" : undefined);
 
 /** Whether a side can be chosen there: the 2400 series is told, another model
  *  is left as it is. True before any instrument has answered. */

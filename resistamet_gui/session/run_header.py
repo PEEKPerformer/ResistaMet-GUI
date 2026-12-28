@@ -17,6 +17,7 @@ from ..calculations_sweep import points_one_way
 from ..data_export import (AUX_LOG_MODES, _format_scalar, cable_null_in_force,
                            effective_filter_type, why_not_moving)
 from ..simulator import is_simulating
+from .bring_up import side_of
 from .cable_null import last_measured
 from .run_log import RunLog, local_time
 from .spot_record import applied_correction, rows_lateral_factor
@@ -132,7 +133,7 @@ _EVERY_MODE = (
          lambda run: _FILTER(run) or why_not_moving(run.mode, run.m)),
     Line('filter.count', 'filter_count', _FILTER),
     # What was asked for; ``terminals`` in the end block is what was reported.
-    Line('params.terminals', lambda run: run.m.get('terminals', {}).get(run.mode, 'as_selected')),
+    Line('params.terminals', lambda run: side_of(run.m.get('terminals', {}), run.mode) or 'as_selected'),
     Line('params.auto_zero', 'auto_zero'),
     Line('params.stop_on_compliance', 'stop_on_compliance', _STOPS),
 )

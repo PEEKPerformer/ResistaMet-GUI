@@ -10,7 +10,7 @@ import { useKept } from "../../components/plot/useRemembered";
 import type { Mode } from "../../generated/settings";
 import { MODE_LABEL } from "../../lib/fields";
 import { WIRING } from "../../lib/profileFields";
-import { terminalsOf } from "../../lib/terminals";
+import { sideOf, terminalsOf } from "../../lib/terminals";
 import { ApiError } from "../../lib/apiError";
 import { Drawing, type Draw } from "../../frame";
 import type { ConnectionDiagnosis, InstrumentInfo, ScanReply, VisaBackend } from "../../generated/session";
@@ -81,6 +81,7 @@ export function Instrument() {
     });
 
   const fault = failed instanceof ApiError ? failed.diagnosis : null;
+  const terminals = terminalsOf(state.stored?.measurement);
   // A scan or an identify that worked may still have something to say: this
   // PC's address is not in the list, what answered is no SourceMeter.
   const remark = fault ? null : (oddity ?? found?.diagnosis ?? null);
@@ -191,22 +192,19 @@ export function Instrument() {
       {practice ? null : (
         <Group title="Terminals">
           <ul className={styles.found}>
-            {(Object.keys(MODE_LABEL) as Mode[]).map((mode) => {
-              const { [mode]: side, ...others } = terminalsOf(state.stored?.measurement);
-              return (
-                <li key={mode}>
-                  <span>
-                    {MODE_LABEL[mode]}: {side ?? "as on the instrument"}
-                  </span>
-                  {side ? (
-                    <Key size="small" disabled={held} aria-label={`${MODE_LABEL[mode]} as on the instrument`} onClick={() => set([{ section: "measurement", key: "terminals", value: others }])}>
-                      As on the instrument
-                    </Key>
-                  ) : null}
-                </li>
-              );
-            })}
+            {(Object.keys(MODE_LABEL) as Mode[]).map((mode) => (
+              <li key={mode}>
+                <span>
+                  {MODE_LABEL[mode]}: {sideOf(terminals, mode) ?? "as on the instrument"}
+                </span>
+              </li>
+            ))}
           </ul>
+          {Object.keys(terminals).length > 0 ? (
+            <Key size="small" disabled={held} onClick={() => set([{ section: "measurement", key: "terminals", value: {} }])}>
+              All as on the instrument
+            </Key>
+          ) : null}
           <p className={styles.quiet}>Of this PC, for the 2400 series. Chosen at each measurement's drawing.</p>
         </Group>
       )}

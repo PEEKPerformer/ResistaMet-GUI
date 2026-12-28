@@ -186,12 +186,17 @@
 /* Dashed is asked or unknown, solid is reported. */
 .instrument {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: var(--space-4) var(--space-5);
   padding: var(--space-4) var(--space-5);
   border: 1.5px dashed var(--edge);
   border-radius: var(--round-glass);
+}
+
+/* A second column only for the drawing: the facts went into it without one. */
+.instrument:has(> .reach) {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
 .reach {

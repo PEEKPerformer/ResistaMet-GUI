@@ -524,11 +524,18 @@ def test_the_terminals_of_the_settings_need_no_key(run, mode, chosen, sent, othe
     assert ':ROUT:TERM?' in commands[:commands.index(':OUTP ON')]
 
 
-def test_the_terminals_of_another_mode_are_not_this_ones(run):  # noqa: F811
-    outcome = run('source_v', terminals={'four_point': 'rear'})
+def test_a_mode_without_a_side_is_at_the_front_once_another_has_one(run):  # noqa: F811
+    """The instrument is still where the four-point run before put it."""
+    outcome = run('resistance', before=lambda dev: dev.set_terminals('REAR'),
+                  terminals={'four_point': 'rear'})
     assert outcome.footer['terminals'] == 'front'
+    assert parse_metadata(outcome.ended['path'])['params.terminals'] == 'front'
+
+
+def test_with_no_side_chosen_the_key_decides(run):  # noqa: F811
+    outcome = run('resistance', before=lambda dev: dev.set_terminals('REAR'), terminals={})
+    assert outcome.footer['terminals'] == 'rear'
     assert parse_metadata(outcome.ended['path'])['params.terminals'] == 'as_selected'
-    assert not [c for op, c in outcome.dev.command_log if op == 'write' and 'ROUT' in c]
 
 
 def test_the_output_stays_off_when_the_terminals_were_not_taken(run):  # noqa: F811

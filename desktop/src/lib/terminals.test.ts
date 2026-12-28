@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canSelect, outputAt, terminalsOf } from "./terminals.ts";
+import { canSelect, outputAt, sideOf, terminalsOf } from "./terminals.ts";
 
 test("a side that is not in sight, or not the last one, is named before Start", () => {
   assert.equal(outputAt("rear", undefined), "Output at the rear terminals.");
@@ -9,6 +9,12 @@ test("a side that is not in sight, or not the last one, is named before Start", 
   assert.equal(outputAt("front", "front"), null);
   // Not chosen: the key on the instrument decides, and nothing is known of it.
   assert.equal(outputAt(undefined, "rear"), null);
+});
+
+test("once a side is chosen for one mode the others are at the front", () => {
+  assert.equal(sideOf({}, "resistance"), undefined);
+  assert.equal(sideOf({ four_point: "rear" }, "four_point"), "rear");
+  assert.equal(sideOf({ four_point: "rear" }, "resistance"), "front");
 });
 
 test("a profile from before this has no side for any mode", () => {

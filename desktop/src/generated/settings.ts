@@ -338,7 +338,7 @@ export interface InstrumentSettings {
    */
   stop_on_compliance?: boolean;
   /**
-   * Where the leads of each mode are, on a 2400-series instrument. A mode that is not in it uses the terminals its FRONT/REAR key has selected.
+   * Where the leads of each mode are, on a 2400-series instrument. A mode that is not in it is at the front; with none chosen, all use the terminals that the FRONT/REAR key has selected.
    */
   terminals?: {
     [k: string]: "front" | "rear" | undefined;
@@ -1091,7 +1091,7 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
     },
     "terminals": {
       "type": "object",
-      "description": "Where the leads of each mode are, on a 2400-series instrument. A mode that is not in it uses the terminals its FRONT/REAR key has selected."
+      "description": "Where the leads of each mode are, on a 2400-series instrument. A mode that is not in it is at the front; with none chosen, all use the terminals that the FRONT/REAR key has selected."
     },
     "visa_library": {
       "type": "string",

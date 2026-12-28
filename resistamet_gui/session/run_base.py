@@ -10,7 +10,7 @@ from ..instrument import Keithley2400
 from ..system_utils import SleepInhibitor
 from ..timing import steady_clock
 from . import touch_safety
-from .bring_up import identify, reset
+from .bring_up import identify, reset, side_of
 from .configure import asked_state, rejected_settings
 from .control import OK_REASONS, RunStopped
 from .instrument_lock import HeldInstrument, InstrumentBusy
@@ -238,7 +238,7 @@ class RunBase:
         """``bring_up.reset``: what every mode starts from."""
         reset(self.keithley, self._events, self.settings['measurement'].get('auto_zero', 'on'),
               output_in_doubt=self._recover_output, spec=instrument.spec,
-              terminals=self.settings['measurement'].get('terminals', {}).get(self.mode))
+              terminals=side_of(self.settings['measurement'].get('terminals', {}), self.mode))
 
     def _hold_to_the_settings(self, instrument: Instrument) -> None:
         """End here if the instrument refused one of them, or answers another

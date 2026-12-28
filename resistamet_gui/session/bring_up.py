@@ -5,7 +5,7 @@ is the behaviour, and a change to it is bench work first.
 """
 import logging
 import time
-from typing import Optional
+from typing import Mapping, Optional
 
 from ..connection import unsupported_model
 from ..data_export import effective_filter_type, why_not_moving
@@ -94,6 +94,17 @@ def line_frequency(keithley, events) -> float:
 
 
 _TERMINALS = {'front': 'FRON', 'rear': 'REAR'}
+
+
+def side_of(chosen: Mapping[str, str], mode: str) -> Optional[str]:
+    """The terminals of a mode's leads, from the ``terminals`` setting.
+
+    Once a side is chosen for any mode, one without is at the front. The
+    instrument stays where the last run put it, so its own answer would be the
+    app's: a resistance run after a four-point run at the rear would turn the
+    output on there. None, with nothing chosen: as the instrument's key has them.
+    """
+    return chosen.get(mode) or ('front' if chosen else None)
 
 
 def select_after_reset(keithley, spec: Optional[ModelSpec],

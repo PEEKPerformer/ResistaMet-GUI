@@ -27,6 +27,7 @@ from ..resources import app_icon
 from ..schema.map_session import MapSession
 from ..schema.resolve import resolve_run_settings
 from ..session import cable_null
+from ..session.bring_up import side_of
 from ..instrument import _MODELS, limits_of
 from ..session.instrument_lock import InstrumentBusy
 from ..session.samples import fixed_range_for
@@ -3718,8 +3719,8 @@ class ResistanceMeterApp(QMainWindow):
         try:
             null = cable_null.measure(addr, self.tab_resistance.res_test_current.value(),
                                       self.current_user, visa_library, gpib_interface,
-                                      self.user_settings['measurement'].get(
-                                          'terminals', {}).get('resistance'))
+                                      side_of(self.user_settings['measurement'].get(
+                                          'terminals', {}), 'resistance'))
         except InstrumentBusy as e:
             QMessageBox.warning(self, "Busy", str(e))
             return

@@ -22,15 +22,18 @@ test("the four-point probe is at the rear, and nothing else is", async ({ app, b
   const { header, footer } = parseDataFile(await backend.dataText("Ada", spot));
   expect([header["params.terminals"], footer["instrument_state.terminals"]]).toEqual(["rear", "rear"]);
 
+  // Not "as on the instrument": the four-point run left it at the rear.
   await app.goTo("Resistance");
-  await expect(app.main).toContainText("As on the instrument");
+  await expect(side("Front")).toBeChecked();
+  await expect(app.main).toContainText("Output at the front terminals.");
   await app.startRun();
   await expect(app.main).toContainText("Front terminals");
   await app.stop();
 
   await app.openSettings("Instrument");
   await expect(app.main).toContainText("Four-point probe: rear");
-  await app.main.getByRole("button", { name: "Four-point probe as on the instrument" }).click();
+  await expect(app.main).toContainText("Resistance: front");
+  await app.main.getByRole("button", { name: "All as on the instrument" }).click();
   await expect(app.main).toContainText("Four-point probe: as on the instrument");
   expect((await backend.call("GET", "/profiles/Ada")).measurement.terminals).toEqual({});
 });

@@ -23,6 +23,7 @@ from ..schema.resolve import allowed_override_keys, resolve_run_settings
 from ..schema.settings_common import InstrumentSettings, SafetySettings
 from ..schema.settings_modes import (MODE_MODELS, PROMPT_TIMEOUT_MAX_S, ResistanceSettings,
                                      RunRequest, TestRequest, Username, has_an_address)
+from ..session.bring_up import side_of
 from ..session.manager import MeasurementSession, SessionBusy
 from ..session.cable_null import CableNullRecord, last_measured
 from ..session.status import CableNullReply, IdentifyReply, ScanReply
@@ -511,6 +512,6 @@ def measure_cable_null(body: CableNullRequest, request: Request,
         return session.measure_cable_null(
             body.username, body.test_current_a, config.get_gpib_address(),
             config.get_visa_library(), config.get_gpib_interface(),
-            config.get_machine_local('terminals').get('resistance'))
+            side_of(config.get_machine_local('terminals'), 'resistance'))
     except SessionBusy as exc:
         raise busy_as_conflict(exc)

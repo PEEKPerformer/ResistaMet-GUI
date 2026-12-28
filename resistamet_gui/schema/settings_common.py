@@ -87,7 +87,8 @@ class InstrumentSettings(SettingsModel):
                     Literal['front', 'rear']] = Field(
         default_factory=dict,
         description="Where the leads of each mode are, on a 2400-series instrument. A mode that "
-                    "is not in it uses the terminals its FRONT/REAR key has selected.")
+                    "is not in it is at the front; with none chosen, all use the terminals "
+                    "that the FRONT/REAR key has selected.")
     #: Strict: a switch that lets an AI agent drive the instrument is true or
     #: false, never a string or a number that happens to read as one.
     allow_agents: StrictBool = Field(
