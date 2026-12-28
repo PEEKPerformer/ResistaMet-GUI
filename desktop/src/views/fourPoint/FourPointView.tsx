@@ -43,7 +43,8 @@ export function FourPointView() {
     <Stage
       split="even"
       // A test's result is of the film that was measured, not of the next one.
-      done={run.own && lastRunEnded?.ok === true && spots.length > 0}
+      // One that does not count is told, too: there it says why.
+      done={run.own && lastRunEnded?.ok === true && (spots.length > 0 || (fp.map?.skipped ?? []).length > 0)}
       ownsPrompt="fpp_current_decision"
       pane={<MapPane fp={fp} photo={photo} selected={selected} onSelect={setSelected} />}
       strip={

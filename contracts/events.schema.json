@@ -1621,6 +1621,18 @@
           "additionalProperties": false,
           "description": "The statistics block of a four-point run, as its file footer has it.\n\n``n`` samples entered the statistics; ``n_excluded`` were flagged and left\nout: held by a limit, so that they record a bound rather than a\nmeasurement, or not known to be what the run asked for.",
           "properties": {
+            "directions_differ": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Directions Differ"
+            },
             "end_reason": {
               "anyOf": [
                 {
@@ -1632,6 +1644,18 @@
               ],
               "default": null,
               "title": "End Reason"
+            },
+            "invalid_reason": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Invalid Reason"
             },
             "n": {
               "title": "N",

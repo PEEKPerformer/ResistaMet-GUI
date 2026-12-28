@@ -330,6 +330,11 @@ class SpotStats(EventModel):
     #: so a reader of the archive can tell a short spot from a whole one.
     #: Absent in files written before it existed.
     end_reason: Optional[str] = None
+    #: Of the ``n``, those in which the reversed current found another resistance
+    #: than a thermal voltage explains. Absent for a run in one direction.
+    directions_differ: Optional[int] = None
+    #: Why the numbers below are no result; absent when they are one.
+    invalid_reason: Optional[str] = None
     rs: QuantityStats
     rho: QuantityStats
     sigma: QuantityStats

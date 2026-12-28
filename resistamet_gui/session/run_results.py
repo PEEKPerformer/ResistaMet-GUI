@@ -9,6 +9,7 @@ from dataclasses import asdict
 from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from ..calculations_sweep import SweepLeg, analyse_sweep
+from .directions import Directions
 from .run_statistics import QUANTITIES, RunStatistics, number
 
 #: The least time between two ``statistics`` events, in seconds of the run:
@@ -62,6 +63,7 @@ class RunResults:
         self._statistics = RunStatistics(mode, columns) if mode in QUANTITIES else None
         self._test_current = (TestCurrent(columns.index('I_meas')) if mode == 'resistance'
                               else None)
+        self._directions = Directions(columns) if 'V_plus' in columns else None
         #: The columns of a sweep are named for what it sourced.
         self._sourced = 'current' if 'I_source' in columns else 'voltage'
         self._legs: Dict[str, SweepLeg] = {}
@@ -81,6 +83,8 @@ class RunResults:
         self._statistics.add(row)
         if self._test_current is not None:
             self._test_current.add(row)
+        if self._directions is not None:
+            self._directions.add(row)
         self._untold = True
         if row[0] - self._told_at >= STATISTICS_INTERVAL_S:
             self._told_at = row[0]
@@ -108,7 +112,8 @@ class RunResults:
             # end_reason lets a map tell a spot that was stopped early from
             # one that ran its course.
             self._guard(lambda: blocks.update(spot_stats={
-                **self._statistics.summary(), 'end_reason': end_reason}))
+                **self._statistics.summary(), 'end_reason': end_reason,
+                **(self._directions.summary() if self._directions else {})}))
         elif self._statistics is not None:
             self._guard(lambda: blocks.update(statistics=self._statistics.summary()))
         if self._test_current is not None:

@@ -2,7 +2,8 @@
 
 The arguments are the backend's own. SIM_IDN is what the instrument answers to
 *IDN?, SIM_IGNORES a setting it takes without effect, SIM_OUTPUT_ON that its
-output is on when it is first spoken to, SIM_READING_S how long each reading takes: a simulated sweep is over at once, so nothing could be
+output is on when it is first spoken to, SIM_LOSES_NEGATIVE that it drives up to
+6.4 mA instead of a negative current past two thirds of its 100 uA range, SIM_READING_S how long each reading takes: a simulated sweep is over at once, so nothing could be
 seen of one that is going.
 
 Two files in the backend's folder are a hand at the bench. A key named in
@@ -24,6 +25,7 @@ KEYS = {
 }
 
 _init, _query = FakeKeithley.__init__, FakeKeithley.query
+_terminals = FakeKeithley._at_the_terminals
 
 
 def _made_to_order(self, *args, **kwargs):
@@ -46,6 +48,14 @@ def _with_a_hand_on_it(self, command):
     return _query(self, command)
 
 
+def _lost_below_zero(self, level, *path):
+    top = self.state['sour_curr_rang']
+    lost = self.state['sour_func'] == 'CURR' and top < 2e-4 and level < -0.66 * top
+    return _terminals(self, -6.4e-3 if lost else level, *path)
+
+
 FakeKeithley.__init__ = _made_to_order
+if os.environ['SIM_LOSES_NEGATIVE']:
+    FakeKeithley._at_the_terminals = _lost_below_zero
 FakeKeithley.query = _with_a_hand_on_it
 runpy.run_module('resistamet_gui.api', run_name='__main__')

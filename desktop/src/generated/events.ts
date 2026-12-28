@@ -438,7 +438,9 @@ export interface SpotCompletePayload {
  * measurement, or not known to be what the run asked for.
  */
 export interface SpotStats {
+  directions_differ?: number | null;
   end_reason?: string | null;
+  invalid_reason?: string | null;
   n: number;
   n_excluded?: number;
   rho: QuantityStats;
