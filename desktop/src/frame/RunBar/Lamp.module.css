@@ -17,7 +17,12 @@
   height: calc(var(--type-lamp) * 1.5);
 }
 
+.words {
+  display: block;
+}
+
 .small {
+  display: block;
   font-size: var(--type-label);
   line-height: 1.2;
   white-space: nowrap;
@@ -44,10 +49,50 @@
   color: var(--ink-2);
 }
 
-/* As quiet as off, but dashed: nobody has asked the instrument. */
+/* As quiet as off, but dashed: no instrument has answered. */
 .lamp[data-edge="unconnected"] {
   border: 1px dashed var(--edge);
   border-bottom: 0;
+}
+
+button.lamp {
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* The whole tab is pressed; this is what says that it can be. */
+.connect {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  min-height: calc(var(--key-height) - 10px);
+  margin-left: var(--space-2);
+  padding: 0 var(--space-3);
+  border-radius: var(--round-key);
+  background: var(--key);
+  box-shadow: 0 2px 0 var(--key-edge);
+  font-size: var(--type-label);
+  font-weight: 600;
+}
+
+button.lamp:hover .connect {
+  background: color-mix(in srgb, var(--key) 86%, var(--ink));
+}
+
+button.lamp:active .connect {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+button.lamp[aria-disabled="true"] {
+  cursor: default;
+}
+
+/* Its place is kept: the bar does not move while it asks. */
+button.lamp[aria-disabled="true"] .connect {
+  visibility: hidden;
 }
 
 /* The limit, too, is read from where the sample is, unless so much is said

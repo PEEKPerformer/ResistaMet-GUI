@@ -250,7 +250,7 @@ test("off is known from a run that reached the instrument, not from one that nev
 });
 
 test("an instrument that was simulated is not taken for the one that is back", () => {
-  const simulated = { address: "GPIB0::24::INSTR", idn: "KEITHLEY INSTRUMENTS INC.,MODEL 2420,SIMULATED,C30", model: "2420", max_source_v: 63, max_source_i: 3.15, max_power_w: 66 };
+  const simulated = { address: "GPIB0::24::INSTR", idn: "KEITHLEY INSTRUMENTS INC.,MODEL 2420,SIMULATED,C30", model: "2420", max_source_v: 63, max_source_i: 3.15, max_power_w: 66, output: null, diagnosis: null };
   const idle = { ...runningStatus("run-1", "ui", "idle"), simulated: true, practice: true };
   setStatus(idle);
   setIdentifiedInstrument(simulated);

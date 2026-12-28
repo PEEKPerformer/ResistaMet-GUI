@@ -82,10 +82,10 @@ test("each operator's runs are filed under their own name", async ({ app, backen
   expect((await backend.dataFile("Grace")).header.user).toBe("Grace");
 });
 
-test("on an ordinary morning nothing is in doubt: the lamp says where the instrument would be", async ({ app }) => {
+test("on an ordinary morning nothing is in doubt: the instrument has said that its output is off", async ({ app }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
-  await expect(app.runBar).toContainText(/GPIB0::24::INSTR\s*Not connected/);
-  await expect(app.runBar).not.toContainText("Unknown");
+  await expect(app.runBar).toContainText(/Output, read back \d[\d:]*\s*Off/);
+  await expect(app.runBar).toContainText("Keithley 2420");
   await app.startRun();
   await expect(app.runBar).toContainText(/On\s*[\d.]+ V/);
   await app.stop();

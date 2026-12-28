@@ -71,6 +71,10 @@ export interface OutputFacts {
   seenOffAt: number | null;
   /** When the instrument last read back off (ms). */
   offAt: number | null;
+  /** It answered, and is a model that is not asked for its output. */
+  unasked: boolean;
+  /** This window is asking who is there. */
+  asking: boolean;
   /** The instrument's address; null while the settings are not read. */
   address: string | null;
   now: number;
@@ -95,8 +99,8 @@ export function outputOf(facts: OutputFacts): Output {
   if (inDoubt) return { state: "unknown", detail: "not confirmed off", mayBeOn: true };
   if (lost) return { state: "unknown", detail: "no contact", mayBeOn: false };
   if (status === null) return { state: "unconnected", connecting: true, where: "Measurement backend" };
-  if (offAt === null) return unconnected(facts, false);
-  return { state: "off", readBack: clockTime(offAt) };
+  if (offAt !== null) return { state: "off", readBack: clockTime(offAt) };
+  return facts.unasked ? { state: "unknown", detail: "not read from this model", mayBeOn: false } : unconnected(facts, facts.asking);
 }
 
 const unconnected = ({ address }: OutputFacts, connecting: boolean): Output => ({ state: "unconnected", connecting, where: address ?? "Instrument" });

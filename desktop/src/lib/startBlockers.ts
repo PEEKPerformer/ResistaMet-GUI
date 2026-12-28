@@ -21,6 +21,9 @@ export interface Blocker {
 
 export interface StartFacts {
   mode: Mode;
+  /** This window is asking who is at the address; the backend's state says it
+   *  too, up to a poll later. */
+  asking: boolean;
   /** Whether the backend answers; null before the first reply. */
   reachable: boolean | null;
   session: (Pick<SessionStatus, "state" | "mode"> & Partial<Pick<SessionStatus, "test">>) | null;
@@ -39,7 +42,7 @@ const CHECKING = "The settings are being checked.";
 export function startBlockers(facts: StartFacts): Blocker[] {
   if (facts.reachable === false) return [{ text: "The measurement backend is not answering." }];
   if (facts.reachable === null) return [{ text: "The measurement backend has not answered yet.", passing: true }];
-  if (facts.session?.state === "identifying") return [{ text: "The instrument is being identified.", passing: true }];
+  if (facts.asking || facts.session?.state === "identifying") return [{ text: "The instrument is being identified.", passing: true }];
   if (facts.session?.state === "nulling") return [{ text: "The leads are being measured.", passing: true }];
   if (runGoing(facts.session)) {
     const { mode, test = null } = facts.session!;

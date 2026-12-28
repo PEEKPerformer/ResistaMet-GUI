@@ -8,16 +8,22 @@ import { Plane } from "../instrument/plane/Plane";
 import { readingFrom } from "../instrument/plane/fromBackend";
 import { contactOf } from "../lib/contact";
 import { lastCheck } from "../lib/checkLog";
-import { formatElapsed } from "../lib/format";
+import { ApiError } from "../lib/apiError";
+import { clockTime, formatElapsed } from "../lib/format";
 import { touchThreshold } from "../lib/outputState";
 import { isContinuous, readingEnds, readingName, runGoing } from "../lib/runState";
 import { runTitle } from "../lib/runTitle";
 import { useRunFacts } from "../state/runFacts";
+import { askInstrument, useInstrumentAsk, type InstrumentAsk } from "../state/instrumentAsk";
 import { getSeries } from "../state/samples";
 import { useSession, type SessionSnapshot } from "../state/session";
+import { showPlace } from "../state/settingsPlace";
 import { useTests, type TestsState } from "../state/tests";
+import { setView } from "../state/ui";
+import { Key } from "../ui";
 import { useApi } from "./AppContext";
 import { useMarking } from "./MarkLabel";
+import { useShell } from "./shell";
 import { useNow } from "./useNow";
 import { useOutput } from "./useOutput";
 import type { RunCommands } from "./useRunCommands";
@@ -29,6 +35,15 @@ export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommand
   const { output, ask, latest, measurement } = useOutput();
   const { status, instrument } = session;
   const { checks } = useTests();
+  const { address } = useShell();
+  const { failed, oddity } = useInstrumentAsk();
+  // Of the address in the lamp, and until something has answered there.
+  const unanswered = output.state === "unconnected" && !output.connecting && failed?.address === address ? failed : null;
+  const strange = output.state === "unknown" && oddity !== null;
+  const toInstrument = () => {
+    showPlace("instrument");
+    setView("settings");
+  };
   const going = runGoing(status);
   const lost = contactOf(session) === "lost";
   const now = useNow(going);
@@ -60,7 +75,8 @@ export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommand
     <RunBar
       output={output}
       drawLamp={drawLamp}
-      facts={going ? runFacts(session, elapsed(latest?.elapsedS ?? null, now), now) : idleFacts(session, checks)}
+      onConnect={() => (address === null ? toInstrument() : void askInstrument(api, address))}
+      facts={going ? runFacts(session, elapsed(latest?.elapsedS ?? null, now), now) : unanswered ? [noAnswer(unanswered)] : idleFacts(session, checks)}
       running={going || (output.state === "unknown" && output.mayBeOn)}
       stopping={stop.asked || status?.state === "stopping"}
       stopFailed={stop.error ?? undefined}
@@ -75,6 +91,7 @@ export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommand
       outOfReach={lost}
       onReach={() => setReached(status?.run_id ?? null)}
     >
+      {unanswered || strange ? <Key onClick={toInstrument}>What to check</Key> : null}
       {field}
     </RunBar>
   );
@@ -96,6 +113,11 @@ function runFacts({ status, runs, runStartedBy }: SessionSnapshot, time: string 
     { label: waiting ? "Waiting for an answer" : runTitle(status!), value: runs.going?.sample ?? "unnamed", name: true },
     ...(time === null || waiting ? [] : [{ label: "Elapsed", value: time }]),
   ];
+}
+
+function noAnswer({ reason, at }: NonNullable<InstrumentAsk["failed"]>): Fact {
+  const title = reason instanceof ApiError ? reason.diagnosis?.title : undefined;
+  return { label: `Asked ${clockTime(at)}`, value: title ?? "No answer", name: true };
 }
 
 /** The instrument as last seen; before that the lamp says where it would be. */

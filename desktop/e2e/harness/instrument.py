@@ -1,8 +1,8 @@
 """The backend with a simulated instrument made to a spec's order.
 
 The arguments are the backend's own. SIM_IDN is what the instrument answers to
-*IDN?, SIM_IGNORES a setting it takes without effect, SIM_READING_S how long
-each reading takes: a simulated sweep is over at once, so nothing could be
+*IDN?, SIM_IGNORES a setting it takes without effect, SIM_OUTPUT_ON that its
+output is on when it is first spoken to, SIM_READING_S how long each reading takes: a simulated sweep is over at once, so nothing could be
 seen of one that is going.
 
 Two files in the backend's folder are a hand at the bench. A key named in
@@ -29,6 +29,7 @@ _init, _query = FakeKeithley.__init__, FakeKeithley.query
 def _made_to_order(self, *args, **kwargs):
     _init(self, *args, **kwargs)
     self._idn = os.environ['SIM_IDN'] or self._idn
+    self.state['outp'] = bool(os.environ['SIM_OUTPUT_ON'])
     if os.environ['SIM_IGNORES']:
         self.ignore(os.environ['SIM_IGNORES'])
     if float(os.environ['SIM_READING_S']):

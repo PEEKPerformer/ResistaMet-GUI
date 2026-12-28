@@ -34,8 +34,15 @@ export const test = base.extend<Fixtures & Options>({
     }
   },
 
-  app: async ({ context, page, backend, browserName }, use) => {
+  app: async ({ context, page, backend, browserName, simulate }, use) => {
     await serveBundle(context);
+    // The window asks for the instrument when it opens. Without --simulate that
+    // would be whatever is on this computer's bus, until practice is on.
+    if (!simulate) {
+      await context.route("**/instruments/identify", async (route) =>
+        (await backend.call("GET", "/session")).practice ? route.continue() : route.fulfill({ status: 503, json: { detail: "Not in a test." } }),
+      );
+    }
     const faults: string[] = [];
     page.on("pageerror", (error) => {
       // WebKit's word for "the plot was resized twice in one frame".

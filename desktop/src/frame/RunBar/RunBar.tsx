@@ -23,6 +23,8 @@ export interface RunBarProps {
   output: Output;
   /** The small plane in the lamp. It draws in currentColor. */
   drawLamp?: Draw | undefined;
+  /** Asks who is at the instrument's address, from the lamp. */
+  onConnect?: (() => void) | undefined;
   /** Mode and sample, elapsed. */
   facts: readonly Fact[];
   /** Something runs, or may be running: Stop is solid. */
@@ -40,15 +42,16 @@ export interface RunBarProps {
   outOfReach?: boolean | undefined;
   /** The person has clicked or tabbed in it. */
   onReach?: (() => void) | undefined;
-  /** Left of the keys: the field for the last mark's label. */
+  /** Left of the keys: the field for the last mark's label, or the way to what
+   *  is wrong with the instrument. */
   children?: ReactNode;
 }
 
 export function RunBar(props: RunBarProps) {
-  const { output, drawLamp, facts, running, stopping = false, stopFailed, onStop, pause, onMark, outOfReach = false, onReach, children } = props;
+  const { output, drawLamp, onConnect, facts, running, stopping = false, stopFailed, onStop, pause, onMark, outOfReach = false, onReach, children } = props;
   return (
     <header className={styles.bar} aria-label="Run" {...ALWAYS_LIVE} onPointerDown={onReach} onFocus={onReach}>
-      <Lamp output={output} draw={drawLamp} />
+      <Lamp output={output} draw={drawLamp} onConnect={onConnect} />
       {stopFailed === undefined ? (
         <dl className={styles.facts} data-running={running}>
           {facts.map(({ label, value, name = false, minor = false, plate = false }) => (

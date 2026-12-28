@@ -33,6 +33,8 @@ const RUNNING: OutputFacts = {
   inDoubt: false,
   seenOffAt: null,
   offAt: null,
+  unasked: false,
+  asking: false,
   address: "GPIB0::24::INSTR",
   now: NOW,
 };
@@ -57,6 +59,14 @@ test("before anything has reached the instrument there is nothing to doubt: not 
   // The first run on its way there; it has turned nothing on yet.
   assert.equal(lampWords(outputOf({ ...RUNNING, energized: false, reading: null })).word, "Connecting");
   assert.equal(lampWords(outputOf({ ...IDLE, status: null })).word, "Connecting");
+});
+
+test("while the window asks who is there it is connecting, and what was read off stays off", () => {
+  assert.equal(lampWords(outputOf({ ...IDLE, asking: true })).word, "Connecting");
+  assert.equal(outputOf({ ...IDLE, asking: true, offAt: NOW }).state, "off");
+  assert.equal(outputOf({ ...IDLE, asking: true, inDoubt: true }).state, "unknown");
+  // A 2450 answers, and is not asked for its output: connected, and not known.
+  assert.deepEqual(lampWords(outputOf({ ...IDLE, unasked: true })), { word: "Unknown", volts: null, small: "Output, not read from this model" });
 });
 
 test("without contact nothing is known to be off, whatever the run was doing", () => {

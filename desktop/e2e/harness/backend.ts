@@ -31,6 +31,8 @@ export interface Instrument {
   idn?: string;
   /** A setting it takes without effect: ":SYST:RSEN". */
   ignores?: string;
+  /** Its output was turned on at the front panel before anybody asked. */
+  outputOn?: boolean;
 }
 
 /** What a profile holds once the question about `volts` was answered "not again
@@ -60,7 +62,7 @@ export class Backend {
     await mkdir(this.folder, { recursive: true });
     // The same port after a restart: a page in a plain browser holds the URL.
     const port = this.url ? new URL(this.url).port : "0";
-    const { ohms = 100, readingS = 0, idn = "", ignores = "" } = this.instrument;
+    const { ohms = 100, readingS = 0, idn = "", ignores = "", outputOn = false } = this.instrument;
     const program = this.simulate ? [join(import.meta.dirname, "instrument.py"), "--simulate", "--sim-resistance", String(ohms)] : ["-m", "resistamet_gui.api"];
     const child = spawn(
       python(),
@@ -77,6 +79,7 @@ export class Backend {
           SIM_READING_S: String(readingS),
           SIM_IDN: idn,
           SIM_IGNORES: ignores,
+          SIM_OUTPUT_ON: outputOn ? "1" : "",
         },
       },
     );

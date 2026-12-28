@@ -11,7 +11,7 @@ import type { Mode } from "../../generated/settings";
 import { MODE_LABEL } from "../../lib/fields";
 import { WIRING } from "../../lib/profileFields";
 import { sideOf, terminalsOf } from "../../lib/terminals";
-import { ApiError } from "../../lib/apiError";
+import { ApiError, reasonText } from "../../lib/apiError";
 import { Drawing, type Draw } from "../../frame";
 import type { ConnectionDiagnosis, InstrumentInfo, ScanReply, VisaBackend } from "../../generated/session";
 import { Plane } from "../../instrument/plane/Plane";
@@ -19,7 +19,8 @@ import { identityOf } from "../../lib/idn";
 import { same } from "../../lib/overridesModel";
 import { wiringOf, type Wiring } from "../../lib/profileEdits";
 import { formatEngineering } from "../../lib/format";
-import { setIdentifiedInstrument, useSession } from "../../state/session";
+import { askInstrument, forgetInstrumentAsk, useInstrumentAsk } from "../../state/instrumentAsk";
+import { useSession } from "../../state/session";
 import { Key, Notice, Reason, Segmented, TextField } from "../../ui";
 import { useForm } from "./form";
 import { Fact, Group, Section } from "./Section";
@@ -36,8 +37,8 @@ export function Instrument() {
   const [typed, setTyped] = useKept<Partial<Wiring>>("wiring", {});
   const [more, setMore] = useState(false);
   const [found, setFound] = useState<ScanReply | null>(null);
-  const [oddity, setOddity] = useState<ConnectionDiagnosis | null>(null);
-  const { busy, failed, error, ask, clear } = useAsk<"scan" | "identify" | "practice">();
+  const own = useAsk<"scan" | "practice">();
+  const last = useInstrumentAsk();
 
   const stored = wiringOf(state.stored?.measurement);
   const wiring: Wiring = { ...stored, ...typed };
@@ -45,8 +46,15 @@ export function Instrument() {
   const simulated = status?.simulated === true;
   const practice = status?.practice === true;
   const free = status?.state === "idle";
+  const busy = own.busy ?? (last.asking ? "identify" : null);
   const held = busy !== null || !free;
   const answered = instrument !== null && instrument.address === stored.gpib_address;
+  // Of what was asked last, here or from the lamp, unless a run has got there since.
+  const failed: unknown = own.failed ?? (answered && last.failed?.address === stored.gpib_address ? null : last.failed?.reason) ?? null;
+  const clear = () => {
+    own.clear();
+    forgetInstrumentAsk();
+  };
   // From the status word that comes with a reading, never from the settings.
   const reported = status?.instrument_state?.reported;
 
@@ -57,34 +65,30 @@ export function Instrument() {
   };
 
   const scan = () =>
-    ask("scan", async () => {
-      setOddity(null);
-      const reply = await api.resources(wiring.visa_library, wiring.gpib_interface);
-      setFound(reply);
+    own.ask("scan", async () => {
+      forgetInstrumentAsk();
+      setFound(await api.resources(wiring.visa_library, wiring.gpib_interface));
     });
-  const identify = (address: string) =>
-    ask("identify", async () => {
-      setOddity(null);
-      const { diagnosis, ...info } = await api.identify(address, wiring.visa_library, wiring.gpib_interface);
-      setIdentifiedInstrument(info);
-      setOddity(diagnosis);
-      // What a search said was about the address before this one.
-      setFound((last) => last && { ...last, diagnosis: null });
-      if (!practice) keep({ ...wiring, gpib_address: address });
-    });
+  const identify = async (address: string) => {
+    own.clear();
+    if (!(await askInstrument(api, address, wiring))) return;
+    // What a search said was about the address before this one.
+    setFound((before) => before && { ...before, diagnosis: null });
+    if (!practice) keep({ ...wiring, gpib_address: address });
+  };
   const practise = (on: boolean) =>
-    ask("practice", async () => {
+    own.ask("practice", async () => {
       setFound(null);
-      setOddity(null);
+      forgetInstrumentAsk();
       await api.practice(on);
-      if (on) setIdentifiedInstrument(await api.identify(stored.gpib_address));
+      if (on) await askInstrument(api, stored.gpib_address);
     });
 
   const fault = failed instanceof ApiError ? failed.diagnosis : null;
   const terminals = terminalsOf(state.stored?.measurement);
   // A scan or an identify that worked may still have something to say: this
   // PC's address is not in the list, what answered is no SourceMeter.
-  const remark = fault ? null : (oddity ?? found?.diagnosis ?? null);
+  const remark = fault ? null : (last.oddity ?? found?.diagnosis ?? null);
   const listed = found?.resources ?? fault?.on_bus ?? [];
 
   return (
@@ -134,9 +138,9 @@ export function Instrument() {
 
       {fault ? (
         <Fault diagnosis={fault} />
-      ) : error ? (
+      ) : failed !== null ? (
         <Notice tone="attention" title="That did not work" action={<Key size="small" onClick={clear}>Close</Key>}>
-          <p>{error}</p>
+          <p>{reasonText(failed)}</p>
         </Notice>
       ) : null}
       {remark ? <Fault diagnosis={remark} /> : null}
@@ -170,7 +174,7 @@ export function Instrument() {
             <Key disabled={held || !wiring.gpib_address.trim() || !changed} onClick={() => void identify(wiring.gpib_address.trim())}>
               Ask, then use
             </Key>
-            <Key disabled={held || !wiring.gpib_address.trim() || !changed} onClick={() => keep(wiring)}>
+            <Key disabled={held || !wiring.gpib_address.trim() || !changed} onClick={() => (clear(), keep(wiring))}>
               Use without asking
             </Key>
             <Key aria-expanded={more} onClick={() => setMore(!more)}>

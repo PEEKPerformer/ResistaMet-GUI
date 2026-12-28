@@ -1,3 +1,4 @@
+import type { Page } from "@playwright/test";
 import { expect, test } from "./harness/test.ts";
 import type { App } from "./harness/app.ts";
 
@@ -60,7 +61,12 @@ test("silenced for today at 40 V, a run at 35 V starts and one at 45 V asks", as
   await expect(app.dialog).toContainText("45 V on the leads");
 });
 
-test("a 4-wire voltage sweep says what a lost sense lead does, and stops asking about that alone", async ({ app, backend }) => {
+/** Nobody has been told what the instrument is, so nothing bounds what a lost
+ *  sense lead can do: the question the window asks when it opens gets no answer. */
+const unidentified = (page: Page) => page.route("**/instruments/identify", (route) => route.fulfill({ status: 503, json: { detail: "no answer" } }));
+
+test("a 4-wire voltage sweep says what a lost sense lead does, and stops asking about that alone", async ({ app, backend, page }) => {
+  await unidentified(page);
   await backend.addOperator("Ada");
   await backend.call("PATCH", "/profiles/Ada", { measurement: { sweep_measurement_type: "4-wire", sweep_stop: 1 } });
   await app.open({ operator: "Ada", sample: "film 3" });
@@ -83,6 +89,7 @@ test("a 4-wire voltage sweep says what a lost sense lead does, and stops asking 
 
 test("a 4-wire sweep to 40 V silences 40 V, and what a lost sense lead does only for that", async ({ app, backend, page }) => {
   await page.setViewportSize({ width: 1024, height: 700 });
+  await unidentified(page);
   await backend.addOperator("Ada");
   await backend.call("PATCH", "/profiles/Ada", { measurement: { sweep_measurement_type: "4-wire", sweep_stop: 40, sweep_step: 10 } });
   await app.open({ operator: "Ada", sample: "film 3" });
@@ -107,6 +114,17 @@ test("a 4-wire sweep to 40 V silences 40 V, and what a lost sense lead does only
   await app.openSettings("Voltage warning");
   await expect(app.main).toContainText("Ada is not asked again today, up to 40 V");
   await expect(app.main).toContainText("Ada is not asked about lost sense leads today, up to 1100 V");
+});
+
+test("a model that is known bounds what a lost sense lead can do", async ({ app, backend }) => {
+  await backend.addOperator("Ada");
+  await backend.call("PATCH", "/profiles/Ada", { measurement: { sweep_measurement_type: "4-wire", sweep_stop: 40, sweep_step: 10 } });
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await expect(app.runBar).toContainText("Keithley 2420");
+  await app.goTo("I-V sweep");
+  await app.startRun();
+  // A 2420's next protection step over 40 V, not the most of the whole family.
+  await expect(app.dialog).toContainText("up to 48 V");
 });
 
 test("a Stop that does not get through is said beside it, with the question open", async ({ app, backend }) => {

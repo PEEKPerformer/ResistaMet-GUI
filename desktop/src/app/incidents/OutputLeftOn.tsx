@@ -1,7 +1,8 @@
 // An output that was turned on and never read back off: its run lost the link,
 // or the program that ran it died, this one or another. The backend remembers
 // it over a crash and lists it until the instrument or a person says that it
-// is off (docs/api.md, An output left on).
+// is off (docs/api.md, An output left on). Or one that was on when it was asked,
+// by a hand at the front panel or by another program.
 
 import { useState } from "react";
 import type { OutputInDoubt } from "../../generated/session";
@@ -50,7 +51,7 @@ export function OutputLeftOn({ address, since }: OutputInDoubt) {
         </>
       }
     >
-      {error ?? `Turned on${since === null ? "" : ` ${when(since)}`} and never read back off.`}
+      {error ?? (since === null ? "It is not known what turned it on." : `Turned on ${when(since)} and never read back off.`)}
     </Notice>
   );
 }

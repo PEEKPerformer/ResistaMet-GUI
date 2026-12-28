@@ -8,6 +8,7 @@
 // changes when something a panel shows changes.
 
 import type { AnyEvent, ConnectionDiagnosis } from "../generated/events";
+import type { IdentifyReply } from "../generated/session";
 import type { Mode } from "../generated/settings";
 import type { InstrumentInfo, SessionStatus, StartRequest } from "../lib/api";
 import { withLine, type LogEntry, type LogLine } from "../lib/logLines.ts";
@@ -44,6 +45,8 @@ export interface SessionSnapshot {
   seenOffAt: number | null;
   /** When the instrument last read back its output off (ms). */
   outputOffAt: number | null;
+  /** It answered, and is a model that is not asked for its output. */
+  outputUnasked: boolean;
   /** The run that last connected to the instrument, and the one that has
    *  turned its output on. */
   connectedRun: string | null;
@@ -96,6 +99,7 @@ const session = newStore<SessionSnapshot>({
   gap: false,
   seenOffAt: null,
   outputOffAt: null,
+  outputUnasked: false,
   connectedRun: null,
   energizedRun: null,
   runStartedBy: null,
@@ -143,6 +147,7 @@ export function backendRestarted(): void {
     runSettings: null,
     fppSelectedCurrent: null,
     outputOffAt: null,
+    outputUnasked: false,
     connectedRun: null,
     energizedRun: null,
     runs: restarted(now().runs),
@@ -193,6 +198,7 @@ export function setStatus(incoming: SessionStatus): void {
     status,
     instrument,
     outputOffAt: swapped ? null : now().outputOffAt,
+    outputUnasked: !swapped && now().outputUnasked,
     backendReachable: true,
     runStartedBy: status.started_by,
     runs: statusSeen(now().runs, status),
@@ -213,10 +219,10 @@ export function setGap(gap: boolean): void {
   if (now().gap !== gap) change({ gap });
 }
 
-/** An Identify from the settings dialog is as good a sighting of the
- *  instrument as a run connecting to it, and the run bar shows either. */
-export function setIdentifiedInstrument(info: InstrumentInfo): void {
-  change({ instrument: info });
+/** An instrument that was asked is as good a sighting of it as a run
+ *  connecting to it, and the run bar shows either. */
+export function setIdentifiedInstrument({ output, diagnosis: _, ...instrument }: IdentifyReply): void {
+  change({ instrument, outputOffAt: output === "off" ? Date.now() : null, outputUnasked: output === null });
 }
 
 function logged(entry: LogEntry): Pick<SessionSnapshot, "log" | "warnings"> {

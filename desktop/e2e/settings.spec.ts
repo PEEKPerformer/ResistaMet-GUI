@@ -117,8 +117,6 @@ test("a silenced voltage warning is called that, and one press ends it", async (
 test("the instrument that answers is named with what it is", async ({ app }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.openSettings("Instrument");
-  await expect(app.main).toContainText("nothing has answered there");
-  await app.main.getByRole("button", { name: "Ask what is there" }).click();
   await expect(app.main).toContainText("Keithley 2420");
   // The simulator's own serial number, and the data sheet's corner of a 2420.
   await expect(app.main).toContainText("9999999");
@@ -157,7 +155,6 @@ test("a search says when this PC's own address is not among what it finds", asyn
 test("an address can be used unasked, and is called unverified until something answers there", async ({ app, backend }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.openSettings("Instrument");
-  await app.main.getByRole("button", { name: "Ask what is there" }).click();
   await expect(app.main).toContainText("Keithley 2420");
   await app.box("Address").fill("GPIB0::9::INSTR");
   await app.main.getByRole("button", { name: "Use without asking" }).click();

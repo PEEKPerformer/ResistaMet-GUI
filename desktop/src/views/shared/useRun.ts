@@ -10,6 +10,7 @@ import type { Overrides } from "../../lib/overridesModel";
 import { runGoing } from "../../lib/runState";
 import { startBlockers, type Blocker } from "../../lib/startBlockers";
 import { runPanelSettings, useSession } from "../../state/session";
+import { useInstrumentAsk } from "../../state/instrumentAsk";
 import { useRefused } from "../../state/refusedText";
 import { sampleStarted } from "../../state/shownRun";
 import { useUi } from "../../state/ui";
@@ -57,10 +58,12 @@ export function useNewRun(mode: Mode): Run {
   const commands = useRunCommands();
   const { overrides, check, checking, retry, test } = settings;
   const refused = useRefused("run");
+  const { asking } = useInstrumentAsk();
   const [ownRun, setOwnRun] = useState<string | null>(null);
 
   const { status } = session;
-  const locked = status !== null && status.state !== "idle";
+  // Not while it is asked who it is, which may be under the operator's hands.
+  const locked = status !== null && status.state !== "idle" && status.state !== "identifying";
   const here = status?.mode === mode && (status.test?.id ?? null) === (test?.definition.id ?? null);
   const running = here && runGoing(status);
   // Null for a run this window did not see start.
@@ -73,6 +76,7 @@ export function useNewRun(mode: Mode): Run {
   const blockers = (own: Blocker[] = []) => [
     ...startBlockers({
       mode,
+      asking,
       reachable: session.backendReachable,
       session: status,
       username: ui.username,

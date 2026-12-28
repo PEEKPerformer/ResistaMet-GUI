@@ -9,6 +9,7 @@ import { contactOf } from "../lib/contact";
 import { outputOf } from "../lib/outputState";
 import { runGoing } from "../lib/runState";
 import { runPanelSettings, useSession } from "../state/session";
+import { useInstrumentAsk } from "../state/instrumentAsk";
 import { useLatestSample, type LatestSample } from "../state/samples";
 import { useShell } from "./shell";
 import { useNow } from "./useNow";
@@ -25,7 +26,8 @@ export function useOutput(): OutputNow {
   const session = useSession();
   const { address } = useShell();
   const sample = useLatestSample();
-  const { status, runs, energizedRun, seenOffAt, outputOffAt } = session;
+  const { asking } = useInstrumentAsk();
+  const { status, runs, energizedRun, seenOffAt, outputOffAt, outputUnasked, instrument } = session;
   const going = runGoing(status);
   const lost = contactOf(session) === "lost";
   const now = useNow(going && (lost || status!.state === "stopping"));
@@ -35,6 +37,9 @@ export function useOutput(): OutputNow {
   const measurement = mode === null ? null : runPanelSettings(session, mode);
   const ask = mode === null || measurement === null ? null : askFor(mode, measurement);
   const volts = latest?.values.voltage;
+  const at = typeof measurement?.gpib_address === "string" ? measurement.gpib_address : address;
+  // What one instrument said is not said of another, at the address set since.
+  const here = at === null || instrument === null || instrument.address === at;
   const output = outputOf({
     status,
     lost,
@@ -45,8 +50,10 @@ export function useOutput(): OutputNow {
     reading: latest && { volts: typeof volts === "number" && Number.isFinite(volts) ? volts : null, below: readingFrom(latest)?.below, at: latest.receivedAt },
     inDoubt: (status?.output_may_be_on ?? []).length > 0,
     seenOffAt,
-    offAt: outputOffAt,
-    address: typeof measurement?.gpib_address === "string" ? measurement.gpib_address : address,
+    offAt: here ? outputOffAt : null,
+    unasked: here && outputUnasked,
+    asking,
+    address: at,
     now,
   });
   return { output, ask, latest, measurement };

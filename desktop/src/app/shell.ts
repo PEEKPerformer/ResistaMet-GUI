@@ -7,6 +7,7 @@ import { runGoing } from "../lib/runState";
 import { useSession } from "../state/session";
 import { useRunCommands, type RunCommands } from "./useRunCommands";
 import { useAddress } from "./useAddress";
+import { useAskAtStart } from "./useAskAtStart";
 import { useStop, type Stop } from "./useStop";
 
 export interface Shell {
@@ -41,5 +42,7 @@ export function useNewShell(): Shell {
       forgetCommands();
     };
   }, [run, forgetStop, forgetCommands]);
-  return { stop, commands, address: useAddress() };
+  const address = useAddress();
+  useAskAtStart(address);
+  return { stop, commands, address };
 }
