@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { SpotMap } from "../generated/maps.ts";
 import { ApiError } from "../lib/apiError.ts";
-import { fetchMap, prepareSpot } from "./spotMap.ts";
+import { editSpot, fetchMap, prepareSpot } from "./spotMap.ts";
 import { getSpots, openMap, setRedo, startNewMap } from "./spots.ts";
 
 const ADA = { user: "ada", sample: "film 3" };
@@ -64,5 +64,49 @@ test("a run is the spot that was on the screen when Start was pressed", async ()
     pick();
     read();
     assert.deepEqual(await spot, { map_id: mapId, index: 4, label: "Spot 4" });
+  }
+});
+
+/** A backend whose replies come when the test lets them, each with the map as
+ *  it was when it was asked. */
+function slowBackend() {
+  const out: (() => void)[] = [];
+  const left: number[] = [];
+  const answer = (mapId: string) => {
+    const now = { map_id: mapId, spots: [1, 2].map((index) => ({ index, excluded: left.includes(index) ? {} : null })) } as unknown as SpotMap;
+    return new Promise<SpotMap>((resolve) => out.push(() => resolve(now)));
+  };
+  const editMap = (mapId: string, _: string, { file }: { file: string }) => (left.push(Number(file)), answer(mapId));
+  return { api: { map: answer, editMap } as unknown as Parameters<typeof editSpot>[0], out };
+}
+const leftOut = () => getSpots().map?.spots?.filter((spot) => spot.excluded).map((spot) => spot.index);
+const leaveOut = (file: number) => ({ file: String(file), action: "exclude" }) as unknown as Parameters<typeof editSpot>[3];
+const arrived = () => new Promise<void>((resolve) => setImmediate(resolve));
+
+test("a map read before a spot was left out does not bring it back", async () => {
+  const mapId = await begun();
+  const { api, out } = slowBackend();
+  const read = fetchMap(api, "ada", mapId);
+  const edit = editSpot(api, "ada", mapId, leaveOut(1));
+  out[1]!();
+  await edit;
+  assert.deepEqual(leftOut(), [1]);
+  out[0]!();
+  await read;
+  assert.deepEqual(leftOut(), [1]);
+});
+
+test("two spots left out one after the other are both out, whichever is answered first", async () => {
+  for (const first of [0, 1]) {
+    const mapId = await begun();
+    const { api, out } = slowBackend();
+    const edits = [editSpot(api, "ada", mapId, leaveOut(1)), editSpot(api, "ada", mapId, leaveOut(2))];
+    out[first]!();
+    await arrived();
+    out[1 - first]!();
+    await arrived();
+    for (const answer of out.slice(2)) answer();
+    await Promise.all(edits);
+    assert.deepEqual(leftOut(), [1, 2]);
   }
 });

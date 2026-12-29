@@ -13,6 +13,11 @@ export class ReplyOrder {
     return this.lastSent;
   }
 
+  /** Whether nothing has been sent since. */
+  isLast(ticket: number): boolean {
+    return ticket === this.lastSent;
+  }
+
   /** Whether the reply holding this ticket is still the newest word. */
   accepts(ticket: number): boolean {
     if (ticket <= this.lastAccepted) return false;
