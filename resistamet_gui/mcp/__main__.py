@@ -40,7 +40,7 @@ def main(argv=None) -> int:
         from .server import build_server
     except ImportError as exc:
         print(f"The MCP server needs the 'mcp' extra (Python 3.10+): "
-              f"pip install \"resistamet-gui[mcp]\" ({exc})", file=sys.stderr)
+              f"pip install -e \".[mcp]\" where the source is ({exc})", file=sys.stderr)
         return 2
 
     backend = Backend(args.connection_file)

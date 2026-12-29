@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "resistamet-gui"
 version = "2.0.0rc12"
-description = "Open-source GUI for electrical characterization with Keithley 2400/2450 sourcemeters and four-point probe analysis"
+description = "The measurement backend of ResistaMet: electrical characterization with Keithley 2400/2450 sourcemeters and four-point probe analysis"
 readme = "README.md"
 license = { file = "LICENSE.md" }
 authors = [
@@ -30,6 +30,7 @@ keywords = [
 ]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
     "Intended Audience :: Science/Research",
     "Intended Audience :: Education",
     "License :: OSI Approved :: MIT License",
@@ -53,6 +54,10 @@ dependencies = [
     "numpy>=1.19.0",
     "pyserial>=3.4",
     "pydantic>=2.0",
+    "fastapi>=0.110",
+    "uvicorn>=0.27",
+    # uvicorn has no WebSocket implementation of its own.
+    "websockets>=13",
 ]
 
 [project.optional-dependencies]
@@ -60,32 +65,28 @@ dev = [
     "pytest>=7.0.0",
     "pytest-cov>=4.0.0",
     "hypothesis>=6.80",
-    "fastapi>=0.110",
-    "uvicorn>=0.27",
-    "websockets>=13",
     "httpx>=0.27",
 ]
 hdf5 = [
     "h5py>=3.0.0",
-]
-api = [
-    "fastapi>=0.110",
-    "uvicorn>=0.27",
-    # uvicorn has no WebSocket implementation of its own.
-    "websockets>=13",
 ]
 # NI GPIB-USB adapters from user space (resistamet_gui/gpib_usb); needs a
 # libusb shared library on the machine as well.
 usb = [
     "pyusb>=1.2",
 ]
-# The MCP server (python -m resistamet_gui.mcp), through which an AI agent
-# drives a running backend. It uses the HTTP client the SDK already brings,
-# httpx2, rather than a second one. The SDK needs Python 3.10+.
+# The MCP server (resistamet-mcp), through which an AI agent drives a running
+# backend. It uses the HTTP client the SDK already brings, httpx2, rather than
+# a second one. The SDK needs Python 3.10+.
 mcp = [
     "mcp>=2,<3; python_version >= '3.10'",
     "httpx2>=2.10; python_version >= '3.10'",
 ]
+
+[project.scripts]
+resistamet-gui = "resistamet_gui.__main__:main"
+resistamet-api = "resistamet_gui.api.__main__:main"
+resistamet-mcp = "resistamet_gui.mcp.__main__:main"
 
 [project.urls]
 Homepage = "https://github.com/PEEKPerformer/ResistaMet-GUI"

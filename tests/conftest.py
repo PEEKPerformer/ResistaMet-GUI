@@ -124,10 +124,7 @@ def _private_agent_connection_file(_private_dir, monkeypatch) -> None:
     advertise itself in the developer's home directory, or find the file of
     a backend the developer has running and decline to start.
     """
-    try:
-        from resistamet_gui.api import agent_access
-    except ImportError:
-        return  # no API extra installed, so nothing here can write the file
+    from resistamet_gui.api import agent_access
 
     monkeypatch.setattr(agent_access, 'default_connection_file',
                         lambda: str(_private_dir / 'connection.json'))
