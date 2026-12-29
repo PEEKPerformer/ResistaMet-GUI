@@ -23,7 +23,8 @@ export function atMost(everyMs: number, run: () => void): Paced {
   };
   const call = () => {
     if (waiting !== null) return;
-    const wait = last + everyMs - Date.now();
+    // Never longer than the interval: the computer's clock can be set back.
+    const wait = Math.min(everyMs, last + everyMs - Date.now());
     if (wait <= 0) now();
     else waiting = setTimeout(now, wait);
   };

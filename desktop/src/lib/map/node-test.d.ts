@@ -3,7 +3,7 @@
 
 declare module "node:test" {
   interface TestContext {
-    mock: { timers: { enable(options: { apis: ("setTimeout" | "Date")[] }): void; tick(ms: number): void } };
+    mock: { timers: { enable(options: { apis: ("setTimeout" | "Date")[]; now?: number }): void; tick(ms: number): void; setTime(ms: number): void } };
   }
   export function test(name: string, fn: (t: TestContext) => void | Promise<void>): void;
 }
