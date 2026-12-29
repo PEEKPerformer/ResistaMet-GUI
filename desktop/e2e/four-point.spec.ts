@@ -11,6 +11,7 @@ import type { Locator, Page } from "@playwright/test";
 import type { App, Remembered } from "./harness/app.ts";
 import type { Backend } from "./harness/backend.ts";
 import { parseDataFile } from "./harness/dataFile.ts";
+import { recordedRun } from "./harness/recordedRuns.ts";
 import { expect, test } from "./harness/test.ts";
 
 const FILM: Remembered = { operator: "Ada", sample: "film 3", view: "four_point" };
@@ -430,6 +431,42 @@ four("a tip off the film keeps Start off", async ({ app, backend, fp }) => {
   expect(await backend.dataFiles("Ada")).toEqual([]);
   await fp.enter("x, mm", "10");
   await expect(fp.start(1)).not.toHaveAttribute("aria-disabled");
+});
+
+four("a film the probe does not fit on is not measured, and the way out is said beside Start", async ({ app, fp, page }) => {
+  await app.open(FILM);
+  await fp.film("circle", { Diameter: "1" });
+  await expect(app.main).toContainText("The probe does not fit on this film.");
+  await expect(app.startButton).toHaveAttribute("aria-disabled", "true");
+  await app.main.getByRole("button", { name: /^The probe does not fit on this film/ }).click();
+  await expect(page.getByRole("combobox", { name: "Film" })).toBeFocused();
+  await fp.film("endless");
+  await expect(fp.start(1)).toBeEnabled();
+});
+
+four("the day's films keep their place when the maps come, and the spots theirs when a spot ends", async ({ app, fp, page, backend }) => {
+  await backend.leaveRuns("Ada", [1, 2].map((index) => recordedRun({ sample: "film 3", at: Math.floor(Date.now() / 1000) - 10 * index, mean: 450, spot: { film: "film-1", index } })));
+  let letGo = (): void => undefined;
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route(/\/maps\?/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await app.open(FILM);
+  const film = page.getByRole("region", { name: "Films, today's samples" }).getByRole("button", { name: /film 3/ });
+  const before = await film.boundingBox();
+  letGo();
+  await expect(app.main.getByRole("region", { name: "Maps of this film" })).toBeVisible();
+  expect(await film.boundingBox()).toEqual(before);
+
+  await fp.readings(40);
+  await fp.start(1).click();
+  const tabs = page.getByRole("radiogroup", { name: "Spots shown as" });
+  await expect(app.main).toContainText(/mean of \d+ readings/);
+  const running = await tabs.boundingBox();
+  await expect(app.main).toContainText("Output is off. Lift the probe.");
+  // The lit frame of a run is 3 px wider than the thin one after it.
+  expect(Math.abs((await tabs.boundingBox())!.y - running!.y)).toBeLessThanOrEqual(3);
 });
 
 four("a long name leaves what the hands do in sight, and stays in its half of the display", async ({ app, fp, page }) => {

@@ -223,6 +223,10 @@
   padding-bottom: var(--space-2);
 }
 
+.basis[data-waiting="true"] {
+  visibility: hidden;
+}
+
 /* --- before the first spot ---------------------------------------------- */
 
 .before {

@@ -5,6 +5,7 @@ import { Caption } from "../../frame";
 import { figuresOf } from "../../lib/continuous/figures";
 import { formatEngineering, toSignificant } from "../../lib/format";
 import { flagText, isOwnLimit } from "../../lib/reading";
+import { uncertaintyWords } from "../../lib/map/correctionWords";
 import { readout } from "../../lib/readout";
 import { useRunFacts } from "../../state/runFacts";
 import { useReadableSample } from "../../state/samples";
@@ -12,6 +13,7 @@ import { useSession } from "../../state/session";
 import { Notice, Readout, Stat, Stats } from "../../ui";
 import { CorrectionLine, Cautions } from "./CorrectionLine";
 import type { FourPoint } from "./useFourPoint";
+import styles from "./fourPoint.module.css";
 
 export function RunningSpot({ fp }: { fp: FourPoint }) {
   const { status } = useSession();
@@ -33,6 +35,10 @@ export function RunningSpot({ fp }: { fp: FourPoint }) {
         note={sample === null ? "before the first reading" : `mean of ${rs?.n ?? 0} readings${flagged > 0 ? `, ${flagged} flagged and left out` : ""}`}
       />
       <Readout reading={{ value: rs?.mean ?? null, u: rs?.u_total }} unit="Ω/sq" />
+      {/* It has its place before there is a ±, or the spots under it would jump. */}
+      <p className={styles.basis} data-waiting={typeof rs?.u_total !== "number"}>
+        {uncertaintyWords(1, 0)}
+      </p>
       <Stats>
         <Stat label="Reading" value={sample === null ? "–" : `${sample.count}${wanted}`} />
         {sd ? <Stat {...sd} /> : null}
