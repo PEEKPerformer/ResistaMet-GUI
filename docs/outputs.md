@@ -176,7 +176,7 @@ Value encoding in both blocks: booleans are `true` / `false`, a missing value is
 
 A reading the instrument could not make, which it reports as `9.9e37` or `9.91e37`, is `NaN` in the file, and its row is flagged in `compliance`. Files up to 2.0.0rc4 have the number itself.
 
-**Crash safety.** Each row is written and `fsync`'d as it arrives, before the next reading is taken. After a crash or a power cut the partial CSV is the recovery artifact: every row up to the crash, without the trailing block. The legacy backend also writes a `.json.tmp` checkpoint, which has the metadata its CSV lacks, every `auto_save_interval` seconds (Settings → File, default 60 s).
+**Crash safety.** Each row is written and `fsync`'d as it arrives, before the next reading is taken. After a crash or a power cut the partial CSV is the recovery artifact: every row up to the crash, without the trailing block. The legacy backend also writes a `.json.tmp` checkpoint, which has the metadata its CSV lacks and leaves the rows to the CSV, every `auto_save_interval` seconds (Settings → File, default 60 s).
 
 An HDF5 run is written as the same CSV and converted when it ends, so a crash leaves a CSV here too. If the conversion fails, the run keeps the finished CSV and says so (a `conversion_failed` warning); a file that could not be compressed is treated the same.
 
