@@ -121,6 +121,10 @@ export function isoDay(seconds: number): string {
  *  spot's own, and its n are readings. */
 export const ofSpots = ({ spots }: RunEntry): boolean => spots.filter(({ spot }) => spot?.counted).length > 1;
 
+/** Whether the words for an uncertainty have its k. A test's can, and the
+ *  resistor check's is the one the person entered; any other is k = 1. */
+export const saysK = (u_is: string): boolean => /\bk = /.test(u_is);
+
 /** The run in one line, for a notebook: what, how much, how, when, by whom,
  *  and the file it can be found in. */
 export function notebookLine(run: RunEntry): string {
@@ -129,7 +133,7 @@ export function notebookLine(run: RunEntry): string {
   const spread = figure?.sd ? `SD ${spreadText(figure.sd, figure.unit)}` : "";
   const of = figure?.n ? (ofSpots(run) ? `mean of ${counted(figure.n, "spot")}` : `n = ${figure.n}`) : "";
   const result = value
-    ? `${lower(figure!.name)} ${value}${detail([figure!.u !== null && figure!.u_is ? `k = 1, ${figure!.u_is}` : "", spread, of])}`
+    ? `${lower(figure!.name)} ${value}${detail([figure!.u !== null && figure!.u_is ? `${saysK(figure!.u_is) ? "" : "k = 1, "}${figure!.u_is}` : "", spread, of])}`
     : `${lower(measuredWith(run))}, no result`;
   return [
     `${run.sample}: ${result}`,

@@ -459,6 +459,17 @@ class TestWarnings:
             'sampling_rate': 0.5, 'nplc': 1.0}, strict=True)
         assert resolved.warnings == []
 
+    @pytest.mark.parametrize('celsius, dopant, warned', [
+        (18.0, 'p', False), (28.0, 'n', False), (17.0, 'n', True), (60.0, 'p', True),
+        (60.0, 'none', False), (None, 'p', False)])
+    def test_silicon_outside_the_temperatures_f84_corrects_from(self, profile, celsius, dopant, warned):
+        """ASTM F84 6.1.6 and Table 5: 18 to 28 C."""
+        resolved = resolve_run_settings(profile, 'four_point', {
+            'fpp_temperature_c': celsius, 'fpp_dopant_type': dopant, 'fpp_thickness_um': 500.0,
+            'sampling_rate': 0.5, 'nplc': 1.0}, strict=True)
+        assert [w.keys for w in resolved.warnings] == warned * [['fpp_temperature_c', 'fpp_dopant_type']]
+        assert resolved.ok
+
     def test_a_moving_filter_in_a_sweep(self, profile):
         """The 2400 user's manual, 7-9: "may yield incorrect results"."""
         def warned(mode, **overrides):

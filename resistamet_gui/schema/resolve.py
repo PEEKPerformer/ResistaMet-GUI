@@ -30,12 +30,13 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, ConfigDict
 
-from ..calculations import four_point_power_level, four_point_worst_case_power_w
+from ..calculations import (four_point_power_level, four_point_worst_case_power_w,
+                            outside_f84_temperatures)
 from ..calculations_sweep import points_one_way
 from ..constants import MAX_SWEEP_POINTS, MODE_DISPLAY_NAMES, MODE_TIMING_OVERRIDES
 from ..data_export import cable_null_in_force, why_not_moving
 from ..formatting import (CABLE_NULL_IN_4_WIRE, format_power, four_point_power_warning,
-                          repeat_filter_note)
+                          repeat_filter_note, silicon_temperature_note)
 from ..timing import TimingSettings
 from .settings_common import (
     AgentLimitSettings,
@@ -556,6 +557,10 @@ def _warnings(m_cfg: Dict[str, Any], mode: str, failed: set,
                 message=four_point_power_warning(worst_case, warn_w,
                                                  m_cfg.get('fpp_current'))
                 + " The run will warn and go on."))
+    extrapolated = outside_f84_temperatures(m_cfg) if mode == 'four_point' else None
+    if extrapolated is not None:
+        warnings.append(SettingsWarning(keys=['fpp_temperature_c', 'fpp_dopant_type'],
+                                        message=silicon_temperature_note(extrapolated)))
     if mode == 'sweep' and m_cfg.get('stop_on_compliance'):
         warnings.append(SettingsWarning(
             keys=['stop_on_compliance', 'sweep_direction'],

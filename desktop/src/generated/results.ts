@@ -56,7 +56,8 @@ export interface RunEntry {
  * The one number a run is listed by.
  *
  * ``u`` is one standard uncertainty and ``u_is`` what of: the instrument's
- * accuracy, the scatter about a line, both. ``sd`` is the spread of the
+ * accuracy, the scatter about a line, both. Where ``u_is`` names a ``k``,
+ * ``u`` is that many of them: a test's result has the test's own. ``sd`` is the spread of the
  * ``n`` readings, or of a film's spots. ``worked_out``: the file records no
  * result, and this one is from its rows.
  */

@@ -248,6 +248,16 @@ class TestAFilm:
         assert 'between the spots' in film.figure.u_is
         assert (film.sample, film.started_at, film.doubts) == ('wafer C', STARTED + 3, [])
 
+    def test_says_what_its_mean_is_known_to_be_off_by(self, index, tmp_path, ana):
+        for i, error in enumerate((0.004, 0.036), start=1):
+            film = spot('film-1', i)
+            film['header'].update({'spot.relative_error_rows': error, 'spot.edge_warn_pct': 1.0})
+            write(ana, 'four_point', at=STARTED + i, **film)
+        film, = listed(index, tmp_path)
+        assert film.doubts == ['reads 2 % high, place or size not corrected for']
+        assert [s.doubts for s in film.spots] == [
+            [], ['reads 3.6 % high, place or size not corrected for']]
+
     def test_a_spot_measured_again_counts_once(self, index, tmp_path, ana):
         write(ana, 'four_point', at=STARTED, **spot('film-1', 1, 999.0))
         write(ana, 'four_point', at=STARTED + 1, **spot('film-1', 2, 460.0))

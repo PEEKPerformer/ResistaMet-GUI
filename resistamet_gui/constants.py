@@ -278,6 +278,10 @@ FPP_AUTOSELECT_COMPLIANCE_HEADROOM = 0.5
 # were at another level and usually on another source range.
 FPP_AUTOSELECT_DISCARD_READINGS = 3
 
+# ASTM F84 §6.1.6 and Table 5: the temperatures its coefficients for silicon
+# are for, °C (also NIST SRM 2541 to 2547, certificates).
+F84_SILICON_TEMPERATURES_C = (18.0, 28.0)
+
 # ASTM F76 §11.1 homogeneity criterion: |rho_A - rho_B| / rho_avg at most
 # this, in percent. calculations_vdp applies it and a file's summary states it.
 F76_HOMOGENEITY_TOLERANCE_PCT = 10.0

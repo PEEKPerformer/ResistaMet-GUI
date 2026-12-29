@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { endingOf, figureWords, flagsIn, measuredWith, notebookLine, settingsLine, settingWords } from "./words.ts";
+import { basisOf } from "./stats.ts";
 import { flagText } from "../reading.ts";
 import { entry, figure, spotEntry } from "./entry.fixture.ts";
 
@@ -61,6 +62,12 @@ test("the line for a notebook can be traced to its file", () => {
     "C: sheet resistance 450.00 Ω/sq (SD 10 Ω/sq; mean of 3 spots); 2026-12-27 14:36, Ana; 3 files from 1_C_4PP_1mA.csv",
   );
   assert.match(notebookLine(entry({ figure: null, doubts: ["at the limit"] })), /^wafer A3: resistance, no result; at the limit;/);
+});
+
+test("an uncertainty that says its own k is not called k = 1", () => {
+  const checked = entry({ figure: figure({ name: "Deviation from nominal", value: 0.03, u: 0.12, unit: "%", sd: null, n: null, u_is: "k = 2 times the scatter of the mean" }) });
+  assert.match(notebookLine(checked), /^wafer A3: deviation from nominal 0\.03 ± 0\.12 % \(k = 2 times the scatter of the mean\);/);
+  assert.equal(basisOf(checked), "± k = 2 times the scatter of the mean");
 });
 
 

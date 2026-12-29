@@ -91,7 +91,7 @@ function Result({ result, sample, path, children }: { result: VdpResultPayload; 
       {over ? <Notice tone="attention" title={`${verdict.label}; ${verdict.detail}.`}>A contact, a wrong lead, drift or heating.</Notice> : null}
       {children}
       <p className={styles.basis}>
-        A against B checks contacts, wiring, linearity and drift, not uniformity. ± k = 1{given ? ", thickness exact" : ""}.
+        A against B checks contacts, wiring, linearity and drift, not uniformity. ± k = 1, current{given ? " and thickness" : ""} taken as exact.
       </p>
     </ResultCard>
   );

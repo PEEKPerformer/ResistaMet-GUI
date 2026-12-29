@@ -253,7 +253,7 @@ export interface FourPointSettings {
    */
   fpp_temperature_c?: number | null;
   /**
-   * 0 = not given: sheet resistance only, no resistivity or conductivity (fpp_model semi_infinite does not use it). With the ASTM F84 corrections no sheet resistance either: their thickness factor needs it.
+   * 0 = not given: sheet resistance only, no resistivity or conductivity (fpp_model semi_infinite does not use it), and with the ASTM F84 corrections no thickness factor in the sheet resistance.
    */
   fpp_thickness_um?: number;
   /**
@@ -954,7 +954,7 @@ export const FIELD_META: Record<string, Record<string, FieldMeta>> = {
       "min": 0,
       "max": 5000,
       "default": 0,
-      "description": "0 = not given: sheet resistance only, no resistivity or conductivity (fpp_model semi_infinite does not use it). With the ASTM F84 corrections no sheet resistance either: their thickness factor needs it."
+      "description": "0 = not given: sheet resistance only, no resistivity or conductivity (fpp_model semi_infinite does not use it), and with the ASTM F84 corrections no thickness factor in the sheet resistance."
     },
     "fpp_voltage_compliance": {
       "type": "number",

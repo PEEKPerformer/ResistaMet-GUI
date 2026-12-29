@@ -81,6 +81,16 @@ class TestTheTable:
         assert (row['operator'], row['ended'], row['file']) == ('Ana', 'user_stop', str(path))
         assert row['sha256'] == hashlib.sha256(path.read_bytes()).hexdigest()
 
+    def test_it_does_not_call_every_uncertainty_a_standard_one(self, runs, tmp_path):
+        """The resistor check's is k times it, with the k somebody entered."""
+        write(tmp_path / 'Ana', end={
+            'test_result.headline': 'Deviation from nominal', 'test_result.valid': True,
+            'test_result.value': 0.03, 'test_result.unit': '%', 'test_result.uncertainty': 0.12,
+            'test_result.uncertainty_is': 'k = 2 times the scatter of the mean'})
+        head, (row,) = self.read(as_table(runs(), None, datetime.now()))
+        assert (float(row['u']), row['u_is']) == (0.12, 'k = 2 times the scatter of the mean')
+        assert head['u'].endswith('k = 1 unless u_is says another k')
+
     def test_runs_with_other_settings_leave_the_cell_empty(self, runs, tmp_path):
         write(tmp_path / 'Ana', header={'params.cable_null_ohm': 0.12})
         write(tmp_path / 'Ana', 'vdp', at=STARTED + 1)

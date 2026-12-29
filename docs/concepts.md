@@ -72,10 +72,10 @@ Lives in the Keithley itself (no per-reading GPIB round-trip), so it's much fast
 
 When measuring resistance, the Keithley 2400 family has a dedicated higher-accuracy column in its datasheet (the "Enhanced Accuracy" column on p. 7 of 1KW-2798-3, April 2021). It's active when:
 
-- Source-readback is ON (ResistaMet always requests `:FORM:ELEM VOLT,CURR,RES,STAT` so V and I come back alongside R)
+- Source-readback is ON. ResistaMet does not set it, and in the ohms function the 2400 and the 2420 answer the programmed current, not a measured one (bench, December 2026), so that this condition is met is not shown
 - Offset-compensated ohms is ON (`:SENS:RES:OCOM ON`)
 
-The "Offset-compensated ohms" technique sources +I, measures V₊; sources −I, measures V₋; reports `R = (V₊ − V₋) / (2·I)`. This cancels any thermoelectric EMF in the circuit (the steady DC offset that fights you when measuring low-R DUTs).
+The "Offset-compensated ohms" technique measures V₁ at the set current and V₂ at zero, and reports `R = (V₁ − V₂) / (I₁ − I₂)` (2400 user's manual, 4-8). This cancels any thermoelectric EMF in the circuit (the steady DC offset that fights you when measuring low-R DUTs).
 
 Cost: each reading takes ~2× longer (two source/measure cycles instead of one). The sampling-rate cap halves automatically when Enhanced R is on.
 

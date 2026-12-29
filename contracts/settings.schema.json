@@ -570,7 +570,7 @@
         },
         "fpp_thickness_um": {
           "default": 0.0,
-          "description": "0 = not given: sheet resistance only, no resistivity or conductivity (fpp_model semi_infinite does not use it). With the ASTM F84 corrections no sheet resistance either: their thickness factor needs it.",
+          "description": "0 = not given: sheet resistance only, no resistivity or conductivity (fpp_model semi_infinite does not use it), and with the ASTM F84 corrections no thickness factor in the sheet resistance.",
           "maximum": 5000.0,
           "minimum": 0.0,
           "title": "Fpp Thickness Um",
