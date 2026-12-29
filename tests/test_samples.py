@@ -79,3 +79,12 @@ class TestTheValuesAroundAResistance:
         data, flag, _ = _read(parser, 0.02)
         row, _ = build_row(mode, 0.0, data, flag, '', SETTINGS, 1.0, False, '2400', None)
         assert row[get_column_config(mode, {})[0].index('R_calc')] == data['resistance']
+
+
+def test_a_reading_that_is_not_a_number_is_quoted_in_the_log():
+    sink = ListSink()
+    _data, flag, _ = parse_resistance(
+        ['nan', 'nan', 'nan', '0'], 0, False, SETTINGS, 1.0, '2400',
+        ResistanceState(cable_null=0.0), EventEmitter(sink), reading_str='nan,nan,nan,0')
+    assert any('nan,nan,nan,0' in event.payload['message'] for event in sink.of_type('log'))
+    assert flag == 'OK'

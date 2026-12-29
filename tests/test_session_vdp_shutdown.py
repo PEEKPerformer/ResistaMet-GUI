@@ -106,8 +106,10 @@ class TestEveryExitAfterTheFileIsOpen:
         driven = _Driven(tmp_path)
         driven.wait_for_prompt()
         driven.run.stop_measurement()
-        messages = [e.payload['message'] for e in driven.join().of_type('log')]
-        assert "vdP measurement aborted by user" in messages
+        sink = driven.join()
+        _check_closed_properly(sink, fake_rm, 'user_stop', rows=0)
+        assert "vdP measurement aborted by user" in [e.payload['message'] for e in sink.of_type('log')]
+        assert sink.of_type('error') == []
 
     def test_a_read_that_fails(self, fake_rm, tmp_path, monkeypatch):
         from resistamet_gui._simulator import FakeKeithley

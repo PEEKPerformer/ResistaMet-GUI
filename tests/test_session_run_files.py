@@ -28,6 +28,18 @@ def _open(tmp_path, output=None, **options):
         username='alice', sample_name='s', instrument_idn='', start_time=time.time(), **options)
 
 
+@pytest.mark.parametrize('name, expected', [
+    ('../../etc/passwd', 'etcpasswd'),
+    ('../../../bob', 'bob'),
+    ('..\\..\\win', 'win'),
+    ('/abs/path', 'abspath'),
+    ('..', 'unnamed'),
+    ('Anna Lee', 'Anna_Lee'),
+])
+def test_a_name_cannot_lead_out_of_the_data_folder(name, expected):
+    assert run_files.sanitize_path_component(name) == expected
+
+
 def test_a_failure_after_the_exporter_exists_finalizes_it(tmp_path, monkeypatch):
     made = _Exporter()
     monkeypatch.setattr(run_files, 'make_exporter', lambda **kwargs: made)
