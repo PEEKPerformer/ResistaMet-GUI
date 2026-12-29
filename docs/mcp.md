@@ -1,27 +1,29 @@
 # AI agents (MCP)
 
-`python -m resistamet_gui.mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server. With it an AI agent such as Claude Code or Claude Desktop can carry a measurement from start to finish: find the instrument, choose and check the settings, start the run, follow it, stop it and read the results. It does so through the [backend API](api.md), with a token of its own, so it is held to rules a person sets and refused what only a person at the bench can do.
+`resistamet-mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server. With it an AI agent such as Claude Code or Claude Desktop can carry a measurement from start to finish: find the instrument, choose and check the settings, start the run, follow it, stop it and read the results. It does so through the [backend API](api.md), with a token of its own, so it is held to rules a person sets and refused what only a person at the bench can do.
 
-Status: built on the development branch and tested against the in-package simulator, through the MCP Python SDK's in-memory client and over stdio. Not yet used on hardware or with a model in the loop. The design is in [`docs/design/mcp_layer.md`](https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/docs/design/mcp_layer.md).
+It has been tested against the simulator only, through the MCP Python SDK's own client and over stdio, and not on an instrument. The design is in [`docs/design/mcp_layer.md`](https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/docs/design/mcp_layer.md).
 
 ## How it fits
 
 ```
  MCP client (Claude Code, Claude Desktop, …)
         │ stdio
- python -m resistamet_gui.mcp            the MCP server: a thin HTTP client
+ resistamet-mcp                          the MCP server: a thin HTTP client
         │ HTTP, agent token
- backend (desktop app, or python -m resistamet_gui.api)
+ backend (desktop app, or resistamet-api)
         │ HTTP + WebSocket, ui token
  desktop window                          the person at the bench
 ```
 
-The MCP client starts the MCP server. The MCP server does not start a backend: it uses the one that is running, found through the [connection file](api.md#agent-access) the backend writes while agent access is on. A backend an agent started itself would have no window, and the prompts only a person can answer would go unanswered. The MCP server holds no instrument and talks no SCPI; everything goes through the same routes the desktop app uses, and the PySide6 window is not involved.
+The MCP client starts the MCP server. The MCP server does not start a backend: it uses the one that is running, found through the [connection file](api.md#agent-access) the backend writes while agent access is on. A backend an agent started itself would have no window, and the prompts only a person can answer would go unanswered. The MCP server holds no instrument and talks no SCPI; everything goes through the same routes the desktop app uses.
 
 ## Install
 
+In a checkout of the repository:
+
 ```bash
-pip install -e ".[mcp]"        # the MCP SDK (Python 3.10 or later)
+pip install -e ".[mcp]"
 ```
 
 The desktop app's bundled backend does not include the MCP server. Install it into a Python environment as above, whichever backend you use.
@@ -31,18 +33,18 @@ The desktop app's bundled backend does not include the MCP server. Install it in
 Agent access is off by default. Turn it on in one of two ways:
 
 - **Desktop app:** Settings → AI agents → *Allow AI agents to connect*. This is stored for this PC.
-- **Bare backend:** `python -m resistamet_gui.api --allow-agents --config config.json` (add `--simulate` to try it without an instrument). This lasts as long as that process.
+- **Bare backend:** `resistamet-api --allow-agents --config config.json` (add `--simulate` to try it without an instrument). This lasts as long as that process.
 
 Either way the backend writes `~/.resistamet/api/connection.json`, readable by you only, and removes it when it stops or access is turned off. Turning access off withdraws the agent's token at once. If the MCP server finds no backend, its tools say so and say how to turn access on.
 
 ## Configure the MCP client
 
-Use the Python that has the `mcp` extra installed: the one from your virtual environment, by its full path.
+Give the command from the virtual environment with the `mcp` extra, by its full path.
 
 **Claude Code:**
 
 ```bash
-claude mcp add resistamet -- /path/to/venv/bin/python -m resistamet_gui.mcp
+claude mcp add resistamet -- /path/to/venv/bin/resistamet-mcp
 ```
 
 **Claude Desktop:** add the server to `claude_desktop_config.json` (macOS: `~/Library/Application Support/Claude/`, Windows: `%APPDATA%\Claude\`) and restart the app:
@@ -51,14 +53,13 @@ claude mcp add resistamet -- /path/to/venv/bin/python -m resistamet_gui.mcp
 {
   "mcpServers": {
     "resistamet": {
-      "command": "/path/to/venv/bin/python",
-      "args": ["-m", "resistamet_gui.mcp"]
+      "command": "/path/to/venv/bin/resistamet-mcp"
     }
   }
 }
 ```
 
-On Windows the command is `C:\\path\\to\\venv\\Scripts\\python.exe`.
+On Windows the command is `C:\\path\\to\\venv\\Scripts\\resistamet-mcp.exe`.
 
 Options: `--connection-file PATH` reads a connection file other than the default, and `--audit-dir PATH` puts the [audit log](#audit-log) elsewhere. The server logs to stderr; stdout carries the protocol.
 
@@ -130,6 +131,9 @@ The backend applies these to the agent's token whatever the MCP server does ([AP
 - **Provenance.** Every run an agent starts has `started_by: agent` in its data file header, set by the backend from the token, and `client.name: resistamet-mcp`. The desktop app marks such a run.
 
 Stopping is never restricted: the agent can stop any run, and so can the person.
+
+!!! warning "An agent with a shell on this PC is not held by these rules"
+    They hold an agent that has the tools above and nothing else. One that can also run commands or edit files under your account, as Claude Code can, is able to change `~/.resistamet/machine.json`, where the limits are, to start a backend of its own, or to talk to the instrument directly. Let such an agent run no command you have not read while an instrument is connected.
 
 ## Audit log
 

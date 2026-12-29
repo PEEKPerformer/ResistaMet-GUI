@@ -1,6 +1,8 @@
-# Data outputs
+# Data files
 
-Every run writes one file (a pair in legacy mode) into `<data_directory>/<sanitized-username>/`. The files are the record of a measurement: the PySide6 window, the desktop app and a script driving the [API](api.md) all write them through the same code, so everything on this page holds whichever client started the run.
+Every run writes one file (a pair in legacy mode) into `<data_directory>/<sanitized-username>/`. The files are the record of a measurement. The app and a script that uses the [API](api.md) write the same ones.
+
+If you only want to open a file in Excel or Origin: it is a table with commas ([how to import it](#reading-the-data-back)). The lines before the table, which begin with `#`, say how it was measured; the lines after it give the result. What the columns mean is under [Per-mode columns](#per-mode-columns).
 
 ## File names
 
@@ -11,7 +13,8 @@ Every run writes one file (a pair in legacy mode) into `<data_directory>/<saniti
 - `unix_timestamp` is whole seconds, UTC, taken when the file is opened.
 - `mode_tag` is `R`, `VSRC`, `ISRC`, `4PP` or `vdP`. An I-V sweep has no tag of its own and is written as `DATA`.
 - `source_value_str` is the source level: `1.00mA`, `0.500V`, `1.00mA_delta` (four-point delta mode), `sweep_0.0to1.0`, and `auto` for a resistance run in auto range, where the instrument chooses the current. A level too small for those decimals is given in the next smaller unit that shows it: `1.00uA`, `0.250mV`.
-- Username and sample name are sanitized before they touch the filesystem: path separators and `..` are removed, and every character that is not alphanumeric, `-` or `_` becomes `_`.
+- Username and sample name are sanitized before they touch the filesystem: path separators and `..` are removed, and every character that is not alphanumeric, `-` or `_` becomes `_`. An operator whose name Windows keeps for a device (`Con`, `Aux`) has a folder with a `_` after it.
+- Windows opens paths of up to 259 characters. A run whose file would have a longer one is refused before the output comes on.
 
 Examples: `1789858503_api-demo_R_auto.csv`, `1794850152_wafer-07_4PP_1.00mA.csv`, `1789860000_diode_DATA_sweep_0.0to1.0.csv`.
 
@@ -19,7 +22,7 @@ A run on the desktop app's [practice instrument](desktop.md#a-simulated-instrume
 
 Two properties a parser can rely on:
 
-- **The source value stays in the name.** The extension is appended to the base name, so the dot in `1.00mA` or `0.500V` is kept. Releases up to 1.12.3 replaced everything after the last dot, and the same run came out as `..._4PP_1.csv`.
+- **The source value stays in the name.** The extension is appended to the base name, so the dot in `1.00mA` or `0.500V` is kept. Version 1 replaced everything after the last dot, and the same run came out as `..._4PP_1.csv`.
 - **A run never writes over an existing file.** The timestamp has one-second resolution, so two runs of one sample inside the same second ask for the same name. The second gets `-2` appended to the base name (`..._4PP_1.00mA-2.csv`), the third `-3`, and so on. The files are created in exclusive mode; if another process takes the name between the check and the open, the run moves on to the next number.
 
 A four-point run that belongs to a map also refreshes `<map_id>_map.json` in the same directory; see [Map summary](#map-summary).
@@ -34,7 +37,7 @@ A four-point run that belongs to a map also refreshes `<map_id>_map.json` in the
 
 `<base>` is the name built above. The format version, `3.0` for the CSV and HDF5 backends and `1.0` for the legacy pair, is in the metadata: it goes up when a key gets another name or meaning, or a file another structure ([what each version changed](#what-changed-between-format-versions)).
 
-The legacy pair carries the header metadata in its JSON, but four-point maps are assembled only from the CSV and HDF5 files.
+The metadata of the legacy pair is in its JSON only. Results and four-point maps take it from there, so keep the two files together: from the CSV alone they have the rows, and the sample and the mode from its name.
 
 ## CSV layout
 
@@ -113,7 +116,7 @@ A four-point run on a simulated instrument, started through a headless session w
 # spot.relative_error_rows: 0.010650440221050994
 # spot.edge_clearance_s: 5.783464566929132
 # warnings.1.code: spot_near_edge
-# warnings.1.message: Spot 'east edge' is 5.8 s from the edge: the geometry factor this run applies (4.517) differs from the factor at the spot (4.469) by 1.1 % (threshold 1 %). No position correction is applied.
+# warnings.1.message: Spot 'east edge' is 5.8 tip spacings from the edge, where the geometry factor is 1.1 % off. This run uses 4.517, at the spot it is 4.469. No position correction is applied (warned above 1 %).
 # warnings.1.at: 2026-12-27T09:30:36.273-05:00
 # warnings.1.count: 1
 # client.name: docs-example
@@ -184,7 +187,7 @@ On a drive that has no `fsync` (some network drives) a run says so when it start
 
 A row the disk does not take is tried once more, then reported, and whatever part of it got in is removed. Three in a row end the run as `write_error`; a van der Pauw run ends at the first.
 
-A run whose file or folder was moved or deleted while it went on ends as `write_error`, with the path where the file no longer is. Until then the auto-save warns of it.
+A run whose file or folder was moved or deleted while it went on, or whose file a sync program replaced with another copy, ends as `write_error`, with the path where its file no longer is. Until then the auto-save warns of it. (Windows allows none of these while the file is open.)
 
 A file that was cut short shows it:
 
@@ -271,7 +274,7 @@ Every warning and error of the run, and every question it asked, numbered throug
 | `answers.N.kind`, `.question` | The voltage question, a wiring of a van der Pauw run, the current finder's, a test's |
 | `answers.N.answer`, `.by`, `.at` | The choice (`none` when nobody answered), who made it (`ui`, a person at a window, or `agent`), and when |
 
-What happens after the footer is written, such as an output that could not be confirmed off, is in the run's events and log only. The PySide6 window asks about a hazardous voltage before it starts the run, so its files do not have that answer.
+What happens after the footer is written, such as an output that could not be confirmed off, is in the run's events and log only.
 
 ### `test.*` — which test the run carried out
 
@@ -283,7 +286,7 @@ The test, its version and hash, what was entered for it, every departure from wh
 |---|---|
 | `client.name`, `client.version` | Self-reported by the client that called `POST /session/start` (or passed `client=` to `MeasurementSession.start`). The desktop app sends `resistamet-desktop` and its package version. |
 
-The block is absent when no client was named, which is the case for every run the PySide6 window starts. It is provenance, not authentication. `software_version` is always the backend's own version.
+The block is absent when no client was named. It is provenance, not authentication. `software_version` is always the backend's own version.
 
 ### `started_by` — which role started the run
 
@@ -291,11 +294,11 @@ The block is absent when no client was named, which is the case for every run th
 |---|---|
 | `started_by` | The [role](api.md#token-and-roles) of the token that called `POST /session/start`: `ui` for the desktop app, `agent` for an AI agent. Written after the `client.*` block, as `# started_by: agent`. |
 
-The server takes it from the token, never from the request, so unlike `client.*` a client cannot choose it ([Who started a run](api.md#who-started-a-run)). The line is absent from runs that do not go through the API, which includes every run the PySide6 window starts.
+The server takes it from the token, never from the request, so unlike `client.*` a client cannot choose it ([Who started a run](api.md#who-started-a-run)). The line is absent from runs that do not go through the API.
 
 ### `spot.*` — four-point runs that carry a spot
 
-Written when the run was started with a spot: every four-point run from the PySide6 window (label and index, no position), and any API run whose request has a `spot`. Absent otherwise. See [Concepts → Spots and maps](concepts.md#spots-and-maps).
+Written when the run was started with a spot: every four-point run of the desktop app, and any API run whose request has a `spot`. Absent otherwise. See [Concepts → Spots and maps](concepts.md#spots-and-maps).
 
 | Key | Unit | Meaning |
 |---|---|---|
@@ -408,7 +411,7 @@ Then one group per derived quantity, `spot_stats.rs.*` (Ω/□), `spot_stats.rho
 | `u_inst` | Instrument floor: `|mean|` times the mean over the rows of σ_R/R, where σ_R/R is the RSS of the row's σ_V/V and σ_I/I: the voltage-measurement accuracy at the run's NPLC (of the pinned range when auto range was off) and the current-**source** accuracy, for the detected model. These are the two the rows' `V_unc_V` and `I_unc_A` columns carry. The same relative floor serves all three quantities. Does not fall with more samples. |
 | `u_total` | `√(u_stat² + u_inst²)`, GUM §5.1.2 |
 
-`u_stat`, `u_inst` and `u_total` are the values `calculations.four_point_combined_uncertainty` returns, the function the PySide6 result panel has always used, evaluated over the rows that are not in compliance. All are in the unit of their quantity. With no finite value every field but `n` is `NaN`.
+`u_stat`, `u_inst` and `u_total` are the values `calculations.four_point_combined_uncertainty` returns, evaluated over the rows that are not in compliance. All are in the unit of their quantity. With no finite value every field but `n` is `NaN`.
 
 In the example, `u_inst` (1.36 Ω/□) dwarfs `u_stat` (0.037 Ω/□) because 12.5 mV on the 200 mV range is dominated by the range's offset specification. That is the simulated setup, not a property of the format.
 
@@ -427,7 +430,7 @@ Each has `n`, `mean`, `sd`, `rsd_pct`, `min`, `max`, `drift` and `u_drift`, whic
 
 ### `current_used.*` — resistance runs
 
-The current the run measured with, from its own `I_meas` column: `first_A`, `last_A`, and `changes`, each with its data row (`row 41: 0.01 to 0.001 A`, the first 20; `changes_not_listed` counts the rest). In auto range the instrument chooses the current by its ohms range, a decade or more apart, so a change is a factor of two.
+The current the run measured with, from its own `I_meas` column (`from`): `first_A`, `last_A`, and `changes`, each with its data row (`row 41: 0.01 to 0.001 A`, the first 20; `changes_not_listed` counts the rest). In auto range the instrument chooses the current by its ohms range, a decade or more apart, so a change is a factor of two.
 
 ### `sweep_incomplete.*` — a sweep that sent too few points
 
@@ -520,7 +523,7 @@ A map is the set of four-point runs in one user directory whose headers carry th
 | `spots[]` | One entry per spot index, in index order: the header's `spot.*` values, `sample`, `started_at`, the run's `file` name and its `spot_stats` block as `stats`. |
 | `spots[].superseded` | The runs this one replaced, newest first. They stay on disk and are not used. A later run with the same index replaces the one before. Three do not: a run whose settings had moved never stands for a spot by itself, an AI agent's run does not replace a person's, and a run that was stopped early or failed needs at least as many readings that count, unless the one before was left out or an AI agent's. With a target of 0 readings, stopping is not early. "Later" is decided by the Unix stamp in the file name, then `started_at`, then the `-N` suffix. |
 | `rs`, `rho`, `sigma` | Spread between spots: `n`, `mean`, sample `sd` and `rsd_pct` over the spots' means, each spot counting once, and `u`, one standard uncertainty (k = 1) of `mean`: `√((sd/√n)² + ū²)`, with `ū` the plain average of the spots' `u_inst` ([why](concepts.md#uncertainty-instrument-vs-statistical-vs-combined)). `sd` and `u` need two spots, and `u` is `null` too where a spot has no `u_inst`. Probe spacing, thickness and position are not in it. |
-| `skipped[]` | `{file, reason, index}` for the other runs that name the map. With an `index` the run could stand for that spot and does not: `of another sample, …`, `measured by an agent`, `stopped after 4 of 20 readings`, `failed after 4 of 20 readings`, `the settings had moved` ([`read_back.in_doubt`](#read_back-the-settings-asked-for-back)), `the two directions of the current disagree` ([`spot_stats.invalid_reason`](#spot_stats-every-four-point-run)), `alice chose another run of the spot`. A person can choose it with `use`. With `index` `null` it cannot: `no footer: the run did not finish`, `no valid sample`, `unreadable spot block: …`, and files that could not be read at all (`h5py not installed`, `unreadable: …`). |
+| `skipped[]` | `{file, reason, index}` for the other runs that name the map. With an `index` the run could stand for that spot and does not: `of another sample, …`, `measured by an agent`, `stopped after 4 of 20 readings`, `failed after 4 of 20 readings`, `the settings had moved` ([`read_back.in_doubt`](#read_back-the-settings-asked-for-back)), `the two directions of the current disagree` ([`spot_stats.invalid_reason`](#spot_stats-every-four-point-run)), `alice chose another run of the spot`. A person can choose it with `use`. With `index` `null` it cannot: `no footer: the run did not finish`, `no usable reading`, `unreadable spot block: …`, and files that could not be read at all (`unreadable: …`, an HDF5 file where `h5py` is missing for one). |
 
 Only files in the user's own directory (not subdirectories) whose names contain `_4PP_` are opened.
 
@@ -702,11 +705,13 @@ grep -v '^# sha256: ' FILE.csv | tr -d '\r' | shasum -a 256
 
 A `.csv.gz` has the checksum of the text in it, and an HDF5 file that of the CSV it was made from, which the route puts together again.
 
+A byte-order mark that an editor put in front is not part of it: the route leaves it out, the command counts it.
+
 It finds an edit made by accident, a spreadsheet that saved the file, a copy that lost its end. **It is not a signature**: whoever changes a file on purpose can work out a new checksum. The CSV of the legacy pair has none.
 
 ## What changed between format versions
 
-Every version is still read, by the API, the MCP server, both windows and `parse_metadata`.
+Every version is still read by the API, the MCP server and the desktop app. `parse_metadata` reads 2.0 and 3.0.
 
 **3.0** (2.0.0)
 
@@ -751,6 +756,8 @@ print(df.head())
 
 `pd.read_csv(path, comment="#")` is shorter, but in files up to 2.0.0rc4 it also cuts an event mark at a `#`: `probe #2` is read as `probe `. Later files quote such a cell, and pandas then keeps it whole.
 
+**In a spreadsheet.** Open a copy, or import the file (in Excel: Data ▸ From Text/CSV, UTF-8, comma), and keep the original. A spreadsheet that saves a run's file writes the numbers as it shows them, with fewer digits, and puts commas after the `#` lines. Results still reads such a file, and says that it was changed since the run. Where the decimal separator is a comma, a double click puts every row into one column; the import asks for the separator.
+
 For HDF5:
 
 ```python
@@ -762,34 +769,4 @@ with h5py.File(path[:-len(".csv")] + ".h5", "r") as f:
     print(data.dtype.names)             # column names
 ```
 
-For per-spot 4PP summaries, the **Export Summary…** button on the 4PP tab writes a separate CSV, of another format, with a header block and two sections:
-
-```
-4-Point Probe Summary
-Sample,<sample-name>
-User,<username>
-Model,<thin_film | semi_infinite | finite_thin | finite_alpha>
-Spacing s (cm),<value>
-Thickness t (cm),<value>
-Alpha,<value>
-
-Metric,Mean,StdDev
-Sheet Resistance (Ω/□),<mean>,<std>
-Resistivity (Ω·cm),<mean>,<std>
-Conductivity (S/cm),<mean>,<std>
-
-Per-Spot Results
-Spot,N,Rs Mean (Ω/□),Rs Std,Rs RSD%,ρ Mean (Ω·cm),ρ Std,σ Mean (S/cm),σ Std
-<spot-name>,<n>,...
-```
-
-The "Per-Spot Results" section is only written when ≥1 spot has been saved with the **Save Spot** button. When ≥2 spots are saved, an **Inter-spot Uniformity** block is appended:
-
-```
-Inter-spot Uniformity
-Rs Mean-of-Means (Ω/□),<value>
-Rs Std-of-Means (Ω/□),<value>
-Inter-spot RSD%,<value>
-```
-
-Mean/Std use `np.nanmean` / `np.nanstd(ddof=1)`; NaN and infinite values are written as the literal string `N/A`.
+For a film of several spots, **Export** on the four-point screen writes a table of the spots, `<map_id>_spots.csv`, and the figure, `<map_id>_<quantity>.svg` and `.png`, beside the runs.

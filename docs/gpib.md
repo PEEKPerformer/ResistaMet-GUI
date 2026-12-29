@@ -16,11 +16,10 @@ On a Windows PC with NI-VISA and NI-488.2, leave it on Automatic.
 
 ## Diagnosing with `--check-visa`
 
-`--check-visa` prints one JSON line saying what this machine has, and exits. It needs no GUI and no development tools, so it works on a lab PC with only the installed app. It is the first thing to run when the app sees no instruments.
+`--check-visa` prints one JSON line saying what this machine has, and exits. It works on a lab PC with only the installed app ([where the program is](troubleshooting.md#no-instruments-are-found)). It is the first thing to run when the app sees no instruments.
 
 ```bash
-python -m resistamet_gui.api --check-visa                  # source install
-resistamet-api --check-visa                                # frozen backend inside the desktop app
+resistamet-api --check-visa
 resistamet-api --check-visa bus                            # also enumerate resources
 resistamet-api --check-visa bus --visa-library @py         # try a backend without saving it
 ```
@@ -78,7 +77,6 @@ ResistaMet contains its own user-space driver for the NI GPIB-USB-HS family (`re
 - The pyvisa-py backend (`visa_library` = `@py`, or Automatic on a machine with no vendor VISA).
 - pyusb: `pip install -e ".[usb]"`.
 - A libusb-1.0 shared library. macOS: `brew install libusb`. Linux: your distribution's `libusb-1.0` package. The frozen macOS backend inside the desktop app bundles its own copy.
-- Python 3.10 or later. The pyvisa-py release the driver is written against (0.8) requires it. On Python 3.9 the rest of ResistaMet works and the driver is skipped.
 
 If any of these is missing the driver does not register, nothing else breaks, and `--check-visa` shows `ni_usb.available: false`.
 
@@ -148,7 +146,7 @@ For example `PRLGX-ASRL::/dev/cu.usbserial-PX12345::INTFC` with the instrument a
 
 ### Current limitation: a run does not connect through it yet
 
-At this commit the interface opens, and `--check-visa bus`, the desktop app's scan and `GET /instruments/resources` report that it opened. **Connecting to the instrument through it fails.** Before opening an address, `VisaInstrument.connect` (`resistamet_gui/instrument.py`) requires the address to appear in `list_resources()` and otherwise fails with
+The interface opens, and `--check-visa bus`, the desktop app's scan and `GET /instruments/resources` report that it opened. **Connecting to the instrument through it fails.** Before opening an address, `VisaInstrument.connect` (`resistamet_gui/instrument.py`) requires the address to appear in `list_resources()` and otherwise fails with
 
 ```
 Nothing answers at GPIB0::24::INSTR. ResistaMet cannot yet find an instrument behind a Prologix-style adapter.
