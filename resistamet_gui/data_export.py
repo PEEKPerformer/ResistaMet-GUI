@@ -627,6 +627,10 @@ def _publish(part_path: Path, final_path: Path, fsync: bool) -> None:
             raise
 
 
+class FileReplaced(OSError):
+    """Another file is where the run's was: its rows go into one that has no name."""
+
+
 class _DurableFile:
     """A new text file that grows by whole pieces, each on disk or not there.
 
@@ -707,9 +711,13 @@ class _DurableFile:
 
     def check_in_place(self) -> None:
         """Raise if the file is not where it was opened. If its folder has
-        been moved or deleted, every write still succeeds; Windows allows
-        neither while the file is open."""
-        os.stat(self.path)
+        been moved or deleted, or a sync client has put another copy in its
+        place, every write still succeeds; Windows allows none of these while
+        the file is open."""
+        found = os.stat(self.path)
+        if os.name != 'nt' and not self._file.closed and not os.path.samestat(
+                found, os.fstat(self._file.fileno())):
+            raise FileReplaced(f"another file has taken the place of {self.path}")
 
     def close(self) -> None:
         self._file.close()
@@ -1117,8 +1125,10 @@ class LegacyDualExporter(_BaseExporter):
     def finalize(self, end_metadata: Optional[Dict[str, Any]] = None) -> None:
         if self._finalized:
             return
-        self._csv_file.close()
-        self._csv_file.check_in_place()
+        try:
+            self._csv_file.check_in_place()
+        finally:
+            self._csv_file.close()
         # Blocks with a part in each half, as the warnings have, keep both.
         self._write_json(self._document({**self.metadata, **{
             key: {**self.metadata[key], **value}

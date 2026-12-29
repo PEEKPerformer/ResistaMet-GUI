@@ -16,7 +16,8 @@ import stat
 import pytest
 
 from resistamet_gui import data_export
-from resistamet_gui.data_export import CsvExporter, Hdf5Exporter, LegacyDualExporter, parse_metadata
+from resistamet_gui.data_export import (CsvExporter, FileReplaced, Hdf5Exporter, LegacyDualExporter,
+                                        parse_metadata)
 from resistamet_gui.session.run_files import finalize_failure
 
 COLUMNS = ['elapsed_s', 'V', 'event']
@@ -416,6 +417,21 @@ class TestAFolderThatGoesAway:
         with pytest.raises(FileNotFoundError):
             running.finalize({'end_reason': 'completed'})
         assert list((tmp_path / 'alice').iterdir()) == []
+
+    def test_another_copy_put_in_its_place(self, running, tmp_path):
+        """A sync program's: there is a file, and the rows are not going into it."""
+        path = tmp_path / 'alice' / 'run.csv'
+        copy = tmp_path / 'copy'
+        copy.write_bytes(path.read_bytes())
+        copy.replace(path)
+        running.write_row([1.5, 2.0, ''])
+        with pytest.raises(FileReplaced):
+            running.flush()
+        with pytest.raises(FileReplaced) as failed:
+            running.finalize({'end_reason': 'completed'})
+        assert [p.name for p in path.parent.iterdir()] == ['run.csv']
+        message = finalize_failure(running, failed.value)
+        assert f'took the place of {path}' in message and 'has the' not in message
 
     def test_the_auto_save_notices(self, running, tmp_path):
         """Up to a minute later, and not at the end of the night."""

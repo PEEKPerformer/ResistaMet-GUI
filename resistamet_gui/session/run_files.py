@@ -10,7 +10,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from ..data_export import get_column_config, make_exporter
+from ..data_export import FileReplaced, get_column_config, make_exporter
 from ..simulator import is_practising
 from .run_header import build_metadata
 
@@ -84,6 +84,9 @@ def finalize_failure(exporter, error) -> str:
         return (f"The data file is no longer at {path}: the file, its folder or its drive "
                 f"was moved, deleted or disconnected during the run. If it still exists, "
                 f"it has the {exporter.row_count} rows.")
+    if isinstance(error, FileReplaced):
+        return (f"Another file took the place of {path} during the run, as a sync program can "
+                f"do. It is not this run's: the rows written since then are lost.")
     lost = f" {exporter.refused_rows} more could not be written." if exporter.refused_rows else ''
     return (f"The data file could not be completed: {error}. {path} has the "
             f"{exporter.row_count} rows written before that, and no end block.{lost}")
