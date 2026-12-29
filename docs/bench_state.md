@@ -1,6 +1,6 @@
 # Bench check: the instrument's own word
 
-What `scripts/bench_state.py` finds out, and what follows from each answer. About twenty minutes an instrument; run it on the 2420 and on the 2400.
+What `scripts/bench_state.py` finds out about an instrument, and what follows from each answer. It takes about twenty minutes. It has run on a 2400 and a 2420 ([results](#on-the-bench-28-december-2026)); run it before you trust ResistaMet with another model, and after a change to what is sent to the instrument. **Stops a release** marks what must not be shipped.
 
 **Before.** One resistor of 100 Ω to 1 kΩ, 4-wire, on the FRONT terminals; from 220 Ω every check can run. No other program connected. The script switches the output on only to read, and refuses to above 1 V or 1 mA. The one part that goes past 1 V, [without a sense lead](#without-a-sense-lead), runs only when it is asked for.
 
@@ -14,11 +14,11 @@ python scripts/bench_state.py GPIB0::24::INSTR --ohms 470 --out bench_2420
 |---|---|---|---|
 | words | `source_i_2wire`, `source_v_2wire`, `resistance_4wire_manual`, `…_compensated` | Copy the traces of the 2400 to `tests/fixtures/scpi_traces_community/<model>_<serial>/`. `test_status_word.py` then asks for the wider `BENCH_SEEN`, and a run on a 2400 is stopped at once in these states too | The word does not mean on that model what the manual says. Send the trace; leave the table as it is |
 | words | `source_v_2wire_rear` | Copy the trace as well: it is the first one at the rear | The same |
-| words | the others: 2-wire ohms, negative current, moving filter, current sweep | Nothing to do: the bits were known one by one, this shows them together | A healthy run raises a false alarm. Do not merge before it is understood |
+| words | the others: 2-wire ohms, negative current, moving filter, current sweep | Nothing to do: the bits were known one by one, this shows them together | A healthy run raises a false alarm. **Stops a release** until it is understood |
 | words | held by the range, held by the limit | Copy the first: no recording has range compliance. `RANGE_COMP` and `V_COMP` / `I_COMP` are told apart rightly | The flags are wrong: the words of the row and the event have to change |
-| settings | one line a mode | The read-back can go in: no false refusal, and the time it adds is printed | The detail names the setting and the answer. A rule in `read_back.RULES` is too strict, or the instrument did not take it, which is the bug this was built for |
-| settings | `*RST` and the terminals | The branch keeps the terminals the person had selected: it asks before its reset and goes back to the rear ones after it | If the reset leaves them alone, `bring_up.select_after_reset` need not ask |
-| settings | a run, and a cable null, at the rear terminals | The leads can stay at the rear for both | **Do not merge**: the next run would turn its output on at the front |
+| settings | one line a mode | No run is refused for nothing. The time that the read-back adds is printed | The detail names the setting and the answer. A rule in `read_back.RULES` is too strict, or the instrument did not take it, which is what the read-back is for |
+| settings | `*RST` and the terminals | A run asks for the terminals before its reset, and goes back to the rear ones after it | If the reset leaves them alone, `bring_up.select_after_reset` need not ask |
+| settings | a run, and a cable null, at the rear terminals | The leads can stay at the rear for both | **Stops a release**: the next run would turn its output on at the front |
 | settings | `*ESR?` and refused level | Late refusals are found at the end of a run | `still_holds` has to ask `:SYST:ERR?` instead |
 | settings | changing the sense mode turns the output off | A sense change in mid-run shows as a read error, not as a wrong number | It shows as `STATE_MISMATCH` |
 | settings | every overvoltage protection; `*RST` | The steps of the manual are the model's, and the next run starts without one | A step reads back as another one: correct `protection_steps`. Until then a 4-wire voltage sweep does not start on that model |
@@ -26,11 +26,11 @@ python scripts/bench_state.py GPIB0::24::INSTR --ohms 470 --out bench_2420
 | hands | LOCAL and 2-wire | A run stops before its output comes on | |
 | hands | power cycle | Told apart from a setting that moved | |
 | runs | six short runs of the app | Nothing in the read-back or the state check stops a healthy run | The reason is in the detail, and the files are in the folder |
-| last | a Stop just before the output | It was never on, and reads back off | **Do not merge.** The commands are in the order they were sent; the Stop came too late for one of them |
-| last | a Stop in a sweep leg of about 15 s, and quitting in one | The output goes off when the leg ends, and the detail says how long after | The seconds are in the detail. Longer than 2 s: what the window says of it is too short. Not at all: do not merge |
+| last | a Stop just before the output | It was never on, and reads back off | **Stops a release.** The commands are in the order they were sent; the Stop came too late for one of them |
+| last | a Stop in a sweep leg of about 15 s, and quitting in one | The output goes off when the leg ends, and the detail says how long after | The seconds are in the detail. Longer than 2 s: what the window says of it is too short. Not at all: **stops a release** |
 | last | a leg against the timing model, at three settings | "The output stays on until the leg ends, in about …" is right to a quarter | The seconds, measured and by the model, are in the detail. The model (`resistamet_gui/timing.py`) was fitted to nine legs of 28 Dec 2026 on a 2400 and a 2420, all with auto zero once, and gives them within 5 %; they are in `tests/test_timing.py`, where a new one belongs. A leg with auto zero on has not been timed yet. Nothing else hangs on it: a leg may take half as long again and 5 s more before it is given up |
-| last | a sweep with a moving filter in the profile | The instrument answers `REP`: every point is averaged by itself | **Do not merge**: each point is averaged with the points before it |
-| last | `:OUTP?` before each wiring | Nobody is told to move a lead before the instrument has said that it is off | **Do not merge.** The answers are in the detail |
+| last | a sweep with a moving filter in the profile | The instrument answers `REP`: every point is averaged by itself | **Stops a release**: each point is averaged with the points before it |
+| last | `:OUTP?` before each wiring | Nobody is told to move a lead before the instrument has said that it is off | **Stops a release.** The answers are in the detail |
 | last | a read given up after 10 ms, also with offset compensation | A reading that was missed costs that reading. The device clear before the retry took the late answer away, and the settings answer | Send the folder. An old answer was taken for that of a setting: a run on a poor link would be stopped for nothing |
 | last | auto range in its first rows (220 Ω to 1 kΩ only) | `current_used.changes` in a file is a real change | The first rows are the instrument looking for its range. `TestCurrent` has to start after them |
 
@@ -41,12 +41,12 @@ Only with `--only sense`, about three minutes, and only for somebody who stays w
 | Item | If it passes | If it fails |
 |---|---|---|
 | a 4-wire voltage sweep under the protection | The protection does not disturb a healthy sweep | Send the folder; the step needs more room |
-| 25 V (7.5 V) asked for under a protection of 20 V (6 V) | The voltage a run is judged by is the right one. The 2400 stopped at 20.04 V on a multimeter, with bit 4 set | **Do not merge**: a run would be judged by a voltage it can exceed |
-| a voltage source without its leads | It stays under the protection whatever the sense leads pick up | **Do not merge** |
+| 25 V (7.5 V) asked for under a protection of 20 V (6 V) | The voltage a run is judged by is the right one. The 2400 stopped at 20.04 V on a multimeter, with bit 4 set | **Stops a release**: a run would be judged by a voltage it can exceed |
+| a voltage source without its leads | It stays under the protection whatever the sense leads pick up | **Stops a release** |
 | a current source without its leads | It stays under the protection | The runs with a 4-wire current source need the protection as well |
 | with SENSE HI off, what comes on the resistor | A note. The manual (2-7) has the output rise until a limit holds it; the 2400 put 32 mV on 680 Ω for 10 mV asked | |
 
-The table `BENCH_SEEN` matters less with this branch: where a status word is in doubt, the run asks the instrument for the setting itself, once, and believes that.
+The table `BENCH_SEEN` matters less than it did: where a status word is in doubt, the run asks the instrument for the setting itself, once, and believes that.
 
 Send the folder: `report.json`, `answers.json` (what each setting was answered with) and `traces/`.
 
@@ -69,3 +69,13 @@ A MODEL 2400 (firmware C30) and a MODEL 2420 (C30), 680 Ω, 4-wire, FRONT termin
 - **Auto ohms below 220 Ω.** It picks its own current, 10 mA into 100 Ω. From 220 Ω to 1 kΩ that is 1 mA, and `last` takes one run with it; the voltage limit is then the instrument's own, so leave the resistor on.
 - **Over-range.** Past the top range takes more than 1 V. Its flag rests on the manual.
 - **A 2450.**
+- **A negative current below 0.5 mA.** The 2420 of these tests has since been found not to hold one on its 100 µA and 10 µA ranges ([how that looks](troubleshooting.md#the-two-directions-of-the-current-disagree)).
+
+## Still open, for the next time at a bench
+
+1. **A swept current**, ±50 mA through a resistor, up and back, with the averaging filter off and on, on a 2400 and a 2420. The resistance has to be the one of the Resistance screen. The same with a swept voltage.
+2. **4-wire resistance in auto range with the sense leads off.** How far does the output go, and does auto ohms take an overvoltage protection? Until that is known, [no protection is set there](concepts.md#touch-safety-warning).
+3. **A four-point run with a limit of 25 V on a 2400, sense leads off.** Does it reach its protection of 40 V?
+4. Can the OUTPUT key turn the output **on** while the computer has the instrument, or only off?
+5. `:OUTP?` right after the `*RST` that clears an output left on. The run takes it for off without asking.
+6. The instrument switched off in the middle of a slow sweep leg: does the app say within half a minute that the output may be on?

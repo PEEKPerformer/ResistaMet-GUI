@@ -8,7 +8,7 @@ Look for the message on your screen with the search at the top. If it is not her
 
 **Do this first:** look at the instrument. If its OUTPUT light is on, press **OUTPUT** on its front panel. Then deal with the program.
 
-**Why:** the output was turned on, and the instrument has not said that it is off: the cable came out, the program or the PC stopped, or somebody pressed OUTPUT.
+**Why:** the output was turned on, and the instrument has not said that it is off: the cable came out, the program or the PC stopped or went to sleep, or somebody pressed OUTPUT.
 
 **Then:** press **Turn it off**, which turns it off and asks the instrument, or **I checked, it is off** when you have looked. ResistaMet remembers such an output over a crash and a restart, and turns it off at the next run or question to that address.
 
@@ -212,7 +212,7 @@ The window is one program and the part that measures is another, called the back
 |---|---|---|
 | *backend did not answer within 120 s* | The first start after an installation or an update is slow, while the system checks the new files | Press **Try again** |
 | *backend exited before its handshake* | It started and stopped | Look at the newest [log](#where-the-logs-are). Install the app again |
-| *could not start the measurement backend* | The file is missing, or a virus scanner has taken it | Look in the scanner's quarantine. Install the app again |
+| *The measurement backend is missing from this installation*, or *could not start the measurement backend* | A virus scanner may have taken it | Look in the scanner's quarantine. Install the app again |
 
 ### *The measurement backend is not answering*
 

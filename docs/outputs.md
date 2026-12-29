@@ -769,4 +769,4 @@ with h5py.File(path[:-len(".csv")] + ".h5", "r") as f:
     print(data.dtype.names)             # column names
 ```
 
-For a film of several spots, **Export** on the four-point screen writes a table of the spots, `<map_id>_spots.csv`, and the figure, `<map_id>_<quantity>.svg` and `.png`, beside the runs.
+For a film of several spots, **Export** on the four-point screen writes a table of the spots, `<map_id>_spots.csv`, and the figure, `<map_id>_<quantity>.svg` and `.png`, beside the runs. In this table, and in the one that Results exports, a name that begins with `=`, `+`, `-` or `@` has an apostrophe in front, or a spreadsheet would take it for a formula. A run's own file has names as they were typed.

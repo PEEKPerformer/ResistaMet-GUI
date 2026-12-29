@@ -31,11 +31,11 @@ On 28 December 2026 each of the six ran on a 2400 and on a 2420, with a 680 Ω r
 
 | Measurement | On an instrument | Only in the simulator |
 |---|---|---|
-| **Resistance** | 4-wire, fixed range, 0.5 mA: 2420 680.28 Ω. Auto range, offset compensation. A run of 45 minutes on a 2400 (21 September 2026) | Runs of a day and more |
+| **Resistance** | 4-wire, fixed range, 0.5 mA: 2420 680.28 Ω. Auto range, offset compensation. A run of 45 minutes on a 2400 (21 September 2026) | Runs of up to 10 hours, faster than real time |
 | **Voltage source** | 0.1 V | Above 1 V in this version |
 | **Current source** | 0.5 mA | |
 | **Four-point probe** | One spot, with the current one way and both ways. At the rear terminals of a 2420 as well | Maps of many spots, the size correction, the check for edges, finding the current before the run |
-| **I-V sweep** | A voltage swept up and back, 2-wire: 680.50 Ω on the 2420. 4-wire with the overvoltage protection. Stopping and quitting in the middle of a leg. A swept current, on a 2420 in September 2026 | |
+| **I-V sweep** | A voltage swept up and back, 2-wire: 680.50 Ω on the 2420. 4-wire with the overvoltage protection. Stopping and quitting in the middle of a leg. | A swept current as it is worked out now. A sweep on a 2420 in September 2026 gave 10.15 Ω for a resistor of 10.08 Ω; [the cause](from-version-1.md#the-current-of-runs-on-a-2420) has been corrected and the sweep not repeated |
 | **van der Pauw** | All four wirings, on the resistor and without moving leads: the commands and the arithmetic, not a film. Version 1.8.0 measured a copper foil (12 May 2026); the calculation is the same | A real film with version 2 |
 
 "In the simulator" is not nothing: the calculations are also compared with the printed tables of ASTM F84 and F76, which needs no instrument.
@@ -49,8 +49,10 @@ Of the [tests](tests.md), *Film sheet resistance* has run on an instrument. The 
 | Output off after Stop, at the end of a run, and when the window is closed during a run or in the middle of a sweep leg | **Instrument**, 2400 and 2420: asked with `:OUTP?` |
 | Output read back as off before a van der Pauw run asks for new wiring | **Instrument**, both |
 | Overvoltage protection when a sense lead is off | **Instrument**, both, with a multimeter: 20.04 V under a protection of 20 V (2400), 5.99 V under 6 V (2420) |
+| A 4-wire resistance run in auto range with its sense leads off, where no protection is set | Not tested. [Connect the sense leads first](concepts.md#touch-safety-warning) |
+| A fault at any command of a run: no answer, a wrong answer, a lost link, a power cut | Simulator, 16 000 runs: the output was off at the end, or the app said that it may be on |
 | The question before 30 V and more | **Instrument**, 2420 on Windows, September 2026. The voltage itself was not put on a sample |
-| Power cut, crash of the program, cable pulled out | Cable: **instrument**, on a Mac. The others: simulator. The output can stay on. [What to do](troubleshooting.md#the-output-may-still-be-on) |
+| Power cut, crash of the program, cable pulled out | Cable: **instrument**, on a Mac. The others: simulator. The output can stay on, also when a laptop goes to sleep. [What to do](troubleshooting.md#the-output-may-still-be-on) |
 
 ## Systems
 

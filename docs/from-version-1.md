@@ -197,6 +197,7 @@ for a sample thinner than about 0.4 tip spacings, probed in the middle. `V_over_
 
 - **Runs with the current reversed** (four-point in delta mode, van der Pauw). If the two directions disagree in the file (`V_plus` against `V_minus`, `V_pos` against `V_neg`), [one of three things](troubleshooting.md#the-two-directions-of-the-current-disagree) was wrong. Version 1 did not say so.
 - **Resistance at the voltage limit** (1.10.0 to 1.13.2; older files have no voltage column). In manual range, rows measured at the limit say `OK`. If `V_meas` is at the limit you had set, the true resistance is higher than the file says.
+- **Four-point numbers read off the screen, or from *Export Summary*** (1.7.0 to 1.13.2). They left out the ASTM F84 corrections, so with a size or a silicon temperature entered they differ from the rows of the file, which have them. They also counted readings at the voltage limit.
 - **Four-point ρ of exactly 0** means that no thickness was entered. Rs is right.
 - **Sweeps with the direction *Down*** (1.4.0 to 1.13.2). The points are not the ones in the header. A voltage sweep shows it in its voltage column; a current sweep has to be measured again. In every sweep of these versions the delay in the header was not used.
 - **Van der Pauw uncertainty** of a sample that is not square is too large. The sheet resistance is right.

@@ -69,7 +69,7 @@ One page for each of the six.
 | **Array angle** (`fpp_array_angle_deg`) | 0° | −360 to 360° | Direction of the row of tips on the film, counterclockwise from +x |
 | **Mark edge effects above** (`fpp_edge_warn_pct`) | 1 % | 0 to 100 % | When a spot near an edge is warned about |
 | **K**, **α**, **Model** (`fpp_k_factor`, `fpp_alpha`, `fpp_model`) | 4.532, 1, Thin film K·α | | The factor for a film without a size. Not used when the film has one |
-| **Temperature** (`fpp_temperature_c`), **Silicon** (`fpp_dopant_type`) | none | −50 to 200 °C | Corrects ρ of n- or p-type silicon to 23 °C, by ASTM F84 |
+| **Temperature** (`fpp_temperature_c`), **Silicon** (`fpp_dopant_type`) | none | −50 to 200 °C | Corrects ρ of n- or p-type silicon to 23 °C, by ASTM F84. The standard has coefficients for 18 to 28 °C; outside that the run warns, and far outside ρ is useless |
 | **Warn above**, **Stop above** (`fpp_power_warn_w`, `fpp_power_stop_w`), **Stop the run** (`fpp_stop_on_overpower`) | 10 mW, 100 mW, on | | [Power at the tips](concepts.md#probe-power-envelope) |
 
 The size of the film is described [below](#four-point-sample-outline-and-spot-position).
@@ -93,7 +93,7 @@ The size of the film is described [below](#four-point-sample-outline-and-spot-po
 | **Current** (`vdp_current`) | 1 mA | up to 1 A | |
 | **Voltage limit** (`vdp_voltage_compliance`) | 5 V | up to 200 V | |
 | **Auto range** (`vdp_voltage_range_auto`) | on | | For the measured voltage |
-| **Thickness** (`vdp_thickness_cm`) | 0: not known | up to 10 cm | Needed for ρ only |
+| **Thickness** (`vdp_thickness_cm`) | 0: not known | up to 10 cm | Needed for ρ only. In cm here, in nm on the van der Pauw screen |
 | **Settling** (`vdp_settling_s`) | 0.2 s | 0 to 10 s | After each change of direction |
 | **Readings** (`vdp_readings_per_polarity`) | 5 | 1 to 100 | Averaged for each direction |
 
@@ -171,7 +171,7 @@ Empty means the instrument's own limit. Only a person at the window can change t
 
 **Version 1 settings** brings operators in from an old `config.json`: [Coming from version 1](from-version-1.md#bring-in-version-1-settings).
 
-**About** has the versions of the app and of the measuring program, the commit they were built from, where the logs are, and how to cite.
+**About** has the versions of the app and of the measuring program, the commit they were built from, where the logs are, how to cite, and the licenses of everything in the installers.
 
 ## Details
 
@@ -213,7 +213,7 @@ The limit of a sweep is for what is measured, so its unit follows the source:
 | Voltage | current | 0.1 µA to 3.15 A | 0.1 A |
 | Current | voltage | 0.1 µV to 210 V | 0.1 V |
 
-These are the bounds of the whole 2400 family. The instrument refuses what it cannot do. In the app, changing the source puts range, step and limit back to that source's defaults. In a request to the API nothing is converted: 0.1 is then 0.1 A or 0.1 V.
+These are the bounds of the whole 2400 family. The instrument refuses what it cannot do. On the sweep's own screen, changing the source puts range, step and limit back to that source's defaults. In **Settings**, and in a request to the API, the numbers stay and mean something else: 0 to 1 V becomes 0 to 1 A. Go through them after changing the source there.
 
 ### Machine-local settings
 
