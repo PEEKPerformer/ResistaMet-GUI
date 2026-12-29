@@ -17,25 +17,32 @@ function client(identify: () => Promise<IdentifyReply>) {
 }
 
 test("an answer names the instrument, and off is only what it said itself", async () => {
-  const { api, asked } = client(async () => REPLY);
-  assert.equal(await askInstrument(api, ADDRESS), true);
-  assert.deepEqual(asked, [ADDRESS]);
+  const answers = (output: IdentifyReply["output"]) => askInstrument(client(async () => ({ ...REPLY, output })).api, ADDRESS);
+  assert.equal(await answers("off"), true);
   assert.equal(getSessionSnapshot().instrument?.model, "2420");
   assert.notEqual(getSessionSnapshot().outputOffAt, null);
 
   // On, or not asked: the time it was last off is no news any more.
-  assert.equal(await askInstrument(client(async () => ({ ...REPLY, output: null })).api, ADDRESS), true);
+  await answers("on");
+  assert.equal(getSessionSnapshot().outputOffAt, null);
+  await answers("off");
+  await answers(null);
   assert.equal(getSessionSnapshot().outputOffAt, null);
   assert.equal(getSessionSnapshot().outputUnasked, true);
   backendRestarted();
   assert.equal(getSessionSnapshot().outputUnasked, false);
 });
 
-test("an output found on is read from the status at once", async () => {
-  const { api, asked } = client(async () => ({ ...REPLY, output: "on" }));
-  await askInstrument(api, ADDRESS);
-  assert.deepEqual(asked, [ADDRESS, "status"]);
-  assert.equal(getSessionSnapshot().outputOffAt, null);
+test("whatever came of it, the status is read before it is said to be over", async () => {
+  // The poll before it said "identifying", or an output in doubt that is now off:
+  // for up to 2 s Start stayed off, and Settings spoke of a run that there was not.
+  for (const identify of [async () => ({ ...REPLY, output: "on" as const }), async () => REPLY, () => Promise.reject(new Error("nobody there"))]) {
+    const { api, asked } = client(identify);
+    const looked: boolean[] = [];
+    await askInstrument({ ...api, status: () => (looked.push(getInstrumentAsk().asking), api.status()) }, ADDRESS);
+    assert.deepEqual(asked, [ADDRESS, "status"]);
+    assert.deepEqual([looked, getInstrumentAsk().asking], [[true], false]);
+  }
 });
 
 test("no answer is kept with its reason until the next is asked, and two are never out at once", async () => {
