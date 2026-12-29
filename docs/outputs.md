@@ -428,7 +428,7 @@ Each has `n`, `mean`, `sd`, `rsd_pct`, `min`, `max`, `drift` and `u_drift`, whic
 
 ### `current_used.*` — resistance runs
 
-The current the run measured with, from its own `I_meas` column: `first_A`, `last_A`, and `changes`, each with its data row (`row 41: 0.01 to 0.001 A`, the first 20; `changes_not_listed` counts the rest). In auto range the instrument chooses the current by its ohms range, a decade or more apart, so a change is a factor of two.
+The current the run measured with, from its own `I_meas` column (`from`): `first_A`, `last_A`, and `changes`, each with its data row (`row 41: 0.01 to 0.001 A`, the first 20; `changes_not_listed` counts the rest). In auto range the instrument chooses the current by its ohms range, a decade or more apart, so a change is a factor of two.
 
 ### `sweep_incomplete.*` — a sweep that sent too few points
 
