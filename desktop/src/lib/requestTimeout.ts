@@ -13,10 +13,15 @@ export const DEFAULT_TIMEOUT_MS = 20_000;
  *  with the output going off, a VISA scan, an identify on a slow adapter. */
 export const INSTRUMENT_TIMEOUT_MS = 60_000;
 
+/** Routes that read every row of a data file: minutes for one of a week. */
+export const FILE_TIMEOUT_MS = 180_000;
+
+const FILE_PATHS = ["/results/run?", "/results/steps?"];
 const INSTRUMENT_PATHS = ["/session/start", "/session/stop", "/session/abort", "/instruments/", "/sensors/"];
 
 export function timeoutFor(method: string, path: string): number {
   if (method === "GET" && path === "/session") return STATUS_TIMEOUT_MS;
+  if (FILE_PATHS.some((prefix) => path.startsWith(prefix))) return FILE_TIMEOUT_MS;
   if (INSTRUMENT_PATHS.some((prefix) => path.startsWith(prefix))) return INSTRUMENT_TIMEOUT_MS;
   return DEFAULT_TIMEOUT_MS;
 }
