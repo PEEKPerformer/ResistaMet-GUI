@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { SpotMap } from "../generated/maps.ts";
 import { ApiError } from "../lib/apiError.ts";
 import { fetchMap, prepareSpot } from "./spotMap.ts";
-import { getSpots, startNewMap } from "./spots.ts";
+import { getSpots, openMap, setRedo, startNewMap } from "./spots.ts";
 
 const ADA = { user: "ada", sample: "film 3" };
 const mapOf = (mapId: string, indices: number[]) => ({ map_id: mapId, spots: indices.map((index) => ({ index })) }) as unknown as SpotMap;
@@ -51,4 +51,18 @@ test("a late answer about another map changes nothing", async () => {
   await begun();
   await fetchMap(withSpots([1, 2]), "ada", old);
   assert.equal(getSpots().map, null);
+});
+
+test("a run is the spot that was on the screen when Start was pressed", async () => {
+  // The map takes a while to read, and something else is picked meanwhile.
+  const picked = [() => openMap({ ...ADA, mapId: "film-3-of-yesterday" }), () => setRedo({ index: 2, label: "centre" })];
+  for (const pick of picked) {
+    const mapId = await begun();
+    let read = () => {};
+    const slow = new Promise<void>((resolve) => (read = resolve));
+    const spot = prepareSpot({ map: async (id) => (await slow, mapOf(id, [1, 2, 3])) }, ADA);
+    pick();
+    read();
+    assert.deepEqual(await spot, { map_id: mapId, index: 4, label: "Spot 4" });
+  }
 });

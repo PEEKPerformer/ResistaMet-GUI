@@ -49,12 +49,15 @@ export function mapUnread(reason: string): string {
 
 /** The spot of a run that starts now. The map is fetched first, so the index
  *  is free even when the previous run ended a moment ago. Without it there is
- *  no run: a guessed index 1 would stand for the real spot 1 in the map. */
+ *  no run: a guessed index 1 would stand for the real spot 1 in the map. What
+ *  is picked while it is fetched, another map or a spot to redo, is not for
+ *  this run. */
 export async function prepareSpot(api: MapSource, owner: MapOwner, at: SpotsState["pending"] = null): Promise<SpotRequest> {
-  const mapId = activeMapId(getSpots(), owner);
+  const asked = getSpots();
+  const mapId = activeMapId(asked, owner);
   if (mapId === null) return spotForRun(owner, null, at);
   try {
-    return spotForRun(owner, await fetchMap(api, owner.user, mapId), at);
+    return spotForRun(owner, await fetchMap(api, owner.user, mapId), at, asked);
   } catch (e) {
     throw new Error(mapUnread(reasonText(e)));
   }
