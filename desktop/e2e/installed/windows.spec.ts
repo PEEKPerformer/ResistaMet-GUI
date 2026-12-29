@@ -16,7 +16,7 @@ import { App, type Mode } from "../harness/app.ts";
 const run = promisify(execFile);
 const PORT = 9333;
 const RUNS = 10;
-const { LOCALAPPDATA = "", APPDATA = "", USERPROFILE = "", SETUP = "", SHOTS = "shots" } = process.env;
+const { LOCALAPPDATA = "", APPDATA = "", USERPROFILE = "", ProgramFiles = "", SETUP = "", MSI = "", SHOTS = "shots" } = process.env;
 const FOLDER = join(LOCALAPPDATA, "ResistaMet");
 const EXE = join(FOLDER, "resistamet-desktop.exe");
 const BACKEND = join(FOLDER, "resistamet-api", "resistamet-api.exe");
@@ -34,8 +34,8 @@ async function running(): Promise<string[]> {
 }
 
 /** Start the installed program and take hold of its page. */
-async function start(): Promise<{ app: App; browser: Browser }> {
-  spawn(EXE, { detached: true, stdio: "ignore" }).unref();
+async function start(exe = EXE): Promise<{ app: App; browser: Browser }> {
+  spawn(exe, { detached: true, stdio: "ignore" }).unref();
   let browser: Browser | undefined;
   try {
     await expect(async () => {
@@ -189,4 +189,19 @@ test("the app is installed, measures, is closed in a run, updated and removed", 
     expect(await files(data, ".csv")).toHaveLength(RUNS + 1);
     expect(await files(APPDATA, "config.json").then((all) => all.filter((file) => file.includes("resistamet")))).toHaveLength(1);
   });
+});
+
+test("the package for all users of a PC installs, starts and is removed", async () => {
+  const folder = join(ProgramFiles, "ResistaMet");
+  const exe = join(folder, "resistamet-desktop.exe");
+  await run("msiexec", ["/i", MSI, "/qn", "/norestart"]);
+  expect(existsSync(exe)).toBe(true);
+  // Nobody may write where it lies: what it keeps is in the user's folders.
+  const { app, browser } = await start(exe);
+  await app.page.screenshot({ path: join(SHOTS, "10-for-all-users.png") });
+  await closeWindow();
+  await expect.poll(running, { timeout: 60_000 }).toEqual([]);
+  await browser.close();
+  await run("msiexec", ["/x", MSI, "/qn", "/norestart"]);
+  expect(existsSync(exe)).toBe(false);
 });

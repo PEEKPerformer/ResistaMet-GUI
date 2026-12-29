@@ -351,6 +351,7 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           export SETUP="$(cygpath -w "$(find "$GITHUB_WORKSPACE/bundles" -name '*-setup.exe')")"
+          export MSI="$(cygpath -w "$(find "$GITHUB_WORKSPACE/bundles" -name '*.msi')")"
           export SHOTS="$(cygpath -w "$GITHUB_WORKSPACE/shots")"
           npx playwright test -c playwright.installed.config.ts
 
