@@ -61,7 +61,9 @@ test("a value only valid with another waits for it, and both are stored together
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.openSettings("I-V sweep");
   // 20 is a voltage limit; while a voltage is swept it would be 20 A.
-  await app.enter("Limit", "20");
+  await expect(app.row("Current limit")).toContainText("mA");
+  await expect(app.row("To")).toContainText("V");
+  await app.enter("Current limit", "20 A");
   await expect(app.main.getByRole("status")).toContainText("Not stored: I-V sweep, limit");
   const stored = async () => (await backend.call("GET", "/profiles/Ada")).measurement;
   expect((await stored()).sweep_compliance).toBeLessThan(1);
@@ -70,6 +72,7 @@ test("a value only valid with another waits for it, and both are stored together
   await expect(app.main.getByRole("status")).toContainText(/Stored \d/);
   const { sweep_source, sweep_compliance } = await stored();
   expect([sweep_source, sweep_compliance]).toEqual(["current", 20]);
+  await expect(app.row("Voltage limit")).toContainText("V");
 });
 
 test("a section goes back to the program's defaults, and each value back from there", async ({ app, backend }) => {

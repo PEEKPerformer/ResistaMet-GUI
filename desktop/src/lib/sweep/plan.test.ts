@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { directions, isSymmetric, planWords, pointsOneWay, rangeEdit, sweepPlan, sweepValues, type SweepValues } from "./plan.ts";
+import { directions, isSymmetric, planWords, pointsOneWay, rangeEdit, sweepPlan, sweepValues, sweptField, type SweepValues } from "./plan.ts";
 
 const volts = (start: number, stop: number, step: number): SweepValues => ({ source: "voltage", start, stop, step, direction: "up" });
 const plain = (text: string): string => text.replace(/\u00a0/g, " ");
@@ -69,4 +69,15 @@ test("settings read as the strip shows them", () => {
     step: 1e-4,
     direction: "up_down",
   });
+});
+
+test("in Settings a sweep's fields are in the unit of what is swept", () => {
+  const said = (key: string, source: string) => {
+    const { label, unit } = sweptField({ key, label: "Limit" }, source);
+    return [label, unit];
+  };
+  assert.deepEqual(said("sweep_compliance", "voltage"), ["Current limit", "A"]);
+  assert.deepEqual(said("sweep_compliance", "current"), ["Voltage limit", "V"]);
+  assert.deepEqual(said("sweep_stop", "current"), ["Limit", "A"]);
+  assert.deepEqual(said("vsource_voltage", "voltage"), ["Limit", undefined]);
 });

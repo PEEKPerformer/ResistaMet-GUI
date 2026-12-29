@@ -19,13 +19,22 @@ function placeInSettings(key: string): string | null {
   return found && `Settings ▸ ${found.place} ▸ ${found.label}`;
 }
 
+/** The bounds of a setting as a person says them. The backend's validator has
+ *  a sentence of its own for each: "Input should be less than or equal to 200". */
+export function plainMessage(message: string): string {
+  const [, side, equal, bound] = /^Input should be (less|greater) than( or equal to)? (.+)$/.exec(message) ?? [];
+  if (bound === undefined) return message;
+  const said = side === "less" ? (equal ? "at most" : "less than") : equal ? "at least" : "more than";
+  return `must be ${said} ${bound}`;
+}
+
 export function describeIssue(mode: Mode, issue: Issue): string {
   // What a test is told, or checks, names itself.
   if (issue.key.startsWith("test.")) return issue.message;
   // The file, output and display sections come as "output.format".
   const key = issue.key.slice(issue.key.lastIndexOf(".") + 1);
   const name = labelOnTab(mode, issue.key) ?? placeInSettings(key) ?? key.replace(/_/g, " ");
-  return `${name}: ${issue.message}`;
+  return `${name}: ${plainMessage(issue.message)}`;
 }
 
 /** The issues no field of the mode's tab can show. */

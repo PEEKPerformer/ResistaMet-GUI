@@ -4,6 +4,7 @@
 
 import { setting } from "../../instrument/plane/planeWords.ts";
 import type { Resolved } from "../api.ts";
+import type { FieldSpec } from "../fields.ts";
 
 export type SweepSource = "voltage" | "current";
 type Direction = "up" | "down" | "up_down";
@@ -30,6 +31,14 @@ export function sweepValues(settings: Readonly<Record<string, unknown>>): SweepV
 
 export const sourceUnit = (source: SweepSource): "V" | "A" => (source === "voltage" ? "V" : "A");
 export const limitUnit = (source: SweepSource): "V" | "A" => (source === "voltage" ? "A" : "V");
+
+/** A field of the sweep as Settings has it: what is swept decides its unit,
+ *  which the table of fields cannot say, and what the limit is of. */
+export function sweptField(spec: FieldSpec, source: unknown): FieldSpec {
+  const swept = source === "current" ? "current" : "voltage";
+  if (spec.key === "sweep_compliance") return { ...spec, unit: limitUnit(swept), label: swept === "voltage" ? "Current limit" : "Voltage limit" };
+  return ["sweep_start", "sweep_stop", "sweep_step"].includes(spec.key) ? { ...spec, unit: sourceUnit(swept) } : spec;
+}
 
 /** The sweep goes as far below zero as above it. */
 export const isSymmetric = ({ start, stop }: Pick<SweepValues, "start" | "stop">): boolean => stop > 0 && start === -stop;
