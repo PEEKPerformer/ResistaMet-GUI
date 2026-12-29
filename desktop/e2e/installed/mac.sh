@@ -18,8 +18,10 @@ wait_for() { # SECONDS WHAT COMMAND...
   until "$@"; do left=$((left - 1)); [ $left -gt 0 ] || { echo "::error::$what"; return 1; }; sleep 1; done
 }
 type_in() { osascript -e 'tell application "System Events"' -e "$1" -e 'end tell'; }
-# Press what VoiceOver would call $1.
-press() {
+# Press what VoiceOver would call $1. WebKit tells what there is only once
+# somebody has asked, so the first question finds an empty window.
+press() { for _ in 1 2 3; do press_once "$1" && return; sleep 2; done; return 1; }
+press_once() {
   osascript -l JavaScript - "$1" <<'JS'
 function run([name]) {
   const app = Application("System Events").processes.whose({ frontmost: true })[0];
