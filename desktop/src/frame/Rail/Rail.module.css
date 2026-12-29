@@ -41,8 +41,11 @@
   font-size: var(--type-label);
 }
 
-.groups section + section .heading {
-  margin-top: var(--space-4);
+/* From below: the modes keep their places when the tests come, a moment after
+   the window has opened, and when one is saved. */
+.groups section:last-child {
+  margin-top: auto;
+  padding-top: var(--space-4);
 }
 
 .entry {
