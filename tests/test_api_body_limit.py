@@ -77,3 +77,12 @@ class TestARouteThatTakesAFile:
     def test_and_a_large_one_from_the_window(self, app, method, path, kind):
         status, taken = _pour(app, method, path, kind, TOKEN, enough=3)
         assert taken == 3 and status != 413
+
+
+def test_there_is_no_page_that_takes_no_token_but_health(app):
+    from fastapi.testclient import TestClient
+
+    client = TestClient(app)
+    assert {path: client.get(path).status_code for path in (
+        '/health', '/docs', '/redoc', '/openapi.json', '/session')} == {
+            '/health': 200, '/docs': 404, '/redoc': 404, '/openapi.json': 404, '/session': 401}

@@ -432,7 +432,8 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
     from .routes_spots import router as spots_router
     from .routes_tests import router as tests_router
 
-    app = FastAPI(title="ResistaMet", version="2.0-dev",
+    # No /docs: that page takes no token and runs scripts from another server.
+    app = FastAPI(title="ResistaMet", version="2.0-dev", openapi_url=None,
                    default_response_class=NullNanJSONResponse,
                    dependencies=[Depends(refuse_the_unusable)])
     app.add_middleware(BodyLimit)
