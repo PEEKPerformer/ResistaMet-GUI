@@ -66,7 +66,7 @@ Of the [tests](tests.md), *Film sheet resistance* has run on an instrument. The 
 | Any | Prologix or AR488 adapter | [Does not work yet](gpib.md#current-limitation-a-run-does-not-connect-through-it-yet) |
 | Any | Other NI adapters, Keithley KUSB-488 with the app's own driver | Not tested |
 
-The Python part is also tested by machine on Windows and Linux with Python 3.10 to 3.12, and the window in the browser engines of Windows and macOS. None of that has an instrument.
+The Python part is also tested by machine on Windows and Linux with Python 3.10 to 3.12, and the window in the browser engines of Windows and macOS. Every build is installed on a clean Windows PC and a clean Mac and started there; on Windows it is also used in practice, closed in a run, installed over and removed. None of that has an instrument.
 
 [AI agents](mcp.md) have started runs in the simulator only.
 
