@@ -97,20 +97,15 @@ svg .contact {
   border-top: 1px solid var(--glass-line);
 }
 
-/* Beside the square there is height to spare: large enough for a glance. */
 .body[data-list="beside"] .moves {
   font-size: calc(var(--text) * 1.25);
-}
-
-.body[data-list="beside"] .moves li {
-  height: calc(var(--text) * 3.2);
 }
 
 .moves li {
   display: flex;
   align-items: center;
   gap: 10px;
-  height: calc(var(--text) * 2.5);
+  height: var(--row);
   border-bottom: 1px solid var(--glass-line);
 }
 
@@ -135,6 +130,7 @@ svg .contact {
   gap: 8px;
   margin-left: auto;
   font-size: 1.45em;
+  line-height: 1;
 }
 
 .was {

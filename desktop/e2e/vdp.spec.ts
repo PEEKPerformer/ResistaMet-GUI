@@ -215,3 +215,12 @@ test("all eight voltages are in sight in the smallest window", async ({ app }) =
   await expect(rows).toHaveCount(8);
   await expect(rows.last()).toBeInViewport({ ratio: 1 });
 });
+
+test("in a low window all four leads stand clear of the wirings under them", async ({ app, page }) => {
+  // What is left of 1920 x 1080 at 150 % under Windows' own bars.
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await app.openTest("Van der Pauw (F76)");
+  const last = (await app.main.getByRole("listitem").filter({ hasText: "Sense LO" }).boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual((await app.wiring(1).boundingBox())!.y + 1);
+});
