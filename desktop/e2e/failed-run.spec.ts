@@ -74,7 +74,10 @@ test("readings that stop with the output on are said to be missing, and forgotte
   await app.measureMore(5);
   await backend.holdReadings(true);
   await expect(missing).toBeVisible({ timeout: 20_000 });
-  await backend.holdReadings(false);
+  // Stop cannot end a reading that hangs, and what to do then is still said.
   await app.stop();
+  await expect(missing).toContainText("Stop has not ended it: turn the output off at the front panel.");
+  await backend.holdReadings(false);
+  await expect(missing).toBeHidden();
   await expect(app.startButton).toBeVisible();
 });

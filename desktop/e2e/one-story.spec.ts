@@ -137,6 +137,18 @@ test.describe("on a film of 100 MΩ", () => {
   });
 });
 
+test("nobody is told to move the leads once the output is no longer known to be off", async ({ app, backend }) => {
+  await app.open({ operator: "Ada", sample: "film 3", view: "vdp" });
+  await app.startRun();
+  await app.measureWiring(1);
+  await app.goTo("Results");
+  await expect(app.dialog).toContainText("connect Force HI");
+  await expect(app.dialog).toContainText("Output is off.");
+  await backend.kill();
+  await expect(app.dialog).toContainText("An output may still be on: check the front panel.");
+  await expect(app.dialog).not.toContainText("connect Force HI");
+});
+
 test("a run whose events do not get here is not drawn with its output off", async ({ app, backend, page }) => {
   await page.routeWebSocket(/events/, (socket) => socket.close());
   await app.open({ operator: "Ada", sample: "film 3" });

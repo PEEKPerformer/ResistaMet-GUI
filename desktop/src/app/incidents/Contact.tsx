@@ -71,13 +71,18 @@ export function ReadingsStopped() {
   );
 }
 
-/** For as long as a run is measuring: whether its readings still come. */
+/** For as long as a run is measuring, or has been told to stop and has not:
+ *  whether its readings still come. */
 export function ReadingsLate() {
   const [runningSince] = useState(Date.now);
   const now = useNow(true);
   const session = useSession();
   const { status, energizedRun, log } = session;
   if (status === null || status.mode === null) return null;
+  const stopping = status.state === "stopping";
+  // It has turned its output off and only has its file to close, which takes
+  // a while for a run of days.
+  if (stopping && log.filter(({ code }) => code === "settling" || code === "output_off").at(-1)?.code === "output_off") return null;
   const settling = energizedRun === status.run_id ? log.filter(({ code }) => code === "settling").at(-1) : undefined;
   const missing = silentFor(
     {
@@ -92,7 +97,7 @@ export function ReadingsLate() {
   if (missing === null) return null;
   return (
     <Notice tone="attention" title={`No reading for ${formatElapsed(missing)}, with the output on.`}>
-      The instrument, the drive with the data file or this PC holds the run up. If Stop does not end it, turn the output off at the front panel.
+      The instrument, the drive with the data file or this PC holds the run up. {stopping ? "Stop has not ended it: turn" : "If Stop does not end it, turn"} the output off at the front panel.
     </Notice>
   );
 }

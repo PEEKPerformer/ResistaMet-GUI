@@ -36,7 +36,7 @@ test("readings that stop are missed after five seconds more than they take", () 
 
 test("a pause, a question and a reading that takes long are no silence", () => {
   const latest = read(T0, 60, 600);
-  for (const state of ["paused", "awaiting_prompt", "stopping"] as const) {
+  for (const state of ["paused", "awaiting_prompt"] as const) {
     assert.equal(silentFor(run({ latest, status: { state, mode: "resistance", reading_ends_at: null } }), T0 + 60_000), null);
   }
   // Going on after a pause, the readings before it are old and not late.
@@ -45,6 +45,14 @@ test("a pause, a question and a reading that takes long are no silence", () => {
   assert.equal(silentFor(run({ latest, status: until(70) }), T0 + 60_000), null);
   // One that should long have been over is.
   assert.equal(silentFor(run({ latest, status: until(20) }), T0 + 60_000), 60);
+});
+
+test("a stopped run that hangs in its last reading is silent once that should be over", () => {
+  const stopping = (ends: number | null) => ({ state: "stopping", mode: "resistance", reading_ends_at: ends }) as const;
+  const latest = read(T0, 60, 600);
+  assert.equal(silentFor(run({ latest, status: stopping(null) }), T0 + 4000), null);
+  assert.equal(silentFor(run({ latest, status: stopping(T0 / 1000 + 20) }), T0 + 22_000), null);
+  assert.equal(silentFor(run({ latest, status: stopping(T0 / 1000 + 20) }), T0 + 30_000), 30);
 });
 
 test("a sweep and a van der Pauw run have readings of their own time", () => {

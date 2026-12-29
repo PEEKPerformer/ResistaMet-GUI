@@ -27,7 +27,7 @@ export function Incidents() {
       {lost && runGoing(status) ? <RunOutOfReach /> : null}
       {lost && !runGoing(status) ? <BackendGone /> : null}
       {contact === "stream-down" && runGoing(status) ? <ReadingsStopped /> : null}
-      {contact === "live" && status?.state === "running" ? <ReadingsLate key={status.run_id} /> : null}
+      {contact === "live" && (status?.state === "running" || status?.state === "stopping") ? <ReadingsLate key={status.run_id} /> : null}
       {lost ? null : (status?.output_may_be_on ?? []).map((output) => <OutputLeftOn key={output.address} {...output} />)}
       <CutOff />
       <FailedRun />

@@ -27,7 +27,8 @@ const seconds = (value: unknown, otherwise: number): number => (typeof value ===
 
 /** For how many seconds a reading has been missing; null while none is. */
 export function silentFor({ status, settings, settlingSince, runningSince, latest }: Silence, now: number): number | null {
-  if (status.state !== "running" || status.mode === null || !isContinuous(status.mode)) return null;
+  // A run that was stopped can still hang in the reading it has begun.
+  if ((status.state !== "running" && status.state !== "stopping") || status.mode === null || !isContinuous(status.mode)) return null;
   const reversal = settings.fpp_delta_mode === true ? 2 * seconds(settings.fpp_delta_settling, 0) : 0;
   const asked = 1 / seconds(settings.sampling_rate, SLOWEST_HZ) + reversal;
   // The instrument can need longer than was asked for: the readings so far tell.

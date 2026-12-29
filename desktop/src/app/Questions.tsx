@@ -6,7 +6,7 @@
 // reloaded or opened late shows the one the run is still waiting on.
 
 import { useState, type ReactNode } from "react";
-import { besideQuestion, HazardPrompt, type Draw } from "../frame";
+import { besideQuestion, drawnOutput, HazardPrompt, type Draw } from "../frame";
 import { Plane } from "../instrument/plane/Plane";
 import type { PendingPrompt } from "../lib/api";
 import { reasonText } from "../lib/apiError";
@@ -105,9 +105,11 @@ function TouchSafety({ prompt }: { prompt: PendingPrompt }) {
 
 function Rewire({ prompt }: { prompt: PendingPrompt }) {
   const { message, name } = prompt.detail as { name?: string; message?: string };
+  const { output } = useOutput();
   return (
     <Dialog title="van der Pauw waits for the next wiring" actions={<Key kind="primary" onClick={() => setView("vdp")}>Open van der Pauw</Key>}>
-      <Text>{message ?? name}</Text>
+      {/* Which leads to move is said only once they may be touched. */}
+      <Text>{drawnOutput(output) === "off" ? (message ?? name) : null}</Text>
     </Dialog>
   );
 }

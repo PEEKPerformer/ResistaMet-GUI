@@ -71,7 +71,11 @@ export function PlotShell({ draw, read, zoom, about, description, tools, lead, t
   useEffect(() => {
     const element = chart.current!;
     // The type scale goes by the window's size, and so does the box.
-    const measure = () => setSize({ width: element.clientWidth, height: element.clientHeight, text: parseFloat(getComputedStyle(element).fontSize) });
+    const measure = () => {
+      const now = { width: element.clientWidth, height: element.clientHeight, text: parseFloat(getComputedStyle(element).fontSize) };
+      // Drawn again only for a box that has changed.
+      setSize((was) => (was.width === now.width && was.height === now.height && was.text === now.text ? was : now));
+    };
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     measure();
