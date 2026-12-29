@@ -13,7 +13,7 @@
 
 A desktop app that measures resistance, sheet resistance and I-V curves with a Keithley 2400-series SourceMeter, on Windows and macOS. You choose what to measure, type the values and press Start. Every run becomes one file that says how it was measured.
 
-**Version:** 2.0.0rc22 (pre-release; the latest release is 1.13.2)
+**Version:** 2.0.0rc23 (pre-release; the latest release is 1.13.2)
 **Author:** Brenden Ferland
 
 ![The four-point screen of ResistaMet after five spots on a wafer: the mean sheet resistance with its uncertainty, the wafer with the spots colored by value, and the table of spots.](docs/screenshots/four_point_film.png)
