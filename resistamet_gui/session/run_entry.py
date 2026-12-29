@@ -18,6 +18,8 @@ from .run_text import Source, doubt, read_ends, read_lines
 INSTRUMENT = 'instrument accuracy'
 COMBINED = 'scatter and instrument accuracy'
 ABOUT_THE_LINE = 'scatter about the line'
+#: The accuracy of the current is not in it.
+OF_WIRINGS = 'reciprocal wirings and voltage accuracy'
 OF_A_FILM = 'spread between the spots and instrument accuracy'
 
 #: mode -> what its number is called, where a summary's result has it, the
@@ -27,7 +29,7 @@ _FIGURES = {
     'source_v': ('Current', 'I', 'i', INSTRUMENT),
     'source_i': ('Voltage', 'V', 'v', INSTRUMENT),
     'four_point': ('Sheet resistance', 'Rs', 'r', COMBINED),
-    'vdp': ('Sheet resistance', 'R_s', 'r', COMBINED),
+    'vdp': ('Sheet resistance', 'R_s', 'r', OF_WIRINGS),
     'sweep': ('Resistance', 'R', 'r', ABOUT_THE_LINE),
 }
 
