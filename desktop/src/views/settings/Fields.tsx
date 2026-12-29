@@ -10,7 +10,7 @@ import { MODE_LABEL, type FieldSpec } from "../../lib/fields";
 import { plainMessage } from "../../lib/issueText";
 import { same } from "../../lib/overridesModel";
 import { settingValue } from "../../lib/settingWords";
-import { sweptField } from "../../lib/sweep/plan";
+import { resetWords, SAFE_RANGE, sweptField, type SweepSource } from "../../lib/sweep/plan";
 import { giveBack, useAllTabs } from "../../state/overrides";
 import { useForm } from "./form";
 import styles from "./settings.module.css";
@@ -46,11 +46,18 @@ function Field({ spec, stored, model, explained, disabled, valueOf }: FieldProps
   const tabs = useAllTabs();
   const meta = FIELD_META[model]?.[spec.key] ?? {};
   const value = valueOf(spec.key);
-  const put = (next: unknown) => set([{ section: stored, key: spec.key, value: next }]);
+  // Its numbers are volts for one source and amps for the other: none is kept.
+  const safe = spec.key === "sweep_source" ? SAFE_RANGE : null;
+  const put = (next: unknown) => set(Object.entries({ [spec.key]: next, ...safe?.[next as SweepSource] }).map(([key, value]) => ({ section: stored, key, value })));
+  const reset = safe !== null && Object.entries(safe[value as SweepSource]).every(([key, number]) => same(valueOf(key), number));
 
   const issue = state.issues.find((i) => i.section === stored && i.key === spec.key);
-  const before = state.before[stored];
-  const was = before !== undefined && spec.key in before ? before[spec.key] : undefined;
+  const before = state.before[stored] ?? {};
+  // A source goes back with the numbers it had: one of them by itself would
+  // come back in the other unit.
+  const swept = Object.keys(SAFE_RANGE.voltage);
+  const was = swept.includes(spec.key) && "sweep_source" in before ? undefined : before[spec.key];
+  const undo = () => set((safe === null ? [spec.key] : [spec.key, ...swept]).flatMap((key) => (key in before ? [{ section: stored, key, value: before[key] }] : [])));
   const { overriddenBy } = spec;
   const overridden = overriddenBy !== undefined && valueOf(overriddenBy.key) === overriddenBy.when;
   const sibling = spec.zeroLike === undefined ? undefined : valueOf(spec.zeroLike);
@@ -72,15 +79,16 @@ function Field({ spec, stored, model, explained, disabled, valueOf }: FieldProps
         {issue ? <p className={styles.refused}>Not stored: {plainMessage(issue.message)}</p> : null}
         {was !== undefined ? (
           <p>
-            Was {settingValue(spec.key, was)}.{" "}
-            <button type="button" className={styles.link} aria-label={`Undo ${spec.label}`} onClick={() => put(was)}>
+            Was {settingValue(spec.key, was, spec.unit)}.{" "}
+            <button type="button" className={styles.link} aria-label={`Undo ${spec.label}`} onClick={undo}>
               Undo
             </button>
           </p>
         ) : null}
+        {was !== undefined && reset ? <p role="status">{resetWords(value as SweepSource)}</p> : null}
         {dialledIn(tabs, state.username, spec.key, value).map((tab) => (
           <p key={tab.mode}>
-            {MODE_LABEL[tab.mode]} is set to {settingValue(spec.key, tab.value)}.{" "}
+            {MODE_LABEL[tab.mode]} is set to {settingValue(spec.key, tab.value, spec.unit)}.{" "}
             <button
               type="button"
               className={styles.link}

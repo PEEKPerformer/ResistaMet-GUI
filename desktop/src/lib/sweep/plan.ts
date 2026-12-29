@@ -81,6 +81,10 @@ export const SAFE_RANGE: Record<SweepSource, Record<string, number>> = {
   current: { sweep_start: 0, sweep_stop: 1e-3, sweep_step: 50e-6, sweep_compliance: 2 },
 };
 
+/** What a change of source has done to the rest. */
+export const resetWords = (source: SweepSource): string =>
+  source === "current" ? "Now in amps: range, step and limit are reset to 0 to 1 mA, 50 µA, 2 V." : "Now in volts: range, step and limit are reset to 0 to 1 V, 50 mV, 100 mA.";
+
 /** The directions by the way the sourced quantity will go. The settings call
  *  start to stop "up" also when the stop is the lower of the two. */
 export function directions({ start, stop }: Pick<SweepValues, "start" | "stop">): { value: Direction; label: string }[] {

@@ -11,6 +11,7 @@ import {
   pointsOneWay,
   rangeEdit,
   reachOf,
+  resetWords,
   SAFE_RANGE,
   sourceUnit,
   sweepValues,
@@ -114,7 +115,7 @@ export function SweepStrip({ sample, terminals, run, reasons, note, onStart, kee
           {keep}
           {resetTo === null ? null : (
             <p className={styles.reset} role="status">
-              {resetTo === "current" ? "Now in amps: range, step and limit are reset to 0 to 1 mA, 50 µA, 2 V." : "Now in volts: range, step and limit are reset to 0 to 1 V, 50 mV, 100 mA."}
+              {resetWords(resetTo)}
             </p>
           )}
         </More>
