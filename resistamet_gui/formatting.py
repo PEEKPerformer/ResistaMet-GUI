@@ -6,6 +6,8 @@ during it must read the same.
 """
 import math
 
+from .constants import F84_SILICON_TEMPERATURES_C
+
 #: Largest first. Probe-safety thresholds sit between microwatts and watts.
 _POWER_UNITS = ((1.0, 'W'), (1e-3, 'mW'), (1e-6, 'µW'), (1e-9, 'nW'))
 _RESISTANCE_UNITS = ((1e9, 'GΩ'), (1e6, 'MΩ'), (1e3, 'kΩ'), (1.0, 'Ω'), (1e-3, 'mΩ'), (1e-6, 'µΩ'))
@@ -82,3 +84,11 @@ def repeat_filter_note(why: str) -> str:
 #: Said before a run (``schema/resolve.py``) and in its log.
 CABLE_NULL_IN_4_WIRE = (
     "The cable null is not taken off: a 4-wire reading does not include the cables.")
+
+
+def silicon_temperature_note(temperature_c: float) -> str:
+    """Said before a run (``schema/resolve.py``) and in its log, for a
+    temperature that ``calculations.outside_f84_temperatures``."""
+    low, high = F84_SILICON_TEMPERATURES_C
+    return (f"ρ and σ are extrapolated: ASTM F84 corrects silicon to 23 °C from {low:g} to "
+            f"{high:g} °C, not from {temperature_c:g} °C. Rs is not corrected.")

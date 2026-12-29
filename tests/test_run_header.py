@@ -358,3 +358,15 @@ class TestTheCableNull:
         meta = parse_metadata(_run('resistance', _profile(
             tmp_path, res_cable_null=0.35, res_measurement_type='4-wire')))
         assert meta['warnings.1.code'] == 'cable_null_in_4_wire'
+
+
+class TestTheSiliconTemperature:
+    def test_a_correction_from_outside_its_table_is_said_in_the_file(self, fake_rm, tmp_path):
+        """At 150 C and 0.00825 per degree (F84 Table 5, p-type) the factor is
+        1 - 0.00825 x 127 = -0.05, and so is the sign of rho in every row."""
+        hot = dict(fpp_dopant_type='p', fpp_thickness_um=500.0)
+        meta = parse_metadata(_run('four_point', _profile(tmp_path, fpp_temperature_c=150.0, **hot)))
+        assert meta['spot_stats.rho.mean'] < 0
+        assert meta['warnings.1.code'] == 'silicon_temperature'
+        meta = parse_metadata(_run('four_point', _profile(tmp_path, fpp_temperature_c=25.0, **hot)))
+        assert 'warnings.1.code' not in meta
