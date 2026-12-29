@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readout } from "../readout.ts";
-import { basisOf, readingOfRun, statsOf } from "./stats.ts";
+import { basisOf, departuresIn, readingOfRun, statsOf } from "./stats.ts";
 import { entry, figure, spotEntry } from "./entry.fixture.ts";
 
 const said = (...args: Parameters<typeof statsOf>) => statsOf(...args).map(({ label, value, note }) => [label, value, note].filter((one) => one !== undefined).join(" | "));
@@ -24,7 +24,7 @@ test("a van der Pauw run puts the difference beside the standard's limit", () =>
 
 test("a one-way sweep says nothing of a way back", () => {
   const result = { n: 21, nonlinearity: { pct_of_span: 0.1 }, intercept: { unit: "A", value: 2e-6, standard_error: 1e-6 } };
-  assert.deepEqual(said(entry({ mode: "sweep" }), { result }), ["Off the line | 0.10 %", "Current at 0 V | 2.0 µA | ± 1.0", "Points | 21"]);
+  assert.deepEqual(said(entry({ mode: "sweep" }), { result }), ["Non-linearity | 0.10 %", "Current at zero | 2.0 µA | ± 1.0", "Points | 21"]);
   assert.ok(said(entry({ mode: "sweep" }), { result: { ...result, hysteresis: { pct_of_span: 1.2 } } }).includes("Up against back | 1.2 %"));
 });
 
@@ -59,4 +59,10 @@ test("a run that was at its limit throughout gives the bound its own screen gave
   assert.equal(shown(run, summary({ V_COMP: 7, NO_STATUS: 1 })), "no reading");
   assert.equal(shown(run, null), "no reading");
   assert.equal(shown(entry(), summary({ V_COMP: 3 })), "102.539 ± 0.062 Ω");
+});
+
+test("what a run did otherwise than its test is said in the screen's words, not the file's", () => {
+  const header = { "test.id": "resistance_over_time", "test.departures.filter_type.test": "repeat", "test.departures.filter_type.used": "moving", "test.departures.res_test_current.test": 0.001, "test.departures.res_test_current.used": 0.0001 };
+  assert.deepEqual(departuresIn("resistance", header), ["Filter type Moving, not Repeat", "Current 100 µA, not 1 mA"]);
+  assert.deepEqual(departuresIn("resistance", { "test.departures": "none" }), []);
 });
