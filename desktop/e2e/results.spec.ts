@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { Locator, Page } from "@playwright/test";
 import { parseDataFile } from "./harness/dataFile.ts";
-import { recordedRun } from "./harness/recordedRuns.ts";
+import { recordedRun, type RecordedFile } from "./harness/recordedRuns.ts";
 import { expect, test } from "./harness/test.ts";
 
 const NOW = Math.floor(Date.now() / 1000);
@@ -168,6 +168,19 @@ test("a file from elsewhere is shown without being put into the record", async (
   await page.getByRole("button", { name: "Open a file" }).click();
   await (await again).setFiles({ name: "gases.csv", mimeType: "text/csv", buffer: Buffer.from("date,bottle\n1,N2\n") });
   await expect(page.getByRole("alert")).toContainText("gases.csv is not a run's file");
+});
+
+test("a file that was changed after its run says so, and one that was not does not", async ({ app, backend, page }) => {
+  const sealed = ({ name, text }: RecordedFile) => ({ name, text: `${text}# sha256: ${createHash("sha256").update(text).digest("hex")}\n` });
+  const edited = sealed(recordedRun({ sample: "edited", at: NOW - 10, mean: 55.5 }));
+  await backend.leaveRuns("Ada", [sealed(recordedRun({ sample: "whole", at: NOW })), { ...edited, text: edited.text.replace(",702,", ",701,") }]);
+  await app.open({ operator: "Ada", view: "results" });
+  await run(page, "edited").click();
+  await expect(card(page)).toContainText("The file was changed after the run");
+  await expect(card(page)).toContainText("55.500 ± 0.050 Ω");
+  await run(page, "whole").click();
+  await expect(card(page)).toContainText("100.000 ± 0.050 Ω");
+  await expect(card(page)).not.toContainText("changed");
 });
 
 test("looking, comparing and exporting change nothing in the data folder", async ({ app, backend, page }) => {

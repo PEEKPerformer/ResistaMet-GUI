@@ -10,7 +10,7 @@ import { formatElapsed, sentence } from "../../lib/format";
 import { readout } from "../../lib/readout";
 import { dayAndTime } from "../../lib/results/rows";
 import { basisOf, readingOfRun, statsOf, within } from "../../lib/results/stats";
-import { counted, endingOf, flagsIn, measuredWith, notebookLine, spreadText } from "../../lib/results/words";
+import { counted, doubtsOf, endingOf, flagsIn, measuredWith, notebookLine, spreadText } from "../../lib/results/words";
 import { changeRecord, useRecordState, type Face } from "../../state/record";
 import { Key, Notice, Segmented } from "../../ui";
 import { useUi } from "../../state/ui";
@@ -133,10 +133,10 @@ function Doubts({ run, detail }: { run: RunEntry; detail: RunDetail | null }) {
     );
   }
   const invalid = within(detail?.summary, "result", "invalid_reason") ?? within(detail?.summary, "end", "test_result.reason");
-  if (run.doubts.length === 0) return null;
-  const [first, ...others] = run.doubts;
+  const [first, ...others] = doubtsOf(run, detail?.summary ?? null);
+  if (first === undefined) return null;
   return (
-    <Notice tone="attention" title={[sentence(first!), ...others].join(", ")}>
+    <Notice tone="attention" title={[sentence(first), ...others].join(", ")}>
       {run.state === "cut_off" ? <p>The file has no end block: the run was cut off, or another program is still writing it.</p> : null}
       {typeof invalid === "string" && invalid && !run.doubts.includes(invalid) ? <p>{invalid}</p> : null}
       {flagsIn(detail?.summary ?? null).map((line) => (
