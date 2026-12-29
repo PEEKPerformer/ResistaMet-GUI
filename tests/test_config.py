@@ -1001,6 +1001,18 @@ class TestTwoManagers:
         assert reloaded.config['user_settings']['alice']['measurement'] == {'nplc': 2.0}
         assert list(Path(temp_config_file).parent.glob('*.corrupt-*')) == []
 
+    def test_the_first_change_to_a_profile_in_each_of_two_windows(self, temp_config_file, tmp_path):
+        """Each copied the shared settings into the new profile, and the second
+        put them over what the first had changed."""
+        first = ConfigManager(config_file=temp_config_file)
+        first.add_user('alice')
+        second = ConfigManager(config_file=temp_config_file)
+        first.merge_user_settings('alice', {'measurement': {'nplc': 2.0}})
+        second.merge_user_settings('alice', {'measurement': {'sampling_rate': 3.0}})
+        for manager in (second, ConfigManager(config_file=temp_config_file)):
+            stored = manager.get_user_settings('alice')['measurement']
+            assert (stored['nplc'], stored['sampling_rate']) == (2.0, 3.0)
+
     def test_saves_from_two_processes_do_not_lose_each_other(self, temp_config_file, tmp_path):
         import subprocess
         import sys

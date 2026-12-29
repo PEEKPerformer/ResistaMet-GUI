@@ -851,7 +851,7 @@ class ConfigManager:
                 self.set_agent_limits(limits)
             if changes:
                 stored = self.config.setdefault('user_settings', {})
-                if username not in stored:
+                if username not in stored and not self._take_up_profile(username):
                     # Until now this user ran on the shared sections; keep
                     # those values rather than let the first edit swap every
                     # other key for a default.
@@ -863,6 +863,22 @@ class ConfigManager:
                     stored[username].setdefault(section, {}).update(incoming)
                 self.save_config()
             return self.get_user_settings(username)
+
+    def _take_up_profile(self, username: str) -> bool:
+        """The profile another window has stored since this one read the file.
+
+        Without it, the shared settings copied into a new profile would count
+        as this manager's changes and undo the other's.
+        """
+        try:
+            found = _read_config_file(self.config_file).get('user_settings', {}).get(username)
+        except Exception:
+            return False        # none yet, or for save_config to say
+        if not isinstance(found, dict):
+            return False
+        self.config['user_settings'][username] = found
+        self._baseline.setdefault('user_settings', {})[username] = copy.deepcopy(found)
+        return True
 
     @property
     def hostname(self) -> str:
