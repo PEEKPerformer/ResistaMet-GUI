@@ -163,6 +163,11 @@ smoke-tested in CI — handshake, `/health`, a WebSocket upgrade, a simulated ru
 written to CSV and to HDF5, clean exit on stdin close — before the shell is
 built around it.
 
+It then installs what it built on a machine that has never had ResistaMet, uses it
+without an instrument, closes it in the middle of a run and removes it again
+(`e2e/installed/`), and keeps pictures of each screen with the run. Do not run
+that on a computer that has the app.
+
 Third-party: the licenses of every package in the installers are in
 `public/THIRD_PARTY.txt`, which About shows (Settings ▸ About ▸ *All licenses*).
 `python tools/third_party.py` writes it from the three lock files, and a test

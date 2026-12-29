@@ -8,6 +8,7 @@ declare module "node:fs";
 declare module "node:fs/promises";
 declare module "node:path";
 declare module "node:readline";
+declare module "node:util";
 
 declare const Buffer: any;
 declare const process: any;

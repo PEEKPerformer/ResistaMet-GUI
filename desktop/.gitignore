@@ -14,4 +14,5 @@ test-results/
 playwright-report/
 test-results-visual/
 test-results-docs/
+test-results-installed/
 e2e/visual/.baselines/
