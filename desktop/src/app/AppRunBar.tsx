@@ -45,6 +45,8 @@ export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommand
     setView("settings");
   };
   const going = runGoing(status);
+  // Beside "Not connected" the one seen before is not there, or at another address.
+  const seen = output.state === "unconnected" ? [] : idleFacts(session, checks);
   const lost = contactOf(session) === "lost";
   const now = useNow(going);
   const waiting = status?.state === "awaiting_prompt";
@@ -76,7 +78,7 @@ export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommand
       output={output}
       drawLamp={drawLamp}
       onConnect={() => (address === null ? toInstrument() : void askInstrument(api, address))}
-      facts={going ? runFacts(session, elapsed(latest?.elapsedS ?? null, now), now) : unanswered ? [noAnswer(unanswered)] : idleFacts(session, checks)}
+      facts={going ? runFacts(session, elapsed(latest?.elapsedS ?? null, now), now) : unanswered ? [noAnswer(unanswered)] : seen}
       running={going || (output.state === "unknown" && output.mayBeOn)}
       stopping={stop.asked || status?.state === "stopping"}
       stopFailed={stop.error ?? undefined}
@@ -124,7 +126,7 @@ function noAnswer({ address, reason, at }: NonNullable<InstrumentAsk["failed"]>)
   return { label: `Asked ${clockTime(at)}`, value: title?.replace(` at ${address}`, "") ?? "No answer", name: true };
 }
 
-/** The instrument as last seen; before that the lamp says where it would be. */
+/** The instrument as last seen. */
 function idleFacts({ instrument }: SessionSnapshot, checks: TestsState["checks"]): Fact[] {
   if (instrument === null) return [];
   const checked = lastCheck(checks, instrument.idn);
