@@ -1194,7 +1194,7 @@
       "$defs": {
         "AppliedCorrection": {
           "additionalProperties": false,
-          "description": "How a run's rows get Rs and rho from V and I, in terms a person can check.\n\n``Rs = factor x V/I``, with everything the rows apply in ``factor``; it is\nabsent when they have no finite Rs. ``method`` is the file header's\n``params.method``: ``f84`` as soon as one of ``f84_inputs`` is set,\notherwise ``legacy``, where ``factor`` is ``k_factor`` x ``alpha`` (alpha\nabsent when ``fpp_model`` has none in Rs).\n\n``thickness_ratio`` is t/s, absent without a thickness.\n``thickness_term`` is the F(t/s) the rows apply, absent when they apply\nnone. ``thickness_error`` is what that costs, a fraction of Rs and rho:\npresent when t/s is 0.4 or more, where F84 X1.3 stops calling the term 1,\nand the rows leave it out.\n\n``rho_from``: ``thickness`` is rho = Rs x t, ``bulk`` is 2 pi s x V/I, and\n``none`` is no rho for want of a thickness. With ``temperature_c`` and\n``dopant_type`` rho is the value at 23 C; Rs never is.",
+          "description": "How a run's rows get Rs and rho from V and I, in terms a person can check.\n\n``Rs = factor x V/I``, with everything the rows apply in ``factor``; it is\nabsent when they have no finite Rs. ``method`` is the file header's\n``params.method``: ``f84`` as soon as one of ``f84_inputs`` is set,\notherwise ``legacy``, where ``factor`` is ``k_factor`` x ``alpha`` (alpha\nabsent when ``fpp_model`` has none in Rs).\n\n``thickness_ratio`` is t/s, absent without a thickness.\n``thickness_term`` is the F(t/s) the rows apply, absent when they apply\nnone. ``thickness_error`` is what that costs, a fraction of Rs and rho:\npresent when t/s is 0.4 or more, where F84 X1.3 stops calling the term 1,\nand the rows leave it out.\n\n``rho_from``: ``thickness`` is rho = Rs x t, ``bulk`` is 2 pi s x V/I, and\n``none`` is no rho for want of a thickness, ``outside_f84`` for a silicon\ntemperature the standard has no coefficients for. With ``temperature_c``\nand ``dopant_type`` rho is the value at 23 C; Rs never is.",
           "properties": {
             "alpha": {
               "anyOf": [
@@ -1272,7 +1272,8 @@
               "enum": [
                 "thickness",
                 "bulk",
-                "none"
+                "none",
+                "outside_f84"
               ],
               "title": "Rho From",
               "type": "string"

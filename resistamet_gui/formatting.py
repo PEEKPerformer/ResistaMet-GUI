@@ -111,5 +111,5 @@ def silicon_temperature_note(temperature_c: float) -> str:
     """Said before a run (``schema/resolve.py``) and in its log, for a
     temperature that ``calculations.outside_f84_temperatures``."""
     low, high = F84_SILICON_TEMPERATURES_C
-    return (f"ρ and σ are extrapolated: ASTM F84 corrects silicon to 23 °C from {low:g} to "
-            f"{high:g} °C, not from {temperature_c:g} °C. Rs is not corrected.")
+    return (f"No ρ and σ: ASTM F84 corrects silicon to 23 °C from {low:g} to {high:g} °C, "
+            f"not from {temperature_c:g} °C. Rs is not corrected.")

@@ -250,7 +250,7 @@ How Rs and ρ in the rows come from V and I.
 | `F2`, `F_thickness` | The F84 factors in it: lateral, F₂ (Table 3), and thickness, F(w/S) (Table 4). Only on the F84 path; on the other the factor is `params.k_factor` × `params.alpha` |
 | `thickness_over_spacing`, `thickness_error` | t/s, and from t/s = 0.4, on the path without a thickness factor, what leaving it out costs, as a fraction of Rs |
 | `rho_from` | What ρ was worked out from |
-| `rho_at_C` | 23 when `rho_ohm_cm` and `sigma_S_cm` are corrected to 23 °C. Absent, they are at the sample's temperature. Rs is never corrected |
+| `rho_at_C` | 23 when `rho_ohm_cm` and `sigma_S_cm` are corrected to 23 °C. Absent, they are at the sample's temperature, or there are none: with a silicon temperature outside 18 to 28 °C, where F84 has no coefficients. Rs is never corrected |
 | `F_T` (footer) | The factor of that correction, over the run's means. It depends on ρ, so each row has its own: `rho_ohm_cm / (Rs_ohm_sq · t)` |
 
 ### `current_finder.*` — four-point runs that searched for their current

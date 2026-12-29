@@ -352,7 +352,9 @@ def _correction(m: Mapping[str, Any]) -> Dict[str, Any]:
         # What leaving F_thickness out costs, a fraction of Rs.
         'thickness_error': applied.thickness_error,
         'rho_from': {'thickness': 'Rs and the thickness', 'bulk': 'V/I and the probe spacing',
-                     'none': 'nothing: no thickness'}[applied.rho_from],
+                     'none': 'nothing: no thickness',
+                     'outside_f84': 'nothing: F84 has no coefficients for the temperature',
+                     }[applied.rho_from],
         'rho_at_C': None if applied.temperature_c is None else 23.0,
     })
 

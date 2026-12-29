@@ -907,7 +907,8 @@ class F84ResistivityResult(NamedTuple):
 
     Attributes:
         rho_T: Resistivity at measurement temperature T, Ohm*cm.
-        rho_23: Resistivity corrected to 23 C, Ohm*cm. None if no temperature
+        rho_23: Resistivity corrected to 23 C, Ohm*cm. NaN from a temperature
+            F84 has no coefficients for. None if no temperature
             / dopant information was supplied.
         f2: F2 from Table 3 (finite-diameter correction).
         f_w_s: F(w/S) from Appendix X1 (thickness correction).
@@ -980,9 +981,14 @@ def calculate_resistivity_f84(
     rho_23: Optional[float] = None
     f_T: Optional[float] = None
     if temperature_c is not None and dopant_type is not None:
-        f_T = f_temperature_correction(rho_T, temperature_c, dopant_type)
-        if np.isfinite(f_T):
-            rho_23 = rho_T * f_T
+        low, high = F84_SILICON_TEMPERATURES_C
+        if temperature_c < low or temperature_c > high:
+            # Not rho_T: a rho with a temperature entered is one at 23 C.
+            rho_23 = float('nan')
+        else:
+            f_T = f_temperature_correction(rho_T, temperature_c, dopant_type)
+            if np.isfinite(f_T):
+                rho_23 = rho_T * f_T
 
     return F84ResistivityResult(
         rho_T=rho_T,

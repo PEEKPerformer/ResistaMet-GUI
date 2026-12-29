@@ -339,7 +339,10 @@ class TestUnusableInputsReturnNaN:
         if not (math.isfinite(r) and math.isfinite(s) and math.isfinite(w) and s > 0 and w > 0):
             assert math.isnan(out.rho_T) and math.isnan(out.geometric_factor)
             assert out.rho_23 is None and out.f_T is None
-        if out.rho_23 is not None:
+        if out.rho_23 is not None and out.f_T is None:
+            # ASTM F84 Table 5 is for 18 to 28 C.
+            assert math.isnan(out.rho_23) and not 18.0 <= temp <= 28.0
+        elif out.rho_23 is not None:
             assert math.isfinite(out.f_T)
 
     @pytest.mark.parametrize("w, s", [(1e200, 1.0), (1.0, 1e-200), (1e-100, 5e-324)])

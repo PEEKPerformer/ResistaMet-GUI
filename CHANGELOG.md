@@ -67,7 +67,7 @@ Coming from 1.13.2: read [Before you upgrade](#before-you-upgrade) here and [Com
 - When the reversed current finds another resistance, the run says so. If at least half of the readings disagree, it has no result. [What it can be](docs/troubleshooting.md#the-two-directions-of-the-current-disagree)
 - A negative four-point V/I is warned about: a sense lead is open or swapped.
 - An Rs that its own file knows to be off, for a thick film or a probe near an edge, carries that remark wherever it is shown.
-- A silicon temperature outside 18 to 28 °C is warned about: ASTM F84 has no coefficients for it.
+- With a silicon temperature outside 18 to 28 °C there is no ρ and no σ, and the file says why: ASTM F84 has no coefficients for it. Rs is as before.
 - *Numbers read off the screen of version 1:* its four-point panel and **Export Summary** left out the ASTM F84 corrections and counted readings at the limit. The rows of the data file have the corrections.
 
 ### Data files
