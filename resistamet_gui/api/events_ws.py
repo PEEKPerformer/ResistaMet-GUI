@@ -33,6 +33,12 @@ UNAUTHORIZED = 4401
 CLOSE_TIMEOUT_S = 5.0
 
 
+async def _say_gap(websocket: WebSocket, detail: str, **resumed_from) -> None:
+    """Samples are missing before the next event: the client says so on its plot."""
+    await websocket.send_json({'type': 'gap', 'detail': f'{detail}; refetch the file',
+                               'since_seq': 0, **resumed_from})
+
+
 async def _forward_events(websocket: WebSocket, stream, state, token: str) -> None:
     """Returns once the token has been withdrawn, with the event unsent.
 
@@ -41,9 +47,11 @@ async def _forward_events(websocket: WebSocket, stream, state, token: str) -> No
     from a file."""
     may_go = state.role_for(token) != UI_ROLE
     while True:
-        event = await stream.get()
+        event, samples_shed = await stream.get()
         if may_go and await run_in_threadpool(state.role_for, token) is None:
             return
+        if samples_shed:
+            await _say_gap(websocket, 'this client fell behind and samples were left out')
         await websocket.send_text(event.model_dump_json())
 
 
@@ -79,12 +87,8 @@ async def stream_events(websocket: WebSocket, token: str = Query(default=""),
             missed, gap = hub.history(run_id or None, since_seq,
                                       since_cursor=state.place_of(run_id, since_cursor))
             if gap:
-                await websocket.send_json({
-                    'type': 'gap',
-                    'detail': 'history no longer covers the resume point; refetch the file',
-                    'since_seq': since_seq,
-                    'since_cursor': since_cursor,
-                })
+                await _say_gap(websocket, 'history no longer covers the resume point',
+                               since_seq=since_seq, since_cursor=since_cursor)
             for event in missed:
                 await websocket.send_text(event.model_dump_json())
 
