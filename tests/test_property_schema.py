@@ -1,6 +1,6 @@
 """Properties of the settings contract, read off the models themselves.
 
-``test_settings_bounds.py`` compares the models' bounds with the widgets, and
+``test_settings_bounds.py`` holds the models' bounds against version 1's, and
 ``test_resolve.py`` walks the resolver through chosen requests. This module
 does not name a single bound: it reads every ``ge``/``gt``/``le``/``lt`` from
 the pydantic fields, so it follows the models when they change, and asserts
@@ -144,7 +144,7 @@ class TestEveryModel:
     """The models against their own bounds: that pydantic enforces what each
     field declares, and that no bound on one field leaks onto another. The
     bounds read off the model cannot say whether a bound is *right*; that is
-    ``test_settings_bounds.py``, which holds them against the widgets."""
+    ``test_settings_bounds.py``, which holds them against version 1's."""
 
     @PROPERTY
     @given(st.data())
