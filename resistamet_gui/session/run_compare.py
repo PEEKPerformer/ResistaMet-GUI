@@ -53,7 +53,7 @@ def as_table(runs: List[RunEntry], exported_by: Optional[str], now: datetime) ->
     has all its spots' files."""
     head = {'table': 'runs', 'exported_at': now.isoformat(timespec='seconds'),
             'exported_by': exported_by or '', 'software_version': __version__, 'runs': len(runs),
-            'u': 'one standard uncertainty (k = 1), of what the column u_is says'}
+            'u': 'of what the column u_is says; k = 1 unless u_is says another k'}
     settings = list(dict.fromkeys((setting.name, setting.unit) for run in runs for setting in run.settings))
     columns = ['sample', 'quantity', 'value', 'u', 'u_is', 'unit', 'sd', 'n', 'started_at', 'operator',
                'mode', 'test', *(f'{name} ({unit})' if unit else name for name, unit in settings),
