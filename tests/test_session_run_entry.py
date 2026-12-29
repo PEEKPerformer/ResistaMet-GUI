@@ -5,6 +5,7 @@ import pytest
 
 from . import run_files
 from resistamet_gui.session.run_entry import NotARun, read_run
+from resistamet_gui.session.run_summary import summarise
 from resistamet_gui.session.run_text import GivenFile
 
 
@@ -43,6 +44,17 @@ class TestTheNumber:
         assert (run.test.id, run.test.name, run.test.version) == ('piezo_steps', 'Piezoresistive', 1)
         assert (run.figure.name, run.figure.value, run.figure.u, run.figure.unit, run.figure.quantity) == (
             'Gauge factor', 2.31, 0.04, '', None)
+
+    def test_version_1_took_the_scatter_of_all_four_wirings(self):
+        """Of 100, 300, 100 and 300 ohm, where each wiring agrees with its
+        reciprocal, 1.13.2 made u = 29 % and 2.0 makes nothing but the voltmeter's
+        accuracy. Its files have no word on whether the result is valid."""
+        of_1 = {'end': {'vdp_result.valid': None}}
+        assert entry('vdp').figure.u_is == 'reciprocal wirings and voltage accuracy'
+        assert entry('vdp', **of_1).figure.u_is == 'scatter and instrument accuracy'
+        said = [summarise(run_files.text('vdp', **parts).splitlines(True))['result']['uncertainty']
+                for parts in ({}, of_1)]
+        assert ['reciprocal pairs' in words for words in said] == [True, False]
 
     def test_an_invalid_result_is_not_a_number(self):
         vdp = entry('vdp', end={'vdp_result.valid': False, 'vdp_result.invalid_reason': 'leads reversed'})

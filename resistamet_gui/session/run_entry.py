@@ -133,6 +133,8 @@ def _figure(mode: str, result: Dict[str, Any], end: Dict[str, Any]) -> Optional[
     found = result.get(key)
     if not found:
         return None
+    if mode == 'vdp' and 'vdp_result.valid' not in end:
+        u_is = COMBINED     # version 1's, of all four wirings (run_summary.UNCERTAINTY_VDP_1)
     valid = result.get('valid', True)
     value = _first(found, 'mean', 'value') if valid else None
     u = _first(found, 'u_inst_per_reading', 'u_total', 'u', 'standard_error') if valid else None

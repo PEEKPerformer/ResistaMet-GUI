@@ -238,6 +238,12 @@ UNCERTAINTY_VDP = (
     "four resistances, which differ by Q on a sample that is not square. The two parts "
     "are combined in quadrature and carried to R_s and rho with the F76 factor and the "
     "thickness taken as exact.")
+UNCERTAINTY_VDP_1 = (
+    "u is a combined standard uncertainty, k = 1, not expanded, as version 1 worked it "
+    "out. Instrument part: the Keithley 1-year datasheet voltage accuracy, taken as one "
+    "standard deviation (the sourced current as exact). Statistical part: the standard "
+    "deviation of the four wirings' resistances over sqrt(4). On a sample that is not "
+    "square they differ by Q, so there u is too large.")
 INVALID_VDP = (
     "The result is invalid: its numbers are kept for diagnosis and are not a "
     "measurement, and the homogeneity check does not apply to them.")
@@ -448,7 +454,7 @@ def _vdp_result(block: Dict[str, Any]) -> Dict[str, Any]:
         side = 'within' if homogeneous else 'over'
         result['headline'] = (f"{said}; wirings 1-2 and 3-4 {_g(asymmetry)} % apart, {side} "
                               f"the {F76_HOMOGENEITY_TOLERANCE_PCT:g} % of ASTM F76")
-    result['uncertainty'] = UNCERTAINTY_VDP
+    result['uncertainty'] = UNCERTAINTY_VDP if 'valid' in block else UNCERTAINTY_VDP_1
     return result
 
 
