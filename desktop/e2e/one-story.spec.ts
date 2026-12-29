@@ -196,6 +196,9 @@ test("a start that was refused is no news once a run is going, and one run is no
   await app.selectOperator("Bo");
   await expect(app.main).toContainText("Stopped: the instrument reports 2-wire.");
   await expect(again).toBeHidden();
+  // Nor is Ada's sample Bo's.
+  await expect(app.sample).toHaveValue("");
+  await app.sample.fill("film 4");
   await app.startRun();
   await app.measureMore(1);
   await expect(app.main).not.toContainText("The bus is taken.");
