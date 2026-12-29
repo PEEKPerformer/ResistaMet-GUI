@@ -15,6 +15,9 @@
 
 .text {
   flex: 1 1 300px;
+  min-width: 0;
+  /* A path has no place to break at. */
+  overflow-wrap: anywhere;
   line-height: 1.32;
 }
 

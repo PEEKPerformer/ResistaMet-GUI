@@ -23,10 +23,16 @@ press() {
   osascript -l JavaScript - "$1" <<'JS'
 function run([name]) {
   const app = Application("System Events").processes.whose({ frontmost: true })[0];
+  const names = [];
   const found = app.windows[0].entireContents().find((e) => {
-    try { return /Button|CheckBox/.test(e.role()) && [e.title(), e.description(), e.name()].includes(name); } catch { return false; }
+    try {
+      if (!/Button|CheckBox/.test(e.role())) return false;
+      const own = [e.title(), e.description(), e.name()].filter(Boolean).join("/");
+      names.push(own);
+      return own.includes(name);
+    } catch { return false; }
   });
-  if (!found) throw new Error("nothing is called " + name);
+  if (!found) throw new Error(`nothing is called ${name}, only ${names.join(", ")}`);
   found.actions["AXPress"].perform();
 }
 JS
@@ -55,7 +61,8 @@ screencapture -x "$out/mac-3-after-the-views.png"   # Results, the seventh
 measure() {
   press "Settings"; sleep 2; press "Practice without an instrument"; sleep 5
   type_in 'keystroke "1" using command down'; sleep 2
-  press "Start"; sleep 5; press "Circuit"; sleep 60
+  # The first press only hands Start the focus, and it takes none in the moment after.
+  press "Start"; sleep 3; press "Start"; sleep 5; press "Circuit"; sleep 60
   screencapture -x "$out/mac-4-running.png"
   echo "after a minute of measuring:"; drawing
   pmset displaysleepnow; sleep 90
