@@ -299,7 +299,7 @@ def patch_profile(username: str, body: ProfilePatch, request: Request,
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,
                              detail=f"no user named '{username}'")
     measurement = sections.get('measurement') or {}
-    if any(key in measurement for key in BUS_KEYS) and session.state != 'idle':
+    if any(key in measurement for key in BUS_KEYS) and session.settled_state() != 'idle':
         # Changing the address mid-run would describe a run that is not the
         # one on the bus.
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
@@ -461,7 +461,7 @@ def list_resources(request: Request, visa_library: Optional[str] = None,
     or a vendor library ignored it), and one that does not open is the 503.
     ``diagnosis`` says what is wrong when this machine's address is not there.
     """
-    if session.state != 'idle':
+    if session.settled_state() != 'idle':
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
                              detail=f"session is {session.state}")
     visa_library, gpib_interface = _bus_overrides(request, visa_library, gpib_interface)

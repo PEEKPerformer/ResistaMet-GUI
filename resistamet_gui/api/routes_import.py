@@ -46,7 +46,7 @@ def bring_in(body: ImportChoice, request: Request,
     409 during a run, when the file is not the one that was shown, and for an
     operator to be added who is already here: that takes ``overwrite``.
     """
-    if session.state != 'idle':
+    if session.settled_state() != 'idle':
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
                              detail=f"session is {session.state}")
     try:

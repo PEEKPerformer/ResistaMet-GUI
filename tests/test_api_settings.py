@@ -1,7 +1,9 @@
 """Users, profiles, resolution and instrument discovery over HTTP."""
 import copy
 import json
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import quote
 
 import pytest
@@ -194,6 +196,25 @@ class TestUsersAndProfiles:
                                  json={'measurement': {'gpib_address': 'GPIB0::9::INSTR'}})
         assert response.status_code == 409
         client.post('/session/stop')
+
+    @pytest.mark.parametrize('ask', [
+        lambda c: c.patch('/profiles/alice', json={'measurement': {'terminals': {'four_point': 'rear'}}}),
+        lambda c: c.get('/instruments/resources'),
+        lambda c: c.post('/session/start', json={'mode': 'resistance', 'username': 'alice',
+                                                 'sample_name': 'R'}),
+    ], ids=['terminals', 'search', 'start'])
+    def test_what_a_run_refuses_waits_for_an_identify(self, client, session, fake_rm, ask):
+        """The window makes one when it opens, and somebody who set the terminals in
+        that moment was told that a run was going."""
+        answer = threading.Event()
+        fake_rm.on_open = lambda dev: answer.wait(5.0)
+        with ThreadPoolExecutor(1) as pool:
+            asked = pool.submit(session.identify, 'GPIB0::24::INSTR')
+            assert _wait_for(lambda: session.state == 'identifying')
+            threading.Timer(0.2, answer.set).start()
+            assert ask(client).status_code in (200, 202)
+            assert asked.result(timeout=5.0)['model']
+        session.stop()
 
     def test_other_changes_are_allowed_during_a_run(self, client, fake_rm):
         client.post('/session/start', json={'mode': 'four_point', 'sample_name': 'w',

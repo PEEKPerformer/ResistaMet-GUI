@@ -530,6 +530,12 @@ class MeasurementSession:
             raise null.error
         return null.record
 
+    def settled_state(self) -> str:
+        """The state, once an identify that is under way is over: for a request
+        that is refused during a run."""
+        self._wait_for_identify()
+        return self.state
+
     def _wait_for_identify(self) -> None:
         """An identify is over in moments, and the window makes one of its own when
         it opens: whoever comes in between waits for it and is not refused."""

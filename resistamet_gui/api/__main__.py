@@ -304,7 +304,7 @@ def main(argv=None):
         # The run gets its grace period before the process goes away, so the
         # output is off and the file is finalized.
         session.close(timeout=SHUTDOWN_GRACE_S, waiting=_tell_parent)
-        if session.state != 'idle':
+        if session.state not in ('idle', 'identifying'):
             logger.error("the run did not end within %.0f s of its last reading; exiting "
                          "anyway. The source output may still be ON and the data file "
                          "is not finalized -- check the instrument's front panel.",
