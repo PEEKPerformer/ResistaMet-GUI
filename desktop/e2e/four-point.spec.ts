@@ -240,7 +240,7 @@ four("a profile with two sizes is asked about before anything is measured", asyn
   await app.selectOperator("Ada");
   await app.sample.fill("film 3");
   await expect(app.main).toContainText("Which size is the film?");
-  await expect(app.main).toContainText("places spots on 10 × 10 mm and works out Rs for an endless sheet");
+  await expect(app.main).toContainText("places spots on 10 × 10 mm and works out Rs for an infinite sheet");
   await expect(app.main).toContainText("Choose the film’s size.");
   // Pressed all the same: it takes the operator to the reason, not to a run.
   await fp.start(1).click({ force: true });

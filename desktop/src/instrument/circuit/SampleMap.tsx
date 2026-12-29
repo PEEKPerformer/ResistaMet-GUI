@@ -179,7 +179,7 @@ export function SampleSize({ layout, outline, photo, scaleKnown }: { layout: Pro
     if (!scaleKnown) {
       return (
         <text x={pane.x} y={y + text * 0.34} fontSize={text}>
-          {outline === null ? "Sample size not entered" : photo ? "Scale not set" : "No edges given: taken as endless"}
+          {outline === null ? "Sample size not entered" : photo ? "Scale not set" : "No edges given: taken as infinite"}
         </text>
       );
     }

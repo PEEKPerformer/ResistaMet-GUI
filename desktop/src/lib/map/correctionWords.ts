@@ -30,7 +30,7 @@ export function correctionWords({ correction: c, factor_rows }: Facts, size: Sam
     // Two factors only where the second does something.
     if (typeof c.thickness_term === "number" && c.thickness_term !== 1) terms.push(`F2 ${factor(factor_rows)} × F(t/s) ${factor(c.thickness_term)}`);
   } else {
-    terms.push(hasFactor(size) ? "for an endless sheet" : `for an endless sheet: there is no factor for ${sizeWords(size)}`);
+    terms.push(hasFactor(size) ? "for an infinite sheet" : `for an infinite sheet: there is no factor for ${sizeWords(size)}`);
     if (typeof c.alpha === "number" && c.alpha !== 1) terms.push(`K ${factor(c.k_factor)} × α ${factor(c.alpha)}`);
   }
   terms.push(ratio);

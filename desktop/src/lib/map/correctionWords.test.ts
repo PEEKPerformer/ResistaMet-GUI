@@ -18,7 +18,7 @@ const WAFER: SampleSize = { shape: "circle", diameter: 50 };
 const ODD: SampleSize = { shape: "rectangle", length: 25, width: 12 };
 
 test("the line says the factor, what chose it, and what is missing", () => {
-  assert.deepEqual(correctionWords(K, ENDLESS), { method: "K", formula: "Rs = 4.532 × V/I", because: "for an endless sheet", rho: "ρ needs the thickness" });
+  assert.deepEqual(correctionWords(K, ENDLESS), { method: "K", formula: "Rs = 4.532 × V/I", because: "for an infinite sheet", rho: "ρ needs the thickness" });
   assert.deepEqual(correctionWords(F84, WAFER), { method: "F84", formula: "Rs = 4.516 × V/I", because: "for Ø 50 mm, t/s 0.00049", rho: "ρ = Rs × t" });
 });
 

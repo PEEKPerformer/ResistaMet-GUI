@@ -18,7 +18,7 @@ export function TwoSizes({ sizes, onSize }: { sizes: Sizes; onSize: FourPoint["o
         </>
       }
     >
-      The profile places spots on {sizeWords(outlined)} and works out Rs for {corrected.shape === "endless" ? "an endless sheet" : sizeWords(corrected)}.
+      The profile places spots on {sizeWords(outlined)} and works out Rs for {corrected.shape === "endless" ? "an infinite sheet" : sizeWords(corrected)}.
     </Notice>
   );
 }
