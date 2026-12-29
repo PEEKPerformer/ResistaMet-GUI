@@ -773,9 +773,11 @@ class FakeKeithley:
         """The STAT element (manual 18-50, 18-51)."""
         state = self.state
         if self._measures("RES"):
-            # The compliance bit is never set in the ohms function, even with
-            # the source pinned at its voltage limit (2400 and 2420, bench
-            # 2026-09-18). Range compliance is taken to go the same way.
+            # The compliance bit is not set in the ohms function, even with
+            # the source pinned at its voltage limit (2400 and 2420 in manual
+            # range, bench 2026-09-18). Range compliance is taken to go the
+            # same way. Not modelled: a 2400 in auto range does set it at the
+            # top of its highest range (docs/sim_fidelity.md).
             reached = reached - {_COMPLIANCE, _RANGE_COMPLIANCE}
         configured = {
             1: state["sens_aver"],

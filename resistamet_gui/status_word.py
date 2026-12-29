@@ -15,8 +15,9 @@ from typing import Iterable, List, Literal, Optional, get_args
 
 from pydantic import BaseModel, ConfigDict
 
-# The source is at the compliance limit that was programmed. Never set in the
-# ohms function (2400 and 2420, bench 2026-09-18).
+# The source is at the compliance limit that was programmed. Not set in the
+# ohms function in manual range (2400 and 2420, bench 2026-09-18); in auto
+# range a 2400 has set it at the top of its highest range (runs of 1.9.0).
 from .constants import KEITHLEY_STAT_BIT_COMPLIANCE as COMPLIANCE
 
 FILTER = 1 << 1

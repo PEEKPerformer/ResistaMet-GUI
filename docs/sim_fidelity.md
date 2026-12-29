@@ -64,7 +64,7 @@ only a page has **not been confirmed on an instrument**.
 | Behavior | Source |
 |---|---|
 | The status word, all 24 bits: filter (1), front terminals (2), compliance (3), auto-ohms (10), V, I and Ω measured (11–13), V or I sourced (14, 15), offset compensation (17), 4-wire (22) | Every reading of every trace, compared bit for bit. The traces never left the front terminals: that bit clear is from p. 18-50 |
-| The compliance bit stays clear in the ohms function, even with the source at its limit | 2400 and 2420, 2026-09-18. Range compliance is assumed to go the same way |
+| The compliance bit stays clear in the ohms function, even with the source at its limit | 2400 and 2420 in manual range, 2026-09-18. Range compliance is assumed to go the same way. **Not so in auto range on a 2400 at the top of the 200 MΩ range:** runs of 1.9.0 have rows flagged there, and that version went by this bit alone. The simulator leaves it clear there too |
 | Range compliance (16): a *fixed* measurement range lower than the compliance setting holds the source at that range's full scale instead. Never on auto range | p. 6-2 to 6-5, Table 6-2 |
 | Overvoltage protection reached (4): `:SOUR:VOLT:PROT` holds the voltage at the output connectors, sourcing V or I, leads included. With no limit set it reads back the model's maximum, which the manual calls NONE | p. 18-80, 18-81. Which bits a real instrument shows when more than one limit applies is not known |
 | `sense_lead_off`: a 4-wire voltage source senses 0 V and raises its output, up to its current limit or the overvoltage protection | p. 2-7. What the voltage limit of a current source does then is not known, and not modelled |
