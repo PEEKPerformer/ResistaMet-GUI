@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import sys
 import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Optional
 
 from .data_export import effective_filter_type
@@ -175,41 +175,3 @@ class TimingSettings:
         if self.reversal_settling_s is not None:
             row_s = 2 * (self.reversal_settling_s + row_s)
         return 1.0 / row_s
-
-
-def suggest_change_for_rate(
-    target_hz: float,
-    current: TimingSettings,
-) -> Optional[str]:
-    """Return a one-line human-readable suggestion that would let the user
-    reach ``target_hz`` from ``current``, or None if no single change does.
-
-    Tried in order of decreasing accuracy cost: auto_zero ON→ONCE (cheap,
-    minor drift), then filter_count down (linear speedup, noisier reading),
-    then NPLC down (less line-noise rejection per conversion).
-    """
-    def reaches(s: TimingSettings) -> bool:
-        return s.max_rate_hz() >= target_hz
-
-    if current.auto_zero.lower() == 'on':
-        cand = replace(current, auto_zero='once')
-        if reaches(cand):
-            return "set auto_zero to 'once' (re-zeros are cached during the run)"
-
-    if current.filter_count > 1:
-        for fc in (5, 2, 1):
-            if fc < current.filter_count:
-                cand = replace(current, filter_count=fc)
-                if reaches(cand):
-                    if fc == 1:
-                        return "disable the hardware filter (each reading becomes a single conversion)"
-                    return f"lower filter_count to {fc} (more jitter per live point, run-level stats unchanged)"
-
-    if current.nplc > 0.1:
-        for nplc in (0.5, 0.1):
-            if nplc < current.nplc:
-                cand = replace(current, nplc=nplc)
-                if reaches(cand):
-                    return f"lower NPLC to {nplc} (less line-noise rejection per reading)"
-
-    return None

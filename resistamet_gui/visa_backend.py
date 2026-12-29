@@ -43,13 +43,6 @@ IVI = '@ivi'
 #: pyvisa-py, pure Python.
 PY = '@py'
 
-#: Choices the UI offers. A file path to a VISA library is also accepted.
-CHOICES: Dict[str, str] = {
-    AUTO: 'Automatic',
-    IVI: 'Vendor VISA (NI-VISA)',
-    PY: 'pyvisa-py',
-}
-
 #: Set to ``1`` to keep the NI GPIB-USB user-space driver out of pyvisa-py
 #: for this process. A test and diagnostic switch, not a setting: with it a
 #: pyvisa-py manager cannot reach an attached NI adapter, so a test that

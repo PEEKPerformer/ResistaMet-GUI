@@ -176,6 +176,7 @@ class TestAPendingPromptIsOneThatCanStillBeAnswered:
         prompt = control.raise_prompt('vdp_geometry', ['proceed', 'abort'])
         assert control.pending_prompt == prompt
         assert control.answer_prompt(prompt.prompt_id, 'proceed') is True
+        assert control.answer_prompt(prompt.prompt_id, 'abort') is False, "the first one counts"
         assert control.pending_prompt is None
         assert control.wait_for_prompt(0) == ('proceed', {})
 

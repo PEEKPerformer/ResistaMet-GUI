@@ -294,14 +294,10 @@ F76_HOMOGENEITY_TOLERANCE_PCT = 10.0
 
 # Auxiliary-sensor co-logging timing. The sensor driver runs a background
 # reader thread that caches the newest parsed line; read_latest() is a
-# non-blocking cache read so the Keithley acquisition loop and the GUI
-# never wait on the serial stream.
+# non-blocking cache read so the acquisition loop never waits on the serial
+# stream.
 AUX_STALE_AFTER_S = 5.0        # cached reading older than this raises SensorReadError
-AUX_READY_TIMEOUT_S = 5.0      # worker budget for first reading (+ header) after open
-AUX_PREVIEW_TIMEOUT_MS = 800   # VISA timeout for the idle-preview sensor handle
-AUX_PREVIEW_INTERVAL_MS = 500  # idle-preview repaint tick (2 Hz)
-AUX_PREVIEW_GIVEUP_TICKS = 6   # consecutive empty ticks before the preview stops
-                               # (6 x 500 ms = 3 s — outlasts the ~2 s Arduino USB reset)
+AUX_READY_TIMEOUT_S = 5.0      # what a run allows for the first reading (+ header) after open
 
 # The longest a client may wait on a run in one request (POST /session/wait).
 # An MCP client gives a tool call only so long, and an agent should look up now

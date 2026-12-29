@@ -100,12 +100,6 @@ class VdpRun(RunBase):
         self._i_mag = 0.0
         self._result = None     # for the footer, once there is one
 
-    def proceed(self) -> None:
-        """UI slot: user has reconnected leads; take this geometry's reading."""
-        prompt = self._control.pending_prompt
-        if prompt is not None:
-            self._control.answer_prompt(prompt.prompt_id, 'proceed')
-
     def stop_measurement(self) -> None:
         self._events.emit('stopping', {'reason': 'user_stop'})
         self._events.log('stopping', "Stopping vdP measurement...")
