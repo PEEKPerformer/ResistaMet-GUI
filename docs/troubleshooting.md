@@ -106,13 +106,13 @@ With NI-VISA on Windows the adapter is driven by NI's software, not by this driv
 
 ### A four-point spot is refused: "Spot '…' is off the sample"
 
-**Symptom:** A four-point run started with a spot position ends at once with `Spot 'edge-3' is off the sample: a probe tip is 0.42 s beyond the edge.` The run's end reason is `spot_refused`. No file is written and the instrument is never opened.
+**Symptom:** A four-point run started with a spot position ends at once with `Spot 'edge-3' is off the sample: a probe tip is 0.42 tip spacings beyond the edge.` The run's end reason is `spot_refused`. No file is written and the instrument is never opened.
 
-**Cause:** With the position (`x_mm`, `y_mm`), the array angle and the probe spacing as given, at least one of the four tips lies on or outside the sample outline. Distances in the message are in probe spacings `s`. The geometry factor diverges at the edge, so the run is refused before the output is turned on.
+**Cause:** With the position (`x_mm`, `y_mm`), the array angle and the probe spacing as given, at least one of the four tips lies on or outside the sample outline. The geometry factor diverges at the edge, so the run is refused before the output is turned on.
 
 **Fix:** Check, in this order: the outline (`fpp_sample_shape` and its dimensions in **mm**; when the shape is `unbounded` the outline comes from `fpp_geometry` and `fpp_diameter_cm` in **cm**), that positions are measured from the **center** of the sample, the array angle (`fpp_array_angle_deg`, counterclockwise from +x, which is the rectangle's length direction), and `fpp_spacing_cm`. The four tips span 3 s along the array. See [Settings → Four-point sample outline](settings.md#four-point-sample-outline-and-spot-position).
 
-A spot *near* an edge is not refused. It runs with a warning such as `Spot 'east edge' is 5.8 s from the edge: … differs … by 1.1 % (threshold 1 %). No position correction is applied.`, and the file records the size of the effect under [`spot.*`](outputs.md#spot-four-point-runs-that-carry-a-spot). Raise `fpp_edge_warn_pct` if the threshold is too strict for your work.
+A spot *near* an edge is not refused. It runs with a warning such as `Spot 'east edge' is 5.8 tip spacings from the edge, where the geometry factor is 1.1 % off. … No position correction is applied (warned above 1 %).`, and the file records the size of the effect under [`spot.*`](outputs.md#spot-four-point-runs-that-carry-a-spot). Raise `fpp_edge_warn_pct` if the threshold is too strict for your work.
 
 ### 4PP run aborts immediately with "Power envelope exceeded"
 

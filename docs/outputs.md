@@ -113,7 +113,7 @@ A four-point run on a simulated instrument, started through a headless session w
 # spot.relative_error_rows: 0.010650440221050994
 # spot.edge_clearance_s: 5.783464566929132
 # warnings.1.code: spot_near_edge
-# warnings.1.message: Spot 'east edge' is 5.8 s from the edge: the geometry factor this run applies (4.517) differs from the factor at the spot (4.469) by 1.1 % (threshold 1 %). No position correction is applied.
+# warnings.1.message: Spot 'east edge' is 5.8 tip spacings from the edge, where the geometry factor is 1.1 % off. This run uses 4.517, at the spot it is 4.469. No position correction is applied (warned above 1 %).
 # warnings.1.at: 2026-12-27T09:30:36.273-05:00
 # warnings.1.count: 1
 # client.name: docs-example

@@ -288,19 +288,25 @@ def position_message(record: SpotRecord) -> Optional[str]:
     if position is None:
         return None
     if record.off_sample:
-        return (f"Spot '{record.spot.label}' is off the sample: a probe tip is "
-                f"{abs(position.edge_clearance_s):.2f} s beyond the edge.")
+        return (f"{_named(record)} is off the sample: a probe tip is "
+                f"{abs(position.edge_clearance_s):.2f} tip spacings beyond the edge.")
     if not record.near_edge:
         return None
     if record.warning_compares_with == 'rows':
-        compared = (f"the geometry factor this run applies ({record.factor_rows:.4g}) "
-                    f"differs from the factor at the spot ({position.factor_here:.4g})")
+        compared = f"This run uses {record.factor_rows:.4g}"
     else:
-        compared = (f"the factor at the center of the sample ({position.factor_centre:.4g}) "
-                    f"differs from the factor at the spot ({position.factor_here:.4g})")
-    return (f"Spot '{record.spot.label}' is {position.edge_clearance_s:.1f} s from "
-            f"the edge: {compared} by {abs(record.warning_error) * 100.0:.1f} % "
-            f"(threshold {record.edge_warn_pct:g} %). No position correction is applied.")
+        compared = f"At the center of the sample it is {position.factor_centre:.4g}"
+    # The first sentence is the notice's title (desktop/src/lib/runWarnings.ts).
+    return (f"{_named(record)} is {position.edge_clearance_s:.1f} tip spacings from the edge, "
+            f"where the geometry factor is {abs(record.warning_error) * 100.0:.1f} % off. "
+            f"{compared}, at the spot it is {position.factor_here:.4g}. "
+            f"No position correction is applied (warned above {record.edge_warn_pct:g} %).")
+
+
+def _named(record: SpotRecord) -> str:
+    """Spot 3, or Spot 'east edge' for one that has a name of its own."""
+    label = record.spot.label
+    return label if label == f'Spot {record.spot.index}' else f"Spot '{label}'"
 
 
 def centred_factor(geometry: SampleGeometry, spacing_mm: float,

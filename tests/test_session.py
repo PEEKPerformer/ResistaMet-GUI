@@ -1456,7 +1456,7 @@ class TestTheWarningIsAboutTheFactorTheRowsUse:
         assert warning['compared_with'] == 'rows'
         assert warning['relative_error'] == pytest.approx(0.0, abs=1e-12)
         assert warning['relative_error_rows'] == pytest.approx(0.0185, abs=5e-4)
-        assert 'the geometry factor this run applies (4.532)' in warning['message']
+        assert 'This run uses 4.532' in warning['message']
         assert '1.8 %' in warning['message']
         assert sink.of_type('run_ended')[0].payload['ok'] is True
 
@@ -1474,7 +1474,7 @@ class TestTheWarningIsAboutTheFactorTheRowsUse:
         warning = sink.of_type('geometry_warning')[0].payload
         assert warning['compared_with'] == 'centre'
         assert warning['factor_rows'] is None and warning['relative_error_rows'] is None
-        assert 'the factor at the center of the sample' in warning['message']
+        assert 'At the center of the sample it is' in warning['message']
 
 
 class TestEveryExitAfterTheFileIsOpenFinalizesIt:
