@@ -4,6 +4,9 @@
 # Instrument communication
 pyvisa>=1.11.0
 pyvisa-py>=0.5.0
+# pyvisa-py opens a serial port (an auxiliary sensor, a Prologix adapter)
+# through it and does not install it.
+pyserial>=3.4
 
 # Data processing
 numpy>=1.19.0

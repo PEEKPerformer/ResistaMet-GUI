@@ -58,3 +58,17 @@ def test_the_version_is_an_answer():
     done = subprocess.run([sys.executable, '-m', 'resistamet_gui', '--version'], cwd=ROOT,
                           capture_output=True, text=True, timeout=60)
     assert (done.returncode, done.stdout.strip()) == (0, f'ResistaMet {__version__}')
+
+
+def _requirement(text):
+    """``name>=1.0; python_version >= "3.10"`` -> its name."""
+    return re.match(r'[A-Za-z0-9._-]+', text).group(0).lower().replace('_', '-')
+
+
+def test_the_frozen_backend_is_built_with_everything_the_package_needs():
+    """``requirements.txt`` is what the installers are built from."""
+    text = (ROOT / 'pyproject.toml').read_text(encoding='utf-8')
+    needed = re.search(r'^dependencies = \[(.*?)^\]', text, re.M | re.S).group(1)
+    lines = (ROOT / 'requirements.txt').read_text(encoding='utf-8').splitlines()
+    built_with = {_requirement(line) for line in lines if line and not line.startswith('#')}
+    assert {_requirement(name) for name in re.findall(r'"(.+)"', needed)} <= built_with
