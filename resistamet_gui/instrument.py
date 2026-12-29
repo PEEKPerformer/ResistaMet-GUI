@@ -287,12 +287,16 @@ class Keithley2400(VisaInstrument):
         Returns a :class:`ModelSpec` for documented 2400-family members,
         or ``None`` if the model number is not in the known table — in
         which case callers should proceed with conservative defaults
-        rather than refusing to operate.
+        rather than refusing to operate. An answer that is lost or broken
+        does not undo an earlier one: an unknown model is reset to its front
+        terminals, and is not asked for its settings or its output.
         """
+        before = self.attempt.identity
         try:
-            return parse_model_from_idn(self.idn())
+            spec = parse_model_from_idn(self.idn())
         except Exception:
-            return None
+            spec = None
+        return spec or parse_model_from_idn(before or '')
 
     def setup_sweep(self, source_func: str, start: float, stop: float, step: float,
                      compliance: float, nplc: float, source_delay: float = 0.0):

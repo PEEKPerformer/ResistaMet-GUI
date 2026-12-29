@@ -556,3 +556,17 @@ def test_a_side_that_is_none_ends_the_run_before_anything_is_sent(run):  # noqa:
     outcome = run('source_v', terminals={'source_v': 'Rear'})
     assert outcome.ended['ok'] is False
     assert not [c for op, c in outcome.dev.command_log if op == 'write' and c in ('*RST', ':OUTP ON')]
+
+
+@pytest.mark.parametrize('mode', ['four_point', 'vdp'])
+def test_a_model_that_is_told_once_is_known(run, mode):  # noqa: F811
+    """*IDN? is asked twice. With the second answer lost the instrument was
+    taken for an unknown one: left at the front terminals by the reset, with the
+    leads at the rear, and nothing read back before its output came on."""
+    def before(dev):
+        dev.set_terminals('REAR')
+        dev.fail_next_query(skip_first=1)
+    outcome = run(mode, before=before)
+    assert outcome.ended['ok'] is True
+    assert outcome.footer['terminals'] == 'rear'
+    assert _read_back(outcome)['at_end'] == 'as sent'

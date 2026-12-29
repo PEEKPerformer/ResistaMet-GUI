@@ -300,6 +300,26 @@ class TestIdentifyTurnsTheOutputOff:
         assert session.status()['output_may_be_on'][0]['since'] is None
         assert _warnings(sink) == ['output_found_on']
 
+    @pytest.mark.parametrize('second', ['lost', 'broken'])
+    def test_it_is_found_on_though_the_second_idn_has_no_answer(self, session, fake_rm, second):
+        """*IDN? is asked twice, and only a model that is known is asked for its output."""
+        def before(dev):
+            dev.state['outp'] = True
+            query, asked = dev.query, []
+
+            def hooked(cmd):
+                asked.append(cmd)
+                if asked.count('*IDN?') < 2 or cmd != '*IDN?':
+                    return query(cmd)
+                if second == 'lost':
+                    raise _link_lost()
+                return '#?$'
+            dev.query = hooked
+        fake_rm.on_open = before
+        found = session.identify(ADDRESS)
+        assert (found['model'], found['output']) == ('2420', 'on')
+        assert [marker.address for marker in session.outputs_in_doubt()] == [ADDRESS]
+
     def test_a_2450_is_not_asked(self, session, fake_rm):
         """The question is tried on the 2400 series only."""
         fake_rm._idn = 'KEITHLEY INSTRUMENTS,MODEL 2450,04420000,1.7.12b'
