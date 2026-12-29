@@ -33,7 +33,7 @@ import os
 import re
 import shutil
 from datetime import datetime
-from itertools import islice
+from itertools import chain, islice
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Tuple, Union
 
@@ -207,6 +207,26 @@ def _absorb_metadata_line(meta: Dict[str, Any], line: str, text_keys: frozenset)
         meta.setdefault(key, _parse_scalar(value))
 
 
+def as_written(lines: Iterable[str]) -> Iterator[str]:
+    """The lines of a data file as they were before a spreadsheet saved it.
+
+    Excel takes every line for cells. The ``#`` lines come back with a comma
+    for each column they do not have (``# mode: sweep,,,``), and in quotes if
+    one was in them. The first line shows it: none that a run writes ends in a
+    comma. The numbers stay as they are, though it may have rounded them;
+    ``Checked`` says that the file was changed.
+    """
+    lines = iter(lines)
+    first = next(lines, '')
+    if not first.startswith('#') or not first.rstrip('\r\n').endswith(','):
+        yield from chain([first] if first else (), lines)
+        return
+    for line in chain([first], lines):
+        if line.startswith(('#', '"#')):
+            line = ','.join(next(csv.reader([line]))).rstrip(',') + '\n'
+        yield line if line.strip(',\r\n') else '\n'
+
+
 def metadata_from_lines(lines: Iterable[str], text_keys: Iterable[str] = ()) -> Dict[str, Any]:
     """The ``#`` metadata lines of a data file, as ``parse_metadata`` reads them.
 
@@ -282,12 +302,14 @@ def parse_metadata(path: Union[str, Path], text_keys: Iterable[str] = ()) -> Dic
     opener = gzip.open if path.suffix == '.gz' else open
     head: List[str] = []
     tail: List[str] = []
-    with opener(path, 'rt', encoding='utf-8') as f:
-        for line in f:
+    # Files of version 1 can have a letter that is not UTF-8; the rest reads.
+    with opener(path, 'rt', encoding='utf-8-sig', errors='replace') as f:
+        lines = as_written(f)
+        for line in lines:
             if line.strip() and not line.startswith('#'):
                 break
             head.append(line)
-        for line in f:
+        for line in lines:
             if line.startswith('#'):
                 tail.append(line)
             elif line.strip():

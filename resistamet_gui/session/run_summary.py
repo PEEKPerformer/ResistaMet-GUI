@@ -26,7 +26,7 @@ from typing import Any, Dict, Iterable, Iterator, List, Optional
 
 from ..calculations_sweep import SweepLeg, analyse_sweep, points_one_way
 from ..constants import F76_HOMOGENEITY_TOLERANCE_PCT
-from ..data_export import Checked, metadata_from_lines
+from ..data_export import Checked, as_written, metadata_from_lines
 from .old_files import OLD_BLOCK, old_metadata, todays_columns
 from .run_statistics import NOT_IN_COMPLIANCE, QUANTITIES, Running, RunStatistics, number
 from .run_text import in_doubt
@@ -53,7 +53,7 @@ class RunFile:
 
     def __init__(self, lines: Iterable[str], mode: Optional[str] = None):
         self._checked = Checked(lines)
-        self._lines = iter(self._checked)
+        self._lines = as_written(self._checked)
         self._end: List[str] = []
         self.columns: List[str] = []
         header: List[str] = []

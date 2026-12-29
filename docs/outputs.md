@@ -702,11 +702,13 @@ grep -v '^# sha256: ' FILE.csv | tr -d '\r' | shasum -a 256
 
 A `.csv.gz` has the checksum of the text in it, and an HDF5 file that of the CSV it was made from, which the route puts together again.
 
+A byte-order mark that an editor put in front is not part of it: the route leaves it out, the command counts it.
+
 It finds an edit made by accident, a spreadsheet that saved the file, a copy that lost its end. **It is not a signature**: whoever changes a file on purpose can work out a new checksum. The CSV of the legacy pair has none.
 
 ## What changed between format versions
 
-Every version is still read, by the API, the MCP server, both windows and `parse_metadata`.
+Every version is still read by the API, the MCP server and the desktop app. `parse_metadata` reads 2.0 and 3.0.
 
 **3.0** (2.0.0)
 
@@ -750,6 +752,8 @@ print(df.head())
 ```
 
 `pd.read_csv(path, comment="#")` is shorter, but in files up to 2.0.0rc4 it also cuts an event mark at a `#`: `probe #2` is read as `probe `. Later files quote such a cell, and pandas then keeps it whole.
+
+**In a spreadsheet.** Open a copy, or import the file (in Excel: Data ▸ From Text/CSV, UTF-8, comma), and keep the original. A spreadsheet that saves a run's file writes the numbers as it shows them, with fewer digits, and puts commas after the `#` lines. Results still reads such a file, and says that it was changed since the run. Where the decimal separator is a comma, a double click puts every row into one column; the import asks for the separator.
 
 For HDF5:
 

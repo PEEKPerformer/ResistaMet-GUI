@@ -16,7 +16,7 @@ from itertools import dropwhile
 from pathlib import Path
 from typing import Any, BinaryIO, Iterable, Iterator, List, Mapping, Optional, Tuple, Union
 
-from ..data_export import _CSV_END_MARKER, _csv_line, _metadata_line
+from ..data_export import _CSV_END_MARKER, _csv_line, _metadata_line, as_written
 
 #: Why the numbers of a run do not count, in short (:func:`doubt`).
 SETTINGS_MOVED = "the settings had moved"
@@ -90,15 +90,16 @@ class TooLarge(Exception):
 
 
 def read_text(path: Source, limit: int) -> str:
-    """The text of a ``.csv``, ``.csv.gz`` or ``.h5`` result, at most
-    ``limit`` characters of it: a small archive can hold a very long run."""
+    """The text of a ``.csv``, ``.csv.gz`` or ``.h5`` result, as the run wrote
+    it (``as_written``), at most ``limit`` characters of it: a small archive
+    can hold a very long run."""
     out, length = [], 0
     for piece in _pieces(path):
         length += len(piece)
         if length > limit:
             raise TooLarge()
         out.append(piece)
-    return ''.join(out)
+    return ''.join(as_written(io.StringIO(''.join(out))))
 
 
 def read_lines(path: Source) -> Iterator[str]:
@@ -127,13 +128,13 @@ def read_ends(path: Source) -> List[str]:
         # The first piece ends, and the last begins, in the middle of a line.
         first, last = lines[:-1], tail.split('\n')[1:]
         if all(map(_in_a_block, first)) or all(map(_in_a_block, last)):
-            return list(_without_rows(read_lines(path)))    # a block longer than its piece
+            return list(_without_rows(as_written(read_lines(path))))    # a block longer than its piece
         lines = first + last
-    return list(_without_rows(line + '\n' for line in lines))
+    return list(_without_rows(as_written(line + '\n' for line in lines)))
 
 
 def _in_a_block(line: str) -> bool:
-    return line.startswith('#') or not line.strip()
+    return line.startswith(('#', '"#')) or not line.strip()
 
 
 def _without_rows(lines: Iterable[str]) -> Iterator[str]:
@@ -163,7 +164,7 @@ def _both_ends(handle: BinaryIO) -> Tuple[str, Optional[str]]:
 
 
 def _text(data: bytes) -> str:
-    return data.decode('utf-8', 'replace').replace('\r\n', '\n').replace('\r', '\n')
+    return data.decode('utf-8-sig', 'replace').replace('\r\n', '\n').replace('\r', '\n')
 
 
 @contextmanager
@@ -177,7 +178,7 @@ def _pieces(path: Source) -> Iterator[str]:
         yield from _hdf5_pieces(path)
         return
     with _damage_named(path), _opened(path) as handle, \
-            io.TextIOWrapper(handle, encoding='utf-8', errors='replace') as text:
+            io.TextIOWrapper(handle, encoding='utf-8-sig', errors='replace') as text:
         yield from iter(lambda: text.read(_CHUNK), '')
 
 

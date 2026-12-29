@@ -11,9 +11,13 @@ from pathlib import Path
 
 import pytest
 
+from resistamet_gui.data_export import get_column_config, parse_metadata
 from resistamet_gui.session.old_files import from_the_name
 from resistamet_gui.session.run_entry import read_run
 from resistamet_gui.session.run_summary import summarise
+from resistamet_gui.session.run_text import read_lines, read_text
+
+from . import run_files
 
 FORMAT_2 = Path(__file__).parent / 'fixtures' / 'old_files'
 
@@ -139,3 +143,63 @@ class TestAFileOfFormat2:
             assert 'elapsed-time' in said[0]
         else:
             assert len(main_window.results_data['time']) == (4 if mode == 'vdp' else 3)
+
+
+def saved_by_excel(text):
+    """What Excel 365 wrote for a file of 1.9.0 opened and saved as a CSV: every
+    line of the first block and the last with commas up to the last column, CRLF.
+    A cell that had a quote in it is quoted, as in any CSV of its."""
+    lines = text.replace('\r\n', '\n').rstrip('\n').split('\n')
+    width = max(line.count(',') for line in lines if line[:1].isdigit())
+    padded = [line if line[:1].isdigit() else line + ',' * (width - line.count(',')) for line in lines]
+    return '\r\n'.join(
+        '"{}"{}'.format(line.rstrip(',').replace('"', '""'), ',' * (width - line.rstrip(',').count(',')))
+        if line.startswith('#') and '"' in line else line for line in padded) + '\r\n'
+
+
+class TestAFileSavedInASpreadsheet:
+    NAME = f'{run_files.STARTED}_film_R_1.00mA.csv'
+
+    @pytest.mark.parametrize('encoding', ['cp1252', 'utf-8', 'utf-8-sig'])
+    def test_it_reads_as_before(self, tmp_path, encoding):
+        text = run_files.text('resistance', 'film "B" 7', header={'units': 's,V,A,Ω,Ω,,'})
+        (tmp_path / self.NAME).write_bytes(saved_by_excel(text).encode(encoding, 'replace'))
+        run, _ = read_run(tmp_path / self.NAME, 'Ana', 1, 0.0)
+        assert (run.mode, run.sample, run.operator, run.state) == ('resistance', 'film "B" 7', 'Ana', 'finished')
+        assert (run.figure.value, run.figure.worked_out) == (102.539, False)
+        lines = read_text(tmp_path / self.NAME, 10**6).splitlines()
+        assert '# mode: resistance' in lines and '# --- run completed ---' in lines
+        meta = parse_metadata(tmp_path / self.NAME)
+        assert (meta['mode'], meta['nplc'], meta['statistics.r.mean']) == ('resistance', 1.0, 102.539)
+
+    def test_a_block_longer_than_the_piece_read_of_it(self, tmp_path):
+        text = run_files.text(header={f'test.inputs.n{i}': 'x' * 90 for i in range(400)}, rows=[
+            f'{i},0.1,0.001,100,0.06,OK,' for i in range(9000)])
+        (tmp_path / self.NAME).write_bytes(saved_by_excel(text).encode('utf-8'))
+        run, _ = read_run(tmp_path / self.NAME, 'Ana', 1, 0.0)
+        assert (run.sample, run.figure.value) == ('wafer A3', 102.539)
+
+    def test_the_oldest_files_too(self):
+        summary = read(saved_by_excel(OLDEST), 'four_point')
+        assert (summary['metadata']['sample'], summary['end']['ended_at']) == (
+            'film 7, second', '2025-08-25T08:00:03')
+        assert summary['result']['Rs']['mean'] == 453.0
+
+    def test_it_is_still_called_changed(self, tmp_path):
+        from resistamet_gui.data_export import CsvExporter
+        columns, units = get_column_config('resistance')
+        exporter = CsvExporter(tmp_path / 'run', {'mode': 'resistance'}, columns, units)
+        exporter.write_row([0.1, 0.1, 0.001, 100.0, 0.06, 'OK', ''])
+        exporter.finalize({'total_samples': 1})
+        assert summarise(read_lines(exporter.csv_path))['unchanged'] is True
+        exporter.csv_path.write_bytes(
+            saved_by_excel(exporter.csv_path.read_text(encoding='utf-8')).encode('utf-8'))
+        assert summarise(read_lines(exporter.csv_path))['unchanged'] is False
+
+
+def test_a_letter_of_the_windows_code_page_does_not_stop_the_reading(tmp_path):
+    """Version 1.2 wrote the micro sign of ``Thickness t (\u00b5m)`` in it."""
+    path = tmp_path / '1756123200_film_4PP_0.10mA.csv'
+    path.write_bytes(run_files.text('four_point', header={'note': '525 \u00b5m'}).encode('cp1252'))
+    assert parse_metadata(path)['spot_stats.rs.mean'] == 453.4
+
