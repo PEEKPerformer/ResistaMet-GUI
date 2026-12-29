@@ -24,6 +24,7 @@ import errno
 import json
 import logging
 import math
+import os
 import re
 import secrets
 import sys
@@ -441,10 +442,13 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
     @app.exception_handler(OSError)
     async def _name_too_long(request: Request, exc: OSError):
         # How long a name may be is the drive's to say, so it is asked.
-        if exc.errno != errno.ENAMETOOLONG:
+        # Windows calls one that is too long an invalid argument, as it does
+        # one with a character that no name can have.
+        if exc.errno != errno.ENAMETOOLONG and not (os.name == 'nt' and exc.errno == errno.EINVAL):
             raise exc
         return JSONResponse(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                            content={"detail": "a name is too long for this PC's drive"})
+                            content={"detail": "a name is too long for this PC's drive, or not "
+                                               "one that it can have"})
 
     @app.exception_handler(ConfigSaveError)
     async def _settings_not_saved(request: Request, exc: ConfigSaveError):

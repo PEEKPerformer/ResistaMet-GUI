@@ -610,7 +610,9 @@ class MeasurementSession:
         somebody is using it: then the output is theirs, and the marker is
         what remembers it if they die.
         """
-        with hold_instrument(address, wait_s=0):
+        # Not at once: every status that is asked for looks whether the
+        # instrument is held, by holding it for a moment.
+        with hold_instrument(address, wait_s=1.0):
             if output_marker.pending(address) is not None:
                 output_marker.clear(address)
                 self._say('output_checked',

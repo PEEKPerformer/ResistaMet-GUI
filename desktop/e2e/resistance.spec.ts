@@ -164,6 +164,25 @@ test("in auto range the display says the current that is set is not the one that
   expect((await backend.dataFile("Ada")).header["params.auto_range"]).toBe("false");
 });
 
+test("what is said beside Start comes later than the fields, and moves none of them", async ({ app, backend, page }) => {
+  await backend.addOperator("Ada");
+  await backend.call("PATCH", "/profiles/Ada", { measurement: { ...FIXED, res_auto_range: true } });
+  let answer = (): void => undefined;
+  const asked = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/settings/resolve", async (route) => {
+    await asked;
+    await route.continue();
+  });
+  await app.open({ operator: "Ada", sample: "film 3" });
+  const fixed = app.main.getByRole("radio", { name: "Fixed" });
+  await expect(app.main).toContainText("The instrument picks the current by range.");
+  await expect(app.runBar).toContainText("Keithley 2420");
+  const before = await fixed.boundingBox();
+  answer();
+  await expect(app.main).toContainText(/Reads at about [\d.]+\sHz/);
+  expect(await fixed.boundingBox()).toEqual(before);
+});
+
 test("what is not as in the profile is named, and goes back in one press", async ({ app, backend }) => {
   await backend.addOperator("Ada");
   await backend.call("PATCH", "/profiles/Ada", { measurement: FIXED });

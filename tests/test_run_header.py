@@ -318,6 +318,7 @@ def test_an_event_the_record_cannot_take_still_reaches_everybody():
 
 
 class TestWhereAndWhen:
+    @pytest.mark.skipif(not hasattr(time, 'tzset'), reason="Windows sets no zone for one process")
     def test_times_say_their_offset(self, fake_rm, tmp_path, monkeypatch):
         monkeypatch.setenv('TZ', 'Asia/Kolkata')
         time.tzset()

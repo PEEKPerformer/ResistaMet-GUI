@@ -371,7 +371,7 @@ class TestStandardResistorCheck:
 
     def test_the_deviation_can_be_followed_while_it_runs(self, bench, profile, monkeypatch):
         monkeypatch.setattr(named_test, 'SO_FAR_EVERY_S', 0.0)
-        monkeypatch.setattr(named_test, 'SO_FAR_SHARE', 1.0)
+        monkeypatch.setattr(named_test, 'SO_FAR_SHARE', math.inf)
         bench.run(profile, STANDARD_RESISTOR, self.INPUTS)
         *so_far, last = [event.payload for event in bench.sink.of_type('test_result')]
         assert [one['final'] for one in so_far] == [False] * 5

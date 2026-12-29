@@ -37,7 +37,7 @@ function harness(pages: Record<string, object[][]>) {
       const key = runId ?? "";
       asked.push(key);
       const events = pages[key]?.shift() ?? [];
-      return Promise.resolve({ events, gap: false, last_seq: 0 } as unknown as EventPage);
+      return Promise.resolve({ events, gap: false, last_seq: 0, cursor: 0 } as unknown as EventPage);
     },
     eventsSocketUrl: (runId?: string | null, sinceSeq = 0, sinceCursor: number | null = null) =>
       `ws://test/?run_id=${runId ?? ""}&since_seq=${sinceSeq}` + (sinceCursor === null ? "" : `&since_cursor=${sinceCursor}`),
@@ -72,6 +72,17 @@ test("a run that began while the socket was down has its head fetched before the
   await flush();
   assert.deepEqual(h.asked, ["", "run-2"]);
   assert.deepEqual(h.seen, ["run-1:1", "run-1:2", "run-2:1", "run-2:2", "run-2:3", "run-2:4"]);
+  h.stream.close();
+});
+
+test("with no history yet the socket asks for what came since, not only for what comes", async () => {
+  // An agent changed a setting between the two: the window was never told.
+  const h = harness({});
+  h.stream.open();
+  await flush();
+  assert.equal(h.socket().url, "ws://test/?run_id=&since_seq=0&since_cursor=0");
+  h.socket().send({ ...ev("profile_changed", "", 1), run_id: null, cursor: 1 });
+  assert.deepEqual(h.seen, ["null:1"]);
   h.stream.close();
 });
 
