@@ -10,7 +10,7 @@ This page says what everything in the window is and does. To get going, the [Qui
 
 **Along the top, on every screen:** the lamp with the state of the output, what is being measured, and the keys of the run.
 
-- **Stop** is always there and always works. It takes effect after the reading under way. For a sweep that is the whole leg: the bar then says that it cannot be interrupted, and in how long the output goes off.
+- **Stop** is always there. With no run going it says **Nothing is running.** and sends nothing: an output that somebody turned on at the instrument is turned off there. In a run it takes effect after the reading under way. For a sweep that is the whole leg: the bar then says that it cannot be interrupted, and in how long the output goes off.
 - **Pause** stops the readings and leaves the output on. It is there once a run reads at a steady rate, so not in a sweep or a van der Pauw run.
 - **Mark** puts a mark into the file and the plot ([below](#marks)).
 
@@ -45,7 +45,7 @@ At every start the app asks **Who is measuring?** The last one is offered: Enter
 
 ### Typing a value
 
-A number you type is in the unit beside the field: beside `mA`, `2` is 2 mA. With a unit it means what it says: `2 A`, `100u`, `1e-3 A`. `m` is milli and `M` is mega. A length can be typed in nm, µm, mm or cm. What is not a number stays on the screen, marked, and keeps **Start** off.
+A number you type is in the unit beside the field: beside `mA`, `2` is 2 mA. With a unit it means what it says: `2 A`, `100u`, `1e-3 A`. `m` is milli and `M` is mega. A length can be typed in nm, µm, mm or cm. **Look at the unit of a thickness**: the field is in µm on the four-point screen, in nm on the van der Pauw screen and in cm in Settings, so 150 alone is not the same film. `150 nm` is right in all three. What is not a number stays on the screen, marked, and keeps **Start** off.
 
 A value you change on a screen belongs to that screen, for this operator. A small square marks it, **More** names it with the value it replaced, and **Back to the profile** takes it back. **Save as a test** keeps the values of a screen under a name.
 
@@ -194,7 +194,7 @@ All measurement files of this PC are under one folder. The first start shows it 
 - **Changing it** starts the backend again. It is refused during a run. Files already written stay where they are.
 - **When the chosen folder is not there** at a start, because a drive or a share is not connected, the app says so and uses `Documents/ResistaMet` for that start. Your choice is kept.
 - **Inside it** each operator has the folder that **Settings ▸ Files ▸ Folder** names, `measurement_data` unless changed. A full path there is used as it is, and ignores the data folder.
-- **Backup.** `Documents` is on one disk. Choose a folder that your institution backs up or synchronizes. Rows are written there as they are measured.
+- **Backup.** `Documents` is on one disk. Choose a folder that your institution backs up or synchronizes. Rows are written there as they are measured. If a network drive drops out during a run, the run ends, with the rows up to then. For a long run, a folder on the PC that is synchronized is safer than the drive itself.
 
 Pre-releases 2.0.0-1 to 2.0.0-3 put the files into the folder with the settings. They are still there, and the page says where.
 
@@ -206,4 +206,4 @@ On a Mac, **Quit** from the Dock and logging out do the same without asking.
 
 In the middle of a sweep leg, or a slow reading, this takes until that is over, and the question says how long: *This leg cannot be interrupted: the output stays on until it ends, in about 56 s. The app closes when it is off.* To turn the output off sooner, press OUTPUT on the instrument.
 
-If the window itself crashes, the backend notices it and does the same by itself. What nothing can cover is the backend or the PC being killed, or a pulled cable: then nobody tells the instrument anything, and [the output stays as it was](troubleshooting.md#the-output-may-still-be-on).
+If the window itself crashes, the backend notices it and does the same by itself. What nothing can cover is the backend or the PC being killed, or a pulled cable: then nobody tells the instrument anything, and [the output stays as it was](troubleshooting.md#the-output-may-still-be-on). The same holds for a laptop that is put to sleep: do not close its lid during a run.
