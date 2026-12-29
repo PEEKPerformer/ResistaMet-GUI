@@ -21,6 +21,7 @@ import { wiringOf, type Wiring } from "../../lib/profileEdits";
 import { formatEngineering } from "../../lib/format";
 import { usedElsewhere } from "../../lib/runState";
 import { askInstrument, forgetInstrumentAsk, useInstrumentAsk } from "../../state/instrumentAsk";
+import { holdingStart } from "../../state/refusedText";
 import { useSession } from "../../state/session";
 import { Key, Notice, Reason, Segmented, TextField } from "../../ui";
 import { useForm } from "./form";
@@ -83,7 +84,7 @@ export function Instrument() {
     own.ask("practice", async () => {
       setFound(null);
       forgetInstrumentAsk();
-      await api.practice(on);
+      await holdingStart("Instrument", "being changed", () => api.practice(on));
       if (on) await askInstrument(api, stored.gpib_address);
     });
 
