@@ -546,7 +546,8 @@ class TestSafetyPrompt:
                     if e.payload['code'] == 'safety_declined']
         assert messages == [
             "Run of 'wafer1' not started: the touch-safety warning was not "
-            "acknowledged (V compliance = 60 V, threshold 30 V)."]
+            # Nothing has said yet which model it is: 4-wire, it could go that far.
+            "acknowledged (Sense lead off = 1100 V, threshold 30 V)."]
 
     def test_acknowledging_logs_no_refusal(self, session, sink, fake_rm, profile):
         session.start(self._hazardous(profile), 'source_v', 'wafer1', 'alice')
@@ -664,6 +665,7 @@ class TestSafetyPrompt:
         profile['measurement'].update({
             'safety_voltage_warn_v': 30.0,
             **silence_for_today(time.time(), 60.0),
+            **silence_for_today(time.time(), 1100.0, about_sense_leads=True),
             'vdp_voltage_compliance': 60.0, 'vdp_thickness_cm': 0.05})
         session.start(profile, 'vdp', 'wafer1', 'alice')
         # The first question a silenced vdP run asks is the rewiring one.

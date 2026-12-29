@@ -166,8 +166,8 @@ class TestSettingsOfTheSpots:
 
     @pytest.mark.parametrize('changed', [
         {}, {'fpp_diameter_cm': 5.0}, {'fpp_model': 'semi_infinite'}, {'fpp_temperature_c': 30.0},
-        {'fpp_temperature_c': 30.0, 'fpp_dopant_type': 'p'},
-        {'fpp_temperature_c': 0.0, 'fpp_dopant_type': 'n'},
+        {'fpp_temperature_c': 27.0, 'fpp_dopant_type': 'p'},
+        {'fpp_temperature_c': 18.0, 'fpp_dopant_type': 'n'},
     ])
     def test_a_film_begun_before_format_3_goes_on(self, tmp_path, changed):
         """Until then ``params`` had every setting, also those with no part in
@@ -182,6 +182,16 @@ class TestSettingsOfTheSpots:
         old, new = (spot.settings.model_dump(exclude=drive) for spot in film.spots)
         assert old == new
         assert new['temperature_c'] == (changed.get('fpp_temperature_c') if 'fpp_dopant_type' in changed else None)
+
+    def test_a_rho_that_was_corrected_from_too_far_is_not_the_same(self, tmp_path):
+        """ASTM F84 has numbers for silicon at 18 to 28 C. A spot from before that was
+        kept to has a rho at 23 C all the same, and one measured now has none."""
+        measurement = {**DEFAULT_SETTINGS['measurement'], 'fpp_thickness_um': 0.5,
+                       'fpp_temperature_c': 30.0, 'fpp_dopant_type': 'p'}
+        before = {**{name: measurement[key] for name, key in _CORRECTION_PARAMS.items()},
+                  'method': four_point_method(measurement)}
+        now = build_metadata('alice', 'wafer7', 'four_point', {'measurement': measurement})['params']
+        assert self._film(tmp_path, before, now).differs == ['temperature_c', 'dopant_type']
 
     def test_a_spot_left_out_does_not_count_here_either(self, tmp_path):
         self._film(tmp_path, self.K, self.F84)
