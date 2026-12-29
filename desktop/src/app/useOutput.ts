@@ -9,6 +9,7 @@ import { contactOf } from "../lib/contact";
 import { outputOf } from "../lib/outputState";
 import { runGoing } from "../lib/runState";
 import { runPanelSettings, useSession } from "../state/session";
+import { useMeasuringLeads } from "../state/cableNull";
 import { useInstrumentAsk } from "../state/instrumentAsk";
 import { useLatestSample, type LatestSample } from "../state/samples";
 import { useShell } from "./shell";
@@ -27,6 +28,7 @@ export function useOutput(): OutputNow {
   const { address } = useShell();
   const sample = useLatestSample();
   const { asking } = useInstrumentAsk();
+  const measuringLeads = useMeasuringLeads();
   const { status, runs, gap, connectedRun, energizedRun, seenOffAt, outputOffAt, outputUnasked, instrument } = session;
   const going = runGoing(status);
   const lost = contactOf(session) === "lost";
@@ -58,6 +60,7 @@ export function useOutput(): OutputNow {
     offAt: here ? outputOffAt : null,
     unasked: here && outputUnasked,
     asking,
+    nulling: measuringLeads || status?.state === "nulling",
     address: at,
     now,
   });

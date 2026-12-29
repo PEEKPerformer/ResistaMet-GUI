@@ -1,6 +1,6 @@
 // What the session's state says about a run.
 
-import type { SessionStatus } from "../generated/session";
+import type { InUseElsewhere, SessionStatus } from "../generated/session";
 import type { Mode } from "../generated/settings";
 import { span } from "./sweep/plan.ts";
 
@@ -22,6 +22,14 @@ export function readingEnds(status: Pick<SessionStatus, "reading_ends_at"> | nul
 
 /** What that reading is called: a sweep takes a whole leg at once. */
 export const readingName = (mode: Mode | null): string => (mode === "sweep" ? "leg" : "reading");
+
+/** The other ResistaMet that has the instrument at `address`, where the next run
+ *  goes. The status names the one at the address that answered last, which can be
+ *  set to another since. `address` is null while the settings are not read. */
+export function usedElsewhere(status: Partial<Pick<SessionStatus, "in_use_elsewhere">> | null, address: string | null): InUseElsewhere | null {
+  const used = status?.in_use_elsewhere ?? null;
+  return used === null || address === null || used.address === address ? used : null;
+}
 
 /** A run holds the instrument: measuring, paused, waiting for an answer or
  *  on its way down. Identifying it and measuring its cables hold it too, but

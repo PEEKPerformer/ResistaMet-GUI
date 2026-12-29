@@ -25,6 +25,8 @@ test("the ordinary course of a run is no warning, and compliance has its own pla
   assert.deepEqual(withWarning([], entry("compliance", "Warning: Voltage Compliance Hit!"), NONE), []);
   // The van der Pauw run asks for such a wiring again, and says why there.
   assert.deepEqual(withWarning([], entry("vdp_negative", "Geometry 2 of 4: The resistance is negative."), NONE), []);
+  // It has the alarm with the key that turns it off, and is no longer true after that.
+  assert.deepEqual(withWarning([], entry("output_found_on", "The instrument's output is on, and nothing here turned it on. It was left as it is."), NONE), []);
 });
 
 test("a long warning has its first sentence for a title", () => {

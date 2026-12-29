@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { besideQuestion, drawnOutput, edgeOf, lampWords, type Output } from "./output.ts";
+import { besideQuestion, circuitOutput, drawnOutput, edgeOf, lampWords, type Output } from "./output.ts";
 
 const on: Output = { state: "on", volts: "102.4 mV", limit: "5 V" };
 
@@ -34,6 +34,20 @@ test("an output that a reading holds on is not said to be turning off", () => {
   const { word, small } = lampWords({ ...on, phase: "stopping", offWhen: "in about 56 s" });
   assert.equal(word, "On");
   assert.match(small, /^Output, off in about 56 s/);
+});
+
+test("a drawing calls off only what the lamp calls off, and warns of what may be on", () => {
+  const drawn: [Output, ReturnType<typeof circuitOutput>, ReturnType<typeof drawnOutput>][] = [
+    [on, "on", "on"],
+    [{ state: "off", readBack: "14:31:52" }, "off", "off"],
+    [{ state: "off", readBack: null }, "unknown", "unknown"],
+    [{ state: "unconnected", connecting: true, where: "GPIB0::24::INSTR" }, "unread", "unknown"],
+    [{ state: "elsewhere", on: true }, "unknown", "unknown"],
+    [{ state: "elsewhere", on: false }, "unread", "unknown"],
+    [{ state: "unknown", detail: "contact lost", mayBeOn: true }, "unknown", "unknown"],
+    [{ state: "unknown", detail: "no contact", mayBeOn: false }, "unread", "unknown"],
+  ];
+  for (const [output, circuit, plane] of drawn) assert.deepEqual([circuitOutput(output), drawnOutput(output)], [circuit, plane], JSON.stringify(output));
 });
 
 test("an output that was only told to go off is not shown as off", () => {

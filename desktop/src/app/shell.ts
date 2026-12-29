@@ -31,13 +31,15 @@ export function useNewShell(): Shell {
   const stop = useStop(address);
   const commands = useRunCommands();
   const { status } = useSession();
-  // What did not get through to a run is no news once that run is over. While
-  // contact is lost the status is the last one, and the run is not.
+  // What did not get through to a run is no news once that run is over, nor a
+  // start that was refused once one is going. A Stop that failed as its run began
+  // is. While contact is lost the status is the last one, and the run is not over.
   const run = runGoing(status) ? status!.run_id : null;
   const { forget: forgetStop } = stop;
   const { forget: forgetCommands } = commands;
   useEffect(() => {
     if (run === null) return;
+    forgetCommands();
     return () => {
       forgetStop();
       forgetCommands();

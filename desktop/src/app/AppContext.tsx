@@ -26,6 +26,7 @@ import {
   setStatus,
 } from "../state/session";
 import { applyProfileChanged } from "../state/agentChanges";
+import { forgetInstrumentAsk } from "../state/instrumentAsk";
 import { applyMarkedRow } from "../state/markOffer";
 import { profileChanged } from "../state/profileRevision";
 import { applyRunFacts, applyStatusState } from "../state/runFacts";
@@ -181,6 +182,8 @@ export function AppProvider({ children, fallback }: ProviderProps) {
             sampleEnded({ runId: message.event.run_id ?? null, ok: message.event.payload.ok ?? true });
           }
           applyEvent(message.event);
+          // Whatever had no answer before has one now.
+          if (message.event.type === "instrument_connected") forgetInstrumentAsk();
           if (RUN_STATE_EVENTS.has(message.event.type)) void poll(true);
           return;
       }

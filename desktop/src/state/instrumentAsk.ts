@@ -25,15 +25,19 @@ export const useInstrumentAsk = () => useStore(last);
 export async function askInstrument(api: AskClient, address: string, wiring?: { visa_library: string; gpib_interface: string }): Promise<boolean> {
   if (last.get().asking) return false;
   last.set({ asking: true, failed: null, oddity: null });
+  // What came of it is in the status as well: that nobody is being asked any
+  // more, and an output that was found on, or was in doubt and is off.
+  const over = async (came: Partial<InstrumentAsk>) => {
+    await api.status().catch(() => undefined);
+    last.set({ asking: false, failed: null, oddity: null, ...came });
+  };
   try {
     const reply = await api.identify(address, wiring?.visa_library, wiring?.gpib_interface);
     setIdentifiedInstrument(reply);
-    // An output that was found on is in the status, which says so everywhere.
-    if (reply.output === "on") await api.status().catch(() => undefined);
-    last.set({ asking: false, failed: null, oddity: reply.diagnosis });
+    await over({ oddity: reply.diagnosis });
     return true;
   } catch (reason) {
-    last.set({ asking: false, failed: { address, reason, at: Date.now() }, oddity: null });
+    await over({ failed: { address, reason, at: Date.now() } });
     return false;
   }
 }

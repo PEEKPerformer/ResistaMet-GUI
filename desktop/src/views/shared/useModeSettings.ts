@@ -51,7 +51,7 @@ export interface ModeSettings {
 export function useModeSettings(mode: Mode): ModeSettings {
   const api = useApi();
   const { username } = useUi();
-  const { backendReachable } = useSession();
+  const { backendReachable, instrument } = useSession();
   const listed = useListedTest();
   const definition = listed?.definition ?? null;
   const tab: View = definition === null ? mode : `test:${definition.id}`;
@@ -93,6 +93,9 @@ export function useModeSettings(mode: Mode): ModeSettings {
   const seeded = profileOf !== null && profileOf.error === null;
 
   const [answer, setAnswer] = useState<{ user: string; of: readonly Overrides[]; check: SettingsCheck } | null>(null);
+  // What a lost sense lead can do depends on the model, which may answer only
+  // after the settings were first checked.
+  const model = instrument && `${instrument.address} ${instrument.model}`;
   const entered = useMemo(() => [overrides, typed], [overrides, typed]);
   useEffect(() => {
     if (!username || !seeded || !reachable) return;
@@ -102,7 +105,7 @@ export function useModeSettings(mode: Mode): ModeSettings {
       (reason) => setAnswer({ user: username, of: entered, check: { state: "failed", reason: reasonText(reason) } }),
       REST_MS,
     );
-  }, [api, mode, username, overrides, entered, test, seeded, reachable, attempt, revision]);
+  }, [api, mode, username, overrides, entered, test, seeded, reachable, attempt, revision, model]);
 
   // One operator's answer says nothing about another's settings.
   const check: SettingsCheck = profileOf?.error

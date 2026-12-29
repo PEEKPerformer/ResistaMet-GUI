@@ -9,6 +9,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { reasonText } from "../lib/apiError";
+import { usedElsewhere } from "../lib/runState";
 import { askInstrument } from "../state/instrumentAsk";
 import { getSessionSnapshot } from "../state/session";
 import { useApi } from "./AppContext";
@@ -47,10 +48,10 @@ export function useStop(address: string | null): Stop {
     setError(null);
     api
       .stop()
-      .then(({ state, in_use_elsewhere: elsewhere }) => {
-        if (going || state !== "idle") return;
+      .then((status) => {
+        if (going || status.state !== "idle") return;
         // Another ResistaMet's instrument, and its output, are not ours to ask.
-        if (address === null || elsewhere) return setIdle("said");
+        if (address === null || usedElsewhere(status, address) !== null) return setIdle("said");
         setIdle("asking");
         void askInstrument(api, address).then(() => setIdle("said"));
       })

@@ -19,6 +19,7 @@ import { identityOf } from "../../lib/idn";
 import { same } from "../../lib/overridesModel";
 import { wiringOf, type Wiring } from "../../lib/profileEdits";
 import { formatEngineering } from "../../lib/format";
+import { usedElsewhere } from "../../lib/runState";
 import { askInstrument, forgetInstrumentAsk, useInstrumentAsk } from "../../state/instrumentAsk";
 import { useSession } from "../../state/session";
 import { Key, Notice, Reason, Segmented, TextField } from "../../ui";
@@ -47,11 +48,11 @@ export function Instrument() {
   const practice = status?.practice === true;
   const free = status?.state === "idle";
   const busy = own.busy ?? (last.asking ? "identify" : null);
-  const elsewhere = status?.in_use_elsewhere != null;
+  const elsewhere = usedElsewhere(status, wiring.gpib_address) !== null;
   const held = busy !== null || !free || elsewhere;
   const answered = instrument !== null && instrument.address === stored.gpib_address;
-  // Of what was asked last, here or from the lamp, unless a run has got there since.
-  const failed: unknown = own.failed ?? (answered && last.failed?.address === stored.gpib_address ? null : last.failed?.reason) ?? null;
+  // Of what was asked last, here or from the lamp: a run that gets there ends it.
+  const failed: unknown = own.failed ?? last.failed?.reason ?? null;
   const clear = () => {
     own.clear();
     forgetInstrumentAsk();

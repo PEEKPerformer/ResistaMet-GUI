@@ -10,8 +10,10 @@ function resolved(over: Partial<Resolved> = {}): Resolved {
 const READY: StartFacts = {
   mode: "sweep",
   asking: false,
+  measuringLeads: false,
   reachable: true,
   session: { state: "idle", mode: null },
+  address: "GPIB0::24::INSTR",
   username: "ada",
   sampleName: "film 3",
   check: { state: "answered", resolved: resolved() },
@@ -38,10 +40,19 @@ test("each thing that keeps Start off says so", () => {
   // Known here before the backend's state is.
   assert.deepEqual(texts({ asking: true }), ["The instrument is being identified."]);
   assert.deepEqual(texts({ session: { state: "nulling", mode: "sweep" } }), ["The leads are being measured."]);
+  assert.deepEqual(texts({ measuringLeads: true }), ["The leads are being measured."]);
   assert.deepEqual(texts({ reachable: null }), ["The measurement backend has not answered yet."]);
   assert.deepEqual(texts({ session: { state: "paused", mode: "sweep" } }), ["The I-V sweep run has to end first."]);
   const check = { id: "iv_contact_check", title: "I-V / contact check", version: 1 };
   assert.deepEqual(texts({ session: { state: "running", mode: "sweep", test: check } }), ["The I-V / contact check run has to end first."]);
+});
+
+test("another ResistaMet is in the way at its own address only", () => {
+  // Two instruments on one PC: this one was moved from the first to the second.
+  const session = { state: "idle", mode: null, in_use_elsewhere: { address: "GPIB0::24::INSTR", program: null, output_on: true } } as const;
+  assert.deepEqual(texts({ session, address: "GPIB0::25::INSTR" }), []);
+  // Before the settings are read there is no other address to go by.
+  assert.deepEqual(texts({ session, address: null }), ["Another ResistaMet is using the instrument."]);
 });
 
 test("a backend that is gone or a run in the way is the one thing to say", () => {

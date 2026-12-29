@@ -35,6 +35,7 @@ const RUNNING: OutputFacts = {
   offAt: null,
   unasked: false,
   asking: false,
+  nulling: false,
   address: "GPIB0::24::INSTR",
   now: NOW,
 };
@@ -74,6 +75,13 @@ test("while the window asks who is there it is connecting, and what was read off
   assert.equal(outputOf({ ...IDLE, asking: true, inDoubt: true }).state, "unknown");
   // A 2450 answers, and is not asked for its output: connected, and not known.
   assert.deepEqual(lampWords(outputOf({ ...IDLE, unasked: true })), { word: "Unknown", volts: null, small: "Output, not read from this model" });
+});
+
+test("the leads are measured with the output on, whatever was read back before", () => {
+  const measured = { ...IDLE, nulling: true, offAt: NOW - 60_000 };
+  assert.deepEqual(lampWords(outputOf(measured)), { word: "On", volts: null, small: "Output" });
+  assert.equal(edgeOf(outputOf(measured)), "on");
+  assert.equal(edgeOf(outputOf({ ...measured, lost: true })), "lost");
 });
 
 test("without contact nothing is known to be off, whatever the run was doing", () => {
@@ -141,4 +149,7 @@ test("what was read back here says nothing while another ResistaMet has the inst
   assert.deepEqual([edgeOf(elsewhere(true)), lampWords(elsewhere(true)).word], ["on", "On"]);
   assert.deepEqual([edgeOf(elsewhere(false)), lampWords(elsewhere(false)).word], ["unknown", "In use"]);
   for (const on of [true, false]) assert.doesNotMatch(besideQuestion(elsewhere(on)), /output is off\.$/i);
+  // Nor does the other one say anything of an address that was set since.
+  const moved = outputOf({ ...IDLE, address: "GPIB0::25::INSTR", status: { state: "idle", mode: null, in_use_elsewhere: { address: "GPIB0::24::INSTR", program: null, output_on: true } } });
+  assert.deepEqual(lampWords(moved), { word: "Not connected", volts: null, small: "GPIB0::25::INSTR" });
 });

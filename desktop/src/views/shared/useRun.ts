@@ -4,12 +4,14 @@
 
 import { createContext, useContext, useState } from "react";
 import { useApi } from "../../app/AppContext";
+import { useShell } from "../../app/shell";
 import type { Mode } from "../../generated/settings";
 import type { StartRequest } from "../../lib/api";
 import type { Overrides } from "../../lib/overridesModel";
 import { runGoing } from "../../lib/runState";
 import { startBlockers, type Blocker } from "../../lib/startBlockers";
 import { runPanelSettings, useSession } from "../../state/session";
+import { useMeasuringLeads } from "../../state/cableNull";
 import { useInstrumentAsk } from "../../state/instrumentAsk";
 import { useRefused } from "../../state/refusedText";
 import { sampleStarted } from "../../state/shownRun";
@@ -59,6 +61,8 @@ export function useNewRun(mode: Mode): Run {
   const { overrides, check, checking, retry, test } = settings;
   const refused = useRefused("run");
   const { asking } = useInstrumentAsk();
+  const { address } = useShell();
+  const measuringLeads = useMeasuringLeads();
   const [ownRun, setOwnRun] = useState<string | null>(null);
 
   const { status } = session;
@@ -77,8 +81,10 @@ export function useNewRun(mode: Mode): Run {
     ...startBlockers({
       mode,
       asking,
+      measuringLeads,
       reachable: session.backendReachable,
       session: status,
+      address,
       username: ui.username,
       sampleName: ui.sampleName,
       check,

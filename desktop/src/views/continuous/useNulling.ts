@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useApi } from "../../app/AppContext";
 import { offeredNull, shownNull, type CableNull, type NullShown } from "../../lib/cableNull";
 import { reasonText } from "../../lib/apiError";
-import { setCableNull, useCableNull } from "../../state/cableNull";
+import { measureLeads, setCableNull, useCableNull, useMeasuringLeads } from "../../state/cableNull";
 import { useOverrides } from "../../state/overrides";
 import { useUi } from "../../state/ui";
 import type { Run } from "../shared/useRun";
@@ -20,7 +20,6 @@ export interface Nulling {
   offered: CableNull | null;
   /** "short": the tips have to be shorted now. */
   step: "idle" | "short" | "measuring";
-  busy: boolean;
   problem: string | null;
   fourWire: boolean;
   /** The current it is measured at. */
@@ -38,7 +37,8 @@ export function useNulling({ tab: name, onChange, locked }: Pick<Run, "tab" | "o
   const tab = useOverrides(name);
   const told = useCableNull();
   const record = told ?? null;
-  const [step, setStep] = useState<Nulling["step"]>("idle");
+  const measuring = useMeasuringLeads();
+  const [short, setShort] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
@@ -50,33 +50,26 @@ export function useNulling({ tab: name, onChange, locked }: Pick<Run, "tab" | "o
   const amps = typeof current === "number" ? current : null;
   const measure = () => {
     if (username === null || amps === null) return;
-    setStep("measuring");
+    setShort(false);
     setProblem(null);
-    api
-      .measureCableNull(username, amps)
-      .then(
-        (measured) => {
-          setCableNull(measured);
-          onChange(KEY, measured.resistance_ohm);
-        },
-        (reason: unknown) => setProblem(reasonText(reason)),
-      )
-      .finally(() => setStep("idle"));
+    measureLeads(api, username, amps).then(
+      (measured) => onChange(KEY, measured.resistance_ohm),
+      (reason: unknown) => setProblem(reasonText(reason)),
+    );
   };
   return {
     offeredHere: told !== undefined,
     shown: shownNull(tab, record, new Date()),
     offered: offeredNull(tab, record),
-    step: locked && step === "short" ? "idle" : step,
-    busy: step === "measuring",
+    step: measuring ? "measuring" : short && !locked ? "short" : "idle",
     problem,
     fourWire: tab.res_measurement_type === "4-wire",
     amps,
     begin: () => {
       setProblem(null);
-      setStep("short");
+      setShort(true);
     },
-    cancel: () => setStep("idle"),
+    cancel: () => setShort(false),
     measure,
     use: (measured) => onChange(KEY, measured.resistance_ohm),
     clear: () => onChange(KEY, 0),
