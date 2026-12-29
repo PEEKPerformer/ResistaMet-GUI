@@ -219,7 +219,8 @@ A file that was cut short shows it:
 | `params.auto_zero`, `params.stop_on_compliance` | In every mode |
 | `params.terminals` | In every mode: `front` or `rear` as set for it on this PC, or `as_selected` with the instrument's FRONT/REAR key. `instrument_state.terminals` is what the instrument reported |
 | `not_used.*` | Settings the run was given that had no part in it, each with the reason: `not_used.test_current_A: 0.001 (auto range chooses its own; see current_used)`. They are text on purpose |
-| `range.source_*`, `range.measure_*` | The ranges in V, A or Ω: `auto`, or the lowest range of the model that holds what was sent. Worked out, not read back. Empty for an ohms range below 20 Ω |
+| `range.source_*`, `range.measure_*` | The ranges in V, A or Ω: `auto`, or the lowest range of the model that holds what was sent. Worked out, not read back |
+| `range.asked_ohm` | Resistance in a fixed range: the ohms range asked for, which is the voltage limit over the current. Empty below 20 Ω. `range.measure_ohm` is then `not known`: by the manual (18-62) no ohms range can be chosen in this kind of measurement, and the instrument takes the command all the same. The ± of the rows is that of the range the reading needs; if the instrument did keep to a wider one it would be too small |
 | `uncertainty.basis`, `.not_included`, `.accuracy_table` | What the file's uncertainties are, what is not in them, and the model whose accuracy table they come from (`2400` for a model that is not known) |
 | `warnings.N.*`, `answers.N.*` | [What the run warned of and was answered](#warnings-and-answers) |
 

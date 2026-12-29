@@ -28,8 +28,8 @@ class Outcome(NamedTuple):
 
 
 def expected_voltage(m: Dict[str, Any], inputs: Dict[str, Any]) -> Outcome:
-    """With auto range off the ohms range is the voltage limit over the current,
-    so the share of the limit is also the share of the range.
+    """With auto range off the ohms range asked for is the voltage limit over the
+    current, so the share of the limit is also the share of that range.
     """
     if m['res_auto_range']:
         return Outcome(SKIPPED, "auto range is on: the instrument chooses the current")
@@ -39,7 +39,7 @@ def expected_voltage(m: Dict[str, Any], inputs: Dict[str, Any]) -> Outcome:
     if volts >= limit:
         return Outcome(REFUSED, f"{said}: the current could not be reached")
     if volts < LOW_SHARE_OF_LIMIT * limit:
-        return Outcome(WARNING, f"{said}: a lower limit gives a smaller range")
+        return Outcome(WARNING, f"{said}: a lower limit asks for a smaller range")
     return Outcome(OK, said)
 
 

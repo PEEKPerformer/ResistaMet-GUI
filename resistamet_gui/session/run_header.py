@@ -97,11 +97,15 @@ def _range(quantity: str, value: str, auto: str = '') -> Callable[[_Run], Any]:
     return source
 
 
-def _ohms_range(run: _Run) -> Any:
+def _asked_ohms(run: _Run) -> Any:
+    """The ohms range of a fixed-range run, as it was asked for. Whether it is
+    the one in force nobody knows: "You cannot select an ohms measurement range
+    if in manual ohms" (2400 user's manual, 18-62), and the instrument takes
+    the command, answers it and reports no error (bench, 28 December 2026)."""
     volts, amps = run.m.get('res_voltage_compliance'), run.m.get('res_test_current')
-    if run.m.get('res_auto_range'):
-        return 'auto'
-    return range_holding('measure ohm', volts / amps, run.model) if volts and amps else None
+    if run.m.get('res_auto_range') or not (volts and amps):
+        return None
+    return range_holding('measure ohm', volts / amps, run.model)
 
 
 def _sweep_points(run: _Run) -> Optional[int]:
@@ -152,7 +156,8 @@ LINES: Dict[str, tuple] = {
         Line('params.cable_null_ohm', 'res_cable_null', _NULLED),
         Line('params.cable_null_ohm', lambda run: cable_null_in_force(run.m)),
         Line('range.source_A', _range('source A', 'res_test_current', 'res_auto_range')),
-        Line('range.measure_ohm', _ohms_range),
+        Line('range.measure_ohm', lambda run: 'auto' if run.m.get('res_auto_range') else 'not known'),
+        Line('range.asked_ohm', _asked_ohms, _MANUAL),
     ),
     'source_v': (
         Line('params.source_voltage_V', 'vsource_voltage'),
@@ -307,6 +312,8 @@ def build_metadata(
         meta['correction'] = _correction(run.m)
     if mode in UNCERTAINTY:
         basis, missing = UNCERTAINTY[mode]
+        if mode == 'resistance' and not run.m.get('res_auto_range'):
+            missing += ", an ohms range wider than the reading needs"
         meta['uncertainty'] = {'basis': basis, 'not_included': missing}
         if mode != 'sweep':
             meta['uncertainty']['accuracy_table'] = run.model

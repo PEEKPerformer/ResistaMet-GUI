@@ -182,7 +182,17 @@ class TestResistanceInAutoRange:
         assert meta['current_used.first_A'] == pytest.approx(1e-3)
         assert not [key for key in meta if key.startswith('not_used.')]
         # 5 V / 1 mA is 5 kohm: the 20 kohm range, on the 1 mA source range.
-        assert (meta['range.source_A'], meta['range.measure_ohm']) == (1e-3, 2e4)
+        assert (meta['range.source_A'], meta['range.asked_ohm']) == (1e-3, 2e4)
+
+    def test_it_does_not_claim_an_ohms_range_the_manual_denies(self, fake_rm, tmp_path):
+        """2400 user's manual, 18-62: "You cannot select an ohms measurement
+        range if in manual ohms (you must be in auto ohms)." """
+        fixed = parse_metadata(_run('resistance', _profile(tmp_path, res_auto_range=False)))
+        assert fixed['range.measure_ohm'] == 'not known'
+        assert 'ohms range' in fixed['uncertainty.not_included']
+        auto = parse_metadata(_run('resistance', _profile(tmp_path, res_auto_range=True)))
+        assert auto['range.measure_ohm'] == 'auto' and 'range.asked_ohm' not in auto
+        assert 'ohms range' not in auto['uncertainty.not_included']
 
 
 class TestASweepUsesARepeatFilter:
