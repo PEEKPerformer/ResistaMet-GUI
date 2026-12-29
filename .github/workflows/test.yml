@@ -112,11 +112,13 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+          cache-dependency-path: requirements-backend.txt
 
       - name: Install the backend
+        # The versions that are frozen into the app.
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install --require-hashes -r requirements-backend.txt
 
       - name: Set up Node
         uses: actions/setup-node@v4

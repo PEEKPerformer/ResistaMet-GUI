@@ -1,0 +1,17 @@
+# What the backend inside the desktop app is made of, and what freezes it.
+# requirements-backend.txt has the exact versions and is what desktop.yml
+# installs. After a change here, or to take newer versions:
+#   uv pip compile requirements-backend.in --universal --python-version 3.12 --generate-hashes -o requirements-backend.txt
+#   python tools/third_party.py
+fastapi
+uvicorn
+websockets
+pydantic
+pyvisa
+pyvisa-py
+# Serial ports for pyvisa-py: a sensor or a Prologix adapter without NI-VISA.
+pyserial
+pyusb
+numpy
+h5py
+pyinstaller
