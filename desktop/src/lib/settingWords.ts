@@ -5,6 +5,7 @@ import type { Mode } from "../generated/settings";
 import { MODE_FIELDS, MODE_LABEL, type FieldSpec } from "./fields.ts";
 import { formatEngineering, prefixFor, sentence } from "./format.ts";
 import { PROFILE_GROUPS, SECTION_LABEL } from "./profileFields.ts";
+import { THICKNESS, thicknessText } from "./thickness.ts";
 
 interface Known {
   spec: FieldSpec;
@@ -45,6 +46,8 @@ export function settingValue(key: string, value: unknown): string {
   if (value === "" && spec?.options?.[""]) return spec.options[""];
   if (value === null || value === undefined || value === "") return "not set";
   if (typeof value === "boolean") return value ? "on" : "off";
+  const perCm = THICKNESS[key.slice(key.lastIndexOf(".") + 1)];
+  if (perCm !== undefined) return Number(value) > 0 ? thicknessText(Number(value) / perCm) : "not given";
   if (typeof value === "number") return figure(value, spec?.unit ?? "");
   if (typeof value === "string") return spec?.options?.[value] ?? value;
   return Array.isArray(value) ? value.map((item) => settingValue(key, item)).join(", ") : Object.entries(value).map(([k, v]) => `${k} ${String(v)}`).join(", ");

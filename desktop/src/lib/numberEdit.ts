@@ -27,6 +27,9 @@ export interface NumberField {
   /** A value of the magnitude this field usually has. Zero has no magnitude
    *  of its own to pick a prefix by, and takes this one's. */
   zeroLike?: number | null | undefined;
+  /** While there is no number whose unit would stand beside it, one of these
+   *  has to be typed with it: a thickness of 150 is a film's or a wafer's. */
+  ask?: readonly string[] | undefined;
 }
 
 export interface Edit {
@@ -38,6 +41,8 @@ export interface Edit {
   refused: string | null;
   /** The unit a bare number is in, fixed while there is operator's text. */
   readonly counted: Counted;
+  /** No unit stands beside it: one has to be typed. */
+  readonly asks: boolean;
   /** The cursor is in the field. */
   readonly open: boolean;
   /** The text the visit began with, to tell an edit from a look. */
@@ -103,7 +108,8 @@ export function idle(value: number | null, field: NumberField, before?: Counted)
 
 function shown(value: number | null, field: NumberField, counted: Counted): Edit {
   const text = value === null ? "" : atRest(value, field, counted);
-  return { text, unit: counted.prefix + counted.base, refused: null, counted, open: false, pristine: text, value };
+  const asks = value === null && field.ask !== undefined;
+  return { text, unit: asks ? "" : counted.prefix + counted.base, refused: null, counted, asks, open: false, pristine: text, value };
 }
 
 /** The cursor enters. Refused text stays, to be corrected, not retyped. */
@@ -115,7 +121,7 @@ export function entered(edit: Edit, value: number | null): Edit {
 }
 
 export function typed(edit: Edit, text: string): Edit {
-  return { ...edit, text, unit: typedSuffix(text) ? "" : edit.counted.prefix + edit.counted.base };
+  return { ...edit, text, unit: edit.asks || typedSuffix(text) ? "" : edit.counted.prefix + edit.counted.base };
 }
 
 /** The value changed, or the field did, from outside. Text the operator is
@@ -148,7 +154,7 @@ export function left(edit: Edit, value: number | null, field: NumberField): { ed
       ? { edit: idle(null, field, edit.counted), commit: null }
       : { edit: cancelled(edit, value, field) };
   }
-  const reading = read(text, field, edit.counted);
+  const reading = read(text, field, edit);
   if (typeof reading === "string") return { edit: { ...edit, open: false, refused: reading } };
   return { edit: shown(reading, field, named(text, field, edit.counted)), commit: reading };
 }
@@ -161,9 +167,10 @@ function named(text: string, field: NumberField, counted: Counted): Counted {
 }
 
 /** The number, or why it is refused. */
-function read(text: string, field: NumberField, counted: Counted): number | string {
+function read(text: string, field: NumberField, { counted, asks }: Edit): number | string {
   const { base, prefix } = counted;
   const bare = typedSuffix(text) === "";
+  if (bare && asks) return `Add the unit: ${field.ask!.map((unit) => `${text} ${unit}`).join(" or ")}`;
   // Written with an exponent, a number is usually meant in the plain unit,
   // and the unit beside it says otherwise. A thousandfold is too much to guess.
   if (bare && prefix !== "" && /e/i.test(text)) return `Add the unit: ${text} ${base} or ${text} ${prefix}${base}`;

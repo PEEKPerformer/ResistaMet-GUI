@@ -176,7 +176,13 @@ test("a thickness is typed in the unit of the film and gives a resistivity", asy
   await atTheBench(app);
   const thickness = app.main.getByLabel("Thickness");
   await thickness.click();
+  // A film's 150 and a wafer's are a thousandfold apart: nobody guesses.
   await thickness.pressSequentially("150");
+  await thickness.press("Tab");
+  await expect(app.row("Thickness")).toContainText("Add the unit: 150 nm or 150 µm");
+  await expect(app.startButton).toHaveAttribute("aria-disabled", "true");
+  await thickness.click();
+  await thickness.pressSequentially("150 nm");
   await thickness.press("Tab");
   await expect(app.row("Thickness")).toContainText("nm");
   await app.startRun();

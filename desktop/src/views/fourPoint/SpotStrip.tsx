@@ -46,7 +46,7 @@ export function SpotStrip({ fp }: { fp: FourPoint }) {
             <SizeFields size={size} onSize={fp.onSize} invalid={!isComplete(size)} />
           </div>
         </Marked>
-        <Thickness settings={run} />
+        <SettingField mode="four_point" name="fpp_thickness_um" settings={run} />
         <SettingField mode="four_point" name="fpp_current" settings={run} figures={5} />
         <TerminalsSwitch run={run} />
       </SettingsStrip>
@@ -83,27 +83,6 @@ function Further({ fp }: { fp: FourPoint }) {
       </Changed>
       {run.test ? null : <KeepAsTest mode="four_point" run={run} />}
     </More>
-  );
-}
-
-/** Stored as 0 where it is not known, which reads as a thickness of nothing. */
-function Thickness({ settings }: { settings: Settings }) {
-  const um = settings.overrides.fpp_thickness_um;
-  return (
-    <Marked settings={settings} name="fpp_thickness_um">
-      <NumberField
-        label="Thickness"
-        unit="µm"
-        value={typeof um === "number" && um > 0 ? um : null}
-        min={0}
-        max={BOUNDS.fpp_thickness_um?.max}
-        nullable
-        figures={6}
-        digits={4}
-        placeholder="none"
-        onChange={(value) => settings.onChange("fpp_thickness_um", value ?? 0)}
-      />
-    </Marked>
   );
 }
 

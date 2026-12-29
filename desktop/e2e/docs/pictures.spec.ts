@@ -63,7 +63,7 @@ test("a film of five spots", async ({ app, backend, page }) => {
   await app.open({ ...ADA, sample: "wafer 07", view: "four_point" });
   await app.main.getByRole("combobox", { name: "Film" }).selectOption("circle");
   await app.setField("Diameter", "50.8");
-  await app.setField("Thickness", "0.2");
+  await app.setField("Thickness", "0.2 µm");
   await page.getByRole("radio", { name: "5 points" }).click();
   for (const [i, ohms] of [80.2, 80.9, 79.6, 80.4, 82.3].entries()) {
     await backend.connectSample(ohms);

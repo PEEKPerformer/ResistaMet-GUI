@@ -463,7 +463,7 @@ four("the word at the next spot is not written over a spot that is measured", as
 
 four("a thick film on K says what to expect", async ({ app, fp }) => {
   await app.open(FILM);
-  await fp.enter("Thickness", "1016");
+  await fp.enter("Thickness", "1016 µm");
   // t/s = 1: 1/F(w/s) − 1 with F = 0.9214 (Smits 1958, Table III).
   await expect(app.main).toContainText("Rs and ρ read about 8.5 % high");
   await fp.film("circle", { Diameter: "50.8" });

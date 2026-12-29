@@ -14,7 +14,6 @@ import type { Run } from "../shared/useRun";
 import { useStartReasons } from "../shared/useStartReasons";
 import { KeepAsTest } from "../tests/KeepAsTest";
 import { CableColours } from "./CableColours";
-import { ThicknessField } from "./ThicknessField";
 import styles from "./vdp.module.css";
 
 /** `after`: the run just finished, once the next sample's name is there. */
@@ -45,7 +44,7 @@ export function SettingsOfNext({ run, after, note }: { run: Run; after: string |
       }
     >
       <SampleField value={sampleName} onChange={setSampleName} after={after} />
-      <ThicknessField settings={run} />
+      <SettingField {...field} name="vdp_thickness_cm" />
       <SettingField {...field} name="vdp_current" />
       <SettingField {...field} name="vdp_voltage_compliance" digits={2} figures={4} />
       <SettingField {...field} name="vdp_readings_per_polarity" figures={3} />
