@@ -371,6 +371,16 @@ class TestUnreadableConfig:
         assert list(manager.unreadable) == [str(temp_config_file)]
         assert Path(temp_config_file).read_text() == '[1, 2, 3]'
 
+    def test_what_is_chosen_after_it_is_still_so_at_the_next_start(self, temp_config_file, truncated):
+        """The output format is taken back once, from a config of before 1.13.
+        The defaults that stand in for a damaged file are not one."""
+        manager = ConfigManager(config_file=temp_config_file)
+        manager.go_on_without_unreadable()
+        manager.add_user("bob")
+        manager.merge_user_settings("bob", {'output': {'format': 'hdf5'}})
+        reopened = ConfigManager(config_file=temp_config_file)
+        assert reopened.get_user_settings("bob")['output']['format'] == 'hdf5'
+
     def test_a_good_file_is_not_flagged(self, temp_config_file):
         ConfigManager(config_file=temp_config_file).add_user("alice")
         assert ConfigManager(config_file=temp_config_file).unreadable == {}

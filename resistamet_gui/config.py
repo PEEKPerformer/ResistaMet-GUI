@@ -637,8 +637,11 @@ class ConfigManager:
 
     def _load_config(self, unreadable: Dict[str, Dict[str, Optional[str]]]) -> Dict:
         if os.path.exists(self.config_file):
+            # In place of one that cannot be read, defaults that no migration is
+            # due on: they are saved if a person goes on with them, and the next
+            # start would take back the output format chosen since.
             return (self._read_at_open(self.config_file, _read_config_file, unreadable)
-                    or copy.deepcopy(DEFAULT_SETTINGS))
+                    or {**copy.deepcopy(DEFAULT_SETTINGS), 'migrations': [OUTPUT_RESET_MIGRATION]})
         elif self.read_only or not self.persist_on_open:
             logger.info(f"Configuration file '{self.config_file}' not found. Using defaults.")
             return copy.deepcopy(DEFAULT_SETTINGS)
