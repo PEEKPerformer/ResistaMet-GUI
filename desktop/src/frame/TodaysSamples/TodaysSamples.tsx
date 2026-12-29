@@ -38,12 +38,14 @@ export interface TodaysSamplesProps {
   onOpen?: ((id: string) => void) | undefined;
   /** Why the list could not be read; what it shows is then not all. */
   problem?: string | undefined;
+  /** It is still being read: that there are none is not known yet. */
+  reading?: boolean | undefined;
   compare?: Compare | undefined;
 }
 
 type Measured = TodaysSample & { value: number };
 
-export function TodaysSamples({ title, unit, quantity, samples, current, onOpen, problem, compare }: TodaysSamplesProps) {
+export function TodaysSamples({ title, unit, quantity, samples, current, onOpen, problem, reading = false, compare }: TodaysSamplesProps) {
   const scale = sampleScale(samples.filter((s): s is Measured => s.value !== null));
   return (
     <section className={styles.today} aria-label={`${title}, today's samples`} data-quantity={quantity} data-compare={compare !== undefined}>
@@ -52,7 +54,7 @@ export function TodaysSamples({ title, unit, quantity, samples, current, onOpen,
         <span>today</span>
       </header>
       {problem ? <p className={styles.problem}>Not read: {problem}</p> : null}
-      {samples.length === 0 && !problem ? <p className={styles.quiet}>None yet.</p> : null}
+      {samples.length === 0 && !problem ? <p className={styles.quiet}>{reading ? "Looking for runs" : "None yet."}</p> : null}
       <ol className={styles.rows}>
         {samples.map((sample) => (
           <li key={sample.id} data-current={sample.id === current}>
