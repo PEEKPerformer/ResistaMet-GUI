@@ -4,7 +4,8 @@
 
 import { useState } from "react";
 import { useApi } from "../../app/AppContext";
-import { Caption } from "../../frame";
+import { useOutput } from "../../app/useOutput";
+import { besideQuestion, Caption } from "../../frame";
 import type { PendingPrompt } from "../../lib/api";
 import { reasonText } from "../../lib/apiError";
 import { formatEngineering } from "../../lib/format";
@@ -14,6 +15,7 @@ import styles from "./fourPoint.module.css";
 
 export function CurrentDecision({ prompt, spot }: { prompt: PendingPrompt; spot: number }) {
   const api = useApi();
+  const { output } = useOutput();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const detail = prompt.detail as FppCurrentDetail;
@@ -41,7 +43,7 @@ export function CurrentDecision({ prompt, spot }: { prompt: PendingPrompt; spot:
         ))}
       </Stats>
       <p className={styles.off}>
-        <b>Output is off.</b>
+        <b>{besideQuestion(output)}</b>
       </p>
       <div className={styles.keys}>
         <Key size="large" disabled={busy} onClick={() => void answer("abort")}>

@@ -34,7 +34,7 @@ export function Step({ fp, taken }: { fp: FourPoint; taken: readonly string[] })
       </Line>
     );
   }
-  if (output.state === "unknown" && output.mayBeOn) return null;
+  if ((output.state === "unknown" && output.mayBeOn) || (output.state === "elsewhere" && output.on)) return null;
   return (
     <Line now={spots.length === 0 && at === null ? "Put the probe on the film" : next} action={<NextFilm fp={fp} taken={taken} />}>
       {null}
