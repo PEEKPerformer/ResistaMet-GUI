@@ -29,6 +29,7 @@ const NOT_NEWS: ReadonlySet<string> = new Set([
   "prompt_timeout",
   "output_unverified",
   "output_off_failed",
+  "output_found_on",
   "cleanup",
   // Over by itself, or the run ends with a read error.
   "retry",
