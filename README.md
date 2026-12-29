@@ -98,16 +98,6 @@ for Keithley 2400-family Sourcemeters [Software]. Zenodo. https://doi.org/10.528
 
 This DOI always leads to the newest version. Each release also has a DOI of its own on the Zenodo page; name that one when the exact version matters. [`CITATION.cff`](CITATION.cff) has the same for programs.
 
-## How this software was written
-
-<!--
-  TO BE WRITTEN BY THE AUTHOR BEFORE THE RELEASE.
-  A statement in his own words on the use of AI tools in writing this software.
-  Do not release with this gap.
--->
-
-> **[ GAP: the author's own statement on the use of AI tools goes here. Not to be released like this. ]**
-
 ## Contributing
 
 Bug reports, questions and changes are welcome: see [`CONTRIBUTING.md`](CONTRIBUTING.md) and the [code of conduct](CODE_OF_CONDUCT.md).
