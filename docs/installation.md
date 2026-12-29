@@ -1,146 +1,142 @@
 # Installation
 
-Two paths depending on whether you want to develop ResistaMet GUI or just run it.
+ResistaMet 2 is a desktop app for Windows and for Macs with Apple silicon. It needs no Python. To try it without an instrument, install the app only: it has a [simulated instrument](quickstart.md#without-an-instrument).
 
-## Windows — no Python required
+| You have | Do this |
+|---|---|
+| A Windows PC | [Install the app](#windows), then [NI-VISA](#the-driver-for-the-instrument) if the instrument is connected by GPIB |
+| A Mac with Apple silicon | [Install the app](#mac) |
+| A Mac with an Intel processor, or Linux | There is no app to download. [Run it from the source](#from-the-source) |
+| Version 1 on this PC | Install the app beside it, then read [Coming from version 1](from-version-1.md) |
 
-Each tagged release attaches a standalone `ResistaMet.exe` to the GitHub release page. It bundles Python, PySide6, and all dependencies — double-click and run.
+All downloads are on the [releases page](https://github.com/PEEKPerformer/ResistaMet-GUI/releases/latest), under **Assets**:
 
-1. Go to the [releases page](https://github.com/PEEKPerformer/ResistaMet-GUI/releases/latest)
-2. Download **`ResistaMet.exe`** from the Assets section
-3. Make a new folder on your desktop named `ResistaMet` and move the `.exe` into it (see the warning below for why this matters)
-4. Open the folder and double-click `ResistaMet.exe` to launch
+| File | For |
+|---|---|
+| `ResistaMet_2.0.0_x64-setup.exe` | Windows. **Take this one** |
+| `ResistaMet_2.0.0_x64_en-US.msi` | Windows PCs that an IT department manages. It installs for all users and needs an administrator |
+| `ResistaMet_2.0.0_aarch64.dmg` | Macs with Apple silicon (M1 and later) |
+| `SHA256SUMS.txt` | To [check a download](#check-a-download) |
 
-You can also run it from a Command Prompt to pass flags:
+The installers are not signed with a certificate that Windows or Apple knows. Both systems therefore stop you once. What you will see, and what to press, is below.
 
-```cmd
-ResistaMet.exe --simulate
-ResistaMet.exe --version
-```
+## Windows
 
-The `.exe` is built by GitHub Actions on every tag push (see [`build.yml`](https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/.github/workflows/build.yml)) using PyInstaller, then smoke-tested with `--version` before being attached to the release. ~85 MB for the v1.12.2+ binaries (Qt6 runtime, h5py with the HDF5 native library, NumPy, Matplotlib, and the pyqtgraph + pyvisa stack).
+1. Download `ResistaMet_2.0.0_x64-setup.exe` and open it.
+2. Windows shows a blue window, **Windows protected your PC**. Press **More info**. It then says *Unknown publisher*. Press **Run anyway**.
 
-!!! warning "Give the .exe its own folder"
-    `config.json` and the default `measurement_data/` directory are created **next to wherever the .exe is launched from** (the current working directory). Logs are the only thing that go to a per-user location (`C:\Users\<you>\.resistamet\logs\`).
+    If there is no **Run anyway**, the PC is managed and its administrator has to allow the program. To be sure that you have the file we published, [check it](#check-a-download) first.
 
-    Practical consequences:
+3. Follow the installer. It installs for your Windows account only and needs no administrator. The program goes to `C:\Users\<you>\AppData\Local\ResistaMet`.
+4. Start **ResistaMet** from the Start menu.
 
-    - **Drop `ResistaMet.exe` into its own folder on your desktop** (e.g. `Desktop\ResistaMet\`) before first launch. Don't run it from `Downloads\`, and don't put it in `Program Files\` (no write permission there).
-    - If you create a shortcut to the `.exe`, make sure its **Start in** field points at the folder containing the `.exe`. Launching from different shortcuts with different Start-in directories will give you different `config.json` files in different places.
-    - When you upgrade to a new release, drop the new `ResistaMet.exe` into the same folder as the old one. Your settings and data will be picked up automatically.
-    - The **Data Directory** setting (Settings → File) accepts an absolute path if you want output to live somewhere else (e.g. a OneDrive folder, a NAS mount). The default is relative to the .exe's launch dir.
+**The first start is slow.** On an older lab PC it took more than a minute (68 s measured), while Windows checks the new files. The window says **Starting the measurement backend** and counts the seconds. Later starts take a few seconds. If it says **The measurement backend did not start**, press **Try again**.
 
-!!! tip "Back up your data. Computers break, hard drives fail."
-    The default install puts your `measurement_data/` folder on the desktop of one specific computer. A single hard-drive failure, laptop reimage, or accidental folder delete wipes every measurement you've taken.
+The app shows its window with Microsoft's WebView2, which Windows 11 and an up-to-date Windows 10 have. If it is missing, the installer downloads it and needs the internet for that.
 
-    The standard backup discipline is the **3-2-1 rule**: 3 copies, on 2 different media, with 1 off-site.
+## Mac
 
-    Point **Settings → File → Data Directory** at a cloud-synced folder (Google Drive's desktop sync client, OneDrive, Dropbox, or your institution's equivalent) and every measurement auto-syncs as it's written. Institutional NAS or managed network shares work too: point Data Directory at the mounted path.
+1. Download `ResistaMet_2.0.0_aarch64.dmg`, open it and drag **ResistaMet** to **Applications**.
+2. Open ResistaMet. macOS says that it was not opened, because Apple could not check it for malware. Press **Done**, not *Move to Trash*.
+3. Open **System Settings ▸ Privacy & Security** and scroll down to **Security**. It says that ResistaMet was blocked. Press **Open Anyway**. The button is there for about an hour after step 2.
+4. macOS asks once more and wants your password. Confirm it.
 
-    The development lab uses the NAS pattern: three lab PCs share one config and data folder via the Synology Drive Client. The `gpib_address` setting stays per-machine (keyed by hostname), so each PC's instrument wiring doesn't conflict across the shared `config.json`.
+After that the app opens like any other. An update is a new app to macOS: it asks again. Apple describes the same steps under [Safely open apps on your Mac](https://support.apple.com/102445).
 
-!!! info "Why Windows-only for the bundled binary?"
-    NI-VISA — the standard driver for Keithley GPIB adapters — runs on Windows and Linux but was dropped on macOS after NI-VISA 18.5 (2020). Most lab PCs running 2400-series instruments are Windows, so that's what we ship the .exe for. macOS and Linux users should use the source install below.
+The app is signed, but not in the name of a developer whom Apple knows, and Apple has not checked it. The signature shows only that nothing in the app was changed after it was built.
 
-## Python source install (all platforms)
+## The driver for the instrument
 
-### Requirements
+The app talks to the instrument through a VISA library.
 
-- Python 3.9 or later
-- PySide6, PyVISA, NumPy, Matplotlib, pyqtgraph (installed automatically by `pip install -e .`)
-- A VISA backend if you want to talk to real hardware (see [VISA backend](#visa-backend-real-hardware-only) below)
+**Windows, NI GPIB adapter.** Install two things from NI, then restart the PC:
 
-### Setup
+- [NI-VISA](https://www.ni.com/en/support/downloads/drivers/download.ni-visa.html)
+- [NI-488.2](https://www.ni.com/en/support/downloads/drivers/download.ni-488-2.html), the driver of the GPIB adapter
+
+The lab where ResistaMet is made works this way.
+
+**Mac, NI GPIB-USB-HS.** Install nothing. NI has no driver for current versions of macOS, so the app brings its own. If NI-VISA is installed on the Mac all the same, set **Settings ▸ Instrument ▸ More ▸ VISA** to **pyvisa-py**.
+
+**Other connections** (RS-232, a 2450 by Ethernet, Prologix adapters) have not been tried with version 2, and an instrument behind a Prologix adapter cannot be used yet. See [VISA backends and GPIB adapters](gpib.md).
+
+On the instrument, the interface has to be set to GPIB: **MENU ▸ COMMUNICATION ▸ GPIB**. The address from the factory is 24. A 2450 has to be set to its [SCPI 2400 command set](troubleshooting.md#what-a-failed-connection-says).
+
+[What has been tested](tested.md) says which models, measurements and systems have been tried on a real instrument.
+
+## Check a download
+
+`SHA256SUMS.txt` on the release page has one line for each file: its SHA-256 sum and its name. If the sum of your file is the same, the download is whole and is the file we published.
+
+=== "Windows"
+
+    Open PowerShell and type:
+
+    ```powershell
+    cd ~\Downloads
+    Get-FileHash .\ResistaMet_2.0.0_x64-setup.exe
+    ```
+
+    Compare the `Hash` with the line in `SHA256SUMS.txt`. Capital and small letters are the same.
+
+=== "Mac"
+
+    Open Terminal, with `SHA256SUMS.txt` in the same folder, and type:
+
+    ```bash
+    cd ~/Downloads
+    shasum -a 256 -c SHA256SUMS.txt --ignore-missing
+    ```
+
+    It answers `ResistaMet_2.0.0_aarch64.dmg: OK`.
+
+## Update
+
+Download the new installer and run it over the old version. Stop a measurement first. Settings and data stay. The first start after an update is slow again.
+
+Each data file says which version wrote it, and **Settings ▸ About** which one is installed. For a series of samples that will be compared, do not update in the middle.
+
+## Remove
+
+**Windows:** Settings ▸ Apps ▸ ResistaMet ▸ Uninstall. The box **Delete the application data** also deletes the settings and the operators. Leave it empty to keep them. The files in the [data folder](desktop.md#the-data-folder) stay either way.
+
+**Mac:** drag the app from **Applications** to the Trash. Settings, data and logs [stay where they are](desktop.md#where-things-are).
+
+## From the source
+
+For work on the program itself, for scripts, and for systems without an app.
+
+### The backend alone
+
+The Python package is the part that measures. It has no window. It gives two commands: [`resistamet-api`](api.md), which a script can drive over HTTP, and [`resistamet-mcp`](mcp.md) for AI agents. Python 3.10 or later:
 
 ```bash
 git clone https://github.com/PEEKPerformer/ResistaMet-GUI.git
 cd ResistaMet-GUI
-pip install -e .
-resistamet-gui              # real instrument (needs VISA backend)
-resistamet-gui --simulate   # in-package simulator, no hardware
+python -m venv .venv
+.venv/bin/pip install -e .          # Windows: .venv\Scripts\pip install -e .
+.venv/bin/resistamet-api --simulate --config config.json --no-watchdog
 ```
 
-`pip install -e .` reads [`pyproject.toml`](https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/pyproject.toml) and registers `resistamet-gui` on your PATH. You can also run `python resistamet-gui.py` from the repo root if you prefer to bypass the entry-point.
+| Extra | Adds |
+|---|---|
+| `pip install -e ".[hdf5]"` | Files in HDF5 format |
+| `pip install -e ".[usb]"` | NI GPIB-USB adapters on a Mac or Linux. Needs libusb as well (`brew install libusb`, or your distribution's `libusb-1.0`) |
+| `pip install -e ".[mcp]"` | The server for AI agents |
+| `pip install -e ".[dev]"` | What the tests need |
 
-### Optional: HDF5 export
+The package is not on PyPI.
 
-CSV is the default output format. To also enable HDF5 (`.h5`) export, install `h5py`:
+### The app
+
+You also need Node 20 or later and Rust (stable, from <https://rustup.rs>). With the backend installed in `.venv` as above:
 
 ```bash
-pip install h5py
+cd desktop
+npm install
+RESISTAMET_SIMULATE=1 npm run tauri dev      # without the variable: the real instrument
 ```
 
-Without `h5py`, the HDF5 option in Settings → Output is disabled with a tooltip explaining why. See [Data Outputs](outputs.md) for the format reference.
+[`desktop/README.md`](https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/desktop/README.md) has the rest: the parts of the app, its tests, building an installer. On Linux only the backend is used; the window has not been built there.
 
-## VISA backend (real-hardware only)
-
-If you launch without `--simulate` you need a VISA backend so PyVISA can reach the instrument.
-
-=== "NI-VISA (Windows / Linux)"
-
-    [Download from NI](https://www.ni.com/en/support/downloads/drivers/download.ni-visa.html). Needed for NI GPIB adapters. Windows and Linux only — NI dropped macOS support after NI-VISA 18.5 (2020); on Apple Silicon the legacy installer will not run at all.
-
-    This is the bench-validated path used by the development lab (Windows 10/11 + NI-USB-GPIB-HS adapter + Keithley 2420).
-
-=== "pyvisa-py (cross-platform, recommended on macOS)"
-
-    Pure-Python VISA backend.
-
-    ```bash
-    pip install pyvisa-py
-    ```
-
-    Reported to work with Prologix USB-GPIB adapters and serial-port sourcemeters, but only NI-VISA + Keithley 2420 on Windows is verified in-house. Bench reports from other configurations are welcome via [GitHub issues](https://github.com/PEEKPerformer/ResistaMet-GUI/issues).
-
-If neither backend is installed and you're not using `--simulate`, the **Test Connection** button on each tab fails with "No VISA library on this computer". See [Troubleshooting](troubleshooting.md#what-a-failed-connection-says).
-
-## Linux system packages (PySide6 runtime)
-
-Headless Linux distributions (and many CI images) don't ship the X11/Qt platform shared libraries that PySide6 dynamically loads. On Debian/Ubuntu:
-
-```bash
-sudo apt-get install -y \
-    libegl1 libxkbcommon-x11-0 libdbus-1-3 \
-    libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
-    libxcb-randr0 libxcb-render-util0 libxcb-shape0 \
-    libxcb-sync1 libxcb-xfixes0 libxcb-xinerama0 libxcb-xkb1
-```
-
-This matches the list CI uses — see [`.github/workflows/test.yml`](https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/.github/workflows/test.yml).
-
-## Instrument compatibility
-
-ResistaMet GUI identifies the connected model from its `*IDN?` response and surfaces the matching source/measure envelope at connect time. The full table:
-
-| Model | Max source V | Max source I | Max DC power | Notes |
-|---|---|---|---|---|
-| **2400** | ±210 V | ±1.05 A | 22 W | Original 2400 SCPI surface |
-| **2401** | ±21 V | ±1.05 A | 22 W | Low-voltage variant of the 2400 |
-| **2410** | ±1100 V | ±1.05 A | 22 W | High-voltage; special handling above 100 V |
-| **2420** | ±63 V | ±3.15 A | 66 W | Bench-primary; 29 SCPI fixtures captured |
-| **2425** | ±105 V | ±3.15 A | 110 W |  |
-| **2430** | ±105 V | ±3.15 A | 110 W | Pulse mode reaches ±10.5 A (10 A range, 8 % duty cycle max) |
-| **2440** | ±42 V | ±5.25 A | 55 W | Highest-current model in the family |
-| **2450** | ±210 V | ±1.05 A | 20 W | Touchscreen successor; TSP+SCPI surface |
-
-The voltage and current maxima are not available together: each holds only up to the other's lower limit (a 2420 gives 3.15 A up to 21 V, and 1.05 A up to 63 V). ResistaMet shows these limits; it does not enforce them, the instrument does.
-
-Source: per-model `ModelSpec` table in [`resistamet_gui/instrument.py`](https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/resistamet_gui/instrument.py), from each model's specifications ("SOURCE/SINK LIMITS" and "MAX. OUTPUT POWER"). The 20 W, 60 W and 50 W in the Series 2400 datasheet's ordering information are nominal ratings.
-
-### What's bench-validated vs documented
-
-- **Keithley 2420** (3 A model, firmware C30) — primary capture source, 29 SCPI fixtures + 6 documented quirks across three DUT decades (100 Ω, 10 kΩ, 1 MΩ)
-- **Keithley 2400** (1 A model, firmware C30) — cross-model validation, all 29 fixtures pass
-
-The other models in the table should work — the 2400-family SCPI surface is largely uniform — but **only the 2400 and 2420 are bench-validated in-house**. If your model isn't yet captured, see [Help validate cross-model fidelity](#help-validate-cross-model-fidelity) below.
-
-### Help validate cross-model fidelity
-
-If you have a different Keithley 2400-family instrument and a precision reference resistor in 4-wire Kelvin (100 Ω, 10 kΩ, or 1 MΩ recommended), please consider running:
-
-```bash
-pip install pyvisa pyvisa-py
-python scripts/community_capture.py
-```
-
-The script auto-detects the GPIB instrument, runs a polarity sanity check, captures a small set of representative SCPI traces, and prints instructions for opening an issue with the output zip attached. Each accepted submission becomes one row of cross-model validation in `tests/fixtures/scpi_traces_community/` and runs in CI on every push. See [Simulator Fidelity](sim_fidelity.md) for the full validation methodology.
+A checkout keeps `config.json` and `measurement_data/` in the folder of the repository, not where the installed app has them.
