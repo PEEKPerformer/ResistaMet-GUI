@@ -421,7 +421,7 @@ class TestSaveRobustness:
                 if p.name.endswith('.tmp')] == []
 
     def test_a_failed_save_is_always_logged(self, temp_config_file, monkeypatch, caplog):
-        """The PySide6 dialogs do not ask for the exception; the log still says."""
+        """A script does not ask for the exception; the log still says."""
         from resistamet_gui import config as config_module
         manager = ConfigManager(config_file=temp_config_file)
 

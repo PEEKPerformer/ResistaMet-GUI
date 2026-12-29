@@ -184,9 +184,8 @@ class TestAFourPointSpot:
         assert got['mean'] == 45.32
         assert math.isnan(got['u_inst']) and math.isnan(got['u_total'])
 
-    def test_it_is_what_the_pyside_panel_shows_of_the_same_run(self):
-        """The panel works from V and I with the accuracy tables; the file's rows
-        carry those uncertainties already."""
+    def test_it_is_what_v_and_i_give_with_the_accuracy_tables(self):
+        """The rows carry the uncertainties of V and I already."""
         from resistamet_gui.calculations import four_point_combined_uncertainty
         from resistamet_gui.session.samples import build_row
 

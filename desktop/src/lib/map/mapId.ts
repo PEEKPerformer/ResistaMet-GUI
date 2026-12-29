@@ -1,8 +1,9 @@
 // Which map a four-point run belongs to, and which spot of it.
 //
-// The same rule the PySide6 window follows
-// (`resistamet_gui/schema/map_session.py`): a map is the runs one operator
-// makes on one sample name between two resets. The id is minted when a run
+// A map is the runs one operator makes on one sample name between two resets.
+// When in doubt the runs go to a new map: two maps of one sample can be merged
+// afterwards from their files, two samples written into one map cannot be told
+// apart again. The id is minted when a run
 // needs it, not while the name is being typed, so it carries the time of the
 // map's first run and the name that run was filed under.
 //
@@ -13,7 +14,7 @@ const MAX_MAP_ID_LENGTH = 64;
 const MAX_LABEL_LENGTH = 80;
 const MAX_INDEX = 9999;
 
-/** The first spot of a map, as in the PySide6 window's counter. */
+/** The first spot of a map. */
 const FIRST_INDEX = 1;
 
 function autoLabel(index: number): string {

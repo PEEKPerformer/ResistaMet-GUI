@@ -122,7 +122,8 @@ export interface CurrentSourceSettings {
 }
 
 /**
- * Plot appearance. Frontend-only, modelled so a profile round-trips.
+ * The plots of version 1's window. Nothing reads them here; they are kept so
+ * that a profile comes back from this version as it went in.
  */
 export interface DisplaySettings {
   buffer_size?: number | null;
@@ -152,11 +153,10 @@ export interface FileSettings {
  * Four-point probe, with the ASTM F84 correction-factor inputs.
  *
  * ``fpp_temperature_c`` is ``None`` when the temperature was not measured.
- * The PySide6 UI carries that as a -50 C sentinel on its spin box (the
- * widget's "not measured" special value) and a profile as NaN. The resolver
- * shows this model ``None`` in place of NaN and converts nothing in the run
- * settings: NaN from a profile stays NaN and a JSON client's ``null`` stays
- * ``None``. The consumers read both as "not measured".
+ * A profile carries that as NaN. The resolver shows this model ``None`` in
+ * place of NaN and converts nothing in the run settings: NaN from a profile
+ * stays NaN and a JSON client's ``null`` stays ``None``. The consumers read
+ * both as "not measured".
  */
 export interface FourPointSettings {
   /**
@@ -417,9 +417,8 @@ export interface RunRequest {
  * Which program asked for the run, recorded in the file header.
  *
  * The backend's own version is always written (``software_version``); this
- * says what was driving it -- the desktop app, a script, the MCP layer --
- * so a file written through the API can be told from one the PySide6 app
- * wrote. Self-reported, so it is provenance and not authentication.
+ * says what was driving it: the desktop app, a script, the MCP layer.
+ * Self-reported, so it is provenance and not authentication.
  */
 export interface ClientInfo {
   name: string;
@@ -462,8 +461,8 @@ export interface TestRequest {
  * ``safety_sense_lead_silenced_until`` and ``_v`` are the same for what a
  * 4-wire sweep can reach if a sense lead comes off, and for nothing else.
  *
- * The threshold runs to 1100 V, the 2410's range and the Settings dialog's
- * maximum: a threshold the dialog can save must not make the profile
+ * The threshold runs to 1100 V, the 2410's range and what version 1's
+ * settings went to: one that was saved there must not make the profile
  * unrunnable here. 0 disables the warning. Every key here belongs to the
  * profile; a strict run request may not send any (``resolve.SAFETY_KEYS``).
  */
@@ -510,11 +509,9 @@ export interface SettingsWarning {
  * Bulk linear sweep, run by the instrument's own sweep engine.
  *
  * Start, stop, step and compliance change unit with ``sweep_source``. Their
- * ``ge``/``le`` are the wider of the two units' limits -- the PySide6 spin
- * boxes', which do not follow the source -- and the validators below apply
- * the limit of the unit the value is actually in. For a headless client
- * the model is the only gate: without them a current-sourced sweep "to
- * 200" validated, and 200 there is amperes.
+ * ``ge``/``le`` are the wider of the two units' limits, and the validators
+ * below apply the limit of the unit the value is actually in: without them a
+ * current-sourced sweep "to 200" validated, and 200 there is amperes.
  */
 export interface SweepSettings {
   /**

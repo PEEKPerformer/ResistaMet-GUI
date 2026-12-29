@@ -33,8 +33,8 @@ import type { RunSummary } from "./continuous/lastRun";
 import { ReplyOrder } from "./replyOrder";
 import { isTimeout, timeoutFor, timeoutSignal } from "./requestTimeout";
 
-/** Written into the header of every file a run started from here produces,
- *  so desktop output can be told from the PySide6 app's. */
+/** Written into the header of every file a run started from here produces:
+ *  a script may start one too. */
 const CLIENT: ClientInfo = { name: "resistamet-desktop", version: packageVersion };
 
 // What GET /session and the session commands answer with: generated from the

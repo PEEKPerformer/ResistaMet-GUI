@@ -1,8 +1,7 @@
 """The event envelope a run reports through, and its first payloads.
 
-A run currently talks to exactly one listener, through Qt signals
-(``workers.py``). The headless session needs the same information as data, so
-one description serves the Qt UI, a WebSocket client and the MCP layer. See
+One description serves whoever listens: the desktop app over a WebSocket, the
+MCP layer, a script in the same process. See
 ``docs/design/tauri_backend_split.md`` section 3.4.
 
 The envelope is identical in-process and on the wire, so an in-process sink and
@@ -545,7 +544,7 @@ class RunStartedPayload(EventModel):
 
     ``started_by`` is the API role that started the run (``ui``, ``agent``),
     stamped by the server from the token, never taken from the request. None
-    for a run started without the API, as the PySide6 window's are.
+    for a run started without the API, by a script.
     """
 
     mode: str

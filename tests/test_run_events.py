@@ -1,7 +1,7 @@
 """Every way a run can end must report itself, exactly once, last.
 
-These drive the procedures directly with a list sink — no Qt, no QThread — so
-the event stream is what is under test rather than the adapter.
+These drive the procedures directly with a list sink, so the event stream is
+what is under test.
 """
 import pytest
 

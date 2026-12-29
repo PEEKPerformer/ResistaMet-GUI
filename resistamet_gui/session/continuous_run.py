@@ -16,9 +16,6 @@ here; the longer ones have a module of their own:
   every sample
 * ``run_results.py``: what the run measured, live and for the footer
 * ``run_state.py``: what the steps hand to one another
-
-Used by the QThread adapter in ``workers.py`` and by the headless session. No
-Qt here.
 """
 import logging
 import math
@@ -117,7 +114,7 @@ class ContinuousRun(RunBase):
         goes wrong in it -- a settings value of the wrong type, arithmetic
         that overflows, a payload the event model rejects -- comes out as a
         refusal with the spot's own error code rather than as an unexpected
-        worker error. A spot that cannot be checked is a spot that cannot be
+        fault of the run. A spot that cannot be checked is a spot that cannot be
         recorded.
         """
         if self.mode != 'four_point':

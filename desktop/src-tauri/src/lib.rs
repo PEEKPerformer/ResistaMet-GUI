@@ -298,9 +298,9 @@ fn spawn_options(app: &AppHandle, on_exit: ExitHook) -> Result<SpawnOptions, Str
     );
     eprintln!("resistamet: backend via {launch:?}");
 
-    // In a source checkout the backend works where the PySide6 app
-    // does, so both see the same config and measurement_data. Installed, the
-    // config stays in the app data directory and the backend works in the
+    // In a source checkout the backend works at its root, as one started by
+    // hand does, so both see the same config and measurement_data. Installed,
+    // the config stays in the app data directory and the backend works in the
     // data folder, which is where a relative data_directory then lands.
     let (cwd, config) = match &repo_root {
         Some(root) => (root.clone(), root.join("config.json")),

@@ -298,8 +298,7 @@ class ConfigManager:
         self.read_only = read_only
         #: A save that fails is always logged as an error. A caller that can
         #: tell its user -- the API answers 500 -- also asks for the
-        #: exception; the PySide6 dialogs do not handle one yet, and an
-        #: unwritable config must not stop them from opening a session.
+        #: exception.
         self.raise_on_save_error = raise_on_save_error
         #: Where this machine's instrument address, VISA library and GPIB
         #: interface are kept. Not in config.json: that file may be shared
@@ -415,8 +414,8 @@ class ConfigManager:
     def _change_machine_file(self, change: Callable[[], Dict]) -> None:
         """Store the keys ``change`` returns; the rest stay as the file has them now.
 
-        The PySide6 window and a backend each read the file once, at start.
-        Writing memory out whole put back what the other had changed since:
+        Two copies of the app each read the file once, at start. Writing
+        memory out whole put back what the other had changed since:
         agent access a person had just turned off came back on when the
         other window saved an instrument address.
         """
@@ -614,9 +613,9 @@ class ConfigManager:
         """Route any machine-local keys in an incoming measurement block.
 
         Only the ones that differ from what this manager last knew, stored
-        here or not, judged before the first is stored: a dialog that saves
-        everything it showed must not write back a value, or a default,
-        that another program has changed since.
+        here or not, judged before the first is stored: a client that sends
+        back everything it was shown must not write back a value, or a
+        default, that another program has changed since.
         """
         if not isinstance(measurement_in, dict):
             return
@@ -632,8 +631,8 @@ class ConfigManager:
 
         Until 1.13 the Output section was saved but never handed to a run, so
         a profile can carry an HDF5 or always-compress choice made long ago
-        and never seen. Delivering it (gather_settings_for_mode) would change
-        the file format of the next run without warning, so drop those
+        and never seen. Delivering it would change the file format of the
+        next run without warning, so drop those
         overrides once and let the CSV defaults apply.
         """
         if OUTPUT_RESET_MIGRATION in self.config.get('migrations', []):
@@ -731,9 +730,9 @@ class ConfigManager:
     def save_config(self) -> None:
         """Write this manager's changes into the config file, atomically.
 
-        More than one ConfigManager can hold the same file -- the PySide6 app
-        and a sidecar, or two lab PCs on a shared folder -- and each read it
-        once, at start. Writing memory out whole would undo whatever the
+        More than one ConfigManager can hold the same file -- two copies of the
+        app, or two lab PCs on a shared folder -- and each read it once, at
+        start. Writing memory out whole would undo whatever the
         others saved since. So a save re-reads the file, applies only what
         this manager changed since it last read or wrote it (``merge_changes``),
         writes the result and adopts it, all under an OS lock on

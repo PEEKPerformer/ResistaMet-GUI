@@ -1,6 +1,6 @@
-"""The headless session: state, single-run rule, commands, teardown.
+"""The session: state, single-run rule, commands, teardown.
 
-No Qt anywhere — this is the path the API sidecar and the MCP layer will use.
+The API drives it, and the desktop app and the MCP server drive the API.
 """
 import copy
 import json
@@ -1096,7 +1096,7 @@ class TestSpotGeometry:
 
     def test_an_outline_that_cannot_be_described_refuses_the_run(self, sink, fake_rm, profile):
         """The strict resolver catches this for a session; a run started with
-        hand-built settings (the PySide6 path) must refuse it too."""
+        hand-built settings, by a script, must refuse it too."""
         from resistamet_gui.session.continuous_run import ContinuousRun
         from resistamet_gui.session.control import RunControl
         from resistamet_gui.session.emitter import EventEmitter
@@ -1406,7 +1406,7 @@ class TestKeepingSamplesForStatisticsCannotHurtTheRun:
 
 class TestAHandEditedPositionCorrection:
     def test_the_file_says_warn_and_the_log_says_why(self, sink, fake_rm, profile):
-        """The PySide6 path: settings no schema has validated."""
+        """A script may hand a run settings that no schema has validated."""
         from resistamet_gui.data_export import parse_metadata
         from resistamet_gui.session.continuous_run import ContinuousRun
         from resistamet_gui.session.control import RunControl

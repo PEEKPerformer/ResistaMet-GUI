@@ -207,8 +207,7 @@ def test_a_record_that_cannot_be_read_is_no_record(fake_rm):
 @pytest.mark.parametrize('null', ['abc', '1,5', [1.0], None, -0.3])
 @pytest.mark.parametrize('wires', ['2-wire', '4-wire'])
 def test_one_that_cannot_be_is_named_like_any_other_setting(null, wires):
-    """It raised in 2-wire, where the run would take it off: a Start that did
-    nothing in the PySide6 window, and a 500 from the API."""
+    """It raised in 2-wire, where the run would take it off: a 500 from the API."""
     profile = copy.deepcopy(DEFAULT_SETTINGS)
     asked = {'res_measurement_type': wires, 'res_cable_null': null}
     profile['measurement'].update(asked)

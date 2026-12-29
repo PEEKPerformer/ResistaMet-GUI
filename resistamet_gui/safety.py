@@ -75,7 +75,7 @@ class HazardCheck:
             doesn't put a voltage on the leads.
         threshold_v: The threshold the value was compared against.
         reason: Short human-readable label for the gating quantity
-            ("V compliance", "Source V", etc.) — used in the dialog.
+            ("V compliance", "Source V", etc.) — used in the question.
         asked_v: What the settings themselves ask for. Below ``voltage_v``
             only where a sense lead that comes off takes it there.
         model_known: Whether ``voltage_v`` is this model's, or stands for
@@ -120,8 +120,7 @@ class LeadVoltage:
 
 
 # Settings keys (subkeys of measurement_settings) that name the voltage
-# that ends up on the leads for each mode. We pull these from the
-# settings dict so the check stays portable across UI / worker / tests.
+# that ends up on the leads for each mode.
 _MODE_VOLTAGE_KEYS = {
     'resistance': ('res_voltage_compliance', 'V compliance'),
     'source_v':   ('vsource_voltage',         'Source V'),
@@ -334,10 +333,8 @@ def covering_silence(settings: Mapping, now: float, check: HazardCheck) -> Optio
     it, so what the settings ask for is enough, and the run compares again
     (:func:`agreed_v`).
 
-    The session runs and the PySide6 window both ask here, so the two cannot
-    disagree about whether a person is asked. For a run an agent started it
-    does not count: it is a person's choice for their own runs
-    (``docs/design/mcp_layer.md`` M5).
+    For a run an agent started it does not count: it is a person's choice for
+    their own runs (``docs/design/mcp_layer.md`` M5).
     """
     general = silence_in_force(settings, now)
     given = [general]
@@ -382,7 +379,7 @@ def silence_note(fields: Mapping, check: HazardCheck) -> Optional[str]:
 
 
 def warning_message(check: HazardCheck) -> str:
-    """Plain-text body for a warning dialog. Caller wraps in a QMessageBox."""
+    """The text of the question, for a dialog to show."""
     sense = "" if not check.asked_v < check.voltage_v else (
         "Fix both sense leads before you start. With 2-wire sense this cannot happen.\n")
     return (

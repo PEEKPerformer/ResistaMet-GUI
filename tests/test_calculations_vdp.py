@@ -9,7 +9,7 @@ Tests are pinned to F76-08 (Reapproved 2016) Section 11 directly:
 - Protocol configuration list matches F76 sec. 10.4 voltage labels, and
   the geometries the run wires put each lead where its label says.
 
-These tests do not require an instrument, scipy, or PyQt.
+These tests do not require an instrument or scipy.
 """
 
 import math

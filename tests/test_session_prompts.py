@@ -192,8 +192,9 @@ class TestAPendingPromptIsOneThatCanStillBeAnswered:
 class TestAStopIsNeverSwallowedByAPrompt:
     """finish() sets the proceed gate; raising a prompt used to clear it again.
 
-    With no timeout, which is how the Qt workers run, the run then sat on the
-    question for ever with the instrument held and Stop already pressed.
+    With no timeout, as at the wirings of a run a person started, the run then
+    sat on the question for ever with the instrument held and Stop already
+    pressed.
     """
 
     def test_a_prompt_raised_after_the_stop_does_not_wait(self):

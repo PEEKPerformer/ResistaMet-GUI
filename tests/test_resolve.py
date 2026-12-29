@@ -205,14 +205,13 @@ class TestSafetyGroupIsProfileOwned:
         assert resolved.issues == []
         assert given.items() <= resolved.settings['measurement'].items()
 
-    def test_a_threshold_the_settings_dialog_can_save_still_runs(self, profile):
-        """The dialog goes to 1100 V; at le=200 a 250 V profile failed every
-        API run with an issue the client could do nothing about."""
+    def test_a_threshold_version_1_could_save_still_runs(self, profile):
+        """It went to 1100 V; at le=200 a 250 V profile failed every run with
+        an issue the client could do nothing about."""
         profile['measurement']['safety_voltage_warn_v'] = 250.0
         assert resolve_run_settings(profile, 'resistance', {}, strict=True).issues == []
 
-    def test_the_lenient_path_is_as_it_was(self, profile):
-        """The PySide6 gather never sends these; nothing about it changes."""
+    def test_the_lenient_path_takes_them(self, profile):
         resolved = resolve_run_settings(profile, 'source_v', {'safety_voltage_warn_v': 50.0})
         assert resolved.issues == []
         assert resolved.settings['measurement']['safety_voltage_warn_v'] == 50.0
@@ -526,9 +525,7 @@ class TestInvalidInputIsReportedNotRaised:
             'vsource_voltage': 60.0, 'vsource_duration_hours': 'long'}, strict=True)
         assert resolved.hazard.hazardous
 
-    def test_a_stored_profile_with_a_null_in_it_still_gathers(self, profile):
-        """The PySide6 gather resolves leniently on every call and keeps only
-        the settings; the old gather never read this key at all."""
+    def test_a_stored_profile_with_a_null_in_it_still_resolves(self, profile):
         profile['measurement']['filter_count'] = None
         resolved = resolve_run_settings(profile, 'resistance', {})
         assert _keys(resolved) == ['filter_count']
@@ -762,7 +759,6 @@ class TestProfileSections:
             assert resolve_run_settings(profile, 'resistance', {}, strict=True).issues == []
 
     def test_the_lenient_path_does_not_look(self, profile):
-        """The PySide6 gather: these sections pass through as they always did."""
         profile['output']['format'] = 'xml'
         resolved = resolve_run_settings(profile, 'resistance', {})
         assert resolved.issues == []

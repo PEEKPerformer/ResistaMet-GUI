@@ -5,7 +5,7 @@ The point of this module is generality. A researcher should be able to wire
 *any* secondary instrument — a thermocouple, a strain/stress gauge, a flow
 meter, a hygrometer — and have its readings timestamped into the same record
 as the Keithley measurement, with data columns and a live readout that appear
-automatically. Nothing downstream is sensor-specific: the worker, the
+automatically. Nothing downstream is sensor-specific: the run, the
 exporter, and the UI all iterate over what a sensor *declares* about itself
 via :meth:`AuxiliarySensor.channels`.
 
@@ -18,12 +18,12 @@ write another.
 
 Streaming serial drivers run a background reader thread that continuously
 parses lines into a latest-value cache, so :meth:`read_latest` is a
-non-blocking cache read — the acquisition loop and the GUI never wait on the
+non-blocking cache read — the acquisition loop never waits on the
 stream. Fault provenance is carried per row in a single ``aux_fault`` column
 (see :func:`reading_to_columns`); channel values are preserved even when
 flagged, so fault-time data is recorded *and* marked, never silently dropped.
 
-This module is pure (no Qt). The one concrete serial driver subclasses
+The one concrete serial driver subclasses
 :class:`~resistamet_gui.instrument.VisaInstrument`, so it inherits the
 connection lifecycle and works under ``--simulate`` with no extra harness.
 """
@@ -102,7 +102,7 @@ class AuxiliarySensor(Protocol):
     """The contract every co-logged sensor implements.
 
     Four methods. :meth:`channels` is the self-description that makes the
-    whole pipeline sensor-agnostic: declare what you measure, and the worker,
+    whole pipeline sensor-agnostic: declare what you measure, and the run,
     exporter, and UI handle the rest. A driver need not be serial or VISA —
     anything that can produce a :class:`SensorReading` qualifies.
     """
@@ -303,8 +303,8 @@ class SerialLineSensor(VisaInstrument):
     def wait_for_reading(self, timeout_s: float) -> SensorReading:
         """Block (politely) until a fresh reading is cached, or raise.
 
-        For callers on threads where blocking is acceptable (the worker
-        thread, tests) — never call from the GUI thread.
+        For callers on threads where blocking is acceptable (the run's own,
+        tests).
         """
         deadline = self._monotonic() + timeout_s
         while True:
@@ -537,7 +537,7 @@ class StreamSensor(SerialLineSensor):
     many channels, declared by the device — not hardcoded here. The reader
     thread captures the header (so :meth:`open` does not wait for it) and
     :meth:`channels` returns the dynamically discovered channels; callers use
-    :meth:`wait_ready` to block until discovery completes. The worker /
+    :meth:`wait_ready` to block until discovery completes. The run /
     exporter / UI build columns from whatever the device reports.
     """
 
@@ -616,7 +616,7 @@ def make_sensor(driver: str, address: str, **opts) -> AuxiliarySensor:
     return cls(address, **opts)
 
 
-# --- Generic glue used by the worker / exporter -----------------------------
+# --- Generic glue used by the run / exporter --------------------------------
 
 def aux_column_names(sensor: AuxiliarySensor) -> list[str]:
     """Column names a sensor contributes: one ``aux_<key>`` per channel plus
@@ -633,7 +633,7 @@ def format_fault(flags: dict[str, int]) -> str:
     """Render a reading's flags as the ``aux_fault`` column value.
 
     ``"0"`` when every flag is zero; otherwise the nonzero flags joined as
-    ``key=value`` pairs (e.g. ``"t_sample=1;status=2"``). The worker writes
+    ``key=value`` pairs (e.g. ``"t_sample=1;status=2"``). The run writes
     ``"read_error"`` when no reading was available at all.
     """
     nonzero = {k: v for k, v in flags.items() if v != 0}

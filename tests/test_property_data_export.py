@@ -243,8 +243,8 @@ class TestHeaderInjection:
     @pytest.mark.parametrize("breaker", ["\n", "\r", "\r\n"])
     @pytest.mark.parametrize("forged", _FORGERIES[:3])
     def test_a_sample_name_with_a_line_break_cannot_forge_a_key(self, tmp_path, breaker, forged):
-        # RunRequest refuses this name (test_settings_models); the PySide6
-        # path hands the typed name to build_metadata without it.
+        # RunRequest refuses this name (test_settings_models); a script hands
+        # its own to a run without it.
         sample = "x" + breaker + forged
         read, expected = _header_of(tmp_path, sample, dict(_SPOT))
         assert set(read) == expected

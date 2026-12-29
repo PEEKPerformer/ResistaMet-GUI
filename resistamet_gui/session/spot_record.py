@@ -261,7 +261,7 @@ def spot_record_from_settings(settings: Dict[str, Any]) -> Optional[SpotRecord]:
         position = check_spot_position(geometry, spacing_mm, spot.x_mm, spot.y_mm, angle_deg)
     # Only a checked position has anything to compare the rows' factor with.
     factor_rows = rows_lateral_factor(measurement) if position is not None else None
-    # The schema accepts only 'warn', but the PySide6 path hands over settings
+    # The schema accepts only 'warn', but a script may hand a run settings that
     # no schema has seen. A hand-edited 'apply' must not be written into a
     # file whose numbers had no correction applied.
     requested = str(measurement.get('fpp_position_correction') or 'warn')

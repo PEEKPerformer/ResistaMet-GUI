@@ -353,7 +353,7 @@ export interface RunEndedPayload {
  *
  * ``started_by`` is the API role that started the run (``ui``, ``agent``),
  * stamped by the server from the token, never taken from the request. None
- * for a run started without the API, as the PySide6 window's are.
+ * for a run started without the API, by a script.
  */
 export interface RunStartedPayload {
   mode: string;

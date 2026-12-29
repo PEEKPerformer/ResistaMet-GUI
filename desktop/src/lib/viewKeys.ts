@@ -1,5 +1,4 @@
-// Ctrl+1 (Cmd+1) opens the first view of the rail, and so on, as in the
-// PySide6 app.
+// Ctrl+1 (Cmd+1) opens the first view of the rail, and so on, as in version 1.
 
 interface DigitPress {
   /** KeyboardEvent.code: the place of the key, whatever it types. */

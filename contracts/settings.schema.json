@@ -282,7 +282,7 @@
     },
     "DisplaySettings": {
       "additionalProperties": true,
-      "description": "Plot appearance. Frontend-only, modelled so a profile round-trips.",
+      "description": "The plots of version 1's window. Nothing reads them here; they are kept so\nthat a profile comes back from this version as it went in.",
       "properties": {
         "buffer_size": {
           "anyOf": [
@@ -360,7 +360,7 @@
     },
     "FourPointSettings": {
       "additionalProperties": true,
-      "description": "Four-point probe, with the ASTM F84 correction-factor inputs.\n\n``fpp_temperature_c`` is ``None`` when the temperature was not measured.\nThe PySide6 UI carries that as a -50 C sentinel on its spin box (the\nwidget's \"not measured\" special value) and a profile as NaN. The resolver\nshows this model ``None`` in place of NaN and converts nothing in the run\nsettings: NaN from a profile stays NaN and a JSON client's ``null`` stays\n``None``. The consumers read both as \"not measured\".",
+      "description": "Four-point probe, with the ASTM F84 correction-factor inputs.\n\n``fpp_temperature_c`` is ``None`` when the temperature was not measured.\nA profile carries that as NaN. The resolver shows this model ``None`` in\nplace of NaN and converts nothing in the run settings: NaN from a profile\nstays NaN and a JSON client's ``null`` stays ``None``. The consumers read\nboth as \"not measured\".",
       "properties": {
         "fpp_alpha": {
           "default": 1.0,
@@ -892,7 +892,7 @@
       "$defs": {
         "ClientInfo": {
           "additionalProperties": false,
-          "description": "Which program asked for the run, recorded in the file header.\n\nThe backend's own version is always written (``software_version``); this\nsays what was driving it -- the desktop app, a script, the MCP layer --\nso a file written through the API can be told from one the PySide6 app\nwrote. Self-reported, so it is provenance and not authentication.",
+          "description": "Which program asked for the run, recorded in the file header.\n\nThe backend's own version is always written (``software_version``); this\nsays what was driving it: the desktop app, a script, the MCP layer.\nSelf-reported, so it is provenance and not authentication.",
           "properties": {
             "name": {
               "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._+-]{0,63}$",
@@ -1102,7 +1102,7 @@
     },
     "SafetySettings": {
       "additionalProperties": true,
-      "description": "Touch-safety warning threshold. Serialized inside ``measurement``.\n\n``safety_voltage_warn_silenced_until`` and ``_v`` are a silence given with\nan answer to the warning: until midnight that day, a Unix time, and up to\nthe voltage the run's settings asked for. A later time, or none of the two,\nsilences nothing (``safety.silence_in_force``).\n``safety_sense_lead_silenced_until`` and ``_v`` are the same for what a\n4-wire sweep can reach if a sense lead comes off, and for nothing else.\n\nThe threshold runs to 1100 V, the 2410's range and the Settings dialog's\nmaximum: a threshold the dialog can save must not make the profile\nunrunnable here. 0 disables the warning. Every key here belongs to the\nprofile; a strict run request may not send any (``resolve.SAFETY_KEYS``).",
+      "description": "Touch-safety warning threshold. Serialized inside ``measurement``.\n\n``safety_voltage_warn_silenced_until`` and ``_v`` are a silence given with\nan answer to the warning: until midnight that day, a Unix time, and up to\nthe voltage the run's settings asked for. A later time, or none of the two,\nsilences nothing (``safety.silence_in_force``).\n``safety_sense_lead_silenced_until`` and ``_v`` are the same for what a\n4-wire sweep can reach if a sense lead comes off, and for nothing else.\n\nThe threshold runs to 1100 V, the 2410's range and what version 1's\nsettings went to: one that was saved there must not make the profile\nunrunnable here. 0 disables the warning. Every key here belongs to the\nprofile; a strict run request may not send any (``resolve.SAFETY_KEYS``).",
       "properties": {
         "safety_sense_lead_silenced_until": {
           "anyOf": [
@@ -1319,7 +1319,7 @@
     },
     "SweepSettings": {
       "additionalProperties": true,
-      "description": "Bulk linear sweep, run by the instrument's own sweep engine.\n\nStart, stop, step and compliance change unit with ``sweep_source``. Their\n``ge``/``le`` are the wider of the two units' limits -- the PySide6 spin\nboxes', which do not follow the source -- and the validators below apply\nthe limit of the unit the value is actually in. For a headless client\nthe model is the only gate: without them a current-sourced sweep \"to\n200\" validated, and 200 there is amperes.",
+      "description": "Bulk linear sweep, run by the instrument's own sweep engine.\n\nStart, stop, step and compliance change unit with ``sweep_source``. Their\n``ge``/``le`` are the wider of the two units' limits, and the validators\nbelow apply the limit of the unit the value is actually in: without them a\ncurrent-sourced sweep \"to 200\" validated, and 200 there is amperes.",
       "properties": {
         "sweep_compliance": {
           "default": 0.1,

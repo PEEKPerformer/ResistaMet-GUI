@@ -1,4 +1,4 @@
-"""What every run does, whatever it measures. No Qt here."""
+"""What every run does, whatever it measures."""
 import logging
 import time
 from contextlib import contextmanager
@@ -44,9 +44,8 @@ class RunBase:
     link closed, file closed, lock released, ``run_ended`` last.
 
     A run is a plain object that is executed on whatever thread its owner
-    has. It reports through an event emitter and reads stop and pause from a
-    RunControl, so the same procedure serves the QThread adapters and the
-    headless session. No Qt here.
+    has: the session's, or a script's own. It reports through an event emitter
+    and reads stop and pause from a RunControl.
     """
 
     #: How this kind of run words an unexpected fault.
@@ -73,7 +72,7 @@ class RunBase:
         self._asked_for_at = time.time()
         #: What was last seen at this address (``InstrumentInfo``), if anything.
         self._known_instrument = known_instrument
-        #: None = wait forever (the GUI has an operator at the bench).
+        #: None = wait forever.
         self._prompt_timeout_s = prompt_timeout_s
         #: A HeldInstrument the caller already took (so its refusal was
         #: synchronous), or None to take it here. Released in _cleanup either way.
