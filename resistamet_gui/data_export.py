@@ -629,6 +629,21 @@ def _publish(part_path: Path, final_path: Path, fsync: bool) -> None:
             raise
 
 
+#: The longest path Windows opens, unless its registry says otherwise.
+WINDOWS_PATH_CHARS = 259
+
+
+def too_long_for_windows(path: Path, windows: bool = os.name == 'nt') -> Optional[OSError]:
+    """What is wrong when ``path`` cannot be created though its folder is there.
+    Windows says "no such file" of a path that is too long for it."""
+    length = len(os.path.abspath(path))
+    if not windows or length <= WINDOWS_PATH_CHARS:
+        return None
+    return OSError(errno.ENAMETOOLONG,
+                   f"the path is {length} characters long and Windows opens {WINDOWS_PATH_CHARS}. "
+                   f"Shorten the sample's name, or choose a data folder with a shorter path", str(path))
+
+
 class FileReplaced(OSError):
     """Another file is where the run's was: its rows go into one that has no name."""
 
@@ -648,8 +663,11 @@ class _DurableFile:
 
     def __init__(self, path: Path):
         self.path = path
-        # 'x': never open an existing file for writing (_create_unused).
-        self._file = open(path, 'xb', buffering=0)
+        try:
+            # 'x': never open an existing file for writing (_create_unused).
+            self._file = open(path, 'xb', buffering=0)
+        except FileNotFoundError as e:
+            raise too_long_for_windows(path) or e
         #: False once the first piece has shown that this drive has no fsync.
         self.fsyncs = True
         self.size = 0  # of the whole pieces

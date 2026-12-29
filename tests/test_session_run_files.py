@@ -5,6 +5,8 @@ import time
 
 import pytest
 
+from resistamet_gui import data_export
+from resistamet_gui.data_export import too_long_for_windows
 from resistamet_gui.session import run_files
 from resistamet_gui.session.emitter import EventEmitter, ListSink
 
@@ -71,3 +73,35 @@ def test_a_file_that_is_not_the_one_asked_for_is_a_warning_in_the_run(tmp_path, 
     assert asked_for in event.payload['message']
     assert str(exporter.output_paths[0]) in event.payload['message']
     assert exporter.output_paths[0].suffix == '.csv' and exporter.output_paths[0].exists()
+
+
+class TestFoldersAndPathsOnWindows:
+    """Rules of "Naming Files, Paths, and Namespaces" (learn.microsoft.com),
+    held to on every system: a data folder can be shared."""
+
+    @pytest.mark.parametrize('name, folder', [
+        ('Con', 'Con_'), ('AUX', 'AUX_'), ('nul', 'nul_'), ('com1', 'com1_'), ('LPT\u00b2', 'LPT\u00b2_'),
+        ('Prn.', 'Prn_'),       # the dot goes, and what is left is a device
+        ('Connie', 'Connie'), ('com10', 'com10'), ('Auxilia', 'Auxilia'), ('J. Smith', 'J_Smith')])
+    def test_no_operator_gets_a_device_for_a_folder(self, tmp_path, name, folder):
+        base = run_files.create_base_path(tmp_path, name, 'aux', 'resistance', 'auto', timestamp=1)
+        assert base == tmp_path / folder / '1_aux_R_auto'
+        assert run_files.operator_folder(name) == folder
+
+    def test_a_path_too_long_for_windows_is_said_to_be(self, tmp_path):
+        """It answers "No such file or directory", with the folder in plain sight."""
+        fits = tmp_path / ('x' * (259 - len(str(tmp_path)) - 1))
+        assert too_long_for_windows(fits, windows=True) is None
+        longer = fits.with_name(fits.name + 'x')
+        assert too_long_for_windows(longer, windows=False) is None
+        problem = too_long_for_windows(longer, windows=True)
+        assert problem.errno == errno.ENAMETOOLONG
+        assert '260 characters' in str(problem) and str(longer) in str(problem)
+
+    def test_it_is_what_the_run_reports(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(data_export, 'too_long_for_windows',
+                            lambda path: OSError(errno.ENAMETOOLONG, 'too long'))
+        base = tmp_path / 'gone' / 'run'
+        monkeypatch.setattr(type(base), 'mkdir', lambda *args, **kwargs: None)
+        with pytest.raises(OSError, match='too long'):
+            data_export.CsvExporter(base, {}, ['a'])
