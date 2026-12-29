@@ -320,7 +320,8 @@ class MeasurementSession:
                     run = VdpRun(sample_name, username, resolved.settings, control, emitter,
                                   safety_ack=safety_ack, prompt_timeout_s=prompt_timeout_s,
                                   instrument_lock=held, recover_output=recover_output,
-                                  wait_for_rewiring=wait_for_rewiring, test=named)
+                                  wait_for_rewiring=wait_for_rewiring, test=named,
+                                  known_instrument=self.instrument_at(address))
                 else:
                     run = ContinuousRun(mode, sample_name, username, resolved.settings,
                                          control, emitter, safety_ack=safety_ack,

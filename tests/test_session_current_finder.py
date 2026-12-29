@@ -15,7 +15,7 @@ from resistamet_gui.constants import (
     FPP_AUTOSELECT_PROBE_DISCARD_CYCLES,
 )
 from resistamet_gui.data_export import parse_metadata
-from resistamet_gui.safety import silence_for_today
+from resistamet_gui.safety import silence_for_answer
 from resistamet_gui.session.emitter import ListSink
 from resistamet_gui.session.manager import MeasurementSession
 
@@ -427,7 +427,8 @@ class TestTheFindersChoiceAgainstThePowerStop:
         profile['measurement'].update({
             'fpp_current': 4e-7, 'fpp_voltage_compliance': 200.0,
             'fpp_power_warn_w': 1e-4, 'fpp_power_stop_w': 1e-4,
-            **silence_for_today(time.time(), 200.0)})
+            # 300 V is the protection a 2410 has above a limit of 200 V.
+            **silence_for_answer(time.time(), 200.0, 300.0, False)})
         prompt = _run_to_prompt(session, profile)
         assert prompt['kind'] == 'fpp_current_decision'
         session.answer_prompt(prompt['prompt_id'], 'proceed')

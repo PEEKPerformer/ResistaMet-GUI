@@ -19,7 +19,9 @@ def run(**measurement):
 
 #: A 2400 as identify reports it: 210 V, 1.05 A, 22 W.
 K2400 = {'address': 'GPIB0::24::INSTR', 'idn': 'KEITHLEY,MODEL 2400', 'model': '2400',
-         'max_source_v': 210.0, 'max_source_i': 1.05, 'max_power_w': 22.0}
+         'max_source_v': 210.0, 'max_source_i': 1.05, 'max_power_w': 22.0,
+         # User's manual 18-79: what a 4-wire run sets one of.
+         'protection_steps': [20, 40, 60, 80, 100, 120, 160]}
 
 NO_CAPS = {'max_voltage_v': None, 'max_current_a': None, 'max_power_w': None}
 
@@ -64,10 +66,11 @@ class TestWorstCase:
         assert case.current_keys == ('isource_current',)
 
     def test_four_point_is_not_lowered_by_its_power_stop(self):
+        """20 V: without the sense leads the 5 V limit is not held, the protection is."""
         case = worst_case(run(fpp_current=1e-3, fpp_voltage_compliance=5.0,
-                              fpp_power_stop_w=1e-4), 'four_point')
-        assert (case.voltage_v, case.current_a) == (5.0, 1e-3)
-        assert case.power_w == pytest.approx(5e-3)
+                              fpp_power_stop_w=1e-4), 'four_point', K2400)
+        assert (case.voltage_v, case.current_a) == (20.0, 1e-3)
+        assert case.power_w == pytest.approx(20e-3)
 
     @pytest.mark.parametrize('compliance, stop_w, instrument, current, keys', [
         # The power stop reached at compliance: 0.1 W / 5 V = 20 mA.
@@ -120,9 +123,9 @@ class TestWorstCase:
         assert case.voltage_keys == ('sweep_start', 'sweep_stop')
 
     def test_van_der_pauw(self):
-        case = worst_case(run(vdp_current=0.01, vdp_voltage_compliance=8.0), 'vdp')
-        assert (case.voltage_v, case.current_a) == (8.0, 0.01)
-        assert case.power_w == pytest.approx(0.08)
+        case = worst_case(run(vdp_current=0.01, vdp_voltage_compliance=8.0), 'vdp', K2400)
+        assert (case.voltage_v, case.current_a) == (20.0, 0.01)
+        assert case.power_w == pytest.approx(0.2)
 
     def test_a_missing_key_is_the_models_default(self):
         # DEFAULT_SETTINGS: vsource_voltage 1.0 V, compliance 0.1 A.
@@ -171,23 +174,26 @@ class TestTheAgentLimits:
     def test_the_current_finder_is_held_to_a_current_cap(self):
         settings = run(fpp_current=1e-4, fpp_voltage_compliance=5.0, fpp_power_stop_w=0.1,
                        fpp_autoselect_current=True)  # may choose 20 mA
-        assert check_agent_limits(settings, 'four_point', {'max_current_a': 0.02}).ok
+        assert check_agent_limits(settings, 'four_point', {'max_current_a': 0.02}, K2400).ok
         [violation] = check_agent_limits(settings, 'four_point',
-                                         {'max_current_a': 0.01}).violations
+                                         {'max_current_a': 0.01}, K2400).violations
         assert violation.value == pytest.approx(0.02)
         assert 'fpp_autoselect_current' in violation.message
         settings['measurement']['fpp_autoselect_current'] = False
-        assert check_agent_limits(settings, 'four_point', {'max_current_a': 0.01}).ok
+        assert check_agent_limits(settings, 'four_point', {'max_current_a': 0.01}, K2400).ok
 
-    @pytest.mark.parametrize('compliance', [3.0, 7.0, 11.0, 13.0, 49.0])
-    def test_a_power_cap_equal_to_the_power_stop_allows_the_finder(self, compliance):
-        """stop / V x V is not always stop in binary; 11 V gives 0.10000000000000002 W."""
+    @pytest.mark.parametrize('compliance, protection', [
+        (3.0, 20.0), (7.0, 20.0), (11.0, 20.0), (13.0, 20.0), (49.0, 60.0)])
+    def test_a_power_cap_that_allows_the_finder(self, compliance, protection):
+        """It may choose stop / V, at up to the protection: the power stop goes by the
+        voltage it reads, which is none without the sense leads."""
         settings = run(fpp_current=1e-6, fpp_voltage_compliance=compliance,
                        fpp_power_stop_w=0.1, fpp_autoselect_current=True)
-        limits = {'max_voltage_v': None, 'max_power_w': 0.1}
-        assert check_agent_limits(settings, 'four_point', limits).ok
+        cap = 0.1 * protection / compliance
+        limits = {'max_voltage_v': None, 'max_power_w': cap}
+        assert check_agent_limits(settings, 'four_point', limits, K2400).ok
         assert not check_agent_limits(settings, 'four_point',
-                                      {**limits, 'max_power_w': 0.0999}).ok
+                                      {**limits, 'max_power_w': 0.999 * cap}, K2400).ok
 
     def test_every_limit_broken_is_reported(self):
         limits = {'max_voltage_v': 10.0, 'max_current_a': 0.01, 'max_power_w': 0.05}
@@ -195,6 +201,15 @@ class TestTheAgentLimits:
                                      'source_i', limits)
         assert [v.limit for v in verdict.violations] == \
             ['max_voltage_v', 'max_current_a', 'max_power_w']
+
+    def test_a_model_that_is_not_known_is_said_with_the_way_out(self):
+        """1100 V for a 5 V run says nothing to whoever has not identified it."""
+        settings = run(fpp_current=1e-4, fpp_voltage_compliance=5.0)
+        [violation] = check_agent_limits(settings, 'four_point', None).violations
+        assert violation.value == 1100.0 and 'identify it first' in violation.message
+        assert check_agent_limits(settings, 'four_point', None, K2400).ok
+        [violation] = check_agent_limits(run(vsource_voltage=31.0), 'source_v', None).violations
+        assert 'identif' not in violation.message
 
     def test_none_caps_nothing(self):
         assert check_agent_limits(run(vsource_voltage=200.0, vsource_current_compliance=1.0),

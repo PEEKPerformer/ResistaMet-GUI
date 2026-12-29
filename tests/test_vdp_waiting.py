@@ -108,6 +108,7 @@ class TestHowLongAWiringMayTake:
         session = MeasurementSession(ListSink())
         app = create_app(session, token='ui', profile_provider=lambda name: settings)
         app.state.api.add_token('agent', AGENT_ROLE)
+        session.identify(settings['measurement']['gpib_address'])
 
         def start(token, **body):
             reply = TestClient(app, headers={'Authorization': f'Bearer {token}'}).post(

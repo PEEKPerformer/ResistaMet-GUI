@@ -54,7 +54,7 @@ def _writes_until_output_on(golden, fake_rm, tmp_path):
         # The run is driven from its own event stream, on its own thread:
         # answer the first geometry prompt, stop at the first result.
         if event.type == 'prompt':
-            control.answer_prompt(event.payload['prompt_id'], 'proceed')
+            control.answer_prompt(event.payload['prompt_id'], event.payload['options'][0])
         elif event.type in ('sample', 'sweep_segment', 'vdp_geometry_complete'):
             control.finish('user_stop')
 

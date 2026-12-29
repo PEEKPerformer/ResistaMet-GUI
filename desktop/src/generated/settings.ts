@@ -274,7 +274,7 @@ export interface FourPointSettings {
  * until the time ``silenced_until`` (Unix) and up to ``silenced_up_to_v``;
  * both are null when it has not. ``explanation`` is the voltage in words, and
  * ``asked_v`` what the settings ask for, below ``voltage_v`` only where a lost
- * sense lead takes a 4-wire sweep there. Always false for a role other than ``ui``, whose
+ * sense lead takes a 4-wire run there. Always false for a role other than ``ui``, whose
  * runs ask regardless. ``voltage_v`` is null when the check is off.
  */
 export interface HazardPreview {

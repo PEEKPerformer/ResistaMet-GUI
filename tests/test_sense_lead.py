@@ -1,8 +1,10 @@
-"""A 4-wire voltage sweep whose sense lead comes off.
+"""A 4-wire run whose sense leads come off.
 
-The instrument then senses 0 V and raises its output to make up for it (user's
-manual, 2-7), so a 0 to 1 V sweep can put the model's whole range on the
-leads. One function says how much (``safety.voltage_on_leads``); the question
+Sourcing a voltage, the instrument then senses 0 V and raises its output to make
+up for it (user's manual, 2-7), so a 0 to 1 V sweep can put the model's whole
+range on the leads. Sourcing a current it no longer holds its voltage limit: a
+2420 put 5 V out at a limit of 0.1 V (docs/bench_state.md). One function says how
+much (``safety.voltage_on_leads``); the question
 before the run, the preview and an agent's limits all have to go by it.
 """
 import copy
@@ -53,10 +55,9 @@ class TestTheNumber:
 
     @pytest.mark.parametrize('changes', [
         {'sweep_measurement_type': '2-wire'},
-        # By its voltage limit, as before. The manual does not say where that is
-        # sensed in 4-wire, only that OVP can be used there too (6-24).
-        {'sweep_source': 'current', 'sweep_stop': 1e-3, 'sweep_compliance': 5.0}])
-    def test_nothing_else_is_judged_by_it(self, changes):
+        {'sweep_measurement_type': '2-wire', 'sweep_source': 'current', 'sweep_stop': 1e-3,
+         'sweep_compliance': 5.0}])
+    def test_nothing_in_2_wire_is_judged_by_it(self, changes):
         check = _check(**changes)
         assert not check.hazardous and check.voltage_v == check.asked_v <= 5.0
 
@@ -69,6 +70,68 @@ class TestTheNumber:
 
     def test_more_than_the_model_has_is_still_more(self):
         assert _check(sweep_stop=300.0).voltage_v == 300.0
+
+
+#: A mode with a 4-wire current source, and its voltage limit.
+FOUR_WIRE_CURRENT = {
+    'four_point': ('fpp_voltage_compliance', {'fpp_samples': 2}),
+    'vdp': ('vdp_voltage_compliance', {'vdp_readings_per_polarity': 1, 'vdp_settling_s': 0.0}),
+    'resistance': ('res_voltage_compliance', {
+        'res_auto_range': False, 'res_measurement_type': '4-wire'}),
+    'sweep': ('sweep_compliance', {
+        'sweep_source': 'current', 'sweep_measurement_type': '4-wire', 'sweep_start': 1e-4,
+        'sweep_stop': 1e-3, 'sweep_step': 3e-4, 'sweep_delay': 0.0}),
+}
+
+
+def _current(mode, volts, model):
+    """The settings of a 4-wire run that sources a current up to ``volts``, and the model's limits."""
+    limit, others = FOUR_WIRE_CURRENT[mode]
+    return {'measurement': {**others, limit: volts}}, {
+        'model': model, **limits_of(_MODELS[model])}
+
+
+@pytest.mark.parametrize('mode', FOUR_WIRE_CURRENT)
+class TestACurrentSource:
+    @pytest.mark.parametrize('model, limit_v, volts', [
+        ('2400', 5.0, 20.0), ('2420', 5.0, 12.0), ('2440', 5.0, 8.0),   # not asked about
+        ('2400', 25.0, 40.0), ('2420', 25.0, 30.0), ('2420', 55.0, 63.0), ('2450', 5.0, 210.0)])
+    def test_it_is_judged_by_what_holds_the_output(self, mode, model, limit_v, volts):
+        settings, limits = _current(mode, limit_v, model)
+        check = is_potentially_hazardous(settings, mode, instrument=limits)
+        assert (check.voltage_v, check.asked_v) == (volts, limit_v)
+        assert check.hazardous is (volts >= 30.0)
+
+    def test_the_words_do_not_speak_of_a_sweep(self, mode):
+        settings, limits = _current(mode, 25.0, '2400')
+        said = warning_message(is_potentially_hazardous(settings, mode, instrument=limits))
+        assert 'can go up to 40 V' in said and 'the run stays within 25 V' in said
+        assert 'sweep' not in said and '2-wire' not in said
+
+    def test_an_agent_is_held_to_the_same_number(self, mode):
+        settings, limits = _current(mode, 5.0, '2400')
+        assert check_agent_limits(settings, mode, {}, limits).ok
+        settings, limits = _current(mode, 25.0, '2400')
+        violation = check_agent_limits(settings, mode, {}, limits).violations[0]
+        assert (violation.limit, violation.value) == ('max_voltage_v', 40.0)
+        assert 'if a sense lead comes off' in violation.message
+
+
+class TestAutoRange:
+    """The instrument's own 21 V limit is not held without the sense leads either,
+    and the run sets no protection."""
+    RUN = {'measurement': {'res_auto_range': True, 'res_measurement_type': '4-wire'}}
+
+    @pytest.mark.parametrize('model, volts', [('2401', 21.0), ('2420', 63.0), ('2400', 210.0)])
+    def test_4_wire_it_is_what_the_model_has(self, model, volts):
+        check = is_potentially_hazardous(self.RUN, 'resistance', instrument=limits_of(_MODELS[model]))
+        assert (check.voltage_v, check.asked_v, check.hazardous) == (volts, 21.0, volts > 21.0)
+
+    def test_2_wire_it_is_21_v(self):
+        check = is_potentially_hazardous(
+            {'measurement': {'res_auto_range': True}}, 'resistance',
+            instrument=limits_of(_MODELS['2400']))
+        assert (check.voltage_v, check.hazardous) == (21.0, False)
 
 
 class TestTheWords:
@@ -478,18 +541,6 @@ class TestTheProtection:
         assert rows and all(line.strip().endswith('OVP') for line in rows)
 
 
-#: A mode with a 4-wire current source, and its voltage limit.
-FOUR_WIRE_CURRENT = {
-    'four_point': ('fpp_voltage_compliance', {'fpp_samples': 2}),
-    'vdp': ('vdp_voltage_compliance', {'vdp_readings_per_polarity': 1, 'vdp_settling_s': 0.0}),
-    'resistance': ('res_voltage_compliance', {
-        'res_auto_range': False, 'res_measurement_type': '4-wire'}),
-    'sweep': ('sweep_compliance', {
-        'sweep_source': 'current', 'sweep_measurement_type': '4-wire', 'sweep_start': 1e-4,
-        'sweep_stop': 1e-3, 'sweep_step': 3e-4, 'sweep_delay': 0.0}),
-}
-
-
 class TestTheProtectionOfACurrentSource:
     """Its voltage limit is not held at the output without the sense leads: at 0.1 V a
     2400 put about 0.8 V on a multimeter and said that it was at its limit (28 Dec 2026)."""
@@ -512,19 +563,23 @@ class TestTheProtectionOfACurrentSource:
             if event.type == 'prompt':
                 options = event.payload['options']
                 control.answer_prompt(event.payload['prompt_id'],
-                                      'keep' if 'keep' in options else 'proceed')
+                                      'keep' if 'keep' in options else options[0])
             elif len(sink.of_type('sample')) >= 2:
                 control.finish('user_stop')
         inputs = ('film', 'alice', settings, control, EventEmitter(drive))
         (VdpRun(*inputs) if mode == 'vdp' else ContinuousRun(mode, *inputs)).execute()
         writes = [cmd for op, cmd in fake_rm.opened[-1].command_log if op == 'write']
         ended = sink.of_type('run_ended')[0].payload
+        self.asked = [event.payload['detail']['voltage_v'] for event in sink.of_type('prompt')
+                      if event.payload['kind'] == 'safety_voltage_ack']
         return ended, parse_metadata(ended['path']), writes[:writes.index(':OUTP ON')]
 
     @pytest.mark.parametrize('volts, step', [(5.0, 12), (3.0, 6), (21.0, 30)])
     @pytest.mark.parametrize('mode', FOUR_WIRE_CURRENT)
     def test_it_leaves_the_limit_alone_and_is_recorded(self, fake_rm, tmp_path, mode, volts, step):
+        """And it is what the run is judged by: 30 V is asked about, 6 and 12 V are not."""
         ended, recorded, before = self._run(fake_rm, tmp_path, mode, volts)
+        assert self.asked == ([30] if step == 30 else [])
         assert before.count(f':SOUR:VOLT:PROT {step}') == 1
         assert float(recorded['effective.overvoltage_protection_V']) == step
         if mode == 'resistance':
@@ -543,9 +598,3 @@ class TestTheProtectionOfACurrentSource:
             self, fake_rm, tmp_path, changes):
         _ended, _recorded, before = self._run(fake_rm, tmp_path, 'resistance', 5.0, **changes)
         assert not any(cmd.startswith(':SOUR:VOLT:PROT') for cmd in before)
-
-    def test_the_question_is_still_about_the_limit(self):
-        k2420 = limits_of(_MODELS['2420'])
-        check = is_potentially_hazardous(
-            {'measurement': {'fpp_voltage_compliance': 40.0}}, 'four_point', instrument=k2420)
-        assert (check.voltage_v, check.asked_v, check.hazardous) == (40.0, 40.0, True)

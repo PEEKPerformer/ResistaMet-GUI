@@ -10,8 +10,8 @@ The worst case is per quantity, from the settings alone:
 
 * the largest |V| the run could put on the device: what it sources when it
   sources voltage, the compliance when it sources current (an open circuit
-  drives a current source up to its compliance), and the model's whole range
-  for a 4-wire voltage sweep (``safety.voltage_on_leads``);
+  drives a current source up to its compliance), and with 4-wire sense what
+  the output can reach without its sense leads (``safety.voltage_on_leads``);
 * the largest |I|, the other way round;
 * the largest power, |V| x |I| at that corner. Conservative: the device
   cannot be at both limits at once unless its resistance is exactly V/I,
@@ -95,7 +95,17 @@ def worst_case(settings: Mapping[str, Any], mode: str,
         raise ValueError(f"unknown mode '{mode}'")
     m = {**{name: field.default for name, field in MODE_MODELS[mode].model_fields.items()},
          **settings.get('measurement', {})}
+    case = _as_set(m, mode, instrument)
+    lead = voltage_on_leads(m, mode, instrument)
+    if not lead.asked_v < lead.volts:
+        return case
+    return replace(case, voltage_v=max(case.voltage_v, lead.volts), voltage_keys=lead.keys,
+                   fault=', if a sense lead comes off',
+                   model_power_w=(instrument or {}).get('max_power_w') or math.inf)
 
+
+def _as_set(m: Mapping[str, Any], mode: str, instrument: Optional[Mapping[str, Any]]) -> WorstCase:
+    """With every lead where it belongs."""
     def magnitude(key: str) -> float:
         return abs(float(m[key]))
 
@@ -103,15 +113,10 @@ def worst_case(settings: Mapping[str, Any], mode: str,
         # The compliance is the quantity that is not swept: a current when
         # sourcing voltage, a voltage when sourcing current (``SweepSettings``).
         compliance = magnitude('sweep_compliance')
-        if not sweeps_voltage(m):
-            swept, ends = sweep_range(m)
-            return WorstCase(compliance, swept, ('sweep_compliance',), ends)
-        lead = voltage_on_leads(m, mode, instrument)
-        case = WorstCase(lead.volts, compliance, lead.keys, ('sweep_compliance',))
-        if lead.asked_v < lead.volts:
-            return replace(case, fault=', if a sense lead comes off',
-                           model_power_w=(instrument or {}).get('max_power_w') or math.inf)
-        return case
+        swept, ends = sweep_range(m)
+        if sweeps_voltage(m):
+            return WorstCase(swept, compliance, ends, ('sweep_compliance',))
+        return WorstCase(compliance, swept, ('sweep_compliance',), ends)
 
     voltage_key = _MODE_VOLTAGE_KEYS[mode][0]
     current_key = _MODE_CURRENT_KEYS[mode]
@@ -217,7 +222,11 @@ def check_agent_limits(settings: Mapping[str, Any], mode: str,
                 value=value, allowed=cap,
                 message=f"{quantity} {value:g} {unit}{_fault(case, quantity)} "
                         f"({_names(keys)}) is above the agent "
-                        f"limit {limit} = {cap:g} {unit}"))
+                        f"limit {limit} = {cap:g} {unit}"
+                        + ('' if (instrument or {}).get('max_source_v')
+                           or not _fault(case, quantity) else
+                           ". No instrument has been identified yet, so the largest model there "
+                           "is counts: identify it first")))
 
     model = (instrument or {}).get('model')
     if model is not None:

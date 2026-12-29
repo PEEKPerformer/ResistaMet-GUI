@@ -113,6 +113,8 @@ def test_an_agent_enters_a_step_in_its_own_run_only(backend, starts, answer):
     replies = []
     backend.after_row = {1: lambda: replies.append(backend.ask(
         'POST', '/session/mark', token='robot', json={'step': 50.0})), 3: backend.session.stop}
+    # 4-wire: an agent is held to what the model that is there can put out.
+    backend.ask('POST', '/instruments/identify', json={'address': 'GPIB0::24::INSTR'})
     started = backend.ask('POST', '/session/start', token=starts, json={
         'mode': 'resistance', 'username': 'alice', 'sample_name': 'film',
         'test': {'id': STRAIN, 'inputs': {}}, 'overrides': {'res_auto_range': False}})

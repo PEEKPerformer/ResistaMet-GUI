@@ -596,7 +596,7 @@
     },
     "HazardPreview": {
       "additionalProperties": false,
-      "description": "The touch-safety check on a run's settings, for whoever asked.\n\n``will_prompt``: a start now stops at the ``safety_voltage_ack`` question.\n``silenced``: the profile has silenced it for the runs a person starts,\nuntil the time ``silenced_until`` (Unix) and up to ``silenced_up_to_v``;\nboth are null when it has not. ``explanation`` is the voltage in words, and\n``asked_v`` what the settings ask for, below ``voltage_v`` only where a lost\nsense lead takes a 4-wire sweep there. Always false for a role other than ``ui``, whose\nruns ask regardless. ``voltage_v`` is null when the check is off.",
+      "description": "The touch-safety check on a run's settings, for whoever asked.\n\n``will_prompt``: a start now stops at the ``safety_voltage_ack`` question.\n``silenced``: the profile has silenced it for the runs a person starts,\nuntil the time ``silenced_until`` (Unix) and up to ``silenced_up_to_v``;\nboth are null when it has not. ``explanation`` is the voltage in words, and\n``asked_v`` what the settings ask for, below ``voltage_v`` only where a lost\nsense lead takes a 4-wire run there. Always false for a role other than ``ui``, whose\nruns ask regardless. ``voltage_v`` is null when the check is off.",
       "properties": {
         "asked_v": {
           "anyOf": [

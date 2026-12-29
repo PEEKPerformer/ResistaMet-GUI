@@ -60,7 +60,8 @@ def measure(fake_rm, tmp_path, monkeypatch):
                 control.finish('user_stop')
             if event.type == 'prompt':
                 threading.Thread(target=control.answer_prompt,
-                                 args=(event.payload['prompt_id'], 'proceed')).start()
+                                 args=(event.payload['prompt_id'],
+                                       event.payload['options'][0])).start()
         emitter = EventEmitter(deliver)
         (VdpRun('w', 'alice', settings, control, emitter) if mode == 'vdp' else
          ContinuousRun(mode, 'w', 'alice', settings, control, emitter)).execute()

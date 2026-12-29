@@ -152,7 +152,7 @@ def _drive(mode, settings, *, sample="wafer1", user="alice", stop_after=None,
     def hear(event):
         sink(event)
         if event.type == 'prompt':
-            control.answer_prompt(event.payload['prompt_id'], 'proceed')
+            control.answer_prompt(event.payload['prompt_id'], event.payload['options'][0])
         elif event.type == 'sample':
             n = len(sink.of_type('sample'))
             if on_sample is not None:

@@ -112,6 +112,7 @@ class VdpRun(RunBase):
                 instrument = self._open_link()
             with self._step('configure_failed', 'smu', "Error configuring instrument"):
                 self._configure(instrument)
+            self._ask_again_for(instrument.spec)
             self._stop_if_stopped()
             with self._step('file_create_failed', 'file', "Error creating output files"):
                 self._open_file(

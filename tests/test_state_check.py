@@ -111,7 +111,7 @@ def run(fake_rm, tmp_path):
             if event.type == 'prompt':
                 # Every van der Pauw wiring is measured once, and kept.
                 control.answer_prompt(event.payload['prompt_id'],
-                                      'keep' if 'keep' in event.payload['options'] else 'proceed')
+                                      'keep' if 'keep' in event.payload['options'] else event.payload['options'][0])
             elif len(sink.of_type('sample')) >= rows:
                 control.finish('user_stop')
 

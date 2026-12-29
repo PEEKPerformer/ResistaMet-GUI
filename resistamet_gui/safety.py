@@ -16,10 +16,11 @@ stored for that, and :func:`covering_silence` the one place that goes by it.
 
 The *compliance* voltage matters, not the sourced — an open-circuit
 current source swings up to compliance, so even a 1 mA test current
-can put 200 V on the leads if compliance is set there. For a voltage
-sweep with 4-wire sense it is what the instrument can reach: with a sense
-lead off it senses 0 V and raises its output (2400 user's manual, 2-7), up to
-the overvoltage protection the run sets (:func:`protection_step`).
+can put 200 V on the leads if compliance is set there. With 4-wire sense it is
+what the instrument can reach: with its sense leads off a voltage source raises
+its output (2400 user's manual, 2-7), and a current source no longer holds its
+limit (docs/bench_state.md), up to the overvoltage protection the run sets
+(:func:`protection_step`) or, without one, whatever the model has.
 :func:`voltage_on_leads` is the one place that says how much.
 
 Pure module: no Qt, no pyvisa. Safe to import from anywhere.
@@ -78,6 +79,8 @@ class HazardCheck:
             ("V compliance", "Source V", etc.) — used in the question.
         asked_v: What the settings themselves ask for. Below ``voltage_v``
             only where a sense lead that comes off takes it there.
+        current_source: Whether it is a current source that a lost sense
+            lead does this to.
         model_known: Whether ``voltage_v`` is this model's, or stands for
             the largest one.
     """
@@ -87,6 +90,7 @@ class HazardCheck:
     reason: str
     asked_v: float = float('nan')
     model_known: bool = True
+    current_source: bool = False
 
     @property
     def only_if_sense_lead_off(self) -> bool:
@@ -101,6 +105,10 @@ class HazardCheck:
             return f"{self.reason} = {self.voltage_v:g} V is {at}."
         model = "" if self.model_known else (
             " on the largest model (this one has not been identified yet)")
+        if self.current_source:
+            return (f"If a sense lead comes off, the voltage limit no longer holds the output. "
+                    f"It can go up to {self.voltage_v:g} V{model}. That is {at}. With the sense "
+                    f"leads on, the run stays within {self.asked_v:g} V.")
         return (f"If a sense lead comes off, the instrument senses 0 V and raises its output "
                 f"to make up for it, up to {self.voltage_v:g} V{model}. That is {at}. The "
                 f"sweep itself stays within {self.asked_v:g} V.")
@@ -117,6 +125,7 @@ class LeadVoltage:
     asked_v: float
     reason: str
     keys: Tuple[str, ...]
+    current_source: bool = False
 
 
 # Settings keys (subkeys of measurement_settings) that name the voltage
@@ -131,10 +140,14 @@ _MODE_VOLTAGE_KEYS = {
     'sweep':      ('sweep_compliance',        'V compliance'),
 }
 
+#: Which sense a mode uses, where there is a choice. Four-point and van der Pauw
+#: are 4-wire, the source modes 2-wire.
+_WIRING_KEYS = {'resistance': 'res_measurement_type', 'sweep': 'sweep_measurement_type'}
+
 #: Every setting :func:`voltage_on_leads` reads, by mode, the voltage first.
 HAZARD_KEYS = {mode: (key,) for mode, (key, _reason) in _MODE_VOLTAGE_KEYS.items()}
-HAZARD_KEYS['resistance'] += ('res_auto_range',)
-HAZARD_KEYS['sweep'] += ('sweep_source', 'sweep_start', 'sweep_stop', 'sweep_measurement_type')
+HAZARD_KEYS['resistance'] += ('res_auto_range', _WIRING_KEYS['resistance'])
+HAZARD_KEYS['sweep'] += ('sweep_source', 'sweep_start', 'sweep_stop', _WIRING_KEYS['sweep'])
 
 
 def sweep_range(m: Mapping) -> Tuple[float, Tuple[str, ...]]:
@@ -153,8 +166,14 @@ def sweeps_voltage(m: Mapping) -> bool:
     return str(m.get('sweep_source', 'voltage')).lower().startswith('v')
 
 
+def four_wire(m: Mapping, mode: str) -> bool:
+    """Whether a run of ``mode`` depends on its sense leads."""
+    wiring = _WIRING_KEYS.get(mode)
+    return m.get(wiring) == '4-wire' if wiring else mode in ('four_point', 'vdp')
+
+
 def protection_step(volts: float, instrument: Optional[Mapping]) -> Optional[float]:
-    """The lowest overvoltage protection that leaves a 4-wire sweep up to
+    """The lowest overvoltage protection that leaves a 4-wire run up to
     ``volts`` alone; None when the model has none, or it is not known.
 
     The protection is good to 5 %, and the output is above the sample by what
@@ -172,19 +191,25 @@ def voltage_on_leads(m: Mapping, mode: str, instrument: Optional[Mapping] = None
     (``instrument.limits_of``), or None. Raises what ``float`` raises on a
     setting that is not a number.
     """
-    if mode == 'sweep' and sweeps_voltage(m):
-        volts, keys = sweep_range(m)
-        reach = max(volts, protection_step(volts, instrument)
-                    or (instrument or {}).get('max_source_v') or FAMILY_MAX_SOURCE_V)
-        if m.get('sweep_measurement_type') == '4-wire' and reach > volts:
-            return LeadVoltage(reach, volts, 'Sense lead off', ('sweep_measurement_type',))
-        return LeadVoltage(volts, volts, 'Sweep V range', keys)
-    if mode == 'resistance' and m.get('res_auto_range'):
-        return LeadVoltage(AUTO_OHMS_MAX_V, AUTO_OHMS_MAX_V, 'Auto range limit',
-                           ('res_auto_range',))
-    key, reason = _MODE_VOLTAGE_KEYS[mode]
-    volts = abs(float(m.get(key, 0.0) or 0.0))
-    return LeadVoltage(volts, volts, reason, (key,))
+    from_voltage = mode == 'sweep' and sweeps_voltage(m)
+    auto_ohms = mode == 'resistance' and bool(m.get('res_auto_range'))
+    if from_voltage:
+        (volts, keys), reason = sweep_range(m), 'Sweep V range'
+    elif auto_ohms:
+        volts, keys, reason = AUTO_OHMS_MAX_V, ('res_auto_range',), 'Auto range limit'
+    else:
+        key, reason = _MODE_VOLTAGE_KEYS[mode]
+        volts, keys = abs(float(m.get(key, 0.0) or 0.0)), (key,)
+    if not four_wire(m, mode):
+        return LeadVoltage(volts, volts, reason, keys)
+    # In auto range a run sets no protection (configure_resistance).
+    reach = max(volts, (None if auto_ohms else protection_step(volts, instrument))
+                or (instrument or {}).get('max_source_v') or FAMILY_MAX_SOURCE_V)
+    if not reach > volts:
+        return LeadVoltage(volts, volts, reason, keys)
+    wiring = _WIRING_KEYS.get(mode)
+    return LeadVoltage(reach, volts, 'Sense lead off', (wiring,) if wiring else keys,
+                       not from_voltage)
 
 
 def is_potentially_hazardous(
@@ -232,7 +257,7 @@ def is_potentially_hazardous(
         return HazardCheck(False, float('nan'), threshold_v, _MODE_VOLTAGE_KEYS[mode][1])
     return HazardCheck(math.isfinite(lead.volts) and lead.volts >= threshold_v, lead.volts,
                        threshold_v, lead.reason, lead.asked_v,
-                       bool((instrument or {}).get('max_source_v')))
+                       bool((instrument or {}).get('max_source_v')), lead.current_source)
 
 
 def agent_threshold_v(settings: Mapping) -> float:
@@ -393,7 +418,8 @@ def silence_note(fields: Mapping, check: HazardCheck) -> Optional[str]:
 def warning_message(check: HazardCheck) -> str:
     """The text of the question, for a dialog to show."""
     sense = "" if not check.asked_v < check.voltage_v else (
-        "Fix both sense leads before you start. With 2-wire sense this cannot happen.\n")
+        "Fix both sense leads before you start." + (
+            "" if check.current_source else " With 2-wire sense this cannot happen.") + "\n")
     return (
         f"{check.explanation} (IEC 61010-1 SELV: 30 V DC.)\n\n{sense}"
         "If you grab a probe lead while the output is on, you could be shocked.\n"

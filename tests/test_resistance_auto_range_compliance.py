@@ -99,7 +99,12 @@ def _settings(tmp_path, **measurement):
 
 def _run_for_samples(settings, count):
     control, sink = RunControl(), ListSink()
-    run = ContinuousRun('resistance', 'megohm', 'alice', settings, control, EventEmitter(sink))
+
+    def hear(event):
+        sink(event)
+        if event.type == 'prompt':      # auto range in 4-wire can be asked about
+            control.answer_prompt(event.payload['prompt_id'], event.payload['options'][0])
+    run = ContinuousRun('resistance', 'megohm', 'alice', settings, control, EventEmitter(hear))
     thread = threading.Thread(target=run.execute, daemon=True)
     thread.start()
     deadline = time.time() + 10.0

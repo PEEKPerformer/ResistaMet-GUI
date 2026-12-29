@@ -85,7 +85,7 @@ class TestFourPointAndVdp:
         s = _settings({'fpp_voltage_compliance': 50.0})
         check = is_potentially_hazardous(s, 'four_point')
         assert check.hazardous
-        assert check.voltage_v == 50.0
+        assert check.asked_v == 50.0
 
     def test_vdp_uses_vdp_voltage_compliance(self):
         # An unknown mode is also "not hazardous", so only a hazardous
@@ -93,12 +93,9 @@ class TestFourPointAndVdp:
         s = _settings({'vdp_voltage_compliance': 50.0})
         check = is_potentially_hazardous(s, 'vdp')
         assert check.hazardous
-        assert check.voltage_v == 50.0
-        assert check.reason == 'V compliance'
-
-        check = is_potentially_hazardous(_settings({'vdp_voltage_compliance': 5.0}), 'vdp')
-        assert not check.hazardous
-        assert check.voltage_v == 5.0
+        assert check.asked_v == 50.0
+        assert is_potentially_hazardous(_settings({'vdp_voltage_compliance': 5.0}),
+                                        'vdp').asked_v == 5.0
 
 
 class TestSweep:

@@ -93,6 +93,11 @@ def _start(client, overrides=None):
         'overrides': overrides or {}})
 
 
+def _identify(ui):
+    """An agent's 4-wire run is judged by the model, so that has to be known."""
+    assert ui.post('/instruments/identify', json={'address': 'GPIB0::24::INSTR'}).status_code == 200
+
+
 def _pending(client):
     return client.get('/session').json()['pending_prompt']
 
@@ -120,6 +125,7 @@ class TestOnlyAPersonAnswersForAPersonsRun:
 
     @pytest.mark.parametrize('starts,agent_may', [('ui', False), ('agent', True)])
     def test_the_current_finders_question(self, ui, agent, fake_rm, starts, agent_may):
+        _identify(ui)
         fake_rm._dut_r = 1e-3       # too little to read to four figures: it asks
         {'ui': ui, 'agent': agent}[starts].post('/session/start', json={
             'mode': 'four_point', 'username': 'alice', 'sample_name': 'wafer1',
@@ -369,6 +375,7 @@ class TestTheQuestionSaysWhoseRunItIs:
     def test_in_the_detail_of_both_kinds_of_run(self, request, ui, fake_rm, sink, who, mode,
                                                 overrides):
         client = request.getfixturevalue(who)
+        _identify(ui)
         assert client.post('/session/start', json={
             'mode': mode, 'username': 'alice', 'sample_name': 'wafer1',
             'overrides': overrides}).status_code == 202

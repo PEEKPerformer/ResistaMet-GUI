@@ -18,7 +18,7 @@ def _settings(tmp_path, **measurement):
             "auto_zero": "on", "filter_enabled": False, "filter_type": "repeat",
             "filter_count": 10,
             "res_test_current": 1e-3, "res_voltage_compliance": 5.0,
-            "res_measurement_type": "4-wire", "res_auto_range": True,
+            "res_measurement_type": "2-wire", "res_auto_range": True,
             "res_offset_comp": False, "res_cable_null": 0.0,
         },
         "display": {"enable_plot": False, "plot_update_interval": 100, "buffer_size": 100},

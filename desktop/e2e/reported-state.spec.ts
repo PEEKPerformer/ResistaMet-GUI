@@ -4,7 +4,7 @@ import { expect, test } from "./harness/test.ts";
 
 async function askForFourWire(app: App, backend: Backend): Promise<void> {
   await backend.addOperator("Ada");
-  await backend.call("PATCH", "/profiles/Ada", { measurement: { res_measurement_type: "4-wire" } });
+  await backend.call("PATCH", "/profiles/Ada", { measurement: { res_measurement_type: "4-wire", res_auto_range: false } });
   await app.open({ operator: "Ada", sample: "film 3" });
 }
 
@@ -12,7 +12,7 @@ async function askForFourWire(app: App, backend: Backend): Promise<void> {
 async function fourWireRun(app: App, backend: Backend): Promise<void> {
   await askForFourWire(app, backend);
   await app.startRun();
-  await expect(app.runBar).toContainText(/On\s*[\d.]+ V/);
+  await expect(app.runBar).toContainText(/On\s*[\d.]+ mV/);
 }
 
 /** An item of the reported list. */
@@ -38,7 +38,7 @@ test("a sense key pressed during a run stops it, says what that did, and one key
   const [first] = await backend.dataFiles("Ada");
 
   await notice.getByRole("button", { name: "Start film 3 again" }).click();
-  await expect(app.runBar).toContainText(/On\s*[\d.]+ V/);
+  await expect(app.runBar).toContainText(/On\s*[\d.]+ mV/);
   await expect(notice).toBeHidden();
   await expect(item(app, "4-wire")).toHaveAttribute("data-state", "reported");
   // The stopped run keeps its rows, in a file of its own.

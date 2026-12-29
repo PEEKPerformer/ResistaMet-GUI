@@ -146,7 +146,7 @@ A second instrument, such as a thermocouple reader, whose value is written besid
 |---|---|---|---|
 | **Ask at or above** (`safety_voltage_warn_v`) | 30 V | 0 to 1100 V | A run that can put this voltage or more on the leads asks before its output comes on. 0: never. [Which voltage counts](concepts.md#touch-safety-warning) |
 
-At the question you can choose not to be asked again today, up to the voltage it names. The page then says so, and **Ask again** ends it. In `config.json` this is `safety_voltage_warn_silenced_until` and `…_v`, and `safety_sense_lead_silenced_until` and `…_v` for the case that a sense lead comes off in a 4-wire sweep.
+At the question you can choose not to be asked again today, up to the voltage it names. The page then says so, and **Ask again** ends it. In `config.json` this is `safety_voltage_warn_silenced_until` and `…_v`, and `safety_sense_lead_silenced_until` and `…_v` for the case that a sense lead comes off in a 4-wire run.
 
 Whoever works above 30 V every day raises **Ask at or above**. A run that an AI agent starts asks from 30 V in any case.
 

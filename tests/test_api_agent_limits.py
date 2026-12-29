@@ -157,19 +157,19 @@ NO_CAPS = {'max_voltage_v': None, 'max_current_a': None, 'max_power_w': None}
 #: One case per mode: the profile's limits, overrides exactly at them, the
 #: key that goes just over, its value there, and the limit it breaks.
 AT_AND_OVER = [
-    ('resistance', {'max_current_a': 0.01},
+    # 10 mA x 5 V = 50 mW at the limit; 10 mA x 5.5 V = 55 mW over it.
+    ('resistance', {'max_power_w': 0.05},
      {'res_test_current': 0.01, 'res_voltage_compliance': 5.0, 'res_auto_range': False},
-     'res_test_current', 0.0101, 'max_current_a'),
+     'res_voltage_compliance', 5.5, 'max_power_w'),
     ('source_v', {'max_voltage_v': 5.0},
      {'vsource_voltage': 5.0, 'vsource_current_compliance': 0.01},
      'vsource_voltage', 5.5, 'max_voltage_v'),
     ('source_i', {'max_voltage_v': 5.0},
      {'isource_current': 1e-3, 'isource_voltage_compliance': 5.0},
      'isource_voltage_compliance', 6.0, 'max_voltage_v'),
-    # 100 uA x 10 V = 1 mW at the limit; 100 uA x 11 V = 1.1 mW over it.
-    ('four_point', {'max_power_w': 1e-3},
+    ('four_point', {'max_current_a': 1e-4},
      {'fpp_current': 1e-4, 'fpp_voltage_compliance': 10.0, 'fpp_samples': 0},
-     'fpp_voltage_compliance', 11.0, 'max_power_w'),
+     'fpp_current', 1.1e-4, 'max_current_a'),
     ('sweep', {'max_voltage_v': 5.0},
      {'sweep_source': 'voltage', 'sweep_start': 0.0, 'sweep_stop': 5.0, 'sweep_step': 1.0,
       'sweep_compliance': 0.01},
