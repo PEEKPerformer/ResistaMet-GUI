@@ -1,122 +1,134 @@
-# Quick Start
+# Quick start
 
-This walks you through your first measurement and the per-mode workflows. If a term is unfamiliar (NPLC, compliance, Enhanced R, etc.), see [Concepts](concepts.md).
+Measure one resistor first. It takes ten minutes and shows you nearly everything. You need the [app](installation.md), a Keithley 2400-series instrument with its GPIB cable, two test leads, and a resistor of about 100 Ω to 100 kΩ.
 
-## First measurement
+## Without an instrument
 
-1. **Launch** — `resistamet-gui` (or `resistamet-gui --simulate` for hands-free demo). On Windows with the `.exe`, double-click it.
-2. **Pick or create a user profile** in the dialog that appears. Each user has their own settings and data directory.
-3. **Test connection** — click the **Test Connection** button on any tab. Either:
-    - In simulator mode, it should report a fake Keithley 2400 immediately.
-    - With real hardware, it queries `*IDN?` and reports the detected model + firmware. If it fails, see [Troubleshooting](troubleshooting.md#connection-failures).
-4. **Enter a sample name** at the top of the window — this names the CSV file written to disk.
-5. **Set source level and compliance** on the active tab. Type natural units like `1mA`, `5V`, `100uA`, `0.001` — the spinboxes accept engineering notation directly.
-6. **Click Start.** Live readings appear, the plot updates in real time, the bottom strip shows V / I / R / P with their `± σ` uncertainties.
+You can do everything on this page with a simulated instrument:
 
-**What success looks like:** The status bar reads `Status: Running`, the live readout has actual numbers (not `--`), and the plot fills in over time. If the readout shows no number, see [Troubleshooting → Compliance hit](troubleshooting.md#compliance-hit-readings-show-nan).
+1. Start the app and give your name.
+2. Press **Settings** on the left. **Instrument** is open.
+3. At the bottom, press **Practice without an instrument**.
 
-## Per-mode workflows
+**Simulated** now stands under the name of the program. The sample is always 100 Ω. The files say that they are simulated and go to a folder of their own. The next start of the app is on the real instrument again.
 
-For CSV schemas see [Data Outputs](outputs.md); for parameter explanations see [Concepts](concepts.md).
+## Your first measurement
 
-### Resistance
+### 1. Say who you are
 
-Source a known current, measure resulting voltage, report R(t). Good for sensors, conductive composites, any DUT where you want resistance over time.
+![The first start: a field for your name, and the folder where the files will go](screenshots/first_start.png)
 
-1. Choose **2-wire** or **4-wire** (4-wire eliminates lead resistance — preferred when possible).
-2. Set **Test current** and **Voltage compliance** on the tab.
-3. (Optional) Short the probes and click **Null Cables** to subtract lead resistance from every subsequent reading.
-4. Click **Start**.
+Start ResistaMet. It asks **Who is measuring?** Type your name and press **Go on**. Your files go into a folder with that name; the line below says where, and **Change folder** changes it.
 
-**Enhanced accuracy** is on by default (offset-compensated ohms, ~2× slower per reading, cancels thermoelectric EMF).
+### 2. Look at the lamp
 
-### Voltage Source
+The field at the top left is the lamp. It shows what the output of the instrument is doing. The app has just asked the instrument, so it says **Off**, and beside it stand the model and the address.
 
-Apply a DC voltage, monitor the resulting current. For chronoamperometry, device biasing, bias-stress experiments.
+If it says **Not connected**: is the instrument on? Press **Connect** to ask again. **What to check** says what is wrong. If the instrument has another address, **Find instruments** shows it, and **Use** takes it.
 
-1. Set **Source voltage**, **Current compliance**, and **Duration** (`0` = run until you click Stop).
-2. Click **Start**.
+### 3. Connect the resistor
 
-A touch-safety warning fires before any run whose sourced voltage reaches the configured threshold (default 30 V).
+Put one lead into **INPUT/OUTPUT HI** and one into **INPUT/OUTPUT LO** on the front of the instrument, and the resistor between them.
 
-### Current Source
+### 4. Name it
 
-Mirror of Voltage Source — apply a DC current, monitor the resulting voltage. Same workflow with the source/measure roles swapped.
+![The Resistance screen before the start](screenshots/resistance_ready.png)
 
-### Four-Point Probe
+**Resistance** is open: it is the first under **Manual** on the left. Type a name into **Sample**, for example `resistor 1`.
 
-Sheet resistance, resistivity, and conductivity via a collinear 4-point probe. ASTM F84-02 corrections applied automatically when you supply specimen geometry.
+Leave **Range** on **Auto** and **Leads** on **2-wire**. In Auto the instrument chooses the current: 10 mA for 100 Ω, and much more for a small resistance, on a 2420 up to 1 A below 2 Ω. For a small or delicate sample choose **Fixed** and type the current and the voltage limit yourself.
 
-1. Set **Source current**, **Probe spacing**, and **Thickness**. Defaults: 100 µA, 0.1016 cm (Signatone SP4).
-2. (Optional) Set **specimen diameter**, **w/S**, and **temperature + dopant type** to activate F₂ / F(w/S) / F_T corrections. Leaving these at defaults falls back to classical Smits-1958.
-3. Click **Start**. Readings stream into the per-reading table; the live histogram fills in.
-4. Click **Save Spot** to archive the current set. Move probe to next position and repeat.
-5. Click **Export Summary…** for a per-spot + cross-spot CSV summary.
+### 5. Start
 
-**Probe power safety**: default soft warn at 10 mW, hard stop at 100 mW (sized for tungsten-carbide SP4 tips). Pre-flight check refuses to start if worst-case `I × V_compliance` exceeds the hard stop.
+Press **Start**. The lamp says **On**: there is now voltage on the leads. The large number is the resistance with the uncertainty of the instrument. The trace below it grows.
 
-#### Delta Mode (thermoelectric cancellation)
+![The same screen during the run: the resistance, its statistics and the trace](screenshots/resistance_running.png)
 
-In the 4PP tab → **Advanced** → check **Current Reversal (Delta Mode)**. Each reading then alternates `+I` / `−I` and reports `V_delta = (V₊ − V₋) / 2`.
+### 6. Stop
 
-#### Auto-select current
+After some seconds press **Stop**, at the top right. It is there on every screen. Wait until the lamp says **Off** before you touch the leads.
 
-Off by default. Check **Auto-select current** on the 4PP tab and set **Target sig figs** (default 4); **Source current** is then the current the sample is probed at. Before the run a current-reversal probe measures V/I and its scatter, and the run sources the smallest current whose sense voltage reaches the target figures, kept under half the voltage compliance, the instrument's current limit and the power hard stop. If the sample cannot reach the target within those limits, is too resistive or too conductive to measure, or reads another resistance each way of the current, a **Proceed / Abort** dialog asks with the output off; Abort starts nothing and writes no file. See [Settings → Four-point current finder](settings.md#four-point-current-finder).
+![The result: the mean, the statistics and the name of the file](screenshots/resistance_result.png)
 
-### Van der Pauw
+You see the mean of all readings, their scatter, and the file. **Open folder** shows it. It opens in Excel or Origin: the lines with `#` say how it was measured, then comes the table, and the results are at the end. [What is in it](outputs.md)
 
-ASTM F76-08 Method A for sheet resistance and resistivity on arbitrary-shape, hole-free samples with four periphery contacts.
+Compare the number with the resistor. Two test leads add some tenths of an ohm. To leave them out, connect **4-WIRE SENSE HI** and **LO** to the resistor as well and choose **4-wire**. [Why](concepts.md#2-wire-vs-4-wire)
 
-![Van der Pauw tab mid-protocol — sample diagram shows lead wiring for the current geometry; the filmstrip below tracks progress through the four geometries](screenshots/06_van_der_pauw.png)
+### 7. The next one
 
-1. Number your four periphery contacts **1–4 counter-clockwise** and connect leads.
-2. Enter the **sample thickness** for resistivity. Leave it at 0 if it is not known: the run then reports sheet resistance and the homogeneity check, and no resistivity.
-3. Click **Start**. The tab shows a filmstrip of the four geometries. For each one: rewire your leads as shown in the sample diagram, then click **Measure**.
-4. After all four geometries, the result panel reports sheet resistance, resistivity, F76 asymmetry, and a homogeneity pass/fail per F76 §11.1. A run with a reading in voltage compliance, or with readings whose signs cannot be one sample's, is shown as INVALID with the reason.
+The next name is filled in: `resistor 2`. Change the resistor and press Enter.
 
-Output is disabled between geometries so you can safely reconnect leads.
+## Each measurement in short
 
-### I-V Sweep
+In all of them: give the sample a name, set the values in the row below the display, press **Start**. While **Start** is off, the reason stands beside it. **More** has the settings you need less often.
 
-Hardware staircase sweep using the Keithley's trigger model. Source voltage or current with configurable start, stop, step, and per-step delay.
+### Resistance over time
 
-1. Choose **Source mode** (V or I).
-2. Set **Start**, **Stop**, **Step**, **Per-step delay**, and **Direction** (`up`, `down`, or `up_down` for hysteresis curves).
-3. Choose **2-wire** or **4-wire** (Measurement Type; 2-wire by default).
-4. Click **Start**. The sweep runs on the instrument and the full I-V curve appears at the end.
+As above, and let it run. It goes on until you press **Stop**. The key `M` puts a mark into the file, for example when you heat or touch the sample. The test **Resistance over time** also works out the change from start to end.
 
-## Useful inputs
+### Voltage source
 
-Type natural lab notation instead of raw decimals:
+A constant voltage; the current over time.
 
-- `1mA` instead of `0.001000 A`
-- `100uA` or `100µA` instead of `0.000100 A`
-- `10mV` instead of `0.010 V`
+1. **Voltage**, and **Current limit**: the most current the sample may get.
+2. **Stop after** some minutes, or empty: until you stop.
+3. **Start**. If the voltage is 30 V or more, the app asks first.
 
-The live readout displays in engineering notation: `V: 2.830 mV  I: 1.000 mA  R: 2.830 Ω` with the Wong-palette label color per channel.
+### Current source
 
-Other UI conveniences:
+A constant current; the voltage over time.
 
-- **Event markers** — press `M` during a run; a dialog asks for a label (default `MARK`) which lands in the CSV's `event` column. The mark-event button on the active tab flashes yellow for 500 ms as visual confirmation.
-- **Tab keyboard shortcuts** — `Ctrl/Cmd + 1..6` jumps to tabs 1 through 6 (Resistance → vdP) without clicking
-- **Multi-user profiles** — each user gets their own settings via the Settings → User Settings menu
-- **Parameter profiles** — Profiles menu → Save / Load Profile for Current Mode writes/reads a JSON of the active tab's measurement-block settings (useful for per-sample-type templates)
-- **"Run until stopped"** — set duration to `0` on timed modes for indefinite logging
-- **Tab switching during a run** — the active tab keeps logging, inactive tabs are read-only; status bar shows "Viewing X tab (read-only) — Y measurement running"
-- **Smoothed live readout** — the text readout updates at 4 Hz from a ~500 ms rolling mean over the last `max(5, round(0.5 × sampling_rate))` samples, so noisy traces stay readable. The plot, CSV, and stats still see every full-rate sample.
+1. **Current**, and **Voltage limit**: the most voltage the sample may get.
+2. **Stop after**, or empty.
+3. **Start**.
 
-## Testing locally
+If a lead comes off, the voltage goes up to the limit. So set it no higher than you need.
 
-```bash
-# Unit + integration suite (sub-second)
-QT_QPA_PLATFORM=offscreen pytest tests/ -v
+### Four-point probe
 
-# End-to-end suite (drives every tab through the in-package simulator,
-# asserts recorded values against Ohm's law on a known fake DUT)
-QT_QPA_PLATFORM=offscreen pytest tests/test_e2e_simulator.py -v
+The sheet resistance of a film. The two outer tips of the probe go to **INPUT/OUTPUT HI** and **LO**, the two inner ones to **4-WIRE SENSE HI** and **LO**.
 
-# Unit tests only (no Qt dependency)
-pytest tests/ -v --ignore=tests/test_gui_smoke.py --ignore=tests/test_e2e_simulator.py
-```
+1. **Film**: choose the shape and type its size. A film that is much larger than the probe can stay at **No size**.
+2. **Thickness**, if you know it. Without it you get the sheet resistance and no resistivity.
+3. **More ▸ Tip spacing**: that of your probe head. It is 1.016 mm unless you change it.
+4. Put the probe down and press **Start spot 1**. It ends by itself after 20 readings.
+5. When it says **Output is off. Lift the probe.**, go to the next place and press Enter. **5 points** and **9 points** show where, once the film has a size.
 
-The e2e suite runs in its own pytest invocation because it leaves process-wide state (a `pyvisa.ResourceManager` monkey-patch and a live `QApplication`) that interacts poorly with module-scoped fixtures from earlier test files. CI runs both invocations in sequence.
+![After five spots: the mean of the film, the wafer with its spots, and the table](screenshots/four_point_film.png)
+
+The number is then the mean of the film with the spread between its spots. To take thermal voltages out, switch on **More ▸ Read at +I and −I**. The test **Film sheet resistance (four-point)** does that by itself.
+
+### I-V sweep
+
+1. **From** and **To**, and the number of **Points**.
+2. **Current limit**: the most current the sample may get.
+3. **More ▸ Direction**: Up, Down, or Up and back. **More ▸ Source**: Voltage, or Current if you want to sweep that.
+4. **Start sweep**. The points arrive together at the end. A sweep cannot be interrupted in the middle: the time it takes stands beside the key.
+
+![A sweep of a resistor from −1 V to 1 V and back](screenshots/sweep_result.png)
+
+### van der Pauw
+
+The sheet resistance of a flat film of any outline, without holes, with four contacts on its edge.
+
+1. Number the contacts 1 to 4 **counter-clockwise**.
+2. **Thickness**, if you know it.
+3. **Start**. The app shows which lead goes to which contact, with the output off.
+4. Connect the leads and press **Measure**.
+5. Three more times: move every lead one corner counter-clockwise, as the drawing shows, and press **Measure**.
+
+![The first wiring](screenshots/van_der_pauw_wiring.png)
+
+If a reading cannot be right, the app says why and asks for that wiring again.
+
+## Tests
+
+Above the six measurements are the **tests**. Each is one of them made ready for a purpose: it presets what matters, says why, checks what it can, and calculates the result. A good one to begin with is the **Standard-resistor check**: it compares the instrument with a resistor you know and keeps a log for each instrument. [More](tests.md)
+
+## Good to know
+
+- **Results** has every run you ever made, also those of version 1 in the same folder. Tick two or more to compare them.
+- You can look at any screen while a run is going. It goes on.
+- If you close the window during a run, the app asks, turns the output off and finishes the file.
+- Values you change on a screen stay there for you, until **Back to the profile**. What every screen starts from is under [Settings](settings.md).
+- Keys: Ctrl+1 to Ctrl+8 (Cmd on a Mac) change the screen, `M` makes a mark, Enter starts the next sample.

@@ -1,6 +1,8 @@
-# Data outputs
+# Data files
 
-Every run writes one file (a pair in legacy mode) into `<data_directory>/<sanitized-username>/`. The files are the record of a measurement: the PySide6 window, the desktop app and a script driving the [API](api.md) all write them through the same code, so everything on this page holds whichever client started the run.
+Every run writes one file (a pair in legacy mode) into `<data_directory>/<sanitized-username>/`. The files are the record of a measurement. The app and a script that uses the [API](api.md) write the same ones.
+
+If you only want to open a file in Excel or Origin: it is a table with commas ([how to import it](#reading-the-data-back)). The lines before the table, which begin with `#`, say how it was measured; the lines after it give the result. What the columns mean is under [Per-mode columns](#per-mode-columns).
 
 ## File names
 
@@ -20,7 +22,7 @@ A run on the desktop app's [practice instrument](desktop.md#a-simulated-instrume
 
 Two properties a parser can rely on:
 
-- **The source value stays in the name.** The extension is appended to the base name, so the dot in `1.00mA` or `0.500V` is kept. Releases up to 1.12.3 replaced everything after the last dot, and the same run came out as `..._4PP_1.csv`.
+- **The source value stays in the name.** The extension is appended to the base name, so the dot in `1.00mA` or `0.500V` is kept. Version 1 replaced everything after the last dot, and the same run came out as `..._4PP_1.csv`.
 - **A run never writes over an existing file.** The timestamp has one-second resolution, so two runs of one sample inside the same second ask for the same name. The second gets `-2` appended to the base name (`..._4PP_1.00mA-2.csv`), the third `-3`, and so on. The files are created in exclusive mode; if another process takes the name between the check and the open, the run moves on to the next number.
 
 A four-point run that belongs to a map also refreshes `<map_id>_map.json` in the same directory; see [Map summary](#map-summary).
@@ -272,7 +274,7 @@ Every warning and error of the run, and every question it asked, numbered throug
 | `answers.N.kind`, `.question` | The voltage question, a wiring of a van der Pauw run, the current finder's, a test's |
 | `answers.N.answer`, `.by`, `.at` | The choice (`none` when nobody answered), who made it (`ui`, a person at a window, or `agent`), and when |
 
-What happens after the footer is written, such as an output that could not be confirmed off, is in the run's events and log only. The PySide6 window asks about a hazardous voltage before it starts the run, so its files do not have that answer.
+What happens after the footer is written, such as an output that could not be confirmed off, is in the run's events and log only.
 
 ### `test.*` — which test the run carried out
 
@@ -284,7 +286,7 @@ The test, its version and hash, what was entered for it, every departure from wh
 |---|---|
 | `client.name`, `client.version` | Self-reported by the client that called `POST /session/start` (or passed `client=` to `MeasurementSession.start`). The desktop app sends `resistamet-desktop` and its package version. |
 
-The block is absent when no client was named, which is the case for every run the PySide6 window starts. It is provenance, not authentication. `software_version` is always the backend's own version.
+The block is absent when no client was named. It is provenance, not authentication. `software_version` is always the backend's own version.
 
 ### `started_by` — which role started the run
 
@@ -292,11 +294,11 @@ The block is absent when no client was named, which is the case for every run th
 |---|---|
 | `started_by` | The [role](api.md#token-and-roles) of the token that called `POST /session/start`: `ui` for the desktop app, `agent` for an AI agent. Written after the `client.*` block, as `# started_by: agent`. |
 
-The server takes it from the token, never from the request, so unlike `client.*` a client cannot choose it ([Who started a run](api.md#who-started-a-run)). The line is absent from runs that do not go through the API, which includes every run the PySide6 window starts.
+The server takes it from the token, never from the request, so unlike `client.*` a client cannot choose it ([Who started a run](api.md#who-started-a-run)). The line is absent from runs that do not go through the API.
 
 ### `spot.*` — four-point runs that carry a spot
 
-Written when the run was started with a spot: every four-point run from the PySide6 window (label and index, no position), and any API run whose request has a `spot`. Absent otherwise. See [Concepts → Spots and maps](concepts.md#spots-and-maps).
+Written when the run was started with a spot: every four-point run of the desktop app, and any API run whose request has a `spot`. Absent otherwise. See [Concepts → Spots and maps](concepts.md#spots-and-maps).
 
 | Key | Unit | Meaning |
 |---|---|---|
@@ -409,7 +411,7 @@ Then one group per derived quantity, `spot_stats.rs.*` (Ω/□), `spot_stats.rho
 | `u_inst` | Instrument floor: `|mean|` times the mean over the rows of σ_R/R, where σ_R/R is the RSS of the row's σ_V/V and σ_I/I: the voltage-measurement accuracy at the run's NPLC (of the pinned range when auto range was off) and the current-**source** accuracy, for the detected model. These are the two the rows' `V_unc_V` and `I_unc_A` columns carry. The same relative floor serves all three quantities. Does not fall with more samples. |
 | `u_total` | `√(u_stat² + u_inst²)`, GUM §5.1.2 |
 
-`u_stat`, `u_inst` and `u_total` are the values `calculations.four_point_combined_uncertainty` returns, the function the PySide6 result panel has always used, evaluated over the rows that are not in compliance. All are in the unit of their quantity. With no finite value every field but `n` is `NaN`.
+`u_stat`, `u_inst` and `u_total` are the values `calculations.four_point_combined_uncertainty` returns, evaluated over the rows that are not in compliance. All are in the unit of their quantity. With no finite value every field but `n` is `NaN`.
 
 In the example, `u_inst` (1.36 Ω/□) dwarfs `u_stat` (0.037 Ω/□) because 12.5 mV on the 200 mV range is dominated by the range's offset specification. That is the simulated setup, not a property of the format.
 
@@ -767,34 +769,4 @@ with h5py.File(path[:-len(".csv")] + ".h5", "r") as f:
     print(data.dtype.names)             # column names
 ```
 
-For per-spot 4PP summaries, the **Export Summary…** button on the 4PP tab writes a separate CSV, of another format, with a header block and two sections:
-
-```
-4-Point Probe Summary
-Sample,<sample-name>
-User,<username>
-Model,<thin_film | semi_infinite | finite_thin | finite_alpha>
-Spacing s (cm),<value>
-Thickness t (cm),<value>
-Alpha,<value>
-
-Metric,Mean,StdDev
-Sheet Resistance (Ω/□),<mean>,<std>
-Resistivity (Ω·cm),<mean>,<std>
-Conductivity (S/cm),<mean>,<std>
-
-Per-Spot Results
-Spot,N,Rs Mean (Ω/□),Rs Std,Rs RSD%,ρ Mean (Ω·cm),ρ Std,σ Mean (S/cm),σ Std
-<spot-name>,<n>,...
-```
-
-The "Per-Spot Results" section is only written when ≥1 spot has been saved with the **Save Spot** button. When ≥2 spots are saved, an **Inter-spot Uniformity** block is appended:
-
-```
-Inter-spot Uniformity
-Rs Mean-of-Means (Ω/□),<value>
-Rs Std-of-Means (Ω/□),<value>
-Inter-spot RSD%,<value>
-```
-
-Mean/Std use `np.nanmean` / `np.nanstd(ddof=1)`; NaN and infinite values are written as the literal string `N/A`.
+For a film of several spots, **Export** on the four-point screen writes a table of the spots, `<map_id>_spots.csv`, and the figure, `<map_id>_<quantity>.svg` and `.png`, beside the runs.

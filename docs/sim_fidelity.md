@@ -159,11 +159,11 @@ the 100 Ω traces add about 0.15 Ω.
   on. A real one keeps its settings, and its output, between sessions; a test
   gets that with `FakeResourceManager.keep_instrument`.
 - **Drift, front-panel state, calibration data, saved setups.**
-- **Delta mode has no hardware trace.** The current-reversal path
-  (`+I → :READ? → −I → :READ? → +I`) is exercised by
-  `test_workers.py::test_four_point_delta_mode_alternates_polarity`. An
-  attempt at 10 kΩ hit the voltage limit on one polarity because of the lab's
-  Kelvin wiring, so that trace was not kept.
+- **Four-point with the current reversed has no trace among the fixtures.** It
+  ran on a 2400 and on the 2420 on 28 December 2026 at 0.5 mA. An attempt on the
+  2420 on 30 April 2026, at 10 kΩ, reached the voltage limit in the negative
+  direction only, and was put down to the wiring. That 2420 has since been found
+  not to hold a negative current on its low ranges, which looks the same.
 
 ## Faults on demand
 
@@ -195,14 +195,14 @@ The four ways a reading can say it ran into something, in a run at 10 V and a
 
 | Tier | Hardware required | Files | Pass count |
 |---|---|---|---|
-| Pure unit | No | `test_buffers.py`, `test_calculations.py`, `test_config.py`, `test_data_export.py`, `test_system_utils.py`, `test_widgets.py` | (existing) |
-| GUI smoke | No (offscreen Qt) | `test_gui_smoke.py` | (existing) |
+| Pure unit | No | `test_calculations.py`, `test_config.py`, `test_data_export.py` and others | |
+| The window | No | `desktop/e2e/`, the built app against the simulator in Chromium and WebKit | |
 | Trace replay | No | `test_fake_matches_hardware.py`, `test_community_traces.py` | every trace |
 | Simulator | No | `test_simulator.py` | what the traces do not reach |
 | SCPI wrapper | No | `test_instrument.py` | 21/21 |
-| Worker integration | No | `test_workers.py` | 17/17 |
+| Whole runs, setting to file | No | `test_run_modes.py`, `test_session_e2e.py` | |
 | Hardware quirks | Yes | `tests/hardware/test_quirk_triggers.py` | 6/6 on 2420 + 6/6 on 2400 (validated 2026-04-30) |
-| Bench check of the status word and the read-back | Yes | `scripts/bench_state.py` ([checklist](bench_state.md)); against the simulator in `test_bench_state.py` | not run yet |
+| Bench check of the status word and the read-back | Yes | `scripts/bench_state.py` ([checklist](bench_state.md)); against the simulator in `test_bench_state.py` | On a 2400 and a 2420, 28 December 2026 ([results](bench_state.md#on-the-bench-28-december-2026)) |
 | Hardware recapture | Yes | `tests/hardware/test_recapture_traces.py` | 29/29 on 2420 + 29/29 cross-model on 2400 (validated 2026-04-30); set `RESISTAMET_DUT_OHMS` to filter |
 
 The CI pipeline (`.github/workflows/`) runs the no-hardware tiers on

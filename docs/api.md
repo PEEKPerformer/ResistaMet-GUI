@@ -1,17 +1,17 @@
 # Backend API
 
-The measurement backend runs as a separate process (the *sidecar*) and is driven over localhost HTTP plus one WebSocket. The [desktop app](desktop.md) is one client of it; a script is another. The same run procedures execute under the PySide6 window, so a file written through the API is the same file (see [Data outputs](outputs.md)).
+The measurement backend runs as a separate process (the *sidecar*) and is driven over localhost HTTP plus one WebSocket. The [desktop app](desktop.md) is one client of it; a script is another. Both get the same runs and the same [data files](outputs.md).
 
-Status: everything on this page was exercised against the in-package simulator for this write-up. A frozen Windows build of the backend was driven against a Keithley 2420 on 2026-09-18 (identify, a resistance run, stop during settling, shutdown mid-run with the output confirmed off). The API is unversioned (`2.0-dev`) and may still change; there is no `/api/v1` prefix.
+The desktop app uses this API for everything it does, so what has [run on an instrument](tested.md) through the app has run through it. The API has no version of its own (`2.0-dev`), and a later release may change it: a script should name the version of ResistaMet it was written for.
 
 ## Starting the sidecar
 
 ```bash
-pip install -e ".[api]"          # fastapi, uvicorn, websockets
-python -m resistamet_gui.api --simulate --config config.json
+pip install -e .                 # in a checkout of the repository
+resistamet-api --simulate --config config.json
 ```
 
-The frozen build is the same program under the name `resistamet-api` (it ships inside the desktop app bundle). A source install has no `resistamet-api` command; use `python -m resistamet_gui.api`.
+`python -m resistamet_gui.api` is the same. So is the `resistamet-api` that is [inside the desktop app](troubleshooting.md#no-instruments-are-found): a script can start that one on a PC without Python packages.
 
 | Flag | Default | Meaning |
 |---|---|---|
@@ -100,7 +100,7 @@ A run started by any role but `ui` raises the [`safety_voltage_ack`](#prompts) p
 
 ### Who started a run
 
-`POST /session/start` stamps the role of the token that asked, as `started_by`, into the run's [`run_started`](#event-types) event, the [session status](#session-state) and the data file header (`# started_by: agent`; see [Data outputs](outputs.md#header-keys)). The request body cannot set it: a `started_by` field is refused with 422, as any unknown field is. `client` in the request says which program is asking; `started_by` says which role the server let in. Runs the PySide6 window starts do not go through the API and record no role.
+`POST /session/start` stamps the role of the token that asked, as `started_by`, into the run's [`run_started`](#event-types) event, the [session status](#session-state) and the data file header (`# started_by: agent`; see [Data outputs](outputs.md#header-keys)). The request body cannot set it: a `started_by` field is refused with 422, as any unknown field is. `client` in the request says which program is asking; `started_by` says which role the server let in.
 
 Cross-origin requests are accepted only from the desktop shell's origins (`tauri://localhost`, `http(s)://tauri.localhost`) and the UI dev server (`http://localhost:1420`, `http://127.0.0.1:1420`). That restricts browsers, not scripts.
 
@@ -154,7 +154,7 @@ One sidecar drives one instrument and one run at a time.
 
 ### An output left on
 
-The driver writes `~/.resistamet/output/<address>.json` before it sends `:OUTP ON` and deletes it when `:OUTP?` has answered 0. `identify` writes one as well when a 2400-series instrument says that its output is on and there was none: a hand at the front panel or another program turned it on. It is left on, the log says so (`output_found_on`), and `since` is null. A program that crashes or is killed in between, or a run that loses its link, leaves the file, so the next session still knows, whether it is this program started again, the PySide6 window or a script. `output_may_be_on` gives each such `address` and `since`, the time its output was turned on, or null where that is not known. An address somebody is using, that is whose [instrument lock](#the-instrument-lock) is held, is not listed; a run that starts on such an output lists it until its reset has turned it off.
+The driver writes `~/.resistamet/output/<address>.json` before it sends `:OUTP ON` and deletes it when `:OUTP?` has answered 0. `identify` writes one as well when a 2400-series instrument says that its output is on and there was none: a hand at the front panel or another program turned it on. It is left on, the log says so (`output_found_on`), and `since` is null. A program that crashes or is killed in between, or a run that loses its link, leaves the file, so the next session still knows, whether it is this program started again or a script. `output_may_be_on` gives each such `address` and `since`, the time its output was turned on, or null where that is not known. An address somebody is using, that is whose [instrument lock](#the-instrument-lock) is held, is not listed; a run that starts on such an output lists it until its reset has turned it off.
 
 The next `identify` or run at that address turns the output off. For an instrument that will not answer any more (switched off, moved), the `ui` role can say what the front panel shows with `POST /session/output-checked`. Nothing else removes an entry; it does not expire. Simulated runs keep theirs apart, in `output/simulated`.
 
@@ -230,7 +230,7 @@ When `config.json` or this PC's `machine.json` exists and cannot be read (a sync
 | `POST /settings/import/preview` | `{"path"}`: the full path of a version 1 `config.json` | `ImportOffer`: `operators` with each setting beside its present value, `addresses`, `current_address`, `left_out` with reasons, and the file's `sha256`. Nothing is changed. | 403 role is not `ui`; 422 not a file that can be used, with the reason |
 | `POST /settings/import` | `ImportChoice`: `path`, `sha256` from the offer, `operators` (`name`, `action` `add` or `overwrite`, `data_directory`), `address` (one of the offered, or null) | `ImportResult`: `operators`, `address`, `backups` | 403 role is not `ui`; 409 a run is on, the file changed since the offer, or an operator to `add` is already here; 422 something that was not offered; 500 not saved |
 
-The backend opens only the file it is given and never writes to it. All the operators are stored in one save or none is, and the settings files as they were are kept beside themselves as `….before-import-<UTC time>`. What is left out, and why, is in [Settings](settings.md#coming-from-version-1).
+The backend opens only the file it is given and never writes to it. All the operators are stored in one save or none is, and the settings files as they were are kept beside themselves as `….before-import-<UTC time>`. What is left out, and why, is in [Coming from version 1](from-version-1.md#bring-in-version-1-settings).
 
 ### Tests
 
@@ -272,7 +272,7 @@ Passing `visa_library` or `gpib_interface` tries a value before it is saved. The
 | `GET /results/summary` | query `path`, or `run_id`; neither: the current or last run. `first_rows`?: over the first N data rows only | `{"run_id", "path", "metadata", "end", "finalized", "unchanged", "rows", "columns", "compliance", "marks", "marks_total", "result"}`: the file as statistics. `unchanged` is whether it [is still what its run wrote](outputs.md#is-this-still-the-file-the-run-wrote), null when it has no checksum. `result` is the run's headline, with a unit on every number and a line saying what its uncertainties are ([MCP → Results](mcp.md#results)). A run is found by its id wherever its settings put the file | 400 path outside the data directory; 404 no such file, or a run id of another backend process; 415, 422 as `/results/file`; there is no limit on the size |
 | `GET /results/rows` | query `path`, `offset` (0; negative counts from the end), `rows` (50, max 500) | `{"path", "metadata", "end", "finalized", "columns", "units", "total_rows", "offset", "rows"}` | As `/results/summary` |
 | `GET /results/directory` | | `{"root", "exists", "separator"}` | |
-| `GET /results/runs` | query `user`? (without it everyone's), `q`? (words, each in the sample, operator, mode, test, day or file name), `mode`?, `test`? (a named test's id), `since`? (Unix time), `by_sample` (false), `offset` (0), `limit` (200, max 5000) | `{"runs", "total", "files", "unread", "missing"}`, newest first: a `RunEntry` per run with what it came out at ([contract](../contracts/results.schema.json)). Four-point runs of one map are one entry with the runs under `spots`. Answers within about a second whatever is still `unread`: ask again until it is 0. `missing` names data folders that are not there | |
+| `GET /results/runs` | query `user`? (without it everyone's), `q`? (words, each in the sample, operator, mode, test, day or file name), `mode`?, `test`? (a named test's id), `since`? (Unix time), `by_sample` (false), `offset` (0), `limit` (200, max 5000) | `{"runs", "total", "files", "unread", "missing"}`, newest first: a `RunEntry` per run with what it came out at ([contract](https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/contracts/results.schema.json)). Four-point runs of one map are one entry with the runs under `spots`. Answers within about a second whatever is still `unread`: ask again until it is 0. `missing` names data folders that are not there | |
 | `GET /results/run` | query `id`, a `RunEntry`'s or a run's path | `{"run", "summary", "text": null}`; `summary` as `/results/summary` gives it, null for a film | 400 path outside the data folders; 404 |
 | `POST /results/compare` | `{"ids": […]}`, 1 to 500 | `{"name", "unit", "samples", "n", "mean", "sd", "rsd_pct", "left_out", "runs"}`. A sample counts once: its runs are averaged first | As `/results/run`; 422 runs of different quantities |
 | `POST /results/table` | `{"ids": […]}`, query `user`? | The runs as CSV, a row each, with settings, file and the file's SHA-256 | As `/results/run` |
@@ -421,7 +421,7 @@ A backend started with `--simulate` writes the same header line and is otherwise
 
 ## The instrument lock
 
-Two processes interleaving SCPI on one GPIB address produce readings that look plausible and are not. Every ResistaMet process therefore takes an operating-system file lock per instrument address for the length of a run or an identify: `~/.resistamet/locks/<address with non-alphanumerics as _>.lock`, for example `GPIB0__24__INSTR.lock`. The PySide6 window, the sidecar and a script using `MeasurementSession` all use the same directory, so they exclude each other.
+Two processes interleaving SCPI on one GPIB address produce readings that look plausible and are not. Every ResistaMet process therefore takes an operating-system file lock per instrument address for the length of a run or an identify: `~/.resistamet/locks/<address with non-alphanumerics as _>.lock`, for example `GPIB0__24__INSTR.lock`. The sidecar and a script using `MeasurementSession` use the same directory, so they exclude each other. Version 1 does not take the lock.
 
 - `POST /session/start` takes the lock before it answers. If another process holds it, the call waits up to 3 s (a run releases its lock at the very end of cleanup, so a Start right after a Stop can legitimately find it held), then answers **409** with `"<address> is in use by another ResistaMet process"`, the program and its PID.
 - While the lock is held, a `.holder` file beside it names the program and its PID. It is only for the message; the lock alone decides.
@@ -442,7 +442,7 @@ If the run has not ended when that time is over (a VISA call that does not retur
 
 ## Example: ten samples from the simulator
 
-Needs `pip install -e ".[api]" httpx`. Run it in an empty directory: it creates `config.json` and `measurement_data/` there.
+Needs `pip install httpx` beside ResistaMet. Run it in an empty directory: it creates `config.json` and `measurement_data/` there.
 
 ```python
 """Start a simulated resistance run, read ten samples, stop."""
@@ -525,7 +525,7 @@ For real hardware, drop `--simulate`, set the address once (`PATCH /profiles/ali
 
 ## Without HTTP
 
-The API is a thin layer over `resistamet_gui.session.MeasurementSession`, which has no Qt and no web dependency:
+The API is a thin layer over `resistamet_gui.session.MeasurementSession`, which needs no web server:
 
 ```python
 from resistamet_gui.config import ConfigManager

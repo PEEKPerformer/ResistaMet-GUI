@@ -1,38 +1,66 @@
 # Troubleshooting
 
-Common failures and how to resolve them. If you hit a message not listed here, please [open an issue](https://github.com/PEEKPerformer/ResistaMet-GUI/issues) with the exact text.
+Look for the message on your screen with the search at the top. If it is not here, [ask for help](#ask-for-help).
 
-## Connection failures
+## The output may still be on
 
-### No instruments detected, or the scan list has no GPIB entry
+**You see:** *Output of GPIB0::24::INSTR may still be on. Check the front panel.* The lamp at the top says **Unknown**.
 
-**Symptom:** **Detect Devices** (PySide6) or **Find instruments** (desktop app, Settings ▸ Instrument) says VISA sees no resources, or lists only serial ports.
+**Do this first:** look at the instrument. If its OUTPUT light is on, press **OUTPUT** on its front panel. Then deal with the program.
 
-**Cause:** Either no VISA implementation loads, or one loads that has no driver for your GPIB adapter. The second is the normal state of a Mac with NI-VISA installed, and of a PC with NI-VISA but without NI-488.2.
+**Why:** the output was turned on, and the instrument has not said that it is off: the cable came out, the program or the PC stopped, or somebody pressed OUTPUT.
 
-**Fix:** Ask the backend what it has. No GUI and no development tools needed:
+**Then:** press **Turn it off**, which turns it off and asks the instrument, or **I checked, it is off** when you have looked. ResistaMet remembers such an output over a crash and a restart, and turns it off at the next run or question to that address.
 
-```bash
-python -m resistamet_gui.api --check-visa          # source install
-resistamet-api --check-visa                        # the frozen backend inside the desktop app
-resistamet-api --check-visa bus --visa-library @py # also list resources, through pyvisa-py
-```
+## The instrument does not answer
 
-It prints one JSON line: which VISA library answered and its version, whether the built-in NI GPIB-USB driver can load libusb, which NI adapters are on USB, and with `bus` the resource list. [GPIB → Diagnosing](gpib.md#diagnosing-with-check-visa) explains each field. Typical readings:
+<a id="connection-failures"></a>
 
-- `"ok": false`: no VISA implementation at all. Install NI-VISA (Windows) or use pyvisa-py.
-- `"kind": "ivi"` on a Mac: the vendor library was chosen and cannot see GPIB. Set the VISA backend to **pyvisa-py**.
-- `"ni_usb": {"available": false}`: libusb or pyusb is missing (`brew install libusb`, `pip install -e ".[usb]"`).
-- The adapter is under `adapters` but no `GPIB0::…::INSTR` under `resources`: the bus was scanned and nothing listened. Instrument power, cable, GPIB address on the front panel.
+### No instruments are found
+
+**You see:** the lamp says **Not connected**, and **Settings ▸ Instrument ▸ Find instruments** lists nothing, or only serial ports.
+
+**Why:** there is no VISA library, or there is one without a driver for your GPIB adapter. The second is so on a Mac with NI-VISA, and on a Windows PC with NI-VISA but without NI-488.2.
+
+**Do this:** go through [the driver for the instrument](installation.md#the-driver-for-the-instrument). If that does not help, ask the measuring program what it finds. It is inside the app:
+
+=== "Windows"
+
+    In PowerShell:
+
+    ```powershell
+    & "$env:LOCALAPPDATA\ResistaMet\resistamet-api\resistamet-api.exe" --check-visa bus
+    ```
+
+=== "Mac"
+
+    In Terminal:
+
+    ```bash
+    /Applications/ResistaMet.app/Contents/Resources/resistamet-api/resistamet-api --check-visa bus
+    ```
+
+=== "From the source"
+
+    ```bash
+    .venv/bin/resistamet-api --check-visa bus
+    ```
+
+It prints one line: which VISA library answered, which NI adapters are on USB, and what is on the bus. [Each field](gpib.md#diagnosing-with-check-visa) is explained. Typical answers:
+
+- `"ok": false`: no VISA library at all. On Windows, install NI-VISA.
+- `"kind": "ivi"` on a Mac: NI-VISA was taken, and it cannot see GPIB there. Set **Settings ▸ Instrument ▸ More ▸ VISA** to **pyvisa-py**.
+- `"ni_usb": {"available": false}`: right on Windows. From the source on a Mac or Linux, libusb or pyusb is missing (`brew install libusb`, `pip install -e ".[usb]"`).
+- The adapter is under `adapters` and there is no `GPIB0::…::INSTR` under `resources`: nothing answered on the bus. Check that the instrument is on, the cable, and the address on its front panel.
 
 ### What a failed connection says
 
-A run, a scan, an identify and `--check-visa` all name the fault the same way: what is wrong, what to check next, and what VISA does list. The raw error is in the log.
+The app says what is wrong and what to check. **What to check** in the bar at the top leads there.
 
-| Message | Cause | Check |
+| You see | Why | Do this |
 |---|---|---|
-| **No VISA library on this computer** | PyVISA found nothing that can open a bus | Windows: install [NI-VISA](https://www.ni.com/en/support/downloads/drivers/download.ni-visa.html) and restart. macOS, Linux: `pip install pyvisa-py`. |
-| **The chosen VISA library does not load** | The backend in Settings names a library that is missing | Choose another VISA backend. |
+| **No VISA library on this computer** | Nothing on this PC can open a connection | Windows: install [NI-VISA](https://www.ni.com/en/support/downloads/drivers/download.ni-visa.html) and restart |
+| **The chosen VISA library does not load** | The library chosen in Settings is not there | Choose another under **Settings ▸ Instrument ▸ More** |
 | **No GPIB adapter found** | VISA works and has no GPIB board | Plug the adapter in; on Windows install its driver (NI-488.2 for NI). NI-VISA on a Mac has no GPIB driver: choose **pyvisa-py** ([GPIB and VISA backends](gpib.md)). |
 | **There is no adapter GPIB1** | The board number in the address is another one than the adapter's | Correct the address; the message names the boards there are. |
 | **There is no serial port …** | The USB-serial adapter is unplugged, or its port changed | Plug it in and scan again. |
@@ -46,17 +74,13 @@ A run, a scan, an identify and `--check-visa` all name the fault the same way: w
 | **… stopped answering** | It had identified itself, then a command timed out | Switch the instrument off and on. |
 | **The link to … was lost** | The adapter left the USB bus | Cables. |
 
-In the PySide6 window, a run that finds nobody at the address is followed by a list of what VISA sees, so that another address can be picked at once. The address belongs to the computer and is kept between sessions.
-
 ### "… is in use by another ResistaMet process"
 
-**Symptom:** Start is refused with `GPIB0::24::INSTR is in use by another ResistaMet process`, and which one: `ResistaMet desktop app, PID 4312`. Through the API, `POST /session/start` answers 409 with that text after about 3 s.
+**You see:** *GPIB0::24::INSTR is in use by another ResistaMet process*, and which one: *ResistaMet desktop app, PID 4312*.
 
-**Cause:** The instrument lock. Every ResistaMet process (the PySide6 window, the desktop app's backend, a script) takes an operating-system file lock on the instrument address for the length of a run, so that two of them cannot interleave commands on one bus. The lock files are in `~/.resistamet/locks/` (on Windows under your user folder), one per address, for example `GPIB0__24__INSTR.lock`.
+**Why:** another window or a script of version 2 is measuring with this instrument. Two programs on one instrument give numbers that look right and are not, so only one may use it at a time.
 
-**Fix:** Stop the named program's run or close it. The operating system drops the lock the moment its holder exits, so there is never a stale lock to clean up, and deleting the `.lock` files does nothing. A Start pressed right after a Stop waits up to 3 s for the previous run to finish its cleanup before it gives this message.
-
-The lock only knows about ResistaMet.
+**Do this:** stop that run or close that program. There is nothing to clean up afterwards. The [lock](api.md#the-instrument-lock) knows version 2 only: not version 1, KickStart or LabVIEW.
 
 On a Mac or Linux PC using the built-in NI GPIB-USB driver, see also [A timeout takes about 20 s](#a-timeout-takes-about-20-s-although-5-s-was-asked) and [the hung adapter](#the-ni-gpib-usb-adapter-stops-answering).
 
@@ -94,130 +118,169 @@ With NI-VISA on Windows the adapter is driven by NI's software, not by this driv
 
 **Fix:** None needed. The reading is not affected, only how long a failure takes to report. Pressing Stop during the wait is honored once the read returns. If the delay is a nuisance while you hunt for the right GPIB address, use **Scan** instead of repeated connection attempts.
 
-## Compliance and reading anomalies
+## A reading or a result is not right
 
-### Compliance hit (readings show `NaN`)
+### The limit is reached
 
-**Symptom:** A V or I reading is missing (`NaN` in the file; `9.9e37` in files up to 2.0.0rc4), the `compliance` column in the CSV gets flagged, and the status bar reads `Compliance`.
+<a id="compliance-hit-readings-show-nan"></a>
 
-**Cause:** The measured quantity reached the compliance limit and the Keithley clamped it. For an over-range / compliance condition the 2400 family returns a sentinel, `9.9e37` or `9.91e37`, instead of a reading; ResistaMet flags the row and writes `NaN`.
+**You see:** the value as a bound, `≥ 5.00 kΩ`, and that the reading is at the limit. In the file the row is `V_COMP` or `I_COMP`.
 
-**Fix:** Raise the compliance setting for that channel, or lower the source level. If you intended to discover the compliance limit (e.g. you're tracing a diode breakdown), this is the expected behavior — just be aware that the rows with the sentinel are not real measurements.
+**Why:** the instrument reached the voltage or current limit you set before it reached the current or voltage you asked for. The reading is the limit and not the sample. It does not count in the mean.
 
-### A four-point spot is refused: "Spot '…' is off the sample"
+**Do this:** in this order:
 
-**Symptom:** A four-point run started with a spot position ends at once with `Spot 'edge-3' is off the sample: a probe tip is 0.42 tip spacings beyond the edge.` The run's end reason is `spot_refused`. No file is written and the instrument is never opened.
+1. Is a lead off, or the sample broken? An open circuit always goes to the limit.
+2. Lower the source, or raise the limit. A sample of 10 kΩ at 1 mA needs 10 V.
 
-**Cause:** With the position (`x_mm`, `y_mm`), the array angle and the probe spacing as given, at least one of the four tips lies on or outside the sample outline. The geometry factor diverges at the edge, so the run is refused before the output is turned on.
+### *Nothing seems to be connected at the front terminals*
 
-**Fix:** Check, in this order: the outline (`fpp_sample_shape` and its dimensions in **mm**; when the shape is `unbounded` the outline comes from `fpp_geometry` and `fpp_diameter_cm` in **cm**), that positions are measured from the **center** of the sample, the array angle (`fpp_array_angle_deg`, counterclockwise from +x, which is the rectangle's length direction), and `fpp_spacing_cm`. The four tips span 3 s along the array. See [Settings → Four-point sample outline](settings.md#four-point-sample-outline-and-spot-position).
+**Why:** the first readings look like an open circuit. A lead is off, or the leads are at the other side of the instrument.
 
-A spot *near* an edge is not refused. It runs with a warning such as `Spot 'east edge' is 5.8 tip spacings from the edge, where the geometry factor is 1.1 % off. … No position correction is applied (warned above 1 %).`, and the file records the size of the effect under [`spot.*`](outputs.md#spot-four-point-runs-that-carry-a-spot). Raise `fpp_edge_warn_pct` if the threshold is too strict for your work.
+**Do this:** check the leads. If they are at the back, press **Use rear next time** after the run, or choose **Rear** beside **Terminals** before the next one. The app never switches by itself.
 
-### 4PP run aborts immediately with "Power envelope exceeded"
+### *The two directions of the current disagree*
 
-**Cause:** The pre-flight check refused to start because the worst-case product `I_source × V_compliance` exceeds `fpp_power_stop_w` (default 100 mW). This protects tungsten-carbide probe tips from melting.
+**You see:** for example *680 Ω forward, 43.7 kΩ reversed*, in a four-point run that reads at +I and −I, or at a van der Pauw wiring. When at least half of the readings are like that, the run has no result.
 
-**Fix:** Either lower `I_source` (typical 100 µA is safe for unknown films), lower `V_compliance`, or — if you genuinely want to run with more power — raise `fpp_power_stop_w` in the 4PP tab Advanced section. The warn threshold (`fpp_power_warn_w`, default 10 mW) is non-blocking; only the stop threshold aborts.
+**Why:** a sample has the same resistance both ways. A difference this large is more than a thermal voltage makes. It is one of three:
 
-## Desktop app
+- a **contact** that is loose, or that conducts better one way;
+- the **sample**, if it has a junction in it;
+- the **instrument**, if it does not hold a negative current on that range.
 
-### "The measurement backend did not start"
+**Do this:** measure a resistor you know, with the same current and the same settings.
 
-**Symptom:** The desktop app opens on a card with this title and an error text instead of the measurement views.
+- *Its two directions agree:* the instrument is right. Clean and press the contacts, and measure again.
+- *Its two directions disagree as well:* it is not the sample. Try the next higher current range, for example 200 µA in place of 100 µA. If that is right, the source of the instrument is faulty on the lower range.
 
-**Cause:** The app's shell could not launch the Python backend or did not get its handshake. The text says which: `could not start the measurement backend (…)` (nothing to run at that path), `backend exited before its handshake` (it crashed on startup), `backend did not answer within 30 s`, or `backend handshake was not JSON`.
+**Take this seriously.** An instrument that loses a negative current can put far more through the sample than you set, up to the voltage limit. We have seen it on one 2420: asked for −100 µA on its 100 µA range, it drove about 6 mA through 680 Ω, until it reached the voltage limit. No warning bit was set and its own ammeter showed 70 µA. Positive currents, and negative ones on the 1 mA range, were right. Measuring in one direction only, it would never have been noticed.
 
-**Fix:** An installed build carries its own backend; reinstall if it is missing or damaged. From a source checkout the shell looks for, in order, `RESISTAMET_PYTHON`, a frozen `resistamet-api` next to the app, the repository's `.venv`, then `python3` on the PATH; the interpreter it finds needs the API extra (`pip install -e ".[api]"`). Run the same command by hand to see the traceback:
+**With such an instrument:** do not use the range that is faulty, write that on the instrument, and have it repaired or calibrated. Keep the voltage limit as low as the measurement allows: it is what limits the current through the sample. The [standard-resistor check](tests.md#standard-resistor-check) measures with a positive current and does not find this fault; a four-point run with **Read at +I and −I** on a known resistor does.
 
-```bash
-python -m resistamet_gui.api --port 0 --config config.json --no-watchdog
-```
+### Four-point values are negative
 
-### "Backend unreachable" / "The measurement backend is not answering"
+**Why:** the two sense leads are swapped, or one of them is off and its voltage drifts. The run warns once.
 
-**Symptom:** The chip in the top bar turns to **Backend unreachable**, a red notice appears in the view, and Start is disabled.
+**Do this:** check the plugs of the probe head. The outer tips carry the current (INPUT/OUTPUT HI and LO), the inner tips the voltage (4-WIRE SENSE HI and LO).
 
-**Cause:** The backend process is alive but not answering HTTP, for example because the PC has just woken from sleep and the connection has not recovered yet. The app polls every 2 s and the event stream reconnects by itself.
+### ρ is empty
 
-**Fix:** Press **Retry** in the notice.
+**Why:** the thickness is not known. Rs does not need it, ρ and σ do.
 
-### "The measurement backend has exited"
+**Do this:** enter **Thickness**. It can be typed in nm, µm, mm or cm.
 
-**Symptom:** A blocking alert with this title, the exit code (or "The process was killed"), and a **Restart backend** button.
+### A spot is off the sample
 
-**Cause:** The backend process ended without the app asking it to: a crash, or something killed it.
+**You see:** *Spot 'edge-3' is off the sample: a probe tip is 0.42 tip spacings beyond the edge.* Nothing was measured.
 
-**Fix:** Look at the instrument first. A backend that dies this way never sent `:OUTP OFF`, so the output is in whatever state it was; turn it off at the front panel if it is on. Expect the run's file to end without its `# --- run completed ---` block; it has every row up to that moment ([crash safety](outputs.md#csv-layout)). Then press **Restart backend**. The newest `backend-….log` in the app's log directory ([where](desktop.md#where-things-are)) has the traceback if it was a crash. A run is not lost when only the *window* is closed; see [Desktop app → Closing the window](desktop.md#closing-the-window).
+**Why:** with the place, the angle and the tip spacing you gave, a tip lies on or outside the edge of the film.
 
-## Plot / display
+**Do this:** check the size of the film, that the place is measured from its **middle**, the array angle, and the tip spacing. The four tips span three tip spacings.
 
-### Live plot is choppy or laggy
+A spot *near* an edge runs with a warning, for example *5.8 tip spacings from the edge, where the geometry factor is 1.1 % off*. The effect is not taken out of the number. **Mark edge effects above** sets when it warns.
 
-**Cause:** Sampling rate × plotting overhead exceeds what your CPU + Qt can keep up with. Usually only an issue above ~50 Hz on slower machines.
+### A four-point run does not start: too much power
 
-**Fix:** **Settings → Display → Enable Real-time Plots → False**. Data still streams to disk; the plot just stops updating. The buffer remains intact, so when you click Stop you can re-enable plots to inspect the full trace.
+**Why:** the current times the voltage limit is more than **Stop above** (100 mW).
 
-### "Run until stopped" trace is silently truncated
+**Do this:** lower the current or the voltage limit. Raise **Stop above** only if the film and the tips can take it. [Why there is a limit](concepts.md#probe-power-envelope)
 
-**Cause:** You have `Data Buffer Size` set to a finite cap (legacy default was 1000). Once the buffer fills, the oldest points are dropped from the *plot only* — the CSV still has every row.
+### The run ended as `state_mismatch`, or a setting did not take
 
-**Fix:** **Settings → Display → Data Buffer Size → 0** (or "Unlimited"). pyqtgraph downsamples on render so even a 17-hour run stays smooth. The new default is unlimited; existing configs override unless you reset.
+**Why:** the instrument reported something else than the run had asked for. Usually somebody pressed a key on its front panel, or it was switched off and on.
 
-## Data export
+**Do this:** the message names the setting. Leave the front panel alone and measure again. If it comes back, switch the instrument off and on. [What is compared](concepts.md#what-is-verified)
 
-### Settings dialog grays out the HDF5 option
+### The rate is lower than the one I set
 
-**Cause:** `h5py` isn't installed, and ResistaMet refuses to let you select a backend that will crash at runtime.
+**Why:** the readings take longer than that. NPLC, auto zero, the filter, offset compensation and reversing the current all cost time.
 
-**Fix:** `pip install h5py`, restart ResistaMet GUI.
+**Do this:** see [How fast it can measure](concepts.md#how-fast-it-can-measure).
 
-### `.csv.gz` files can't be opened in Excel
+### Start cannot be pressed
 
-**Cause:** Excel doesn't open gzipped CSVs directly. By default ResistaMet doesn't gzip — but you may have turned compression on.
+It has a dashed outline then, and the reason stands beside it. Press the reason to go to the field it speaks of.
 
-**Fix:** Either:
+## The program
 
-- **Settings → Output → Compression → Never** to stop producing `.csv.gz` going forward, or
-- Decompress an existing file with `gunzip path/to/file.csv.gz` (macOS / Linux) or 7-Zip (Windows), or
-- `pd.read_csv("file.csv.gz", comment="#")` works directly in pandas if you only need it programmatically.
+### *The measurement backend did not start*
 
-### CSV column header is missing in legacy mode
+The window is one program and the part that measures is another, called the backend. The window starts it.
 
-**Cause:** You're using the `csv+legacy_json` output format. In legacy mode the CSV has only a header row and data; metadata lives entirely in the `.json` file. This is intentional — the legacy format is unchanged from pre-2.0 ResistaMet for downstream pipeline compatibility.
+| The reason given | Why | Do this |
+|---|---|---|
+| *backend did not answer within 120 s* | The first start after an installation or an update is slow, while the system checks the new files | Press **Try again** |
+| *backend exited before its handshake* | It started and stopped | Look at the newest [log](#where-the-logs-are). Install the app again |
+| *could not start the measurement backend* | The file is missing, or a virus scanner has taken it | Look in the scanner's quarantine. Install the app again |
 
-**Fix:** Switch to `csv` (default) for the v2.0 unified-metadata format. Or use both — pipelines that need the JSON keep working, and human analysts get the metadata in the CSV header.
+### *The measurement backend is not answering*
+
+The backend is there and does not reply, for example because the PC has just been asleep. The window tries again every 2 s; **Try now** asks at once. During a run it says **Lost contact**: the output may still be on, and the run may still be going. Its rows are in the file.
+
+### *No reading for 0:12, with the output on*
+
+The run goes on and the readings have stopped coming. A slow drive or a network share for the data can do that, or an instrument that no longer answers. The run goes on by itself when it can. If it does not, press **Stop**, and look at the OUTPUT light of the instrument.
+
+### *The measurement backend has stopped*
+
+It crashed, or something ended it. **Look at the instrument first**: nobody has turned its output off. Then press **Start it again**.
+
+The file of the run has every row up to that moment and no results at its end. The newest [log](#where-the-logs-are) says what happened.
+
+### The window was closed during a run
+
+Nothing is lost. The app asks first, then stops the run, turns the output off and finishes the file. In the middle of a sweep leg this takes until the leg is over. [Closing the window](desktop.md#closing-the-window)
+
+### *The settings file cannot be read*
+
+`config.json` or `machine.json` is damaged, often because a sync program has copied half of it. No run starts, so that nobody measures with the wrong settings. Wait until the sync is done, or put a good copy back; the app looks again each time. Or press **Go on with the defaults**: these have no operators and not the address of your instrument. A copy of the file is kept.
+
+### *The chosen folder is not there*
+
+The [data folder](desktop.md#the-data-folder) is on a drive or a share that is not connected. This start uses `Documents/ResistaMet`. Connect the drive and start again, or choose another folder.
+
+## Files
+
+### Where are my files?
+
+**Settings ▸ Files** shows the folder. Without a choice of your own it is `Documents/ResistaMet/measurement_data/<your name>/`. After a run, **Open folder** opens it.
+
+### Excel shows everything in one column, or a wall of `#` lines
+
+The file is a CSV with commas. Its header lines begin with `#`; the table starts at the line with `elapsed_s`. In Excel use **Data ▸ From Text/CSV** with the comma as delimiter. Do not save over the original: Excel writes the numbers with fewer digits.
+
+### *The file was changed after the run*
+
+The file is not the one the run wrote: somebody saved it in Excel or an editor, or a copy lost its end. The app still reads it. If you have a backup of the original, use that. [How it knows](outputs.md#is-this-still-the-file-the-run-wrote)
+
+### `.csv.gz` files do not open
+
+Excel does not open compressed files. Unpack it with 7-Zip (Windows) or by a double click (Mac), and set **Settings ▸ Files ▸ Compress** to **Never**.
+
+### A file has no results at its end
+
+The run did not end in order: a crash, a power cut, or a full disk. The rows are right as far as they go.
 
 ## Simulator
 
-### `--simulate` works but I want to test against a different DUT
+`resistamet-api --simulate` runs against a simulated 2420 with 100 Ω. `--sim-resistance 1000` changes the sample, `--sim-lead-resistance 0.5` adds leads that only a 2-wire reading includes. The [practice instrument](quickstart.md#without-an-instrument) of the app always has 100 Ω.
 
-**Fix:** Pass `--sim-resistance R_ohms` to advertise a different DUT. Examples:
+It follows recordings of a 2400 and a 2420, and the manual where there is none. [What it does and does not do](sim_fidelity.md)
 
-```bash
-resistamet-gui --simulate --sim-resistance 1000      # 1 kΩ DUT
-resistamet-gui --simulate --sim-resistance 1e6        # 1 MΩ DUT
-resistamet-gui --simulate --sim-lead-resistance 0.5   # 0.5 Ω that only a 2-wire reading includes
-resistamet-gui --simulate --sim-model 2410            # advertise as a 2410
-resistamet-gui --simulate --sim-noise-rsd 1e-3       # add 0.1% Gaussian noise
-```
+## Ask for help
 
-By default the simulator returns perfect Ohm's-law readings (`--sim-noise-rsd 0.0`); pass a non-zero RSD to inject Gaussian noise on the measured side of each reading. See [Simulator Fidelity](sim_fidelity.md) for what's modeled and what isn't.
+### Where the logs are
 
-### Simulator behaves slightly differently from my real Keithley
+**Settings ▸ About** shows the folder. Each start writes one file, `backend-<number>.log`, and the newest ten are kept. The **Log** in the window has what the run said.
 
-**Cause:** Most likely. The in-package simulator follows captured SCPI traces from a specific 2420 + 2400 pair (firmware C30) and, where there is none, the manual. Some behavior is simplified.
+### What to send
 
-**Fix:** See [Simulator Fidelity](sim_fidelity.md) for what's validated and what's known to differ. If you find a divergence we don't document, please run `scripts/community_capture.py` against your instrument and [open an issue](https://github.com/PEEKPerformer/ResistaMet-GUI/issues) with the trace attached.
+[Open an issue](https://github.com/PEEKPerformer/ResistaMet-GUI/issues/new/choose) with:
 
-## Catch-all: anything else
+- the version from **Settings ▸ About**, and Windows or macOS
+- the model and firmware of the instrument, from **Settings ▸ Instrument**
+- the exact words of the message, and what you did before it
+- the newest log, and the data file if it is about a number
 
-If the error message doesn't match anything here:
-
-1. Get the full traceback. The PySide6 app writes `~/.resistamet/logs/resistamet_<date>.log` and prints the same lines to the terminal it was started from, so `resistamet-gui` from a terminal shows them live. The backend logs to its stderr (`python -m resistamet_gui.api … 2> backend.log`). An installed desktop app redirects its backend's stderr to a file per launch, `backend-<milliseconds since 1970>.log`, in the app's log directory (see [Desktop app → Where things are](desktop.md#where-things-are)), and keeps the newest ten; the **Log** panel at the bottom of the window holds the run's messages.
-2. [Open an issue](https://github.com/PEEKPerformer/ResistaMet-GUI/issues/new/choose) with:
-    - ResistaMet GUI version (`resistamet-gui --version`)
-    - OS + Python version
-    - Keithley model + firmware (from `*IDN?`, surfaced in the status bar after Test Connection)
-    - The exact error text and the relevant log excerpt
-    - The exact steps that produced the error
+Issues are public. Logs and data files have the names of operators and samples in them, and the paths of your folders: take out what others must not see.

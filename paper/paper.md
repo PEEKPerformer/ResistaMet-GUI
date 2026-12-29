@@ -48,7 +48,7 @@ Most per-mode SCPI sequences were tested and corrected against a live Keithley 2
 
 The 4PP mode implements ASTM F84-02's correction-factor decomposition $F = F_2 \cdot F(w/S) \cdot F_T$ [@astm_f84; @smits1958] with unit tests pinned to the standard's tabulated reference values for finite sample diameter, thickness (out to $w/S = 2.0$), and temperature (n- and p-type silicon). The van der Pauw worker implements F76-08 Method A [@astm_f76] as a state machine that emits `geometry_ready`, blocks on a `threading.Event` while the user reconnects four corner clips, sources +I and −I, and enforces `:OUTP OFF` between geometries. F76 §11.1's homogeneity gate runs against the eight resulting voltages. Standards are enforced in software with sensible defaults while still exposing raw per-reading values, so users can run their own calculations when needed.
 
-![ResistaMet GUI four-point-probe tab: live readout, per-spot statistics panel, and sheet-resistance histogram populated from a multi-spot survey. The Advanced panel exposes ASTM F84 correction factors, current-reversal (delta) mode, and the probe-power safety envelope.](../docs/screenshots/04_four_point_probe.png){#fig:fpp width=90%}
+![ResistaMet GUI four-point-probe tab: live readout, per-spot statistics panel, and sheet-resistance histogram populated from a multi-spot survey. The Advanced panel exposes ASTM F84 correction factors, current-reversal (delta) mode, and the probe-power safety envelope.](four_point_probe.png){#fig:fpp width=90%}
 
 # Validation
 

@@ -36,7 +36,7 @@ desktop/
 
 - Node 20+ and npm
 - Rust (`rustup`, stable) — <https://rustup.rs>
-- The Python backend in a venv at the repo root (`pip install -e ".[dev,api]"`)
+- The Python backend in a venv at the repo root (`pip install -e ".[dev]"`)
 
 ## Develop
 
@@ -50,7 +50,7 @@ RESISTAMET_SIMULATE=1 npm run tauri dev
 order: `RESISTAMET_PYTHON`, a frozen `resistamet-api` in the bundle's resources
 or beside the executable, the repo's `.venv`, then `python3` on PATH. In a
 source checkout it runs with the repo as working directory and its
-`config.json`, so it shares profiles and `measurement_data` with the PySide6 app.
+`config.json`.
 `RESISTAMET_SIMULATE=1` runs against the in-package simulator.
 
 To work on the UI in a plain browser instead, start the backend yourself and
@@ -123,6 +123,16 @@ npm run e2e:visual                    # after: compare, diffs in test-results-vi
 RECORD=1 npm run e2e:visual -- -u     # when the API changed: record the runs again
 ```
 
+## The pictures in the documentation
+
+```bash
+npm run docs:pictures                 # takes them all again, into ../docs/screenshots
+```
+
+`e2e/docs/pictures.spec.ts` plays each scene on a simulated instrument, with a
+clock and a scatter of its own, so that the same words and numbers come out
+every time. Run it after a change to a screen and look at the difference in git.
+
 ## Types from the contract
 
 `npm run gen:types` regenerates `src/generated/*.ts` from
@@ -135,7 +145,7 @@ types so a backend rename is a compile error.
 ## Packaging
 
 The backend is frozen with PyInstaller (`resistamet-api.spec` at the repo root,
-one-dir, no Qt) into `desktop/sidecar/resistamet-api`, which
+one-dir) into `desktop/sidecar/resistamet-api`, which
 `tauri.conf.json` bundles as a resource:
 
 ```bash
@@ -205,6 +215,5 @@ whether it opened. A run does not connect through it yet: connecting still
 looks for the address in the resource list, and pyvisa-py lists nothing
 behind a Prologix adapter. Tested against a scripted stand-in only.
 
-The NI driver has been written from the protocol specification and tested
-against a scripted fake only; its first run on a real adapter is still to
-come.
+What of this has run on a real instrument is in
+[What has been tested](../docs/tested.md) and [gpib.md](../docs/gpib.md).

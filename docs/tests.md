@@ -1,8 +1,20 @@
 # Tests
 
-A mode says what the instrument does: source a current, sweep a voltage. A test says what the measurement is for. It takes one of the modes and adds the settings the question needs, the reason for each, the checks worth making first, and the calculation at the end. The plain modes are still there; a run without a test is a *Manual* run, and nothing about it has changed.
+A **test** is a measurement made ready for a purpose. It takes one of the six measurements and brings the settings the purpose needs, the reason for each, some checks, and the calculation at the end. The tests stand at the top of the list on the left; the plain measurements are under **Manual**.
 
-The desktop app lists them in its rail, over the plain modes, and shows a test on its mode's own screen: what it presets and why, what its checks find, its result as it comes, and the result first when the run ends. They can also be run through the [API](api.md#tests). The PySide6 window has the plain modes only.
+| Test | Use it to | Based on |
+|---|---|---|
+| [Film sheet resistance (four-point)](#film-sheet-resistance-four-point) | measure the sheet resistance of a film at one place | Four-point probe |
+| [Van der Pauw (F76)](#van-der-pauw-f76) | measure a film of any outline through four contacts on its edge | van der Pauw |
+| [I-V / contact check](#i-v-contact-check) | see whether your contacts follow Ohm's law | I-V sweep |
+| [Resistance over time](#resistance-over-time) | follow a resistance and get its change from start to end | Resistance |
+| [Piezoresistive response](#piezoresistive-response) | get a gauge factor from steps of strain, at a constant current | Resistance, 4-wire |
+| [Piezoresistive response, constant voltage](#piezoresistive-response-constant-voltage) | the same at a constant voltage | Voltage source, 2-wire |
+| [Standard-resistor check](#standard-resistor-check) | check the instrument against a resistor you know | Resistance |
+
+**To run one:** choose it on the left, fill in what it asks for beside the sample's name, and press **Start**. The key that says, for example, **3 preset settings** shows what it has set and why. You can change any of it: the change is named before the start and written into the file with both values.
+
+They can also be run from a [script](api.md#tests).
 
 ## What a test does to a run
 

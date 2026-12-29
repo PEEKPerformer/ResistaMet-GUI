@@ -10,7 +10,7 @@ const viewport = { width: 1440, height: 900 };
 
 export default defineConfig({
   testDir: "e2e",
-  testIgnore: "visual/**",
+  testIgnore: ["visual/**", "docs/**"],
   globalSetup: "./e2e/harness/build.ts",
   fullyParallel: true,
   workers: 2,

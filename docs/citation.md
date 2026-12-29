@@ -1,10 +1,8 @@
 # Citation
 
-If you use ResistaMet GUI in your research, please cite it.
+If you use ResistaMet in your research, please cite it. **Settings ▸ About** has the citation ready to copy.
 
-## Concept DOI (recommended for most citations)
-
-The **concept DOI** always resolves to the latest archived version on Zenodo:
+## The program
 
 ```
 Ferland, B. (2026). ResistaMet GUI: An Open-Source Electrical Measurement Suite
@@ -13,9 +11,13 @@ for Keithley 2400-family Sourcemeters [Software]. Zenodo. https://doi.org/10.528
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.19919751.svg)](https://doi.org/10.5281/zenodo.19919751)
 
-## Per-version DOI (for reproducibility-critical citations)
+This DOI stands for all versions and leads to the newest one.
 
-Each tagged release also gets its own DOI. To cite a specific version (recommended when reproducibility matters), browse the **Versions** sidebar on the [Zenodo record](https://doi.org/10.5281/zenodo.19919751) and use that release's DOI.
+## The exact version
+
+Results can differ between versions ([an example](from-version-1.md#what-is-measured-differently)), so name the one you measured with. It is in every data file as `software_version`, and in **Settings ▸ About**. Each release has a DOI of its own: open the [Zenodo record](https://doi.org/10.5281/zenodo.19919751) and choose it under **Versions**.
+
+In a methods section, for example: *Sheet resistance was measured with a Keithley 2420 and ResistaMet 2.0.0 (four-point probe, ASTM F84 correction for the sample diameter, current 100 µA in both directions, 20 readings per spot).*
 
 ## BibTeX
 
@@ -31,9 +33,9 @@ Each tagged release also gets its own DOI. To cite a specific version (recommend
 }
 ```
 
-A machine-readable [`CITATION.cff`](https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/CITATION.cff) lives in the repo. GitHub auto-renders a **"Cite this repository"** button from it.
+[`CITATION.cff`](https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/CITATION.cff) has the same for programs; GitHub makes **Cite this repository** from it.
 
-## Published work using ResistaMet GUI
+## Published work that used ResistaMet
 
 **Bandara, Liu, Ferland, Mahmoudi, Adamson.** *Moisture-driven electric power generation using graphene-based hydrogels for sustained power output and self-powered sensing.* *Journal of Materials Chemistry A* **14**(26), 16724–16734 (2026). [DOI: 10.1039/D5TA09936F](https://doi.org/10.1039/D5TA09936F).
 

@@ -13,4 +13,5 @@ sidecar/resistamet-api/*
 test-results/
 playwright-report/
 test-results-visual/
+test-results-docs/
 e2e/visual/.baselines/

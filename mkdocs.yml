@@ -39,23 +39,38 @@ nav:
   - Home: index.md
   - Get started:
     - Installation: installation.md
-    - Quick Start: quickstart.md
-  - Reference:
-    - Concepts & glossary: concepts.md
+    - Quick start: quickstart.md
+    - Coming from version 1: from-version-1.md
+  - Use it:
+    - The app, screen by screen: desktop.md
     - Tests: tests.md
     - Settings: settings.md
-    - Data outputs: outputs.md
-    - VISA backends and GPIB adapters: gpib.md
-    - Desktop app: desktop.md
+    - Data files: outputs.md
+    - Concepts: concepts.md
+    - Troubleshooting: troubleshooting.md
+  - Script it:
     - Backend API: api.md
     - AI agents (MCP): mcp.md
-    - Troubleshooting: troubleshooting.md
+  - Judge it:
+    - What has been tested: tested.md
+    - VISA backends and GPIB adapters: gpib.md
     - Simulator fidelity: sim_fidelity.md
     - Bench check: bench_state.md
   - Citation: citation.md
   - Contributing: https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/CONTRIBUTING.md
   - Changelog: https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/CHANGELOG.md
   - Issues: https://github.com/PEEKPerformer/ResistaMet-GUI/issues
+
+not_in_nav: |
+  design/
+
+# With --strict, a link to a page or a heading that is not there fails the build.
+validation:
+  links:
+    not_found: warn
+    anchors: warn
+    absolute_links: warn
+    unrecognized_links: warn
 
 markdown_extensions:
   - admonition
