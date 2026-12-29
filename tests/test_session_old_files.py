@@ -71,6 +71,18 @@ def test_their_numbers_are_worked_out_like_any_run_s():
     assert (current['n'], current['mean']) == (2, pytest.approx(0.011))
 
 
+@pytest.mark.parametrize('header, name, mode, quantity', [
+    # 1.2.0 named a four-point run as a current source.
+    ('# Mode,Four-Point Probe\n', '1756123200_film_7_ISRC_1.00mA.csv', 'four_point', 'Sheet resistance'),
+    ('# Mode,Current Source\n', '1756123200_film_7_ISRC_1.00mA.csv', 'source_i', 'Voltage'),
+    ('', '1756123200_film_7_4PP_1.00mA.csv', 'four_point', 'Sheet resistance')])
+def test_the_header_says_what_was_measured_and_the_name_where_it_does_not(tmp_path, header, name, mode, quantity):
+    path = tmp_path / name
+    path.write_text(OLDEST.replace('# Test Current', header + '# Test Current'), encoding='utf-8')
+    run, _ = read_run(path, 'Ana', 1, 0.0)
+    assert (run.mode, run.figure.name) == (mode, quantity)
+
+
 def test_a_file_that_says_its_mode_is_not_told_another():
     assert summarise(io.StringIO('# mode: resistance\nelapsed_s,R_ohm\n0,5\n'), mode='sweep')['result']['mode'] == 'resistance'
 

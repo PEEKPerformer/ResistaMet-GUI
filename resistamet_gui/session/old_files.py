@@ -18,6 +18,9 @@ OLD_BLOCK = '### METADATA START ###'
 _KEYS = {'User': 'user', 'Sample Name': 'sample', 'Start Time (Human Readable)': 'started_at',
          'End Time (Human Readable)': 'ended_at'}
 
+_MODE_NAMES = {'Resistance Measurement': 'resistance', 'Voltage Source': 'source_v',
+               'Current Source': 'source_i', 'Four-Point Probe': 'four_point'}
+
 _SAME = {'Timestamp (Unix)': 'timestamp', 'Elapsed Time (s)': 'elapsed_s',
          'Compliance Status': 'compliance', 'Event': 'event'}
 _BY_MODE = {
@@ -49,6 +52,9 @@ def old_metadata(lines: Iterable[str]) -> Dict[str, Any]:
         if len(cells) == 2 and cells[0].startswith('# '):
             key = cells[0][2:]
             found[_KEYS.get(key, key)] = cells[1] if key in _KEYS else _parse_scalar(cells[1])
+    # Four-point files of 1.2.0 have ISRC in their names; the header knows better.
+    if found.get('Mode') in _MODE_NAMES:
+        found['mode'] = _MODE_NAMES[found['Mode']]
     return found
 
 
