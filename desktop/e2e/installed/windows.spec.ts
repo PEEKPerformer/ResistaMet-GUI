@@ -77,16 +77,36 @@ async function files(folder: string, ending: string): Promise<string[]> {
   return names.filter((name) => name.endsWith(ending)).map((name) => join(folder, name));
 }
 
+test.beforeAll(async () => {
+  // GitHub's user is an administrator, and for one WebView2 takes no arguments
+  // from the environment, only from the machine's policies.
+  const policy = "HKLM\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments";
+  await run("reg", ["add", policy, "/v", "resistamet-desktop.exe", "/d", `--remote-debugging-port=${PORT}`, "/f"]);
+});
+
+// First, on a machine that has had neither: this one goes where the other was.
+test("the package for all users of a PC installs, starts and is removed", async () => {
+  const folder = join(ProgramFiles, "ResistaMet");
+  const exe = join(folder, "resistamet-desktop.exe");
+  await mkdir(SHOTS, { recursive: true });
+  await run("msiexec", ["/i", MSI, "/qn", "/norestart", "/l*v", join(SHOTS, "msi.log")]);
+  expect(existsSync(exe)).toBe(true);
+  // Nobody may write where it lies: what it keeps is in the user's folders.
+  const { app, browser } = await start(exe);
+  await app.page.screenshot({ path: join(SHOTS, "10-for-all-users.png") });
+  await closeWindow();
+  await expect.poll(running, { timeout: 60_000 }).toEqual([]);
+  await browser.close();
+  await run("msiexec", ["/x", MSI, "/qn", "/norestart"]);
+  expect(existsSync(exe)).toBe(false);
+});
+
 test("the app is installed, measures, is closed in a run, updated and removed", async () => {
   await mkdir(SHOTS, { recursive: true });
   const shot = (app: App, name: string) => app.page.screenshot({ path: join(SHOTS, `${name}.png`) });
   const data = join(USERPROFILE, "Documents", "ResistaMet");
 
   await test.step("install", async () => {
-    // GitHub's user is an administrator, and for one WebView2 takes no arguments
-    // from the environment, only from the machine's policies.
-    const policy = "HKLM\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments";
-    await run("reg", ["add", policy, "/v", "resistamet-desktop.exe", "/d", `--remote-debugging-port=${PORT}`, "/f"]);
     await run(SETUP, ["/S"]);
     await expect.poll(() => existsSync(EXE) && existsSync(BACKEND), { timeout: 120_000 }).toBe(true);
   });
@@ -189,19 +209,4 @@ test("the app is installed, measures, is closed in a run, updated and removed", 
     expect(await files(data, ".csv")).toHaveLength(RUNS + 1);
     expect(await files(APPDATA, "config.json").then((all) => all.filter((file) => file.includes("resistamet")))).toHaveLength(1);
   });
-});
-
-test("the package for all users of a PC installs, starts and is removed", async () => {
-  const folder = join(ProgramFiles, "ResistaMet");
-  const exe = join(folder, "resistamet-desktop.exe");
-  await run("msiexec", ["/i", MSI, "/qn", "/norestart"]);
-  expect(existsSync(exe)).toBe(true);
-  // Nobody may write where it lies: what it keeps is in the user's folders.
-  const { app, browser } = await start(exe);
-  await app.page.screenshot({ path: join(SHOTS, "10-for-all-users.png") });
-  await closeWindow();
-  await expect.poll(running, { timeout: 60_000 }).toEqual([]);
-  await browser.close();
-  await run("msiexec", ["/x", MSI, "/qn", "/norestart"]);
-  expect(existsSync(exe)).toBe(false);
 });
