@@ -357,6 +357,25 @@ def test_the_output_is_confirmed_off_after_a_read_that_ended_the_run(run, mode):
     assert not outcome.ended['ok'] and outcome.ended['output_verified']
 
 
+@pytest.mark.parametrize('mode, settings', [('source_v', {}), ('vdp', {}), ('sweep', SWEEP)])
+def test_only_a_reading_is_waited_for_as_long_as_a_reading_takes(run, mode, settings):  # noqa: F811
+    """An instrument that no longer answered was given as long for each question
+    and command that turns its output off and finds out whether it is: 7 s at
+    10 PLC averaged ten times, in a sweep the time of a whole leg."""
+    given = {'reading': set(), 'other': set()}
+
+    def before(dev):
+        for name in ('write', 'query'):
+            def noted(cmd, real=getattr(dev, name)):
+                given['reading' if cmd == ':READ?' else 'other'].add(dev.timeout)
+                return real(cmd)
+            setattr(dev, name, noted)
+    outcome = run(mode, before=before, nplc=10.0, filter_enabled=True, filter_count=10, **settings)
+    assert outcome.ended['output_verified'] is True
+    assert min(given['reading']) > 7000
+    assert given['other'] == {5000}
+
+
 def test_the_local_key_changes_one_setting_by_itself(run):  # noqa: F811
     """...which is not to end a run whose retry cleared the key's bit."""
     def hand(dev):

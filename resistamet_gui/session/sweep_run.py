@@ -289,7 +289,7 @@ class SweepRun:
         the sweep. Best effort: the shutdown reads the output state back
         whatever happens here.
         """
-        for action in (lambda: self._keithley.dev.clear(),
+        for action in (lambda: self._keithley.clear(),
                        lambda: self._keithley.write(":ABOR")):
             try:
                 action()
