@@ -5,9 +5,9 @@
 
 import { useEffect, useState } from "react";
 import { useApi } from "../../app/AppContext";
-import { changeRefusal, isAbsolutePath, needsReload, type DataFolderState } from "../../lib/dataFolder";
+import { changeRefusal, isAbsolutePath, type DataFolderState } from "../../lib/dataFolder";
 import { invokeShell } from "../../shell/tauri";
-import { setDataFolder, useDataFolder } from "../../state/dataFolder";
+import { changeDataFolder, useDataFolder } from "../../state/dataFolder";
 import { useSession } from "../../state/session";
 import { useUi } from "../../state/ui";
 import { Dialog, Key, Notice, Reason, TextField } from "../../ui";
@@ -39,13 +39,8 @@ export function useFolderChoice(state: DataFolderState) {
     /** Resolves once it is stored; `done` is not called if the page reloads. */
     store: (done?: () => void) =>
       ask("store", async () => {
-        // Asked now, not read off the screen: the restart would stop a run.
-        const refused = changeRefusal(await api.status().catch(() => null));
-        if (refused !== null) throw new Error(refused);
-        const next = await invokeShell<DataFolderState>("set_data_folder", { path: target });
         // Another backend: a reload is how the app learns its URL and token.
-        if (needsReload(state, next)) return window.location.reload();
-        setDataFolder(next);
+        if (await changeDataFolder(api, state, target)) return window.location.reload();
         done?.();
       }),
   };
