@@ -19,8 +19,6 @@ from resistamet_gui.safety import silence_for_today
 from resistamet_gui.session.emitter import ListSink
 from resistamet_gui.session.manager import MeasurementSession
 
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-
 PAIRS = FPP_AUTOSELECT_PROBE_DISCARD_CYCLES + FPP_AUTOSELECT_PROBE_CYCLES
 
 

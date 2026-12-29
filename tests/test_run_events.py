@@ -3,11 +3,7 @@
 These drive the procedures directly with a list sink — no Qt, no QThread — so
 the event stream is what is under test rather than the adapter.
 """
-import os
-
 import pytest
-
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from resistamet_gui.session.continuous_run import ContinuousRun
 from resistamet_gui.session.control import RunControl

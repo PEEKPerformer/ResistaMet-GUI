@@ -30,7 +30,6 @@ keywords = [
 ]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
-    "Environment :: X11 Applications :: Qt",
     "Intended Audience :: Science/Research",
     "Intended Audience :: Education",
     "License :: OSI Approved :: MIT License",
@@ -49,12 +48,9 @@ classifiers = [
     "Topic :: System :: Hardware",
 ]
 dependencies = [
-    "PySide6>=6.5.0",
     "pyvisa>=1.11.0",
     "pyvisa-py>=0.5.0",
     "numpy>=1.19.0",
-    "matplotlib>=3.3.0",
-    "pyqtgraph>=0.13.0",
     "pyserial>=3.4",
     "pydantic>=2.0",
 ]
@@ -91,9 +87,6 @@ mcp = [
     "httpx2>=2.10; python_version >= '3.10'",
 ]
 
-[project.scripts]
-resistamet-gui = "resistamet_gui.__main__:main"
-
 [project.urls]
 Homepage = "https://github.com/PEEKPerformer/ResistaMet-GUI"
 Repository = "https://github.com/PEEKPerformer/ResistaMet-GUI"
@@ -103,11 +96,6 @@ Releases = "https://github.com/PEEKPerformer/ResistaMet-GUI/releases"
 
 [tool.setuptools.packages.find]
 include = ["resistamet_gui*"]
-
-[tool.setuptools.package-data]
-# Ship the logo / window-icon assets inside the wheel so app_icon() finds
-# them after a plain `pip install` (not just from a source checkout).
-resistamet_gui = ["assets/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

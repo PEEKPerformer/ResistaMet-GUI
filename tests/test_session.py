@@ -4,7 +4,6 @@ No Qt anywhere — this is the path the API sidecar and the MCP layer will use.
 """
 import copy
 import json
-import os
 import re
 import threading
 import time
@@ -19,8 +18,6 @@ from resistamet_gui.safety import silence_for_today
 from resistamet_gui.session import manager
 from resistamet_gui.session.emitter import ListSink
 from resistamet_gui.session.manager import MeasurementSession, SessionBusy
-
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 
 @pytest.fixture
@@ -842,14 +839,6 @@ class TestPromptTimeout:
 
         assert _wait_for(lambda: sink.of_type('sample'))
         session.stop()
-
-    def test_the_qt_path_has_no_timeout(self, fake_rm, tmp_path):
-        """An operator at the bench is allowed to take as long as they like."""
-        from resistamet_gui.workers import VdpMeasurementWorker
-
-        worker = VdpMeasurementWorker('wafer1', 'alice', {'measurement': {}, 'file': {},
-                                                            'display': {}, 'output': {}})
-        assert worker._run._prompt_timeout_s is None
 
 
 class TestPauseClock:

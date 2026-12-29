@@ -394,35 +394,6 @@ def _go_on(client):
     return False
 
 
-class TestThePySide6Worker:
-    """Its window asks before the start, by what it knows of the instrument."""
-
-    @pytest.mark.parametrize('go_on', [True, False])
-    def test_it_asks_again(self, qapp, fake_rm, tmp_path, go_on):
-        from resistamet_gui.workers import MeasurementWorker
-        fake_rm._idn = M2450
-        settings = copy.deepcopy(DEFAULT_SETTINGS)
-        settings['measurement'].update({**SWEEP, 'settling_time': 0.0, 'nplc': 0.1})
-        settings['file']['data_directory'] = str(tmp_path)
-        worker = MeasurementWorker('sweep', 'film', 'alice', settings,
-                                   known_instrument=limits_of(_MODELS['2420']))
-        asked = []
-
-        def answer(detail):
-            asked.append((detail['voltage_v'], _was_on(fake_rm)))
-            worker.voltage_respond(go_on)
-        worker.voltage_question.connect(answer)
-        worker.start()
-        deadline = time.time() + 10
-        while worker.isRunning() and time.time() < deadline:
-            qapp.processEvents()
-            time.sleep(0.01)
-        worker.stop_measurement()
-        assert worker.wait(5000)
-        assert asked == [(210.0, False)]
-        assert _was_on(fake_rm) is go_on
-
-
 class TestTheProtection:
     """The run holds the output itself, where the model can."""
 
