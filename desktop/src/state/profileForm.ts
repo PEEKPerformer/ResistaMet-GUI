@@ -61,9 +61,13 @@ function update(username: string, change: Partial<FormState>): void {
 /** Read the profile. What it was on opening is forgotten with `opening`. */
 export async function readProfile(api: StoreClient, username: string, opening = false): Promise<void> {
   if (opening) update(username, { before: {}, storedAt: null });
+  const { storedAt } = formOf(username);
   try {
     const stored = await api.profile(username);
-    const { edits } = formOf(username);
+    const form = formOf(username);
+    // The reply to a change has the whole profile too, and is newer.
+    if (form.storing || form.storedAt !== storedAt) return;
+    const { edits } = form;
     let left: Sections = {};
     for (const { section, key, value } of listed(edits)) left = withEdit(left, stored, section, key, value);
     update(username, { stored, edits: left, ...(Object.keys(left).length === 0 ? { error: null, issues: [] } : {}) });
@@ -86,7 +90,9 @@ export async function change(api: StoreClient, username: string, changes: readon
   let { edits, before } = form;
   for (const { section, key, value } of changes) {
     const was = before[section] !== undefined && key in before[section] ? before[section][key] : form.stored[section]?.[key];
-    edits = withEdit(edits, form.stored, section, key, value);
+    // While a change is on its way what is stored is about to be another value:
+    // putting back the one before is then a change too.
+    edits = form.storing ? { ...edits, [section]: { ...edits[section], [key]: value } } : withEdit(edits, form.stored, section, key, value);
     // Put back: no longer a change to speak of.
     before = same(was, value) ? withoutKey(before, section, key) : { ...before, [section]: { ...before[section], [key]: was } };
   }
@@ -100,22 +106,25 @@ export async function change(api: StoreClient, username: string, changes: readon
 export async function store(api: StoreClient, username: string): Promise<void> {
   if (formOf(username).storing) return;
   update(username, { storing: true });
-  try {
-    for (;;) {
-      const sent = formOf(username).edits;
-      if (listed(sent).length === 0) {
-        update(username, { error: null, issues: [] });
-        return;
-      }
+  let problem: Pick<FormState, "error" | "issues"> = { error: null, issues: [] };
+  for (;;) {
+    const sent = formOf(username).edits;
+    if (listed(sent).length === 0) break;
+    try {
       const stored = await api.patchProfile(username, sent);
       update(username, { stored, edits: editsAfter(formOf(username).edits, sent, stored), error: null, issues: [], storedAt: Date.now() });
       profileChanged();
+    } catch (reason) {
+      const { edits, stored } = formOf(username);
+      const left = editsAfter(edits, {}, stored!);
+      update(username, { edits: left });
+      // Changed or put back meanwhile: that has not been refused.
+      if (!same(left, sent)) continue;
+      problem = { error: reasonText(reason), issues: reason instanceof ApiError ? patchIssues(reason.detail) : [] };
+      break;
     }
-  } catch (reason) {
-    update(username, { error: reasonText(reason), issues: reason instanceof ApiError ? patchIssues(reason.detail) : [] });
-  } finally {
-    update(username, { storing: false });
   }
+  update(username, { ...problem, storing: false });
 }
 
 /** Drop what could not be stored. */

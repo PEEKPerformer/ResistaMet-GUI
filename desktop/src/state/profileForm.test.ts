@@ -91,6 +91,44 @@ fresh("a change made while another is being stored goes after it", async () => {
   assert.equal(formOf(ada).storing, false);
 });
 
+/** One change that is on its way, and what lets it through. */
+function onItsWay(value: number): () => Promise<void> {
+  let release = () => {};
+  backend.hold = new Promise((resolve) => (release = resolve));
+  const out = nplc(value);
+  return () => (release(), out);
+}
+
+fresh("a value put back while its change is on its way is put back there too", async () => {
+  const arrives = onItsWay(5);
+  void nplc(1);
+  assert.equal(valueIn(formOf(ada), "measurement", "nplc"), 1);
+  await arrives();
+  assert.deepEqual(backend.sent, [{ measurement: { nplc: 5 } }, { measurement: { nplc: 1 } }]);
+  assert.equal(backend.kept.measurement!.nplc, 1);
+  assert.deepEqual([formOf(ada).edits, formOf(ada).before, formOf(ada).storing], [{}, {}, false]);
+});
+
+fresh("a profile that was read while a change was on its way does not undo it", async () => {
+  const arrives = onItsWay(5);
+  await readProfile(backend, ada);
+  void nplc(10);
+  await arrives();
+  assert.equal(backend.kept.measurement!.nplc, 10);
+  assert.equal(valueIn(formOf(ada), "measurement", "nplc"), 10);
+});
+
+fresh("a refusal is of what was sent, and what was changed meanwhile is stored", async () => {
+  let release = () => {};
+  backend.hold = new Promise((resolve) => (release = resolve));
+  const limit = change(backend, ada, [{ section: "measurement", key: "sweep_compliance", value: 20 }]);
+  void change(backend, ada, [{ section: "measurement", key: "sweep_compliance", value: 2 }]);
+  release();
+  await limit;
+  assert.equal(backend.kept.measurement!.sweep_compliance, 2);
+  assert.deepEqual([formOf(ada).edits, formOf(ada).issues, formOf(ada).error, formOf(ada).storing], [{}, [], null, false]);
+});
+
 fresh("a change made while the backend is away is stored when it is asked again", async () => {
   backend.down = true;
   await nplc(5);
