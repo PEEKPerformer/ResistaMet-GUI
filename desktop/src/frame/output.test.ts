@@ -37,7 +37,7 @@ test("an output that a reading holds on is not said to be turning off", () => {
 });
 
 test("an output that was only told to go off is not shown as off", () => {
-  const asked: Output = { state: "off", readBack: null, asked: true };
+  const asked: Output = { state: "off", readBack: null };
   assert.equal(lampWords(asked).word, "Asked off");
   assert.equal(edgeOf(asked), "unknown");
   assert.equal(drawnOutput(asked), "unknown");

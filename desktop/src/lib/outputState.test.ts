@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { clockTime } from "./format.ts";
 import { leadVoltage, outputOf, type OutputFacts } from "./outputState.ts";
-import { edgeOf, lampWords } from "../frame/output.ts";
+import { besideQuestion, edgeOf, lampWords } from "../frame/output.ts";
 
 // Which setting bounds the voltage on the leads is resistamet_gui/safety.py's
 // to decide (_MODE_VOLTAGE_KEYS and is_potentially_hazardous).
@@ -46,10 +46,17 @@ test("a paused run has its output on, and one that is stopping has it on until i
   assert.equal(outputOf(inState("paused")).state, "on");
   assert.equal(outputOf(inState("stopping")).state, "on");
   // Told to go off, and not confirmed: nobody is to take that for off.
-  assert.deepEqual(outputOf(inState("awaiting_prompt")), { state: "off", readBack: null, asked: true });
+  assert.deepEqual(outputOf(inState("awaiting_prompt")), { state: "off", readBack: null });
   assert.deepEqual(outputOf({ ...inState("awaiting_prompt"), offAt: NOW - 1000 }), { state: "off", readBack: clockTime(NOW - 1000) });
-  // The question before it has touched the instrument.
-  assert.deepEqual(outputOf({ ...inState("awaiting_prompt"), energized: false }), { state: "off", readBack: null });
+});
+
+test("the question before a run has touched the instrument says no more than was known before it", () => {
+  // It said "Output is off." of an output that a hand or another program may have on.
+  const first = { ...inState("awaiting_prompt"), energized: false, reading: null };
+  assert.equal(lampWords(outputOf(first)).word, "Not connected");
+  assert.equal(besideQuestion(outputOf(first)), "Whether the output is off is not known.");
+  assert.equal(besideQuestion(outputOf({ ...first, unasked: true })), "Whether the output is off is not known.");
+  assert.deepEqual(outputOf({ ...first, offAt: NOW - 1000 }), { state: "off", readBack: clockTime(NOW - 1000) });
 });
 
 test("before anything has reached the instrument there is nothing to doubt: not connected, and where it would be", () => {

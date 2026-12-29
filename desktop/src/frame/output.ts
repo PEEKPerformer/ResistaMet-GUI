@@ -5,13 +5,10 @@
 export type Output =
   | {
       state: "off";
-      /** When the instrument confirmed it, "14:31:52". Null while a run waits
-       *  for an answer, which it does with the output off. Any other output
-       *  that is not confirmed off is unknown. */
+      /** When the instrument confirmed it, "14:31:52". Null: a run has had it
+       *  on and told it to go off, and the instrument has not confirmed that.
+       *  Any other output that is not confirmed off is unknown. */
       readBack: string | null;
-      /** This run has had it on and told it to go off, and the instrument has
-       *  not confirmed that. */
-      asked?: boolean | undefined;
     }
   | {
       state: "on";
@@ -53,7 +50,7 @@ export type Edge = "off" | "on" | "hazard" | "lost" | "unknown" | "unconnected";
 export function edgeOf(output: Output): Edge {
   switch (output.state) {
     case "off":
-      return output.asked ? "unknown" : "off";
+      return output.readBack === null ? "unknown" : "off";
     case "unconnected":
       return output.state;
     case "on":
@@ -66,7 +63,7 @@ export function edgeOf(output: Output): Edge {
 /** The output as the drawings of the instrument take it: without contact, or
  *  before it has said that it is off, there is nothing they could show of it. */
 export function drawnOutput(output: Output): "on" | "off" | "unknown" {
-  if (output.state === "off") return output.asked ? "unknown" : "off";
+  if (output.state === "off") return output.readBack === null ? "unknown" : "off";
   return output.state === "unconnected" ? "unknown" : output.state;
 }
 
@@ -75,8 +72,8 @@ export function drawnOutput(output: Output): "on" | "off" | "unknown" {
 export function lampWords(output: Output): { word: string; volts: string | null; small: string } {
   switch (output.state) {
     case "off":
-      if (output.asked) return { word: "Asked off", volts: null, small: "Output, not read back" };
-      return { word: "Off", volts: null, small: output.readBack === null ? "Output, until you answer" : `Output, read back ${output.readBack}` };
+      if (output.readBack === null) return { word: "Asked off", volts: null, small: "Output, not read back" };
+      return { word: "Off", volts: null, small: `Output, read back ${output.readBack}` };
     case "on": {
       const { volts, limit, phase, offWhen, above } = output;
       const small = [phase === "paused" ? "Paused, output on" : offWhen ? `Output, off ${offWhen}` : "Output", limit && `limit ${limit}`, above && `above ${above}`];
@@ -95,7 +92,7 @@ export function lampWords(output: Output): { word: string; volts: string | null;
 
 /** Said beside a question, where somebody decides whether to touch the leads. */
 export function besideQuestion(output: Output): string {
-  if (output.state === "off") return output.asked ? "The output was told to go off, and has not confirmed it." : "Output is off.";
+  if (output.state === "off") return output.readBack === null ? "The output was told to go off, and has not confirmed it." : "Output is off.";
   if (output.state === "unconnected" || (output.state === "unknown" && !output.mayBeOn)) return "Whether the output is off is not known.";
   return "An output may still be on: check the front panel.";
 }
