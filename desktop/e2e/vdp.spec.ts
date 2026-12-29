@@ -227,6 +227,25 @@ test("in a low window all four leads stand clear of the wirings under them", asy
   await page.setViewportSize({ width: 1280, height: 640 });
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.openTest("Van der Pauw (F76)");
+  // The strip has its full height once the settings have been checked.
+  await expect(app.startButton).toBeEnabled();
   const last = (await app.main.getByRole("listitem").filter({ hasText: "Sense LO" }).boundingBox())!;
   expect(last.y + last.height).toBeLessThanOrEqual((await app.wiring(1).boundingBox())!.y + 1);
+});
+
+test("the lamp does not say On before the first wiring has been measured", async ({ app }) => {
+  await atTheBench(app);
+  await expect(app.startButton).toBeEnabled();
+  const said = await app.runBar.evaluateHandle((bar) => {
+    const lines: string[] = [];
+    new MutationObserver(() => lines.push(bar.querySelector('[role="status"]')!.textContent!)).observe(bar, { subtree: true, childList: true, characterData: true });
+    return lines;
+  });
+  await app.startRun();
+  await expect(app.main.getByText("wiring 1 of 4")).toBeVisible();
+  const before = await said.jsonValue();
+  expect(before).toContain("Instrument connecting");
+  expect(before).not.toContain("Output on");
+  await app.measureWiring(1);
+  expect(await said.jsonValue()).toContain("Output on");
 });

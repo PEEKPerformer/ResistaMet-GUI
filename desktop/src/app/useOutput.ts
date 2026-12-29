@@ -27,7 +27,7 @@ export function useOutput(): OutputNow {
   const { address } = useShell();
   const sample = useLatestSample();
   const { asking } = useInstrumentAsk();
-  const { status, runs, energizedRun, seenOffAt, outputOffAt, outputUnasked, instrument } = session;
+  const { status, runs, gap, connectedRun, energizedRun, seenOffAt, outputOffAt, outputUnasked, instrument } = session;
   const going = runGoing(status);
   const lost = contactOf(session) === "lost";
   const now = useNow(going && (lost || status!.state === "stopping"));
@@ -38,13 +38,18 @@ export function useOutput(): OutputNow {
   const ask = mode === null || measurement === null ? null : askFor(mode, measurement);
   const volts = latest?.values.voltage;
   const at = typeof measurement?.gpib_address === "string" ? measurement.gpib_address : address;
+  const file = runs.going?.path ?? status?.path ?? null;
+  // A van der Pauw run has its file before it first asks for a wiring, with the
+  // output still off. A window that has seen it connect, and has missed nothing
+  // since, sees it turn the output on too.
+  const seenFromTheStart = mode === "vdp" && connectedRun === status?.run_id && contactOf(session) === "live" && !gap;
   // What one instrument said is not said of another, at the address set since.
   const here = at === null || instrument === null || instrument.address === at;
   const output = outputOf({
     status,
     lost,
     // A page that was reloaded has not seen the run turn it on.
-    energized: going && (energizedRun === status!.run_id || latest !== null || (runs.going?.path ?? status!.path) !== null),
+    energized: going && (energizedRun === status!.run_id || latest !== null || (file !== null && !seenFromTheStart)),
     measurement,
     limit: ask && limitText(ask),
     reading: latest && { volts: typeof volts === "number" && Number.isFinite(volts) ? volts : null, below: readingFrom(latest)?.below, at: latest.receivedAt },
