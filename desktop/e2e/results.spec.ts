@@ -225,6 +225,20 @@ test("a file that was changed after its run says so, and one that was not does n
   await expect(card(page)).not.toContainText("changed");
 });
 
+test("an old run whose current was recorded late says how far it is off and what is right", async ({ app, backend, page }) => {
+  // 20 mV at 2 mA is 45.32 Ω/sq; the first row was divided by 1 mA.
+  const text = ["# resistamet_format_version: 2.0", "# user: Ada", "# sample: old film", "# mode: four_point", "# software_version: 1.13.1", "# params.source_current_A: 0.002",
+    "elapsed_s,V,I,V_over_I,Rs_ohm_sq,rho_ohm_cm,sigma_S_cm,V_unc_V,I_unc_A,compliance,event",
+    "0.1,0.02,0.001,20,90.64,0,nan,1e-5,3e-7,OK,", "0.2,0.02,0.002,10,45.32,0,nan,1e-5,3e-7,OK,", "# --- run completed ---", "# total_samples: 2", ""].join("\n");
+  await backend.leaveRuns("Ada", [{ name: `${NOW - 10}_old_film_4PP_1.csv`, text }]);
+  await app.open({ operator: "Ada", view: "results" });
+  await expect(row(page, "old film")).toContainText("Reads 50 % high, late current");
+  await run(page, "old film").click();
+  await expect(card(page)).toContainText("68 ± 23 Ω/sq");
+  await expect(card(page)).toContainText("With the current that was set, 2 mA, the mean sheet resistance is 45.32 Ω/sq");
+  await expect(card(page)).toContainText("Coming from version 1");
+});
+
 test("looking, comparing and exporting change nothing in the data folder", async ({ app, backend, page }) => {
   const files = [recordedRun({ sample: "a", at: NOW - 10, mean: 100 }), recordedRun({ sample: "b", at: NOW - 20, mean: 104 })];
   await backend.leaveRuns("Ada", files);

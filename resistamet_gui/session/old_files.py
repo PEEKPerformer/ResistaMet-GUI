@@ -16,7 +16,7 @@ from .run_files import MODE_FILE_TAGS
 OLD_BLOCK = '### METADATA START ###'
 
 _KEYS = {'User': 'user', 'Sample Name': 'sample', 'Start Time (Human Readable)': 'started_at',
-         'End Time (Human Readable)': 'ended_at'}
+         'End Time (Human Readable)': 'ended_at', 'Software Version': 'software_version'}
 
 _MODE_NAMES = {'Resistance Measurement': 'resistance', 'Voltage Source': 'source_v',
                'Current Source': 'source_i', 'Four-Point Probe': 'four_point'}
@@ -55,6 +55,8 @@ def old_metadata(lines: Iterable[str]) -> Dict[str, Any]:
     # Four-point files of 1.2.0 have ISRC in their names; the header knows better.
     if found.get('Mode') in _MODE_NAMES:
         found['mode'] = _MODE_NAMES[found['Mode']]
+    if 'Source Voltage (V)' in found:
+        found['params.source_voltage_V'] = found['Source Voltage (V)']
     return found
 
 

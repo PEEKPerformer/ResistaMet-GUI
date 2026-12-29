@@ -28,6 +28,7 @@ from ..calculations_sweep import SweepLeg, analyse_sweep, points_one_way
 from ..constants import F76_HOMOGENEITY_TOLERANCE_PCT
 from ..data_export import CHECKSUM_KEY, Checked, as_written, metadata_from_lines
 from .old_files import OLD_BLOCK, old_metadata, todays_columns
+from .old_runs import fault_of
 from .run_statistics import NOT_IN_COMPLIANCE, QUANTITIES, Running, RunStatistics, number
 from .run_text import in_doubt
 
@@ -118,14 +119,16 @@ def summarise(lines: Iterable[str], first_rows: Optional[int] = None,
     were wanted; this summarises the N. ``rows`` is then how many were
     summarised and ``rows_total`` how many the file holds. ``unchanged`` says
     whether the file is still what the run wrote; None when it has no checksum.
-    ``mode``: as
-    ``RunFile`` takes it. ``only_result`` leaves the statistics of each column
-    out, which is half the time of a long file.
+    ``known_fault``: only for a run of version 1 that has one, as
+    ``old_runs.Fault`` words it. ``mode``: as ``RunFile`` takes it.
+    ``only_result`` leaves the statistics of each column out, which is half the
+    time of a long file.
     """
     run = RunFile(lines, mode)
     result = _Result(run)
     columns = {name: Running() for name in run.columns
                if name not in TEXT_COLUMNS and not only_result}
+    watched = fault_of(run.metadata, run.columns)
     kinds: Counter = Counter()
     marks: List[Dict[str, Any]] = []
     marked = 0
@@ -148,6 +151,8 @@ def summarise(lines: Iterable[str], first_rows: Optional[int] = None,
                 marks.append({'row': used, 'elapsed_s': number(cells.get('elapsed_s')),
                               'label': cells['event']})
         result.add(row)
+        if watched is not None:
+            watched.add(cells)
     total = used + sum(1 for _ in rows)
     end = run.end
     units = dict(zip(run.columns, run.units))
@@ -166,6 +171,9 @@ def summarise(lines: Iterable[str], first_rows: Optional[int] = None,
         summary['compliance'] = {'rows': sum(kinds.values()), 'kinds': dict(kinds)}
     if 'event' in run.columns:
         summary.update(marks=marks, marks_total=marked)
+    fault = watched.found() if watched is not None else None
+    if fault is not None:
+        summary['known_fault'] = fault._asdict()
     said = result.judged(end or {}, partial=first_rows is not None)
     if said is not None:
         summary['result'] = {'mode': run.metadata['mode'], **said}

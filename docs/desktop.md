@@ -142,6 +142,7 @@ Every run in the data folder, with what it came out at, how it ended, and what i
 - **Open.** A run shows its result as its own screen did, its readings, its settings, and the header of its file word for word. **Open folder** shows the file. **Copy line** copies one line for the lab notebook.
 - **Compare.** Tick two runs or more: their values on one scale, the mean and the standard deviation between samples, and their curves over each other. **Export table** writes one CSV that names each run's file and its checksum.
 - **Open a file** shows a file from elsewhere without adding it to the record.
+- **A run of version 1** whose file shows one of [its known faults](from-version-1.md#old-data-that-may-need-a-correction) has it beside the number, and the opened run names the corrected mean where there is one. The number itself stays the one in the file.
 - **A file that was changed** since its run, for example by saving it in Excel, is still read, and says so.
 
 From the keyboard: the arrow keys go through the runs, right and left open and close a film, Space ticks a run.

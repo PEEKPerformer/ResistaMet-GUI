@@ -36,14 +36,14 @@ def format_power(watts: float) -> str:
     return _with_prefix(watts, _POWER_UNITS)
 
 
-def format_resistance(ohms: float) -> str:
+def format_resistance(ohms: float, digits: int = 3) -> str:
     """``680.04`` -> ``"680 Ω"``, ``43682.0`` -> ``"43.7 kΩ"``; signed."""
-    return _with_prefix(ohms, _RESISTANCE_UNITS)
+    return _with_prefix(ohms, _RESISTANCE_UNITS, digits)
 
 
-def format_current(amps: float) -> str:
+def format_current(amps: float, digits: int = 3) -> str:
     """``1e-4`` -> ``"100 µA"``; signed."""
-    return _with_prefix(amps, _CURRENT_UNITS)
+    return _with_prefix(amps, _CURRENT_UNITS, digits)
 
 
 def format_voltage(volts: float) -> str:
@@ -51,14 +51,14 @@ def format_voltage(volts: float) -> str:
     return _with_prefix(volts, _VOLTAGE_UNITS)
 
 
-def _with_prefix(value: float, units) -> str:
-    """To three figures, in the largest of ``units`` (factor, name) it fills."""
+def _with_prefix(value: float, units, digits: int = 3) -> str:
+    """To three figures or ``digits``, in the largest of ``units`` (factor, name) it fills."""
     base = next(name for factor, name in units if factor == 1.0)
     if not math.isfinite(value):
         return f"{value} {base}"
     # Round first and pick the unit from the rounded value, so 0.9996 mW
     # reads "1 mW" and not "1e+03 µW".
-    rounded = float(f"{value:.3g}")
+    rounded = float(f"{value:.{digits}g}")
     if rounded == 0:
         return f"0 {base}"
     scale, unit = units[-1]
@@ -70,7 +70,7 @@ def _with_prefix(value: float, units) -> str:
     if abs(scaled) >= 1000:
         # Past the largest unit, as kilowatts are; plain digits, no exponent.
         return f"{scaled:.0f} {unit}"
-    return f"{scaled:.3g} {unit}"
+    return f"{scaled:.{digits}g} {unit}"
 
 
 def four_point_power_warning(worst_case_w: float, warn_w: float, source_current: float) -> str:

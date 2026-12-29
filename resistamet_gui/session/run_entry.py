@@ -174,6 +174,8 @@ def _doubts(cut_off: bool, figure: Optional[RunFigure], summary: Dict[str, Any],
     elif withdrawn:
         found.append(f"{withdrawn} step{'s' if withdrawn > 1 else ''} withdrawn")
     valueless = figure is None or figure.value is None
+    if 'known_fault' in summary and not valueless:
+        found.append(summary['known_fault']['doubt'])
     kinds = summary.get('compliance', {}).get('kinds', {})
     limited = sum(count for kind, count in kinds.items() if kind in _AT_A_LIMIT)
     others = sum(kinds.values()) - limited

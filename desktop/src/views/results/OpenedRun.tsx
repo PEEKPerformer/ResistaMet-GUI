@@ -133,12 +133,14 @@ function Doubts({ run, detail }: { run: RunEntry; detail: RunDetail | null }) {
     );
   }
   const invalid = within(detail?.summary, "result", "invalid_reason") ?? within(detail?.summary, "end", "test_result.reason");
+  const fault = within(detail?.summary, "known_fault") as { doubt: string; explained: string } | undefined;
   const [first, ...others] = doubtsOf(run, detail?.summary ?? null);
   if (first === undefined) return null;
   return (
     <Notice tone="attention" title={[sentence(first), ...others].join(", ")}>
       {run.state === "cut_off" ? <p>The file has no end block: the run was cut off, or another program is still writing it.</p> : null}
       {typeof invalid === "string" && invalid && !run.doubts.includes(invalid) ? <p>{invalid}</p> : null}
+      {fault && run.doubts.includes(fault.doubt) ? <p>{fault.explained}</p> : null}
       {flagsIn(detail?.summary ?? null).map((line) => (
         <p key={line}>{line}</p>
       ))}
