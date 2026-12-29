@@ -5,6 +5,7 @@ import { Failed } from "../../frame";
 import { runFailure } from "../../lib/runFailure";
 import { runGoing } from "../../lib/runState";
 import { dismissFailure, endOf, useSession } from "../../state/session";
+import { startUnlessStopped } from "../../state/startOrStop";
 import { useUi } from "../../state/ui";
 import { useApi } from "../AppContext";
 import { useShell } from "../shell";
@@ -22,7 +23,7 @@ export function FailedRun() {
   return (
     <Failed
       {...failure}
-      again={request ? { label: `Start ${request.sample_name} again`, onStart: () => void commands.send("start", () => api.start(request)) } : undefined}
+      again={request ? { label: `Start ${request.sample_name} again`, onStart: () => void commands.send("start", () => startUnlessStopped(api, async () => request)) } : undefined}
       onSeen={dismissFailure}
     />
   );
