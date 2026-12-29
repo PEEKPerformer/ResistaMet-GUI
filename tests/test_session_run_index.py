@@ -400,6 +400,16 @@ class TestSearching:
         assert [run.sample for run in matching(runs, 'today')] == ['0 days ago']
         assert [run.sample for run in matching(runs, 'Yesterday days')] == ['1 days ago']
 
+    def test_last_friday_is_one_of_the_past_two_weeks(self, index, tmp_path, ana):
+        noon = int(datetime.combine(date.today(), datetime.min.time()).timestamp()) + 43200
+        for days in (0, 7, 14, 3):
+            write(ana, sample=f'{days} days ago', at=noon - 86400 * days)
+        of_today = f'{date.today():%A}'
+        runs = listed(index, tmp_path)
+        assert [run.sample for run in matching(runs, f'last {of_today}')] == ['7 days ago']
+        assert [run.sample for run in matching(runs, f'days last {of_today[:3]}')] == ['7 days ago']
+        assert [run.sample for run in matching(runs, 'last')] == []
+
     def test_a_file_by_its_whole_name(self, runs):
         name = f'{STARTED}_wafer_A3_R_1.00mA.csv'
         assert [run.name for run in matching(runs, name)] == [name]

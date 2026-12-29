@@ -399,7 +399,8 @@ def _day_words(started_at: float, wanted: List[str]) -> List[bool]:
     """Which of the words name the day: ``2026-12-27``, ``2026-12``, ``2026``,
     ``dec`` or ``december``, ``fri`` or ``friday``, ``today``, ``yesterday``,
     and a number beside the month's name. A number on its own does not: it is
-    what samples are called."""
+    what samples are called. ``last friday`` is one of the past two weeks: some
+    say it of the last one there was, some of last week's."""
     try:
         day = datetime.fromtimestamp(started_at)
     except (ValueError, OverflowError, OSError):
@@ -408,11 +409,12 @@ def _day_words(started_at: float, wanted: List[str]) -> List[bool]:
     ago = (date.today() - day.date()).days
     whole = (f'{day:%Y-%m-%d}', f'{day:%Y-%m}', f'{day:%Y}', {0: 'today', 1: 'yesterday'}.get(ago))
     weekday = _WEEKDAYS[day.weekday()]
+    of_week = [len(word) >= 3 and weekday.startswith(word) for word in wanted]
+    of_last = [word == 'last' and follows and 0 < ago < 14 for word, follows in zip(wanted, of_week[1:] + [False])]
     named = [len(word) >= 3 and month.startswith(word) for word in wanted]
     beside = [any(named[max(i - 1, 0):i + 2]) for i in range(len(wanted))]
-    return [word in whole or is_month or (near and word == str(day.day))
-            or (len(word) >= 3 and weekday.startswith(word))
-            for word, is_month, near in zip(wanted, named, beside)]
+    return [word in whole or is_month or (near and word == str(day.day)) or is_weekday or is_last
+            for word, is_month, near, is_weekday, is_last in zip(wanted, named, beside, of_week, of_last)]
 
 
 _MONTHS = ('january', 'february', 'march', 'april', 'may', 'june', 'july', 'august',
