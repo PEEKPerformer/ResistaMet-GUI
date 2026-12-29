@@ -9,7 +9,6 @@ test("the four-point probe is at the rear, and nothing else is", async ({ app, b
   const side = (name: string) => app.main.getByRole("radiogroup", { name: "Terminals" }).getByRole("radio", { name });
   await expect(app.main).toContainText("The FRONT/REAR key decides the terminals.");
   await expect(side("Front")).not.toBeChecked();
-  // Checked once it is stored.
   await side("Rear").click({ force: true });
   await expect(side("Rear")).toBeChecked();
   await expect(app.main).toContainText("Output at the rear terminals.");
