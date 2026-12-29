@@ -131,6 +131,9 @@ The backend applies these to the agent's token whatever the MCP server does ([AP
 
 Stopping is never restricted: the agent can stop any run, and so can the person.
 
+!!! warning "An agent with a shell on this PC is not held by these rules"
+    They hold an agent that has the tools above and nothing else. One that can also run commands or edit files under your account, as Claude Code can, is able to change `~/.resistamet/machine.json`, where the limits are, to start a backend of its own, or to talk to the instrument directly. Let such an agent run no command you have not read while an instrument is connected.
+
 ## Audit log
 
 The MCP server writes one JSON line per tool call to `~/.resistamet/logs/mcp/<UTC date>.jsonl`:
