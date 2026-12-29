@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { ApiError } from "../lib/apiError.ts";
 import type { Profile } from "../lib/api";
 import { change, dropEdits, formOf, readProfile, store, valueIn, type StoreClient } from "./profileForm.ts";
+import { getRefused } from "./refusedText.ts";
 
 /** A backend with one rule: a voltage limit above 3 needs a current source. */
 class Fake implements StoreClient {
@@ -140,4 +141,11 @@ fresh("a change made while the backend is away is stored when it is asked again"
   await store(backend, ada);
   assert.equal(backend.kept.measurement!.nplc, 5);
   assert.equal(formOf(ada).error, null);
+});
+
+fresh("no run is started by the settings from before a change that is on its way", async () => {
+  const arrives = onItsWay(5);
+  assert.deepEqual(getRefused("run").map(({ label, reason }) => `${label}: ${reason}`), ["Settings: being stored"]);
+  await arrives();
+  assert.deepEqual(getRefused("run"), []);
 });
