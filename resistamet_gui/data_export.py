@@ -279,51 +279,20 @@ def parse_metadata(path: Union[str, Path], text_keys: Iterable[str] = ()) -> Dic
     integer 123 -- so a caller that compares identifiers asks for the text.
     """
     path = Path(path)
-    text_keys = frozenset(text_keys)
-    is_gz = path.suffix == '.gz'
-    opener = gzip.open if is_gz else open
-    meta: Dict[str, Any] = {}
-
-    def absorb(line: str) -> None:
-        _absorb_metadata_line(meta, line, text_keys)
-
-    # Head pass: read leading # lines until the column-header row.
+    opener = gzip.open if path.suffix == '.gz' else open
+    head: List[str] = []
+    tail: List[str] = []
     with opener(path, 'rt', encoding='utf-8') as f:
         for line in f:
-            line = line.rstrip('\n')
-            if not line:
-                continue
-            if not line.startswith('#'):
+            if line.strip() and not line.startswith('#'):
                 break
-            absorb(line)
-
-    # Tail pass: pick up any trailing # lines written at finalize.
-    # For plain CSVs we seek the last 64 KiB so this is cheap on large files
-    # and still holds a test's footer with a hundred steps in it.
-    # For .gz we fall back to a full streaming read since gzip can't seek.
-    try:
-        if is_gz:
-            with opener(path, 'rt', encoding='utf-8') as f:
-                tail_lines = f.readlines()[-64:]
-        else:
-            size = path.stat().st_size
-            with open(path, 'rb') as fb:
-                fb.seek(max(0, size - 65536))
-                tail_text = fb.read().decode('utf-8', errors='replace')
-            # Not splitlines(): see _LINE_BREAKS. A value holding, say, U+2028
-            # would otherwise end its line here and start a forged one.
-            tail_lines = _LINE_BREAKS.split(tail_text)
-        for line in reversed(tail_lines):
-            line = line.rstrip()
-            if not line:
-                continue
-            if not line.startswith('#'):
-                break
-            absorb(line)
-    except Exception as e:
-        logger.debug(f"parse_metadata tail pass failed (non-fatal): {e}")
-
-    return meta
+            head.append(line)
+        for line in f:
+            if line.startswith('#'):
+                tail.append(line)
+            elif line.strip():
+                tail.clear()
+    return metadata_from_lines([*head, *tail], text_keys)
 
 
 # --------------------------- Column config helpers --------------------------

@@ -30,7 +30,7 @@ def _quantity(mean, n=5, **more):
 def _write_run(directory, stamp, map_id, index, rs_mean, label=None, *, mode='four_point',
                footer=True, n=5, exporter=CsvExporter, tag='4PP', compression='never',
                position=None, started_at=None, base_name=None, params=None,
-               sample='wafer7', started_by='ui', flagged=0, ended=None, **u):
+               sample='wafer7', started_by='ui', flagged=0, ended=None, last=None, **u):
     """One finished run file, as ContinuousRun would have left it."""
     meta = {
         'user': 'alice', 'sample': sample, 'mode': mode,
@@ -54,7 +54,7 @@ def _write_run(directory, stamp, map_id, index, rs_mean, label=None, *, mode='fo
             'rs': _quantity(rs_mean, n, **u) if n else {'n': 0, 'mean': float('nan')},
             'rho': _quantity(rs_mean * 1e-4, n, **{k: v and v * 1e-4 for k, v in u.items()}), 'sigma': {'n': 0, 'mean': float('nan')},
         }
-        exp.finalize(end)
+        exp.finalize({**end, **(last or {})})
     else:
         exp.flush()
         exp._csv_file.close()      # a run that died: rows, no end block
@@ -437,6 +437,13 @@ class TestAssembleMap:
         assert found.rs.mean == 110.0
         assert found.spots[0].x_mm is None
         assert found.spots[0].stats.sigma.n == 0
+
+    @pytest.mark.parametrize('compression', ['never', 'always'])
+    def test_an_end_block_of_any_length(self, tmp_path, compression):
+        """A test's steps, the warnings and the state take more than 64 lines."""
+        _write_run(tmp_path, 1, 'wafer7', 0, 100.0, compression=compression, last={
+            'warnings': {str(i): {'code': 'autosave_failed', 'count': i} for i in range(1, 50)}})
+        assert assemble_map(tmp_path, 'wafer7').spots[0].stats.rs.mean == 100.0
 
     def test_files_of_other_modes_are_not_opened(self, tmp_path):
         _write_run(tmp_path, 1, 'wafer7', 0, 100.0, tag='R', mode='resistance')
