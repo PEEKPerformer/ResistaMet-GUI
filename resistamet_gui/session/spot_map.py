@@ -31,7 +31,6 @@ from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple, Union
 
 from pydantic import Field
 
-from ..data_export import metadata_from_lines
 from ..schema.spots import MAP_ID_PATTERN, MapEditRequest
 from .control import OK_REASONS
 from .events import EventModel, SpotStats
@@ -39,6 +38,7 @@ from .map_edits import MapEdit, read_map_edits, record_map_edit
 from .map_files import brief, check_map_id, write_atomically
 from .map_image import MapImage, read_map_image
 from .run_files import MODE_FILE_TAGS, sanitize_path_component
+from .run_summary import RunFile
 from .run_text import doubt, read_ends
 from .spot_record import SpotRecord, position_message, spot_record_from_settings
 
@@ -57,9 +57,6 @@ _FOUR_POINT_TAG = f"_{MODE_FILE_TAGS['four_point']}_"
 #: this way (a run's name ends in its source value), so it also tells a
 #: summary from a legacy run's ``.json`` when listing a data directory.
 MAP_SUMMARY_SUFFIX = '_map.json'
-
-#: Header values that are identifiers, read back as written.
-_TEXT_KEYS = ('spot.map_id', 'spot.label', 'sample', 'started_at', 'spot_stats.end_reason')
 
 QUANTITIES = ('rs', 'rho', 'sigma')
 
@@ -260,7 +257,10 @@ def _film_statistics(spots: Sequence[MapSpot], quantity: str) -> InterSpotStats:
 
 def read_run_metadata(path: Path) -> Dict[str, Any]:
     """The flat header-and-footer dict of one run, whichever way it is stored."""
-    return metadata_from_lines(read_ends(path), _TEXT_KEYS)
+    run = RunFile(read_ends(path))
+    for _ in run.rows():
+        pass        # there are none: the end block is what follows them
+    return {**run.metadata, **(run.end or {})}
 
 
 def _four_point_files(directory: Path) -> List[Path]:

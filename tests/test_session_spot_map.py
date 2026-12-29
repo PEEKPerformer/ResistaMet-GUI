@@ -455,6 +455,15 @@ class TestAssembleMap:
             'warnings': {str(i): {'code': 'autosave_failed', 'count': i} for i in range(1, 50)}})
         assert assemble_map(tmp_path, 'wafer7').spots[0].stats.rs.mean == 100.0
 
+    def test_a_run_whose_end_block_was_cut_short_is_no_spot(self, tmp_path):
+        """The mean may stand before the cut, and what speaks against it after."""
+        path = _write_run(tmp_path, 1, 'wafer7', 0, 100.0)
+        text = path.read_bytes()
+        path.write_bytes(text[:text.index(b'# spot_stats.rho.')])
+        found = assemble_map(tmp_path, 'wafer7')
+        assert (found.spots, [run.reason for run in found.skipped]) == (
+            [], ['no footer: the run did not finish'])
+
     def test_files_of_other_modes_are_not_opened(self, tmp_path):
         _write_run(tmp_path, 1, 'wafer7', 0, 100.0, tag='R', mode='resistance')
         assert assemble_map(tmp_path, 'wafer7').spots == []
