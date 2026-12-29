@@ -217,8 +217,8 @@ MUTATIONS: Tuple[Mutation, ...] = (
 
     # --------------------------------------------------- what is sent first
     M('four-point: remote sense off', CONFIGURE,
-      'keithley.write(":SYST:RSEN ON") keithley.write(":SENS:FUNC \'VOLT:DC\'")',
-      'keithley.write(":SYST:RSEN OFF")\n    keithley.write(":SENS:FUNC \'VOLT:DC\'")',
+      'keithley.write(":SYST:RSEN ON") protection_v = protect_the_output(keithley, voltage_compliance',
+      'keithley.write(":SYST:RSEN OFF")\n    protection_v = protect_the_output(keithley, voltage_compliance',
       T_SCPI + '[four_point]'),
     M('source-V: current limit never sent', CONFIGURE,
       'keithley.write(f":SENS:CURR:PROT {current_compliance}")', 'pass',
@@ -259,7 +259,8 @@ MUTATIONS: Tuple[Mutation, ...] = (
 
     # ------------------------------------ what the instrument says it is doing
     M('no reading is held against what was asked', CHECK,
-      'wrong = disagreements(self._asked, reported)', 'wrong = []', T_STATE),
+      'wrong = [field for field in disagreements(self._asked, reported) '
+      'if field not in self._word_is_wrong_on]', 'wrong = []', T_STATE),
     M('sampling loop: rows not checked', 'session/polling.py',
       'compliance = self._run.state_check.check( reading.words, compliance, overflowed(reading), '
       'where=f"row {self._samples + 1}")', 'pass', T_STATE),

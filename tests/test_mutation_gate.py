@@ -60,6 +60,12 @@ def test_the_exit_code(repository, monkeypatch, rows, code):
     assert gate.main([]) == code
 
 
+def test_every_mistake_in_the_table_can_still_be_made():
+    """Two could not since the code they change had moved, remote sense among
+    them. That shows only when somebody runs the gate, which takes long."""
+    assert [row.name for row in gate.MUTATIONS if gate.find(row, gate.ROOT) is None] == []
+
+
 @pytest.mark.parametrize('test, body', [
     ('test_maths.py::test_half', ''),
     ('test_other.py', 'def test_fails():\n    assert False\n')])
