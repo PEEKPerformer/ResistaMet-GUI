@@ -141,7 +141,7 @@ def open_gpib_interface(rm: Any, gpib_interface: str) -> bool:
     if _simulating():
         logger.info("Simulating: GPIB interface %s is not opened", name)
         return False
-    if _kind(rm) == 'ivi':
+    if kind_of(rm) == 'ivi':
         logger.warning("GPIB interface %s ignored: a vendor VISA library has no such "
                        "resource. Choose the pyvisa-py backend to use it.", name)
         return False
@@ -220,7 +220,7 @@ def _close_quietly(session: Any) -> None:
         logger.debug("closing the GPIB interface failed: %s", exc)
 
 
-def _kind(rm: Any) -> str:
+def kind_of(rm: Any) -> str:
     """``'py'``, ``'ivi'`` or ``'unknown'``, from the manager alone."""
     path = getattr(getattr(rm, 'visalib', None), 'library_path', None)
     if path == 'py':
@@ -239,7 +239,7 @@ def gpib_boards(rm: Any) -> Optional[List[int]]:
     walks the whole bus whatever pattern it is given, so there the USB devices
     and linux-gpib are asked instead.
     """
-    kind = _kind(rm)
+    kind = kind_of(rm)
     try:
         if kind == 'ivi':
             names = rm.list_resources('GPIB?*INTFC')
@@ -272,7 +272,7 @@ def describe(rm: Any, requested: str = AUTO) -> Dict[str, Optional[str]]:
     object, so a fake ResourceManager describes itself as unknown rather
     than raising.
     """
-    kind = _kind(rm)
+    kind = kind_of(rm)
     if kind == 'py':
         return {
             'requested': requested,
@@ -366,7 +366,7 @@ def report(visa_library: str = AUTO, probe_bus: bool = False,
             attempt.on_bus = tuple(info['resources'])
             if address and address not in attempt.on_bus and not on_the_network(address):
                 found(NotListed(f"{address} not found: VISA does not list it"))
-    elif (_kind(rm) == 'py' and not interface and address.upper().startswith('GPIB')
+    elif (kind_of(rm) == 'py' and not interface and address.upper().startswith('GPIB')
           and gpib_boards(rm) == []):
         found(NotListed("no GPIB adapter on USB"))
     return info

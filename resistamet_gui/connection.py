@@ -273,6 +273,15 @@ def _no_adapter(s: _Subject) -> Tuple[str, str]:
     if s.system == 'Darwin' and s.attempt.visa_library != visa_backend.PY:
         return ("No GPIB adapter found",
                 "NI-VISA has no GPIB driver on a Mac: choose the pyvisa-py backend in Settings.")
+    if s.system == 'Windows' and visa_backend.kind_of(s.attempt.rm) == 'py':
+        # The app brings pyvisa-py along, so that is what a PC without NI-VISA
+        # has. On Windows it does not reach a GPIB card or an NI adapter.
+        if s.attempt.visa_library == visa_backend.PY:
+            return ("No GPIB adapter found",
+                    "pyvisa-py does not reach one on Windows: choose Automatic in Settings.")
+        return ("NI-VISA is not installed",
+                "Install NI-VISA and the driver of the GPIB adapter (NI-488.2 for one of NI's), "
+                "then restart the PC.")
     if s.system == 'Windows':
         return ("No GPIB adapter found",
                 "Plug in the adapter and install its driver (NI-488.2 for an NI adapter).")

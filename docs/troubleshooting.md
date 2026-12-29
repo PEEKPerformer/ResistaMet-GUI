@@ -61,6 +61,7 @@ The app says what is wrong and what to check. **What to check** in the bar at th
 |---|---|---|
 | **No VISA library on this computer** | Nothing on this PC can open a connection | Windows: install [NI-VISA](https://www.ni.com/en/support/downloads/drivers/download.ni-visa.html) and restart |
 | **The chosen VISA library does not load** | The library chosen in Settings is not there | Choose another under **Settings ▸ Instrument ▸ More** |
+| **NI-VISA is not installed** | A Windows PC reaches a GPIB adapter only through it | Install [NI-VISA and the adapter's driver](installation.md#the-driver-for-the-instrument), then restart the PC |
 | **No GPIB adapter found** | VISA works and has no GPIB board | Plug the adapter in; on Windows install its driver (NI-488.2 for NI). NI-VISA on a Mac has no GPIB driver: choose **pyvisa-py** ([GPIB and VISA backends](gpib.md)). |
 | **There is no adapter GPIB1** | The board number in the address is another one than the adapter's | Correct the address; the message names the boards there are. |
 | **There is no serial port …** | The USB-serial adapter is unplugged, or its port changed | Plug it in and scan again. |

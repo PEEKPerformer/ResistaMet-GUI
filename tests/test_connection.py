@@ -136,6 +136,19 @@ class TestNoAdapter:
         bus(listed=[SERIAL], library='py')
         assert _failure().code == 'no_adapter'
 
+    @pytest.mark.parametrize('library, title, step', [
+        # The app has pyvisa-py inside, so pyvisa never says that there is nothing.
+        ('', 'NI-VISA is not installed', 'NI-488.2'),
+        ('@py', 'No GPIB adapter found', 'Automatic'),
+    ])
+    def test_a_windows_pc_without_ni_visa_is_told_to_install_it(self, bus, monkeypatch,
+                                                                library, title, step):
+        monkeypatch.setattr(connection.platform, 'system', lambda: 'Windows')
+        bus(listed=[SERIAL], library='py')
+        found = _failure(library=library)
+        assert (found.code, found.title) == ('no_adapter', title)
+        assert step in found.next_step
+
     def test_a_serial_port_that_is_not_there(self, bus):
         bus(listed=['ASRL3::INSTR'])
         found = _failure(SERIAL)
