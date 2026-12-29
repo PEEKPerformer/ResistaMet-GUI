@@ -13,12 +13,14 @@
   margin-bottom: var(--space-3);
 }
 
+/* What it is for has the whole width, under its name and its keys. */
 .ready header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-5);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-1) var(--space-5);
 }
+
 
 .keys {
   display: flex;
@@ -33,6 +35,7 @@
 }
 
 .ready header p {
+  grid-column: 1 / 3;
   max-width: 76ch;
   color: var(--ink-2);
   line-height: 1.3;
@@ -171,6 +174,9 @@
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
+  /* What wraps in it must not depend on whether there is a scroll bar: then the
+     bar came and went with every frame. */
+  scrollbar-gutter: stable;
 }
 
 .wiring,

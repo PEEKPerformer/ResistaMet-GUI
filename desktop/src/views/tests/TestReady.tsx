@@ -24,16 +24,14 @@ export function TestReady({ run, test }: NamedRun) {
   return (
     <section className={styles.ready} aria-label="Test">
       <header>
-        <div>
-          <h1>{definition.title}</h1>
-          <p>{definition.purpose}</p>
-        </div>
+        <h1>{definition.title}</h1>
         <div className={styles.keys}>
           <Key aria-haspopup="dialog" onClick={() => setOpen(true)}>
             {fixed > 0 ? `${fixed} preset ${fixed === 1 ? "setting" : "settings"}` : "About"}
           </Key>
           <KeepAsTest mode={definition.mode} run={run} />
         </div>
+        <p>{definition.purpose}</p>
       </header>
       {record ? <Findings mode={definition.mode} record={record} onPutBack={() => entriesOf(definition.fixed).forEach(([key, { value }]) => key in record.departures && run.onChange(key, value))} /> : null}
       {open ? <TestPage run={run} test={test} record={record} onClose={() => setOpen(false)} /> : null}

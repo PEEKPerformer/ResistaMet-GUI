@@ -290,3 +290,31 @@ test("with thirty saved tests the rail keeps the last few, the rest are on a pag
   // Scrolled into view by a script, which WebKit does to the nearest whole pixel.
   await expect(app.railEntry("Recipe 7")).toBeInViewport({ ratio: 0.98 });
 });
+
+test("with scroll bars that take room the four-point test's screen stands still", async ({ app, backend, page }) => {
+  // As on Windows. On a Mac, and headless, they lie over the page.
+  await page.addInitScript(() => {
+    document.addEventListener("DOMContentLoaded", () => {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync("* { scrollbar-width: auto !important } *::-webkit-scrollbar { width: 15px }");
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+    });
+  });
+  await backend.addOperator("Ada");
+  await app.open({ operator: "Ada", sample: "film 3" });
+  for (const [width, height] of [[1280, 800], [1440, 900]] as const) {
+    await page.setViewportSize({ width, height });
+    await app.openTest("Film sheet resistance (four-point)");
+    await expect(app.startButton).toBeEnabled();
+    const places = await app.main.getByRole("button", { name: "Map", exact: true }).evaluate(async (key) => {
+      const seen = new Set<number>();
+      for (let frame = 0; frame < 30; frame += 1) {
+        await new Promise(requestAnimationFrame);
+        seen.add(key.getBoundingClientRect().y);
+      }
+      return [...seen];
+    });
+    expect(places).toHaveLength(1);
+    await app.goTo("Resistance");
+  }
+});
