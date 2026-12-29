@@ -6,10 +6,10 @@ Thanks for your interest in improving ResistaMet GUI. This is a small academic/l
 
 Open an issue at https://github.com/PEEKPerformer/ResistaMet-GUI/issues. Please use the issue templates if a relevant one exists. For bug reports, the most useful thing you can include is:
 
-- ResistaMet GUI version (`Help → About`, or check `resistamet_gui/constants.py`)
-- Operating system + Python version
+- The version, from **Settings ▸ About**
+- Operating system
 - Keithley model and connection type (GPIB, USB, Prologix)
-- A copy of the relevant log output (set log level to DEBUG if possible)
+- The newest log; **Settings ▸ About** says where the logs are
 - The exact steps to reproduce, including any settings used
 
 ## Asking questions / getting help
@@ -22,17 +22,18 @@ For usage questions or clarification, open a GitHub issue tagged as `question`. 
 2. Make your changes. Keep PRs focused — one logical change per PR is easier to review.
 3. Run the test suite locally before pushing:
    ```bash
-   QT_QPA_PLATFORM=offscreen pytest tests/ -v
+   pytest tests/ -v                 # the backend
+   cd desktop && npm test && npm run e2e    # the window, if you changed it
    ```
 4. If you change instrument behavior (SCPI commands, sweep logic, calculations), please test against real hardware if possible. Note in the PR which instrument and firmware you used.
-5. Update `README.md` and the relevant section of the version history if your change is user-visible.
-6. Open the PR. CI will run the test suite on Linux and Windows across Python 3.9-3.12.
+5. If a user will notice the change, say so in `CHANGELOG.md` and in the page of `docs/` that describes it. If a screen looks different, take the pictures again (`npm run docs:pictures` in `desktop/`).
+6. Open the PR. CI will run the test suite on Linux and Windows across Python 3.10 to 3.12.
 
 ## Code style
 
 - Follow existing patterns in the file you're editing.
 - Pure functions for math (see `resistamet_gui/calculations.py`).
-- Thread-safe state with `threading.Lock` in `workers.py`; no direct UI access from worker threads — use Qt signals.
+- No result is calculated in the window. It shows what the backend reports.
 - Add new constants to `resistamet_gui/constants.py`, not inline.
 - New tests for new behavior. The bar is "the test would have caught the bug if you'd had it before."
 - An expected number needs a source outside the code: a printed table and page, a limit, or arithmetic shown in the test. Copy a table whole.
