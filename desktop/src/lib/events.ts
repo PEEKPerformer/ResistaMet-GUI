@@ -112,6 +112,9 @@ export class EventStream {
         // The history cannot be asked for more than it holds, so a run it
         // picks up part-way through is reported as a gap, not refetched.
         for (const event of page.events) this.accept(event as AnyEvent, false);
+        // With none yet, from there all the same: a socket without a place is
+        // sent only what comes after it, and one may come before it is open.
+        if (page.events.length === 0) this.cursor = { ...this.cursor, hub: page.cursor ?? null };
         this.backfilled = true;
       } catch {
         // No history without the backend, and no socket either: try both
