@@ -27,7 +27,9 @@ async function at60V(app: App, backend: Backend): Promise<void> {
 async function staysOff(app: App, backend: Backend, runs: number): Promise<void> {
   await expect(app.runBar).toContainText(/Output, read back \d/);
   await expect(app.startButton).not.toHaveAttribute("aria-disabled", "true");
-  expect(await state(backend)).toBe("idle");
+  // Stop with nothing to stop asks the instrument, which is no run but takes a
+  // moment. A run would still be going: none of these ends by itself.
+  await expect.poll(() => state(backend)).toBe("idle");
   expect(await files(backend)).toHaveLength(runs);
 }
 
