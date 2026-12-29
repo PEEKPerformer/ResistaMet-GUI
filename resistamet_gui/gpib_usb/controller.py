@@ -199,6 +199,13 @@ DEFAULT_TIMEOUT_S = 3.0
 #: (it later reports -420 Query UNTERMINATED); 20 ms was already enough.
 #: This is five times that.
 IFC_SETTLE_S = 0.1
+#: How long an instrument is left alone with what was last written to it before
+#: REN drops. In hardware it takes the bytes at once and parses them after, and
+#: going to local it throws away what it has not parsed: of an ``:OUTP OFF`` sent
+#: right before the close a 2400 lost 4 in 11, of a ``*RST`` 6 in 10, and none in
+#: 80 with 5 ms or more between them (bench, 2026-12-29). NI drops REN about
+#: 0.5 s after the last close (§2.9).
+PARSE_S = 0.1
 
 _LISTEN = 'listen'
 _TALK = 'talk'
@@ -261,6 +268,8 @@ class Controller(_AttachMixin, _SrqMixin, _TransferMixin):
         #: (pad, sad, code) of NI's bank-2 session configuration last written (§10.2.4),
         #: None when none has been since the attach. Only the raw paths write it.
         self._ni_session_state: Optional[Tuple[int, Optional[int], int]] = None
+        #: When something was last written to an instrument, until it has been given ``PARSE_S``.
+        self._written_at: Optional[float] = None
 
     @property
     def model(self) -> t.Model:
@@ -363,6 +372,7 @@ class Controller(_AttachMixin, _SrqMixin, _TransferMixin):
                                                     SHORT_WAIT_S)
                         self._check_ni_reply(reply, 'bank-2 session close', (1, 1), strict=False)
                         self._ni_session_state = None
+                    self.let_it_parse()
                     self._link.register_write(t.SHUTDOWN_WRITES, 'shutdown')
             except TransportGone as gone:
                 # Found only now: recorded, so that the board registry knows the
@@ -391,6 +401,8 @@ class Controller(_AttachMixin, _SrqMixin, _TransferMixin):
     def remote_enable(self, on: bool) -> None:
         with self._guard():
             self._ensure_attached()
+            if not on:
+                self.let_it_parse()
             self._remote_enable(on)
 
     def take_control(self, synchronous: bool = True) -> StatusBlock:
@@ -437,10 +449,11 @@ class Controller(_AttachMixin, _SrqMixin, _TransferMixin):
             if not data:
                 return 0
             code = p.timeout_code(timeout_s)
-            if self._link.raw and len(data) >= RAW_WRITE_MIN_BYTES:
-                return self._write_bytes(data, code, send_eoi, eos_char, deadline, address=(pad, sad))
-            self._address(_LISTEN, pad, sad, code, self._link.reply_wait_s(code))
-            return self._write_bytes(data, code, send_eoi, eos_char, deadline)
+            with self._leaving_it_to_parse():
+                if self._link.raw and len(data) >= RAW_WRITE_MIN_BYTES:
+                    return self._write_bytes(data, code, send_eoi, eos_char, deadline, address=(pad, sad))
+                self._address(_LISTEN, pad, sad, code, self._link.reply_wait_s(code))
+                return self._write_bytes(data, code, send_eoi, eos_char, deadline)
 
     def write_raw(self, data: bytes, *, send_eoi: bool = True,
                   timeout_s: Optional[float], eos_char: Optional[int] = None) -> int:
@@ -454,7 +467,24 @@ class Controller(_AttachMixin, _SrqMixin, _TransferMixin):
             deadline = self._deadline(timeout_s)  # after any re-attach, which is not the transfer's
             if not data:
                 return 0
-            return self._write_bytes(data, p.timeout_code(timeout_s), send_eoi, eos_char, deadline)
+            with self._leaving_it_to_parse():
+                return self._write_bytes(data, p.timeout_code(timeout_s), send_eoi, eos_char, deadline)
+
+    @contextmanager
+    def _leaving_it_to_parse(self) -> Iterator[None]:
+        """Around a write: from when it is over, however it ends, the instrument has it to parse."""
+        try:
+            yield
+        finally:
+            self._written_at = self._clock()
+
+    def let_it_parse(self) -> None:
+        """Before an instrument is sent to local: the rest of ``PARSE_S`` since the last write."""
+        if self._written_at is not None:
+            left = self._written_at + PARSE_S - self._clock()
+            if left > 0:
+                self._sleep(left)
+            self._written_at = None
 
     def read(self, pad: int, *, sad: Optional[int] = None, max_bytes: int,
              timeout_s: Optional[float], eos: Optional[int] = None,

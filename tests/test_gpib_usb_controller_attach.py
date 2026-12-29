@@ -5,7 +5,7 @@ import pytest
 
 from resistamet_gui.gpib_usb import protocol as p
 from resistamet_gui.gpib_usb import tables as t
-from resistamet_gui.gpib_usb.controller import IFC_SETTLE_S, RECOVERY_WAIT_S, Controller
+from resistamet_gui.gpib_usb.controller import IFC_SETTLE_S, PARSE_S, RECOVERY_WAIT_S, Controller
 from resistamet_gui.gpib_usb.protocol import AdapterNotReady, GpibError, ProtocolError
 from resistamet_gui.gpib_usb.transport import TransportTimeout
 from tests.fakes.gpib_usb import (DRAIN_LENGTH, NOT_READY, READY, SERIAL_REPLY, SHORT_MS, STOP, T3S,
@@ -188,6 +188,29 @@ class TestAttach:
         assert transport.closed
         with pytest.raises(AdapterNotReady):
             controller.write(22, b'x', timeout_s=1.0)
+
+    @pytest.mark.parametrize('since, waits', [(0.0, PARSE_S), (0.03, PARSE_S - 0.03), (PARSE_S, None)])
+    def test_what_was_just_written_is_left_to_be_parsed_before_ren_drops(self, since, waits):
+        # Bench: a Keithley 2400 threw away an :OUTP OFF that was followed by the close at once.
+        events: List[str] = []
+        transport = ScriptedTransport(attach_script() + address_listener() + [
+            ('out', p.write_message(b'A', T3S, True)), ('in', status_reply(0x0D)),
+            ('out', p.register_write_message(t.SHUTDOWN_WRITES)), ('in', regwrite_reply(2), 16),
+        ])
+        original_out, now = transport.bulk_out, [50.0]
+
+        def bulk_out(data, timeout_ms):
+            events.append('out 0x%02x' % data[0])
+            original_out(data, timeout_ms)
+        transport.bulk_out = bulk_out  # type: ignore[assignment]
+        controller = Controller(transport, t.PID_HS, clock=lambda: now[0],
+                                sleep=lambda s: events.append('sleep %.2f' % s))
+        controller.attach()
+        controller.write(22, b'A', timeout_s=3.0)
+        now[0] += since
+        events.clear()
+        controller.close()
+        assert events == ([] if waits is None else ['sleep %.2f' % waits]) + ['out 0x09']
 
     def test_close_still_releases_when_the_shutdown_write_fails(self):
         controller, transport = attached([

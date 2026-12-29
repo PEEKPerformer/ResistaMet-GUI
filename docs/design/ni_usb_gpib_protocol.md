@@ -1937,6 +1937,16 @@ measured codes", and the rows 0xf5-0xf8 of its table, now measured.
     in place the sequence ran 10 x (attach, probe, close, attach, `*IDN?`,
     50 x `:OUTP?`, close) with no gap and 5 more cycles through pyvisa
     without incident.
+19. **Settle after the last write before REN drops** **[bench]**. The same
+    adapter and instrument, 2026-12-29: a command that was written right
+    before the shutdown (2.9) was handshaken in full and never carried out.
+    `:OUTP OFF` was lost 4 times in 11, `*RST` 6 in 10; with 5, 20, 50 or
+    100 ms between the write and the shutdown 0 in 80, and behind five other
+    settings 0 in 50. The instrument parses after it has taken the bytes, and
+    what it has not parsed when it goes to local is gone. The driver waits
+    until 100 ms have passed since the last write before it drops REN or
+    sends GTL: 0 lost in 94. NI does not meet this: it drops REN at process
+    end, about 0.5 s after the last `viClose` (2.9).
 
 **Superseded (8).** Item 3 as a flat rule ("-> error 4 on every read");
 item 6 "plus the 28-byte trailer" with no word that 16 bytes is what the

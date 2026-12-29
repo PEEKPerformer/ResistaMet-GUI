@@ -43,6 +43,7 @@ def go_to_local(controller: Controller, pad: int, sad: Optional[int] = None,
     been tried on our bench for them, so which to send is an open choice,
     not a finding.
     """
+    controller.let_it_parse()
     controller.command(t.addressed_command(pad, t.CMD_GTL, sad, controller=controller.own_address),
                        timeout_s)
 
