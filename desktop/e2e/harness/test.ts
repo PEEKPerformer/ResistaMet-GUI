@@ -39,9 +39,13 @@ export const test = base.extend<Fixtures & Options>({
     // The window asks for the instrument when it opens. Without --simulate that
     // would be whatever is on this computer's bus, until practice is on.
     if (!simulate) {
-      await context.route("**/instruments/identify", async (route) =>
-        (await backend.call("GET", "/session")).practice ? route.continue() : route.fulfill({ status: 503, json: { detail: "Not in a test." } }),
-      );
+      await context.route("**/instruments/identify", async (route) => {
+        // Null when the spec has ended the backend meanwhile: then this request is lost too.
+        const session = await backend.call("GET", "/session").catch(() => null);
+        if (session === null) await route.abort();
+        else if (session.practice) await route.continue();
+        else await route.fulfill({ status: 503, json: { detail: "Not in a test." } });
+      });
     }
     const faults: string[] = [];
     page.on("pageerror", (error) => {
