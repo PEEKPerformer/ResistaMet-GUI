@@ -1,3 +1,8 @@
+---
+title: "Data files: CSV and HDF5 with everything about the run"
+description: "What ResistaMet writes for each Keithley 2400 measurement: file names, header, columns, uncertainties and results."
+---
+
 # Data files
 
 Every run writes one file (a pair in legacy mode) into `<data_directory>/<sanitized-username>/`. The files are the record of a measurement. The app and a script that uses the [API](api.md) write the same ones.

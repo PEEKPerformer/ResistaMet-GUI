@@ -1,3 +1,8 @@
+---
+title: "Keithley 2400 software for resistance, I-V and sheet resistance"
+description: "ResistaMet is a free, open-source app for Windows and Mac. It runs a Keithley 2400-series SourceMeter: resistance, I-V sweeps, four-point probe and van der Pauw."
+---
+
 # ResistaMet
 
 ResistaMet is a desktop app that measures resistance, sheet resistance and I-V curves with a Keithley 2400-series SourceMeter, on Windows and macOS. It is open source (MIT).

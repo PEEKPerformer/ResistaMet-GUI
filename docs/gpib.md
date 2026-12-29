@@ -1,3 +1,8 @@
+---
+title: "NI GPIB-USB-HS on a Mac, NI-VISA and pyvisa-py"
+description: "Use an NI GPIB-USB-HS adapter on macOS with Apple silicon, without an NI driver. Which VISA library reaches which GPIB adapter, and how to find out."
+---
+
 # GPIB and VISA backends
 
 ResistaMet talks to the instrument through [PyVISA](https://pyvisa.readthedocs.io/). PyVISA in turn sits on one of two things, and which one decides what hardware you can reach:

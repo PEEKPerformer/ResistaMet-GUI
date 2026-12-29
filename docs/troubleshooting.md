@@ -1,3 +1,8 @@
+---
+title: "Troubleshooting a Keithley 2400 and its GPIB connection"
+description: "No instrument found, NI-VISA and GPIB errors, compliance, overflow, values that differ by direction: what the message means and what to do."
+---
+
 # Troubleshooting
 
 Look for the message on your screen with the search at the top. If it is not here, [ask for help](#ask-for-help).

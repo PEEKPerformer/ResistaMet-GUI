@@ -1,3 +1,8 @@
+---
+title: "Install ResistaMet for the Keithley 2400 on Windows or Mac"
+description: "Download and install ResistaMet for a Keithley 2400-series SourceMeter: Windows 10 and 11, Macs with Apple silicon, and the NI drivers for GPIB."
+---
+
 # Installation
 
 ResistaMet 2 is a desktop app for Windows and for Macs with Apple silicon. It needs no Python. To try it without an instrument, install the app only: it has a [simulated instrument](quickstart.md#without-an-instrument).

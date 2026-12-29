@@ -1,3 +1,8 @@
+---
+title: "How to cite ResistaMet"
+description: "Citation, DOI and BibTeX for ResistaMet, and published work that used it."
+---
+
 # Citation
 
 If you use ResistaMet in your research, please cite it. **Settings ▸ About** has the citation ready to copy.
@@ -39,7 +44,7 @@ In a methods section, for example: *Sheet resistance was measured with a Keithle
 
 **Bandara, Liu, Ferland, Mahmoudi, Adamson.** *Moisture-driven electric power generation using graphene-based hydrogels for sustained power output and self-powered sensing.* *Journal of Materials Chemistry A* **14**(26), 16724–16734 (2026). [DOI: 10.1039/D5TA09936F](https://doi.org/10.1039/D5TA09936F).
 
-> Continuous voltage and current logging in fixed-bias modes.
+> The current was recorded with an early version of ResistaMet, which the paper describes as PyVISA in Python.
 
 **Ferland & Adamson.** *Interfacial Self-Assembly of Graphene Networks at 1 vol% Enables Piezoresistive and Electrothermal Silicone Foams.* ChemRxiv preprint (2026). [DOI: 10.26434/chemrxiv-2026-vsz4h](https://doi.org/10.26434/chemrxiv-2026-vsz4h).
 

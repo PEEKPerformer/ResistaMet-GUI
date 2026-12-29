@@ -1,5 +1,5 @@
-site_name: ResistaMet GUI
-site_description: Open-source electrical characterization for Keithley 2400-family sourcemeters
+site_name: ResistaMet
+site_description: Free, open-source software for Keithley 2400-series SourceMeters on Windows and Mac. Resistance, I-V sweeps, and sheet resistance by four-point probe or van der Pauw.
 site_url: https://bfer.land/ResistaMet-GUI/
 repo_url: https://github.com/PEEKPerformer/ResistaMet-GUI
 repo_name: PEEKPerformer/ResistaMet-GUI
@@ -8,6 +8,7 @@ copyright: Copyright &copy; 2025-2026 Brenden Ferland — MIT licensed
 
 theme:
   name: material
+  custom_dir: docs-theme
   features:
     - navigation.instant
     - navigation.tracking

@@ -1,3 +1,8 @@
+---
+title: "What ResistaMet has been tested on"
+description: "Which Keithley 2400-series models, measurements and systems ResistaMet has run on, on a real instrument, only in the simulator, or not at all."
+---
+
 # What has been tested, and on what
 
 This page says what has been run on a real instrument, what only in the built-in simulator, and what not at all. It is as of 28 December 2026, for version 2.0.0.
@@ -38,7 +43,7 @@ On 28 December 2026 each of the six ran on a 2400 and on a 2420, with a 680 Ω r
 | **I-V sweep** | A voltage swept up and back, 2-wire: 680.50 Ω on the 2420. 4-wire with the overvoltage protection. A current swept to 1 mA and back, 4-wire (29 December 2026): 680.18 and 680.13 Ω on the 2420, 680.35 and 680.32 Ω on the 2400. Stopping and quitting in the middle of a leg. | A swept current above 1 mA. A sweep on a 2420 in September 2026, to 50 mA, gave 10.15 Ω for a resistor of 10.08 Ω; [a possible cause](from-version-1.md#a-late-current-in-four-point-runs) has been corrected, and the sweep to 50 mA not repeated |
 | **van der Pauw** | All four wirings, on the resistor and without moving leads: the commands and the arithmetic, not a film. Version 1.8.0 measured a copper foil (12 May 2026); the calculation is the same | A real film with version 2 |
 
-"In the simulator" is not nothing: the calculations are also compared with the printed tables of ASTM F84 and F76, which needs no instrument.
+"In the simulator" is not nothing: the calculations are also compared with the printed tables of ASTM F84 and the equations of F76, which needs no instrument.
 
 Of the [tests](tests.md), *Film sheet resistance* has run on an instrument. The others have run in the simulator.
 

@@ -11,11 +11,13 @@ on:
     branches: [main]
     paths:
       - docs/**
+      - docs-theme/**
       - mkdocs.yml
       - .github/workflows/docs.yml
   pull_request:
     paths:
       - docs/**
+      - docs-theme/**
       - mkdocs.yml
       - .github/workflows/docs.yml
   workflow_dispatch:

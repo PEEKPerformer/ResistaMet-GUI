@@ -1,3 +1,8 @@
+---
+title: "Measure with an AI agent: the ResistaMet MCP server"
+description: "Let an AI agent run a Keithley 2400-series SourceMeter through the Model Context Protocol, within limits that a person sets."
+---
+
 # AI agents (MCP)
 
 `resistamet-mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server. With it an AI agent such as Claude Code or Claude Desktop can carry a measurement from start to finish: find the instrument, choose and check the settings, start the run, follow it, stop it and read the results. It does so through the [backend API](api.md), with a token of its own, so it is held to rules a person sets and refused what only a person at the bench can do.

@@ -1,3 +1,8 @@
+---
+title: "Control a Keithley 2400 from Python: the ResistaMet API"
+description: "Run Keithley 2400-series measurements from Python or any language over a local HTTP and WebSocket API, with or without an instrument."
+---
+
 # Backend API
 
 The measurement backend runs as a separate process (the *sidecar*) and is driven over localhost HTTP plus one WebSocket. The [desktop app](desktop.md) is one client of it; a script is another. Both get the same runs and the same [data files](outputs.md).

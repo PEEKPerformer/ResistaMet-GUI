@@ -1,3 +1,8 @@
+---
+title: "The ResistaMet app, screen by screen"
+description: "Everything the ResistaMet window shows and does while a Keithley 2400-series SourceMeter measures."
+---
+
 # The app, screen by screen
 
 This page says what everything in the window is and does. To get going, the [Quick start](quickstart.md) is shorter.

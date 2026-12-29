@@ -1,3 +1,8 @@
+---
+title: "ResistaMet settings, defaults and limits"
+description: "Every setting of ResistaMet with its default and limits: NPLC, compliance, auto range, filter, 4-wire, probe spacing and more."
+---
+
 # Settings
 
 **Settings** is the last entry on the left. It has four parts: the instrument, the defaults of the person who is measuring, this PC, and the program itself.

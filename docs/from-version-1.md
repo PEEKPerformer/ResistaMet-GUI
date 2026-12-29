@@ -1,3 +1,8 @@
+---
+title: "Coming from ResistaMet version 1"
+description: "What has moved in ResistaMet 2, what is measured differently, and which old data to look at again."
+---
+
 # Coming from version 1
 
 Version 2 is a new program with a new window. It measures the same six things, reads the files of every earlier version, and does not touch version 1 on your PC. The two can be [installed side by side](#both-side-by-side).

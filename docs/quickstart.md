@@ -1,3 +1,8 @@
+---
+title: "Quick start: measure with a Keithley 2400 and your computer"
+description: "A first resistance measurement with a Keithley 2400 in ten minutes, then voltage and current source, four-point probe, I-V sweep and van der Pauw step by step."
+---
+
 # Quick start
 
 Measure one resistor first. It takes ten minutes and shows you nearly everything. You need the [app](installation.md), a Keithley 2400-series instrument with its GPIB cable, two test leads, and a resistor of about 100 Ω to 100 kΩ.

@@ -1,3 +1,8 @@
+---
+title: "Compliance, 4-wire, NPLC and uncertainty explained"
+description: "Compliance, 2-wire and 4-wire, NPLC, offset compensation, sheet resistance and measurement uncertainty on a Keithley 2400, explained."
+---
+
 # Concepts
 
 The words on the screen and in the files, explained. The ones you meet first come first.
