@@ -73,6 +73,8 @@ interface ModeSchema {
 
 export interface EventPage {
   events: EventEnvelope[];
+  /** The backend's place in its stream after them. */
+  cursor: number;
 }
 
 /** An export the backend has written: its name, and the folder it is in. */

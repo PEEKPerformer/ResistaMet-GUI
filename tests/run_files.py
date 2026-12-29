@@ -4,6 +4,7 @@ The figures in them are chosen, not calculated, so that a test can tell a
 number that was read from one that was worked out.
 """
 import os
+import re
 from pathlib import Path
 
 STARTED = 1766836800     # 2025-12-27, noon in UTC: the same day in nearly every zone
@@ -74,7 +75,9 @@ def _line(key, value):
 def write(folder: Path, mode='resistance', sample='wafer A3', at=STARTED, **parts) -> Path:
     """The run as a file named the way runs are, last touched when it ended."""
     folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"{at}_{sample.replace(' ', '_')}_{TAGS[mode]}_1.00mA.csv"
+    # No name on Windows has one of these.
+    name = re.sub(r'[ <>:"/\\|?*]', '_', sample)
+    path = folder / f"{at}_{name}_{TAGS[mode]}_1.00mA.csv"
     path.write_text(text(mode, sample, **parts), encoding='utf-8')
     os.utime(path, (at, at))
     return path

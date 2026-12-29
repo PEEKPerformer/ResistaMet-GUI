@@ -7,17 +7,15 @@ name: desktop
 # is bundled. macOS is built too so the app can be developed and demoed off the
 # bench against the simulator.
 #
-# Releases: the desktop app has its own tags, desktop-v<version>, where
-# <version> is the one in tauri.conf.json. A plain v* tag belongs to the
-# PySide6 application (build.yml) and never builds or receives a desktop
-# bundle. The release is made by hand (gh release create): a published release
-# is what Zenodo archives, so this workflow only ever uploads to one that
-# exists and never creates one.
+# Releases: the tag is v<version>, where <version> is the one in
+# tauri.conf.json. The release is made by hand (gh release create): a published
+# release is what Zenodo archives, so this workflow only ever uploads to one
+# that exists and never creates one.
 
 on:
   push:
     tags:
-      - 'desktop-v*'
+      - 'v*'
     # A merge that breaks the packaging shows here, not at the next tag.
     branches: [main]
     paths:
@@ -69,16 +67,16 @@ jobs:
       - name: The tag names the version being built
         # Before the long steps: a bundle must not land on a release whose
         # name says another version.
-        if: startsWith(github.ref, 'refs/tags/desktop-v')
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: python
         run: |
           import json, os, sys
           tag = os.environ["GITHUB_REF_NAME"]
           with open("desktop/src-tauri/tauri.conf.json", encoding="utf-8") as conf:
               version = json.load(conf)["version"]
-          if tag != "desktop-v" + version:
+          if tag != "v" + version:
               print(f"::error::Tag {tag} does not match the app version {version} in "
-                    f"tauri.conf.json; the tag for this commit is desktop-v{version}.")
+                    f"tauri.conf.json; the tag for this commit is v{version}.")
               sys.exit(1)
 
       # --- the Python backend, frozen -------------------------------------
@@ -315,7 +313,7 @@ jobs:
     # bundles the build jobs uploaded and hands them to gh. Both platforms
     # must have built; a release never gets half of its bundles.
     needs: build
-    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -350,4 +348,11 @@ jobs:
               exit 1
             fi
           done
-          gh release upload "$TAG" "${bundles[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+          # Neither installer is signed by a paid certificate: this is what a
+          # download can be held to. Names without their folder, as people
+          # have them beside the list.
+          for file in "${bundles[@]}"; do
+            (cd "$(dirname "$file")" && sha256sum "$(basename "$file")")
+          done > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release upload "$TAG" "${bundles[@]}" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
