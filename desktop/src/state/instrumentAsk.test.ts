@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { IdentifyReply } from "../generated/session";
-import { askInstrument, getInstrumentAsk, mayAskAtStart, type AskClient } from "./instrumentAsk.ts";
+import { askInstrument, askInstrumentNow, getInstrumentAsk, mayAskAtStart, type AskClient } from "./instrumentAsk.ts";
 import { backendRestarted, getSessionSnapshot } from "./session.ts";
 
 const ADDRESS = "GPIB0::24::INSTR";
@@ -59,6 +59,25 @@ test("no answer is kept with its reason until the next is asked, and two are nev
   assert.deepEqual(slow.asked, [ADDRESS]);
   answer(REPLY);
   assert.equal(await first, true);
+  assert.equal(getInstrumentAsk().asking, false);
+});
+
+test("who wants to know what is so now is not given an answer from before", async () => {
+  // Stop, twice: between them somebody turned the output on at the front panel.
+  const answers: ((reply: IdentifyReply) => void)[] = [];
+  const slow = client(() => new Promise((resolve) => answers.push(resolve)));
+  const first = askInstrumentNow(slow.api, ADDRESS);
+  const second = askInstrumentNow(slow.api, ADDRESS);
+  const third = askInstrumentNow(slow.api, ADDRESS);
+  answers[0]!(REPLY);
+  assert.equal(await first, true);
+  assert.notEqual(getSessionSnapshot().outputOffAt, null);
+  while (answers.length < 2) await new Promise((resolve) => setTimeout(resolve));
+  answers[1]!({ ...REPLY, output: "on" });
+  assert.deepEqual([await second, await third], [true, true]);
+  assert.equal(getSessionSnapshot().outputOffAt, null);
+  // Once more is enough for both.
+  assert.deepEqual(slow.asked, [ADDRESS, "status", ADDRESS, "status"]);
   assert.equal(getInstrumentAsk().asking, false);
 });
 
