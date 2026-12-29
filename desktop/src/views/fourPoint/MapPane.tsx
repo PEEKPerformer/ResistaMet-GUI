@@ -3,7 +3,7 @@
 
 import { useMemo, useState } from "react";
 import { useOutput } from "../../app/useOutput";
-import { Drawing } from "../../frame";
+import { circuitOutput, Drawing } from "../../frame";
 import { Probe } from "../../instrument/circuit/Probe";
 import { typed } from "../../instrument/circuit/probeLayout";
 import { probeSpots } from "../../instrument/circuit/probeSpots";
@@ -73,7 +73,6 @@ export function MapPane({ fp, photo, selected, onSelect }: Props) {
 
   const volts = typeof measurement.fpp_voltage_compliance === "number" ? Math.abs(measurement.fpp_voltage_compliance) : null;
   const hazardous = volts !== null && volts >= touchThreshold(measurement);
-  const unread = output.state === "unconnected" || output.state === "elsewhere" || (output.state === "unknown" && !output.mayBeOn);
   const atLimit = run.running && sample?.mode === "four_point" && isOwnLimit(sample.compliance);
   const photoTool =
     photo.photo === null || mode === null
@@ -137,7 +136,7 @@ export function MapPane({ fp, photo, selected, onSelect }: Props) {
         draw={(area) => area.height < DRAWING_MIN ? null : (
           <Probe
             {...area}
-            report={circuitReport(unread ? "unread" : output.state, report, atLimit)}
+            report={circuitReport(circuitOutput(output), report, atLimit)}
             outline={outline}
             spacingMm={spacingMm}
             angleDeg={angleDeg}

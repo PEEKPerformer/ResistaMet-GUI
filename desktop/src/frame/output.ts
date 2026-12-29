@@ -76,6 +76,23 @@ export function drawnOutput(output: Output): "on" | "off" | "unknown" {
   return output.state === "on" ? "on" : "unknown";
 }
 
+/** The same for the circuits, which draw what may be live in the alarm color and
+ *  not what nobody has asked the instrument yet. */
+export function circuitOutput(output: Output): "on" | "off" | "unread" | "unknown" {
+  switch (output.state) {
+    case "off":
+      return output.readBack === null ? "unknown" : "off";
+    case "on":
+      return "on";
+    case "unconnected":
+      return "unread";
+    case "elsewhere":
+      return output.on ? "unknown" : "unread";
+    case "unknown":
+      return output.mayBeOn ? "unknown" : "unread";
+  }
+}
+
 /** The lamp's words. The big one is the output's own state, so a paused run
  *  still reads "On" from across the room. */
 export function lampWords(output: Output): { word: string; volts: string | null; small: string } {

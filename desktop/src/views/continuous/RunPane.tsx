@@ -1,16 +1,16 @@
 // The instrument beside a run: where it is on its plane, or the circuit it is
 // in, then what it reads and what it says it is doing.
 
-import { Drawing } from "../../frame";
+import { useOutput } from "../../app/useOutput";
+import { circuitOutput, drawnOutput, Drawing } from "../../frame";
 import { useRemembered } from "../../components/plot/useRemembered";
 import { circuitReport } from "../../instrument/circuit/report";
 import { Wiring } from "../../instrument/circuit/Wiring";
 import { readingFrom } from "../../instrument/plane/fromBackend";
 import { LENS_READINGS } from "../../instrument/plane/noiseLens";
 import { reachableVolts, type Ask } from "../../instrument/plane/operating";
-import { limitText, setting, type Output } from "../../instrument/plane/planeWords";
+import { limitText, setting } from "../../instrument/plane/planeWords";
 import { Plane } from "../../instrument/plane/Plane";
-import { contactOf } from "../../lib/contact";
 import { QUANTITY, readingOf, type Quantity, type TimedMode } from "../../lib/continuous/reading";
 import { wiresOf } from "../../lib/continuous/words";
 import { touchThreshold } from "../../lib/outputState";
@@ -42,10 +42,9 @@ const FACES = [
 
 export function RunPane({ mode, settings, ask, sample, facts, paused, live }: Props) {
   const session = useSession();
-  const { status, instrument, energizedRun } = session;
+  const { instrument } = session;
+  const { output } = useOutput();
   const [{ face }, setFace] = useRemembered<{ face: "plane" | "circuit" }>("instrument face", { face: "plane" });
-  const lost = contactOf(session) === "lost";
-  const output: Output = lost ? "unknown" : sample !== null || energizedRun === status?.run_id ? "on" : "off";
   const report = live ? facts.report : null;
   const flag = live ? (sample?.compliance ?? null) : null;
   const threshold = touchThreshold(settings);
@@ -59,7 +58,7 @@ export function RunPane({ mode, settings, ask, sample, facts, paused, live }: Pr
       // The status word says which quantity is sourced; nothing has read the
       // limit back.
       reported={{ source: report !== null && report.source === ask?.source, limit: false }}
-      output={output}
+      output={drawnOutput(output)}
       reading={sample && readingFrom(sample)}
       hazardV={threshold}
       recent={sample && lastReadings()}
@@ -69,7 +68,7 @@ export function RunPane({ mode, settings, ask, sample, facts, paused, live }: Pr
   const drawCircuit = (size: { width: number; height: number }) => (
     <Wiring
       {...size}
-      report={circuitReport(output, report, flag !== null && isOwnLimit(flag))}
+      report={circuitReport(circuitOutput(output), report, flag !== null && isOwnLimit(flag))}
       asked={wiresOf(mode, settings)}
       sample={session.runs.going?.sample ?? "sample"}
       quantity={mode === "resistance" ? "R" : "V"}
