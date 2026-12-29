@@ -153,7 +153,7 @@ A page of its own, from the rail. **A change is stored as it is made**, and stan
 
 #### A simulated instrument
 
-Settings ▸ Instrument ▸ **Practise without an instrument** puts a simulated 2420 with a 100 Ω sample at the instrument's address, in an installed app too. What it gives cannot be taken for a measurement:
+Settings ▸ Instrument ▸ **Practice without an instrument** puts a simulated 2420 with a 100 Ω sample at the instrument's address, in an installed app too. What it gives cannot be taken for a measurement:
 
 - **Simulated** stands under the name in the rail, on every page.
 - Its files go to `_simulated/<operator>/` inside the data directory. The results list, the maps and an instrument's check log of real runs never include them.

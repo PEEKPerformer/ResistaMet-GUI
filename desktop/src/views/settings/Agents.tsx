@@ -22,7 +22,7 @@ export function Agents() {
   useEffect(() => void api.agents().then((reply) => setEnabled(reply.enabled), () => setEnabled(null)), [api, allowed]);
   const note = agentAccessNote(allowed, enabled);
   return (
-    <Section title="AI agents" note="Of this PC, whoever is measuring.">
+    <Section title="AI agents" note="For this PC, whoever is measuring.">
       {/* Also during a run: a person must be able to turn agents out then. */}
       <Switch
         label={ALLOW_AGENTS.label}

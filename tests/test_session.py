@@ -1474,7 +1474,7 @@ class TestTheWarningIsAboutTheFactorTheRowsUse:
         warning = sink.of_type('geometry_warning')[0].payload
         assert warning['compared_with'] == 'centre'
         assert warning['factor_rows'] is None and warning['relative_error_rows'] is None
-        assert 'the factor at the centre of the sample' in warning['message']
+        assert 'the factor at the center of the sample' in warning['message']
 
 
 class TestEveryExitAfterTheFileIsOpenFinalizesIt:

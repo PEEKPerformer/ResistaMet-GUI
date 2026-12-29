@@ -40,8 +40,8 @@ test("a thick sample on K is told what to expect and what would mend it", () => 
 test("a rectangle without a factor says so, and what it costs", () => {
   const odd: Facts = { ...K, centre_error: 0.0532 };
   assert.match(correctionWords(odd, ODD).because, /there is no factor for 25 × 12 mm/);
-  assert.equal(cautions(odd, ODD)[0]?.title, "Rs reads 5.3 % high at the centre");
-  assert.equal(cautions({ ...odd, centre_error: -0.02 }, ODD)[0]?.title, "Rs reads 2.0 % low at the centre");
+  assert.equal(cautions(odd, ODD)[0]?.title, "Rs reads 5.3 % high at the center");
+  assert.equal(cautions({ ...odd, centre_error: -0.02 }, ODD)[0]?.title, "Rs reads 2.0 % low at the center");
   // Under the operator's own threshold nothing is said.
   assert.deepEqual(cautions({ ...odd, edge_warn_pct: 10 }, ODD), []);
 });

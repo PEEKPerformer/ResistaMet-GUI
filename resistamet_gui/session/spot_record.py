@@ -296,7 +296,7 @@ def position_message(record: SpotRecord) -> Optional[str]:
         compared = (f"the geometry factor this run applies ({record.factor_rows:.4g}) "
                     f"differs from the factor at the spot ({position.factor_here:.4g})")
     else:
-        compared = (f"the factor at the centre of the sample ({position.factor_centre:.4g}) "
+        compared = (f"the factor at the center of the sample ({position.factor_centre:.4g}) "
                     f"differs from the factor at the spot ({position.factor_here:.4g})")
     return (f"Spot '{record.spot.label}' is {position.edge_clearance_s:.1f} s from "
             f"the edge: {compared} by {abs(record.warning_error) * 100.0:.1f} % "

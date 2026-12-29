@@ -213,7 +213,7 @@ export function Instrument() {
               All as on the instrument
             </Key>
           ) : null}
-          <p className={styles.quiet}>Of this PC, for the 2400 series. Chosen beside Start in each measurement.</p>
+          <p className={styles.quiet}>For this PC and the 2400 series. Chosen beside Start in each measurement.</p>
         </Group>
       )}
 
@@ -223,7 +223,7 @@ export function Instrument() {
         ) : (
           <div className={styles.line}>
             <Key disabled={held} onClick={() => void practise(!practice)}>
-              {practice ? "Back to the real instrument" : "Practise without an instrument"}
+              {practice ? "Back to the real instrument" : "Practice without an instrument"}
             </Key>
             <p>A made-up 100 Ω sample. The screen, every file and its name say simulated, and the files go to a folder of their own. The next launch starts with the real instrument.</p>
           </div>

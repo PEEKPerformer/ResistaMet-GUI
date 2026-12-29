@@ -240,7 +240,7 @@ export function ScaleLegend({ layout, scale, quantity }: { layout: ProbeLayout; 
     );
   }
   return (
-    <g role="img" aria-label={`Colour scale: ${symbol} from ${labels.low} to ${labels.high} ${labels.unit}`}>
+    <g role="img" aria-label={`Color scale: ${symbol} from ${labels.low} to ${labels.high} ${labels.unit}`}>
       <linearGradient id={ramp}>
         {Array.from({ length: RAMP_STEPS + 1 }, (_, i) => (
           <stop key={i} offset={i / RAMP_STEPS} stopColor={resistanceRamp(i / RAMP_STEPS)} />

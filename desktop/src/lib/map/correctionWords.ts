@@ -63,7 +63,7 @@ export function cautions(facts: Facts, size: SampleSize): Caution[] {
   }
   if (typeof centre === "number" && Math.abs(centre) * 100 > edge_warn_pct) {
     found.push({
-      title: `Rs reads ${percent(Math.abs(centre))} ${centre > 0 ? "high" : "low"} at the centre`,
+      title: `Rs reads ${percent(Math.abs(centre))} ${centre > 0 ? "high" : "low"} at the center`,
       text: hasFactor(size) ? `The factor is not the one for ${sizeWords(size)}.` : `The factors are for circles and for rectangles 1 to 4 times as long as wide, along the probe.`,
     });
   }

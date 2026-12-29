@@ -256,7 +256,7 @@ test.describe("without an instrument", () => {
     const badge = app.rail.getByText("Simulated", { exact: true });
     await expect(badge).toBeHidden();
     await app.openSettings("Instrument");
-    await app.main.getByRole("button", { name: "Practise without an instrument" }).click();
+    await app.main.getByRole("button", { name: "Practice without an instrument" }).click();
     await expect(app.main).toContainText("Keithley 2420");
     await expect(badge).toBeVisible();
     // The address of the real one is not to be set by what answers here.
@@ -281,7 +281,7 @@ test.describe("without an instrument", () => {
     await expect(app.main).not.toContainText("Keithley 2420");
     await expect(app.main).not.toContainText("front terminals");
 
-    await app.main.getByRole("button", { name: "Practise without an instrument" }).click();
+    await app.main.getByRole("button", { name: "Practice without an instrument" }).click();
     await expect(badge).toBeVisible();
     await backend.restart();
     await expect(badge).toBeHidden({ timeout: 15_000 });

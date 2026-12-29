@@ -81,7 +81,7 @@ export function FolderFields({ state, choice }: { state: DataFolderState; choice
 export function Folder() {
   const state = useDataFolder();
   return (
-    <Section title="Data folder" note="Of this PC. Each operator has a folder in it.">
+    <Section title="Data folder" note="For this PC. Each operator has a folder in it.">
       {state?.managed ? <Chooser key={state.folder} state={state} /> : <Unmanaged />}
     </Section>
   );

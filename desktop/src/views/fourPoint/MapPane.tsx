@@ -104,7 +104,7 @@ export function MapPane({ fp, photo, selected, onSelect }: Props) {
       {options ? (
         <div className={styles.options}>
           <Select
-            label="Coloured by"
+            label="Colored by"
             options={(Object.keys(QUANTITIES) as Quantity[]).map((q) => ({ value: q, label: QUANTITIES[q].name }))}
             value={view.quantity}
             onChange={(quantity) => setMapView({ quantity: quantity as Quantity })}
