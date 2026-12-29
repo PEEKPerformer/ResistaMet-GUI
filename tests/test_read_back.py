@@ -570,3 +570,17 @@ def test_a_model_that_is_told_once_is_known(run, mode):  # noqa: F811
     assert outcome.ended['ok'] is True
     assert outcome.footer['terminals'] == 'rear'
     assert _read_back(outcome)['at_end'] == 'as sent'
+
+
+@pytest.mark.parametrize('mode', ['four_point', 'vdp'])
+@pytest.mark.parametrize('answer', ['', '#?$', '+9.910000E+37'])
+def test_an_answer_that_names_no_terminals_starts_nothing(run, mode, answer):  # noqa: F811
+    """It passed for "front", and the output came on there."""
+    def before(dev):
+        dev.set_terminals('REAR')
+        query = dev.query
+        dev.query = lambda cmd: answer if cmd == ':ROUT:TERM?' else query(cmd)
+    outcome = run(mode, before=before)
+    assert outcome.ended['ok'] is False
+    assert outcome.sent(':OUTP ON') == 0
+    assert ':ROUT:TERM?' in outcome.errors[0]
