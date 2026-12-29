@@ -259,6 +259,25 @@ class TestAFilm:
         assert [s.doubts for s in film.spots] == [
             [], ['reads 3.6 % high, place or size not corrected for']]
 
+    def test_a_spot_is_called_and_judged_as_on_its_map(self, index, tmp_path, ana):
+        """Entered 18 mm out and measured in the middle: put right on the map, its
+        row went on saying what its file does. At the center of a 50 mm disc the
+        factor is the 4.5164 the rows had (F84 Table 3, s/D = 0.02032)."""
+        film = spot('film-1', 1)
+        film['header'].update({
+            'spot.x_mm': 18.0, 'spot.y_mm': 0.0, 'spot.angle_deg': 0.0, 'spot.edge_warn_pct': 1.0,
+            'spot.relative_error_rows': 0.0131, 'spot.sample.shape': 'circle',
+            'spot.sample.diameter_mm': 50.0, 'params.method': 'f84', 'params.geometry': 'circle',
+            'params.diameter_cm': 5.0, 'params.probe_spacing_cm': 0.1016, 'params.thickness_um': 0.5})
+        name = write(ana, 'four_point', **film).name
+        film, = listed(index, tmp_path)
+        said = ['reads 1.3 % high, place or size not corrected for']
+        assert (film.doubts, film.spots[0].doubts, film.spots[0].spot.label) == (said, said, 'spot 1')
+        for decided in ({'action': 'move', 'x_mm': 0.0, 'y_mm': 0.0}, {'action': 'rename', 'label': 'middle'}):
+            edit_map(ana, 'film-1', MapEditRequest(file=name, **decided), by='Ana')
+        film, = listed(index, tmp_path)
+        assert (film.doubts, film.spots[0].doubts, film.spots[0].spot.label) == ([], [], 'middle')
+
     def test_a_spot_measured_again_counts_once(self, index, tmp_path, ana):
         write(ana, 'four_point', at=STARTED, **spot('film-1', 1, 999.0))
         write(ana, 'four_point', at=STARTED + 1, **spot('film-1', 2, 460.0))

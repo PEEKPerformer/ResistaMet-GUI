@@ -27,7 +27,6 @@ from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Se
 
 from ..schema.results import RunEntry, RunFigure
 from . import step_edits
-from .events import QuantityStats
 from .instrument_log import FOLDER as INSTRUMENT_LOG_FOLDER
 from .map_edits import map_edits_path
 from .map_files import is_map_file
@@ -36,7 +35,7 @@ from .run_entry import (COMBINED, OF_A_FILM, PLACE_ERROR, THICKNESS_ERROR, NotAR
                         reads_off, record_of)
 from .run_files import PRACTICE_FOLDER
 from .run_text import Unreadable, read_ends, read_lines
-from .spot_map import RUN_SUFFIXES, SpotMap, assemble_runs, map_summary_path
+from .spot_map import RUN_SUFFIXES, MapSpot, SpotMap, assemble_runs, map_summary_path
 
 logger = logging.getLogger(__name__)
 
@@ -304,10 +303,9 @@ def _film(summary: Path, records: List[Record], incomplete: bool, about_maps: Se
     why = {**{name: 'measured again' for spot in film.spots for name in spot.superseded},
            **{name: f'left out: {reason}' for name, reason in out.items()},
            **{name: f'not used: {reason}' for name, reason in not_used.items()}}
-    by_file = {spot.file: spot.stats.rs for spot in film.spots}
-    spots = [_under_a_film(entry, by_file.get(entry.name) if entry.name in counted else None,
-                           why.get(entry.name))
-             for entry, _ in sorted(records, key=lambda record: record[0].spot.index)]
+    on_the_map = {spot.file: spot for spot in film.spots}
+    spots = [_under_a_film(entry, about, on_the_map.get(entry.name), why.get(entry.name))
+             for entry, about in sorted(records, key=lambda record: record[0].spot.index)]
     without = sum(entry.state != 'going' and entry.name not in counted | set(why) for entry in spots)
     doubts = [f"{n} spot{'s' if n > 1 else ''} {what}"
               for n, what in ((without, 'without a result'), (len(out), 'left out')) if n]
@@ -348,13 +346,23 @@ def _mean_errors(film: SpotMap, counted: Set[str], records: List[Record]) -> Dic
             **{key: math.fsum(errors) / len(errors) for key, errors in known.items() if errors}}
 
 
-def _under_a_film(entry: RunEntry, rs: Optional[QuantityStats],
+def _under_a_film(entry: RunEntry, about: Dict[str, Any], spot: Optional[MapSpot],
                   why_not: Optional[str]) -> RunEntry:
-    """``rs``: what the spot counts with, None when it does not."""
-    changes = {'spot': entry.spot.model_copy(update={'counted': rs is not None}),
-               'doubts': entry.doubts + ([why_not] if why_not else [])}
-    if rs is not None and entry.figure.value is None:
+    """``spot``: the one this run stands for, as the map has it; None for a run
+    that stands for none. Its file, and ``about``, keep the name and the place
+    that were entered when it was measured."""
+    counted = spot is not None and spot.excluded is None
+    changes = {'spot': entry.spot.model_copy(update={
+        'counted': counted, **({'label': spot.label} if spot else {})})}
+    doubts = entry.doubts
+    if spot is not None and spot.relative_error_rows != about.get(PLACE_ERROR):
+        as_entered = reads_off(about)
+        doubts = [doubt for doubt in doubts if doubt not in as_entered] + reads_off(
+            {**about, PLACE_ERROR: spot.relative_error_rows})
+    changes['doubts'] = doubts + ([why_not] if why_not else [])
+    if counted and entry.figure.value is None:
         # A person chose a run that has no number of its own.
+        rs = spot.stats.rs
         changes['figure'] = entry.figure.model_copy(update={'value': rs.mean, 'u': rs.u_total,
                                                             'u_is': COMBINED})
     return entry.model_copy(update=changes)
