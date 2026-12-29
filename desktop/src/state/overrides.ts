@@ -7,7 +7,7 @@
 // pick their name must get their own currents and compliance limits, not the
 // ones left on the tab.
 
-import { followingProfile, readTabs, readUntracked, resetToProfile, tabOf, withEdit, withoutEdit, type AllTabs, type Overrides } from "../lib/overridesModel.ts";
+import { followingProfile, readTabs, readUntracked, resetToProfile, same, tabOf, withEdit, withoutEdit, type AllTabs, type Overrides } from "../lib/overridesModel.ts";
 import { newKeptStore, stored, useStore, useStorePart } from "./store.ts";
 import { getUi, useUi } from "./ui.ts";
 
@@ -53,4 +53,12 @@ export function followProfile(tab: string, keys: readonly string[], profile: Ove
 /** Drop what was dialled in on this tab. */
 export function resetOverrides(tab: string, keys: readonly string[], profile: Overrides, username: string): void {
   tabs.set(resetToProfile(tabs.get(), username, tab, keys, profile));
+}
+
+/** A tab's values are in a saved test now. What has been changed on it since
+ *  they were sent, `saved`, is not. */
+export function savedOverrides(tab: string, saved: Overrides, profile: Overrides, username: string): void {
+  const since = Object.entries(overridesOf(username, tab)).filter(([key, value]) => !same(value, saved[key]));
+  resetOverrides(tab, Object.keys(saved), profile, username);
+  for (const [key, value] of since) setOverride(tab, key, value, username);
 }
