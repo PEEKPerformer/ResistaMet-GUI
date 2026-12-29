@@ -240,4 +240,19 @@ class TestALegacyPair:
             path.with_name(path.name[:-4] + '.json').write_text(beside)
         run, _ = read_run(path, 'Ana', 1, 0.0)
         assert (run.sample, run.mode, run.state) == ('square', 'vdp', 'finished')
+        assert run.doubts == ['its .json is missing or damaged']
         assert summarise(read_lines(path), mode='vdp')['rows'] == 1
+
+    def test_nor_is_a_number_worked_out_from_them_one_the_run_stood_by(self, tmp_path):
+        """The JSON had it that the two directions of the current disagree. Rs is
+        the mean of a row that nobody should use, and was shown without a word."""
+        columns, units = get_column_config('four_point')
+        pair = LegacyDualExporter(tmp_path / f'{run_files.STARTED}_film_4PP_0.100mA', {
+            'user': 'Ana', 'sample': 'film', 'mode': 'four_point'}, columns, units)
+        pair.write_row([0.1, 1.65, 1e-4, 16500.0, 74778.0, None, None, 1.5e-3, 5e-8, 'OK', ''])
+        pair.finalize({'end_reason': 'completed', 'spot_stats': {
+            'invalid_reason': 'the two directions of the current disagree'}})
+        pair.csv_path.with_suffix('.json').unlink()
+        run, _ = read_run(pair.csv_path, 'Ana', 1, 0.0)
+        assert (run.figure.value, run.figure.worked_out) == (74778.0, True)
+        assert run.doubts == ['its .json is missing or damaged']

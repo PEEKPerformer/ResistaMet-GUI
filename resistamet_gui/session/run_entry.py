@@ -64,6 +64,10 @@ PLACE_ERROR, THICKNESS_ERROR = 'spot.relative_error_rows', 'correction.thickness
 _NOT_ALLOWED_FOR = {PLACE_ERROR: 'place or size', THICKNESS_ERROR: 'thickness'}
 
 
+#: Of a CSV without a header.
+NO_JSON = 'its .json is missing or damaged'
+
+
 class NotARun(Exception):
     """A file in the data folder that no run wrote."""
 
@@ -157,6 +161,10 @@ def _doubts(cut_off: bool, figure: Optional[RunFigure], summary: Dict[str, Any],
             end: Dict[str, Any]) -> List[str]:
     result = summary.get('result', {})
     found = ['cut off'] if cut_off else []
+    if set(summary['metadata']) <= {'mode'}:
+        # The mode is from the file's name. What the run said of its number, that
+        # it is not valid among others, was in the JSON of the legacy pair.
+        found.append(NO_JSON)
     missing = end.get('rows_unwritten')
     if missing:
         found.append(f"{missing} rows missing")

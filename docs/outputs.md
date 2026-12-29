@@ -37,7 +37,7 @@ A four-point run that belongs to a map also refreshes `<map_id>_map.json` in the
 
 `<base>` is the name built above. The format version, `3.0` for the CSV and HDF5 backends and `1.0` for the legacy pair, is in the metadata: it goes up when a key gets another name or meaning, or a file another structure ([what each version changed](#what-changed-between-format-versions)).
 
-The metadata of the legacy pair is in its JSON only. Results and four-point maps take it from there, so keep the two files together: from the CSV alone they have the rows, and the sample and the mode from its name.
+The metadata of the legacy pair is in its JSON only. Results and four-point maps take it from there, so keep the two files together: from the CSV alone they have the rows, and the sample and the mode from its name. What the run said of its result, that it is not valid for example, is then lost, and Results says so.
 
 ## CSV layout
 
