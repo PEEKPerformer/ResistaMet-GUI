@@ -26,7 +26,7 @@ export interface StartFacts {
   asking: boolean;
   /** Whether the backend answers; null before the first reply. */
   reachable: boolean | null;
-  session: (Pick<SessionStatus, "state" | "mode"> & Partial<Pick<SessionStatus, "test">>) | null;
+  session: (Pick<SessionStatus, "state" | "mode"> & Partial<Pick<SessionStatus, "test" | "in_use_elsewhere">>) | null;
   username: string | null;
   sampleName: string;
   check: SettingsCheck;
@@ -48,6 +48,7 @@ export function startBlockers(facts: StartFacts): Blocker[] {
     const { mode, test = null } = facts.session!;
     return [{ text: mode ? `The ${runTitle({ mode, test })} run has to end first.` : "The run has to end first." }];
   }
+  if (facts.session?.in_use_elsewhere) return [{ text: "Another ResistaMet is using the instrument." }];
 
   const blockers: Blocker[] = [];
   if (facts.username === null) blockers.push({ text: "Choose the operator." });

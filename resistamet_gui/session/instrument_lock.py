@@ -130,6 +130,15 @@ def _read_holder(path: Path) -> Optional[str]:
         return None
 
 
+def held_by_another(address: str) -> Optional[str]:
+    """The name of another process that holds ``address``; '' when it did not
+    leave one, None when nobody does, or this process."""
+    if not is_held(address):
+        return None
+    name = _read_holder(lock_path(address)) or ''
+    return None if name.endswith(f"PID {os.getpid()}") else name
+
+
 class HeldInstrument:
     """An instrument lock taken now and released later, outside a ``with``.
 

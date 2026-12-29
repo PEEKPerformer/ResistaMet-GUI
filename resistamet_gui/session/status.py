@@ -84,6 +84,18 @@ class OutputInDoubt(EventModel):
     since: Optional[float]
 
 
+class InUseElsewhere(EventModel):
+    """Another ResistaMet process has the instrument: a second window, a script.
+
+    ``output_on`` is whether it has turned the output on and not read it back off.
+    """
+
+    address: str
+    #: Its name and PID, as it gave them; None when it did not.
+    program: Optional[str]
+    output_on: bool
+
+
 class IdentifyReply(InstrumentInfo):
     """What ``POST /instruments/identify`` answers when something did.
 
@@ -194,6 +206,9 @@ class SessionStatus(EventModel):
     #: turns it off; ``POST /session/output-checked`` is for a person who
     #: has looked at the front panel.
     output_may_be_on: List[OutputInDoubt] = Field(default_factory=list)
+    #: While this session has no run: who has ``instrument``. What was read back
+    #: from it before is then no longer known to hold.
+    in_use_elsewhere: Optional[InUseElsewhere] = None
     #: The readings are made up: the program was started with ``--simulate``,
     #: or a person switched to a simulated instrument to practise.
     simulated: bool

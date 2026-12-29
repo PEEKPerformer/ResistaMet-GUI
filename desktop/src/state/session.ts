@@ -197,7 +197,8 @@ export function setStatus(incoming: SessionStatus): void {
   change({
     status,
     instrument,
-    outputOffAt: swapped ? null : now().outputOffAt,
+    // Read back before another program had it: that says nothing afterwards.
+    outputOffAt: swapped || status.in_use_elsewhere ? null : now().outputOffAt,
     outputUnasked: !swapped && now().outputUnasked,
     backendReachable: true,
     runStartedBy: status.started_by,

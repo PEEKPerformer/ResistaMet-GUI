@@ -2,6 +2,7 @@
 // when it opens, and after that a person does, at the lamp.
 
 import type { Page } from "@playwright/test";
+import { Backend } from "./harness/backend.ts";
 import { expect, test } from "./harness/test.ts";
 
 /** The identify requests of the page so far. */
@@ -80,4 +81,22 @@ test.describe("an instrument whose output somebody has turned on", () => {
     await app.main.getByRole("button", { name: "Turn it off" }).click();
     await expect(app.runBar).toContainText(/Output, read back \d[\d:]*\s*Off/);
   });
+});
+
+test("a second ResistaMet on this PC is said to have the instrument, and its output is not called off", async ({ app }, testInfo) => {
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await expect(app.runBar).toContainText(/Output, read back \d[\d:]*\s*Off/);
+  const other = new Backend(testInfo.outputPath("backend"));
+  await other.start();
+  try {
+    await other.call("POST", "/session/start", { mode: "resistance", username: "Ada", sample_name: "film 9" });
+    await expect(app.runBar).toContainText(/Output, by another ResistaMet\s*On/);
+    await expect(app.main).toContainText("Another ResistaMet is using the instrument.");
+    await other.call("POST", "/session/stop");
+    // Off again, but nobody here has seen it: asked for with one press.
+    await app.runBar.getByRole("button", { name: /Not connected\s*Connect/ }).click();
+    await expect(app.runBar).toContainText(/Output, read back \d[\d:]*\s*Off/);
+  } finally {
+    await other.close();
+  }
 });

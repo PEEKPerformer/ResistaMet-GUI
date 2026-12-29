@@ -135,3 +135,10 @@ test("a voltage the limit keeps the output under is a bound, not a reading", () 
   const volts = (volts: number, below: boolean) => lampWords(outputOf({ ...RUNNING, reading: { volts, below, at: NOW } })).volts;
   assert.deepEqual([volts(60, true), volts(-60, true), volts(60, false)], ["≤ 60.00 V", "≥ -60.00 V", "60.00 V"]);
 });
+
+test("what was read back here says nothing while another ResistaMet has the instrument", () => {
+  const elsewhere = (output_on: boolean) => outputOf({ ...IDLE, offAt: NOW, status: { state: "idle", mode: null, in_use_elsewhere: { address: "GPIB0::24::INSTR", program: null, output_on } } });
+  assert.deepEqual([edgeOf(elsewhere(true)), lampWords(elsewhere(true)).word], ["on", "On"]);
+  assert.deepEqual([edgeOf(elsewhere(false)), lampWords(elsewhere(false)).word], ["unknown", "In use"]);
+  for (const on of [true, false]) assert.doesNotMatch(besideQuestion(elsewhere(on)), /output is off\.$/i);
+});

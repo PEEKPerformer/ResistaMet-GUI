@@ -48,7 +48,7 @@ export function Lamp({ output, draw, onConnect }: LampProps) {
       )}
       {/* The word alone is announced; the volts change with every reading. */}
       <div className="spoken" role="status">
-        {output.state === "unconnected" ? "Instrument" : "Output"} {word.toLowerCase()}
+        {output.state === "unconnected" || (output.state === "elsewhere" && !output.on) ? "Instrument" : "Output"} {word.toLowerCase()}
       </div>
     </>
   );
