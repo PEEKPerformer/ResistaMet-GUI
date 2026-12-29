@@ -60,10 +60,13 @@ test("a first start and a first measurement", async ({ app, backend, page }) => 
 });
 
 test("a film of five spots", async ({ app, backend, page }) => {
+  // A little taller than the window opens, for the whole of the fifth row.
+  await page.setViewportSize({ width: 1440, height: 924 });
   await app.open({ ...ADA, sample: "wafer 07", view: "four_point" });
   await app.main.getByRole("combobox", { name: "Film" }).selectOption("circle");
   await app.setField("Diameter", "50.8");
-  await app.setField("Thickness", "0.2 µm");
+  await app.setField("Thickness", "200 nm");
+  await app.setField("Current", "1 mA");
   await page.getByRole("radio", { name: "5 points" }).click();
   for (const [i, ohms] of [80.2, 80.9, 79.6, 80.4, 82.3].entries()) {
     await backend.connectSample(ohms);
@@ -99,7 +102,8 @@ test("the question before a high voltage", async ({ app, page }) => {
   await app.open({ ...ADA, sample: "contact 7", view: "source_v" });
   await app.setField("Voltage", "60 V");
   await app.startRun();
-  await expect(app.dialog.getByRole("button", { name: "Do not start" })).toBeVisible();
+  // It can be pressed only after the question has been there for a moment.
+  await expect(app.dialog.getByRole("button", { name: "Turn on 60 V" })).toBeEnabled();
   await picture(page, "voltage_question");
 });
 
@@ -120,7 +124,7 @@ test("the record of runs", async ({ app, backend, page }) => {
   await measured(backend, 680, { mode: "sweep", sample_name: "contact 7" });
   for (const [i, ohms] of [80.2, 80.9, 79.6].entries()) {
     const spot = { map_id: "wafer-07", index: i + 1, label: `spot ${i + 1}` };
-    await measured(backend, ohms, { mode: "four_point", sample_name: "wafer 07", overrides: { fpp_samples: 5 }, spot });
+    await measured(backend, ohms, { mode: "four_point", sample_name: "wafer 07", overrides: { fpp_current: 1e-3, fpp_samples: 5 }, spot });
   }
   for (const [i, ohms] of [101.2, 100.4, 104.9].entries()) await measured(backend, ohms, { mode: "resistance", sample_name: `foil ${i + 1}` });
   await app.open({ ...ADA, view: "results" });
@@ -138,7 +142,8 @@ test("the instrument in Settings", async ({ app, page }) => {
   await picture(page, "settings_instrument");
 });
 
-test("what version 1 would bring", async ({ app, page }) => {
+test("what version 1 would bring", async ({ app, backend, page }) => {
+  await DesktopShell.around(page, backend);
   const v1 = join(import.meta.dirname, "..", "..", "..", "tests", "fixtures", "v1_config", "v1.13.1.json");
   // The path in the picture is a lab PC's, and not that of whoever takes it.
   await page.route("**/settings/import/preview", (route) => route.continue({ postData: JSON.stringify({ path: v1 }) }));
