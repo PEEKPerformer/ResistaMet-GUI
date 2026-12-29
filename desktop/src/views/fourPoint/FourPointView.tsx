@@ -70,13 +70,14 @@ export function FourPointView() {
   );
 }
 
-/** Before a film's first spot: its earlier maps, and what else was measured
- *  today. */
+/** Before a film's first spot: what was measured today, and the film's earlier
+ *  maps. */
 function Before({ fp, maps, today }: { fp: FourPoint; maps: ReturnType<typeof useEarlierMaps>; today: ReturnType<typeof useTodaysSamples> }) {
   return (
     <div className={styles.before}>
-      {fp.owner !== null && (maps.entries.length > 0 || maps.problem !== null) ? <EarlierMapsList maps={maps} owner={fp.owner} current={fp.mapId} locked={fp.run.locked} /> : null}
       <TodaysSamples title={fp.run.test?.definition.headline ?? "Films"} {...today} />
+      {/* Under it: they are read a moment later, and would push it down. */}
+      {fp.owner !== null && (maps.entries.length > 0 || maps.problem !== null) ? <EarlierMapsList maps={maps} owner={fp.owner} current={fp.mapId} locked={fp.run.locked} /> : null}
     </div>
   );
 }

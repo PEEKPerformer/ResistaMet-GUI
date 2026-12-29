@@ -8,7 +8,7 @@ seen of one that is going. SIM_NOISE_RSD is the scatter of the readings, the sam
 in every process, and SIM_CLOCK the Unix time the computer shows at the start.
 
 Three files in the backend's folder are a hand at the bench. A key named in
-``front-panel`` is pressed before the next reading; ``sample_ohms`` is the
+``front-panel`` is pressed before the next reading, or question about the output; ``sample_ohms`` is the
 sample's resistance from then on; while ``hold`` has anything in it, a reading
 gets no answer.
 """
@@ -28,6 +28,7 @@ KEYS = {
     # The relay moves; no command is sent, as when a person presses the key.
     '2-wire': lambda dev: dev.state.update(syst_rsen=False),
     'rear': lambda dev: dev.set_terminals('REAR'),
+    'output': lambda dev: dev.state.update(outp=True),
 }
 
 _init, _query = FakeKeithley.__init__, FakeKeithley.query
@@ -49,7 +50,7 @@ def _made_to_order(self, *args, **kwargs):
 
 
 def _with_a_hand_on_it(self, command):
-    if command.strip() == ':READ?' and PANEL.exists():
+    if command.strip() in (':READ?', ':OUTP?') and PANEL.exists():
         KEYS[PANEL.read_text()](self)
         PANEL.unlink()
     while command.strip() == ':READ?' and HOLD.exists() and HOLD.read_text():

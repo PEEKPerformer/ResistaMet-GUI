@@ -5,6 +5,7 @@ import type { Mode } from "../generated/settings";
 import { MODE_FIELDS, MODE_LABEL, type FieldSpec } from "./fields.ts";
 import { formatEngineering, prefixFor, sentence } from "./format.ts";
 import { PROFILE_GROUPS, SECTION_LABEL } from "./profileFields.ts";
+import { THICKNESS, thicknessText } from "./thickness.ts";
 
 interface Known {
   spec: FieldSpec;
@@ -40,12 +41,15 @@ export function settingName(key: string): string {
   return ofMode ? `${place}, ${spec.label.charAt(0).toLowerCase()}${spec.label.slice(1)}` : spec.label;
 }
 
-export function settingValue(key: string, value: unknown): string {
+/** `unit`: of a field whose table has none. */
+export function settingValue(key: string, value: unknown, unit?: string): string {
   const spec = find(key)?.spec;
   if (value === "" && spec?.options?.[""]) return spec.options[""];
   if (value === null || value === undefined || value === "") return "not set";
   if (typeof value === "boolean") return value ? "on" : "off";
-  if (typeof value === "number") return figure(value, spec?.unit ?? "");
+  const perCm = THICKNESS[key.slice(key.lastIndexOf(".") + 1)];
+  if (perCm !== undefined) return Number(value) > 0 ? thicknessText(Number(value) / perCm) : "not given";
+  if (typeof value === "number") return figure(value, unit ?? spec?.unit ?? "");
   if (typeof value === "string") return spec?.options?.[value] ?? value;
   return Array.isArray(value) ? value.map((item) => settingValue(key, item)).join(", ") : Object.entries(value).map(([k, v]) => `${k} ${String(v)}`).join(", ");
 }

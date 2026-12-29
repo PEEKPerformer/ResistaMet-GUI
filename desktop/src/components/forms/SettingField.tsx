@@ -6,8 +6,10 @@
 import type { ReactNode } from "react";
 import type { FieldMeta } from "../../generated/settings";
 import type { FieldGroup, FieldSpec } from "../../lib/fields";
+import { THICKNESS } from "../../lib/thickness";
 import { FixedField, NumberField, Segmented, Select, Switch } from "../../ui";
 import { CommitField } from "./CommitField";
+import { ThicknessField } from "./ThicknessField";
 
 export interface SettingFieldProps {
   spec: FieldSpec;
@@ -26,8 +28,10 @@ export interface SettingFieldProps {
 /** As many as fit beside each other; more go in a list. */
 const IN_SIGHT = 3;
 
-export function SettingField({ spec, meta, value, onChange, invalid, disabled, zeroLike, figures = 6, digits }: SettingFieldProps): ReactNode {
+export function SettingField(props: SettingFieldProps): ReactNode {
+  const { spec, meta, value, onChange, invalid, disabled, zeroLike, figures = 6, digits } = props;
   const { label } = spec;
+  if (spec.key in THICKNESS) return <ThicknessField {...props} />;
   if (meta.enum) {
     const options = meta.enum.map((option) => ({ value: String(option), label: spec.options?.[String(option)] ?? String(option) }));
     const chosen = String(value ?? meta.default ?? "");

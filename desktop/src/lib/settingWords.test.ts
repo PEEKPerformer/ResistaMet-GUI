@@ -10,6 +10,11 @@ test("a setting is called what its field is called, with the mode where only one
   assert.equal(settingName("display.plot_color_r"), "Plot color r");
 });
 
+test("a thickness is said in the unit of its size, and nothing for none", () => {
+  assert.deepEqual([settingValue("vdp_thickness_cm", 1.5e-5), settingValue("fpp_thickness_um", 0.15), settingValue("fpp_thickness_um", 525)], ["150 nm", "150 nm", "525 µm"]);
+  assert.equal(settingValue("vdp_thickness_cm", 0), "not given");
+});
+
 test("a value has its unit and no digits nobody typed", () => {
   assert.equal(settingValue("sampling_rate", 4), "4 Hz");
   assert.equal(settingValue("fpp_current", 0.00025), "250 µA");

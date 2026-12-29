@@ -38,13 +38,16 @@ export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommand
   const { address } = useShell();
   const { failed, oddity } = useInstrumentAsk();
   // Of the address in the lamp, and until something has answered there.
-  const unanswered = output.state === "unconnected" && !output.connecting && failed?.address === address ? failed : null;
+  const silent = (output.state === "unconnected" && !output.connecting) || (output.state === "off" && failed !== null && failed.at > (session.outputOffAt ?? 0));
+  const unanswered = silent && failed?.address === address ? failed : null;
   const strange = output.state === "unknown" && oddity !== null;
   const toInstrument = () => {
     showPlace("instrument");
     setView("settings");
   };
   const going = runGoing(status);
+  // Stop is never off, so it says so when there was nothing to stop.
+  const nothing = stop.idle === null || going ? null : stop.idle === "asking" ? "Nothing is running. Asking the instrument." : status?.in_use_elsewhere ? "Nothing is running here." : "Nothing is running.";
   const lost = contactOf(session) === "lost";
   const now = useNow(going);
   const waiting = status?.state === "awaiting_prompt";
@@ -76,7 +79,7 @@ export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommand
       output={output}
       drawLamp={drawLamp}
       onConnect={() => (address === null ? toInstrument() : void askInstrument(api, address))}
-      facts={going ? runFacts(session, elapsed(latest?.elapsedS ?? null, now), now) : unanswered ? [noAnswer(unanswered)] : idleFacts(session, checks)}
+      facts={going ? runFacts(session, elapsed(latest?.elapsedS ?? null, now), now) : unanswered ? [noAnswer(unanswered)] : idleFacts(session, checks).filter(({ minor }) => !minor || nothing === null)}
       running={going || (output.state === "unknown" && output.mayBeOn)}
       stopping={stop.asked || status?.state === "stopping"}
       stopFailed={stop.error ?? undefined}
@@ -91,8 +94,7 @@ export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommand
       outOfReach={lost}
       onReach={() => setReached(status?.run_id ?? null)}
     >
-      {/* Stop is never off, so it says so when there was nothing to stop. */}
-      <p role="status">{stop.idle && !going ? "Nothing is running." : null}</p>
+      <p role="status">{nothing}</p>
       {unanswered || strange ? <Key onClick={toInstrument}>What to check</Key> : null}
       {field}
     </RunBar>

@@ -44,6 +44,16 @@ test("the unit beside the field is hidden once the text names its own", () => {
   assert.equal(typed(edit, "").unit, "mA");
 });
 
+test("a first thickness is typed with its unit, and the next one follows it", () => {
+  const FILM: NumberField = { unit: "nm", min: 0, nullable: true, ask: ["nm", "µm"] };
+  assert.equal(typed(entered(idle(null, FILM), null), "150").unit, "", "no unit stands beside it that nobody chose");
+  assert.equal(outcome(null, "150", FILM), "Add the unit: 150 nm or 150 µm");
+  assert.equal(outcome(null, "150 nm", FILM), 150);
+  assert.equal(outcome(null, "0.15 um", FILM), 150);
+  assert.equal(outcome(150, "200", FILM), 200);
+  assert.equal(outcome(150, "", FILM), null);
+});
+
 test("an exponent without a unit beside a prefixed one is refused: 1e-3 is 1 mA to one reader and 1 µA to another", () => {
   const refusal = outcome(1e-3, "1e-3", AMPS);
   assert.equal(refusal, "Add the unit: 1e-3 A or 1e-3 mA");

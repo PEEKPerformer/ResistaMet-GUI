@@ -10,7 +10,7 @@ This page says what everything in the window is and does. To get going, the [Qui
 
 **Along the top, on every screen:** the lamp with the state of the output, what is being measured, and the keys of the run.
 
-- **Stop** is always there. With no run going it says **Nothing is running.** and sends nothing: an output that somebody turned on at the instrument is turned off there. In a run it takes effect after the reading under way. For a sweep that is the whole leg: the bar then says that it cannot be interrupted, and in how long the output goes off.
+- **Stop** is always there and always works. It takes effect after the reading under way. For a sweep that is the whole leg: the bar then says that it cannot be interrupted, and in how long the output goes off. With no run going it asks the instrument whether its output is off, as **Connect** does; one that somebody has turned on at the front panel is then an alarm with **Turn it off**.
 - **Pause** stops the readings and leaves the output on. It is there once a run reads at a steady rate, so not in a sweep or a van der Pauw run.
 - **Mark** puts a mark into the file and the plot ([below](#marks)).
 
@@ -83,7 +83,7 @@ A **spot** is one place where you put the probe down: one run, one file. A **fil
 
 - **The number.** Between spots: the mean sheet resistance of the film with its uncertainty, the spread between the spots, ρ and σ. During a spot: its mean so far with ±, so that you can stop when it has settled. Probe spacing, thickness and position are not in the uncertainty, and the screen says so.
 - **The line under it** says how Rs comes from V and I: with K or with the F84 factors, and the whole factor. When the film is thick, or has a size without a factor, it says by how much Rs is off. The number itself is not changed.
-- **The film's size**, entered once, sets the correction, the drawing and the check for edges. [More](settings.md#four-point-sample-outline-and-spot-position)
+- **The film's size**, entered once, sets the correction, the drawing and the check for edges. When the probe does not fit on it, **Start** is off; **No size** takes the film as an infinite sheet. The first **Thickness** is typed with its unit, as 150 nm or 525 µm; after that the unit stands beside the field. [More](settings.md#four-point-sample-outline-and-spot-position)
 - **Where the next spot goes.** Click in the drawing, type x and y, or use the arrow keys (0.1 mm; with Shift 1 mm). **5 points** and **9 points** suggest the places in turn. Places need the film's size, or a photograph with a scale. **Start** is off while a tip is off the film.
 - **From spot to spot.** When the instrument has said that its output is off, the display says **Output is off. Lift the probe.** Enter starts the next spot.
 - **The spots**, as a table with each one's distance from the mean, or beside each other, or one spot's readings in full. Pick a spot to measure it again, to leave it out of the mean with a reason, or to correct its name or place. Such decisions are [written beside the runs](outputs.md#decisions-about-spots) with your name and the time. No data file is changed.

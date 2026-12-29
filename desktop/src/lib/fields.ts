@@ -219,7 +219,7 @@ const VDP_FIELDS: FieldGroup<Keys<VdpSettings>>[] = [
   },
   {
     title: "Sample",
-    fields: [{ key: "vdp_thickness_cm", label: "Thickness", unit: "cm", hint: "0 = unknown; sheet resistance only." }],
+    fields: [{ key: "vdp_thickness_cm", label: "Thickness", unit: "cm", hint: "Empty: sheet resistance only." }],
   },
   {
     title: "Readings",

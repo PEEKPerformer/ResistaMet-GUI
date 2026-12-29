@@ -19,10 +19,13 @@ interface CorrectionWords {
   rho: string;
 }
 
+/** Nothing comes of a run whose probe is wider than its film. */
+export const probeFits = ({ correction }: Pick<SpotPreflight, "correction">): boolean => typeof correction.factor === "number";
+
 const factor = (value: number | null | undefined): string => (typeof value === "number" ? toSignificant(value, 4) : "?");
 
 export function correctionWords({ correction: c, factor_rows }: Facts, size: SampleSize): CorrectionWords {
-  const formula = typeof c.factor === "number" ? `Rs = ${factor(c.factor)} × V/I` : "No Rs: the probe does not fit on this size";
+  const formula = probeFits({ correction: c }) ? `Rs = ${factor(c.factor)} × V/I` : "No Rs: the probe does not fit on this size";
   const ratio = typeof c.thickness_ratio === "number" ? `t/s ${toSignificant(c.thickness_ratio, 2)}` : null;
   const terms: (string | null)[] = [];
   if (c.method === "f84") {

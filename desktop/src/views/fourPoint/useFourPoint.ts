@@ -10,8 +10,10 @@ import { FOUR_POINT_FIELDS } from "../../lib/fields";
 import { outlineFromSettings, type Outline, type Point } from "../../lib/map/geometry";
 import type { MapOwner } from "../../lib/map/mapId";
 import { nextPoint, patternPoints, type NextPoint } from "../../lib/map/pattern";
+import { probeFits } from "../../lib/map/correctionWords";
 import { SIZE_KEYS, isComplete, settingsFor, sizeOf, twoSizes, type SampleSize, type TwoSizes } from "../../lib/map/sampleSize";
 import type { Blocker } from "../../lib/startBlockers";
+import { goToField } from "../../ui";
 import { useMapView } from "../../state/mapView";
 import { selectedSourceCurrent, useSession } from "../../state/session";
 import { mapUnread, prepareSpot } from "../../state/spotMap";
@@ -127,6 +129,7 @@ export function useFourPoint(): FourPoint {
   const own: Blocker[] = [];
   if (sizes !== null) own.push({ text: "Choose the film’s size." });
   else if (!isComplete(size)) own.push({ text: "Enter the film’s size." });
+  else if (check.current && check.answer !== null && !probeFits(check.answer)) own.push({ text: "The probe does not fit on this film. \u201cNo size\u201d takes it as an infinite sheet.", retry: () => goToField("Film") });
   const tipsOff = at === null ? [] : tipsOffSample(outline, at, angleDeg, spacingMm);
   if (tipsOff.length > 0) own.push({ text: `${offWords(tipsOff)}.` });
   if (state.mapError !== null && mapId !== null) own.push({ text: mapUnread(state.mapError), retry: readMap });

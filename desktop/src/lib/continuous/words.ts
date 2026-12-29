@@ -134,6 +134,6 @@ export function endNote(ended: { reason: string; durationS: number | null }): st
   const after = ended.durationS === null ? "" : ` after ${formatElapsed(ended.durationS)}`;
   if (ended.reason === "user_stop") return `Stopped${after}`;
   if (ended.reason === "compliance_stop") return `Stopped at the limit${after}`;
-  if (ended.reason === "duration" || ended.reason === "completed") return `Done${after}`;
+  if (["duration", "completed", "target_samples"].includes(ended.reason)) return `Done${after}`;
   return `Ended${after}: ${ended.reason.replace(/_/g, " ")}`;
 }

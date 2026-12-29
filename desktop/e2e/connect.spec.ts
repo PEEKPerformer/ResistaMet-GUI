@@ -101,16 +101,55 @@ test("a second ResistaMet on this PC is said to have the instrument, and its out
   }
 });
 
-test("Stop says so when there is nothing to stop, and no longer once a run is going", async ({ app, backend }) => {
+test("Stop with nothing to stop asks the instrument, and one that is on is an alarm with the way to turn it off", async ({ app, backend, page }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
   await expect(app.runBar).toContainText(/Output, read back \d[\d:]*\s*Off/);
+  const questions = asked(page);
   await app.stop();
   await expect(app.runBar).toContainText("Nothing is running.");
+  await expect.poll(() => questions.length).toBe(1);
+  await expect(app.runBar).toContainText(/Output, read back \d[\d:]*\s*Off/);
+  await expect(app.main.getByRole("alert")).toHaveCount(0);
+
+  // A hand at the front panel, which nothing here could have seen.
+  await backend.press("output");
+  await app.stop();
+  await expect(app.main.getByRole("alert")).toContainText("Output of GPIB0::24::INSTR may still be on");
+  await expect(app.runBar).toContainText("Unknown");
+  await app.main.getByRole("button", { name: "Turn it off" }).click();
+  await expect(app.runBar).toContainText(/Output, read back \d[\d:]*\s*Off/);
+
+  // Of a run it is still Stop, and says nothing of nothing.
   await app.startRun();
   await expect(app.runBar).toContainText(/On\s*[\d.]+ V/);
-  await expect(app.runBar).not.toContainText("Nothing is running.");
+  await expect(app.runBar).not.toContainText("Nothing is running");
+  const before = questions.length;
   await app.stop();
   await app.expectEnded("user stop");
-  await expect(app.runBar).not.toContainText("Nothing is running.");
+  await expect(app.runBar).not.toContainText("Nothing is running");
+  expect(questions).toHaveLength(before);
   expect((await backend.dataFile("Ada")).footer.end_reason).toBe("user_stop");
+});
+
+test("Stop asks nothing of an instrument that another ResistaMet has", async ({ app, backend, page }) => {
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await expect(app.runBar).toContainText(/Output, read back \d[\d:]*\s*Off/);
+  // Its locks are in the same home, as for two programs of one person.
+  const other = new Backend(backend.path());
+  await other.start();
+  try {
+    await other.call("POST", "/session/start", { username: "Ada", mode: "resistance", sample_name: "film 9" });
+    await expect(app.runBar).toContainText("by another ResistaMet");
+    const questions = asked(page);
+    await app.stop();
+    await expect(app.runBar).toContainText("Nothing is running here.");
+    expect(questions).toEqual([]);
+    expect((await other.call("GET", "/session")).state).toBe("running");
+
+    await app.openSettings("Instrument");
+    await expect(app.main.getByRole("button", { name: "Ask again" })).toBeDisabled();
+    await expect(app.main).toContainText("Another ResistaMet is using the instrument.");
+  } finally {
+    await other.close();
+  }
 });
