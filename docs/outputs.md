@@ -46,7 +46,7 @@ A four-point run on a simulated instrument, started through a headless session w
 # sample: wafer-07
 # mode: four_point
 # started_at: 2026-12-27T09:30:36.819-05:00
-# software_version: 2.0.0rc10
+# software_version: 2.0.0rc11
 # software_commit: 5aa23f37ae7ab711305ccfd6c3776f717db8b4c3
 # software_modified: false
 # instrument: KEITHLEY INSTRUMENTS INC.,MODEL 2420,9999999,C30   Mar 17 2006 09:29:29/A02  /SIM
