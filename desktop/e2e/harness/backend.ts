@@ -101,6 +101,9 @@ export class Backend {
   /** Connect a sample of this many ohms; again, during a run, to change it. */
   connectSample = (ohms: number): Promise<void> => this.handle("sample_ohms", String(ohms));
 
+  /** The instrument takes a reading and does not answer, until it is let go. */
+  holdReadings = (held: boolean): Promise<void> => this.handle("hold", held ? "1" : "");
+
   /** What a hand does at the bench is a file that instrument.py looks at. */
   private async handle(what: string, text: string): Promise<void> {
     const file = join(this.folder, what);

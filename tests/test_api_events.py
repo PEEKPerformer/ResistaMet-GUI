@@ -49,6 +49,24 @@ class TestDropPolicy:
         # room was kept for these
         assert stream.offer(_event('run_ended', seq=99, reason='user_stop'))
 
+    def test_the_next_event_says_that_samples_were_shed_before_it(self, _loop):
+        """The cursors a client sees have holes for other reasons too, so it
+        cannot tell by them that a stretch of its trace is missing."""
+        stream = ClientStream(capacity=10, high_water=2)
+        for seq in range(1, 6):
+            stream.offer(_event('sample', seq=seq, compliance='OK'))
+        stream.offer(_event('run_ended', seq=6, reason='user_stop'))
+        stream.offer(_event('run_started', seq=1, run_id='run-2'))
+        got = [_loop.run_until_complete(stream.get()) for _ in range(4)]
+        assert [(event.seq, after) for event, after in got] == [
+            (1, False), (2, False), (6, True), (1, False)]
+
+    def test_a_shed_progress_line_is_no_gap(self, _loop):
+        stream = ClientStream(capacity=10, high_water=0)
+        stream.offer(_event('log', seq=1, level='info', code='progress', message='a'))
+        stream.offer(_event('run_ended', seq=2, reason='user_stop'))
+        assert _loop.run_until_complete(stream.get())[1] is False
+
     def test_client_is_dropped_when_even_the_reserve_is_full(self):
         stream = ClientStream(capacity=3, high_water=3)
         for seq in range(3):
@@ -207,6 +225,24 @@ class TestOverflowedClientIsDisconnected:
             session.close(timeout=5.0)
 
 
+def test_a_client_that_fell_behind_is_told_of_the_gap():
+    session = MeasurementSession(ListSink())
+    hub = EventHub(capacity=10, high_water=3)
+    app = create_app(session, token=TOKEN, profile_provider=lambda u: {}, hub=hub)
+    burst = [_event('sample', seq=seq, compliance='OK') for seq in range(1, 9)]
+    burst.append(_event('run_ended', seq=9, reason='completed'))
+    try:
+        with TestClient(app) as client:
+            with client.websocket_connect(f'/session/events/ws?token={TOKEN}') as ws:
+                hub._loop.call_soon_threadsafe(lambda: [hub._deliver(event) for event in burst])
+                got = []
+                while not got or got[-1].get('seq') != 9:
+                    got.append(ws.receive_json())
+        assert [message.get('seq', message['type']) for message in got] == [1, 2, 3, 'gap', 9]
+    finally:
+        session.close(timeout=5.0)
+
+
 class TestDisconnectWatcher:
     def test_it_returns_on_disconnect_instead_of_asking_again(self):
         """Starlette raises RuntimeError on a receive() after the disconnect."""
@@ -349,6 +385,18 @@ class TestCursorAcrossRuns:
         assert [k for k in kept if k[1] == 'statistics'] == [('run-1', 'statistics', 7),
                                                              ('run-2', 'statistics', 7)]
         assert len([k for k in kept if k[1] == 'sample']) == 6
+
+    def test_only_the_newest_progress_line_is_kept(self):
+        """Up to two a second: at 1 Hz they were half of what the ring held."""
+        now = {'t': 0.0}
+        hub = EventHub(clock=lambda: now['t'])
+        hub._deliver(_event('run_started', seq=1))
+        for seq in range(2, 10, 2):
+            now['t'] += 1.0
+            hub._deliver(_event('sample', seq=seq, compliance='OK'))
+            hub._deliver(_event('log', seq=seq + 1, level='info', code='progress', message='m'))
+        hub._deliver(_event('log', seq=10, level='warning', code='compliance', message='m'))
+        assert [e.seq for e in hub.history()[0]] == [1, 2, 4, 6, 8, 9, 10]
 
     def test_a_client_that_saw_statistics_since_replaced_has_missed_nothing(self):
         hub = EventHub(clock=lambda: 0.0)

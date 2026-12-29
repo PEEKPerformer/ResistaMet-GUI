@@ -222,26 +222,31 @@ class TestCheckpointing:
         # Clean up
         exporter.finalize()
 
-    def test_checkpoint_contains_data(self, temp_export_dir, basic_metadata):
-        """Test that checkpoint file contains all data."""
+    def test_checkpoint_has_the_metadata_and_leaves_the_rows_to_the_csv(
+            self, temp_export_dir, basic_metadata):
+        """With the rows in it, it took longer every minute, on the thread that
+        measures: 3.6 s of each minute after ten hours at 10 Hz."""
         base_path = temp_export_dir / "test_measurement"
         exporter = LegacyDualExporter(
             base_path=base_path,
             metadata=basic_metadata,
             columns=['elapsed_s', 'R_ohm'],
         )
-
-        exporter.write_row([1.0, 100.5])
-        exporter.write_row([2.0, 101.3])
-        exporter.flush()
-
         checkpoint_path = base_path.with_suffix('.json.tmp')
-        with open(checkpoint_path) as f:
-            data = json.load(f)
+        sizes = []
+        for row in range(1, 1001):
+            exporter.write_row([float(row), 100.5])
+            if row in (100, 1000):
+                exporter.flush()
+                sizes.append(checkpoint_path.stat().st_size)
 
-        assert data['row_count'] == 2
-        assert len(data['data']) == 2
+        data = json.loads(checkpoint_path.read_text(encoding='utf-8'))
+        assert data['row_count'] == 1000
+        assert data['data'] == []
         assert data['meta']['_checkpoint'] is True
+        assert data['meta']['_rows_in'] == exporter.csv_path.name
+        assert {key: data['meta'][key] for key in basic_metadata} == basic_metadata
+        assert sizes[1] - sizes[0] < 10
 
         exporter.finalize()
 

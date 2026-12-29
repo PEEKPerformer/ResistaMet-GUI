@@ -11,7 +11,8 @@ Two rules shape this:
   the lifecycle events are not: losing those leaves a client believing a run is
   still going when the instrument has been off for ten minutes.
 
-A client whose queue cannot even take a non-droppable event is disconnected
+A client that lost samples is told so, with the next event it gets. One whose
+queue cannot even take a non-droppable event is disconnected
 rather than fed a stream with holes in it; it reconnects and resumes. The hub
 stops feeding it and sets ``ClientStream.overflow``; the WebSocket handler
 waits on that and closes the socket with :data:`OVERFLOW_CLOSE_CODE`.
@@ -46,6 +47,13 @@ PROGRESS_INTERVAL_S = 0.5
 HISTORY_SIZE = 10000
 
 
+def _replaces_the_last(event) -> bool:
+    """Whether the event makes the one of its kind before it worthless: the
+    statistics so far, and the log's running line."""
+    return event.type == 'statistics' or (
+        event.type == 'log' and event.payload.get('code') == 'progress')
+
+
 class ClientStream:
     """One subscriber's queue, with the drop policy applied on the way in."""
 
@@ -54,6 +62,8 @@ class ClientStream:
         self._queue: asyncio.Queue = asyncio.Queue(maxsize=capacity)
         self._high_water = high_water
         self.dropped = 0
+        #: Whether samples were shed since the last event that was queued.
+        self._samples_shed = False
         self.overflowed = False
         #: Set, on the loop, when the hub gives up on this client.
         self.overflow = asyncio.Event()
@@ -62,22 +72,27 @@ class ClientStream:
         """Queue an event. False means this client has to go."""
         droppable = event.type in DROPPABLE_TYPES
         if droppable and self._queue.qsize() >= self._high_water:
-            self.dropped += 1
-            return True
+            return self._shed(event)
         try:
-            self._queue.put_nowait(event)
+            self._queue.put_nowait((event, self._samples_shed))
         except asyncio.QueueFull:
             if droppable:
-                self.dropped += 1
-                return True
+                return self._shed(event)
             # No room even in the reserve: a stream with holes in it is worse
             # than an honest disconnect.
             self.overflowed = True
             self.overflow.set()
             return False
+        self._samples_shed = False
         return True
 
-    async def get(self):
+    def _shed(self, event) -> bool:
+        self.dropped += 1
+        self._samples_shed = self._samples_shed or event.type == 'sample'
+        return True
+
+    async def get(self) -> Tuple[Any, bool]:
+        """The next event, and whether samples before it were shed."""
         return await self._queue.get()
 
 
@@ -135,21 +150,22 @@ class EventHub:
         with self._history_lock:
             self.cursor += 1
             event = event.model_copy(update={'cursor': self.cursor})
-            if event.type == 'statistics':
-                self._forget_last_statistics()
+            if _replaces_the_last(event):
+                self._forget_the_last_of_its_kind(event)
             self._history.append(event)
         for stream in list(self._clients):
             if not stream.offer(event):
                 self.remove_client(stream)
 
-    def _forget_last_statistics(self) -> None:
-        """Each ``statistics`` event replaces the one before it. Kept, they
-        would push the samples a reconnecting client needs out of the ring."""
+    def _forget_the_last_of_its_kind(self, event) -> None:
+        """Kept, they would push the samples a reconnecting client needs out of
+        the ring."""
         for index in range(len(self._history) - 1, -1, -1):
-            if self._history[index].type == 'statistics':
+            earlier = self._history[index]
+            if earlier.type == event.type and _replaces_the_last(earlier):
                 del self._history[index]
                 return
-            if self._history[index].type == 'run_started':
+            if earlier.type == 'run_started':
                 return
 
     def history(self, run_id: Optional[str] = None, since_seq: int = 0,

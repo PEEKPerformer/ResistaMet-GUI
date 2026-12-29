@@ -6,9 +6,10 @@ output is on when it is first spoken to, SIM_LOSES_NEGATIVE that it drives up to
 6.4 mA instead of a negative current past two thirds of its 100 uA range, SIM_READING_S how long each reading takes: a simulated sweep is over at once, so nothing could be
 seen of one that is going.
 
-Two files in the backend's folder are a hand at the bench. A key named in
+Three files in the backend's folder are a hand at the bench. A key named in
 ``front-panel`` is pressed before the next reading; ``sample_ohms`` is the
-sample's resistance from then on.
+sample's resistance from then on; while ``hold`` has anything in it, a reading
+gets no answer.
 """
 import os
 import runpy
@@ -17,7 +18,7 @@ from pathlib import Path
 
 from resistamet_gui._simulator import FakeKeithley
 
-PANEL, SAMPLE = Path('front-panel'), Path('sample_ohms')
+PANEL, SAMPLE, HOLD = Path('front-panel'), Path('sample_ohms'), Path('hold')
 KEYS = {
     # The relay moves; no command is sent, as when a person presses the key.
     '2-wire': lambda dev: dev.state.update(syst_rsen=False),
@@ -45,6 +46,8 @@ def _with_a_hand_on_it(self, command):
     if command.strip() == ':READ?' and PANEL.exists():
         KEYS[PANEL.read_text()](self)
         PANEL.unlink()
+    while command.strip() == ':READ?' and HOLD.exists() and HOLD.read_text():
+        time.sleep(0.05)
     return _query(self, command)
 
 

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { autoRange, project, quantityTicks, timeTicks, unproject, type Scale } from "./axis.ts";
+import { autoRange, clockTime, project, quantityTicks, type Scale, timeTicks, unproject } from "./axis.ts";
 
 const close = (actual: number, expected: number) =>
   assert.ok(Math.abs(actual - expected) <= 1e-9 * Math.max(1, Math.abs(expected)), `${actual} is not ${expected}`);
@@ -93,4 +93,9 @@ test("elapsed time is ticked as a clock is read", () => {
   assert.deepEqual(timeTicks({ min: 0, max: 172800 }, 4).labels, ["0", "12", "24", "36", "48"]);
   // Zoomed in on half a second, an hour into the run.
   assert.deepEqual(timeTicks({ min: 3725, max: 3725.4 }, 2).labels, ["1:02:05.0", "1:02:05.2", "1:02:05.4"]);
+});
+
+test("a reading a few milliseconds before the minute is not at sixty seconds", () => {
+  assert.deepEqual([59.994, 59.996, 119.997, 3599.996].map(clockTime), ["59.99 s", "1:00.00", "2:00.00", "1:00:00.00"]);
+  assert.equal(clockTime(6 * 86400 + 3 * 3600 + 5.5), "147:00:05.50");
 });

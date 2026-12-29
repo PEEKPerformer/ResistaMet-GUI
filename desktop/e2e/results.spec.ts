@@ -52,6 +52,16 @@ test("beside a mode stand its runs of today, and one of them opens in the record
   await expect(card(page)).toContainText("101.000 ± 0.050 Ω");
 });
 
+test("a window left open overnight does not show yesterday's samples as today's", async ({ app, backend, page }) => {
+  await backend.leaveRuns("Ada", [recordedRun({ sample: "film 3", at: NOW - 1 })]);
+  await page.clock.install();
+  await app.open({ operator: "Ada", view: "resistance" });
+  const today = page.getByRole("region", { name: "Resistance, today's samples" });
+  await expect(today).toContainText("film 3");
+  await page.clock.setSystemTime(Date.now() + DAY * 1000);
+  await expect(today).toContainText("None yet.");
+});
+
 test("the arrow keys go through the runs and into a film, and Space ticks what is compared", async ({ app, backend, page }) => {
   await backend.leaveRuns("Ada", [
     recordedRun({ sample: "a", at: NOW - 10, mean: 100 }),

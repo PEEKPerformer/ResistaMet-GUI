@@ -31,3 +31,14 @@ test("what cannot wait does not, and nothing runs after a stop", (t) => {
   t.mock.timers.tick(1000);
   assert.equal(runs, 2);
 });
+
+test("the computer's clock is set back an hour, and the readout goes on", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 10 * 3_600_000 });
+  let runs = 0;
+  const paced = atMost(250, () => (runs += 1));
+  paced.call();
+  t.mock.timers.setTime(9 * 3_600_000);
+  paced.call();
+  t.mock.timers.tick(250);
+  assert.equal(runs, 2);
+});

@@ -1034,7 +1034,9 @@ class LegacyDualExporter(_BaseExporter):
     Crash safety: the CSV has every row as it is written, as in
     ``CsvExporter``. The metadata is only in the JSON, so ``flush()``, which
     the run loop calls every ``auto_save_interval`` seconds, writes a
-    ``.json.tmp`` checkpoint with it.
+    ``.json.tmp`` checkpoint with it. The rows are not in there again: writing
+    all of them took seconds after some hours, and no reading was taken
+    meanwhile.
     """
 
     FORMAT_VERSION = LEGACY_FORMAT_VERSION
@@ -1078,11 +1080,12 @@ class LegacyDualExporter(_BaseExporter):
         }
 
     def _write_checkpoint(self) -> None:
-        document = self._document({
+        document = {**self._document({
             **self.metadata,
             "_checkpoint": True,
             "_checkpoint_time": datetime.now().isoformat(),
-        })
+            "_rows_in": self.csv_path.name,
+        }), "data": []}
         temp_path = _with_extension(self.base_path, '.json.tmp.writing')
         try:
             self._dump(document, temp_path)

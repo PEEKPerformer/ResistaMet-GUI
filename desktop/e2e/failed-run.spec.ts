@@ -61,3 +61,20 @@ test("a run that failed after it had readings leaves its sample's name to measur
   await expect(app.main.getByRole("region", { name: /today's samples/ })).toContainText(/film 3.*100\.\d+/);
   await expect(app.sample).toHaveValue("film 3");
 });
+
+test("readings that stop with the output on are said to be missing, and forgotten when they are back", async ({ app, backend }) => {
+  await app.open({ operator: "Ada", sample: "film 3" });
+  // Nor does the first one ever come.
+  await backend.holdReadings(true);
+  await app.startRun();
+  const missing = app.main.getByRole("status").filter({ hasText: /No reading for 0:\d\d, with the output on\./ });
+  await expect(missing).toBeVisible({ timeout: 20_000 });
+  await backend.holdReadings(false);
+  await expect(missing).toBeHidden();
+  await app.measureMore(5);
+  await backend.holdReadings(true);
+  await expect(missing).toBeVisible({ timeout: 20_000 });
+  await backend.holdReadings(false);
+  await app.stop();
+  await expect(app.startButton).toBeVisible();
+});

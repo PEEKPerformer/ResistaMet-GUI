@@ -9,7 +9,7 @@ import { useSession } from "../../state/session";
 import { Notice } from "../../ui";
 import { useShell } from "../shell";
 import { AgentChangedSettings } from "./AgentChangedSettings";
-import { BackendGone, ReadingsStopped, RunOutOfReach } from "./Contact";
+import { BackendGone, ReadingsLate, ReadingsStopped, RunOutOfReach } from "./Contact";
 import { CutOff } from "./CutOff";
 import { FailedRun } from "./FailedRun";
 import styles from "./Incidents.module.css";
@@ -27,6 +27,7 @@ export function Incidents() {
       {lost && runGoing(status) ? <RunOutOfReach /> : null}
       {lost && !runGoing(status) ? <BackendGone /> : null}
       {contact === "stream-down" && runGoing(status) ? <ReadingsStopped /> : null}
+      {contact === "live" && status?.state === "running" ? <ReadingsLate key={status.run_id} /> : null}
       {lost ? null : (status?.output_may_be_on ?? []).map((output) => <OutputLeftOn key={output.address} {...output} />)}
       <CutOff />
       <FailedRun />
