@@ -35,6 +35,7 @@ const RUNNING: OutputFacts = {
   offAt: null,
   unasked: false,
   asking: false,
+  nulling: false,
   address: "GPIB0::24::INSTR",
   now: NOW,
 };
@@ -74,6 +75,13 @@ test("while the window asks who is there it is connecting, and what was read off
   assert.equal(outputOf({ ...IDLE, asking: true, inDoubt: true }).state, "unknown");
   // A 2450 answers, and is not asked for its output: connected, and not known.
   assert.deepEqual(lampWords(outputOf({ ...IDLE, unasked: true })), { word: "Unknown", volts: null, small: "Output, not read from this model" });
+});
+
+test("the leads are measured with the output on, whatever was read back before", () => {
+  const measured = { ...IDLE, nulling: true, offAt: NOW - 60_000 };
+  assert.deepEqual(lampWords(outputOf(measured)), { word: "On", volts: null, small: "Output" });
+  assert.equal(edgeOf(outputOf(measured)), "on");
+  assert.equal(edgeOf(outputOf({ ...measured, lost: true })), "lost");
 });
 
 test("without contact nothing is known to be off, whatever the run was doing", () => {

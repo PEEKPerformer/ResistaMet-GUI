@@ -41,7 +41,7 @@ export function TimedStrip({ mode, run, after }: Props) {
   const fields = useRef<HTMLFieldSetElement>(null);
   const [{ open }, setOpen] = useRemembered<{ open: boolean }>("strip more", { open: false });
   const nulling = useNulling(run);
-  const blockers = run.blockers(nulling.busy ? [{ text: "The cable null is being measured." }] : []);
+  const blockers = run.blockers();
   // What a named test has to be told is in the row over this one.
   const focus = (selector: string) => () => (fields.current?.querySelector<HTMLInputElement>(selector) ?? document.querySelector<HTMLInputElement>(`main ${selector}`))?.focus();
   const reasons = useStartReasons(blockers).map((reason, i) => ({ ...reason, onGo: reason.onGo ?? wayTo(blockers[i], focus) }));

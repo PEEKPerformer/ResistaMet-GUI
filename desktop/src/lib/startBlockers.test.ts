@@ -10,6 +10,7 @@ function resolved(over: Partial<Resolved> = {}): Resolved {
 const READY: StartFacts = {
   mode: "sweep",
   asking: false,
+  measuringLeads: false,
   reachable: true,
   session: { state: "idle", mode: null },
   address: "GPIB0::24::INSTR",
@@ -39,6 +40,7 @@ test("each thing that keeps Start off says so", () => {
   // Known here before the backend's state is.
   assert.deepEqual(texts({ asking: true }), ["The instrument is being identified."]);
   assert.deepEqual(texts({ session: { state: "nulling", mode: "sweep" } }), ["The leads are being measured."]);
+  assert.deepEqual(texts({ measuringLeads: true }), ["The leads are being measured."]);
   assert.deepEqual(texts({ reachable: null }), ["The measurement backend has not answered yet."]);
   assert.deepEqual(texts({ session: { state: "paused", mode: "sweep" } }), ["The I-V sweep run has to end first."]);
   const check = { id: "iv_contact_check", title: "I-V / contact check", version: 1 };

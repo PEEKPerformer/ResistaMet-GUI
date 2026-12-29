@@ -1,8 +1,9 @@
 // What this window can say of the instrument's output, for the lamp.
 //
-// On while a run may have it on, off only once the instrument has read back
-// off or while a run waits with it off. Unknown is for real doubt; before
-// anything has reached the instrument it is simply not connected.
+// On while a run, or a measurement of the leads, may have it on, off only once
+// the instrument has read back off or while a run waits with it off. Unknown is
+// for real doubt; before anything has reached the instrument it is simply not
+// connected.
 
 import type { Output } from "../frame/output";
 import type { SessionStatus } from "../generated/session";
@@ -75,6 +76,8 @@ export interface OutputFacts {
   unasked: boolean;
   /** This window is asking who is there. */
   asking: boolean;
+  /** The leads are being measured, which is no run. */
+  nulling: boolean;
   /** The instrument's address; null while the settings are not read. */
   address: string | null;
   now: number;
@@ -96,6 +99,7 @@ export function outputOf(facts: OutputFacts): Output {
     // is as it was before the run: below.
     if (!waiting && !inDoubt) return unconnected(facts, true);
   }
+  if (facts.nulling) return lost ? { state: "unknown", detail: "contact lost", mayBeOn: true } : { state: "on", volts: null, limit: null };
   if (inDoubt) return { state: "unknown", detail: "not confirmed off", mayBeOn: true };
   if (lost) return { state: "unknown", detail: "no contact", mayBeOn: false };
   if (status === null) return { state: "unconnected", connecting: true, where: "Measurement backend" };
