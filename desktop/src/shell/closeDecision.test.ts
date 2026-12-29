@@ -11,10 +11,12 @@ test("an idle session closes without asking", () => {
   assert.deepEqual(decideClose(status("idle")), { kind: "close" });
   // The mode of the last run lingers on an idle session; it is still idle.
   assert.deepEqual(decideClose(status("idle", "sweep")), { kind: "close" });
+  // The window's own question when it opens is no run to be stopped.
+  assert.deepEqual(decideClose(status("identifying", "sweep")), { kind: "close" });
 });
 
 test("every state that holds the instrument asks, naming the mode", () => {
-  for (const state of ["identifying", "running", "paused", "awaiting_prompt", "stopping"] as const) {
+  for (const state of ["nulling", "running", "paused", "awaiting_prompt", "stopping"] as const) {
     assert.deepEqual(decideClose(status(state, "four_point")), { kind: "ask", mode: "four_point" });
   }
 });

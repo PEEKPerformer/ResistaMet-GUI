@@ -46,7 +46,8 @@ test("a dismissal holds for the launch, and a source checkout or a browser never
 
 test("the folder changes only on an idle session that answered", () => {
   assert.equal(changeRefusal({ state: "idle" }), null);
-  for (const s of ["identifying", "running", "paused", "awaiting_prompt", "stopping"] as const) {
+  assert.equal(changeRefusal({ state: "identifying" }), "The instrument is being identified.");
+  for (const s of ["running", "paused", "awaiting_prompt", "stopping"] as const) {
     assert.equal(changeRefusal({ state: s }), "A run is in progress.");
   }
   assert.equal(changeRefusal(null), "The backend is not answering.");

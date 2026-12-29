@@ -15,9 +15,10 @@ export type CloseDecision =
 /** `status` is null when the backend could not be asked or did not answer. */
 export function decideClose(status: SessionStatus | null): CloseDecision {
   if (status === null) return { kind: "ask-unknown" };
-  // Everything but idle holds the instrument: identifying, running, paused,
-  // parked on a prompt, or still on its way down.
-  if (status.state === "idle") return { kind: "close" };
+  // Asking who is there, as the window does when it opens, stops for nobody.
+  // All else holds the instrument: a run, one parked on a prompt or still on
+  // its way down, or the cables being measured.
+  if (status.state === "idle" || status.state === "identifying") return { kind: "close" };
   return { kind: "ask", mode: status.mode };
 }
 

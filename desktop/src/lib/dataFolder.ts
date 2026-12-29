@@ -36,6 +36,7 @@ export function shouldAskForDataFolder(state: DataFolderState | null, dismissed:
  *  answer, and then a run cannot be ruled out. */
 export function changeRefusal(status: Pick<SessionStatus, "state"> | null): string | null {
   if (status === null) return "The backend is not answering.";
+  if (status.state === "identifying") return "The instrument is being identified.";
   if (status.state !== "idle") return "A run is in progress.";
   return null;
 }

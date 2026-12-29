@@ -58,6 +58,10 @@ VDP_MODE = 'vdp'
 #: A shorter reading holds nobody up, and would come and go with every status.
 LONG_READING_S = 2.0
 
+#: How long a start waits for an identify that is under way, in seconds: an
+#: address where nothing answers takes about one timeout of 5 s.
+IDENTIFY_WAIT_S = 8.0
+
 OUTPUT_UNVERIFIED = "Instrument output may still be ON — check the front panel."
 OUTPUT_FOUND_ON = ("The instrument's output is on, and nothing here turned it on. "
                    "It was left as it is.")
@@ -272,6 +276,7 @@ class MeasurementSession:
         if check is not None:
             check(resolved.settings)
 
+        self._wait_for_identify()
         with self._lock:
             if self._state != 'idle':
                 raise SessionBusy(f"session is {self._state}")
@@ -525,9 +530,17 @@ class MeasurementSession:
             raise null.error
         return null.record
 
+    def _wait_for_identify(self) -> None:
+        """An identify is over in moments, and the window makes one of its own when
+        it opens: whoever comes in between waits for it and is not refused."""
+        deadline = steady_clock() + IDENTIFY_WAIT_S
+        while self._state == 'identifying' and steady_clock() < deadline:
+            time.sleep(0.02)
+
     @contextmanager
     def _bus(self, state: str) -> Iterator[None]:
         """Use the bus without a run: refused unless idle, and nothing starts meanwhile."""
+        self._wait_for_identify()
         with self._lock:
             if self._state != 'idle':
                 raise SessionBusy(f"session is {self._state}")
@@ -547,6 +560,7 @@ class MeasurementSession:
         unless idle, and while a real output may still be on: the warning
         about it would leave the screen with the instrument.
         """
+        self._wait_for_identify()
         with self._lock:
             if self._state != 'idle':
                 raise SessionBusy(f"session is {self._state}")

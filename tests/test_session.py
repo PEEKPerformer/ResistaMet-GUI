@@ -6,7 +6,9 @@ import copy
 import json
 import os
 import re
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -14,6 +16,7 @@ import pytest
 from resistamet_gui.connection import ConnectFailed
 from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.safety import silence_for_today
+from resistamet_gui.session import manager
 from resistamet_gui.session.emitter import ListSink
 from resistamet_gui.session.manager import MeasurementSession, SessionBusy
 
@@ -85,6 +88,31 @@ class TestStateMachine:
         with pytest.raises(SessionBusy):
             session.identify('GPIB0::24::INSTR')
         session.stop()
+
+    @pytest.fixture
+    def identifying(self, session, fake_rm):
+        """An identify that has no answer yet; set the event to give it one."""
+        answer = threading.Event()
+        fake_rm.on_open = lambda dev: answer.wait(5.0)
+        with ThreadPoolExecutor(1) as pool:
+            asked = pool.submit(session.identify, 'GPIB0::24::INSTR')
+            assert _wait_for(lambda: session.state == 'identifying')
+            yield answer
+            answer.set()
+            assert asked.result(timeout=5.0)['model']
+
+    def test_a_start_waits_for_an_identify_under_way(self, session, sink, identifying, profile):
+        """The window makes one when it opens, and a run was refused meanwhile."""
+        threading.Timer(0.2, identifying.set).start()
+        session.start(_four_point(profile), 'four_point', 'wafer1', 'alice')
+        assert identifying.is_set()
+        assert _wait_for(lambda: session.state == 'idle')
+        assert sink.of_type('run_ended')[0].payload['ok'] is True
+
+    def test_but_not_for_ever(self, session, identifying, profile, monkeypatch):
+        monkeypatch.setattr(manager, 'IDENTIFY_WAIT_S', 0.05)
+        with pytest.raises(SessionBusy, match='identifying'):
+            session.start(_four_point(profile), 'four_point', 'wafer1', 'alice')
 
     def test_identify_returns_the_model(self, session, fake_rm):
         info = session.identify('GPIB0::24::INSTR')
