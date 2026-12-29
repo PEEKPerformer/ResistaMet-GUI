@@ -83,6 +83,12 @@ test("the backend turning an output off that was in doubt counts as read back, f
   assert.equal(getSessionSnapshot().outputOffAt, 1_650_000);
 });
 
+test("a run that resets an output left on has not read it back off", () => {
+  backendRestarted();
+  applyEvent(logEvent("output_off_recovered", "info", "run-1"));
+  assert.equal(getSessionSnapshot().outputOffAt, null);
+});
+
 test("a run that could not confirm its output off takes back what was read before it", () => {
   applyEvent(connected);
   applyEvent({ ...runEnded({ output_verified: true }), run_id: "run-2" } as AnyEvent);

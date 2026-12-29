@@ -233,9 +233,11 @@ function logged(entry: LogEntry): Pick<SessionSnapshot, "log" | "warnings"> {
  *  measure, to sweep, to find a four-point current, and at a van der Pauw wiring. */
 const ENERGIZING: ReadonlySet<string> = new Set(["starting", "sweep_started", "autoselect_probing", "geometry_started"]);
 
-/** The log codes with which the backend says that :OUTP? was answered with off:
- *  by Identify, and by a run before it asks a person something. */
-const READ_OFF: ReadonlySet<string> = new Set(["output_off_recovered", "output_confirmed_off"]);
+/** Whether the backend says that :OUTP? was answered with off: a run does before
+ *  it asks a person something, and Identify, outside any run, of an output it
+ *  has turned off. A run says that one of its reset, and has not asked. */
+const readOff = ({ run_id, payload: { code } }: Extract<AnyEvent, { type: "log" }>): boolean =>
+  code === "output_confirmed_off" || (code === "output_off_recovered" && (run_id ?? null) === null);
 
 /** Fold one event into the snapshot. Samples are handled elsewhere. */
 export function applyEvent(event: AnyEvent): void {
@@ -250,7 +252,7 @@ export function applyEvent(event: AnyEvent): void {
       if (event.payload.code === "progress") return;
       change({
         ...logged({ seq: event.seq, t: event.t, level: "info", ...event.payload }),
-        outputOffAt: READ_OFF.has(event.payload.code) ? event.t * 1000 : now().outputOffAt,
+        outputOffAt: readOff(event) ? event.t * 1000 : now().outputOffAt,
       });
       return;
     case "error": {
@@ -297,7 +299,7 @@ export function applyEvent(event: AnyEvent): void {
       const { output_verified: verified } = event.payload;
       // A run that never reached the instrument has read nothing back, though
       // it ends with output_verified true.
-      const readOff = verified !== false && now().connectedRun === (event.run_id ?? null);
+      const confirmed = verified !== false && now().connectedRun === (event.run_id ?? null);
       change({
         lastRunEnded: {
           runId: event.run_id ?? null,
@@ -309,10 +311,10 @@ export function applyEvent(event: AnyEvent): void {
           samples: event.payload.samples ?? null,
           error: event.payload.ok === false ? (now().runError?.message ?? null) : null,
           diagnosis: event.payload.ok === false ? (now().runError?.diagnosis ?? null) : null,
-          outputOff: readOff,
+          outputOff: confirmed,
         },
         runs: runEnded(now().runs, event.run_id ?? null),
-        outputOffAt: readOff ? event.t * 1000 : verified === false ? null : now().outputOffAt,
+        outputOffAt: confirmed ? event.t * 1000 : verified === false ? null : now().outputOffAt,
       });
       return;
     }
