@@ -14,7 +14,10 @@
 //!   2. A bundled sidecar next to the executable (`resistamet-api[.exe]`),
 //!      which step 3 of the migration adds.
 //!   3. The repo's `.venv`, when a development build runs from its checkout.
-//!   4. `python3` / `python` on PATH.
+//!   4. `python3` / `python` on PATH, in the same case only. An installed app
+//!      without its sidecar has no backend: whatever `resistamet_gui` the PC's
+//!      own Python finds, in the data folder first, is not the one it was
+//!      built with.
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -78,7 +81,8 @@ pub enum Launch {
     Interpreter(PathBuf),
 }
 
-/// Decide what to execute. See the module docs for the order.
+/// Decide what to execute; `None` when there is nothing this app may run. See
+/// the module docs for the order.
 ///
 /// `resource_dir` is where Tauri unpacks bundled resources; the PyInstaller
 /// one-dir build ships there as `resistamet-api/resistamet-api[.exe]`.
@@ -87,9 +91,9 @@ pub fn locate(
     exe_dir: Option<&Path>,
     resource_dir: Option<&Path>,
     repo_root: Option<&Path>,
-) -> Launch {
+) -> Option<Launch> {
     if let Some(explicit) = explicit {
-        return Launch::Interpreter(explicit.to_path_buf());
+        return Some(Launch::Interpreter(explicit.to_path_buf()));
     }
     let binary = if cfg!(windows) { "resistamet-api.exe" } else { "resistamet-api" };
     for dir in [resource_dir.map(|d| d.join("resistamet-api")), exe_dir.map(PathBuf::from)]
@@ -100,20 +104,19 @@ pub fn locate(
         // A file, not merely something of that name: beside an unbundled
         // unix binary the resources directory is called `resistamet-api` too.
         if sidecar.is_file() {
-            return Launch::Executable(sidecar);
+            return Some(Launch::Executable(sidecar));
         }
     }
-    if let Some(root) = repo_root {
-        let venv = if cfg!(windows) {
-            root.join(".venv").join("Scripts").join("python.exe")
-        } else {
-            root.join(".venv").join("bin").join("python")
-        };
-        if venv.exists() {
-            return Launch::Interpreter(venv);
-        }
+    let root = repo_root?;
+    let venv = if cfg!(windows) {
+        root.join(".venv").join("Scripts").join("python.exe")
+    } else {
+        root.join(".venv").join("bin").join("python")
+    };
+    if venv.exists() {
+        return Some(Launch::Interpreter(venv));
     }
-    Launch::Interpreter(PathBuf::from(if cfg!(windows) { "python" } else { "python3" }))
+    Some(Launch::Interpreter(PathBuf::from(if cfg!(windows) { "python" } else { "python3" })))
 }
 
 /// The source checkout this binary was built from, when it still exists.
@@ -370,16 +373,23 @@ mod override_tests {
         let binary = if cfg!(windows) { "resistamet-api.exe" } else { "resistamet-api" };
         std::fs::create_dir_all(exe_dir.join(binary)).unwrap();
 
-        let launch = locate(None, Some(&exe_dir), None, None);
+        let launch = locate(None, Some(&exe_dir), None, Some(Path::new("/checkout")));
 
-        assert!(matches!(launch, Launch::Interpreter(_)), "{launch:?}");
+        assert!(matches!(launch, Some(Launch::Interpreter(_))), "{launch:?}");
         let _ = std::fs::remove_dir_all(&exe_dir);
     }
 
     #[test]
     fn an_explicit_interpreter_outranks_everything_found_on_disk() {
         let launch = locate(Some(Path::new("/somewhere/python")), None, None, None);
-        assert!(matches!(launch, Launch::Interpreter(p) if p == Path::new("/somewhere/python")));
+        assert!(matches!(launch, Some(Launch::Interpreter(p)) if p == Path::new("/somewhere/python")));
+    }
+
+    #[test]
+    fn an_installed_app_without_its_sidecar_runs_no_other_python() {
+        let empty = std::env::temp_dir();
+
+        assert!(locate(None, Some(&empty), Some(&empty), None).is_none());
     }
 }
 

@@ -295,7 +295,8 @@ fn spawn_options(app: &AppHandle, on_exit: ExitHook) -> Result<SpawnOptions, Str
         exe_dir.as_deref(),
         resource_dir.as_deref(),
         repo_root.as_deref(),
-    );
+    )
+    .ok_or("The measurement backend is missing from this installation. Install ResistaMet again.")?;
     eprintln!("resistamet: backend via {launch:?}");
 
     // In a source checkout the backend works where the PySide6 app
