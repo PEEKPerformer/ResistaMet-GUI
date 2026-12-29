@@ -336,7 +336,8 @@ def build_row(mode, elapsed_time, data_dict, compliance_status, event_marker,
         v_fixed_range = fixed_range_for(
             measurement_settings, 'fpp_voltage_range_auto', 'fpp_voltage_compliance')
         v_sigma = voltage_uncertainty(v, model=model_name, nplc=nplc,
-                                      fixed_range=v_fixed_range)
+                                      fixed_range=v_fixed_range,
+                                      reversed_current=bool(use_delta and last_delta))
         # The current is sourced, not measured: the source specification.
         i_sigma = current_source_uncertainty(i, model=model_name)
 

@@ -158,13 +158,14 @@ There are three, on the screen and in the files:
 
 - **Instrument** uncertainty (`u_inst`): from the accuracy Keithley specifies for each range. More readings do not make it smaller, because every reading has it. In four-point mode it is the measurement accuracy of V and the *source* accuracy of I (the current is sourced, not measured); in van der Pauw the voltage accuracy of the eight readings, each wiring by its weight in the van der Pauw equation, and the source accuracy of the current. With auto range off the voltage spec is that of the range the run was pinned to.
 - **Statistical** uncertainty (`u_stat`): for four-point, the standard error of the mean, `std / √N`; reduces with more samples (random component). For van der Pauw, from the disagreement of the two reciprocal pairs of geometries (1 with 3, 2 with 4), `(1/4)·√((R₁ − R₃)² + (R₂ − R₄)²)`: the four resistances are not four repeats of one quantity (the pairs differ by Q on a sample that is not square), so their standard deviation is not used.
+  With the current reversed (delta mode) the zero error of the voltage range cancels in each reading, so a four-point `u_inst` leaves it out, as Keithley does for compensated ohms. The noise is in `u_stat`; one reversed reading alone has no ±.
 - **Combined** uncertainty (`u_total = √(u_stat² + u_inst²)`): the right way to roll them up under GUM §5.1.2.
 
 The file has all three for each four-point spot and each van der Pauw result.
 
 **What these numbers do not say.** They leave out the probe spacing, the thickness and the position of the probe. Beyond that, this is known to be off:
 
-- *Four-point and van der Pauw with the current reversed:* `u_inst` still contains the zero error of the voltage range, which reversing the current cancels. For small voltages it is far too large: 12.5 Ω at 1 mA is given ± 2.4 %, where the error is about 0.02 %.
+- *Van der Pauw:* `u_inst` still contains the zero error of the voltage range, which reversing the current cancels. For small voltages it is far too large.
 
 
 

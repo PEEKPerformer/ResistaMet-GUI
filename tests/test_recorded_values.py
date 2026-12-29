@@ -18,6 +18,7 @@ from resistamet_gui.calculations import f2_finite_diameter, four_point_combined_
 from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.session import ListSink, MeasurementSession
 from resistamet_gui.session.configure import FourPointState
+from resistamet_gui.session.run_statistics import RunStatistics
 from resistamet_gui.session.samples import (
     build_row, fixed_range_for, parse_four_point, parse_source_i, parse_source_v,
 )
@@ -189,6 +190,38 @@ class TestUncertaintyOnTheRangeTheRunUsed:
         fixed = four_point_combined_uncertainty([1.0], [1e-3], [1e-3], model='2420',
                                                 v_fixed_range=5.0)
         assert fixed.u_inst > auto.u_inst
+
+
+class TestAReversedCurrentCancelsTheZeroOfTheRange:
+    """2400 user's manual, p. 4-10, source readback and offset compensation on:
+    "Vmeasure gain accuracy for (100 mohm)(5 mA) = 500 uV: (500 uV)(0.012 %) =
+    60 nV", without the 300 uV of the range, plus the noise that is measured."""
+
+    PAIR = {'v_plus': 520e-6, 'v_minus': -480e-6, 'r_f': 0.104, 'r_r': 0.096}
+
+    def _volts_unc(self, pair):
+        _, derived = build_row('four_point', 0.0, {'voltage': 500e-6, 'current': 5e-3}, 'OK', '',
+                               _fpp(fpp_current=5e-3), 1.0, pair is not None, '2400', pair)
+        return derived['v_unc']
+
+    def test_the_offset_is_in_one_reading_and_not_in_a_reversed_pair(self):
+        assert self._volts_unc(None) == pytest.approx(300.06e-6)
+        assert self._volts_unc(self.PAIR) == pytest.approx(60e-9)
+
+    def test_the_noise_is_the_scatter_and_one_pair_has_none(self):
+        columns = ['elapsed_s', 'V', 'I', 'V_over_I', 'Rs_ohm_sq', 'rho_ohm_cm', 'sigma_S_cm',
+                   'V_unc_V', 'I_unc_A', 'V_plus', 'V_minus', 'R_f', 'R_r', 'compliance', 'event']
+        statistics = RunStatistics('four_point', columns)
+        statistics.add([0.0, 5e-4, 5e-3, 0.1, 0.4532, math.nan, math.nan, 6e-8, 4.25e-6,
+                        5.2e-4, -4.8e-4, 0.104, 0.096, 'OK', ''])
+        assert math.isnan(statistics.summary()['rs']['u_total'])
+        statistics.add([1.0, 5e-4, 5e-3, 0.1, 0.4534, math.nan, math.nan, 6e-8, 4.25e-6,
+                        5.2e-4, -4.8e-4, 0.104, 0.096, 'OK', ''])
+        rs = statistics.summary()['rs']
+        # 0.4532 and 0.4534: their mean is known to 0.0001. 4.25 uA of 5 mA is
+        # 0.085 %, and 60 nV of 500 uV 0.012 %.
+        assert rs['u_stat'] == pytest.approx(1e-4)
+        assert rs['u_inst'] == pytest.approx(0.4533 * math.hypot(1.2e-4, 8.5e-4), rel=1e-3)
 
 
 class TestTheSourcedCurrentHasTheSourceAccuracy:

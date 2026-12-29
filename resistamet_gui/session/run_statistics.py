@@ -102,6 +102,7 @@ class RunStatistics:
         columns = list(columns)
         at = {name: index for index, name in enumerate(columns)}
         self._four_point = mode == 'four_point'
+        self._reversed = 'V_plus' in at
         self._time = at.get('elapsed_s')
         self._compliance = at.get('compliance')
         self._quantities = {key: (at.get(column), at.get(uncertainty), Running(), Running())
@@ -157,11 +158,14 @@ class RunStatistics:
         floor applied to the mean, does not. In quadrature (GUM 5.1.2, Eq. 10).
         They are the numbers ``calculations.four_point_combined_uncertainty``
         gives for the same rows, its zero ``u_stat`` for one reading included.
+        One reading with the current reversed has none: its ``u_inst`` leaves
+        the noise to the scatter, and there is no scatter of one.
         """
         block = _spread(values)
         if values.n == 0:
             return {**block, 'u_stat': _NAN, 'u_inst': _NAN, 'u_total': _NAN}
-        u_stat = values.sd / math.sqrt(values.n) if values.n > 1 else 0.0
+        alone = _NAN if self._reversed else 0.0
+        u_stat = values.sd / math.sqrt(values.n) if values.n > 1 else alone
         no_floor = _NAN if None in self._ratio_columns else 0.0
         u_inst = abs(values.mean) * (self._floor.mean if self._floor.n else no_floor)
         return {**block, 'u_stat': u_stat, 'u_inst': u_inst,

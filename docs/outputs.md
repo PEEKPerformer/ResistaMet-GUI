@@ -411,7 +411,7 @@ Then one group per derived quantity, `spot_stats.rs.*` (Ω/□), `spot_stats.rho
 | `u_inst` | Instrument floor: `|mean|` times the mean over the rows of σ_R/R, where σ_R/R is the RSS of the row's σ_V/V and σ_I/I: the voltage-measurement accuracy at the run's NPLC (of the pinned range when auto range was off) and the current-**source** accuracy, for the detected model. These are the two the rows' `V_unc_V` and `I_unc_A` columns carry. The same relative floor serves all three quantities. Does not fall with more samples. |
 | `u_total` | `√(u_stat² + u_inst²)`, GUM §5.1.2 |
 
-`u_stat`, `u_inst` and `u_total` are the values `calculations.four_point_combined_uncertainty` returns, evaluated over the rows that are not in compliance. All are in the unit of their quantity. With no finite value every field but `n` is `NaN`.
+`u_stat`, `u_inst` and `u_total` are the values `calculations.four_point_combined_uncertainty` returns, evaluated over the rows that are not in compliance. All are in the unit of their quantity. With no finite value every field but `n` is `NaN`. A single reading with the current reversed has no `u_stat` and no `u_total`: its `u_inst` leaves the noise to the scatter, and there is none of one.
 
 In the example, `u_inst` (1.36 Ω/□) dwarfs `u_stat` (0.037 Ω/□) because 12.5 mV on the 200 mV range is dominated by the range's offset specification. That is the simulated setup, not a property of the format.
 
@@ -618,7 +618,7 @@ Metadata `params`: `source_current_A`, `voltage_compliance_V`, `voltage_auto_ran
 | `Rs_ohm_sq` | Ω/□ | Sheet resistance = `K · α · V/I` (K modified by ASTM F84 corrections when applicable) |
 | `rho_ohm_cm` | Ω·cm | Resistivity = `Rs · thickness`; NaN when no thickness was entered (thin-film models) |
 | `sigma_S_cm` | S/cm | Conductivity = `1 / rho` |
-| `V_unc_V` | V | σ_V from per-range voltage-measurement spec; with auto range off, of the range the run was pinned to |
+| `V_unc_V` | V | σ_V from per-range voltage-measurement spec; with auto range off, of the range the run was pinned to. In delta mode without the offset of the range, which cancels (files up to 2.0.0rc13 have it in) |
 | `I_unc_A` | A | σ_I from the per-range current-**source** accuracy spec: the current is sourced, not measured |
 | `compliance` | | `OK` on a normal reading, `V_COMP` when the voltage side hit compliance |
 | `event` | | Event-marker label written by the `M` keyboard shortcut |

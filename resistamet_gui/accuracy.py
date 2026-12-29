@@ -529,7 +529,7 @@ def range_holding(quantity: str, value: float, model: str = _DEFAULT_MODEL) -> f
 
 
 def voltage_uncertainty(voltage: float, model: str = _DEFAULT_MODEL, nplc: float = 1.0,
-                        fixed_range: float | None = None) -> float:
+                        fixed_range: float | None = None, reversed_current: bool = False) -> float:
     """±σ_V for one voltage measurement (one-sigma equivalent, base unit V).
 
     Range is inferred from |voltage| via the 105% overrange rule, unless
@@ -537,11 +537,20 @@ def voltage_uncertainty(voltage: float, model: str = _DEFAULT_MODEL, nplc: float
     ``_measure_range``). ``model`` is the four-digit string from IDN
     ("2400", "2410", ...). NPLC modifies the offset term per the datasheet's
     Speed table.
+
+    ``reversed_current``: ``voltage`` is half the difference of two readings,
+    with the current one way and the other. What the range's zero is off by is
+    in both and cancels, so the offset is left out, as Keithley does for
+    compensated ohms (2400 user's manual, p. 4-10: percent of reading and the
+    noise). The noise is the scatter of such pairs, which is the caller's to
+    add. What a short integration adds stays: it is noise for the most part.
     """
     if not math.isfinite(voltage):
         return float("nan")
     specs = _V_MEASURE.get(model, _V_MEASURE[_DEFAULT_MODEL])
     spec = _measure_range(voltage, specs, fixed_range)
+    if reversed_current:
+        return abs(spec.pct_reading * voltage) + _nplc_modifier(nplc, spec, "voltage", model)
     return spec.uncertainty(voltage) + _nplc_modifier(nplc, spec, "voltage", model)
 
 
