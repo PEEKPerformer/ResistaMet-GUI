@@ -1,8 +1,7 @@
 """SSH-friendly bench-test driver for the van der Pauw mode (ASTM F76 Method A).
 
-Mirrors the VdpMeasurementWorker SCPI sequence but as a stdin-driven CLI
-so it runs cleanly over SSH on the lab Windows box -- no PySide6 / GUI
-required.
+Mirrors a van der Pauw run's SCPI sequence but as a stdin-driven CLI, so it
+runs cleanly over SSH on the lab Windows box.
 
 Workflow:
   1. Connect to the Keithley + configure 4-wire vdP source/measure.
@@ -42,7 +41,7 @@ import time
 import pyvisa
 
 # Import F76 math + protocol from the package so the bench script and the
-# in-app worker stay in lock-step.
+# app's run stay in lock-step.
 sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parents[2]))
 from resistamet_gui.calculations_vdp import (  # noqa: E402
     F76_HOMOGENEITY_TOLERANCE_PCT,

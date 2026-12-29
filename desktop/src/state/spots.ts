@@ -7,10 +7,9 @@
 // says: the map, the last spot's statistics, the last geometry warning.
 // No arithmetic on measured values happens here.
 //
-// Which map: the rule of the PySide6 window (schema/map_session.py). A map is
-// the runs of one operator on one sample name. A new one starts when the
-// application starts, when the operator or the sample name changes, and on
-// "New map". The id is minted when a run needs it, not while a name is typed.
+// Which map (lib/map/mapId.ts): a map is the runs of one operator on one
+// sample name. A new one starts when the application starts, when the operator
+// or the sample name changes, and on "New map". The id is minted when a run needs it, not while a name is typed.
 // A reload of the page is not an application start: the current map is kept
 // in localStorage, and sessionStorage -- which a reload keeps and a restart
 // does not -- tells the two apart.

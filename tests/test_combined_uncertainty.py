@@ -1,10 +1,9 @@
 """Tests for combined statistical + instrument uncertainty helpers.
 
-These power the 4PP and vdP result panels and the worker's finalize
-metadata. The math used to live inline in main_window and workers; it
-was moved into ``calculations.four_point_combined_uncertainty`` and
-``calculations_vdp.vdp_combined_uncertainty`` so it's testable
-without the GUI / a live measurement.
+``calculations_vdp.vdp_combined_uncertainty`` is what a van der Pauw run
+records. ``calculations.four_point_combined_uncertainty`` works out from V and
+I what ``session.run_statistics`` keeps as the rows go by, and is what that is
+held against.
 """
 
 import math

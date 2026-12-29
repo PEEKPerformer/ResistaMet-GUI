@@ -1,8 +1,8 @@
 """Turning one instrument reading into a data dict and a CSV row.
 
-Began as part of ``workers.py``. Called once per sample by the
-acquisition loop: parse the reading for this mode, then build the row in the
-column order ``data_export.get_column_config`` declares.
+Called once per sample by the acquisition loop: parse the reading for this
+mode, then build the row in the column order ``data_export.get_column_config``
+declares.
 """
 from typing import Optional
 

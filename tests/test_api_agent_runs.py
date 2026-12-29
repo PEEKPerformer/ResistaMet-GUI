@@ -33,13 +33,13 @@ AGENT_TOKEN = 'agent-token'
 def config(tmp_path):
     manager = ConfigManager(config_file=str(tmp_path / 'config.json'))
     manager.add_user('alice')
-    manager.update_user_settings('alice', {
+    manager.store_profiles({'alice': {
         'file': {'data_directory': str(tmp_path / 'data'), 'auto_save_interval': 60},
         'measurement': {'sampling_rate': 50.0, 'settling_time': 0.0,
                          'safety_voltage_warn_v': 30.0,
                          'vsource_voltage': 60.0, 'vsource_current_compliance': 0.1,
                          'vsource_duration_hours': 0.0},
-    })
+    }})
     # Above the 30 V default, so an agent's 60 V run reaches its prompt.
     manager.set_agent_limits({'max_voltage_v': 100.0})
     return manager

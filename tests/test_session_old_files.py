@@ -127,15 +127,3 @@ class TestAFileOfFormat2:
             assert client.get('/results/file', params=asked).text == path.read_text(encoding='utf-8')
         assert summary['result'][quantity][key] == pytest.approx(number, rel=1e-4)
         assert summary['unchanged'] is None and summary['finalized'] is True
-
-    def test_in_the_pyside6_results_viewer(self, of_1_13_1, main_window, monkeypatch):
-        from PySide6.QtWidgets import QFileDialog, QMessageBox
-        mode, _, _, path = of_1_13_1
-        said = []
-        monkeypatch.setattr(QFileDialog, 'getOpenFileName', lambda *args, **kwargs: (str(path), ''))
-        monkeypatch.setattr(QMessageBox, 'warning', lambda *args: said.append(args[2]))
-        main_window.open_result_csv()
-        if mode == 'sweep':     # it plots against time and says that it cannot
-            assert 'elapsed-time' in said[0]
-        else:
-            assert len(main_window.results_data['time']) == (4 if mode == 'vdp' else 3)

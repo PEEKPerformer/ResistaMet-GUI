@@ -1,14 +1,11 @@
 """Turn a stored profile plus a client's overrides into run settings.
 
-This is everything ``ui/main_window.py`` ``gather_settings_for_mode`` does
-*except* read Qt widgets: the fallbacks, the run-until-stopped flags, the
-profile-owned keys and the accuracy-mode timing overrides. The widget reads
-stay in the UI and hand their values in as ``overrides``, so the GUI and a
-headless client reach identical settings by the same path.
+The fallbacks, the run-until-stopped flags, the profile-owned keys and the
+accuracy-mode timing overrides: whoever asks for a run hands in what it chose as
+``overrides`` and gets the settings the run will use.
 
-Pure and Qt-free. Every step below carries the ``main_window.py`` behaviour it
-reproduces; the parity test (``tests/test_gather_golden.py``) pins the output
-against dicts captured from the pre-refactor GUI.
+Pure. The steps are those of version 1's window, which this began as, and
+``tests/test_gather_golden.py`` holds the output against what that window gave.
 
 Two validation modes:
 
@@ -17,11 +14,11 @@ Two validation modes:
   out of range must still open.
 * **strict** (an API run request): values must have the type they claim --
   a JSON ``"false"`` is not a bool and ``true`` is not a current -- and the
-  *validated* values are what the run receives, so nothing reaches a worker
-  in a form the models never saw. Then the same issues, plus the checks the
-  GUI makes at Start — 4PP must not ask for more power than its own hard stop,
-  a request may ask for aux co-logging only in the continuous modes —
-  and unknown or profile-owned override keys are rejected. The profile's
+  *validated* values are what the run receives, so nothing reaches it in a
+  form the models never saw. Then the same issues, plus the checks of a
+  start — 4PP must not ask for more power than its own hard stop, a request
+  may ask for aux co-logging only in the continuous modes — and unknown or
+  profile-owned override keys are rejected. The profile's
   ``file``, ``output`` and ``display`` sections are validated too. The touch-safety
   keys are profile-owned here: whoever may not answer the hazardous-voltage
   prompt may not move its threshold or silence it for one run either.
@@ -53,7 +50,7 @@ from .settings_modes import MODE_MODELS
 
 logger = logging.getLogger(__name__)
 
-#: Keys the profile always wins on, whatever a client sends (MW gather).
+#: Keys the profile always wins on, whatever a client sends.
 #: ``allow_agents`` is this machine's switch, not a setting of a run: a
 #: request that sent it would change nothing and read as if it had. It is
 #: refused here and left out of the run (``MACHINE_ACCESS_KEYS``).
@@ -80,8 +77,7 @@ MACHINE_ACCESS_KEYS = ('allow_agents',)
 #: hazardous-voltage prompt can only be answered by a person at the bench
 #: (design note D4), and a request that raised the threshold or gave a
 #: silence would never be asked. They change where the profile is
-#: edited -- the Settings dialog, or the profile route -- and nowhere else.
-#: The PySide6 gather path never sends them; it is left as it was.
+#: edited, the profile route, and nowhere else.
 SAFETY_KEYS = tuple(SafetySettings.model_fields)
 
 #: The agent limits (``docs/design/mcp_layer.md`` M4). They are a section of
@@ -151,7 +147,7 @@ class SettingsWarning(BaseModel):
 
 @dataclass
 class ResolvedRun:
-    """Settings a worker can consume, plus what the caller should know."""
+    """Settings a run can consume, plus what the caller should know."""
 
     settings: Dict[str, Any]
     issues: List[Issue] = field(default_factory=list)
@@ -185,13 +181,13 @@ def allowed_override_keys(mode: str) -> set:
 def resolve_run_settings(profile: Dict[str, Any], mode: str,
                           overrides: Optional[Dict[str, Any]] = None,
                           *, strict: bool = False) -> ResolvedRun:
-    """Resolve one run's settings. Same output as the GUI's gather step."""
+    """Resolve one run's settings."""
     if mode not in MODE_MODELS:
         raise ValueError(f"Invalid mode specified: {mode}")
     overrides = dict(overrides or {})
     issues: List[Issue] = []
 
-    # 1. Section copies, as gather does — the profile is never mutated.
+    # 1. Section copies: the profile is never mutated.
     settings = {
         'measurement': dict(profile.get('measurement', {})),
         'display': dict(profile.get('display', {})),
@@ -223,23 +219,23 @@ def resolve_run_settings(profile: Dict[str, Any], mode: str,
                 issues.append(Issue(key, f"'{key}' must be true or false, "
                                          f"not {overrides[key]!r}"))
 
-    # 3. Apply the client's values (the GUI's widget reads).
+    # 3. Apply the client's values.
     for key, value in overrides.items():
         if key not in CONTROL_KEYS:
             m_cfg[key] = value
 
-    # 4. NPLC and sampling rate: the tab wins, else the profile.
+    # 4. NPLC and sampling rate: the client wins, else the profile.
     if 'nplc' not in overrides:
         m_cfg['nplc'] = profile['measurement']['nplc']
     if 'sampling_rate' not in overrides:
         m_cfg['sampling_rate'] = profile['measurement']['sampling_rate']
 
-    # 5. auto_zero lives on the sensor tabs only; 'once' is the old default for
-    #    profiles written before it existed.
+    # 5. auto_zero: 'once' is the old default for profiles written before it
+    #    existed.
     if 'auto_zero' not in overrides:
         m_cfg['auto_zero'] = profile['measurement'].get('auto_zero', 'once')
 
-    # 6. "Run until stopped" checkboxes mean a duration of zero.
+    # 6. "Run until stopped" means a duration of zero.
     #    A strict request's flag counts only when it is a real ``true``.
     def asked_to_run_until_stopped(key: str) -> bool:
         return overrides.get(key) is True if strict else bool(overrides.get(key))
@@ -269,8 +265,7 @@ def resolve_run_settings(profile: Dict[str, Any], mode: str,
             else:
                 m_cfg.pop(key, None)
 
-    # 8. Accuracy-critical modes force the slow, low-noise timing knobs last,
-    #    exactly as gather does before the worker reads the config.
+    # 8. Accuracy-critical modes force the slow, low-noise timing knobs last.
     #    A strict client that asked for something else is told: the keys
     #    are legal overrides, and would otherwise be replaced in silence.
     for key, value in MODE_TIMING_OVERRIDES.get(mode, {}).items():
@@ -286,15 +281,14 @@ def resolve_run_settings(profile: Dict[str, Any], mode: str,
     if strict and aux_left_on:
         m_cfg['aux_log_enabled'] = False
 
-    # 9. Validate against the models; strict adds the GUI's Start-time checks.
+    # 9. Validate against the models; strict adds the checks of a start.
     issues.extend(_validate(m_cfg, mode, strict=strict))
     if strict:
         issues.extend(_section_issues(settings))
 
     # 10-11. Arithmetic only on values that validated. A key with an error
     #     has already been reported by name; reading it again would raise
-    #     where the caller was promised issues -- and the GUI runs this on
-    #     every gather, where a raise is a Start button that does nothing.
+    #     where the caller was promised issues.
     failed = {issue.key for issue in issues if issue.severity == 'error'}
     derived = _derive(m_cfg, mode, failed, issues)
     warnings = _warnings(m_cfg, mode, failed, derived)
@@ -324,7 +318,7 @@ def model_issues(model, values: Dict[str, Any], *, strict: bool = False) -> List
 
     subset = {name: values[name] for name in model.model_fields if name in values}
     # 'not measured' reaches the models as None; NaN stays in the settings dict
-    # because that is what the worker and the F84 code read.
+    # because that is what the run and the F84 code read.
     unmeasured = 'fpp_temperature_c' in subset and _is_nan(subset['fpp_temperature_c'])
     if unmeasured:
         subset['fpp_temperature_c'] = None
@@ -363,7 +357,7 @@ def _validate(m_cfg: Dict[str, Any], mode: str, *, strict: bool) -> List[Issue]:
     if not strict:
         return issues
 
-    # The checks the GUI makes when Start is pressed. Each reads only values
+    # The checks of a start. Each reads only values
     # the models accepted: strict typing has made those real numbers, and a
     # key that failed is already an issue.
     failed = {issue.key for issue in issues}

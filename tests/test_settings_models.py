@@ -141,7 +141,7 @@ class TestRunRequestText:
             RunRequest(**{**request, field: 'x' * (limit + 1)})
         assert [error['loc'] for error in excinfo.value.errors()] == [(field,)]
 
-    def test_names_are_stripped_as_the_pyside6_app_strips_them(self):
+    def test_names_are_stripped(self):
         request = RunRequest(mode='resistance', username=' alice ', sample_name='  wafer 1\n')
         assert (request.username, request.sample_name) == ('alice', 'wafer 1')
 

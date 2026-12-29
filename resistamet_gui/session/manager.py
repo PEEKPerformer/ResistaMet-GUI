@@ -1,10 +1,8 @@
-"""One instrument, one run at a time, driven without a GUI.
+"""One instrument, one run at a time.
 
-``MeasurementSession`` is the headless counterpart of the QThread adapters in
-``workers.py``: it owns the acquisition thread, the run state a client can
-query, and the commands a client can send. The procedures it drives are the
-same ``ContinuousRun`` and ``VdpRun`` the GUI uses, so there is no second
-implementation of a measurement anywhere.
+``MeasurementSession`` owns the acquisition thread, the run state a client can
+query, and the commands a client can send. What it drives is a ``ContinuousRun``
+or a ``VdpRun``.
 
 It contains no procedure logic — every method here is state, threading or
 dispatch. Anything about how a measurement works belongs in the run modules.

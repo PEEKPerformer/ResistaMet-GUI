@@ -1,9 +1,7 @@
 """The mutable state a run shares with whoever is driving it.
 
-Today each worker keeps this inline: a lock, a running flag, a paused flag, the
-event marker queue and (for vdP) the operator's proceed gate. It is the same
-state either way, and the headless session needs it without QThread, so it
-moves into one small object both the Qt adapters and the session can hold.
+A running flag, a paused flag, the event marker queue and the operator's
+proceed gate, in one small object that the session and the run both hold.
 
 Deliberately literal: plain bools under one lock, no state machine, no
 callbacks. The lock guards the fields only — never I/O, never an emit — so a
@@ -227,8 +225,8 @@ class RunControl:
         ``by`` is the role that answers: ``ui``, a person at a window, or
         ``agent``. The run's file records it.
 
-        ``fields`` carries anything the answer needs beyond the choice — the
-        safety dialog's "don't show again", for instance.
+        ``fields`` carries anything the answer needs beyond the choice: "not
+        again today" with the touch-safety question, for instance.
 
         Raises :class:`InvalidPromptChoice` when the id is current but the
         choice is not one the prompt offered. The prompt stays pending: a

@@ -1,10 +1,9 @@
 """One model per measurement mode.
 
-Each model describes the ``measurement`` keys that mode's tab writes today in
-``gather_settings_for_mode``; the shared groups live in ``settings_common``.
-Bounds are the current widget ranges, and ``test_settings_bounds.py`` reads
-``minimum()``/``maximum()`` off the real tabs and compares, so a widget range
-edited without the model is a test failure rather than a silent divergence.
+Each model describes the ``measurement`` keys that belong to its mode; the
+shared groups live in ``settings_common``. The bounds are those of version 1's
+fields, whose profiles have to run here: ``test_settings_bounds.py`` has them as
+numbers, so changing one is a test failure rather than a silent divergence.
 
 Defaults are :data:`~resistamet_gui.constants.DEFAULT_SETTINGS` by reference.
 See ``docs/design/tauri_backend_split.md`` section 4.2.
@@ -44,7 +43,7 @@ class ResistanceSettings(SettingsModel):
         description="Offset-compensated ohms: cancels thermal EMFs, halves the reading "
                     "rate.")
     # Written by the cable-null procedure, not typed by the operator, but it
-    # rides in the same dict because the worker subtracts it per reading.
+    # rides in the same dict because the run subtracts it per reading.
     res_cable_null: float = Field(
         default=_M['res_cable_null'], ge=0.0,
         description="Lead resistance subtracted from every 2-wire reading, in ohms; set by "
@@ -110,11 +109,9 @@ class SweepSettings(SettingsModel):
     """Bulk linear sweep, run by the instrument's own sweep engine.
 
     Start, stop, step and compliance change unit with ``sweep_source``. Their
-    ``ge``/``le`` are the wider of the two units' limits -- the PySide6 spin
-    boxes', which do not follow the source -- and the validators below apply
-    the limit of the unit the value is actually in. For a headless client
-    the model is the only gate: without them a current-sourced sweep "to
-    200" validated, and 200 there is amperes.
+    ``ge``/``le`` are the wider of the two units' limits, and the validators
+    below apply the limit of the unit the value is actually in: without them a
+    current-sourced sweep "to 200" validated, and 200 there is amperes.
     """
 
     sweep_source: Literal['voltage', 'current'] = _M['sweep_source']
@@ -217,11 +214,10 @@ class FourPointSettings(SettingsModel):
     """Four-point probe, with the ASTM F84 correction-factor inputs.
 
     ``fpp_temperature_c`` is ``None`` when the temperature was not measured.
-    The PySide6 UI carries that as a -50 C sentinel on its spin box (the
-    widget's "not measured" special value) and a profile as NaN. The resolver
-    shows this model ``None`` in place of NaN and converts nothing in the run
-    settings: NaN from a profile stays NaN and a JSON client's ``null`` stays
-    ``None``. The consumers read both as "not measured".
+    A profile carries that as NaN. The resolver shows this model ``None`` in
+    place of NaN and converts nothing in the run settings: NaN from a profile
+    stays NaN and a JSON client's ``null`` stays ``None``. The consumers read
+    both as "not measured".
     """
 
     fpp_current: float = Field(default=_M['fpp_current'], ge=-3.0, le=3.0)
@@ -378,9 +374,8 @@ class ClientInfo(SettingsModel):
     """Which program asked for the run, recorded in the file header.
 
     The backend's own version is always written (``software_version``); this
-    says what was driving it -- the desktop app, a script, the MCP layer --
-    so a file written through the API can be told from one the PySide6 app
-    wrote. Self-reported, so it is provenance and not authentication.
+    says what was driving it: the desktop app, a script, the MCP layer.
+    Self-reported, so it is provenance and not authentication.
     """
 
     model_config = ConfigDict(extra='forbid')
@@ -404,8 +399,7 @@ class TestRequest(SettingsModel):
 #: Text a client sends that ends up on a ``# key: value`` line of the data
 #: file: it has to stay on that line, so no control characters (the rule a
 #: spot label already follows), and it is stripped because the header reader
-#: strips. The PySide6 app gets the same from a single-line edit and
-#: ``.strip()``. The sample name also becomes part of the file name, where a
+#: strips. The sample name also becomes part of the file name, where a
 #: component is 255 bytes at most; the user name matches what the profile
 #: route accepts.
 SAMPLE_NAME_MAX_LENGTH = 120
@@ -447,10 +441,10 @@ class RunRequest(SettingsModel):
     username: Username
     sample_name: SampleName
     overrides: Dict[str, Any] = Field(default_factory=dict)
-    # Session runs only: how long a prompt may sit unanswered before the run
-    # aborts with the output off. The PySide6 path never times out, nor do the
-    # wiring prompts of a run the window starts without naming a time. Finite
-    # and bounded: "Infinity" would be a timeout that is not one.
+    # How long a prompt may sit unanswered before the run aborts with the
+    # output off. The wiring prompts of a run the window starts without naming
+    # a time never time out. Finite and bounded: "Infinity" would be a timeout
+    # that is not one.
     prompt_timeout_s: float = Field(default=900.0, gt=0.0, le=PROMPT_TIMEOUT_MAX_S,
                                     allow_inf_nan=False)
     # Which placement of the probe this run is (``spots.SPOT_MODES`` only).

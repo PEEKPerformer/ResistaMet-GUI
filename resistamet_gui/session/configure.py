@@ -1,9 +1,7 @@
 """Per-mode instrument configuration, and the state each mode decides.
 
-Began as part of ``workers.py``. Each function drives the SCPI setup for
-one mode and returns its frozen state plus the source level as the file name
-has it. They take the instrument and an outputs facade explicitly, so nothing
-here needs a worker.
+Each function drives the SCPI setup for one mode and returns its frozen state
+plus the source level as the file name has it.
 
 The SCPI order in these functions is bench-verified; see ``instrument.py`` for
 the 2400-series quirks it works around.

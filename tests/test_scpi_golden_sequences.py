@@ -8,10 +8,10 @@ range commands have their own quirks (see ``instrument.py``).
 
 ``tests/goldens/scpi/*.json`` each hold one mode and option combination: the
 measurement settings, and the exact ordered list of writes from ``*RST`` to
-the first ``:OUTP ON``. These sequences were checked identical to the
-pre-refactor ``workers.py`` (413d8cf) by a differential run of 28 scenarios
-against the fake instrument, from which these fourteen are the ones that
-differ in how they configure.
+the first ``:OUTP ON``. These sequences were checked identical to version 1's
+(``workers.py`` at 413d8cf) by a differential run of 28 scenarios against the
+fake instrument, from which these fourteen are the ones that differ in how
+they configure.
 
 A deliberate change to a sequence is bench work first. Then regenerate with
 ``REGENERATE_SCPI_GOLDENS=1 pytest tests/test_scpi_golden_sequences.py`` and

@@ -2,7 +2,7 @@
 
 The simulator is the same one tests use to validate SCPI fidelity against
 captured hardware traces (see ``tests/fixtures/scpi_traces*``). Enabling it
-at runtime lets reviewers, demo builds, and CI smoke tests exercise the GUI
+at runtime lets reviewers, demo builds, and CI smoke tests exercise the app
 end-to-end with no instrument attached.
 """
 from __future__ import annotations
@@ -40,9 +40,8 @@ def enable_simulation(
 ) -> None:
     """Replace ``pyvisa.ResourceManager`` with the in-package fake.
 
-    Must be called *before* any code path constructs a ResourceManager —
-    in practice, before ``QApplication`` runs and before the user picks an
-    instrument in the connect dialog. After this returns, every subsequent
+    Must be called *before* any code path constructs a ResourceManager. After
+    this returns, every subsequent
     ``pyvisa.ResourceManager()`` instantiation hands back a
     :class:`~resistamet_gui._simulator.FakeResourceManager` that vends a
     single ``model``-flavored fake instrument at ``gpib_address``.

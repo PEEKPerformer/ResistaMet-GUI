@@ -1,23 +1,12 @@
 """End to end through the headless session, against the in-package simulator.
 
-The GUI has this coverage in test_e2e_simulator.py; these assert the same
-physics and the same files through MeasurementSession, so the API and MCP
-layers inherit a path that is known to work rather than one that merely
-compiles. No Qt is imported here.
-
-Ported from test_e2e_simulator.py:
-  resistance Ohm's law            <- test_resistance_records_ohms_law
-  source-V current               <- test_voltage_source_records_correct_current
-  source-I voltage               <- test_current_source_records_correct_voltage
-  4PP V and I at the source      <- test_four_point_probe_records_v_i_at_source
-  sweep CSV is linear            <- test_iv_sweep_writes_linear_csv
-  marks land in the CSV          <- test_mark_event_lands_in_csv
-  pause/resume keeps the data    <- test_pause_then_resume_preserves_data
-  CSV header schema              <- test_csv_headers_match_documented_schema
+The same physics and the same files as the API and the MCP server give, which
+drive this session: what is measured of a known resistor, what is written, and
+what the operator's Mark, Pause and Stop do to it.
 """
 import copy
 import csv
-import glob
+import math
 import os
 import time
 
@@ -245,6 +234,92 @@ class TestFiles:
         assert sourced == pytest.approx([start + k * step for k in range(6)])
 
 
+    @pytest.mark.parametrize('direction, ends', [
+        ('up', [-1.0, 1.0]), ('down', [1.0, -1.0]), ('up_down', [-1.0, 1.0, 1.0, -1.0])])
+    def test_a_sweep_runs_the_way_it_was_asked_to(self, session, profile, direction, ends):
+        """21 points a leg: -1 V to +1 V in steps of 0.1 V, both ends included."""
+        session.start(profile, 'sweep', 'E2E-DUT', 'e2e', overrides={
+            'sweep_source': 'voltage', 'sweep_start': -1.0, 'sweep_stop': 1.0,
+            'sweep_step': 0.1, 'sweep_compliance': 0.1, 'sweep_delay': 0.0,
+            'sweep_direction': direction,
+        })
+        assert _wait_for(lambda: session.state == 'idle')
+
+        header, rows = _csv_rows(session.sink.of_type('run_ended')[0].payload['path'])
+        assert header == ['point', 'V_source', 'I_meas', 'compliance']
+        volts = [float(row[1]) for row in rows]
+        assert len(volts) == 21 * (len(ends) // 2)
+        assert [volts[i] for leg in range(0, len(volts), 21) for i in (leg, leg + 20)] == \
+            pytest.approx(ends, abs=1e-9)
+        assert [float(row[2]) for row in rows] == \
+            pytest.approx([v / DUT_OHMS for v in volts], abs=1e-5)
+
+
+#: The documented columns of each mode that samples (docs/outputs.md), written
+#: out here rather than read from ``get_column_config``, which writes them, and
+#: what each holds for the profile's defaults on 100 ohm. None: any value > 0.
+DOCUMENTED_COLUMNS = {
+    # Auto range is the default, and measures 100 ohm at 10 mA whatever test
+    # current was asked for (2400 manual, Table 4-1): V = 1 V.
+    'resistance': {'V_meas': 1.0, 'I_meas': 10e-3, 'R_ohm': 100.0, 'R_unc_ohm': None},
+    # 1 V into 100 ohm: 10 mA.
+    'source_v': {'V_set': 1.0, 'I_meas': 10e-3, 'R_calc': 100.0, 'I_unc_A': None,
+                 'R_calc_unc_ohm': None},
+    # 1 mA into 100 ohm: 0.1 V.
+    'source_i': {'V_meas': 0.1, 'I_set': 1e-3, 'R_calc': 100.0, 'V_unc_V': None,
+                 'R_calc_unc_ohm': None},
+    # No thickness and no diameter: Rs = 4.532 V/I, rho and sigma have no value.
+    'four_point': {'V': 0.1, 'I': 1e-3, 'V_over_I': 100.0, 'Rs_ohm_sq': 453.2,
+                   'rho_ohm_cm': math.nan, 'sigma_S_cm': math.nan, 'V_unc_V': None,
+                   'I_unc_A': None},
+}
+
+
+@pytest.mark.parametrize('mode', DOCUMENTED_COLUMNS)
+def test_each_column_holds_what_its_name_says(session, profile, mode):
+    """Fails on V under I_meas, or on R_ohm in milliohm."""
+    columns = DOCUMENTED_COLUMNS[mode]
+    sink = _run_until_samples(session, profile, mode, **(
+        {'fpp_current': 1e-3} if mode == 'four_point' else {}))
+    header, rows = _csv_rows(sink.of_type('run_ended')[0].payload['path'])
+
+    assert header == ['elapsed_s', *columns, 'compliance', 'event']
+    assert len(rows) >= 3
+    table = {name: [row[k] for row in rows] for k, name in enumerate(header)}
+    for name, expected in columns.items():
+        values = [float(cell or 'nan') for cell in table[name]]
+        if expected is None:
+            assert all(math.isfinite(v) and v > 0 for v in values), (name, values[:3])
+        else:
+            assert values == pytest.approx([expected] * len(values), rel=1e-6, nan_ok=True), name
+    assert set(table['compliance']) == {'OK'}
+    elapsed = [float(cell) for cell in table['elapsed_s']]
+    assert all(b > a for a, b in zip(elapsed, elapsed[1:]))
+
+
+class TestSourceVoltageCompliance:
+    def test_a_clamped_current_is_flagged_on_every_row(self, session, profile):
+        """10 V on 10 kohm wants 1 mA; the limit is 0.1 mA."""
+        from resistamet_gui.simulator import enable_simulation
+        enable_simulation(dut_resistance_ohms=10_000.0, model='2420')
+        sink = _run_until_samples(session, profile, 'source_v', vsource_voltage=10.0,
+                                  vsource_current_compliance=1e-4)
+        assert {e.payload['compliance'] for e in sink.of_type('sample')} == {'I_COMP'}
+        assert all(abs(i) <= 1.1e-4 for i in _values(sink, 'current'))
+
+    def test_the_status_bit_alone_is_enough(self, session, profile, monkeypatch):
+        """STAT bit 3 on every reading, at 10 mA of a 100 mA limit: the check
+        on the current itself (0.99 of the limit) cannot be what flags them."""
+        from resistamet_gui._simulator import FakeKeithley
+        real = FakeKeithley._compute_one_point
+        monkeypatch.setattr(FakeKeithley, '_compute_one_point',
+                            lambda fake, value: (*real(fake, value)[:3], {3}))
+        sink = _run_until_samples(session, profile, 'source_v', vsource_voltage=1.0,
+                                  vsource_current_compliance=0.1)
+        assert _values(sink, 'current') == pytest.approx([0.01] * len(sink.of_type('sample')))
+        assert {e.payload['compliance'] for e in sink.of_type('sample')} == {'I_COMP'}
+
+
 class TestStopInsideTheSettle:
     """A stop during the settle unwinds by exception. It must still end the
     run the way every other stop does: footer in the file, output-off and
@@ -302,6 +377,8 @@ class TestStopInsideTheSettle:
         assert "# --- run completed ---" in open(path, encoding='utf-8').read()
         assert 'output_off' in _log_codes(sink)
         assert sink.of_type('error') == []
+        # Nor is it told as a reading that failed.
+        assert not [e for e in sink.of_type('log') if "Delta read error" in e.payload['message']]
 
 
 class TestOperatorActions:

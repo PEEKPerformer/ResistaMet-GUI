@@ -23,7 +23,7 @@ test("every setting of the operator and of this PC has one field in Settings", (
   for (const model of ["InstrumentSettings", "AuxSensorSettings", "SafetySettings", "FileSettings", "OutputSettings", "AgentLimitSettings"]) {
     assert.deepEqual(sorted(shownFor(model)), sorted(Object.keys(FIELD_META[model]!)), model);
   }
-  // DisplaySettings are the PySide6 window's plots; nothing here reads them.
+  // DisplaySettings are the plots of version 1's window; nothing here reads them.
 });
 
 test("the timing a mode's own screen sends has a field there", () => {

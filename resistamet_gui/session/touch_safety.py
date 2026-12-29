@@ -1,17 +1,14 @@
 """The question a run asks before a hazardous voltage reaches the leads.
 
-One procedure for every mode. The PySide6 window asks in its own dialog
-before it starts a run and constructs it with ``safety_ack='skip'``; a
-headless client has no dialog, so the run raises the question itself rather
-than silently energise leads at 60 V.
+One procedure for every mode: the run raises the question itself rather than
+silently energise leads at 60 V. A script that has somebody at the bench may
+construct a run with ``safety_ack='skip'``; the session never does.
 
 It is asked before the instrument is opened, by what was last seen at the
 address. ``declined_for_model`` compares once *IDN? has said what is there.
 Both go by the silences in force at ``now``, when the run was asked for: one
 that lets it start and has run out by the time the instrument answers was a
 go-ahead for its own voltage all the same.
-
-No Qt here.
 """
 from typing import Any, Dict, Optional
 
@@ -51,8 +48,8 @@ def declined_for_model(control, events, settings: Dict[str, Any], mode: str, sam
 
     A silence does not stand for the answer: it was given for the other one. A
     run an agent started is refused, because its limits were held against the
-    other one too. Asked whatever ``safety_ack`` says: a window that asked for
-    itself went by what it knew.
+    other one too. Asked whatever ``safety_ack`` says: whoever skipped the first
+    question went by what was known then.
     """
     by_a_person = safety_ack != 'always'
     judged = check_run(settings, mode, by_a_person, known)

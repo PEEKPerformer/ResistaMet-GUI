@@ -1,8 +1,8 @@
 """One process at a time per instrument address.
 
-The single-run rule is per process: nothing stopped the PySide6 app and a
-sidecar — or two copies of the app — from opening GPIB0::24 at once and
-interleaving SCPI on the same bus. That does not fail cleanly; it produces
+The single-run rule is per process: nothing stopped two copies of the app, or
+the app and a script, from opening GPIB0::24 at once and interleaving SCPI on
+the same bus. That does not fail cleanly; it produces
 readings that look plausible and are not.
 
 This takes an OS file lock per address, held for the length of a run. The OS
@@ -82,9 +82,8 @@ def lock_path(address: str, lock_dir: Optional[str] = None) -> Path:
 
 #: How long to wait for a holder that is on its way out. A run releases its
 #: lock at the end of cleanup — after :OUTP OFF, closing the VISA session and
-#: the sleep inhibitor — and the GUI clears its own 'running' flag before that
-#: cleanup starts, so a Start pressed right after a Stop can legitimately find
-#: the previous run still holding the file for a moment.
+#: the sleep inhibitor — so a start right after a Stop elsewhere can
+#: legitimately find it still held for a moment.
 ACQUIRE_GRACE_S = 3.0
 _POLL_S = 0.05
 

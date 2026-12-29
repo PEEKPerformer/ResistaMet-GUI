@@ -89,6 +89,12 @@ class TestMarksLeftWhenTheRunEnds:
         assert 'marks_unwritten' not in parse_metadata(_path(sink))
 
 
+def test_a_mark_without_a_name_is_called_mark():
+    control = RunControl()
+    control.mark_event()
+    assert control.pending_marks() == ['MARK']
+
+
 class TestARowThatFailsToWrite:
     def test_its_marks_ride_on_the_next_row(self, fake_rm, tmp_path, on_row):
         run, control, sink = _run(tmp_path, samples=2)

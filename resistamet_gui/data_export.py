@@ -77,9 +77,9 @@ def _csv_line(cells: Iterable[Any]) -> str:
 
 
 # Continuous polling modes that support auxiliary-sensor co-logging. Sweep
-# (atomic :READ?) and vdP (manual geometry protocol) are excluded. Public:
-# workers.py imports this so the sensor-open gate and the column splice can
-# never disagree about which modes co-log.
+# (atomic :READ?) and vdP (manual geometry protocol) are excluded. The run
+# reads this too, so the sensor-open gate and the column splice can never
+# disagree about which modes co-log.
 AUX_LOG_MODES = ('resistance', 'source_v', 'source_i', 'four_point')
 
 
@@ -341,7 +341,7 @@ def get_column_config(mode: str, measurement_settings: Optional[Dict[str, Any]] 
             delta mode is enabled, the column list expands to include the
             per-polarity values V+, V-, R_f, R_r (F84 §11.2.2.2 diagnostic).
         aux_columns / aux_units: Auxiliary-sensor column names/units, passed
-            explicitly by the worker after it has opened the sensor and read
+            explicitly by the run after it has opened the sensor and read
             its declared channels (sensors.aux_column_names). Only honored
             for AUX_LOG_MODES. Callers without a live sensor pass nothing
             and get the plain schema.

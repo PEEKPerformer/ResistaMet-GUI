@@ -1,5 +1,5 @@
 // The name and the logo of the app, drawn in the theme's own ink. The paths
-// are those of resistamet_gui/assets/logo.svg.
+// are those of src-tauri/icons/logo.svg.
 
 import styles from "./Brand.module.css";
 

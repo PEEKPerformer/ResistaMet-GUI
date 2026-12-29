@@ -371,17 +371,3 @@ class TestUncertaintyOnAFixedRange:
             auto['vdp_result.sheet_resistance'])
         assert fixed['vdp_result.sheet_resistance_uncertainty'] > \
             auto['vdp_result.sheet_resistance_uncertainty']
-
-
-# --------------------------------------------------------------------------
-# The thickness box
-# --------------------------------------------------------------------------
-
-
-class TestThicknessBox:
-    @pytest.mark.parametrize("nanometres", [1, 15, 123])
-    def test_it_holds_a_nanometre(self, main_window, nanometres):
-        """At 6 decimals of a cm, 15 nm became 20 nm: +33 % on rho."""
-        box = main_window.tab_vdp.vdp_thickness_cm
-        box.setValue(nanometres * 1e-7)
-        assert box.value() == pytest.approx(nanometres * 1e-7, rel=1e-9)

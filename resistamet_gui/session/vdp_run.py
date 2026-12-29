@@ -2,7 +2,7 @@
 
 Four physical cabling configurations, rewired by hand between geometries, so
 the procedure waits on the control's proceed gate; current reversal at each
-geometry is automated, giving the eight voltage readings F76 averages. No Qt.
+geometry is automated, giving the eight voltage readings F76 averages.
 """
 import logging
 import math
@@ -50,12 +50,11 @@ def wiring_message(geometry) -> str:
     """What a person does before one geometry, as one sentence.
 
     The prompt's ``detail.message`` (what the desktop shows, and what an
-    agent passes on to the user), the run's log line (the PySide6 status
-    bar) and ``wiring_protocol`` all read this. The contacts used to be in
-    the log line only, in other words than the prompt's
-    ``source_high``/``sense_low`` integers. Both windows answer the prompt
-    with a button labelled Measure; ``proceed`` is that button's answer on
-    the API.
+    agent passes on to the user), the run's log line and ``wiring_protocol``
+    all read this. The contacts used to be in the log line only, in other
+    words than the prompt's ``source_high``/``sense_low`` integers. The window
+    answers the prompt with a button labelled Measure; ``proceed`` is that
+    button's answer on the API.
     """
     return (f"{geometry.name}: connect Force HI→C{geometry.source_high}, "
             f"Force LO→C{geometry.source_low}, Sense HI→C{geometry.sense_high}, "
@@ -99,12 +98,6 @@ class VdpRun(RunBase):
         self._v_fixed_range = None
         self._i_mag = 0.0
         self._result = None     # for the footer, once there is one
-
-    def proceed(self) -> None:
-        """UI slot: user has reconnected leads; take this geometry's reading."""
-        prompt = self._control.pending_prompt
-        if prompt is not None:
-            self._control.answer_prompt(prompt.prompt_id, 'proceed')
 
     def stop_measurement(self) -> None:
         self._events.emit('stopping', {'reason': 'user_stop'})
@@ -372,8 +365,6 @@ class VdpRun(RunBase):
         thickness = float(self.settings['measurement'].get('vdp_thickness_cm') or 0.0)
         result = calculate_van_der_pauw(self._wirings.voltages(), self._i_mag, thickness)
 
-        # The window's result panel calls the same helper, so the file and the
-        # panel show the same numbers.
         combined = vdp_combined_uncertainty(
             self._wirings.voltages(), self._i_mag, result.sheet_resistance, result.rho_avg,
             model=instrument.model, nplc=float(self.settings['measurement'].get('nplc', 1.0)),

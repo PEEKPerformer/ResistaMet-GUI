@@ -291,7 +291,7 @@ class TestEnhancedResistance:
 
 
 def test_known_models_includes_full_2400_family():
-    # The four-digit IDN strings the worker is going to hand us.
+    # The four-digit IDN strings a run is going to hand us.
     expected = {"2400", "2401", "2410", "2420", "2425", "2430", "2440", "2450"}
     assert expected.issubset(set(known_models()))
 

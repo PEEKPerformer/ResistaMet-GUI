@@ -11,9 +11,9 @@ directory on every start, which is slow on the lab PCs' antivirus and makes the
 sidecar's startup time depend on the scanner. One-dir starts in well under a
 second and the whole folder ships inside the Tauri bundle.
 
-What is deliberately excluded: PySide6 and shiboken6. The backend never imports
-them — test_session_no_qt enforces it — and leaving them out keeps the sidecar
-a tenth the size and out of any Qt-plugin path trouble on Windows.
+What is deliberately excluded: the GUI toolkits and matplotlib. The backend
+imports none of them, but a build machine may have them for something else, and
+a hook that takes one along makes the bundle several times the size.
 
     pyinstaller resistamet-api.spec --noconfirm --clean
     dist/resistamet-api/resistamet-api --port 0 --simulate --config /tmp/c.json

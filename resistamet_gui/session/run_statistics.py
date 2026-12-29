@@ -156,7 +156,7 @@ class RunStatistics:
         ``u_stat`` = sd / sqrt(n) shrinks with n; ``u_inst``, the mean relative
         floor applied to the mean, does not. In quadrature (GUM 5.1.2, Eq. 10).
         They are the numbers ``calculations.four_point_combined_uncertainty``
-        gives the PySide6 panel, its zero ``u_stat`` for one reading included.
+        gives for the same rows, its zero ``u_stat`` for one reading included.
         """
         block = _spread(values)
         if values.n == 0:

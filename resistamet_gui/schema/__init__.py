@@ -2,8 +2,8 @@
 
 Public surface of the package; see ``settings_common`` for the shared groups
 and ``docs/design/tauri_backend_split.md`` section 4 for the design. Importing
-this package must not pull in Qt, pyvisa or matplotlib — ``test_schema_no_qt``
-enforces that, because the headless session and the API depend on it.
+this package does not import pyvisa (``test_schema_package``): a client may read
+the contract where there is no instrument.
 """
 from .resolve import Issue, ResolvedRun, allowed_override_keys, resolve_run_settings
 from .settings_modes import (

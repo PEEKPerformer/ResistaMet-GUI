@@ -25,7 +25,7 @@ const KNOWN = new Map<string, Known>([
 const find = (key: string): Known | undefined => KNOWN.get(key.slice(key.lastIndexOf(".") + 1));
 
 /** Where Settings has it, and its label there; null for one no screen has,
- *  the PySide6 window's plot colours for one. */
+ *  the plot colours of version 1's window for one. */
 export function settingPlace(key: string): { place: string; label: string } | null {
   const found = find(key);
   return found ? { place: found.place, label: found.spec.label } : null;

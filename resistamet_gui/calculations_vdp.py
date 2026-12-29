@@ -67,7 +67,7 @@ _GENERIC_READING_LABELS = (
 class VdpGeometry(NamedTuple):
     """One physical cabling configuration for a vdP measurement.
 
-    The user wires the 4 leads once per geometry; the worker handles
+    The user wires the 4 leads once per geometry; the run handles
     current reversal automatically. Each geometry yields two F76 voltage
     labels: label_pos at +I, label_neg at -I.
 
@@ -127,7 +127,7 @@ def f76_geometries() -> List[VdpGeometry]:
     """Return the 4 physical cabling configurations of F76 Method A.
 
     Each VdpGeometry corresponds to one set of lead positions that the
-    user wires manually. The measurement worker automates current
+    user wires manually. The run automates current
     reversal at each geometry, so 4 manual reconnections yield F76's
     full 8 voltage readings.
     """
@@ -451,7 +451,6 @@ def vdp_combined_uncertainty(
 ) -> VdpCombinedUncertainty:
     """Combine statistical and instrument uncertainty for a vdP result.
 
-    Inputs mirror the worker's ``_compute_and_emit_result`` arguments:
     ``voltages`` is the 8-key F76 dict (V_21,34 etc.); ``current`` is
     |I| in amps. All uncertainties are standard uncertainties (k = 1).
     ``v_fixed_range`` is the voltage range value that was sent when auto

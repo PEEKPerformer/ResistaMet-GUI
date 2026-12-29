@@ -1,18 +1,17 @@
 """Numbering and delivery for run events.
 
 The emitter owns nothing but the sequence counter: it stamps an event and hands
-it to one sink. The sink is whatever the caller is — a Qt adapter forwarding to
-Signals, a list in a test, the WebSocket hub later.
+it to one sink. The sink is whatever the caller is — the API's event hub, a
+list in a test.
 
 Two rules, both about the acquisition thread:
 
 * **The sink is called with no lock held.** Only the counter is guarded. A sink
-  that blocks (a slow client, a Qt queued connection) must never be able to
+  that blocks (a slow client) must never be able to
   stall the run thread behind a lock, and a sink that emits again must not
   deadlock.
 * **A failing sink cannot kill the run.** Delivery errors are logged and
-  swallowed, the way the existing defensive blocks around emits in
-  ``workers.py`` do.
+  swallowed.
 
 And one about the stream: **nothing is stamped after ``run_ended``.** Stop,
 pause and resume emit from the caller's thread whatever state the run is in,

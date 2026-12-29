@@ -340,7 +340,7 @@ class TestTheOperatorsOwnDirectory:
         elsewhere = tmp_path / 'annas_data'
         (elsewhere / 'Anna_Lee').mkdir(parents=True)
         (elsewhere / 'Anna_Lee' / '300_chip_R_1.csv').write_text("elapsed_s,R_ohm\n0.1,5\n")
-        config.update_user_settings('Anna Lee', {'file': {'data_directory': str(elsewhere)}})
+        config.store_profiles({'Anna Lee': {'file': {'data_directory': str(elsewhere)}}})
         session = MeasurementSession(ListSink())
         app = create_app(session, token=TOKEN, config=config)
         with TestClient(app) as test_client:

@@ -1,36 +1,27 @@
 # ResistaMet-GUI dependencies
 # Install with: pip install -r requirements.txt
 
-# GUI framework. LGPL-3.0 (official Qt Company binding) — chosen over PyQt5
-# (GPL-3.0) so MIT-licensed downstreams can distribute the PyInstaller .exe
-# without GPL contamination.
-PySide6>=6.5.0
-
 # Instrument communication
 pyvisa>=1.11.0
 pyvisa-py>=0.5.0
+# pyvisa-py opens a serial port (an auxiliary sensor, a Prologix adapter)
+# through it and does not install it.
+pyserial>=3.4
 
-# Data processing and visualization
+# Data processing
 numpy>=1.19.0
-matplotlib>=3.3.0
-# Live time-series tabs (Resistance, V-source, I-source, 4PP results) use
-# pyqtgraph for smooth high-rate updates; matplotlib stays for the 4PP
-# histogram and I-V sweep canvases.
-pyqtgraph>=0.13.0
 
-# HDF5 export backend. Bundled here (rather than in optional-dependencies
-# only) so the PyInstaller .exe ships with HDF5 support enabled; otherwise
-# the Output → HDF5 radio is permanently grayed out for .exe users with
-# no pip-install escape hatch.
+# HDF5 export backend. Here rather than in the optional dependencies only, so
+# that the frozen backend can write it: whoever installs the app has no pip to
+# add it with.
 h5py>=3.0.0
 
-# Typed settings / event contract (resistamet_gui/schema). Required by the
-# frozen build too: --self-test imports the schema, and the headless session
-# and API layer are built on these models.
+# Typed settings / event contract (resistamet_gui/schema), which the session
+# and the API are built on.
 pydantic>=2.0
 
-# Localhost API for the headless session (resistamet_gui/api). Optional for
-# the GUI; required by the sidecar the Tauri shell will launch.
+# Localhost API for the headless session (resistamet_gui/api), which the
+# desktop app launches.
 fastapi>=0.110
 uvicorn>=0.27
 # uvicorn speaks WebSocket only through a separately installed implementation;

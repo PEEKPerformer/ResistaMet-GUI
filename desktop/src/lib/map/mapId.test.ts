@@ -6,8 +6,7 @@ const WHEN = new Date(2026, 8, 19, 15, 30, 0);
 /** SpotRequest.map_id in resistamet_gui/schema/spots.py. */
 const MAP_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 
-// The expected strings are what resistamet_gui/schema/map_session.py returns
-// for the same inputs.
+// The expected strings are what version 1's window gave for the same inputs.
 test("a map id reads stamp, sample, token", () => {
   assert.equal(mapStamp(WHEN), "20260919-153000");
   assert.equal(newMapId("Si wafer #3 (n-type)", WHEN, "ab12"), "20260919-153000_Si_wafer_3_n-type_ab12");

@@ -176,6 +176,7 @@ class TestAPendingPromptIsOneThatCanStillBeAnswered:
         prompt = control.raise_prompt('vdp_geometry', ['proceed', 'abort'])
         assert control.pending_prompt == prompt
         assert control.answer_prompt(prompt.prompt_id, 'proceed') is True
+        assert control.answer_prompt(prompt.prompt_id, 'abort') is False, "the first one counts"
         assert control.pending_prompt is None
         assert control.wait_for_prompt(0) == ('proceed', {})
 
@@ -191,8 +192,9 @@ class TestAPendingPromptIsOneThatCanStillBeAnswered:
 class TestAStopIsNeverSwallowedByAPrompt:
     """finish() sets the proceed gate; raising a prompt used to clear it again.
 
-    With no timeout, which is how the Qt workers run, the run then sat on the
-    question for ever with the instrument held and Stop already pressed.
+    With no timeout, as at the wirings of a run a person started, the run then
+    sat on the question for ever with the instrument held and Stop already
+    pressed.
     """
 
     def test_a_prompt_raised_after_the_stop_does_not_wait(self):

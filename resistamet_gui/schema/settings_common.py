@@ -1,16 +1,13 @@
 """Typed models for the settings groups every mode shares.
 
-Why this exists: settings are assembled today by reading live Qt widgets
-(``ui/main_window.py`` ``gather_settings_for_mode``), so the only description of
-a valid run is the widget set itself. A headless session — and the Tauri UI and
-MCP layer after it — needs that description as data. See
-``docs/design/tauri_backend_split.md`` section 4.
+The description of a valid run, as data: the desktop app, the MCP server and a
+script build a run from it. See ``docs/design/tauri_backend_split.md`` section 4.
 
 Two rules keep this from becoming a second source of truth:
 
 * **Defaults are read from :data:`~resistamet_gui.constants.DEFAULT_SETTINGS`
   by reference**, never re-typed here. A default changes in one place.
-* **Field names are the dict keys the workers already read.** The schema is a
+* **Field names are the dict keys the runs read.** The schema is a
   boundary contract; the run procedures keep reading the nested dict, so every
   field greps one-to-one against the code that consumes it.
 
@@ -20,7 +17,7 @@ preserved, not an error. Range violations in stored profiles are reported as
 issues by the resolver rather than raised — a lab profile that has drifted out
 of range must still open.
 
-No Qt, no pyvisa: this module is importable from anywhere.
+No pyvisa: this module is importable from anywhere.
 """
 import re
 from typing import Dict, List, Literal, Optional
@@ -168,8 +165,8 @@ class SafetySettings(SettingsModel):
     ``safety_sense_lead_silenced_until`` and ``_v`` are the same for what a
     4-wire sweep can reach if a sense lead comes off, and for nothing else.
 
-    The threshold runs to 1100 V, the 2410's range and the Settings dialog's
-    maximum: a threshold the dialog can save must not make the profile
+    The threshold runs to 1100 V, the 2410's range and what version 1's
+    settings went to: one that was saved there must not make the profile
     unrunnable here. 0 disables the warning. Every key here belongs to the
     profile; a strict run request may not send any (``resolve.SAFETY_KEYS``).
     """
@@ -249,7 +246,8 @@ class OutputSettings(SettingsModel):
 
 
 class DisplaySettings(SettingsModel):
-    """Plot appearance. Frontend-only, modelled so a profile round-trips."""
+    """The plots of version 1's window. Nothing reads them here; they are kept so
+    that a profile comes back from this version as it went in."""
 
     enable_plot: bool = _D['enable_plot']
     plot_update_interval: int = Field(default=_D['plot_update_interval'], ge=1, le=10000)

@@ -1,36 +1,22 @@
-"""The schema package must stay importable without Qt.
+"""The schema package as a whole: what importing it brings, and its defaults.
 
-The headless session, the API sidecar and any scripted client import the
-settings contract; a stray ``from PySide6 import ...`` in it would drag a GUI
-toolkit into a process that has no display. This test imports the package in a
-subprocess with a clean interpreter and fails if Qt (or pyvisa) came along.
+A scripted client imports the settings contract without an instrument, or a
+VISA library, anywhere near.
 """
 import subprocess
 import sys
 
-PACKAGES = ['resistamet_gui.schema', 'resistamet_gui.schema.map_session']
-
 CHECK = """
 import sys
-import {package}
-leaked = sorted(m for m in sys.modules if m.split('.')[0] in ('PySide6', 'shiboken6', 'pyvisa', 'matplotlib'))
-print(','.join(leaked))
+import resistamet_gui.schema
+print(','.join(m for m in sys.modules if m.split('.')[0] == 'pyvisa'))
 """
 
 
-def _import_in_subprocess(package):
-    result = subprocess.run(
-        [sys.executable, '-c', CHECK.format(package=package)],
-        capture_output=True, text=True,
-    )
+def test_importing_it_does_not_import_pyvisa():
+    result = subprocess.run([sys.executable, '-c', CHECK], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
-    return [name for name in result.stdout.strip().split(',') if name]
-
-
-def test_no_gui_or_visa_import():
-    for package in PACKAGES:
-        leaked = _import_in_subprocess(package)
-        assert leaked == [], f"{package} pulled in {leaked}"
+    assert result.stdout.strip() == ''
 
 
 def test_defaults_come_from_default_settings():

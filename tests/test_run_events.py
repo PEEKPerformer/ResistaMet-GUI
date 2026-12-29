@@ -1,13 +1,9 @@
 """Every way a run can end must report itself, exactly once, last.
 
-These drive the procedures directly with a list sink — no Qt, no QThread — so
-the event stream is what is under test rather than the adapter.
+These drive the procedures directly with a list sink, so the event stream is
+what is under test.
 """
-import os
-
 import pytest
-
-os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from resistamet_gui.session.continuous_run import ContinuousRun
 from resistamet_gui.session.control import RunControl

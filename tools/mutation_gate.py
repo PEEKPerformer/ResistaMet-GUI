@@ -343,7 +343,7 @@ def find(mutation: Mutation, root: Path) -> Optional[Found]:
 def run_tests(tests: str, copy: Path) -> Tuple[int, str]:
     """Run them in ``copy``, stopping at the first failure."""
     env = dict(os.environ, HOME=str(copy.parent), USERPROFILE=str(copy.parent),
-               QT_QPA_PLATFORM='offscreen', PYTHONDONTWRITEBYTECODE='1')
+               PYTHONDONTWRITEBYTECODE='1')
     env.pop('PYTHONPATH', None)
     command = [sys.executable, '-m', 'pytest', '-x', '-q', '--no-header', '--tb=no', '-rfE',
                '-o', 'addopts=', '-p', 'no:cacheprovider', *('tests/' + test for test in tests.split())]

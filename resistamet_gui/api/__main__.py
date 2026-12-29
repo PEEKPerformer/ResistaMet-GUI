@@ -1,8 +1,7 @@
-"""Run the API as a child process.
+"""Run the API as a process of its own.
 
-This is what the Tauri shell will launch. It exists in step 1 to prove the
-session shape end to end — a real process, a real socket, a real shutdown —
-rather than to ship a packaged sidecar.
+What the desktop app launches, frozen into it (``resistamet-api.spec``), and
+what ``resistamet-api`` starts by hand.
 
 Three things a parent process needs, and gets here:
 

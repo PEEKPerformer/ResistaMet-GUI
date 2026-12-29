@@ -1,8 +1,7 @@
-"""Headless run layer: the events a run reports and, later, the run itself.
+"""The run layer: a run, the events it reports, and what is made of its files.
 
-Qt-free by construction — ``test_session_no_qt`` enforces it — so the same
-procedures drive the PySide6 adapters in ``workers.py`` and the API sidecar.
-See ``docs/design/tauri_backend_split.md`` section 3.
+``MeasurementSession`` drives one run at a time for the API; a script may execute
+a run itself. See ``docs/design/tauri_backend_split.md`` section 3.
 """
 from .emitter import EventEmitter, ListSink
 from .manager import MeasurementSession, SessionBusy

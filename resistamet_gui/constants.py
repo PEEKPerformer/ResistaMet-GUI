@@ -158,24 +158,15 @@ DEFAULT_SETTINGS = {
         "safety_sense_lead_silenced_until": None,
         "safety_sense_lead_silenced_v": None,
     },
+    # The plots of version 1's window. Nothing reads them here
+    # (schema.settings_common.DisplaySettings).
     "display": {
         "enable_plot": True,
-        # 16 ms ≈ 60 fps, synced to a typical 60 Hz monitor. Used to be
-        # 200 ms when the live canvas was matplotlib; pyqtgraph renders
-        # for free at this cadence. The main_window timer also caps at
-        # 16 ms so older saved configs still get the snappy feel.
         "plot_update_interval": 16,          # Plot update interval in milliseconds
-        # Plot line colors — Wong (Nature Methods 2011) colorblind-safe
-        # palette. Matched by the readout-strip label colors in
-        # ui/widgets.py so the live label hue equals the trace hue.
-        # Existing configs override these via deep-merge.
         "plot_color_r": "#D55E00",           # Wong vermillion (Resistance)
         "plot_color_v": "#0072B2",           # Wong blue (Voltage Source / Current trace)
         "plot_color_i": "#009E73",           # Wong bluish green (Current Source / Voltage trace)
         "plot_figsize": [8, 5],              # Plot figure size [width, height]
-        # Unlimited by default — pyqtgraph downsamples on render (peak mode +
-        # clipToView), so a 17-hr / 270k-sample run is ~13 MB and stays smooth.
-        # A bounded buffer silently truncated the live trace on overnight runs.
         "buffer_size": 0                     # Data buffer size (points, 0 or None = unlimited)
     },
     "file": {
@@ -214,18 +205,17 @@ DEFAULT_SETTINGS = {
 # real-time visibility. 4PP and vdP are static spot measurements — the
 # sample isn't evolving during a single spot, so the right defaults are
 # the slow ones (full auto-zero, maximum hardware averaging) regardless
-# of what the shared 'measurement' block says. gather_settings_for_mode
-# applies these on top of the loaded settings right before the worker
-# starts. Sensor modes (resistance, source_v, source_i) are intentionally
-# absent: they want the snappy shared defaults so live R-vs-t looks
-# alive on screen.
+# of what the shared 'measurement' block says. resolve_run_settings
+# applies these on top of the loaded settings. Sensor modes (resistance,
+# source_v, source_i) are intentionally absent: they want the snappy shared
+# defaults so live R-vs-t looks alive on screen.
 MODE_TIMING_OVERRIDES = {
     'four_point': {'auto_zero': 'on', 'filter_count': 10},
     'vdp':        {'auto_zero': 'on', 'filter_count': 10},
 }
 
-# What each mode is called in front of an operator: the words on the PySide6
-# tabs and the desktop rail. Log messages use these; settings, events, log
+# What each mode is called in front of an operator: the words on the desktop
+# rail. Log messages use these; settings, events, log
 # codes and file metadata keep the internal keys on the left.
 MODE_DISPLAY_NAMES = {
     'resistance': 'Resistance',
@@ -294,14 +284,10 @@ F76_HOMOGENEITY_TOLERANCE_PCT = 10.0
 
 # Auxiliary-sensor co-logging timing. The sensor driver runs a background
 # reader thread that caches the newest parsed line; read_latest() is a
-# non-blocking cache read so the Keithley acquisition loop and the GUI
-# never wait on the serial stream.
+# non-blocking cache read so the acquisition loop never waits on the serial
+# stream.
 AUX_STALE_AFTER_S = 5.0        # cached reading older than this raises SensorReadError
-AUX_READY_TIMEOUT_S = 5.0      # worker budget for first reading (+ header) after open
-AUX_PREVIEW_TIMEOUT_MS = 800   # VISA timeout for the idle-preview sensor handle
-AUX_PREVIEW_INTERVAL_MS = 500  # idle-preview repaint tick (2 Hz)
-AUX_PREVIEW_GIVEUP_TICKS = 6   # consecutive empty ticks before the preview stops
-                               # (6 x 500 ms = 3 s — outlasts the ~2 s Arduino USB reset)
+AUX_READY_TIMEOUT_S = 5.0      # what a run allows for the first reading (+ header) after open
 
 # The longest a client may wait on a run in one request (POST /session/wait).
 # An MCP client gives a tool call only so long, and an agent should look up now

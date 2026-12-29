@@ -1,7 +1,7 @@
 """Localhost HTTP/WebSocket API over a MeasurementSession.
 
-Imports FastAPI, so it is optional: install with ``pip install -e ".[api]"``.
-Qt is never imported here — ``test_session_no_qt`` covers this package too.
+What the desktop app and the MCP server talk to; ``python -m resistamet_gui.api``
+runs it.
 """
 from .app import create_app
 

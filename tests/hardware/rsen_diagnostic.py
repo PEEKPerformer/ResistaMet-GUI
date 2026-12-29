@@ -12,7 +12,7 @@ Test setup required:
   resistance without touching the sense loop.
 
 What the script does:
-- Configures the 2400-series instrument the same way workers.py does for
+- Configures the 2400-series instrument the same way version 1 did for
   4PP mode, runs once with :SYST:RSEN OFF and once with :SYST:RSEN ON,
   and prints V/I for each. The diagnostic delta should be:
     * RSEN OFF (incorrect) : V dominated by source-loop resistance
@@ -44,7 +44,7 @@ def configure_and_read(k, rsen_on: bool, source_current=1e-3, v_comp=5.0,
     k.write("*RST")
     time.sleep(0.3)
     k.write("*CLS")
-    # Mirror workers.py 4PP setup sequence
+    # Mirror version 1's 4PP setup sequence
     k.write(":SENS:FUNC:CONC OFF")
     k.write(f":SYST:RSEN {'ON' if rsen_on else 'OFF'}")
     k.write(":SENS:FUNC 'VOLT:DC'")

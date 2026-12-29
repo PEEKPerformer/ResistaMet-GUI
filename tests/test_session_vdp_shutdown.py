@@ -51,10 +51,13 @@ class _Driven:
         self.thread = threading.Thread(target=self.run.execute, daemon=True)
         self.thread.start()
 
+    def press_measure(self):
+        self.control.answer_prompt(self.control.pending_prompt.prompt_id, 'proceed')
+
     def measure(self, geometries):
         for done in range(geometries):
             assert _wait_for(lambda: self.control.pending_prompt is not None)
-            self.run.proceed()
+            self.press_measure()
             assert _wait_for(
                 lambda: len(self.sink.of_type('vdp_geometry_complete')) == done + 1)
 
@@ -106,8 +109,10 @@ class TestEveryExitAfterTheFileIsOpen:
         driven = _Driven(tmp_path)
         driven.wait_for_prompt()
         driven.run.stop_measurement()
-        messages = [e.payload['message'] for e in driven.join().of_type('log')]
-        assert "vdP measurement aborted by user" in messages
+        sink = driven.join()
+        _check_closed_properly(sink, fake_rm, 'user_stop', rows=0)
+        assert "vdP measurement aborted by user" in [e.payload['message'] for e in sink.of_type('log')]
+        assert sink.of_type('error') == []
 
     def test_a_read_that_fails(self, fake_rm, tmp_path, monkeypatch):
         from resistamet_gui._simulator import FakeKeithley
@@ -125,7 +130,7 @@ class TestEveryExitAfterTheFileIsOpen:
         driven = _Driven(tmp_path)
         driven.measure(1)
         driven.wait_for_prompt()
-        driven.run.proceed()
+        driven.press_measure()
         sink = driven.join()
         _check_closed_properly(sink, fake_rm, 'read_error', rows=1)
         assert sink.of_type('run_ended')[0].payload['ok'] is False
@@ -213,7 +218,7 @@ class TestMarks:
         driven.control.mark_event('lights off')
         for done in (1, 2, 3):
             driven.wait_for_prompt()
-            driven.run.proceed()
+            driven.press_measure()
             assert _wait_for(
                 lambda: len(driven.sink.of_type('vdp_geometry_complete')) == done + 1)
         sink = driven.join()
