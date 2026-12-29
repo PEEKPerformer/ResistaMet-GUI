@@ -151,7 +151,9 @@ export function timeTicks({ min, max }: Range, target: number): Ticks {
 }
 
 /** An elapsed time in full, for the sample under the cursor. */
-export function clockTime(t: number): string {
+export function clockTime(elapsedS: number): string {
+  // To the digits shown, first: 59.996 s is a minute, not 60.00 s.
+  const t = Math.round(elapsedS * 100) / 100;
   if (t < MINUTE) return `${t.toFixed(2)} s`;
   const seconds = (t % MINUTE).toFixed(2).padStart(5, "0");
   const minutes = Math.floor(t / MINUTE);
