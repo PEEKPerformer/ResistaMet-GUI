@@ -508,24 +508,15 @@ def vdp_combined_uncertainty(
         term: it reaches the result through the pair differences.
 
       - u_inst_R (Type B, GUM 4.3). For each geometry
-        σ_R = √(σ_V_p² + σ_V_n²) / (2|I|), with σ_V_p and σ_V_n from
-        accuracy.voltage_uncertainty on the +I and −I readings (the
-        Keithley 1-year accuracy, ±(% of reading + range offset), taken
-        as one standard deviation). u_inst_R is the mean of the four σ_R:
-        the four are not reduced by √4, as errors of one instrument on one
-        range are not independent from geometry to geometry.
-
-        Assumption, stated because it is one: the full specification,
-        gain term and offset term both, is applied to V(+I) and to V(−I)
-        as if the two errors were independent. The datasheet gives one
-        figure per range and no split into a part common to consecutive
-        readings and a part that is not, so no correlation is assumed.
-        The two extremes bracket it: an offset common to both readings
-        cancels in V(+I) − V(−I), which makes the quadrature sum too
-        large for the offset term; a gain error common to both adds
-        linearly, which makes it too small for the gain term by up to
-        √2. Which dominates depends on the reading as a fraction of the
-        range.
+        σ_R = (σ_V_p + σ_V_n) / (2|I|), with σ_V_p and σ_V_n from
+        accuracy.voltage_uncertainty on the +I and −I readings, as those of a
+        reversed pair: the percent of reading of the Keithley 1-year
+        accuracy, taken as one standard deviation, without the range offset.
+        What the zero is off by is in both readings and cancels in
+        V(+I) − V(−I); what the gain is off by is in both and adds. The noise
+        shows in u_stat_R. u_inst_R is the mean of the four σ_R: they are not
+        reduced by √4, as errors of one instrument on one range are not
+        independent from geometry to geometry.
 
       - u_total_R = √(u_inst_R² + u_stat_R²) (GUM 5.1.2).
       - To Rs each R_k goes by its own weight: from van der Pauw's equation
@@ -548,13 +539,10 @@ def vdp_combined_uncertainty(
         per_geom_sigma_r: list[float] = []
         for p_label, n_label in _GEOMETRY_PAIRS:
             v_p = float(voltages[p_label]); v_n = float(voltages[n_label])
-            sig_p = voltage_uncertainty(v_p, model=model, nplc=nplc,
-                                        fixed_range=v_fixed_range)
-            sig_n = voltage_uncertainty(v_n, model=model, nplc=nplc,
-                                        fixed_range=v_fixed_range)
-            per_geom_sigma_r.append(
-                math.sqrt(sig_p ** 2 + sig_n ** 2) / (2.0 * abs(current))
-            )
+            sig_p, sig_n = (voltage_uncertainty(v, model=model, nplc=nplc,
+                                                fixed_range=v_fixed_range, reversed_current=True)
+                            for v in (v_p, v_n))
+            per_geom_sigma_r.append((sig_p + sig_n) / (2.0 * abs(current)))
             r_values.append(vdp_wiring_resistance(v_p, v_n, abs(current)))
     except (KeyError, TypeError, ValueError, ZeroDivisionError):
         nan = float("nan")

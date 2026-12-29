@@ -14,7 +14,6 @@ import time
 import pytest
 
 from resistamet_gui import calculations_vdp as vdp
-from resistamet_gui.accuracy import voltage_uncertainty
 from resistamet_gui.constants import (KEITHLEY_COMPLIANCE_MAGIC_NUMBER,
                                       KEITHLEY_STAT_BIT_COMPLIANCE)
 from resistamet_gui.data_export import get_column_config, parse_metadata
@@ -118,7 +117,7 @@ class TestStatisticalTermIsNotTheShapeOfTheSample:
             return small / middle
         ra, rb = 100.0, 100.0 / q
         result, u = self._u(_readings(ra, rb, ra, rb))
-        off = [math.sqrt(2.0) * voltage_uncertainty(r * CURRENT) / (2 * CURRENT) * 1e-3 for r in (ra, rb)]
+        off = [0.012e-2 * r * 1e-3 for r in (ra, rb)]       # of the reading, a thousandth of it
         voltage_part = (solved(ra + off[0], rb + off[1]) / solved(ra, rb) - 1.0) * 1e3
         assert u.u_rs / result.sheet_resistance == pytest.approx(
             math.hypot(voltage_part, 0.034e-2 + 200e-9 / CURRENT), rel=1e-3)
@@ -127,7 +126,7 @@ class TestStatisticalTermIsNotTheShapeOfTheSample:
         volts = _readings(100.0, 100.0, 100.0, 100.0)       # +/-0.1 V readings
         _, auto = self._u(volts)
         _, fixed = self._u(volts, v_fixed_range=20.0)
-        expected = math.sqrt(2.0) * voltage_uncertainty(0.1, fixed_range=20.0) / (2 * CURRENT)
+        expected = 0.015e-2 * 100.0             # the 20 V range's gain; 0.012 % on 200 mV
         assert fixed.u_inst_R == pytest.approx(expected, rel=1e-9)
         assert fixed.u_inst_R > auto.u_inst_R
 

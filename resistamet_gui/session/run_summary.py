@@ -230,7 +230,8 @@ UNCERTAINTY_FOUR_POINT = (
 UNCERTAINTY_VDP = (
     "u is a combined standard uncertainty, k = 1, not expanded. Instrument part: the "
     "Keithley 1-year datasheet voltage accuracy of each of the eight readings, taken as "
-    "one standard deviation (on the range the run was pinned to when auto range was off), "
+    "one standard deviation, without the zero error of the range, which cancels with the "
+    "current reversed (on the range the run was pinned to when auto range was off), "
     "carried to R_s by each wiring's weight in the van der Pauw equation, not reduced by "
     "sqrt(4), and the 1-year source accuracy of the current. Statistical part: the "
     "disagreement of the two reciprocal pairs of wirings (1 with 3, 2 with 4), each of "
