@@ -14,7 +14,7 @@ All downloads are on the [releases page](https://github.com/PEEKPerformer/Resist
 | File | For |
 |---|---|
 | `ResistaMet_2.0.0_x64-setup.exe` | Windows. **Take this one** |
-| `ResistaMet_2.0.0_x64_en-US.msi` | Windows PCs that an IT department manages. It installs for all users and needs an administrator |
+| `ResistaMet_2.0.0_x64_en-US.msi` | Windows PCs that an IT department manages. It installs for all users and needs an administrator. Not for a PC that has had the other installer: there it does not go to Program Files |
 | `ResistaMet_2.0.0_aarch64.dmg` | Macs with Apple silicon (M1 and later) |
 | `SHA256SUMS.txt` | To [check a download](#check-a-download) |
 

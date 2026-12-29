@@ -84,7 +84,8 @@ test.beforeAll(async () => {
   await run("reg", ["add", policy, "/v", "resistamet-desktop.exe", "/d", `--remote-debugging-port=${PORT}`, "/f"]);
 });
 
-// First, on a machine that has had neither: this one goes where the other was.
+// First: on a machine that has had the other installer it does not go to
+// Program Files (docs/installation.md says so).
 test("the package for all users of a PC installs, starts and is removed", async () => {
   const folder = join(ProgramFiles, "ResistaMet");
   const exe = join(folder, "resistamet-desktop.exe");
