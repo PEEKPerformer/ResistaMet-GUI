@@ -47,8 +47,9 @@ import pyvisa
 pyvisa.ResourceManager = lambda *args, **kwargs: manager
 sys.exit(api.main(sys.argv[1:]))
 '''
-#: Six points of 1 s: the reading of 0.1 s that the model knows, and a delay.
-LEG = {'sweep_start': 0.0, 'sweep_stop': 5.0, 'sweep_step': 1.0, 'sweep_delay': 0.95}
+#: Six points of 1 s here. The model says 5.8 s: 0.1 s a reading and the delay,
+#: and the delay again at each change of range, which this simulator never makes.
+LEG = {'sweep_start': 0.0, 'sweep_stop': 5.0, 'sweep_step': 1.0, 'sweep_delay': 0.45}
 
 
 def _wait_for(predicate, timeout=15.0):

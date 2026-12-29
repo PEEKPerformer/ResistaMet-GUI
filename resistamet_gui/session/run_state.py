@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
 from ..instrument import ModelSpec
+from ..timing import TimingSettings
 from .run_results import RunResults
 
 
@@ -60,7 +61,8 @@ class Setup:
     state: Any
     #: The source level, as the file name carries it.
     source_label: str
-    reading_time_s: float
+    #: How long a reading and a sweep leg take at these settings.
+    timing: TimingSettings
     #: Readings to throw away before the first row. After the current finder
     #: the first ones follow a change of source level and range.
     discard_readings: int = 0

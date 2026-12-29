@@ -4,6 +4,7 @@
 is the behaviour, and a change to it is bench work first.
 """
 import logging
+import math
 import time
 from typing import Mapping, Optional
 
@@ -85,6 +86,8 @@ def line_frequency(keithley, events) -> float:
     """The mains frequency the integration time counts in, Hz."""
     try:
         line_hz = float(keithley.query(":SYST:LFR?"))
+        if not 0 < line_hz < math.inf:
+            raise ValueError(f"{line_hz} Hz")
         events.emit('line_frequency', {'hz': line_hz, 'assumed': False})
     except Exception:
         line_hz = 50.0

@@ -9,7 +9,7 @@ from . import output_marker, visa_backend
 from .calculations_sweep import points_one_way
 from .connection import Attempt, ConnectFailed, NotListed, diagnose
 from .constants import MAX_SWEEP_POINTS
-from .timing import steady_clock
+from .timing import TimingSettings, steady_clock
 
 logger = logging.getLogger(__name__)
 
@@ -258,15 +258,15 @@ class Keithley2400(VisaInstrument):
             output_marker.clear(self.resource_str)
         return reply
 
-    def allow_reading_time(self, reading_time_s: float) -> None:
+    def allow_reading_time(self, timing: TimingSettings) -> None:
         """Give ``:READ?`` at least three readings' time before it times out.
 
         The session's 5 s is ample for most settings and too short for the
         slow ones a profile may hold: 10 PLC averaged ten times with
         auto-zero on is about 6 s a reading. A longer timeout stays.
         """
-        self.reading_time_s = reading_time_s
-        self.dev.timeout = max(self.dev.timeout, int(reading_time_s * 3000) + 2000)
+        self.reading_time_s = timing.reading_s()
+        self.dev.timeout = max(self.dev.timeout, int(timing.longest_reading_s() * 3000) + 2000)
 
     def turn_output_off(self) -> bool:
         """``:OUTP OFF``, then ``:OUTP?`` read back.

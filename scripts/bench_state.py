@@ -633,6 +633,9 @@ def last(keithley, report, args, _people):
 
         for name, settings in (
                 ('1 PLC', {'sweep_step': 0.1 / 99}),
+                # Three integrations a conversion, by the manual: no leg of it was
+                # timed when the model was fitted.
+                ('1 PLC, auto zero on', {'sweep_step': 0.1 / 19, 'auto_zero': 'on'}),
                 ('1 PLC averaged 5 times, 50 ms delay', {
                     'sweep_step': 0.1 / 19, 'sweep_delay': 0.05, 'filter_enabled': True,
                     'filter_type': 'moving', 'filter_count': 5})):

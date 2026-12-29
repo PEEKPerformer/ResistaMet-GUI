@@ -36,7 +36,7 @@ _DEFAULTS = DEFAULT_SETTINGS['measurement']
 #: fails ``test_selecting_a_user_loads_every_key_a_tab_holds``: add it, and
 #: its setter to ``ResistanceMeterApp._tab_setters``.
 OTHER_PROFILE = {
-    'sampling_rate': 1.5,   # under every tab's rate cap at these timings
+    'sampling_rate': 0.5,   # under every tab's rate cap at these timings
     'nplc': 0.5,
     'auto_zero': 'off',
     'res_test_current': 5e-3,
@@ -66,7 +66,7 @@ OTHER_PROFILE = {
     'fpp_temperature_c': 25.0,
     'fpp_dopant_type': 'n',
     'fpp_delta_mode': not _DEFAULTS['fpp_delta_mode'],
-    'fpp_delta_settling': 1.5,
+    'fpp_delta_settling': 0.2,
     'fpp_power_warn_w': 0.02,
     'fpp_power_stop_w': 0.2,
     'fpp_stop_on_overpower': not _DEFAULTS['fpp_stop_on_overpower'],

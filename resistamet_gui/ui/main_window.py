@@ -797,6 +797,8 @@ class ResistanceMeterApp(QMainWindow):
         main_container.fpp_delta_settling.setToolTip("Settling time between polarity flips.\nAllows the instrument and DUT to stabilize after reversing current.")
         main_container.fpp_delta_settling.setEnabled(False)
         main_container.fpp_delta_mode.toggled.connect(main_container.fpp_delta_settling.setEnabled)
+        for changed in (main_container.fpp_delta_mode.toggled, main_container.fpp_delta_settling.valueChanged):
+            changed.connect(lambda _now, t=main_container: self._refresh_rate_cap_for(t))
         adv_form.addRow("Delta Settling:", main_container.fpp_delta_settling)
 
         # Probe safety: pre-flight + runtime power envelope.
@@ -3402,7 +3404,10 @@ class ResistanceMeterApp(QMainWindow):
             m['res_offset_comp'] = bool(tab.res_offset_comp.isChecked())
         else:
             m['res_offset_comp'] = False
-        return TimingSettings.from_dict(m)
+        if mode == 'four_point':
+            m['fpp_delta_mode'] = tab.fpp_delta_mode.isChecked()
+            m['fpp_delta_settling'] = tab.fpp_delta_settling.value()
+        return TimingSettings.from_dict(m, mode)
 
     def _refresh_rate_cap_for(self, tab) -> None:
         """Compute max sustainable rate from current settings, stash it on

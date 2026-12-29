@@ -1,5 +1,5 @@
-"""Taking one reading from the instrument: how long it needs, a plain read or
-a reversal pair, and what happens when it fails.
+"""Taking one reading from the instrument: a plain read or a reversal pair, and
+what happens when it fails.
 """
 from dataclasses import dataclass
 from typing import Dict, Optional, Tuple
@@ -8,18 +8,9 @@ import pyvisa
 
 from ..constants import MAX_READ_ATTEMPTS
 from ..status_word import parse_status_word
-from ..timing import TimingSettings, steady_clock
+from ..timing import steady_clock
 from .control import RunStopped
 from .samples import is_overflow, measured
-
-
-def estimate_reading_time_s(measurement_settings, line_freq, mode=None) -> float:
-    """How long one reading takes at these settings, by the timing model."""
-    try:
-        rate = TimingSettings.from_dict(measurement_settings, mode).max_rate_hz(line_freq)
-        return 1.0 / rate if rate > 0 else 1.0
-    except Exception:
-        return 1.0
 
 
 @dataclass(frozen=True)

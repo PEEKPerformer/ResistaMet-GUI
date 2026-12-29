@@ -370,12 +370,13 @@ class TestDerived:
         assert resolved.derived['sweep_points'] == 22
 
     @pytest.mark.parametrize("changes, seconds", [
-        # One reading: three integrations of 1 / 60 s (auto zero), 6 ms for the
-        # conversion and 6 ms on the bus, 62 ms. Five of them after 0.2 s, twice.
-        ({'filter_enabled': False}, 2 * (0.2 + 5 * 0.062)),
-        # The filter averages ten conversions into a reading, 566 ms, also when
+        # One reading: three integrations of 1 / 60 s (auto zero), 4.3 ms for the
+        # conversion and 7.3 ms on the bus (timing.py). Five of them after 0.2 s,
+        # twice.
+        ({'filter_enabled': False}, 2 * (0.2 + 5 * 0.0616)),
+        # The filter averages ten conversions into a reading, 552.9 ms, also when
         # the profile asks for a moving one: a van der Pauw run repeats.
-        ({'filter_enabled': True, 'filter_type': 'moving'}, 2 * (0.2 + 5 * 0.566)),
+        ({'filter_enabled': True, 'filter_type': 'moving'}, 2 * (0.2 + 5 * 0.5529)),
     ])
     def test_how_long_a_van_der_pauw_wiring_takes_to_measure(self, profile, changes, seconds):
         resolved = resolve_run_settings(profile, 'vdp', {
@@ -383,14 +384,15 @@ class TestDerived:
         assert resolved.derived['vdp_wiring_s'] == pytest.approx(seconds)
 
     def test_sweep_duration(self, profile):
-        """By hand: 3 x 1 PLC at 60 Hz + 6 ms, 6 ms a reading (timing.py), and
-        the 0.1 s delay make 0.162 s a point, for 11 points there and 11 back."""
+        """By hand: 3 x 1 PLC at 60 Hz, 4.3 ms and the 0.1 s delay make 0.1543 s
+        a point. A leg is 11 of them, 5.4 more for its changes of range and
+        7.3 ms on the bus (timing.py); one there and one back."""
         profile['measurement'].update(nplc=1.0, auto_zero='on', filter_enabled=False)
         resolved = resolve_run_settings(profile, 'sweep', {
             'sweep_start': 0.0, 'sweep_stop': 1.0, 'sweep_step': 0.1,
             'sweep_direction': 'up_down', 'sweep_delay': 0.1,
         })
-        assert resolved.derived['sweep_duration_s'] == pytest.approx(22 * 0.162)
+        assert resolved.derived['sweep_duration_s'] == pytest.approx(2 * (16.4 * 0.1543 + 0.0073))
 
     def test_worst_case_power(self, profile):
         resolved = resolve_run_settings(profile, 'four_point', {
@@ -405,7 +407,7 @@ class TestDerived:
 
 
 #: NPLC 1, auto-zero once, a repeat filter of 5 and offset-compensated ohms:
-#: ((1/60 s + 3 ms) * 5 + 6 ms) * 2 = 208.7 ms a reading, 4.79 Hz.
+#: ((1/60 s + 2 ms) * 5 + 2.6 ms + 7.3 ms) * 2 = 206.5 ms a reading, 4.84 Hz.
 RESISTANCE_TIMING = {'nplc': 1.0, 'auto_zero': 'once', 'filter_enabled': True,
                      'filter_type': 'repeat', 'filter_count': 5, 'res_offset_comp': True}
 
@@ -417,7 +419,7 @@ class TestWarnings:
         resolved = resolve_run_settings(profile, 'resistance',
                                          {**RESISTANCE_TIMING, 'sampling_rate': 10.0},
                                          strict=True)
-        assert resolved.derived['max_rate_hz'] == pytest.approx(4.7923, rel=1e-4)
+        assert resolved.derived['max_rate_hz'] == pytest.approx(4.8434, rel=1e-4)
         assert [w.model_dump() for w in resolved.warnings] == [{
             'keys': ['sampling_rate', 'nplc', 'auto_zero', 'filter_enabled', 'filter_type',
                      'filter_count', 'res_offset_comp'],

@@ -177,7 +177,7 @@ class TestWhatOnlyTheInstrumentCanSay:
         _code, items = _run(bench, tmp_path, '--only', 'last')
         failed = [name for name, item in items.items() if not item['pass']]
         assert 'quitting in a leg waits for it and turns the output off' in failed
-        assert len([name for name in failed if 'timing model' in name]) == 2
+        assert len([name for name in failed if 'timing model' in name]) == 3
 
     def test_a_sweep_with_a_moving_filter_is_seen(self, bench, tmp_path, at_once, monkeypatch):
         monkeypatch.setattr(bring_up, 'effective_filter_type', lambda *_: 'moving')

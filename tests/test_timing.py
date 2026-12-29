@@ -1,25 +1,24 @@
-"""Regression test for the Keithley 2400 timing model.
+"""The timing model against what was measured on real instruments.
 
-Validates the analytic estimator against measured GPIB :READ? rates
-collected on the lab Keithley 2400 (firmware C30, 60 Hz line) wired in
-2-point probe configuration. The full bench is stored at
-``docs/keithley_2400_timing_bench.json`` — re-capture with the standalone
-script in this repo's history when the model is touched.
-
-On the checked-in bench the estimator under-predicts (is conservative) by
-up to 14.4 % and over-predicts by up to 5.7 %; the test holds it to 15 %
-and 6 %. The worst under-prediction is the low-NPLC / high-filter corner,
-where the manual gives no per-conversion overhead numbers. The estimate
-over-promises on 8 of the 27 points.
+- ``docs/keithley_2400_timing_bench.json``: single ``:READ?`` on a 2400 (firmware
+  C30, 60 Hz, NI's driver), 27 combinations of auto zero, NPLC and filter count.
+- ``LEGS`` and ``ROWS`` below: runs of the application on a 2400 and a 2420 (both
+  C30, 60 Hz), 28 Dec 2026.
 """
+import copy
+import itertools
 import json
 import math
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from resistamet_gui.timing import estimate_max_sample_rate_hz
-
+from resistamet_gui.constants import DEFAULT_SETTINGS
+from resistamet_gui.instrument import Keithley2400
+from resistamet_gui.schema.resolve import _vdp_wiring_s, resolve_run_settings
+from resistamet_gui.session.sweep_run import SweepRun
+from resistamet_gui.timing import TimingSettings
 
 BENCH_PATH = Path(__file__).resolve().parent.parent / "docs" / "keithley_2400_timing_bench.json"
 
@@ -31,100 +30,115 @@ def _load_bench():
         return json.load(f)
 
 
-def test_estimator_matches_measured_bench_within_tolerance():
+#: What the bench ran with, four-point and van der Pauw too, which the
+#: application itself always runs with auto zero on and ten conversions.
+BENCH = {'nplc': 1.0, 'auto_zero': 'once', 'filter_enabled': True, 'filter_type': 'repeat',
+         'filter_count': 5, 'res_offset_comp': False}
+
+
+def test_single_readings_on_the_bench():
     rows = _load_bench()
-    assert len(rows) >= 20, "bench appears truncated"
-    worst_under = 0.0  # estimator < measured (conservative)
-    worst_over = 0.0   # estimator > measured (over-promises)
-    for r in rows:
-        predicted = estimate_max_sample_rate_hz(
-            nplc=r["nplc"],
-            auto_zero=r["auto_zero"],
-            filter_enabled=True,
-            filter_type="repeat",
-            filter_count=r["filter_count"],
-            line_frequency_hz=60.0,
-        )
-        measured = r["rate_hz"]
-        err = (predicted - measured) / measured  # negative = conservative
-        if err < worst_under:
-            worst_under = err
-        if err > worst_over:
-            worst_over = err
-    # Conservative side: -14.4 % at worst on this bench (low-NPLC corner)
-    assert worst_under > -0.15, f"estimator under-predicts by {worst_under*100:.1f}% somewhere"
-    # Over-promise side: +5.7 % at worst on this bench
-    assert worst_over < 0.06, f"estimator over-promises by {worst_over*100:.1f}% somewhere"
+    assert len(rows) == 27, "bench appears truncated"
+    for row in rows:
+        settings = TimingSettings(nplc=row['nplc'], auto_zero=row['auto_zero'],
+                                  filter_count=row['filter_count'])
+        assert settings.reading_s() == pytest.approx(row['avg_dt_s'], rel=0.06), row
 
 
-@pytest.mark.parametrize("nplc,az,fc,expected_hz", [
-    # Headline configurations from the lab bench, accurate to ~5%.
-    (1.0, "on",   10, 1.79),
-    (1.0, "off",  10, 4.95),
-    (1.0, "once",  5, 9.24),
-    (0.5, "off",   5, 16.49),
-    (0.1, "off",   1, 91.12),
-])
-def test_estimator_known_points(nplc, az, fc, expected_hz):
-    got = estimate_max_sample_rate_hz(
-        nplc=nplc, auto_zero=az, filter_enabled=True,
-        filter_type="repeat", filter_count=fc,
-    )
-    # ±15% — generous to allow per-conversion-overhead variation across
-    # firmware revisions while still catching gross drift.
-    assert abs(got - expected_hz) / expected_hz < 0.15, (
-        f"estimator drifted: nplc={nplc} az={az} fc={fc}: "
-        f"got {got:.2f} Hz, measured {expected_hz:.2f} Hz"
-    )
+#: Seconds between the request and the answer of a leg from 0 to 0.1 V on
+#: 680 ohms: instrument, points, conversions averaged, source delay, seconds.
+#: 1 PLC, auto zero once. The two with 0.5 s of delay were stopped or quit in,
+#: which a leg does not notice: the length of the run, less the 0.08 s that the
+#: other runs lasted beyond their leg.
+LEGS = [
+    ('2400', 100, 1, 0.0, 1.94), ('2420', 100, 1, 0.0, 1.91),
+    ('2400', 50, 1, 0.0, 1.07),
+    ('2400', 20, 5, 0.0, 2.06),
+    ('2400', 20, 2, 0.05, 2.21),
+    ('2400', 20, 5, 0.05, 3.33), ('2420', 20, 5, 0.05, 3.20),
+    ('2400', 30, 1, 0.5, 18.80), ('2420', 30, 1, 0.5, 17.78),
+]
 
 
-def test_auto_zero_once_equals_off():
-    # The bench confirmed AZ=ONCE behaves identically to AZ=OFF for rate
-    # purposes (the cached zero/ref is reused for every reading after the
-    # initial calibration). The estimator should treat them the same.
-    a = estimate_max_sample_rate_hz(nplc=1.0, auto_zero="once", filter_count=10)
-    b = estimate_max_sample_rate_hz(nplc=1.0, auto_zero="off",  filter_count=10)
-    assert a == b
+@pytest.mark.parametrize('instrument, points, averaged, delay_s, measured_s', LEGS)
+def test_sweep_legs(instrument, points, averaged, delay_s, measured_s):
+    derived = resolve_run_settings(copy.deepcopy(DEFAULT_SETTINGS), 'sweep', {
+        **BENCH, 'sweep_start': 0.0, 'sweep_stop': 0.1, 'sweep_step': 0.1 / (points - 1),
+        'sweep_direction': 'up', 'sweep_delay': delay_s,
+        'filter_enabled': averaged > 1, 'filter_count': averaged}).derived
+    assert derived['sweep_points'] == points
+    assert derived['sweep_duration_s'] == pytest.approx(measured_s, rel=0.06)
 
 
-def test_auto_zero_on_is_about_3x_slower():
-    # Manual §3-10 says AZ=ON performs zero/reference/signal integrations
-    # per reading vs just signal for ONCE/OFF — the rate should drop by
-    # roughly 3× (slightly less because the per-conversion overhead doesn't
-    # scale with auto-zero).
-    fast = estimate_max_sample_rate_hz(nplc=1.0, auto_zero="off", filter_count=10)
-    slow = estimate_max_sample_rate_hz(nplc=1.0, auto_zero="on",  filter_count=10)
-    ratio = fast / slow
-    assert 2.5 < ratio < 3.2, f"AZ=ON should be ~3× slower; got {ratio:.2f}×"
+#: Seconds from one row to the next, the median of a run that asked for 10 Hz,
+#: which none of these settings can do.
+ROWS = [
+    # The driver in gpib_usb, on a Mac.
+    ('2400', 'source_v', {}, 0.125),
+    ('2420', 'source_i', {}, 0.130),
+    ('2400', 'resistance', {}, 0.128),
+    ('2400', 'resistance', {'res_offset_comp': True}, 0.218),
+    ('2400', 'four_point', {'fpp_delta_mode': True, 'fpp_delta_settling': 0.1}, 0.454),
+    ('2420', 'four_point', {'fpp_delta_mode': True, 'fpp_delta_settling': 0.1}, 0.458),
+    # NI's, on Windows.
+    ('2420', 'four_point', {'auto_zero': 'on', 'filter_count': 10}, 0.639),
+]
+
+
+@pytest.mark.parametrize('instrument, mode, settings, measured_s', ROWS)
+def test_rows_of_a_run(instrument, mode, settings, measured_s):
+    """To a quarter, and never slower than it was: what a run itself adds to a
+    row is not in the model."""
+    row_s = 1.0 / TimingSettings.from_dict({**BENCH, **settings}, mode).max_rate_hz()
+    assert 0.75 * measured_s < row_s < measured_s
+
+
+def test_a_van_der_pauw_wiring():
+    """0.93 s on both instruments from one wiring to the next, which was asked
+    for and answered in between: the output was on for a little less."""
+    wiring_s = _vdp_wiring_s({**BENCH, 'vdp_settling_s': 0.2, 'vdp_readings_per_polarity': 2})
+    assert 0.75 * 0.93 < wiring_s < 0.93
+
+
+def _timeouts_ms(settings, points, delay_s):
+    """What the instrument's session is given for one reading, and for a leg."""
+    keithley = Keithley2400('GPIB0::24::INSTR')
+    keithley.dev = SimpleNamespace(timeout=0)
+    keithley.allow_reading_time(settings)
+    reading_ms, reading_s = keithley.dev.timeout, keithley.reading_time_s
+    sweep = SweepRun(SimpleNamespace(
+        keithley=keithley, control=None, events=None, exporter=None, results=None,
+        state=SimpleNamespace(points=points, source='CURR'), state_check=None, settings_check=None,
+        measurement={'sweep_delay': delay_s}), settings)
+    sweep._allow_for_whole_leg()
+    return (reading_ms, reading_s), (keithley.dev.timeout, keithley.reading_time_s)
+
+
+@pytest.mark.parametrize('line_hz', [50.0, 60.0])
+@pytest.mark.parametrize('auto_zero', ['on', 'once', 'off'])
+def test_no_read_is_given_up_sooner_than_before_the_legs_were_measured(auto_zero, line_hz):
+    """The timeouts of 2.0.0rc10, written out, and never less than the read takes."""
+    for nplc, count, offset_comp, points, delay_s in itertools.product(
+            (0.01, 0.1, 1.0, 10.0), (1, 2, 10, 100), (False, True), (1, 2, 20, 2500),
+            (0.0, 0.01, 1.0, 100.0)):
+        settings = TimingSettings(nplc=nplc, auto_zero=auto_zero, filter_count=count,
+                                  offset_comp=offset_comp, line_hz=line_hz)
+        conversion_s = nplc / line_hz * (3 if auto_zero == 'on' else 1) + (
+            0.006 if auto_zero == 'on' else 0.003)
+        before_s = (conversion_s * count + 0.006) * (2 if offset_comp else 1)
+        # A millisecond for the rounding of what is the same sum in another order.
+        (reading_ms, reading_s), (leg_ms, leg_s) = _timeouts_ms(settings, points, delay_s)
+        assert reading_ms >= int(before_s * 3000) + 2000 - 1
+        assert reading_ms > 3000 * reading_s
+        assert leg_ms >= max(10000, int(points * (before_s + delay_s) * 1500) + 5000) - 1
+        assert leg_ms > 1500 * leg_s
 
 
 def test_disabling_filter_is_equivalent_to_count_one():
-    a = estimate_max_sample_rate_hz(filter_enabled=False, filter_count=10)
-    b = estimate_max_sample_rate_hz(filter_enabled=True,  filter_count=1)
-    assert a == b
+    assert TimingSettings(filter_enabled=False).reading_s() == TimingSettings(filter_count=1).reading_s()
 
 
 def test_offset_comp_halves_max_rate():
-    # Offset-compensated ohms doubles per-reading time (paired I-on / I-off
-    # sample). The rate cap must shrink accordingly so the UI doesn't
-    # silently let users pick a sampling rate the instrument can't deliver
-    # when Enhanced accuracy is active.
-    base = estimate_max_sample_rate_hz(nplc=1.0, auto_zero='on', filter_count=10)
-    enhanced = estimate_max_sample_rate_hz(
-        nplc=1.0, auto_zero='on', filter_count=10, offset_comp=True,
-    )
-    ratio = base / enhanced
-    assert math.isclose(ratio, 2.0, rel_tol=1e-9), (
-        f"offset_comp should halve the rate; got {ratio:.3f}× speedup"
-    )
-
-
-def test_timing_settings_from_dict_pulls_offset_comp():
-    # TimingSettings.from_dict reads res_offset_comp out of the
-    # measurement settings — the resistance-mode wiring depends on this.
-    from resistamet_gui.timing import TimingSettings
-    s_on = TimingSettings.from_dict({'res_offset_comp': True})
-    s_off = TimingSettings.from_dict({'res_offset_comp': False})
-    assert s_on.offset_comp is True
-    assert s_off.offset_comp is False
-    assert s_on.max_rate_hz() < s_off.max_rate_hz()
+    """A pair, current on and current off (User's Manual, offset-compensated ohms)."""
+    plain, compensated = TimingSettings(), TimingSettings(offset_comp=True)
+    assert math.isclose(plain.max_rate_hz(), 2 * compensated.max_rate_hz(), rel_tol=1e-9)
