@@ -18,6 +18,19 @@ wait_for() { # SECONDS WHAT COMMAND...
   until "$@"; do left=$((left - 1)); [ $left -gt 0 ] || { echo "::error::$what"; return 1; }; sleep 1; done
 }
 type_in() { osascript -e 'tell application "System Events"' -e "$1" -e 'end tell'; }
+# Press what VoiceOver would call $1.
+press() {
+  osascript -l JavaScript - "$1" <<'JS'
+function run([name]) {
+  const app = Application("System Events").processes.whose({ frontmost: true })[0];
+  const found = app.windows[0].entireContents().find((e) => {
+    try { return /Button|CheckBox/.test(e.role()) && [e.title(), e.description(), e.name()].includes(name); } catch { return false; }
+  });
+  if (!found) throw new Error("nothing is called " + name);
+  found.actions["AXPress"].perform();
+}
+JS
+}
 # What WebKit draws with, in a process of its own, which belongs to launchd.
 drawing() { top -l 1 -o mem -stats pid,command,mem | grep -i "webkit" || true; }
 
@@ -36,7 +49,21 @@ for changes in 210 420; do
   done
   echo "after $changes changes of view:"; drawing
 done
-screencapture -x "$out/mac-3-after-the-views.png"
+screencapture -x "$out/mac-3-after-the-views.png"   # Results, the seventh
+
+# An hour of measuring is the ordinary use, with the screen asleep for most of it.
+measure() {
+  press "Settings"; sleep 2; press "Practice without an instrument"; sleep 5
+  type_in 'keystroke "1" using command down'; sleep 2
+  press "Start"; sleep 5; press "Circuit"; sleep 60
+  screencapture -x "$out/mac-4-running.png"
+  echo "after a minute of measuring:"; drawing
+  pmset displaysleepnow; sleep 90
+  echo "after 90 s more with the screen asleep:"; drawing
+  caffeinate -u -t 2
+}
+measure || echo "::warning::No run could be started from outside; its memory was not measured"
+screencapture -x "$out/mac-5-the-end.png"
 
 osascript -e "tell application \"$app\" to quit"
 gone() { ! shell && ! backend; }
