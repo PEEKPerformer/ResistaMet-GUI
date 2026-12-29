@@ -63,16 +63,17 @@ A MODEL 2400 (firmware C30) and a MODEL 2420 (C30), 680 Ω, 4-wire, FRONT termin
 - **With the protection on the 4-wire current sources too**: `settings` 25 of 25 and `runs` 6 of 6 on the 2420.
 - **A front panel lock outlives the run** (2420): after go-to-local, the next command brings it back. The option was taken out.
 
-### 29 December 2026, 2420
+### 29 December 2026
 
-The code of 2.0.0-23, over the network with nobody there, 680 Ω at the front: `words`, `settings`, `runs` and `last`, 53 of 53. And of what was open until then:
+The code of 2.0.0, 680 Ω at the front: `words`, `settings`, `runs` and `last`, 53 of 53 on a 2420 (NI-VISA, Windows) and 53 of 53 on a 2400 (`gpib_usb`, Mac). And of what was open until then:
 
-- **A swept current is right**, 0 to 1 mA, up and back: 680.18 and 680.13 Ω without the averaging filter, 680.17 both ways with it, beside 680.17 Ω of a resistance run. At a tenth of the last current the reply had the current that was set.
-- **`*RST` turns off an output that was left on**: `:OUTP?` said 0 within 14 ms.
-- **The question at the start** took 0.2 s, changed nothing, and left an output on that was on. Asked again, it turned it off.
-- **In Resistance with a fixed range the voltage is measured on the lowest range that fits**: 34 mV under a limit of 1 V on the 0.2 V range, by `:SENS:VOLT:RANG?`. The ± takes that for granted.
-- **A sweep leg takes as long as the app says**: 1.90 s for 1.97, 1.40 for 1.39 with auto zero on, 3.19 for 3.30 averaged 5 times.
-- **Auto ohms takes an overvoltage protection**, 6 V, and reads 680.16 Ω under it. The app does not set one there yet: how far the output goes without its leads is still open.
+- **A swept current is right**, 0 to 1 mA, up and back: 680.18 and 680.13 Ω on the 2420 beside 680.17 of a resistance run, 680.35 and 680.32 Ω on the 2400 beside 680.34. With the averaging filter the two ways agree within 0.003 Ω. At a tenth of the last current the reply had the current that was set.
+- **`*RST` turns off an output that was left on**: `:OUTP?` said 0 within 14 ms on each.
+- **The question at the start** took 0.2 to 0.3 s, changed nothing, and left an output on that was on. Asked again, it turned it off.
+- **When a program on a Mac closes its link, the instrument goes to LOCAL**, and that turns concurrent measurement on (p. 14-3). A command sent right before can be lost: `:OUTP OFF` was, once in three tries. The app asks `:OUTP?` before it closes, and then none was.
+- **In Resistance with a fixed range the voltage is measured on the lowest range that fits**: 34 mV under a limit of 1 V on the 0.2 V range, by `:SENS:VOLT:RANG?`, on each. The ± takes that for granted.
+- **A sweep leg takes as long as the app says**: 1.90 and 1.94 s for 1.97, 1.40 and 1.52 for 1.39 with auto zero on, 3.19 and 3.33 for 3.30 averaged 5 times.
+- **Auto ohms takes an overvoltage protection**, 6 V on the 2420 and 20 V on the 2400, and reads the resistor under it. The app does not set one there yet: how far the output goes without its leads is still open.
 
 ## What it does not try
 
@@ -84,10 +85,9 @@ The code of 2.0.0-23, over the network with nobody there, 680 Ω at the front: `
 
 ## Still open, for the next time at a bench
 
-1. **A swept current** on a 2400, and ±50 mA on either, up and back, with the averaging filter off and on. The resistance has to be the one of the Resistance screen. The same with a swept voltage.
+1. **A swept current above 1 mA**, ±50 mA through a resistor, up and back, with the averaging filter off and on, on a 2400 and a 2420. The resistance has to be the one of the Resistance screen. The same with a swept voltage.
 2. **4-wire resistance in auto range with the sense leads off.** How far does the output go, with an overvoltage protection and without? Until that is known, no protection is set there, and [the app asks first](concepts.md#touch-safety-warning).
 3. **A four-point run with a limit of 25 V on a 2400, sense leads off.** Does it reach its protection of 40 V, by which it is judged?
 4. Can the OUTPUT key turn the output **on** while the computer has the instrument, or only off?
-5. `:OUTP?` right after the `*RST` that clears an output left on, on a 2400. The run takes it for off without asking.
-6. The instrument switched off in the middle of a slow sweep leg: does the app say within half a minute that the output may be on?
-7. **The range in Resistance with a fixed range**, on a 2400. 10 Ω at 1 mA without offset compensation, once with a limit of 5 V and once with 0.1 V: what do `:SENS:VOLT:RANG?` and the two readings say? If the wide range is kept, [the ± is too small](concepts.md#uncertainty-instrument-vs-statistical-vs-combined).
+5. The instrument switched off in the middle of a slow sweep leg: does the app say within half a minute that the output may be on?
+6. **The range in Resistance with a fixed range**, 10 Ω at 1 mA without offset compensation, under a limit of 5 V: what does `:SENS:VOLT:RANG?` say?
