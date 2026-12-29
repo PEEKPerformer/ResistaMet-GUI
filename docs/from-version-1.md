@@ -2,7 +2,7 @@
 
 Version 2 is a new program with a new window. It measures the same six things, reads the files of every earlier version, and does not touch version 1 on your PC. The two can be [installed side by side](#both-side-by-side).
 
-Read the [last section](#old-data-that-may-need-a-correction) even if you do nothing else: four kinds of old data can need a correction.
+Read the [last section](#old-data-that-may-need-a-correction) even if you do nothing else: four kinds of old data may be off.
 
 ## In five minutes
 
@@ -21,6 +21,7 @@ Read the [last section](#old-data-that-may-need-a-correction) even if you do not
 | **Detect Devices** | **Settings ▸ Instrument ▸ Find instruments** |
 | Sample name at the top | **Sample**, first in the row under the display. After a run the next name is filled in |
 | Compliance | **Voltage limit** or **Current limit** |
+| Thickness in µm on the four-point tab, in cm on the van der Pauw tab | **Thickness** on both, typed with its unit the first time: `150 nm` or `525 um` |
 | Settings dialog with **Save** | The **Settings** page. A change is stored as you make it, with **Undo** beside it |
 | **Save Settings** on a tab | A value you change on a page stays there until **Back to the profile**. What every page starts from is under **Settings**, in the operator's defaults |
 | **Profiles ▸ Save / Load Profile** | **More ▸ Save as a test**. The old `.json` profiles are not read |
@@ -57,6 +58,7 @@ These change what the instrument does or what number you get.
 | **Van der Pauw** | A reading at the voltage limit, or swapped sense leads, gave an ordinary result | The wiring is asked for again, and such a run has no valid result |
 | **Van der Pauw, uncertainty** | Took the difference between the wirings of a long sample for scatter | Compares only wirings that must agree |
 | **Sweep downwards** (direction *Down*) | The instrument refused the step and took a very small one | The step you set |
+| **Sweep, changing the source** | The numbers stayed: 0 to 1 V became 0 to 1 A | Range, step and limit are set to [a safe start](settings.md#i-v-sweep-compliance) |
 | **Sweep, delay at each point** | The instrument's own delay was used instead of yours | Your delay |
 | **Sweep of more than 2500 points** | Measured one point | Refused, with the reason |
 | **Averaging filter set to moving** | Used in sweeps too, where it mixes neighboring points | Sweeps, van der Pauw and reversed four-point always repeat. The file says so |
@@ -163,7 +165,7 @@ These versions divided the voltage by the current that the instrument sent back.
 
 **How to correct it.** Divide the voltage by the current that was **set**. It is in the header (`params.source_current_A`), and in the name of the file. For a four-point run, multiply Rs, and ρ, by the current in the row over the current that was set.
 
-**Current sweeps** would suffer most, because every point is a new current. No recording shows it in a sweep: the one there is, three points on the 2420 with the filter off, is right. A sweep of a 10.08 Ω resistor in September 2026 gave 10.15 Ω and points that fitted the line badly. A late current would explain that, but it is not proven. So look at the file. Concerned are versions 1.4.0 to 1.13.2 and the pre-releases of 2.0 up to 2.0.0-12, with `params.source_function: current` and `MODEL 2420` in the header. The names of the columns do not tell: version 1 calls them `V_source,I_meas` whatever was sourced. The second column is always the voltage, and it is right; the third is the current.
+**Current sweeps** would suffer most, because every point is a new current. No recording shows it in a sweep: the one there is, three points on the 2420 with the filter off, is right. A sweep of a 10.08 Ω resistor in September 2026 gave 10.15 Ω and points that fitted the line badly. A late current would explain that, but it is not proven. So look at the file. This is about versions 1.4.0 to 1.13.2 and the pre-releases of 2.0 up to 2.0.0-12, with `params.source_function: current` and `MODEL 2420` in the header. The names of the columns do not tell: version 1 calls them `V_source,I_meas` whatever was sourced. The second column is always the voltage, and it is right; the third is the current.
 
 Work out the current of each row again. If the third column has the same numbers, the file is right:
 
@@ -200,4 +202,4 @@ for a sample thinner than about 0.4 tip spacings, probed in the middle. `V_over_
 - **Four-point numbers read off the screen, or from *Export Summary*** (1.7.0 to 1.13.2). They left out the ASTM F84 corrections, so with a size or a silicon temperature entered they differ from the rows of the file, which have them. They also counted readings at the voltage limit.
 - **Four-point ρ of exactly 0** means that no thickness was entered. Rs is right.
 - **Sweeps with the direction *Down*** (1.4.0 to 1.13.2). The points are not the ones in the header. A voltage sweep shows it in its voltage column; a current sweep has to be measured again. In every sweep of these versions the delay in the header was not used.
-- **Van der Pauw uncertainty** of a sample that is not square is too large. The sheet resistance is right.
+- **Van der Pauw uncertainty** (1.10.0 to 1.13.2) of a sample that is not square is too large: it took the spread of all four wirings, and on such a sample they differ. The sheet resistance is right.

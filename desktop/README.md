@@ -34,7 +34,7 @@ desktop/
 
 ## Prerequisites
 
-- Node 20+ and npm
+- Node 22.12 or later and npm
 - Rust (`rustup`, stable) — <https://rustup.rs>
 - The Python backend in a venv at the repo root (`pip install -e ".[dev]"`)
 
@@ -163,8 +163,8 @@ smoke-tested in CI — handshake, `/health`, a WebSocket upgrade, a simulated ru
 written to CSV and to HDF5, clean exit on stdin close — before the shell is
 built around it.
 
-Third-party: the licences of every package in the installers are in
-`public/THIRD_PARTY.txt`, which About shows (Settings ▸ About ▸ *All licences*).
+Third-party: the licenses of every package in the installers are in
+`public/THIRD_PARTY.txt`, which About shows (Settings ▸ About ▸ *All licenses*).
 `python tools/third_party.py` writes it from the three lock files, and a test
 fails when it is not of their versions any more. The backend is frozen from
 `../requirements-backend.txt`, which names every version with its hashes; how to

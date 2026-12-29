@@ -9,7 +9,7 @@ ResistaMet is a desktop app that measures resistance, sheet resistance and I-V c
 ## Where to start
 
 - **You are new to it.** [Install the app](installation.md) and measure one resistor with the [Quick start](quickstart.md). It takes ten minutes, and you can do it [without an instrument](quickstart.md#without-an-instrument).
-- **You used version 1.** [Coming from version 1](from-version-1.md): what has moved, what is measured differently, and which old data need a correction.
+- **You used version 1.** [Coming from version 1](from-version-1.md): what has moved, what is measured differently, and which old data to look at again.
 - **You know the instrument.** [The app, screen by screen](desktop.md), [what has been tested](tested.md) and [what is verified in each run](concepts.md#what-is-verified).
 - **You want to script it.** [The backend API](api.md) has a ten-reading example that runs against the simulator.
 

@@ -89,10 +89,11 @@ If a lead comes off, the voltage goes up to the limit. So set it no higher than 
 The sheet resistance of a film. The two outer tips of the probe go to **INPUT/OUTPUT HI** and **LO**, the two inner ones to **4-WIRE SENSE HI** and **LO**.
 
 1. **Film**: choose the shape and type its size. A film that is much larger than the probe can stay at **No size**.
-2. **Thickness**, if you know it. Without it you get the sheet resistance and no resistivity.
+2. **Thickness**, if you know it, with its unit: `150 nm` or `525 um`. Without it you get the sheet resistance and no resistivity.
 3. **More ▸ Tip spacing**: that of your probe head. It is 1.016 mm unless you change it.
-4. Put the probe down and press **Start spot 1**. It ends by itself after 20 readings.
-5. When it says **Output is off. Lift the probe.**, go to the next place and press Enter. **5 points** and **9 points** show where, once the film has a size.
+4. **Current**: 100 µA unless you change it. On a film below about 1 kΩ/□, 1 mA makes the ± about ten times smaller.
+5. Put the probe down and press **Start spot 1**. It ends by itself after 20 readings.
+6. When it says **Output is off. Lift the probe.**, go to the next place and press Enter. **5 points** and **9 points** show where, once the film has a size.
 
 ![After five spots: the mean of the film, the wafer with its spots, and the table](screenshots/four_point_film.png)
 
@@ -112,7 +113,7 @@ The number is then the mean of the film with the spread between its spots. To ta
 The sheet resistance of a flat film of any outline, without holes, with four contacts on its edge.
 
 1. Number the contacts 1 to 4 **counter-clockwise**.
-2. **Thickness**, if you know it.
+2. **Thickness**, if you know it, with its unit.
 3. **Start**. The app shows which lead goes to which contact, with the output off.
 4. Connect the leads and press **Measure**.
 5. Three more times: move every lead one corner counter-clockwise, as the drawing shows, and press **Measure**.

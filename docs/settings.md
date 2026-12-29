@@ -65,6 +65,7 @@ One page for each of the six.
 | **Find the current first** (`fpp_autoselect_current`), **Figures wanted** (`fpp_autoselect_sigfigs`) | off, 4 | 1 to 6 figures | [The current finder](#four-point-current-finder) |
 | **Read at +I and −I** (`fpp_delta_mode`) | off | | Each reading takes the current both ways, so that thermal voltages cancel. Twice as slow |
 | **Wait after reversing** (`fpp_delta_settling`) | 0.1 s | 0.01 to 5 s | |
+| **Thickness** (`fpp_thickness_um`) | not given | up to 5 mm | For ρ and σ. With a size it also corrects Rs of a thick sample. The first one is typed with its unit, `150 nm` or `525 um`. Stored in µm |
 | **Tip spacing** (`fpp_spacing_cm`) | 0.1016 cm | 0.001 to 5 cm | Of your probe head. The default is that of a Signatone SP4. The four-point page shows it in mm |
 | **Array angle** (`fpp_array_angle_deg`) | 0° | −360 to 360° | Direction of the row of tips on the film, counterclockwise from +x |
 | **Mark edge effects above** (`fpp_edge_warn_pct`) | 1 % | 0 to 100 % | When a spot near an edge is warned about |
@@ -93,7 +94,7 @@ The size of the film is described [below](#four-point-sample-outline-and-spot-po
 | **Current** (`vdp_current`) | 1 mA | up to 1 A | |
 | **Voltage limit** (`vdp_voltage_compliance`) | 5 V | up to 200 V | |
 | **Auto range** (`vdp_voltage_range_auto`) | on | | For the measured voltage |
-| **Thickness** (`vdp_thickness_cm`) | 0: not known | up to 10 cm | Needed for ρ only. In cm here, in nm on the van der Pauw screen |
+| **Thickness** (`vdp_thickness_cm`) | not given | up to 10 cm | Needed for ρ only. The first one is typed with its unit. Stored in cm |
 | **Settling** (`vdp_settling_s`) | 0.2 s | 0 to 10 s | After each change of direction |
 | **Readings** (`vdp_readings_per_polarity`) | 5 | 1 to 100 | Averaged for each direction |
 
@@ -213,7 +214,9 @@ The limit of a sweep is for what is measured, so its unit follows the source:
 | Voltage | current | 0.1 µA to 3.15 A | 0.1 A |
 | Current | voltage | 0.1 µV to 210 V | 0.1 V |
 
-These are the bounds of the whole 2400 family. The instrument refuses what it cannot do. On the sweep's own screen, changing the source puts range, step and limit back to that source's defaults. In **Settings**, and in a request to the API, the numbers stay and mean something else: 0 to 1 V becomes 0 to 1 A. Go through them after changing the source there.
+These are the bounds of the whole 2400 family. The instrument refuses what it cannot do. Changing the source sets the other numbers to a safe start: 0 to 1 V in steps of 50 mV with 100 mA, or 0 to 1 mA in steps of 50 µA with 2 V. The app says so. In **Settings**, **Undo** beside the source brings the old numbers back with it.
+
+For a script: nothing is converted. A request that changes `sweep_source` alone turns 0 to 1 V into 0 to 1 A, so send range, step and limit with it.
 
 ### Machine-local settings
 

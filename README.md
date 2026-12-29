@@ -44,7 +44,7 @@ The installers are not signed with a certificate that Windows or Apple knows, so
 
 **No instrument at hand?** In the app: **Settings ▸ Instrument ▸ Practice without an instrument**.
 
-**You have version 1?** It keeps working beside version 2. [Coming from version 1](https://bfer.land/ResistaMet-GUI/from-version-1/) says what has moved, what is measured differently, and which old data need a correction.
+**You have version 1?** It keeps working beside version 2. [Coming from version 1](https://bfer.land/ResistaMet-GUI/from-version-1/) says what has moved, what is measured differently, and which old data to look at again.
 
 ## What has been tested
 
@@ -116,4 +116,4 @@ If you have a 2400-series model that is not tested, half an hour with [`scripts/
 
 ## License
 
-MIT, see [`LICENSE.md`](LICENSE.md). The licenses of everything else in the installers are under **Settings ▸ About ▸ All licences**.
+MIT, see [`LICENSE.md`](LICENSE.md). The licenses of everything else in the installers are under **Settings ▸ About ▸ All licenses**.

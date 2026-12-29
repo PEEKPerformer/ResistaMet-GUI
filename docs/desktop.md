@@ -10,7 +10,7 @@ This page says what everything in the window is and does. To get going, the [Qui
 
 **Along the top, on every screen:** the lamp with the state of the output, what is being measured, and the keys of the run.
 
-- **Stop** is always there and always works. It takes effect after the reading under way. For a sweep that is the whole leg: the bar then says that it cannot be interrupted, and in how long the output goes off. With no run going it asks the instrument whether its output is off, as **Connect** does; one that somebody has turned on at the front panel is then an alarm with **Turn it off**.
+- **Stop** is always there. In a run it takes effect after the reading under way. For a sweep that is the whole leg: the bar then says that it cannot be interrupted, and in how long the output goes off. With no run going it asks the instrument whether its output is off, as **Connect** does. An output that somebody has turned on at the front panel is then an alarm with **Turn it off**. While another ResistaMet has the instrument, nothing is sent and the bar says **Nothing is running here.**
 - **Pause** stops the readings and leaves the output on. It is there once a run reads at a steady rate, so not in a sweep or a van der Pauw run.
 - **Mark** puts a mark into the file and the plot ([below](#marks)).
 
@@ -45,7 +45,7 @@ At every start the app asks **Who is measuring?** The last one is offered: Enter
 
 ### Typing a value
 
-A number you type is in the unit beside the field: beside `mA`, `2` is 2 mA. With a unit it means what it says: `2 A`, `100u`, `1e-3 A`. `m` is milli and `M` is mega. A length can be typed in nm, µm, mm or cm. **Look at the unit of a thickness**: the field is in µm on the four-point screen, in nm on the van der Pauw screen and in cm in Settings, so 150 alone is not the same film. `150 nm` is right in all three. What is not a number stays on the screen, marked, and keeps **Start** off.
+A number you type is in the unit beside the field: beside `mA`, `2` is 2 mA. With a unit it means what it says: `2 A`, `100u`, `1e-3 A`. `m` is milli and `M` is mega. A length can be typed in nm, µm (or `um`), mm or cm. **Thickness** needs its unit the first time, `150 nm` or `525 um`: 150 alone could be a film or a wafer, and the app asks which. After that the unit stands beside the field. What is not a number stays on the screen, marked, and keeps **Start** off.
 
 A value you change on a screen belongs to that screen, for this operator. A small square marks it, **More** names it with the value it replaced, and **Back to the profile** takes it back. **Save as a test** keeps the values of a screen under a name.
 
@@ -81,9 +81,9 @@ A 4-wire run does not use it, and the screen says so.
 
 A **spot** is one place where you put the probe down: one run, one file. A **film** is all its spots together. The app calls that a map.
 
-- **The number.** Between spots: the mean sheet resistance of the film with its uncertainty, the spread between the spots, ρ and σ. During a spot: its mean so far with ±, so that you can stop when it has settled. Probe spacing, thickness and position are not in the uncertainty, and the screen says so.
+- **The number.** Between spots: the mean sheet resistance of the film with its uncertainty, the spread between the spots, and ρ and σ when the thickness is known. During a spot: its mean so far with ±, so that you can stop when it has settled. Probe spacing, thickness and position are not in the uncertainty, and the screen says so.
 - **The line under it** says how Rs comes from V and I: with K or with the F84 factors, and the whole factor. When the film is thick, or has a size without a factor, it says by how much Rs is off. The number itself is not changed.
-- **The film's size**, entered once, sets the correction, the drawing and the check for edges. When the probe does not fit on it, **Start** is off; **No size** takes the film as an infinite sheet. The first **Thickness** is typed with its unit, as 150 nm or 525 µm; after that the unit stands beside the field. [More](settings.md#four-point-sample-outline-and-spot-position)
+- **The film's size**, entered once, sets the correction, the drawing and the check for edges. When the probe does not fit on it, **Start** is off; **No size** takes the film as an infinite sheet. [More](settings.md#four-point-sample-outline-and-spot-position)
 - **Where the next spot goes.** Click in the drawing, type x and y, or use the arrow keys (0.1 mm; with Shift 1 mm). **5 points** and **9 points** suggest the places in turn. Places need the film's size, or a photograph with a scale. **Start** is off while a tip is off the film.
 - **From spot to spot.** When the instrument has said that its output is off, the display says **Output is off. Lift the probe.** Enter starts the next spot.
 - **The spots**, as a table with each one's distance from the mean, or beside each other, or one spot's readings in full. Pick a spot to measure it again, to leave it out of the mean with a reason, or to correct its name or place. Such decisions are [written beside the runs](outputs.md#decisions-about-spots) with your name and the time. No data file is changed.
@@ -104,7 +104,7 @@ With **More ▸ Find the current first**, the run begins with a short probe and 
 
 - The instrument spreads the points evenly. When the step does not divide the range, the app says which step it will take instead.
 - At most 2500 points in one direction.
-- Changing the source from voltage to current puts range, step and limit back to that source's defaults, because their numbers are volts for one and amperes for the other.
+- Changing the source from voltage to current sets range, step and limit to [a safe start](settings.md#i-v-sweep-compliance) for that source, because their numbers are volts for one and amperes for the other.
 
 **During a sweep** there is nothing to see until a leg is over: the instrument runs it as one block and sends all points at the end. The display counts down. **Stop** acts at the end of the leg, and the output is on until then. To turn it off sooner, press OUTPUT on the instrument.
 
@@ -138,7 +138,7 @@ A run waits as long as you need. You can look at other screens meanwhile.
 
 Every run in the data folder, with what it came out at, how it ended, and what is doubtful about it. Files of every version since August 2025 are read. Nothing you do here changes a data file.
 
-- **Find.** Search by sample, operator, test or date. **Mine** or **Everyone's**, **By time** or **By sample**. A film is one line; its spots open under it.
+- **Find.** Search by sample, operator, test or day: `2026-12-24`, `24 dec`, `yesterday` or `last friday`. **Mine** or **Everyone's**, **By time** or **By sample**. A film is one line; its spots open under it.
 - **Open.** A run shows its result as its own screen did, its readings, its settings, and the header of its file word for word. **Open folder** shows the file. **Copy line** copies one line for the lab notebook.
 - **Compare.** Tick two runs or more: their values on one scale, the mean and the standard deviation between samples, and their curves over each other. **Export table** writes one CSV that names each run's file and its checksum.
 - **Open a file** shows a file from elsewhere without adding it to the record.

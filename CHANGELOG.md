@@ -102,6 +102,7 @@ The [format is now 3.0](docs/outputs.md#what-changed-between-format-versions). A
 
 - **Every setting is read back before the output comes on**, and those a result depends on again during and after the run. One that did not take is named, and the run does not start. A setting that the instrument refused used to pass unnoticed. [What is verified](docs/concepts.md#what-is-verified)
 - The status word of every reading is compared with what the run asked for. A key pressed at the instrument ends the run, or puts its result in doubt.
+- **Stop** can always be pressed. With no run going it asks the instrument whether its output is off, and one that is on can be turned off there.
 - "Off" means that the instrument has answered so. A van der Pauw run asks before each wiring.
 - An output that may still be on is remembered over a crash or a restart, and shown until it is off.
 - 4-wire runs that source a current, and 4-wire sweeps of a voltage, set the instrument's overvoltage protection, because a lost sense lead takes the output past its limit. [How far](docs/concepts.md#touch-safety-warning)
@@ -111,6 +112,7 @@ The [format is now 3.0](docs/outputs.md#what-changed-between-format-versions). A
 - Terminals at the front or the rear can be chosen for each measurement, without the key on the instrument. Version 1 always measured at the front.
 - Sweeps can be 4-wire.
 - A sweep downwards takes the step you set. The instrument refused the old one and took steps of 1/2500 of the range.
+- Changing the source of a sweep sets range, step and limit to a safe start. The numbers used to stay, so that 0 to 1 V became 0 to 1 A.
 - The delay of a sweep is used. It was replaced by the instrument's own.
 - A sweep of more than 2500 points in one direction is refused. It measured one point.
 - A sweep that sends back too few points ends as an error, not as complete.
@@ -123,7 +125,7 @@ The [format is now 3.0](docs/outputs.md#what-changed-between-format-versions). A
 - The clock of the PC can change without stopping a run.
 - The time of a pause does not count in a run with a set duration, and Stop acts at once while a run settles.
 - The current finder for four-point discards readings after a change of range, uses at most half of the voltage limit, and asks instead of measuring at a limit. [How it chooses](docs/settings.md#four-point-current-finder)
-- A spot with a tip off the sample is refused, and one near an edge is warned about, with the size of the effect.
+- A spot with a tip off the sample is refused, and one near an edge is warned about, with the size of the effect. A sample too small for the probe is not measured; it used to get the factor of a larger one.
 - The limits of each model are those of its specifications. Every model was said to have 22 W.
 - Only one program of version 2 at a time can use an instrument. The other says which one has it. Version 1 does not take part in this.
 
@@ -132,6 +134,7 @@ The [format is now 3.0](docs/outputs.md#what-changed-between-format-versions). A
 - [Tests](docs/tests.md): seven measurements made ready for a purpose, from film sheet resistance to a check against a known resistor. Each brings its settings with the reason and calculates its result. You can save your own.
 - [Four-point](docs/desktop.md#four-point-probe) is built around the film and its spots: five- and nine-point patterns, a map, a spot left out with a reason, and a table and figure to export.
 - [Results](docs/desktop.md#results) lists every run with what it came out at and what is doubtful about it, back to August 2025. Runs can be searched, compared and exported. A file that was changed after its run says so.
+- Values can be typed with their unit: `2 mA`, `100u`. The first **Thickness** needs one, `150 nm` or `525 um`. It was in µm for four-point and in cm for van der Pauw.
 - [Settings](docs/settings.md) are stored as you make them, with Undo. Every setting that a run uses has a field.
 - Files go to `Documents/ResistaMet`, or to a [folder you choose](docs/desktop.md#the-data-folder).
 - A failed connection says what is wrong and [what to check](docs/troubleshooting.md#what-a-failed-connection-says).

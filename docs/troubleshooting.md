@@ -168,7 +168,7 @@ With NI-VISA on Windows the adapter is driven by NI's software, not by this driv
 
 **Why:** the thickness is not known. Rs does not need it, ρ and σ do.
 
-**Do this:** enter **Thickness**. It can be typed in nm, µm, mm or cm.
+**Do this:** enter **Thickness** with its unit, for example `150 nm` or `525 um`.
 
 ### A spot is off the sample
 
@@ -179,6 +179,12 @@ With NI-VISA on Windows the adapter is driven by NI's software, not by this driv
 **Do this:** check the size of the film, that the place is measured from its **middle**, the array angle, and the tip spacing. The four tips span three tip spacings.
 
 A spot *near* an edge runs with a warning, for example *5.8 tip spacings from the edge, where the geometry factor is 1.1 % off*. The effect is not taken out of the number. **Mark edge effects above** sets when it warns.
+
+### *The probe does not fit on this film*
+
+**Why:** the four tips span three tip spacings, 3.05 mm for the usual head, and the film you entered is not larger than that.
+
+**Do this:** one of the two numbers is wrong if the tips do stand on the film. Check its size, which is in mm, and **More ▸ Tip spacing**. **No size** lets you measure without either, but gives the Rs of an infinite sheet: on a film only a little larger than the probe that is up to twice the right value.
 
 ### A four-point run does not start: too much power
 
@@ -253,6 +259,10 @@ The file is a CSV with commas. Its header lines begin with `#`; the table starts
 ### *The file was changed after the run*
 
 The file is not the one the run wrote: somebody saved it in Excel or an editor, or a copy lost its end. The app still reads it. If you have a backup of the original, use that. [How it knows](outputs.md#is-this-still-the-file-the-run-wrote)
+
+### *Its .json is missing or damaged*
+
+The run was saved as **CSV + legacy JSON**, and **Results** finds only the CSV. The number beside it is worked out from the rows. What the run itself said of it, for example that it is not valid, was in the `.json`. Put that file back beside the CSV if you have it.
 
 ### `.csv.gz` files do not open
 

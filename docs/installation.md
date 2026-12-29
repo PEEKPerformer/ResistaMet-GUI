@@ -129,7 +129,7 @@ The package is not on PyPI.
 
 ### The app
 
-You also need Node 20 or later and Rust (stable, from <https://rustup.rs>). With the backend installed in `.venv` as above:
+You also need Node 22.12 or later and Rust (stable, from <https://rustup.rs>). With the backend installed in `.venv` as above:
 
 ```bash
 cd desktop
