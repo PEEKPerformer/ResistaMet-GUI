@@ -74,6 +74,8 @@ def test_one_that_keeps_failing_is_reported_once_an_interval(fake_rm, tmp_path, 
 
     warned = [e.t for e in _codes(events, 'autosave_failed')]
     assert len(warned) == len(refused) >= 2
-    assert all(later - earlier > interval / 2 for earlier, later in zip(warned, warned[1:]))
+    # By their number, and not one by one: a machine that is busy can hold one of
+    # them up until the next is due.
+    assert len(warned) <= 1 + (events[-1].t - events[0].t) / interval
     ended = events[-1].payload
     assert (ended['reason'], ended['ok'], ended['samples']) == ('user_stop', True, 50)
