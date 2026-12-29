@@ -33,6 +33,16 @@ def parse_sweep(response: str):
                parse_status_word(word))
 
 
+def levels_sent(start: float, stop: float, points: int) -> List[float]:
+    """The source levels of a leg, to the seven figures the instrument has."""
+    if points < 2:
+        return [start] * points
+    largest = max(abs(start), abs(stop))
+    levels = ((start * (points - 1 - k) + stop * k) / (points - 1) for k in range(points))
+    # Nothing is left of a level that is only the rounding of a zero.
+    return [float(f'{level:.7g}') if abs(level) > 1e-9 * largest else 0.0 for level in levels]
+
+
 def stepped_as_planned(source: str, values: List[float], start: float, stop: float,
                        points: int) -> bool:
     """Whether the sourced values of a leg are the ones it was to step through.
@@ -48,9 +58,9 @@ def stepped_as_planned(source: str, values: List[float], start: float, stop: flo
     if source != 'VOLT':
         moved = max(value for _k, value in known) - min(value for _k, value in known)
         return moved > 0.05 * abs(stop - start)
-    step = (stop - start) / (points - 1)
     allowed = max(2e-3 * max(abs(start), abs(stop)), 1e-5)
-    return all(abs(value - (start + k * step)) <= allowed for k, value in known)
+    levels = levels_sent(start, stop, points)
+    return all(k < points and abs(value - levels[k]) <= allowed for k, value in known)
 
 
 @dataclass
@@ -200,6 +210,8 @@ class SweepRun:
                 f"{self._state.points} points. Pressing LOCAL ends a sweep's setup.",
                 where=f"point {first_row}")
             points = [(v, c, 'STATE_MISMATCH') for v, c, _flag in points]
+        elif not volts and on_plan:
+            points = self._at_the_levels_sent(points, start, stop)
         self._shows_steps = self._shows_steps or on_plan
         for v, c, flag in points:
             written = self._write_row([first_row + len(leg), v, c, flag])
@@ -221,6 +233,19 @@ class SweepRun:
             'direction': leg.direction, 'voltages': leg.voltages,
             'currents': leg.currents, 'compliance': leg.compliance, 'points_asked': asked})
         return leg
+
+    def _at_the_levels_sent(self, points, start: float, stop: float):
+        """The points of a current sweep, each at the current that was sent.
+
+        The CURR element is no measurement of it: with only volts sensed, the
+        2420's takes tens of readings to follow a change of level
+        (``samples._commanded``), and in a sweep every point is one. A line
+        through those made 15 Ω of a 10 Ω resistor. A point that could not be
+        read, or was in the wrong state, stays as it is.
+        """
+        levels = levels_sent(start, stop, self._state.points)
+        return [(v, level if math.isfinite(c) and flag != 'STATE_MISMATCH' else c, flag)
+                for (v, c, flag), level in zip(points, levels)] + points[len(levels):]
 
     def _look_for_open_circuit(self, leg: SweepLeg) -> None:
         source = 'voltage' if self._state.source == 'VOLT' else 'current'

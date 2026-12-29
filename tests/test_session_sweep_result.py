@@ -115,6 +115,25 @@ def test_a_current_sweep_leaves_out_its_clamped_point(sweep):
     assert not any(key.startswith(('reverse', 'legs_agree')) for key in recorded)
 
 
+def test_a_current_that_lags_in_the_reply_is_not_the_one_that_was_sourced(sweep):
+    """The CURR element of the lab's 2420, only sourced, moved a fifth of the
+    way to a new level with each reading, while V was right from the first."""
+    levels = [-0.05, -0.03, -0.01, 0.01, 0.03, 0.05]
+
+    def leg(levels, shown=0.0):
+        for amps in levels:
+            shown += 0.2 * (amps - shown)
+            yield 10.0 * amps, shown, 0
+
+    sink = sweep(list(leg(levels)), list(leg(levels[::-1])), sweep_source='current', sweep_start=-0.05,
+                 sweep_stop=0.05, sweep_step=0.02, sweep_compliance=2.0, sweep_direction='up_down')
+    up, down = (event.payload for event in sink.of_type('sweep_segment'))
+    assert (up['currents'], down['currents']) == (levels, levels[::-1])
+    recorded = footer(sink)
+    assert recorded['pooled.r'] == pytest.approx(10.0, rel=1e-6)
+    assert recorded['hysteresis_pct'] == pytest.approx(0.0, abs=1e-6)
+
+
 def test_a_stop_between_the_legs_keeps_the_leg_that_was_measured(sweep):
     sink = sweep(ohmic(100.0, UP), sweep_direction='up_down',
                  on_read=lambda control: control.finish('user_stop'))
