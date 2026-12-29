@@ -31,7 +31,7 @@ async function running(): Promise<string[]> {
 
 /** Start the installed program and take hold of its page. */
 async function start(): Promise<{ app: App; browser: Browser }> {
-  spawn(EXE, { detached: true, stdio: "ignore", env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` } }).unref();
+  spawn(EXE, { detached: true, stdio: "ignore" }).unref();
   let browser: Browser | undefined;
   try {
     await expect(async () => {
@@ -79,6 +79,10 @@ test("the app is installed, measures, is closed in a run, updated and removed", 
   const data = join(USERPROFILE, "Documents", "ResistaMet");
 
   await test.step("install", async () => {
+    // GitHub's user is an administrator, and for one WebView2 takes no arguments
+    // from the environment, only from the machine's policies.
+    const policy = "HKLM\\Software\\Policies\\Microsoft\\Edge\\WebView2\\AdditionalBrowserArguments";
+    await run("reg", ["add", policy, "/v", "resistamet-desktop.exe", "/d", `--remote-debugging-port=${PORT}`, "/f"]);
     await run(SETUP, ["/S"]);
     await expect.poll(() => existsSync(EXE) && existsSync(BACKEND), { timeout: 120_000 }).toBe(true);
   });
@@ -86,6 +90,11 @@ test("the app is installed, measures, is closed in a run, updated and removed", 
   const { app, browser } = await test.step("first start, on a PC without VISA", async () => {
     const started = await start();
     await expect(started.app.dialog).toContainText(`Files go to ${data}`);
+    // The window asks for more than the smallest screens have. Its shadow counts
+    // as part of it here.
+    const outside = await started.app.page.evaluate(() => [screenX + outerWidth - screen.availWidth, screenY + outerHeight - screen.availHeight].filter((over) => over > 16));
+    expect(outside).toEqual([]);
+    await lookAround();
     await shot(started.app, "1-first-start");
     return started;
   });

@@ -30,10 +30,12 @@ type_in 'keystroke "film 3"'; sleep 1
 screencapture -x "$out/mac-2-ready.png"
 
 echo "before the views:"; drawing
-for _ in $(seq 1 40); do
-  for digit in 2 3 4 5 6 7 1; do type_in "keystroke \"$digit\" using command down"; sleep 0.2; done
+for changes in 210 420; do
+  for _ in $(seq 1 30); do
+    for digit in 1 2 3 4 5 6 7; do type_in "keystroke \"$digit\" using command down"; sleep 0.2; done
+  done
+  echo "after $changes changes of view:"; drawing
 done
-echo "after 280 changes of view:"; drawing
 screencapture -x "$out/mac-3-after-the-views.png"
 
 osascript -e "tell application \"$app\" to quit"
