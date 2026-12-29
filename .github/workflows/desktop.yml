@@ -38,6 +38,10 @@ on:
       - 'contracts/**'
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
+    inputs:
+      mac_minutes:
+        description: How long the installed Mac app measures, with the screen on and again with it asleep
+        default: "2"
 
 jobs:
   build:
@@ -357,6 +361,8 @@ jobs:
 
       - name: On a Mac
         if: runner.os == 'macOS'
+        env:
+          MINUTES: ${{ inputs.mac_minutes || '2' }}
         run: desktop/e2e/installed/mac.sh "$(find bundles -name '*.dmg')" shots
 
       - name: Upload the pictures

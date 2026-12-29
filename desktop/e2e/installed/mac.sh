@@ -39,8 +39,14 @@ function run([name]) {
 }
 JS
 }
-# What WebKit draws with, in a process of its own, which belongs to launchd.
-drawing() { top -l 1 -o mem -stats pid,command,mem | grep -i "webkit" || true; }
+# What the page and what draws it take. They are processes of their own, which
+# belong to launchd.
+drawing() {
+  local pid name
+  ps -axo pid=,comm= | grep -E "com.apple.WebKit.(GPU|WebContent)$" | while read -r pid name; do
+    echo "  ${name##*.} $(top -l 1 -pid "$pid" -stats mem | tail -1)"
+  done
+}
 
 open "$app"
 wait_for 150 "The backend did not start" backend
@@ -66,11 +72,15 @@ measure() {
   type_in 'keystroke "1" using command down'; sleep 2
   # The first press only hands Start the focus, and it takes none in the moment after.
   press "Start" && sleep 3 && press "Start" && sleep 5 && press "Circuit" || return 1
-  sleep 60
+  local minute
+  for minute in $(seq 1 "${MINUTES:-2}"); do
+    sleep 60; echo "after $minute min of measuring:"; drawing
+  done
   screencapture -x "$out/mac-4-running.png"
-  echo "after a minute of measuring:"; drawing
-  pmset displaysleepnow; sleep 90
-  echo "after 90 s more with the screen asleep:"; drawing
+  pmset displaysleepnow
+  for minute in $(seq 1 "${MINUTES:-2}"); do
+    sleep 60; echo "after $minute min more with the screen asleep:"; drawing
+  done
   caffeinate -u -t 2
 }
 measure || echo "::warning::No run could be started from outside; its memory was not measured"
