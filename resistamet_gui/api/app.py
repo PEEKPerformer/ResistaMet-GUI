@@ -344,6 +344,47 @@ async def refuse_the_unusable(connection: HTTPConnection) -> None:
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=problem)
 
 
+#: The most a request may send. A route that takes a file sets its own, once it
+#: knows who is asking (``body_up_to``).
+MAX_BODY_BYTES = 1024 * 1024
+
+
+class BodyLimit:
+    """Refuse a request at the first byte past its limit, with a 413.
+
+    A route's body is read into memory before the token is looked at. Without
+    this, any page open in a browser on this PC could fill the memory of the
+    process that has to turn the output off.
+    """
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope['type'] != 'http':
+            return await self.app(scope, receive, send)
+        state = scope.setdefault('state', {})
+        state['body_limit'] = ('a request', MAX_BODY_BYTES)
+        received = 0
+
+        async def counted():
+            nonlocal received
+            message = await receive()
+            received += len(message.get('body', b''))
+            what, limit = state['body_limit']
+            if received > limit:
+                raise HTTPException(status_code=413, detail=f"{what} may be at most {limit} bytes")
+            return message
+
+        await self.app(scope, counted, send)
+
+
+async def body_up_to(request: Request, limit: int, what: str) -> bytes:
+    """The body of a request that brings a file: up to ``limit`` bytes, or a 413."""
+    request.state.body_limit = (what, limit)
+    return await request.body()
+
+
 def busy_as_conflict(exc: SessionBusy) -> HTTPException:
     return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
 
@@ -394,6 +435,7 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
     app = FastAPI(title="ResistaMet", version="2.0-dev",
                    default_response_class=NullNanJSONResponse,
                    dependencies=[Depends(refuse_the_unusable)])
+    app.add_middleware(BodyLimit)
     # The webview is a different origin from the backend — tauri://localhost in
     # the packaged app, the Vite dev server during UI work — so the browser
     # needs to be told the cross-origin call is expected. The list is closed:

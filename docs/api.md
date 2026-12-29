@@ -104,6 +104,8 @@ A run started by any role but `ui` raises the [`safety_voltage_ack`](#prompts) p
 
 Cross-origin requests are accepted only from the desktop shell's origins (`tauri://localhost`, `http(s)://tauri.localhost`) and the UI dev server (`http://localhost:1420`, `http://127.0.0.1:1420`). That restricts browsers, not scripts.
 
+A request may be at most 1 MiB and is refused with 413 at the first byte past that, before the token is looked at; the routes that take a file have limits of their own. Only `/health` answers without a token.
+
 ## Session state
 
 One sidecar drives one instrument and one run at a time.

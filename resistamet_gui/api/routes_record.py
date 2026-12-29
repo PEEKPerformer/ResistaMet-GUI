@@ -28,7 +28,7 @@ from ..session.run_text import (GivenFile, TooLarge, Unreadable, read_ends, read
 from ..session.spot_map import MAP_SUMMARY_SUFFIX
 from ..system_utils import show_in_file_manager
 from ..testdefs import library
-from .app import UI_ROLE, require_token
+from .app import UI_ROLE, body_up_to, require_token
 from .routes_results import (MAX_PREVIEW_BYTES, READABLE_SUFFIXES, _data_directories,
                              _data_directory, _safe_path)
 
@@ -159,7 +159,7 @@ async def read_given(request: Request, name: str = Query(min_length=1, max_lengt
     if not name.endswith(READABLE_SUFFIXES):
         raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
                              detail=f"{name} is not a .csv, .csv.gz or .h5 file")
-    file = GivenFile(Path(name).name, await _body(request))
+    file = GivenFile(Path(name).name, await body_up_to(request, MAX_PREVIEW_BYTES, 'the file'))
     return (await run_in_threadpool(_given, file)).model_dump()
 
 
@@ -173,15 +173,6 @@ def _given(file: GivenFile) -> RunDetail:
     except (Unreadable, NotARun) as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     return RunDetail(run=run, summary=summary, text=text)
-
-
-async def _body(request: Request) -> bytes:
-    received = bytearray()
-    async for chunk in request.stream():
-        received.extend(chunk)
-        if len(received) > MAX_PREVIEW_BYTES:
-            raise HTTPException(status_code=413, detail="the file is too large to show")
-    return bytes(received)
 
 
 @router.post("/compare")
