@@ -8,7 +8,7 @@ answer, a check that could not be made included. The preview
 from typing import Any, Callable, Dict, NamedTuple
 
 from ..calculations import f_thickness_correction, four_point_method
-from ..formatting import format_power
+from ..formatting import format_current, format_power, format_voltage
 
 OK = 'ok'
 WARNING = 'warning'
@@ -35,7 +35,7 @@ def expected_voltage(m: Dict[str, Any], inputs: Dict[str, Any]) -> Outcome:
         return Outcome(SKIPPED, "auto range is on: the instrument chooses the current")
     volts = inputs['nominal_ohm'] * m['res_test_current']
     limit = m['res_voltage_compliance']
-    said = f"{volts:.4g} V expected, against a limit of {limit:g} V"
+    said = f"{format_voltage(volts)} expected, against a limit of {format_voltage(limit)}"
     if volts >= limit:
         return Outcome(REFUSED, f"{said}: the current could not be reached")
     if volts < LOW_SHARE_OF_LIMIT * limit:
@@ -50,7 +50,7 @@ def resistor_power(m: Dict[str, Any], inputs: Dict[str, Any]) -> Outcome:
                                 "100 mA below 20 Ω, and 1 A below 2 Ω on the 3 A models")
     current = abs(m['res_test_current'])
     return Outcome(OK, f"{format_power(inputs['nominal_ohm'] * current ** 2)} in the resistor "
-                       f"at {current:.4g} A")
+                       f"at {format_current(current)}")
 
 
 def thin_sheet(m: Dict[str, Any], _inputs: Dict[str, Any]) -> Outcome:

@@ -8,6 +8,8 @@ import math
 
 #: Largest first. Probe-safety thresholds sit between microwatts and watts.
 _POWER_UNITS = ((1.0, 'W'), (1e-3, 'mW'), (1e-6, 'µW'), (1e-9, 'nW'))
+_CURRENT_UNITS = ((1.0, 'A'), (1e-3, 'mA'), (1e-6, 'µA'), (1e-9, 'nA'), (1e-12, 'pA'))
+_VOLTAGE_UNITS = ((1.0, 'V'), (1e-3, 'mV'), (1e-6, 'µV'), (1e-9, 'nV'))
 _RESISTANCE_UNITS = ((1e9, 'GΩ'), (1e6, 'MΩ'), (1e3, 'kΩ'), (1.0, 'Ω'), (1e-3, 'mΩ'), (1e-6, 'µΩ'))
 
 
@@ -26,6 +28,16 @@ def format_power(watts: float) -> str:
 def format_resistance(ohms: float) -> str:
     """``680.04`` -> ``"680 Ω"``, ``43682.0`` -> ``"43.7 kΩ"``; signed."""
     return _with_prefix(ohms, _RESISTANCE_UNITS)
+
+
+def format_current(amps: float) -> str:
+    """``1e-4`` -> ``"100 µA"``; signed."""
+    return _with_prefix(amps, _CURRENT_UNITS)
+
+
+def format_voltage(volts: float) -> str:
+    """``0.1`` -> ``"100 mV"``; signed."""
+    return _with_prefix(volts, _VOLTAGE_UNITS)
 
 
 def _with_prefix(value: float, units) -> str:
