@@ -5,6 +5,7 @@ import { useState, type FormEvent } from "react";
 import { useApi } from "../../app/AppContext";
 import type { MapEditRequest, MapSpot } from "../../generated/maps";
 import { reasonText } from "../../lib/apiError";
+import { unlessChanged } from "../../lib/latestAnswer";
 import { editSpot } from "../../state/spotMap";
 import { setRedo } from "../../state/spots";
 import { Key, NumberField, Reason, TextField } from "../../ui";
@@ -36,7 +37,7 @@ export function SpotActions({ fp, spot, onDone }: { fp: FourPoint; spot: MapSpot
     setError(null);
     try {
       await editSpot(api, owner.user, mapId, { ...edit, file });
-      setDoing(null);
+      setDoing(unlessChanged(doing, null));
     } catch (e) {
       setError(reasonText(e));
     } finally {
