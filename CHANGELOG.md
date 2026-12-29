@@ -5,10 +5,7 @@ All notable changes to ResistaMet-GUI are documented here.
 The format is loosely based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-<!-- The version bump turns the heading into "[2.0.0] - YYYY-MM-DD" and deletes this comment.
-     Until then this build is `2.0.0rc25`, and the app's `2.0.0-25`. -->
+## [2.0.0] - 2026-12-29
 
 ResistaMet 2.0 is a new desktop app for Windows and for Macs with Apple silicon, in place of the window of version 1. It makes the same six measurements and reads the files of every earlier version. New are ready-made tests, maps of a film spot by spot, a searchable record of all runs, and a simulated instrument to practice on. Every setting is read back from the instrument before the output comes on, and each data file says how it was measured and what came out. Scripts and, if you allow it, AI agents can drive the same runs.
 
