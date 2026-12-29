@@ -81,6 +81,13 @@ class TestTheTable:
         assert (row['operator'], row['ended'], row['file']) == ('Ana', 'user_stop', str(path))
         assert row['sha256'] == hashlib.sha256(path.read_bytes()).hexdigest()
 
+    @pytest.mark.parametrize('sample', ['-20C film', '+5 V', '@home', '=1+2'])
+    def test_a_name_is_no_formula_in_a_spreadsheet(self, runs, tmp_path, sample):
+        write(tmp_path / 'Ana', sample=sample, **of(-3.5))
+        _, (row,) = self.read(as_table(runs(), 'Ben', datetime.now()))
+        assert row['sample'] == "'" + sample
+        assert row['value'] == '-3.5'       # a number stays one
+
     def test_runs_with_other_settings_leave_the_cell_empty(self, runs, tmp_path):
         write(tmp_path / 'Ana', header={'params.cable_null_ohm': 0.12})
         write(tmp_path / 'Ana', 'vdp', at=STARTED + 1)

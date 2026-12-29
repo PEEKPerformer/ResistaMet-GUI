@@ -49,6 +49,12 @@ class TestTheTable:
         assert (head['between_spots.rs_ohm_sq.n'], head['between_spots.rs_ohm_sq.mean']) == (
             '1', '100.0')
 
+    def test_a_label_is_no_formula_in_a_spreadsheet(self, client, data_root):
+        client.patch('/maps/wafer7?user=alice', json={
+            'action': 'rename', 'file': '1003_wafer7_4PP_1mA.csv', 'label': '=1+1'})
+        client.post('/maps/wafer7/table?user=alice')
+        assert [row['label'] for row in _table(data_root / 'alice')[1]] == ['centre', "'=1+1"]
+
     def test_a_run_that_is_not_used_is_named_with_the_reason(self, client, data_root):
         _write_run(data_root / 'alice', 8, 'wafer7', 2, 4532.0, sample='wafer 9')
         client.post('/maps/wafer7/table?user=alice')

@@ -76,6 +76,16 @@ def _csv_line(cells: Iterable[Any]) -> str:
     return ",".join(map(_csv_cell, cells)) + "\r\n"
 
 
+def table_line(cells: Iterable[Any]) -> str:
+    """A line of a table made to be opened in a spreadsheet, which takes a text
+    that begins with ``=``, ``+``, ``-`` or ``@`` for a formula: a sample called
+    ``-20C`` came out as an error, and a name an agent chose could be a link.
+    Such a text gets an apostrophe before it. A run's own file has every text
+    as it was given."""
+    return _csv_line(f"'{cell}" if isinstance(cell, str) and cell.startswith(('=', '+', '-', '@'))
+                     else cell for cell in cells)
+
+
 # Continuous polling modes that support auxiliary-sensor co-logging. Sweep
 # (atomic :READ?) and vdP (manual geometry protocol) are excluded. Public:
 # workers.py imports this so the sensor-open gate and the column splice can
