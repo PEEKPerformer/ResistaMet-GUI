@@ -2,8 +2,9 @@
 //
 //   <TodaysSamples title="Resistance" {...useTodaysSamples("resistance")} />
 //
-// On a named test's screen, that test's runs. Asked again when a run ends, and
-// when `changed` does: a spot left out of a film changes its value.
+// On a named test's screen, that test's runs. Asked again when a run ends, when
+// `changed` does (a spot left out of a film changes its value), and after
+// midnight, for a window that stays open for days.
 
 import type { TodaysSamplesProps } from "../../frame";
 import type { Mode } from "../../generated/settings";
@@ -20,9 +21,10 @@ export function useTodaysSamples(mode: Mode, changed: unknown = null): TodaysFee
   const test = useListedTest()?.definition.id ?? null;
   const { username } = useUi();
   const { lastRunEnded } = useSession();
+  const since = startOfDay(new Date());
   const { list, problem } = useRuns(
-    username === null ? null : JSON.stringify([username, mode, test]),
-    () => ({ user: username, mode, test, since: startOfDay(new Date()), limit: 1000 }),
+    username === null ? null : JSON.stringify([username, mode, test, since]),
+    () => ({ user: username, mode, test, since, limit: 1000 }),
     [changed],
   );
   return {
