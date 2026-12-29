@@ -28,9 +28,9 @@ def files(tmp_path):
     config, machine = tmp_path / 'config.json', tmp_path / 'machine.json'
     manager = ConfigManager(config_file=str(config), machine_file=str(machine))
     manager.add_user('alice')
-    manager.update_user_settings('alice', {
+    manager.store_profiles({'alice': {
         'file': {'data_directory': str(tmp_path / 'data'), 'auto_save_interval': 60},
-        'measurement': {'nplc': 2.0, 'settling_time': 0.0}})
+        'measurement': {'nplc': 2.0, 'settling_time': 0.0}}})
     manager.set_gpib_address('GPIB0::24::INSTR')
     return config, machine
 

@@ -145,9 +145,9 @@ UI, AGENT = {'Authorization': 'Bearer ui'}, {'Authorization': 'Bearer agent'}
 def config(tmp_path):
     manager = ConfigManager(config_file=str(tmp_path / 'config.json'))
     manager.add_user('alice')
-    manager.update_user_settings('alice', {
+    manager.store_profiles({'alice': {
         'file': {'data_directory': str(tmp_path / 'data')},
-        'measurement': {'settling_time': 0.0, 'nplc': 0.1, **SWEEP}})
+        'measurement': {'settling_time': 0.0, 'nplc': 0.1, **SWEEP}}})
     return manager
 
 

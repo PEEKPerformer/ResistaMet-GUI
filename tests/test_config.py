@@ -42,6 +42,18 @@ def config_manager(temp_config_file):
     return ConfigManager(config_file=temp_config_file)
 
 
+def give(manager, username, **sections):
+    """A profile that holds these keys and no others, as an imported one does."""
+    manager.store_profiles({username: sections})
+
+
+def share(manager, **sections):
+    """Values for every operator of the file, as version 1's Global Settings wrote."""
+    for section, values in sections.items():
+        manager.config[section].update(values)
+    manager.save_config()
+
+
 class TestConfigManagerInit:
     """Tests for ConfigManager initialization."""
 
@@ -125,31 +137,6 @@ class TestUserSettings:
         assert settings['display'] == DEFAULT_SETTINGS['display']
         assert settings['file'] == DEFAULT_SETTINGS['file']
 
-    def test_update_user_settings(self, config_manager):
-        """Test updating user-specific settings."""
-        config_manager.add_user("test_user")
-
-        new_settings = {
-            'measurement': {'sampling_rate': 50.0},
-            'display': {},
-            'file': {}
-        }
-        config_manager.update_user_settings("test_user", new_settings)
-
-        settings = config_manager.get_user_settings("test_user")
-        assert settings.get('measurement', {}).get('sampling_rate') == 50.0
-
-    def test_update_replaces_the_section_it_is_given(self, config_manager):
-        """The PySide6 dialog sends whole sections and relies on this."""
-        config_manager.add_user("test_user")
-        config_manager.update_user_settings(
-            "test_user", {'measurement': {'sampling_rate': 50.0, 'nplc': 2.0}})
-
-        config_manager.update_user_settings("test_user", {'measurement': {'nplc': 5.0}})
-
-        stored = config_manager.config['user_settings']['test_user']['measurement']
-        assert stored == {'nplc': 5.0}
-
 
 class TestEffectiveSettingsLayers:
     """A user's settings are the defaults, then the shared ones, then their own.
@@ -157,13 +144,10 @@ class TestEffectiveSettingsLayers:
     Per key: storing one key of one section must not move any other value.
     """
 
-    SHARED = {'file': {'data_directory': '/lab/share/data'},
-              'output': {'compression': 'always'},
-              'measurement': {'sampling_rate': 3.0, 'nplc': 2.0}}
-
     @pytest.fixture
     def manager(self, config_manager):
-        config_manager.update_global_settings(self.SHARED)
+        share(config_manager, file={'data_directory': '/lab/share/data'},
+              output={'compression': 'always'}, measurement={'sampling_rate': 3.0, 'nplc': 2.0})
         config_manager.add_user("alice")
         return config_manager
 
@@ -180,7 +164,7 @@ class TestEffectiveSettingsLayers:
         assert settings['output']['compression'] == 'always'
 
     def test_storing_one_section_leaves_the_other_sections_shared(self, manager):
-        manager.update_user_settings("alice", {'measurement': {'nplc': 5.0}})
+        give(manager, "alice", measurement={'nplc': 5.0})
 
         settings = manager.get_user_settings("alice")
         assert settings['measurement']['nplc'] == 5.0
@@ -188,7 +172,7 @@ class TestEffectiveSettingsLayers:
         assert settings['output']['compression'] == 'always'
 
     def test_storing_one_key_leaves_the_rest_of_its_section_shared(self, manager):
-        manager.update_user_settings("alice", {'measurement': {'nplc': 5.0}})
+        give(manager, "alice", measurement={'nplc': 5.0})
 
         settings = manager.get_user_settings("alice")
         assert settings['measurement']['sampling_rate'] == 3.0
@@ -196,8 +180,7 @@ class TestEffectiveSettingsLayers:
     def test_storing_one_key_changes_no_other_effective_value(self, manager):
         before = self._flat(manager.get_user_settings("alice"))
 
-        manager.update_user_settings(
-            "alice", {'measurement': {'safety_voltage_warn_silenced_v': 40.0}})
+        give(manager, "alice", measurement={'safety_voltage_warn_silenced_v': 40.0})
 
         after = self._flat(manager.get_user_settings("alice"))
         changed = {key for key in before
@@ -236,9 +219,8 @@ class TestMergeUserSettings:
     @pytest.fixture
     def manager(self, config_manager):
         config_manager.add_user("test_user")
-        config_manager.update_user_settings("test_user", {
-            'measurement': {'sampling_rate': 50.0, 'fpp_current': 5e-5},
-            'file': {'auto_save_interval': 120}})
+        give(config_manager, "test_user", measurement={'sampling_rate': 50.0, 'fpp_current': 5e-5},
+             file={'auto_save_interval': 120})
         return config_manager
 
     def test_other_keys_of_the_section_survive(self, manager, temp_config_file):
@@ -278,7 +260,7 @@ class TestMergeUserSettings:
         assert json.loads(json.dumps(manager.config)) == before
 
     def test_first_edit_keeps_the_shared_values_the_user_ran_on(self, config_manager):
-        config_manager.update_global_settings({'measurement': {'sampling_rate': 3.0}})
+        share(config_manager, measurement={'sampling_rate': 3.0})
         config_manager.add_user("new_user")
 
         merged = config_manager.merge_user_settings("new_user", {'measurement': {'nplc': 2.0}})
@@ -323,7 +305,7 @@ class TestUnreadableConfig:
     def truncated(self, temp_config_file):
         manager = ConfigManager(config_file=temp_config_file)
         manager.add_user("alice")
-        manager.update_user_settings("alice", {'measurement': {'fpp_current': 5e-5}})
+        give(manager, "alice", measurement={'fpp_current': 5e-5})
         whole = Path(temp_config_file).read_bytes()
         Path(temp_config_file).write_bytes(whole[:len(whole) // 2])
         return whole[:len(whole) // 2]
@@ -668,33 +650,18 @@ class TestMachineLocalGpib:
         settings = manager.get_user_settings('alice')
         assert settings['measurement']['gpib_address'] == 'GPIB0::25::INSTR'
 
-    def test_update_user_settings_routes_address(self, temp_config_file):
+    def test_an_edited_address_goes_to_the_machine(self, temp_config_file):
         manager = ConfigManager(config_file=temp_config_file, hostname='HOST-A')
         manager.add_user('alice')
 
-        manager.update_user_settings('alice', {
-            'measurement': {'gpib_address': 'GPIB0::25::INSTR', 'sampling_rate': 42.0},
-            'display': {},
-            'file': {},
-        })
+        manager.merge_user_settings('alice', {
+            'measurement': {'gpib_address': 'GPIB0::25::INSTR', 'sampling_rate': 42.0}})
 
         # Address landed in machine slot, not in the user profile
         assert manager.get_gpib_address() == 'GPIB0::25::INSTR'
         stored = manager.config['user_settings']['alice']['measurement']
         assert 'gpib_address' not in stored
         assert stored['sampling_rate'] == 42.0
-
-    def test_update_global_settings_routes_address(self, temp_config_file):
-        manager = ConfigManager(config_file=temp_config_file, hostname='HOST-A')
-        manager.update_global_settings({
-            'measurement': {'gpib_address': 'GPIB0::25::INSTR', 'sampling_rate': 42.0},
-        })
-        assert manager.get_gpib_address() == 'GPIB0::25::INSTR'
-        # The address didn't leak into the shared measurement block, which
-        # holds at most the default every load fills in.
-        assert manager.config['measurement'].get('gpib_address') in (
-            None, DEFAULT_SETTINGS['measurement']['gpib_address'])
-        assert manager.config['measurement']['sampling_rate'] == 42.0
 
 
 class TestTheSuiteStaysOutOfTheRealHome:
@@ -818,7 +785,7 @@ class TestOutputResetMigration:
 
         # A deliberate post-migration choice must survive the next open.
         second = ConfigManager(config_file=temp_config_file)
-        second.update_user_settings('alice', {'output': {'format': 'hdf5'}})
+        second.merge_user_settings('alice', {'output': {'format': 'hdf5'}})
         third = ConfigManager(config_file=temp_config_file)
         assert third.get_user_settings('alice')['output']['format'] == 'hdf5'
 
@@ -865,7 +832,7 @@ class TestConcurrentWrites:
             try:
                 for _ in range(20):
                     manager.add_user(name)
-                    manager.update_user_settings(name, {'measurement': {'nplc': 2.0}})
+                    manager.merge_user_settings(name, {'measurement': {'nplc': 2.0}})
                     with open(temp_config_file) as handle:
                         json.load(handle)  # must always parse
             except Exception as exc:  # pragma: no cover - failure detail
@@ -913,7 +880,7 @@ class TestTwoManagers:
     def pair(self, temp_config_file):
         first = ConfigManager(config_file=temp_config_file)
         first.add_user('alice')
-        first.update_user_settings('alice', {'measurement': {'nplc': 2.0}})
+        give(first, 'alice', measurement={'nplc': 2.0})
         return first, ConfigManager(config_file=temp_config_file)
 
     def test_both_new_users_are_kept(self, pair, temp_config_file):
@@ -928,9 +895,9 @@ class TestTwoManagers:
     def test_an_edit_does_not_undo_another_users_edit(self, pair, temp_config_file):
         a, b = pair
         a.add_user('bob')
-        a.update_user_settings('bob', {'measurement': {'fpp_current': 5e-5}})
+        give(a, 'bob', measurement={'fpp_current': 5e-5})
 
-        b.update_user_settings('alice', {'measurement': {'nplc': 5.0}})
+        give(b, 'alice', measurement={'nplc': 5.0})
 
         stored = ConfigManager(config_file=temp_config_file).config['user_settings']
         assert stored['bob']['measurement'] == {'fpp_current': 5e-5}
@@ -944,10 +911,10 @@ class TestTwoManagers:
         stored = ConfigManager(config_file=temp_config_file).config['user_settings']['alice']
         assert stored['measurement'] == {'nplc': 7.0, 'sampling_rate': 4.0}
 
-    def test_a_section_replaced_whole_stays_replaced(self, pair, temp_config_file):
-        """update_user_settings drops the keys it is not given; a merge keeps that."""
+    def test_a_key_taken_out_stays_out(self, pair, temp_config_file):
         a, b = pair
-        b.update_user_settings('alice', {'measurement': {'sampling_rate': 4.0}})
+        b.config['user_settings']['alice']['measurement'] = {'sampling_rate': 4.0}
+        b.save_config()
 
         stored = ConfigManager(config_file=temp_config_file).config['user_settings']['alice']
         assert stored['measurement'] == {'sampling_rate': 4.0}
@@ -987,7 +954,7 @@ class TestTwoManagers:
         """The sync finished after we opened: our change goes onto the real file."""
         whole = ConfigManager(config_file=temp_config_file)
         whole.add_user('alice')
-        whole.update_user_settings('alice', {'measurement': {'nplc': 2.0}})
+        give(whole, 'alice', measurement={'nplc': 2.0})
         good = Path(temp_config_file).read_bytes()
         Path(temp_config_file).write_bytes(good[:len(good) // 2])
         late = ConfigManager(config_file=temp_config_file)
@@ -1082,7 +1049,8 @@ class TestAConfigOfTheWrongShape:
 
 
 class TestTwoProgramsOnOneMachineFile:
-    """The PySide6 window and a backend each read the machine file once, at start."""
+    """Two programs each read the machine file once, at start: two backends, or
+    one of them and a script."""
 
     @pytest.fixture
     def pair(self, temp_config_file, machine_file):
@@ -1095,43 +1063,39 @@ class TestTwoProgramsOnOneMachineFile:
         return json.loads(Path(machine_file).read_text())
 
     def test_saving_one_setting_keeps_what_the_other_changed(self, pair, machine_file):
-        window, backend = pair
-        backend.set_machine_local('allow_agents', False)
+        first, second = pair
+        second.set_machine_local('allow_agents', False)
 
-        window.set_gpib_address('GPIB0::5::INSTR')
+        first.set_gpib_address('GPIB0::5::INSTR')
 
         assert self._stored(machine_file) == {'allow_agents': False,
                                               'gpib_address': 'GPIB0::5::INSTR'}
-        assert window.get_allow_agents() is False
+        assert first.get_allow_agents() is False
 
-    def test_a_settings_dialog_does_not_send_back_what_it_only_showed(self, pair, machine_file):
-        """The PySide6 dialog saves whole sections, with the switch as it was loaded."""
-        window, backend = pair
-        shown = window.get_user_settings('alice')
-        backend.set_machine_local('allow_agents', False)
+    def test_what_was_only_shown_is_not_stored_when_it_comes_back(self, pair, machine_file):
+        """A client may send the whole section it was given, the switch as it was then."""
+        first, second = pair
+        shown = first.get_user_settings('alice')['measurement']
+        second.set_machine_local('allow_agents', False)
 
-        shown['measurement']['gpib_address'] = 'GPIB0::5::INSTR'
-        window.update_user_settings('alice', shown)
+        first.merge_user_settings('alice', {
+            'measurement': {**shown, 'gpib_address': 'GPIB0::5::INSTR'}})
 
         assert self._stored(machine_file)['allow_agents'] is False
         assert self._stored(machine_file)['gpib_address'] == 'GPIB0::5::INSTR'
 
-    @pytest.mark.parametrize('save', ['user', 'shared'])
     def test_a_first_machine_file_is_not_overwritten_with_the_defaults_shown(
-            self, temp_config_file, machine_file, save):
-        """The window opened before there was one, and OK is pressed unedited."""
-        window = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
-        shown = window.get_user_settings('alice')
-        backend = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+            self, temp_config_file, machine_file):
+        """Shown before there was one, and sent back unedited."""
+        first = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        shown = first.get_user_settings('alice')['measurement']
+        second = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
         chosen = {'gpib_address': 'GPIB0::5::INSTR', 'allow_agents': True,
                   'visa_library': '@py'}
         for key, value in chosen.items():
-            backend.set_machine_local(key, value)
+            second.set_machine_local(key, value)
 
-        if save == 'user':
-            window.update_user_settings('alice', shown)
-        else:
-            window.update_global_settings(shown)
+        first.merge_user_settings('alice', {'measurement': shown})
 
         assert self._stored(machine_file) == chosen
 
@@ -1140,14 +1104,14 @@ class TestTwoProgramsOnOneMachineFile:
         Path(temp_config_file).write_text(json.dumps(
             {'machines': {'HOST-A': {'gpib_address': 'GPIB0::9::INSTR'}}}))
         # persist_on_open=False: resolved from the old slot, not carried over.
-        window = ConfigManager(config_file=temp_config_file, machine_file=machine_file,
-                               hostname='HOST-A', persist_on_open=False)
-        shown = window.get_user_settings('alice')
-        assert shown['measurement']['gpib_address'] == 'GPIB0::9::INSTR'
+        first = ConfigManager(config_file=temp_config_file, machine_file=machine_file,
+                              hostname='HOST-A', persist_on_open=False)
+        shown = first.get_user_settings('alice')['measurement']
+        assert shown['gpib_address'] == 'GPIB0::9::INSTR'
         ConfigManager(config_file=temp_config_file, machine_file=machine_file,
                       hostname='HOST-A', persist_on_open=False).set_gpib_address('GPIB0::5::INSTR')
 
-        window.update_user_settings('alice', shown)
+        first.merge_user_settings('alice', {'measurement': shown})
 
         assert self._stored(machine_file)['gpib_address'] == 'GPIB0::5::INSTR'
 
@@ -1178,17 +1142,6 @@ class TestAgentLimitsAreTheMachines:
             'max_voltage_v': 60.0, 'max_current_a': 0.01, 'max_power_w': None}
         with open(temp_config_file) as f:
             assert 'agent_limits' not in json.load(f).get('user_settings', {}).get('alice', {})
-
-    def test_the_pyside6_dialog_cannot_change_them(self, temp_config_file, machine_file):
-        """It does not show them, so what it sends is only what it loaded."""
-        manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
-        shown = manager.get_user_settings('alice')
-        manager.set_agent_limits({'max_voltage_v': 5.0})
-
-        manager.update_user_settings('alice', shown)
-        manager.update_global_settings(shown)
-
-        assert manager.get_agent_limits()['max_voltage_v'] == 5.0
 
     @pytest.mark.parametrize('profiles, expected', [
         # Raised in one profile: another, or the shared 30 V, still holds.
@@ -1252,16 +1205,16 @@ class TestAgentLimitsAreTheMachines:
         os.unlink(machine_file)
         assert manager.get_agent_limits()['max_voltage_v'] == 2.0
 
-    def test_looking_at_the_limits_does_not_change_what_the_window_was_shown(
+    def test_looking_at_the_limits_does_not_change_what_was_shown(
             self, temp_config_file, machine_file):
-        """The address is compared with what was shown (OK in Settings): reading
+        """An address that comes back is compared with what was shown: reading
         the limits must not quietly take up another one."""
         here = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
-        shown = here.get_user_settings('alice')
+        shown = here.get_user_settings('alice')['measurement']
         ConfigManager(config_file=temp_config_file,
                       machine_file=machine_file).set_gpib_address('GPIB0::5::INSTR')
         here.get_agent_limits()
-        here.update_user_settings('alice', shown)
+        here.merge_user_settings('alice', {'measurement': shown})
         assert json.loads(Path(machine_file).read_text()) == {
             'gpib_address': 'GPIB0::5::INSTR'}
 
@@ -1299,8 +1252,8 @@ class TestMachineLocalVisaLibrary:
     def test_profile_carries_the_machine_backend_not_the_users(self, temp_config_file,
                                                                machine_file, other_machine_file):
         manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
-        manager.update_user_settings('alice', {'measurement': {'visa_library': '@py',
-                                                                'sampling_rate': 50.0}})
+        manager.merge_user_settings('alice', {'measurement': {'visa_library': '@py',
+                                                               'sampling_rate': 50.0}})
 
         with open(temp_config_file) as f:
             saved = json.load(f)
@@ -1342,12 +1295,13 @@ class TestMachineLocalGpibInterface:
         """The wiring belongs to the PC: another one must not turn its output on at the back."""
         manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
         assert manager.get_user_settings('alice')['measurement']['terminals'] == {}
-        manager.update_user_settings('alice', {'measurement': {'terminals': {'four_point': 'rear'}}})
+        manager.merge_user_settings('alice', {'measurement': {'terminals': {'four_point': 'rear'},
+                                                               'nplc': 2.0}})
         with open(machine_file) as f:
             assert json.load(f)['terminals'] == {'four_point': 'rear'}
         with open(temp_config_file) as f:
             shared = json.load(f)
-        assert 'terminals' not in shared['user_settings'].get('alice', {}).get('measurement', {})
+        assert 'terminals' not in shared['user_settings']['alice']['measurement']
 
         shared['measurement']['terminals'] = {'four_point': 'rear'}
         with open(temp_config_file, 'w') as f:
@@ -1358,8 +1312,8 @@ class TestMachineLocalGpibInterface:
     def test_profile_carries_the_machine_interface_not_the_users(self, temp_config_file,
                                                                  machine_file, other_machine_file):
         manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
-        manager.update_user_settings('alice', {'measurement': {'gpib_interface': self.NAME,
-                                                                'sampling_rate': 50.0}})
+        manager.merge_user_settings('alice', {'measurement': {'gpib_interface': self.NAME,
+                                                               'sampling_rate': 50.0}})
 
         with open(temp_config_file) as f:
             saved = json.load(f)
@@ -1429,11 +1383,11 @@ class TestMachineLocalAllowAgents:
     def test_a_profile_save_routes_it_to_the_machine_file(self, temp_config_file,
                                                           machine_file, other_machine_file):
         manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
-        manager.update_user_settings('alice', {'measurement': {'allow_agents': True}})
+        manager.merge_user_settings('alice', {'measurement': {'allow_agents': True, 'nplc': 2.0}})
 
         with open(temp_config_file) as f:
             saved = json.load(f)
-        assert 'allow_agents' not in saved['user_settings']['alice'].get('measurement', {})
+        assert 'allow_agents' not in saved['user_settings']['alice']['measurement']
         assert manager.get_allow_agents() is True
 
         other_pc = ConfigManager(config_file=temp_config_file, machine_file=other_machine_file)

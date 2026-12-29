@@ -797,28 +797,9 @@ class ConfigManager:
         user_settings[_AGENT_LIMITS] = self.get_agent_limits()
         return user_settings
 
-    def update_user_settings(self, username: str, settings: Dict) -> None:
-        """Replace the sections given. ``agent_limits`` is not one of them:
-
-        the PySide6 dialog, which saves this way, does not show the limits
-        and would send back the ones it happened to load.
-        """
-        with self._lock:
-            self._store_machine_local_from(settings.get('measurement'))
-            stored = self.config.setdefault('user_settings', {}).setdefault(username, {})
-            for section, values in settings.items():
-                if section in _USER_SECTIONS:
-                    stored[section] = _of_the_profile(section, values)
-            self.save_config()
-
     def merge_user_settings(self, username: str, settings: Dict,
                             check: Optional[Callable[[Dict, Dict], None]] = None) -> Dict:
         """Change the keys given and leave every other stored key alone.
-
-        ``update_user_settings`` replaces a section with what it is handed,
-        which is right for a caller that sends whole sections (the PySide6
-        Settings dialog) and wrong for one that sends only the keys it edited:
-        the rest of the section would fall back to the defaults.
 
         ``check(current, merged)`` sees the user's effective settings before
         and after the change, inside the lock and before anything is stored.
@@ -902,14 +883,6 @@ class ConfigManager:
                 self.config.clear()
                 self.config.update(before)
                 raise
-
-    def update_global_settings(self, settings: Dict) -> None:
-        with self._lock:
-            self._store_machine_local_from(settings.get('measurement'))
-            for section, values in settings.items():
-                if section in _USER_SECTIONS and isinstance(self.config.get(section), dict):
-                    self.config[section].update(_of_the_profile(section, values))
-            self.save_config()
 
     def get_users(self) -> List[str]:
         return self.config.get('users', [])

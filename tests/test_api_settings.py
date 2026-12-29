@@ -25,13 +25,13 @@ PRLGX = 'PRLGX-ASRL::/dev/cu.usbserial-PX12345::INTFC'
 def config(tmp_path):
     manager = ConfigManager(config_file=str(tmp_path / 'config.json'))
     manager.add_user('alice')
-    manager.update_user_settings('alice', {
+    manager.store_profiles({'alice': {
         'file': {'data_directory': str(tmp_path / 'data'), 'auto_save_interval': 60},
         'measurement': {'res_test_current': 2e-3, 'sampling_rate': 50.0,
                          'settling_time': 0.0, 'fpp_samples': 0,
                          'fpp_current': 1e-4, 'fpp_voltage_compliance': 5.0,
                          'fpp_power_warn_w': 1.0, 'fpp_power_stop_w': 2.0},
-    })
+    }})
     return manager
 
 
@@ -105,7 +105,7 @@ class TestUsersAndProfiles:
 
     def test_first_patch_keeps_what_the_user_was_running_on(self, client, config):
         """A user with no stored overrides runs on the shared sections."""
-        config.update_global_settings({'measurement': {'sampling_rate': 3.0}})
+        config.config['measurement']['sampling_rate'] = 3.0
         config.add_user('bob')
         assert client.get('/profiles/bob').json()['measurement']['sampling_rate'] == 3.0
 
@@ -150,7 +150,7 @@ class TestUsersAndProfiles:
 
     def test_an_old_out_of_range_value_does_not_block_other_edits(self, client, config):
         """A drifted profile must stay editable, one key at a time."""
-        config.update_user_settings('alice', {'measurement': {'vdp_current': 5.0}})
+        config.store_profiles({'alice': {'measurement': {'vdp_current': 5.0}}})
 
         response = client.patch('/profiles/alice', json={'measurement': {'nplc': 2.0}})
 
@@ -159,7 +159,7 @@ class TestUsersAndProfiles:
 
     def test_resending_an_old_out_of_range_value_does_not_block_either(self, client, config):
         """The desktop dialog sends the whole section it edited."""
-        config.update_user_settings('alice', {'measurement': {'vdp_current': 5.0}})
+        config.store_profiles({'alice': {'measurement': {'vdp_current': 5.0}}})
         section = client.get('/profiles/alice').json()['measurement']
         section['nplc'] = 2.0
 
