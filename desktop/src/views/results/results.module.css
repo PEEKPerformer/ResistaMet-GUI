@@ -397,9 +397,23 @@
 /* --- several runs -------------------------------------------------------- */
 
 .compared {
+  container-type: inline-size;
   max-height: 45%;
   overflow-y: auto;
   scrollbar-width: thin;
+}
+
+/* A long name takes a second line, before it takes a number out of sight. */
+.compared td:first-child {
+  min-width: 7em;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+@container (max-width: 560px) {
+  .compared [data-minor="true"] {
+    display: none;
+  }
 }
 
 .drop {

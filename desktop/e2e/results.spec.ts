@@ -116,6 +116,22 @@ test("the arrow keys go through the runs and into a film, and Space ticks what i
   await expect(pane).toContainText(/Between samples, SD\s*3\.6 Ω/);
 });
 
+test("a comparison has its numbers and its keys in sight in a small window", async ({ app, backend, page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const names = [1, 2, 3].map((n) => `annealed 120 C, second batch, ${n}`);
+  await backend.leaveRuns("Ada", names.map((sample, i) => recordedRun({ sample, at: NOW - 10 * (i + 1), mean: 1.2345e6 + 1e5 * i })));
+  await app.open({ operator: "Ada", view: "results" });
+  for (const sample of names) await row(page, sample).getByRole("checkbox").check();
+
+  const compared = page.getByRole("table", { name: "The compared runs" });
+  await expect(compared.getByRole("row")).toHaveCount(4);
+  // Its pane's edge, which cuts what is wider.
+  const [table, pane] = await compared.evaluate((node) => [node, node.parentElement!].map((e) => e.getBoundingClientRect().right));
+  expect(table).toBeLessThanOrEqual(pane!);
+  await compared.getByRole("button", { name: /^Leave .* 3, .* out of the comparison$/ }).click();
+  await expect(compared.getByRole("row")).toHaveCount(3);
+});
+
 test("a van der Pauw run opens on its sheet resistance and its four wirings", async ({ app, backend, page }) => {
   await backend.addOperator("Ada");
   await backend.call("POST", "/session/start", { mode: "vdp", username: "Ada", sample_name: "square 1" });
