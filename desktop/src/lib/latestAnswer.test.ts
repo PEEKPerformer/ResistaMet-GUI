@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { askAfterRest } from "./latestAnswer.ts";
+import { askAfterRest, unlessChanged } from "./latestAnswer.ts";
 
 /** A question whose answer the test gives when it chooses to. */
 function question() {
@@ -67,4 +67,11 @@ test("a failure is reported with its reason", async (t) => {
   q.fail("refused");
   await settled();
   assert.equal(reason, "refused");
+});
+
+test("an answer closes the form it is about, and not one that was opened since", () => {
+  assert.equal(unlessChanged<string | null>("rename", null)("rename"), null);
+  // Counted again, which has no form, and then Move was opened.
+  assert.equal(unlessChanged<string | null>(null, null)("move"), "move");
+  assert.equal(unlessChanged<string | null>("rename", null)("move"), "move");
 });

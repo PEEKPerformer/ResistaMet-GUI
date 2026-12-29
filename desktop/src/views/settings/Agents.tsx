@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useApi } from "../../app/AppContext";
-import { agentAccessNote } from "../../lib/agentAccess";
+import { agentAccessNote, type InForce } from "../../lib/agentAccess";
 import { AGENT_LIMITS, ALLOW_AGENTS } from "../../lib/profileFields";
 import { Key, Switch } from "../../ui";
 import { Fields, useReset } from "./Fields";
@@ -17,10 +17,10 @@ export function Agents() {
   const { state, valueOf, set } = useForm();
   const { count, reset } = useReset([LIMITS]);
   /** What is in force, which is not always what is stored. */
-  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [inForce, setInForce] = useState<InForce | null>(null);
   const allowed = state.stored?.measurement?.[ALLOW_AGENTS.key];
-  useEffect(() => void api.agents().then((reply) => setEnabled(reply.enabled), () => setEnabled(null)), [api, allowed]);
-  const note = agentAccessNote(allowed, enabled);
+  useEffect(() => void api.agents().then(({ enabled }) => setInForce({ stored: allowed, enabled }), () => setInForce(null)), [api, allowed]);
+  const note = agentAccessNote(allowed, inForce);
   return (
     <Section title="AI agents" note="For this PC, whoever is measuring.">
       {/* Also during a run: a person must be able to turn agents out then. */}

@@ -111,12 +111,13 @@ export function nextIndex(s: SpotsState, map: SpotMap | null): number {
   return s.redo?.index ?? nextFreeIndex((map?.spots ?? []).map((spot) => spot.index));
 }
 
-/** The spot block of a four-point run that starts now at `at`. `map` is the
- *  map as just fetched, so the index is free even if a run ended a moment ago. */
-export function spotForRun(owner: MapOwner, map: SpotMap | null, at: SpotsState["pending"]): SpotRequest {
-  const mapId = ensureMapId(owner);
-  const index = nextIndex(getSpots(), map !== null && map.map_id === mapId ? map : null);
-  const spot: SpotRequest = { map_id: mapId, index, label: spotLabel(getSpots().label, index) };
+/** The spot block of a four-point run that starts at `at`, as things were when
+ *  it was `asked` for. `map` is the map as just fetched, so the index is free
+ *  even if a run ended a moment ago. */
+export function spotForRun(owner: MapOwner, map: SpotMap | null, at: SpotsState["pending"], asked = getSpots()): SpotRequest {
+  const mapId = activeMapId(asked, owner) ?? ensureMapId(owner);
+  const index = nextIndex(asked, map !== null && map.map_id === mapId ? map : null);
+  const spot: SpotRequest = { map_id: mapId, index, label: spotLabel(asked.label, index) };
   if (at) {
     spot.x_mm = at.x_mm;
     spot.y_mm = at.y_mm;

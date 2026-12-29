@@ -4,8 +4,9 @@
 import { useEffect, useState } from "react";
 import { useApi } from "../../app/AppContext";
 import { CommitField } from "../../components/forms/CommitField";
-import type { SensorDriver, SensorReadout } from "../../generated/session";
+import type { SensorDriver } from "../../generated/session";
 import { SENSOR } from "../../lib/profileFields";
+import { readAt, type SensorRead } from "../../lib/sensorRead";
 import { useSession } from "../../state/session";
 import { Key, Notice, Reason, Select, Stat, Stats, Switch } from "../../ui";
 import { useForm } from "./form";
@@ -22,17 +23,15 @@ export function Sensor() {
   const { valueOf, set, state } = useForm();
   const [drivers, setDrivers] = useState<SensorDriver[]>([]);
   const [ports, setPorts] = useState<string[]>([]);
-  const [read, setRead] = useState<SensorReadout | null>(null);
+  const [last, setLast] = useState<SensorRead | null>(null);
   const { busy, error, ask } = useAsk<"ports" | "read">();
   useEffect(() => void api.sensors().then(setDrivers, () => undefined), [api]);
 
   const value = (key: string) => valueOf("measurement", key);
-  const put = (key: string) => (next: unknown) => {
-    setRead(null);
-    set([{ section: "measurement", key, value: next }]);
-  };
+  const put = (key: string) => (next: unknown) => set([{ section: "measurement", key, value: next }]);
   const driver = String(value("aux_driver") ?? "");
   const address = String(value("aux_address") ?? "");
+  const read = readAt(last, driver, address);
   const free = status?.state === "idle";
   // One another program put in the profile is shown as it is, not replaced.
   const known = drivers.some((d) => d.driver === driver);
@@ -73,7 +72,7 @@ export function Sensor() {
       ) : null}
       <Group title="Now">
         <div className={styles.line}>
-          <Key disabled={busy !== null || !free || state.storing} onClick={() => void ask("read", async () => setRead(await api.readSensor(driver, address)))}>
+          <Key disabled={busy !== null || !free || state.storing} onClick={() => void ask("read", async () => setLast({ driver, address, readout: await api.readSensor(driver, address) }))}>
             {busy === "read" ? "Reading" : "Read once"}
           </Key>
           {!free && busy === null ? <Reason>A run has the instrument.</Reason> : null}

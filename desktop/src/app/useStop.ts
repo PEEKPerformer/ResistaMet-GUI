@@ -12,6 +12,7 @@ import { reasonText } from "../lib/apiError";
 import { usedElsewhere } from "../lib/runState";
 import { askInstrumentNow } from "../state/instrumentAsk";
 import { getSessionSnapshot } from "../state/session";
+import { noteStop } from "../state/startOrStop";
 import { useApi } from "./AppContext";
 
 /** How long it is said that there was nothing to stop. */
@@ -42,6 +43,7 @@ export function useStop(address: string | null): Stop {
     return () => clearTimeout(timer);
   }, [idle]);
   const send = useCallback(() => {
+    noteStop();
     const going = getSessionSnapshot().status?.state !== "idle";
     setAsked(true);
     setIdle(null);

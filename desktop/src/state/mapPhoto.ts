@@ -11,10 +11,11 @@
 // SHA-256. Picking the same file again -- same hash -- puts it back.
 
 import type { ApiClient } from "../lib/api";
-import { ApiError } from "../lib/api";
+import { ApiError } from "../lib/apiError.ts";
 import type { MapImage } from "../generated/maps";
-import { initialRegistration, type Point, type Registration } from "../lib/map/geometry";
-import { placementFor, registrationBody, REGISTRATION_DEBOUNCE_MS, uploadRefusal } from "../lib/map/photoSync";
+import { initialRegistration, type Point, type Registration } from "../lib/map/geometry.ts";
+import { placementFor, registrationBody, REGISTRATION_DEBOUNCE_MS, uploadRefusal } from "../lib/map/photoSync.ts";
+import { ReplyOrder } from "../lib/replyOrder.ts";
 import { keepStored, newStore, stored as storedText, useStore } from "./store.ts";
 
 /** What is kept about a photograph: everything but the pixels. */
@@ -50,6 +51,7 @@ const KEY_PREFIX = "resistamet.map.photo.";
 const photos = newStore<PhotoState>({ photo: null, mapId: null, stored: null, error: null, server: "local", notice: null });
 const now = photos.get;
 const change = (part: Partial<PhotoState>): void => photos.set({ ...now(), ...part });
+export const getMapPhoto = photos.get;
 export const useMapPhoto = () => useStore(photos);
 
 /** Who the image routes are asked as. null: nothing leaves the browser. */
@@ -58,6 +60,10 @@ let backend: { api: ApiClient; user: string } | null = null;
  *  fetched again this session. The backend has no route to delete one. */
 const dismissed = new Set<string>();
 let loading: string | null = null;
+/** Of the files picked: a large one takes a while to read. */
+const picks = new ReplyOrder();
+/** Sends the placement that has not rested yet; null when none waits. */
+let sendPlacement: (() => void) | null = null;
 let registrationTimer: ReturnType<typeof setTimeout> | undefined;
 
 export function setPhotoBackend(next: { api: ApiClient; user: string } | null): void {
@@ -125,9 +131,12 @@ function forget(photo: PhotoState["photo"]): void {
  *  with no outline, where the photograph is the canvas and has no scale until
  *  the operator sets one. */
 export async function addPhoto(file: File, halfExtents: Point | null): Promise<void> {
+  const pick = picks.sent();
   const url = URL.createObjectURL(file);
   try {
     const [size, sha256] = await Promise.all([naturalSize(url), sha256Hex(file)]);
+    // Another was picked meanwhile, or another film is on the display.
+    if (!picks.isLast(pick)) return URL.revokeObjectURL(url);
     if (!(size.width > 0 && size.height > 0)) throw new Error("the image has no size");
     // The same file as before goes back where it was.
     const known = now().stored ?? now().photo;
@@ -157,6 +166,7 @@ export async function addPhoto(file: File, halfExtents: Point | null): Promise<v
 }
 
 export function removePhoto(): void {
+  picks.sent();
   forget(now().photo);
   const { mapId } = now();
   if (mapId !== null) dismissed.add(mapId);
@@ -191,11 +201,11 @@ export function replaceStoredPhoto(): void {
   void upload(true);
 }
 
-async function pushRegistration(): Promise<void> {
+async function pushRegistration(to = backend): Promise<void> {
   const { photo, mapId } = now();
-  if (backend === null || photo === null || mapId === null || photo.sha256 === null || now().server !== "stored") return;
+  if (to === null || photo === null || mapId === null || photo.sha256 === null || now().server !== "stored") return;
   try {
-    await backend.api.putMapRegistration(mapId, backend.user, registrationBody(photo, photo.sha256));
+    await to.api.putMapRegistration(mapId, to.user, registrationBody(photo, photo.sha256));
   } catch (e) {
     if (now().photo?.file === photo.file) change({ notice: `Placement kept in this browser only (${e instanceof Error ? e.message : String(e)}).` });
   }
@@ -239,7 +249,13 @@ export function setRegistration(patch: Partial<Registration>, calibrated?: boole
   change({ photo: { ...photo, registration: { ...photo.registration, ...patch }, calibrated: calibrated ?? photo.calibrated } });
   persist();
   clearTimeout(registrationTimer);
-  registrationTimer = setTimeout(() => void pushRegistration(), REGISTRATION_DEBOUNCE_MS);
+  const to = backend;
+  sendPlacement = () => {
+    clearTimeout(registrationTimer);
+    sendPlacement = null;
+    void pushRegistration(to);
+  };
+  registrationTimer = setTimeout(sendPlacement, REGISTRATION_DEBOUNCE_MS);
 }
 
 /** Follow the map. `mapId` is the active map, or null when the next run will
@@ -247,6 +263,8 @@ export function setRegistration(patch: Partial<Registration>, calibrated?: boole
  *  of the same sample, not because the sample changed. */
 export function followMap(mapId: string | null, fresh: boolean): void {
   if (mapId === now().mapId) return;
+  // The placement beside the runs is the one that holds when the film is back.
+  sendPlacement?.();
   if (mapId !== null && now().mapId === null && now().photo) {
     // The photograph was there before the map's first run: it is this map's.
     change({ mapId });
@@ -259,6 +277,7 @@ export function followMap(mapId: string | null, fresh: boolean): void {
     change({ mapId: null, stored: null, server: "local", notice: null });
     return;
   }
+  if (now().mapId !== null) picks.sent();
   forget(now().photo);
   change({ photo: null, mapId, stored: mapId === null ? null : readRecord(mapId), error: null, server: "local", notice: null });
 }

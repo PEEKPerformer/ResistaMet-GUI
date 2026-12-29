@@ -29,3 +29,18 @@ export function setRefused(field: string, refused: RefusedText | null): void {
 
 export const getRefused = (scope: RefusalScope): RefusedText[] => refusals.get().byScope[scope];
 export const useRefused = (scope: RefusalScope) => useStorePart(refusals, ({ byScope }) => byScope[scope]);
+
+let holds = 0;
+
+/** Do something that a run goes by: Start is off until it is over, for one begun
+ *  before would go by what was before. */
+export async function holdingStart<T>(label: string, reason: string, what: () => Promise<T>): Promise<T> {
+  holds += 1;
+  const hold = `hold ${holds}`;
+  setRefused(hold, { scope: "run", label, reason });
+  try {
+    return await what();
+  } finally {
+    setRefused(hold, null);
+  }
+}

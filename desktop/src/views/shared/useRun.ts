@@ -15,6 +15,7 @@ import { useMeasuringLeads } from "../../state/cableNull";
 import { useInstrumentAsk } from "../../state/instrumentAsk";
 import { useRefused } from "../../state/refusedText";
 import { sampleStarted } from "../../state/shownRun";
+import { startUnlessStopped } from "../../state/startOrStop";
 import { useUi } from "../../state/ui";
 import { useModeSettings, type ModeSettings } from "./useModeSettings";
 import { useRunCommands, type RunCommands } from "../../app/useRunCommands";
@@ -99,7 +100,9 @@ export function useNewRun(mode: Mode): Run {
     commands.send("start", async () => {
       const { username, sampleName } = ui;
       if (username === null) return;
-      const { run_id } = await api.start({ mode, sample_name: sampleName.trim(), username, overrides, test: test?.request ?? null, ...(await extra?.()) });
+      const started = await startUnlessStopped(api, async () => ({ mode, sample_name: sampleName.trim(), username, overrides, test: test?.request ?? null, ...(await extra?.()) }));
+      if (started === null) return;
+      const { run_id } = started;
       setOwnRun(run_id);
       // A film has one name for its spots, and an instrument is checked with
       // the same resistor the next time: these do not count up.

@@ -27,3 +27,10 @@ export function askAfterRest<T>(
     clearTimeout(timer);
   };
 }
+
+/** What an answer makes of something that was `sent` when it was asked for: it
+ *  is `next`, unless the person has gone on to something else since. */
+export const unlessChanged =
+  <T>(sent: T, next: T) =>
+  (now: T): T =>
+    now === sent ? next : now;

@@ -4,12 +4,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useApi } from "../../app/AppContext";
-import type { RunDetail, RunList } from "../../generated/results";
+import type { RunList } from "../../generated/results";
 import { reasonText } from "../../lib/apiError";
 import { parseResistametCsv } from "../../lib/csv";
 import { grouped } from "../../lib/continuous/figures";
 import { findRun } from "../../lib/results/rows";
 import { counted } from "../../lib/results/words";
+import { closeGiven, readGiven, useGiven } from "../../state/givenFile";
 import { setOpenedRun, useOpenedRun } from "../../state/openedRun";
 import { changeRecord, LIST_MAX, PAGE, tick, useRecordState } from "../../state/record";
 import { useSession } from "../../state/session";
@@ -31,7 +32,8 @@ export function ResultsView() {
   const { list, problem, retry } = useRunList(username, asked);
   const wanted = useOpenedRun();
   const [films, setFilms] = useState<ReadonlySet<string>>(new Set());
-  const [given, setGiven] = useState<RunDetail | null>(null);
+  const given = useGiven();
+  useEffect(() => closeGiven, []);
 
   // Another operator's record: what was open or ticked is not in it.
   const shownTo = useRef(username);
@@ -39,7 +41,7 @@ export function ResultsView() {
     if (shownTo.current === username) return;
     shownTo.current = username;
     setOpenedRun(null);
-    setGiven(null);
+    closeGiven();
     changeRecord({ ticked: [], comparing: false, search: "" });
   }, [username]);
 
@@ -54,7 +56,7 @@ export function ResultsView() {
   const open = useMemo(() => (film && !films.has(film) ? new Set([...films, film]) : films), [films, film]);
 
   const choose = useCallback((id: string) => {
-    setGiven(null);
+    closeGiven();
     setOpenedRun(id);
     changeRecord({ comparing: false });
   }, []);
@@ -67,7 +69,7 @@ export function ResultsView() {
     });
   }, []);
   const onTick = useCallback((id: string, on: boolean) => {
-    setGiven(null);
+    closeGiven();
     tick(id, on);
   }, []);
   const tickedSet = useMemo(() => new Set(ticked), [ticked]);
@@ -116,7 +118,7 @@ export function ResultsView() {
           onChange={(event) => changeRecord({ search: event.target.value, limit: PAGE })}
           onKeyDown={intoTheList}
         />
-        <GivenFile onRead={setGiven} />
+        <GivenFile />
       </div>
       <div className={styles.arrange}>
         <Segmented
@@ -147,7 +149,7 @@ export function ResultsView() {
           <Key
             size="small"
             onClick={() => {
-              setGiven(null);
+              closeGiven();
               changeRecord({ comparing: true });
             }}
           >
@@ -198,13 +200,13 @@ function Count({ list: { total, files, unread }, searching }: { list: RunList; s
 
 /** A data file from anywhere on this PC. The picker is the system's; what is
  *  picked is read here and shown, and stays where it is. */
-function GivenFile({ onRead }: { onRead: (detail: RunDetail) => void }) {
+function GivenFile() {
   const api = useApi();
   const input = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<{ name: string; reason: string } | null>(null);
   const read = (file: File) => {
     setProblem(null);
-    api.readGiven(file).then(onRead, (reason: unknown) => setProblem({ name: file.name, reason: reasonText(reason) }));
+    readGiven(api, file).catch((reason: unknown) => setProblem({ name: file.name, reason: reasonText(reason) }));
   };
   return (
     <>

@@ -2,15 +2,14 @@
 // this PC's instrument (lib/terminals.ts). Remembered at once. During a run the
 // report says which the instrument has.
 
-import { useId, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useApi } from "../../app/AppContext";
 import type { Mode } from "../../generated/settings";
 import { reasonText } from "../../lib/apiError";
-import { canSelect, outputAt, sideOf, terminalsOf, type Side, type Terminals } from "../../lib/terminals";
+import { canSelect, outputAt, sideOf, sideShown, terminalsOf, type Pressed, type Side } from "../../lib/terminals";
 import { useInstrumentAsk } from "../../state/instrumentAsk";
-import { profileChanged } from "../../state/profileRevision";
-import { setRefused } from "../../state/refusedText";
 import { useSession } from "../../state/session";
+import { storeSide } from "../../state/terminals";
 import { useUi } from "../../state/ui";
 import { Reason, Segmented } from "../../ui";
 import type { Run } from "./useRun";
@@ -20,27 +19,21 @@ const SIDES = [
   { value: "rear", label: "Rear" },
 ] as const;
 
-/** Stores a side for a mode. Start is off until it is stored: a run goes by
- *  what is stored. */
+/** Stores a side for a mode (state/terminals.ts). */
 export function useChooseSide() {
   const api = useApi();
   const { username } = useUi();
-  const id = useId();
   const [error, setError] = useState<string | null>(null);
-  const choose = async (mode: Mode, side: Side) => {
-    if (username === null) return;
-    setRefused(id, { scope: "run", label: "Terminals", reason: "being stored" });
+  /** Whether it is stored. */
+  const choose = async (mode: Mode, side: Side): Promise<boolean> => {
+    if (username === null) return false;
     try {
-      // The others as they are now, not as this screen last read them.
-      const { measurement } = await api.profile(username);
-      const terminals: Terminals = { ...terminalsOf(measurement), [mode]: side };
-      await api.patchProfile(username, { measurement: { terminals } });
+      await storeSide(api, username, mode, side);
       setError(null);
-      profileChanged();
+      return true;
     } catch (reason) {
       setError(reasonText(reason));
-    } finally {
-      setRefused(id, null);
+      return false;
     }
   };
   return { choose, error };
@@ -50,12 +43,23 @@ export function TerminalsSwitch({ run }: { run: Pick<Run, "mode" | "profile" | "
   const { status } = useSession();
   const { asking } = useInstrumentAsk();
   const { choose, error } = useChooseSide();
+  const [pressed, setPressed] = useState<Pressed | null>(null);
+  const profile = useRef(run.profile);
+  useEffect(() => {
+    profile.current = run.profile;
+  }, [run.profile]);
   if (!canSelect(status?.instrument)) return null;
+  const press = async (side: Side) => {
+    const mine: Pressed = { side };
+    setPressed(mine);
+    const stored = await choose(run.mode, side);
+    setPressed((last) => (last !== mine ? last : stored ? { side, storedOver: profile.current } : null));
+  };
   // Neither is lit until one is chosen: useOutputAt says what holds then.
-  const side = sideOf(terminalsOf(run.profile), run.mode) ?? ("" as Side);
+  const side = sideShown(pressed, run.profile, run.mode) ?? ("" as Side);
   return (
     <>
-      <Segmented label="Terminals" options={SIDES} value={side} onChange={(next) => void choose(run.mode, next)} disabled={run.locked || asking || run.profile === null} />
+      <Segmented label="Terminals" options={SIDES} value={side} onChange={(next) => void press(next)} disabled={run.locked || asking || run.profile === null} />
       {error ? <Reason>{error}</Reason> : null}
     </>
   );

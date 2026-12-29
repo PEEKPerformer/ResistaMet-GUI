@@ -2,8 +2,9 @@
 // opens and whenever a backend is there again, since that may be another
 // process with the files as they are now.
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ConfigStatus } from "../../generated/settings";
+import { newConfigAsk } from "../../lib/configAsk";
 import { useSession } from "../../state/session";
 import { useApi } from "../AppContext";
 
@@ -31,14 +32,7 @@ export function useConfigStatus(): Config {
   const [asked, setAsked] = useState(false);
   const [pending, setPending] = useState<ConfigStatus | null>(null);
 
-  const look = useCallback(async () => {
-    const status = await api.configStatus();
-    setPending((shown) => {
-      const waiting = status.unreadable.length > 0 && !status.acknowledged;
-      // The copies made in this window stay on screen until they are read.
-      return waiting ? status : shown?.acknowledged ? shown : null;
-    });
-  }, [api]);
+  const { look, goOn } = useMemo(() => newConfigAsk(api, setPending), [api]);
 
   useEffect(() => {
     if (backendReachable !== true) return;
@@ -55,6 +49,5 @@ export function useConfigStatus(): Config {
     return () => clearInterval(timer);
   }, [waiting, look]);
 
-  const goOn = async () => setPending(await api.goOnWithDefaults());
   return { asked, pending, look, goOn, done: () => setPending(null) };
 }

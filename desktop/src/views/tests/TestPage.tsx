@@ -11,7 +11,7 @@ import { specOf } from "../../lib/fieldOf";
 import { entriesOf, labelIn } from "../../lib/namedTest";
 import { settingValue } from "../../lib/settingWords";
 import { readTests } from "../../state/tests";
-import { setView, useUi, type View } from "../../state/ui";
+import { goOnTo, useUi, type View } from "../../state/ui";
 import { Dialog, Key, Reason, TextField } from "../../ui";
 import { held, SettingField } from "../shared/SettingField";
 import type { RunTest } from "../shared/runTest";
@@ -131,14 +131,14 @@ export function OwnTest({ listed: { definition, scope } }: { listed: Listed }) {
   const { id, version, title } = definition;
   const shared = scope === "shared";
   const api = useApi();
-  const { username, view } = useUi();
+  const { username } = useUi();
   const [asked, setAsked] = useState<"name" | "off" | null>(null);
   const [name, setName] = useState(title);
   const [problem, setProblem] = useState<string | null>(null);
   const change = async (next: () => Promise<View>) => {
     try {
       const then = await next();
-      if (view === `test:${id}`) setView(then);
+      goOnTo(then, { view: `test:${id}`, username });
       await readTests(api, username!);
     } catch (reason) {
       setProblem(reasonText(reason));

@@ -13,6 +13,7 @@ import { patchIssues, type PatchIssue } from "../lib/patchIssues.ts";
 import { same } from "../lib/overridesModel.ts";
 import { editsAfter, listed, withEdit, type Sections } from "../lib/profileEdits.ts";
 import { profileChanged } from "./profileRevision.ts";
+import { holdingStart } from "./refusedText.ts";
 import { newStore, useStorePart } from "./store.ts";
 
 export interface FormState {
@@ -106,6 +107,10 @@ export async function change(api: StoreClient, username: string, changes: readon
 export async function store(api: StoreClient, username: string): Promise<void> {
   if (formOf(username).storing) return;
   update(username, { storing: true });
+  await holdingStart("Settings", "being stored", () => storeAll(api, username));
+}
+
+async function storeAll(api: StoreClient, username: string): Promise<void> {
   let problem: Pick<FormState, "error" | "issues"> = { error: null, issues: [] };
   for (;;) {
     const sent = formOf(username).edits;

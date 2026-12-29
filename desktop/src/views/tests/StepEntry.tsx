@@ -1,13 +1,14 @@
 // The next step of a quantity set by hand, for a gloved hand: a wide field and
-// a wide key that says what it writes. The field is empty again after each, so
-// that a second press writes nothing. What has been entered is shown once a row
-// carries it.
+// a wide key that says what it writes. The field is empty again at once, so that
+// a second press writes nothing and the next can be typed. What has been entered
+// is shown once a row carries it.
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useApi } from "../../app/AppContext";
 import { useShell } from "../../app/shell";
 import type { HandStep } from "../../generated/tests";
 import { parseEngineering } from "../../lib/engineeringParse";
+import { sendText } from "../../lib/sendText";
 import { useReadableSample } from "../../state/samples";
 import { useSession } from "../../state/session";
 import { focusIsNowhere, Key } from "../../ui";
@@ -34,8 +35,7 @@ export function StepEntry({ step: { quantity, unit = "" } }: { step: HandStep })
   const enter = (e: FormEvent) => {
     e.preventDefault();
     if (off) return;
-    // What was typed goes once it is taken: a refused one is still there.
-    void commands.send("mark", () => api.markStep(value).then(() => setText("")));
+    void commands.send("mark", () => sendText(text, setText, () => api.markStep(value)));
     input.current?.focus({ preventScroll: true });
   };
   const withdraw = (step: number) => {

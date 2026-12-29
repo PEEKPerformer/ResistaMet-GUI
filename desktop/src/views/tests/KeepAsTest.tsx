@@ -10,9 +10,9 @@ import { reasonText } from "../../lib/apiError";
 import { MODE_LABEL } from "../../lib/fields";
 import { broughtBy, inputsOf } from "../../lib/namedTest";
 import { same, type Overrides } from "../../lib/overridesModel";
-import { resetOverrides } from "../../state/overrides";
+import { savedOverrides } from "../../state/overrides";
 import { readTests, useTests } from "../../state/tests";
-import { setView, useUi } from "../../state/ui";
+import { getUi, goOnTo, useUi } from "../../state/ui";
 import { Dialog, Key, Reason, Segmented, TextField } from "../../ui";
 import type { Run } from "../shared/useRun";
 import styles from "./tests.module.css";
@@ -48,6 +48,7 @@ function Keep({ mode, run, username, onClose }: { mode: Mode; run: Run; username
   const again = saved !== null && title.trim() === saved.definition.title && (whose === "shared") === (saved.scope === "shared");
 
   const keep = async () => {
+    const from = getUi();
     setBusy(true);
     setProblem(null);
     try {
@@ -55,12 +56,12 @@ function Keep({ mode, run, username, onClose }: { mode: Mode; run: Run; username
       const { definition } = kept;
       // The changes are the saved test's now, and no longer on top of this one.
       if (test) {
-        resetOverrides(run.tab, Object.keys(run.overrides), { ...run.profile, ...(again && broughtBy(definition)) }, username);
-        resetOverrides(`${run.tab} inputs`, [], {}, username);
+        savedOverrides(run.tab, run.overrides, { ...run.profile, ...(again && broughtBy(definition)) }, username);
+        savedOverrides(`${run.tab} inputs`, test.inputs, {}, username);
       }
       await readTests(api, username);
       onClose();
-      setView(`test:${definition.id}`);
+      goOnTo(`test:${definition.id}`, from);
     } catch (reason) {
       setProblem(reasonText(reason));
       setBusy(false);

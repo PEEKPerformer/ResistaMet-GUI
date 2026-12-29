@@ -27,6 +27,11 @@ function set<K extends keyof UiState>(key: K, value: UiState[K]): void {
 }
 
 export const setView = (view: View): void => set("view", view);
+/** To another screen when something is over, unless the person who was at
+ *  `from` when it began has gone to one, or has made way for another. */
+export function goOnTo(view: View, from: Pick<UiState, "view" | "username">): void {
+  if (ui.get().view === from.view && ui.get().username === from.username) setView(view);
+}
 export const setSampleName = (name: string): void => ui.set(withSample(ui.get(), name));
 export const noteSampleStarted = (runId: string, on: View, sample: string): void => ui.set(withStart(ui.get(), runId, on, sample));
 export const noteSampleMeasured = (runId: string | null, sample: string | null): void => ui.set(withResult(ui.get(), runId, sample));
