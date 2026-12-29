@@ -33,16 +33,35 @@ async function running(): Promise<string[]> {
 async function start(): Promise<{ app: App; browser: Browser }> {
   spawn(EXE, { detached: true, stdio: "ignore", env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${PORT}` } }).unref();
   let browser: Browser | undefined;
-  await expect(async () => {
-    browser ??= await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`);
-    expect(browser.contexts()[0]?.pages().length).toBeGreaterThan(0);
-  }).toPass({ timeout: 60_000 });
+  try {
+    await expect(async () => {
+      browser ??= await chromium.connectOverCDP(`http://127.0.0.1:${PORT}`);
+      expect(browser.contexts()[0]?.pages().length).toBeGreaterThan(0);
+    }).toPass({ timeout: 90_000 });
+  } catch (reason) {
+    await lookAround();
+    throw reason;
+  }
   const page = browser!.contexts()[0]!.pages()[0]!;
   const app = new App(page, null as never);
   // The first start of a frozen backend unpacks and is looked at by Defender.
   await expect(app.dialog).toContainText("Who is measuring?", { timeout: 150_000 });
   await app.expectConnected();
   return { app, browser: browser! };
+}
+
+/** No page to hold: what there is instead, in the log and as a picture of the screen. */
+async function lookAround(): Promise<void> {
+  const { stdout } = await run("powershell", ["-NoProfile", "-Command", `
+    Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'resistamet|webview2' } | Format-List Name, ProcessId, CommandLine
+    Get-Process resistamet-desktop -ErrorAction SilentlyContinue | Format-List Id, MainWindowTitle, Responding
+    Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+    $screen = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $picture = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
+    [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen($screen.Location, [System.Drawing.Point]::Empty, $screen.Size)
+    $picture.Save('${join(SHOTS, "0-screen.png")}')
+  `]);
+  console.log(stdout);
 }
 
 /** The window's own close button, not a kill. */

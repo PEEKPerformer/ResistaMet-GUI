@@ -54,3 +54,26 @@ def test_the_hooks_after_a_raising_one_still_run(recording_rm, monkeypatch):
     visa_backend.resource_manager('')
 
     assert ran == ['later hook']
+
+
+def test_a_listing_asks_nobody_on_the_network(monkeypatch):
+    """pyvisa-py broadcasts for instruments on Ethernet whatever it is asked to
+    list, and a Mac then asks the person whether ResistaMet may do that."""
+    tcpip = pytest.importorskip('pyvisa_py.tcpip')
+    monkeypatch.setenv(visa_backend.DISABLE_NI_USB_ENV, '1')
+    asked = []
+
+    def broadcast(address):
+        asked.append(address)
+        raise AssertionError('a broadcast')
+
+    monkeypatch.setattr(tcpip.rpc, 'BroadcastUDPPortMapperClient', broadcast)
+    monkeypatch.setattr(tcpip, 'get_services', lambda *args, **kwargs: broadcast(args))
+    for session in (tcpip.TCPIPInstrSession, tcpip.TCPIPInstrVicp):
+        # Put back when the test is over, whatever ran before it.
+        monkeypatch.setattr(session, 'list_resources', staticmethod(lambda wait_time=0.0: broadcast('')))
+
+    listed = visa_backend.resource_manager('@py').list_resources()
+
+    assert asked == []
+    assert not [name for name in listed if name.startswith(('TCPIP', 'VICP'))]

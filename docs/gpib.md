@@ -159,3 +159,5 @@ Also open: everything about this route has been tested against a scripted stand-
 ## Other routes pyvisa-py provides
 
 A Keithley over RS-232 (`ASRL/dev/cu.…::INSTR`, `ASRL5::INSTR`) or a 2450 over Ethernet (`TCPIP::<host>::INSTR`) needs only the pyvisa-py backend and the address. Neither was bench-checked in this round of work.
+
+**Find instruments** lists what is plugged into the computer. It does not search the network: type the address of an instrument on Ethernet. A Mac asks once whether ResistaMet may reach devices on the local network when it opens such an address, and at no other time.

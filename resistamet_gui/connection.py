@@ -83,7 +83,7 @@ def scan(address: str, visa_library: str = visa_backend.AUTO,
     except Exception as exc:
         raise ConnectFailed(diagnose(exc, address, attempt)) from exc
     listed = list(attempt.on_bus)
-    if not address or address in listed:
+    if not address or address in listed or visa_backend.on_the_network(address):
         return rm, listed, None
     return rm, listed, diagnose(NotListed(f"{address} not found: VISA does not list it"), address, attempt)
 

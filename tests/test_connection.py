@@ -339,3 +339,25 @@ def test_every_platform_has_something_to_check_next(monkeypatch, bus, platform, 
         found = _failure(library=library)
         assert found.title and found.next_step.endswith('.')
         assert '\n' not in found.message
+
+
+class TestOnTheNetwork:
+    """No listing knows an instrument on Ethernet: the network is not searched."""
+
+    LAN = 'TCPIP0::192.0.2.7::INSTR'
+
+    def test_it_is_opened_at_its_address(self, bus):
+        manager = bus(listed=[SERIAL], replies=[IDN_2420])
+        instrument = VisaInstrument(self.LAN)
+        instrument.connect()
+        assert instrument.idn() == IDN_2420
+        assert manager.queries == ['?*::INSTR']
+
+    def test_a_host_that_does_not_answer_is_said_to_be_silent(self, bus):
+        bus(listed=[SERIAL], open_error=VisaIOError(StatusCode.error_timeout))
+        assert _failure(self.LAN).code == 'no_answer'
+
+    def test_a_listing_without_it_is_no_fault(self, bus):
+        bus(listed=[SERIAL])
+        _, listed, diagnosis = scan(self.LAN)
+        assert (listed, diagnosis) == ([SERIAL], None)

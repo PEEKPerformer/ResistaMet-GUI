@@ -128,7 +128,7 @@ class VisaInstrument:
         self.attempt = Attempt(self.resource_str, self.visa_library, self.gpib_interface)
         try:
             self.rm = self.attempt.list_bus()
-            if self.resource_str not in self.attempt.on_bus:
+            if self.resource_str not in self.attempt.on_bus and not visa_backend.on_the_network(self.resource_str):
                 raise NotListed(f"{self.resource_str} not found: VISA does not list it")
             self.attempt.step = 'opening'
             self.dev = self.rm.open_resource(self.resource_str)

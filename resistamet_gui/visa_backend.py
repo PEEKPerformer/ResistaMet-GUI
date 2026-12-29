@@ -364,7 +364,7 @@ def report(visa_library: str = AUTO, probe_bus: bool = False,
             found(exc)
         else:
             attempt.on_bus = tuple(info['resources'])
-            if address and address not in attempt.on_bus:
+            if address and address not in attempt.on_bus and not on_the_network(address):
                 found(NotListed(f"{address} not found: VISA does not list it"))
     elif (_kind(rm) == 'py' and not interface and address.upper().startswith('GPIB')
           and gpib_boards(rm) == []):
@@ -403,3 +403,26 @@ def _install_ni_usb() -> None:
 
 
 register_py_extension(_install_ni_usb)
+
+
+def _leave_the_network_alone() -> None:
+    """Keep a listing to what is plugged into this computer.
+
+    Whatever is being looked for, pyvisa-py lists all kinds of resources, and
+    for those on Ethernet it sends a broadcast to every host on the network and
+    waits a second for replies. Nobody asked for that: a Mac then wants to know
+    whether ResistaMet may search the local network, at its first start and for
+    an instrument on GPIB. One on the network is opened at its address
+    (:func:`on_the_network`), which asks that host and no other.
+    """
+    from pyvisa_py import tcpip
+    for session in (tcpip.TCPIPInstrSession, tcpip.TCPIPInstrVicp):
+        session.list_resources = staticmethod(lambda wait_time=0.0: [])
+
+
+register_py_extension(_leave_the_network_alone)
+
+
+def on_the_network(address: str) -> bool:
+    """An address that no listing has to know: ``TCPIP[board]::<host>…``."""
+    return address.strip().upper().startswith('TCPIP')
