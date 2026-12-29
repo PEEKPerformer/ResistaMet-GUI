@@ -51,6 +51,7 @@ Coming from 1.13.2: read [Before you upgrade](#before-you-upgrade) here and [Com
 | Four-point with a size and no thickness | A number, where there was none | Rs does not need the thickness |
 | The ± of a four-point spot with the current reversed | Smaller: 1.6 for 14 Ω/□ at 3083 Ω/□ and 0.1 mA; the smaller the voltage, the more | The zero error of the voltage range cancels when the current is reversed. It was counted all the same |
 | ρ of n-type silicon at 25 to 35 Ω·cm and p-type above 100 Ω·cm, corrected to 23 °C | At most 0.012 % | Every row of ASTM F84 Table 5 is used |
+| The ± of a four-point spot whose voltage is near the noise | Smaller or larger, at random before | It is the mean of what the readings have. It was the mean times a ratio that has no end near zero |
 | Resistance at the voltage limit, fixed range | No longer counted | The rows said `OK` with a resistance that was too low |
 | The ± of a resistance without offset compensation | Larger: 0.53 for 0.44 Ω at 680 Ω and 1 mA, up to 3 times for the smallest currents of a range | It has the accuracy of the current that is set. It had that of a measured one, and this current is not measured |
 | Mean of any run with readings at a limit or past the range | Without them | They are the limit, not the sample |

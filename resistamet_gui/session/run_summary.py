@@ -225,7 +225,7 @@ UNCERTAINTY_FOUR_POINT = (
     "measurement accuracy of V (with the current reversed without the zero error of the "
     "range, which cancels) and source accuracy of I (the current is sourced, not "
     "measured), each taken as one standard deviation, combined in quadrature into V/I and "
-    "applied to the mean; it does not shrink with n. V is taken on the range the run was "
+    "averaged over the readings; it does not shrink with n. V is taken on the range the run was "
     "pinned to when auto range was off. u_total = sqrt(u_stat^2 + u_inst^2).")
 UNCERTAINTY_VDP = (
     "u is a combined standard uncertainty, k = 1, not expanded. Instrument part: the "

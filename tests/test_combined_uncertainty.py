@@ -13,6 +13,7 @@ import pytest
 
 from resistamet_gui.calculations import four_point_combined_uncertainty
 from resistamet_gui.calculations_vdp import vdp_combined_uncertainty
+from resistamet_gui.session.run_statistics import RunStatistics
 
 
 # ---------------------------------------------------------------------------
@@ -64,6 +65,22 @@ class TestFourPointCombinedUncertainty:
         assert result.u_stat == pytest.approx(1.85018, rel=1e-5)
         assert result.u_inst == pytest.approx(3.10037, rel=1e-5)
         assert result.u_total == pytest.approx(3.61046, rel=1e-5)
+
+
+    def test_a_signal_lost_in_the_noise_keeps_the_accuracy_of_the_range(self):
+        """The 200 mV range is good for 0.012 % + 300 uV whatever the reading
+        (datasheet 1KW-2798-3, p. 5): at 1 mA 0.3 ohm, times 4.532 1.3596
+        ohm/sq. Three readings of a metal film, of which one is nearly zero
+        and the mean 1 uV, were given 454 ohm/sq by |mean| x mean(sigma/|R|)."""
+        volts = [4e-6, -1.001e-6, 1e-9]
+        values = [4.532 * v / 1e-3 for v in volts]
+        by_function = four_point_combined_uncertainty(values, volts, [1e-3] * 3, model="2400")
+        columns = ["V", "I", "Rs_ohm_sq", "V_unc_V", "I_unc_A", "compliance"]
+        by_run = RunStatistics("four_point", columns)
+        for v, rs in zip(volts, values):
+            by_run.add([v, 1e-3, rs, 300e-6 + 0.012e-2 * abs(v), 540e-9, "OK"])
+        assert by_function.u_inst == pytest.approx(1.3596, rel=1e-4)
+        assert by_run.summary()["rs"]["u_inst"] == pytest.approx(1.3596, rel=1e-4)
 
 
 # ---------------------------------------------------------------------------
