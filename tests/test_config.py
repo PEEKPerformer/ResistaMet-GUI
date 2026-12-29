@@ -15,6 +15,7 @@ import time
 import pytest
 from pathlib import Path
 
+from resistamet_gui import file_lock
 from resistamet_gui.config import ConfigManager
 from resistamet_gui.constants import DEFAULT_SETTINGS
 
@@ -409,7 +410,7 @@ class TestSaveRobustness:
             return real_replace(source, target)
 
         monkeypatch.setattr(config_module.os, 'replace', held_twice)
-        monkeypatch.setattr(config_module, '_REPLACE_RETRY_S', 0.0)
+        monkeypatch.setattr(file_lock, '_WAIT_S', 0.0)
 
         manager.add_user("alice")
 
@@ -427,7 +428,7 @@ class TestSaveRobustness:
             raise PermissionError(13, "sharing violation")
 
         monkeypatch.setattr(config_module.os, 'replace', always_held)
-        monkeypatch.setattr(config_module, '_REPLACE_RETRY_S', 0.0)
+        monkeypatch.setattr(file_lock, '_WAIT_S', 0.0)
 
         with caplog.at_level('ERROR', logger='resistamet_gui.config'):
             with pytest.raises(ConfigSaveError):
@@ -447,7 +448,7 @@ class TestSaveRobustness:
             raise PermissionError(13, "sharing violation")
 
         monkeypatch.setattr(config_module.os, 'replace', always_held)
-        monkeypatch.setattr(config_module, '_REPLACE_RETRY_S', 0.0)
+        monkeypatch.setattr(file_lock, '_WAIT_S', 0.0)
 
         with caplog.at_level('ERROR', logger='resistamet_gui.config'):
             manager.add_user("alice")

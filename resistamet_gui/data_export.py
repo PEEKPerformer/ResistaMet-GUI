@@ -37,6 +37,8 @@ from itertools import chain, islice
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Tuple, Union
 
+from .file_lock import once_let_go
+
 logger = logging.getLogger(__name__)
 
 #: Of a CSV or HDF5 file. What each version changed is in docs/outputs.md: a
@@ -563,7 +565,7 @@ _FSYNC_UNSUPPORTED = (errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSY
 def _discard(path: Path) -> None:
     """Remove a temporary file; one that will not go is left, and logged."""
     try:
-        path.unlink()
+        once_let_go(path.unlink)
     except FileNotFoundError:
         pass
     except OSError as e:
@@ -928,7 +930,7 @@ class CsvExporter(_BaseExporter):
             _discard(part_path)
         new_path = _with_extension(base, extension)
         try:
-            self.csv_path.unlink()
+            once_let_go(self.csv_path.unlink)
         except FileNotFoundError:
             pass  # moved away by someone; new_path is then the only copy here
         except OSError:
@@ -1111,7 +1113,8 @@ class LegacyDualExporter(_BaseExporter):
             self._dump(document, temp_path)
             if self._csv_file.fsyncs:
                 _fsync_path(temp_path)
-            os.replace(temp_path, _with_extension(self.base_path, '.json.tmp'))
+            checkpoint = _with_extension(self.base_path, '.json.tmp')
+            once_let_go(lambda: os.replace(temp_path, checkpoint))
         except BaseException:
             _discard(temp_path)
             raise

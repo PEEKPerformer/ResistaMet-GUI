@@ -2,12 +2,14 @@
 runs with who, when and why, and laid over what the run files say."""
 import hashlib
 import json
+import os
 from datetime import datetime, timedelta, timezone
 
 import pytest
 from pydantic import ValidationError
 
 from resistamet_gui import calculations_geometry as geo
+from resistamet_gui import file_lock
 from resistamet_gui.data_export import CsvExporter
 from resistamet_gui.schema.spots import MapEditRequest
 from resistamet_gui.session.map_edits import EditsUnreadable, map_edits_path
@@ -167,3 +169,20 @@ def test_the_file_reads_without_the_program(film):
     [entry] = stored['edits']
     assert {key: entry[key] for key in entry if key != 'at'} == {
         'by': 'alice', 'file': THIRD, 'action': 'exclude', 'reason': 'probe slipped'}
+
+
+def test_a_decision_is_kept_though_a_sync_client_has_the_file_open(tmp_path, monkeypatch):
+    """Windows refuses to replace a file that any program has open."""
+    path = _write_run(tmp_path, 1, 'wafer7', 0, 100.0)
+    replace, refused = os.replace, []
+
+    def held(source, target):
+        if len(refused) < 3:
+            refused.append(target)
+            raise PermissionError(13, 'sharing violation')
+        return replace(source, target)
+    monkeypatch.setattr(os, 'replace', held)
+    monkeypatch.setattr(file_lock, '_WAIT_S', 0.0)
+    edit_map(tmp_path, 'wafer7', MapEditRequest(action='exclude', file=path.name, reason='slipped'), by='alice')
+    assert len(refused) == 3
+    assert assemble_map(tmp_path, 'wafer7').spots[0].excluded.reason == 'slipped'

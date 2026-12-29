@@ -1,4 +1,24 @@
-"""An exclusive lock on an open file, which the system releases when its holder dies."""
+"""Files that another program may have open: a lock on one, which the system
+releases when its holder dies, and patience with one that is held."""
+import time
+from typing import Any, Callable
+
+_TRIES = 10
+_WAIT_S = 0.1
+
+
+def once_let_go(action: Callable[[], Any]) -> Any:
+    """``action()``, which replaces or deletes a file, tried for a second.
+
+    Windows refuses it while any program has the file open, and a sync client
+    or a virus scanner opens each new file for a moment.
+    """
+    for _ in range(_TRIES - 1):
+        try:
+            return action()
+        except PermissionError:
+            time.sleep(_WAIT_S)
+    return action()
 
 
 def lock(handle) -> None:

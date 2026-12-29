@@ -5,6 +5,7 @@ import re
 import threading
 from pathlib import Path
 
+from ..file_lock import once_let_go
 from ..schema.spots import MAP_ID_PATTERN
 
 
@@ -21,7 +22,7 @@ def write_atomically(target: Path, data: bytes) -> None:
             handle.write(data)
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, target)
+        once_let_go(lambda: os.replace(temporary, target))
     except BaseException:
         # Only ever our own temporary file.
         try:
