@@ -688,7 +688,7 @@ Metadata `params`: `source_current_A`, `voltage_compliance_V`, `voltage_auto_ran
 |---|---|---|
 | `point` | | Sweep index (0…N) |
 | `V_source` / `V_meas` | V | The voltage: `V_source`, sourced at this step, in a voltage sweep; `V_meas`, measured, in a current sweep |
-| `I_meas` / `I_source` | A | The current: `I_meas`, measured, in a voltage sweep; `I_source`, the level sent for this step, in a current sweep (up to 2.0.0rc12 it was the element the instrument returned, which lagged behind in one four-point run of a 2420) |
+| `I_meas` / `I_source` | A | The current: `I_meas`, measured, in a voltage sweep; `I_source`, the level sent for this step, in a current sweep (up to 2.0.0rc12 it was the element the instrument returned, which in [some four-point runs](from-version-1.md#a-late-current-in-four-point-runs) was late) |
 | `compliance` | | `OK` on a normal point, `COMP` when that point hit compliance, or another [flag](#the-compliance-column) |
 
 The header row is `point,V_source,I_meas,compliance` for a voltage sweep and `point,V_meas,I_source,compliance` for a current sweep; the voltage is always the second column and the current the third. Files written before this change have `V_source,I_meas` whatever was sourced; for those, `params.source_function` says which column was sourced.

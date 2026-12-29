@@ -35,7 +35,7 @@ On 28 December 2026 each of the six ran on a 2400 and on a 2420, with a 680 Ω r
 | **Voltage source** | 0.1 V | Above 1 V in this version |
 | **Current source** | 0.5 mA | |
 | **Four-point probe** | One spot, with the current one way and both ways. At the rear terminals of a 2420 as well | Maps of many spots, the size correction, the check for edges, finding the current before the run |
-| **I-V sweep** | A voltage swept up and back, 2-wire: 680.50 Ω on the 2420. 4-wire with the overvoltage protection. Stopping and quitting in the middle of a leg. | A swept current as it is worked out now. A sweep on a 2420 in September 2026 gave 10.15 Ω for a resistor of 10.08 Ω; [a possible cause](from-version-1.md#the-current-of-runs-on-a-2420) has been corrected, and the sweep not repeated |
+| **I-V sweep** | A voltage swept up and back, 2-wire: 680.50 Ω on the 2420. 4-wire with the overvoltage protection. Stopping and quitting in the middle of a leg. | A swept current as it is worked out now. A sweep on a 2420 in September 2026 gave 10.15 Ω for a resistor of 10.08 Ω; [a possible cause](from-version-1.md#a-late-current-in-four-point-runs) has been corrected, and the sweep not repeated |
 | **van der Pauw** | All four wirings, on the resistor and without moving leads: the commands and the arithmetic, not a film. Version 1.8.0 measured a copper foil (12 May 2026); the calculation is the same | A real film with version 2 |
 
 "In the simulator" is not nothing: the calculations are also compared with the printed tables of ASTM F84 and F76, which needs no instrument.

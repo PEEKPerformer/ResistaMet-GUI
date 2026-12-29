@@ -2,7 +2,7 @@
 
 Version 2 is a new program with a new window. It measures the same six things, reads the files of every earlier version, and does not touch version 1 on your PC. The two can be [installed side by side](#both-side-by-side).
 
-Read the [last section](#old-data-that-may-need-a-correction) even if you do nothing else: four kinds of old data may be off.
+Read the [last section](#old-data-that-may-need-a-correction) even if you do nothing else: some old data may be off.
 
 ## In five minutes
 
@@ -46,7 +46,7 @@ These change what the instrument does or what number you get.
 | | Version 1 (to 1.13.2) | Version 2 |
 |---|---|---|
 | **Cable null in 4-wire** | Subtracted, which made R too low by it | Not used, and the run says so. [Old data](#a-cable-null-in-4-wire-runs) |
-| **The current in a four-point, current-source or current-sweep row** | What the instrument sent back, which lagged behind in one run of a 2420 | The current that was set. [Old data](#the-current-of-runs-on-a-2420) |
+| **The current in a four-point, current-source or current-sweep row** | What the instrument sent back, which can be late after 1.13 has looked for the current | The current that was set. [Old data](#a-late-current-in-four-point-runs) |
 | **Voltage limit reached in Resistance** | Not noticed: the row said `OK`, with a wrong resistance | With **Range** on Fixed the row is flagged `V_COMP` and left out of the mean |
 | **Resistance with auto range** | The file named the current you had set | The instrument picks the current, as before. The file now gives the one that flowed |
 | **Four-point, with the film's size and no thickness** | Rs was empty (`NaN`) | Rs is calculated |
@@ -134,6 +134,8 @@ Use a virtual environment of its own: the package of version 2 has the same name
 
 ## Old data that may need a correction
 
+Three of these faults can be told from the file itself: four-point data from before 1.7.0, a late current, and voltage and current exchanged. **Results** in version 2 says so beside the number. The number stays the one in the file.
+
 ### A cable null in 4-wire runs
 
 **Who:** files of **1.4.1 to 1.13.2**, from **Resistance in 4-wire**, measured while a cable null was set.
@@ -151,33 +153,47 @@ A 4-wire reading does not contain the resistance of the leads. These versions to
 
 **Who:** **every four-point run of a version before 1.7.0** (12 May 2026).
 
-Those versions measured the voltage at the two outer tips, which carry the current, and not at the two inner ones. The result contains the resistance of the contacts. In a test on a copper plate with 100 Ω in one current lead, those tips had 3.2 V and the inner ones 3 µV.
+Those versions measured the voltage at the two outer tips, which carry the current, and not at the two inner ones. The result contains the resistance of the contacts. In a test on a copper plate with 100 Ω in one current lead, those tips had 3.2 V and the inner ones 3 µV. Rs is always too high.
 
-**There is no correction.** Measure again.
+**There is no correction.** By how much Rs is too high is not in the file. Measure again.
 
-### The current of runs on a 2420
+### A late current in four-point runs
 
-**Who:** perhaps **four-point**, **current-source** and **current-sweep** runs of **every version up to 1.13.2**, on a **2420**. Only a look at the file tells. Four-point runs in delta mode and van der Pauw runs are not affected: they used the current that was set.
+**Who:** four-point runs of **1.13.0 to 1.13.2** in which the program looked for the current itself (**Auto-select current**, on unless somebody switched it off). Most such runs that we went through were affected, on a 2400 as well as on a 2420: one in four of all runs of 1.13.1. Rs was then about **50 % too high** as the mean of 20 readings, and about 20 % as the mean of 50. In runs of earlier versions we have not found it. Runs in delta mode are not affected.
 
-These versions divided the voltage by the current that the instrument sent back. In these measurements the instrument does not measure that current; it only repeats it. In one four-point run on a 2420 the repeated number began at a fifth of the current that was set and crept up to it over some forty readings, while the voltage was steady from the first. The first resistance was then five times too high, and the mean of 20 readings 55 % too high. What brings this about is not known, and it is rare: in all other recordings of the same instrument, about a hundred readings in April and December 2026, the number is right from the first reading. It has not been seen on a 2400. Other models have not been tried.
+These versions divided the voltage by the current that the instrument sent back. The instrument did not measure that current, it only repeated the one that was set, and after the search it was late in doing so. The repeated number began near the small current of the search and came up to the new one over some tens of readings. The real current was right from the start. That the search causes it is our conclusion; the file does not say whether there was one.
 
-**How to see it.** Look at the column of the current (`I`, `I_set`, or `Current (A)` in files before 1.10.0). If it begins below the current you had set and rises, while the voltage stays the same, the file is affected. If it is the set current in every row, the file is right. Voltage source and voltage sweep take the voltage in the same way. It is right in every recording of the 2420 and the 2400, but a look at that column costs nothing.
+**How to see it.** Two signs together:
 
-**How to correct it.** Divide the voltage by the current that was **set**. It is in the header (`params.source_current_A`), and in the name of the file. For a four-point run, multiply Rs, and ρ, by the current in the row over the current that was set.
+- `params.source_current_A` in the header is a current that nobody types, such as 0.00137, or the smallest one the search chooses, 1e-06.
+- The column `I` begins far from that current, sometimes with the other sign, and comes closer from row to row, while `V` stays the same.
 
-**Current sweeps** would suffer most, because every point is a new current. No recording shows it in a sweep: the one there is, three points on the 2420 with the filter off, is right. A sweep of a 10.08 Ω resistor in September 2026 gave 10.15 Ω and points that fitted the line badly. A late current would explain that, but it is not proven. So look at the file. This is about versions 1.4.0 to 1.13.2 and the pre-releases of 2.0 up to 2.0.0-12, with `params.source_function: current` and `MODEL 2420` in the header. The names of the columns do not tell: version 1 calls them `V_source,I_meas` whatever was sourced. The second column is always the voltage, and it is right; the third is the current.
+If `I` is the current that was set in every row, the file is right.
 
-Work out the current of each row again. If the third column has the same numbers, the file is right:
+**How to correct it.** In each row, multiply Rs and ρ by the current of the row over the current that was set. This script does it for one file. It changes nothing:
 
-1. *a* is `params.start` and *b* is `params.stop`. The number of points in one direction is *N* = |*b* − *a*| / `params.step` + 1, rounded.
-2. The row with `point` *k* had the current *a* + *k* · (*b* − *a*) / (*N* − 1). On the way back of an `up_down` sweep (*k* from *N* on) it had *b* − (*k* − *N*) · (*b* − *a*) / (*N* − 1).
-3. If they differ, leave out the rows whose `compliance` is not `OK`, and fit a straight line to the voltage against this current. Its slope is the resistance.
+```python
+# python late_current.py FILE.csv
+import csv, statistics, sys
 
-A sweep with the direction *Down* made by version 1 cannot be corrected: the instrument did not go to these levels.
+lines = open(sys.argv[1], encoding="utf-8-sig").read().splitlines()
+set_A = next(float(line.split(":")[1]) for line in lines if line.startswith("# params.source_current_A"))
+table = csv.DictReader(line for line in lines if line and not line.startswith("#"))
+rows = [row for row in table if row["compliance"] == "OK"]
+late = [float(row["I"]) / set_A for row in rows]
+print(f"current in the row / current set: {late[0]:.3f} in the first row, {late[-1]:.3f} in the last")
+for name in ("Rs_ohm_sq", "rho_ohm_cm"):
+    in_file = [float(row[name]) for row in rows]
+    print(f"{name}: {statistics.mean(in_file):.5g} in the file, {statistics.mean(x * k for x, k in zip(in_file, late)):.5g} corrected")
+```
+
+**Do not use it** on files from before 1.4.0, or on rows in which the voltage is at its limit. Before 1.4.0 the current was measured. If it is below the current that was set, the voltage limit was reached, and the current in the file is the real one.
+
+**Current source and I-V sweeps of a current** (1.4.0 to 1.13.2, and pre-releases of 2.0 up to 2.0.0-12) took the current from the instrument in the same way. We have found no such file that is wrong. To be sure, look at the current: in a current-source run it is the one that was set, in a sweep it goes in even steps from `params.start` to `params.stop`. In a sweep it is the third column, whatever the header calls it.
 
 ### Four-point runs on a small round sample
 
-**Who:** four-point runs of **1.7.0 to 1.13.2** in which a **diameter** was entered that is **less than 10 tip spacings** (less than 10.16 mm for the usual spacing of 1.016 mm).
+**Who:** four-point runs of **1.7.0 to 1.13.2** in which a **diameter** was entered that is **less than 10 tip spacings** (less than 10.16 mm for the usual spacing of 1.016 mm), and a thickness. Without a thickness these versions wrote no Rs.
 
 The size correction stopped at the end of the printed table. A smaller sample got the factor of one that is 10 spacings wide, and Rs came out **too high**:
 
@@ -189,16 +205,29 @@ The size correction stopped at the end of the printed table. A smaller sample go
 | 5 | 5.1 mm | 24 % |
 | 4 | 4.1 mm | 42 % |
 
+**How to see it.** The diameter is not in the file. For a sample thinner than about 0.4 tip spacings, `Rs_ohm_sq` divided by `V_over_I` is 4.171 in every file concerned. Somebody has to know the size.
+
 **How to correct it.** With *d* the diameter in tip spacings, the right sheet resistance is
 
 `Rs = V/I · π / ( ln 2 + ln( (d² + 3) / (d² − 3) ) )`
 
-for a sample thinner than about 0.4 tip spacings, probed in the middle. `V_over_I` is in the file. In files of 1.7.0 to 1.9.0 the column is `V/I (Ohms)`. ρ changes by the same factor.
+for a sample thinner than about 0.4 tip spacings, probed in the middle. ρ changes by the same factor.
+
+### Voltage-source runs of 1.2.0
+
+**Who:** **voltage-source** runs of **1.2.0**, made until 1 April 2026.
+
+This version took the two numbers of a reading in the wrong order: voltage and current are exchanged, and the resistance is wrong with them.
+
+**How to see it.** The column of the current holds the voltage that was set, for example 0.5 in every row.
+
+**How to correct it.** Exchange the two columns, and work out the resistance again as voltage over current.
 
 ### Also worth a look
 
 - **Runs with the current reversed** (four-point in delta mode, van der Pauw). If the two directions disagree in the file (`V_plus` against `V_minus`, `V_pos` against `V_neg`), [one of three things](troubleshooting.md#the-two-directions-of-the-current-disagree) was wrong. Version 1 did not say so.
-- **Resistance at the voltage limit** (1.10.0 to 1.13.2; older files have no voltage column). In manual range, rows measured at the limit say `OK`. If `V_meas` is at the limit you had set, the true resistance is higher than the file says.
+- **Resistance at a limit** (every version up to 1.13.2). Such rows say `OK`. The sign is one and the same number in row after row: the top of a range, such as 2100 Ω or 2.11e+08 Ω, or from 1.10.0 on a `V_meas` at the limit you had set. The true resistance is higher than the file says. Leave these rows out.
+- **Current source, 1.2.0.** The voltage was always read at the 4-wire sense terminals. If only two leads were connected, it means nothing.
 - **Four-point numbers read off the screen, or from *Export Summary*** (1.7.0 to 1.13.2). They left out the ASTM F84 corrections, so with a size or a silicon temperature entered they differ from the rows of the file, which have them. They also counted readings at the voltage limit.
 - **Four-point ρ of exactly 0** means that no thickness was entered. Rs is right.
 - **Sweeps with the direction *Down*** (1.4.0 to 1.13.2). The points are not the ones in the header. A voltage sweep shows it in its voltage column; a current sweep has to be measured again. In every sweep of these versions the delay in the header was not used.

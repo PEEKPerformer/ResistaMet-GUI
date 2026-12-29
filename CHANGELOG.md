@@ -38,14 +38,14 @@ Coming from 1.13.2: read [Before you upgrade](#before-you-upgrade) here and [Com
 - A resistance run in auto range is `…_R_auto.csv`, because the instrument chooses the current.
 - A small value goes to the next smaller unit: `1.00uA` and `0.250mV`, not `0.00mA` and `0.000V`.
 
-**Numbers that come out differently.** The same sample can give another number than in 1.13.2 here. The first four concern data you already have: [how to see it and what to do](docs/from-version-1.md#old-data-that-may-need-a-correction).
+**Numbers that come out differently.** The same sample can give another number than in 1.13.2 here. The first three concern data you already have: [how to see it and what to do](docs/from-version-1.md#old-data-that-may-need-a-correction). Four-point data from before 1.7.0 and voltage-source data of 1.2.0 have faults of their own, described there too.
 
 | Where | How much | Why |
 |---|---|---|
 | Resistance, 4-wire, with a cable null set | Higher by the null | A 4-wire reading does not contain the cables. 1.4.1 to 1.13.2 took the null off all the same |
-| Four-point and current source on a 2420 | In one run the first reading was 5 times too high, the mean of 20 readings 55 % | V is divided by the current that was set. It was divided by the current the instrument sends back, which lagged in that run; in the other recordings it did not |
-| Sweep of a current on a 2420 | Nothing, as far as recorded | The same. One sweep of September 2026 was 0.7 % off and may be a case |
+| Four-point, after 1.13 looked for the current itself | In most such runs Rs lower: by a third over 20 readings, by a sixth over 50 | V is divided by the current that was set. It was divided by the current the instrument sends back, which is late after the search |
 | Four-point, round sample with a diameter below 10 tip spacings | Rs lower: 4 % at 8 spacings, 12 % at 6, 19 % at 5, 30 % at 4 | The size correction stopped at the end of the ASTM table |
+| Current source, sweep of a current | Nothing, as far as we have seen | V is divided by the current that was set here too |
 | Four-point, square or rectangular sample | Up to 1.8 % | The exact formula, not straight lines between the rows of the printed table, three of which were wrong |
 | Four-point with a size and no thickness | A number, where there was none | Rs does not need the thickness |
 | ρ of n-type silicon at 25 to 35 Ω·cm and p-type above 100 Ω·cm, corrected to 23 °C | At most 0.012 % | Every row of ASTM F84 Table 5 is used |
