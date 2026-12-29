@@ -379,7 +379,7 @@ class TestStatus:
         assert session.status() == {
             'state': 'idle', 'run_id': None, 'mode': None, 'test': None, 'started_by': None, 'path': None,
             'last_seq': 0, 'reading_ends_at': None, 'can_pause': False, 'pending_prompt': None, 'instrument': None,
-            'instrument_state': None, 'output_may_be_on': [],
+            'instrument_state': None, 'output_may_be_on': [], 'in_use_elsewhere': None,
             'simulated': False, 'practice': False,
         }
 
@@ -434,7 +434,8 @@ class TestStatus:
         assert sorted(SessionStatus.model_fields) == sorted(session.status())
         # A list is always there and may be empty; the rest say "nothing" with null.
         assert [name for name, field in SessionStatus.model_fields.items()
-                if not field.is_required()] == ['reading_ends_at', 'can_pause', 'output_may_be_on']
+                if not field.is_required()] == [
+                    'reading_ends_at', 'can_pause', 'output_may_be_on', 'in_use_elsewhere']
         assert all(field.is_required() for field in PendingPrompt.model_fields.values())
 
     def test_the_instrument_a_run_connected_to_stays_in_the_status(self, session, sink,

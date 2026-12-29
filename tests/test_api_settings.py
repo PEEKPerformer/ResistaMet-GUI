@@ -114,7 +114,7 @@ class TestUsersAndProfiles:
         assert key not in config.get_user_settings('alice')[section]
 
     def test_one_that_a_profile_already_has_can_be_sent_back(self, client, config):
-        config.update_user_settings('alice', {'display': {'of_an_older_version': 1}})
+        config.store_profiles({'alice': {'display': {'of_an_older_version': 1}}})
         section = client.get('/profiles/alice').json()['display']
         assert client.patch('/profiles/alice', json={'display': section}).status_code == 200
 
