@@ -7,8 +7,9 @@ import { useState } from "react";
 import { shouldAskForDataFolder } from "../../lib/dataFolder";
 import { runGoing } from "../../lib/runState";
 import { dataFolderDismissed, dismissDataFolder, useDataFolder } from "../../state/dataFolder";
+import { chooseOperator, keepOperator } from "../../state/operator";
 import { useSession } from "../../state/session";
-import { setUsername, useUi } from "../../state/ui";
+import { useUi } from "../../state/ui";
 import { focusIsNowhere, goToField } from "../../ui";
 import { FolderDialog } from "../../views/settings/Folder";
 import { useApi } from "../AppContext";
@@ -37,14 +38,18 @@ export function Launch({ changingOperator, onOperator }: { changingOperator: boo
     setFolderDismissed(true);
   };
   const choose = async (name: string) => {
-    await api.addUser(name);
-    setUsername(name);
+    if (!(await chooseOperator(api, name))) return;
     onOperator();
     // On to the next thing that is needed, once the dialog has let go of the
     // keyboard: a name for the sample.
     requestAnimationFrame(() => {
       if (focusIsNowhere()) goToField("Sample");
     });
+  };
+
+  const close = () => {
+    keepOperator();
+    onOperator();
   };
 
   // Which question comes first depends on whether anybody is here yet.
@@ -60,5 +65,5 @@ export function Launch({ changingOperator, onOperator }: { changingOperator: boo
   if (dataFolder !== null && shouldAskForDataFolder(dataFolder, folderDismissed || dataFolderDismissed(dataFolder))) {
     return <FolderDialog state={dataFolder} onClose={folderSettled} />;
   }
-  return asking && operators !== null ? <WhoIsMeasuring operators={operators} onChoose={choose} onClose={onOperator} /> : null;
+  return asking && operators !== null ? <WhoIsMeasuring operators={operators} onChoose={choose} onClose={close} /> : null;
 }
