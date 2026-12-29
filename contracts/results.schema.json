@@ -213,7 +213,7 @@
         },
         "RunFigure": {
           "additionalProperties": false,
-          "description": "The one number a run is listed by.\n\n``u`` is one standard uncertainty and ``u_is`` what of: the instrument's\naccuracy, the scatter about a line, both. ``sd`` is the spread of the\n``n`` readings, or of a film's spots. ``worked_out``: the file records no\nresult, and this one is from its rows.",
+          "description": "The one number a run is listed by.\n\n``u`` is one standard uncertainty and ``u_is`` what of: the instrument's\naccuracy, the scatter about a line, both. Where ``u_is`` names a ``k``,\n``u`` is that many of them: a test's result has the test's own. ``sd`` is the spread of the\n``n`` readings, or of a film's spots. ``worked_out``: the file records no\nresult, and this one is from its rows.",
           "properties": {
             "n": {
               "anyOf": [
@@ -735,7 +735,7 @@
         },
         "RunFigure": {
           "additionalProperties": false,
-          "description": "The one number a run is listed by.\n\n``u`` is one standard uncertainty and ``u_is`` what of: the instrument's\naccuracy, the scatter about a line, both. ``sd`` is the spread of the\n``n`` readings, or of a film's spots. ``worked_out``: the file records no\nresult, and this one is from its rows.",
+          "description": "The one number a run is listed by.\n\n``u`` is one standard uncertainty and ``u_is`` what of: the instrument's\naccuracy, the scatter about a line, both. Where ``u_is`` names a ``k``,\n``u`` is that many of them: a test's result has the test's own. ``sd`` is the spread of the\n``n`` readings, or of a film's spots. ``worked_out``: the file records no\nresult, and this one is from its rows.",
           "properties": {
             "n": {
               "anyOf": [
@@ -1164,7 +1164,7 @@
         },
         "RunFigure": {
           "additionalProperties": false,
-          "description": "The one number a run is listed by.\n\n``u`` is one standard uncertainty and ``u_is`` what of: the instrument's\naccuracy, the scatter about a line, both. ``sd`` is the spread of the\n``n`` readings, or of a film's spots. ``worked_out``: the file records no\nresult, and this one is from its rows.",
+          "description": "The one number a run is listed by.\n\n``u`` is one standard uncertainty and ``u_is`` what of: the instrument's\naccuracy, the scatter about a line, both. Where ``u_is`` names a ``k``,\n``u`` is that many of them: a test's result has the test's own. ``sd`` is the spread of the\n``n`` readings, or of a film's spots. ``worked_out``: the file records no\nresult, and this one is from its rows.",
           "properties": {
             "n": {
               "anyOf": [
