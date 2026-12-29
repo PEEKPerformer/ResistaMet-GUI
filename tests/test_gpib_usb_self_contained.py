@@ -11,10 +11,8 @@ One import outside that set is allowed by name: linux-gpib's Python binding,
 linux-gpib's. It must stay inside a ``try`` that catches ``ImportError``.
 """
 import ast
-import importlib.util
 import pathlib
 import sys
-import sysconfig
 from typing import Iterator, List, Optional, Tuple
 
 import pytest
@@ -27,21 +25,7 @@ OPTIONAL = ('gpib',)
 
 
 def _is_stdlib(top: str) -> bool:
-    names = getattr(sys, 'stdlib_module_names', None)  # Python 3.10+
-    if names is not None:
-        return top in names or top in sys.builtin_module_names
-    # Python 3.9: where the module would load from, without loading it.
-    if top in sys.builtin_module_names:
-        return True
-    spec = importlib.util.find_spec(top)
-    if spec is None or spec.origin is None:
-        return False
-    if spec.origin in ('built-in', 'frozen'):
-        return True
-    origin = pathlib.Path(spec.origin).resolve()
-    stdlib = pathlib.Path(sysconfig.get_paths()['stdlib']).resolve()
-    purelib = pathlib.Path(sysconfig.get_paths()['purelib']).resolve()
-    return stdlib in origin.parents and purelib not in origin.parents
+    return top in sys.stdlib_module_names
 
 
 def _module_name(path: pathlib.Path) -> str:
@@ -181,12 +165,3 @@ def test_the_check_catches(source, module, is_package, why):
 def test_the_check_allows(source, module, is_package):
     reasons = [violation(name, guarded) for _, name, guarded in imports(source, module, is_package)]
     assert reasons and all(reason is None for reason in reasons), reasons
-
-
-def test_the_python_3_9_standard_library_check_agrees(monkeypatch):
-    # sys.stdlib_module_names is new in 3.10; the suite also runs on 3.9.
-    tops = sorted({name.split('.')[0] for _, _, name, _ in _all_imports()} | {'pytest'})
-    with_names = {top: _is_stdlib(top) for top in tops}
-    monkeypatch.delattr(sys, 'stdlib_module_names', raising=False)
-    assert {top: _is_stdlib(top) for top in tops} == with_names
-    assert with_names['threading'] and with_names['errno'] and not with_names['pytest']

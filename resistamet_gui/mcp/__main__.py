@@ -39,7 +39,7 @@ def main(argv=None) -> int:
         from .client import Backend
         from .server import build_server
     except ImportError as exc:
-        print(f"The MCP server needs the 'mcp' extra (Python 3.10+): "
+        print(f"The MCP server needs the 'mcp' extra: "
               f"pip install -e \".[mcp]\" where the source is ({exc})", file=sys.stderr)
         return 2
 

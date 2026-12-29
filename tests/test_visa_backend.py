@@ -368,8 +368,6 @@ class TestReportDiagnosis:
 
 @pytest.fixture
 def prologix():
-    # Python 3.9 resolves a pyvisa-py that predates its Prologix support.
-    pytest.importorskip('pyvisa_py.prologix')
     adapter = FakePrologix()
     yield adapter
     adapter.close()
@@ -580,9 +578,9 @@ class TestInstrumentUsesTheChoice:
 class TestNiUsbExtensionDegrades:
     """Opening a ResourceManager must not depend on the NI USB driver loading.
 
-    pyvisa-py 0.8 requires Python 3.10; on 3.9 pip resolves an older release
-    whose Session API the session module is not written against, and a lab PC
-    may have no libusb at all. Either way the app still opens a bus.
+    A lab PC may have no libusb, or a pyvisa-py whose Session API is not the
+    one the session module is written against. Either way the app still opens
+    a bus.
     """
 
     def test_install_survives_a_session_module_that_cannot_import(self, monkeypatch):

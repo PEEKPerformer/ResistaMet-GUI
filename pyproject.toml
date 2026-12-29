@@ -14,7 +14,7 @@ authors = [
 maintainers = [
     { name = "Brenden Ferland", email = "brendenferland@gmail.com" },
 ]
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 keywords = [
     "electrical-measurement",
     "four-point-probe",
@@ -39,7 +39,6 @@ classifiers = [
     "Operating System :: POSIX :: Linux",
     "Operating System :: MacOS",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -50,7 +49,8 @@ classifiers = [
 ]
 dependencies = [
     "pyvisa>=1.11.0",
-    "pyvisa-py>=0.5.0",
+    # What gpib_usb registers with it needs the Session API of 0.8.
+    "pyvisa-py>=0.8",
     "numpy>=1.19.0",
     "pyserial>=3.4",
     "pydantic>=2.0",
@@ -77,10 +77,10 @@ usb = [
 ]
 # The MCP server (resistamet-mcp), through which an AI agent drives a running
 # backend. It uses the HTTP client the SDK already brings, httpx2, rather than
-# a second one. The SDK needs Python 3.10+.
+# a second one.
 mcp = [
-    "mcp>=2,<3; python_version >= '3.10'",
-    "httpx2>=2.10; python_version >= '3.10'",
+    "mcp>=2,<3",
+    "httpx2>=2.10",
 ]
 
 [project.scripts]
