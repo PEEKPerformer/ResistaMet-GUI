@@ -118,6 +118,8 @@ class MeasurementSession:
         self._recovering: Optional[output_marker.Marker] = None
         #: The address of the current (or last) run, for _record.
         self._run_address = ''
+        #: How often a stop was asked for, whether or not there was a run.
+        self._stops = 0
 
     def outputs_in_doubt(self) -> List[output_marker.Marker]:
         """The outputs that may be on with nobody in charge of them.
@@ -256,7 +258,12 @@ class MeasurementSession:
         process holds the instrument, and ``ValueError`` when the strict
         resolver rejects the request or the spot — a run that cannot be
         described should never reach the instrument.
+
+        This can take seconds: an identify is waited for, and an instrument that
+        is being let go of. A stop, or the end of the program, asked for in them
+        holds for this run: it ends before it opens anything.
         """
+        stops = self._stops
         if test is None:
             resolved = resolve_run_settings(profile, mode, overrides or {}, strict=True)
         elif test.mode != mode:
@@ -327,6 +334,10 @@ class MeasurementSession:
             self._control, self._run, self._thread, self._test = control, run, thread, named
             self._emitter = emitter
             self._records[run_id] = RunRecord()
+            # After self._control is set, as _end_run counts before it looks there:
+            # one of the two sees the other.
+            if self._stops != stops:
+                control.finish('user_stop')
 
         try:
             thread.start()
@@ -358,7 +369,9 @@ class MeasurementSession:
 
     def _end_run(self, end: Callable[[Any, RunControl], None]) -> None:
         """A stop is for the run that is going when it is asked for. One that
-        waits here while that run ends and another begins leaves the other alone."""
+        waits here while that run ends and another begins leaves the other alone.
+        A start that is under way is answered for in start()."""
+        self._stops += 1
         control = self._control
         if control is None:
             return

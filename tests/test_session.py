@@ -109,6 +109,35 @@ class TestStateMachine:
         assert _wait_for(lambda: session.state == 'idle')
         assert sink.of_type('run_ended')[0].payload['ok'] is True
 
+    @pytest.mark.parametrize('leave', ['stop', 'abort', 'close'])
+    def test_a_stop_meanwhile_holds_for_that_run(self, session, sink, identifying, profile,
+                                                 fake_rm, monkeypatch, leave):
+        """There was no run to stop, so the output came on all the same: after the
+        stop, or with the window closed and the program on its way out."""
+        waits, wait = threading.Event(), session._wait_for_identify
+        monkeypatch.setattr(session, '_wait_for_identify', lambda: (waits.set(), wait()))
+        with ThreadPoolExecutor(1) as pool:
+            start = pool.submit(session.start, _four_point(profile), 'four_point', 'wafer1', 'alice')
+            assert waits.wait(5.0)
+            getattr(session, leave)()
+            identifying.set()
+            start.result(timeout=5.0)
+        assert _wait_for(lambda: session.state == 'idle')
+        assert fake_rm.opened[1:] == []         # the first is the identify's
+        ended = sink.of_type('run_ended')[0].payload
+        assert (ended['reason'], ended['ok']) == ('user_stop', False)
+
+    def test_a_stop_while_it_waits_for_the_instrument_holds_too(self, session, sink, fake_rm,
+                                                               profile, monkeypatch):
+        """Another program was just letting go of it."""
+        from resistamet_gui.session.instrument_lock import HeldInstrument
+        monkeypatch.setattr(manager, 'HeldInstrument', lambda address: (
+            session.stop(), HeldInstrument(address))[-1])
+        session.start(_four_point(profile), 'four_point', 'wafer1', 'alice')
+        assert _wait_for(lambda: session.state == 'idle')
+        assert fake_rm.opened == []
+        assert sink.of_type('run_ended')[0].payload['reason'] == 'user_stop'
+
     def test_but_not_for_ever(self, session, identifying, profile, monkeypatch):
         monkeypatch.setattr(manager, 'IDENTIFY_WAIT_S', 0.05)
         with pytest.raises(SessionBusy, match='identifying'):
