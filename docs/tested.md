@@ -49,7 +49,7 @@ Of the [tests](tests.md), *Film sheet resistance* has run on an instrument. The 
 | Output off after Stop, at the end of a run, and when the window is closed during a run or in the middle of a sweep leg | **Instrument**, 2400 and 2420: asked with `:OUTP?` |
 | Output read back as off before a van der Pauw run asks for new wiring | **Instrument**, both |
 | Overvoltage protection when a sense lead is off | **Instrument**, both, with a multimeter: 20.04 V under a protection of 20 V (2400), 5.99 V under 6 V (2420) |
-| A 4-wire resistance run in auto range with its sense leads off, where no protection is set | Not tested. [Connect the sense leads first](concepts.md#touch-safety-warning) |
+| A 4-wire resistance run in auto range with its sense leads off, where no protection is set | Not tested. The app takes the most the model can give for what may come, and [asks first](concepts.md#touch-safety-warning) |
 | A fault at any command of a run: no answer, a wrong answer, a lost link, a power cut | Simulator, 16 000 runs: the output was off at the end, or the app said that it may be on |
 | The question before 30 V and more | **Instrument**, 2420 on Windows, September 2026. The voltage itself was not put on a sample |
 | Power cut, crash of the program, cable pulled out | Cable: **instrument**, on a Mac. The others: simulator. The output can stay on, also when a laptop goes to sleep. [What to do](troubleshooting.md#the-output-may-still-be-on) |

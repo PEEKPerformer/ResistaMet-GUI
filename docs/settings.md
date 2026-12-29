@@ -14,7 +14,7 @@ The names in `code font` are the ones in `config.json`, in the [API](api.md) and
 
 | Setting | Default | What it does |
 |---|---|---|
-| **Address** (`gpib_address`) | `GPIB0::24::INSTR` | Where the instrument is. **Find instruments** lists what VISA sees; **Use** asks an address and stores it when something answers |
+| **Address** (`gpib_address`) | `GPIB0::24::INSTR` | Where the instrument is. **Find instruments** lists what is plugged into this computer; **Use** asks an address and stores it when something answers. Type the address of an instrument on Ethernet: `TCPIP0::<host>::INSTR` |
 | **VISA** (`visa_library`, under **More**) | Automatic | Which VISA library opens the connection: **Automatic**, **NI-VISA** or **pyvisa-py**. Automatic takes NI-VISA when it is installed. On a Mac with NI-VISA choose pyvisa-py. [More](gpib.md) |
 | **Prologix interface** (`gpib_interface`, under **More**) | none | The adapter's own resource name. [An instrument behind one cannot be used yet](gpib.md#current-limitation-a-run-does-not-connect-through-it-yet) |
 | **Terminals** (`terminals`) | as on the instrument | Where the leads of each measurement are, front or rear. Chosen beside **Start** on the measurement's page; shown here, with a key to undo all. 2400 series only |
@@ -32,7 +32,7 @@ One page for each of the six.
 | **Current** (`res_test_current`) | 1 mA | 0.1 µA to 3 A | The current, when the range is fixed |
 | **Voltage limit** (`res_voltage_compliance`) | 5 V | 0.1 to 200 V | The most voltage the instrument may use, when the range is fixed |
 | **Leads** (`res_measurement_type`) | 2-wire | 2-wire, 4-wire | [Which to take](concepts.md#2-wire-vs-4-wire) |
-| **Auto range** (`res_auto_range`) | on | | The instrument chooses the current and the limit by itself, and the two above are not used |
+| **Auto range** (`res_auto_range`) | on | | The instrument chooses the current and the limit by itself, and **Current** and **Voltage limit** are not used. In 4-wire the app [asks before it starts](desktop.md#the-question-about-the-voltage) |
 | **Offset compensation** (`res_offset_comp`) | on | | [Takes thermal voltages out](concepts.md#enhanced-r-mode), at half the speed |
 | **Cable null** (`res_cable_null`) | 0 Ω | 0 or more | Taken off every 2-wire reading. Better [measured than typed](desktop.md#cable-null) |
 
@@ -162,7 +162,7 @@ The most that a run started by an AI agent may put on the sample. One set for ea
 
 | Setting | Default | |
 |---|---|---|
-| **Most voltage** (`max_voltage_v`) | 30 V | Sourced, or allowed as a limit |
+| **Most voltage** (`max_voltage_v`) | 30 V | Sourced, or allowed as a limit. In a 4-wire run, [what it can reach](concepts.md#touch-safety-warning) if a sense lead comes off |
 | **Most current** (`max_current_a`) | none | Sourced, or allowed as a limit |
 | **Most power** (`max_power_w`) | none | Voltage times current |
 

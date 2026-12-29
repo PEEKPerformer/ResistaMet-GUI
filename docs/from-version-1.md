@@ -56,7 +56,10 @@ These change what the instrument does or what number you get.
 | **Four-point, the current found before the run** | On by default in 1.13 | Off until you switch it on. It asks instead of measuring at a limit |
 | **Current reversed, and another resistance found** | The mean of the two, like any result | A warning. When at least half of the readings disagree there is no result |
 | **Van der Pauw** | A reading at the voltage limit, or swapped sense leads, gave an ordinary result | The wiring is asked for again, and such a run has no valid result |
-| **Van der Pauw, uncertainty** | Took the difference between the wirings of a long sample for scatter | Compares only wirings that must agree |
+| **Van der Pauw, uncertainty** | Took the difference between the wirings of a long sample for scatter, and the current for exact | Compares only wirings that must agree, and has the accuracy of the current in it |
+| **Current reversed, uncertainty** | Contained the zero error of the voltage range, which reversing cancels | Without it. The ± of a small voltage is far smaller |
+| **Resistance without offset compensation, uncertainty** | Took the current for measured | Takes the accuracy of the current that is set: up to 3 times larger |
+| **ρ of silicon outside 18 to 28 °C** | Corrected with numbers that do not hold there | No ρ and no σ. Rs as before |
 | **Sweep downwards** (direction *Down*) | The instrument refused the step and took a very small one | The step you set |
 | **Sweep, changing the source** | The numbers stayed: 0 to 1 V became 0 to 1 A | Range, step and limit are set to [a safe start](settings.md#i-v-sweep-compliance) |
 | **Sweep, delay at each point** | The instrument's own delay was used instead of yours | Your delay |
@@ -66,6 +69,7 @@ These change what the instrument does or what number you get.
 | **A setting the instrument refuses** | The run went on with another value | The run does not start |
 | **4-wire runs that set a current or sweep a voltage** | No overvoltage protection | The instrument's own protection is set just above your limit, for the case that a sense lead comes off |
 | **The question about a hazardous voltage** | "Don't show again" was for good, at any voltage | Until midnight, and up to the voltage you answered for. To work above 30 V every day, raise the threshold in **Settings ▸ Voltage warning** |
+| **4-wire resistance with auto range** | The question went by the voltage limit, which auto range does not use | Asks first, on every model but the 2401: if a sense lead comes off, the voltage can go as high as the instrument can, 210 V on a 2400. [More](desktop.md#the-question-about-the-voltage) |
 
 Every setting is also read back from the instrument before the output comes on ([what is verified](concepts.md#what-is-verified)).
 
@@ -226,9 +230,10 @@ This version took the two numbers of a reading in the wrong order: voltage and c
 ### Also worth a look
 
 - **Runs with the current reversed** (four-point in delta mode, van der Pauw). If the two directions disagree in the file (`V_plus` against `V_minus`, `V_pos` against `V_neg`), [one of three things](troubleshooting.md#the-two-directions-of-the-current-disagree) was wrong. Version 1 did not say so.
-- **Resistance at a limit** (every version up to 1.13.2). Such rows say `OK`. The sign is one and the same number in row after row: the top of a range, such as 2100 Ω or 2.11e+08 Ω, or from 1.10.0 on a `V_meas` at the limit you had set. The true resistance is higher than the file says. Leave these rows out.
+- **Resistance at a limit** (every version up to 1.13.2). Most such rows say `OK`. The sign is one and the same number in row after row: the top of a range, such as 2100 Ω or 2.11e+08 Ω, or from 1.10.0 on a `V_meas` at the limit you had set. The true resistance is higher than the file says. Leave these rows out.
 - **Current source, 1.2.0.** The voltage was always read at the 4-wire sense terminals. If only two leads were connected, it means nothing.
 - **Four-point numbers read off the screen, or from *Export Summary*** (1.7.0 to 1.13.2). They left out the ASTM F84 corrections, so with a size or a silicon temperature entered they differ from the rows of the file, which have them. They also counted readings at the voltage limit.
 - **Four-point ρ of exactly 0** means that no thickness was entered. Rs is right.
+- **ρ of silicon that was not at 18 to 28 °C** (1.9.0 to 1.13.2), with its temperature entered. The numbers of ASTM F84 hold for 18 to 28 °C only, and the correction went on beyond them: the further away, the worse. The temperature is not in the file. Rs is right, except for the faults above.
 - **Sweeps with the direction *Down*** (1.4.0 to 1.13.2). The points are not the ones in the header. A voltage sweep shows it in its voltage column; a current sweep has to be measured again. In every sweep of these versions the delay in the header was not used.
 - **Van der Pauw uncertainty** (1.10.0 to 1.13.2) of a sample that is not square is too large: it took the spread of all four wirings, and on such a sample they differ. The sheet resistance is right.

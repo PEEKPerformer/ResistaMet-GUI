@@ -207,7 +207,15 @@ A spot *near* an edge runs with a warning, for example *5.8 tip spacings from th
 
 ### Start cannot be pressed
 
-It has a dashed outline then, and the reason stands beside it. Press the reason to go to the field it speaks of.
+It has a dashed outline then, and the reason stands beside it. Press the reason to go to the field it speaks of. *Settings: being stored* is over by itself; with the settings on a slow drive it takes some seconds.
+
+### The app asks about 210 V, and I measure a small resistor
+
+**You see:** *210 V on the leads … if a sense lead comes off*. On a 2420 it is 63 V.
+
+**Why:** the run is 4-wire with **Range** on Auto. If a sense lead comes off, the instrument no longer holds its limit, and in Auto it has no overvoltage protection. The number is the most it can give, not what the resistor gets.
+
+**Do this:** connect both sense leads and press **Turn on**. Or choose **Fixed** and type a current and a voltage limit: up to 17 V the app does not ask. You can also choose not to be asked about lost sense leads again today.
 
 ## The program
 

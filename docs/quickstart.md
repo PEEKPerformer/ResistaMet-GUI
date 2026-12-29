@@ -52,7 +52,7 @@ After some seconds press **Stop**, at the top right. It is there on every screen
 
 You see the mean of all readings, their scatter, and the file. **Open folder** shows it. It opens in Excel or Origin: the lines with `#` say how it was measured, then comes the table, and the results are at the end. [What is in it](outputs.md)
 
-Compare the number with the resistor. Two test leads add some tenths of an ohm. To leave them out, connect **4-WIRE SENSE HI** and **LO** to the resistor as well and choose **4-wire**. [Why](concepts.md#2-wire-vs-4-wire)
+Compare the number with the resistor. Two test leads add some tenths of an ohm. To leave them out, connect **4-WIRE SENSE HI** and **LO** to the resistor as well and choose **4-wire**. [Why](concepts.md#2-wire-vs-4-wire) In Auto the app then asks before it starts: if a sense lead comes off, the voltage can go as high as the instrument can, 210 V on a 2400. With **Range** on **Fixed** it does not ask.
 
 ### 7. The next one
 

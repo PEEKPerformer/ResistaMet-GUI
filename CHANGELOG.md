@@ -46,15 +46,15 @@ Coming from 1.13.2: read [Before you upgrade](#before-you-upgrade) here and [Com
 | Four-point, after 1.13 looked for the current itself | In most such runs Rs lower: by a third over 20 readings, by a sixth over 50 | V is divided by the current that was set. It was divided by the current the instrument sends back, which is late after the search |
 | Four-point, round sample with a diameter below 10 tip spacings | Rs lower: 4 % at 8 spacings, 12 % at 6, 19 % at 5, 30 % at 4 | The size correction stopped at the end of the ASTM table |
 | Current source, sweep of a current | Nothing, as far as we have seen | V is divided by the current that was set here too |
-| The ± of a van der Pauw result | 2.3 for 2.2 Ω/□ at 3083 Ω/□ and 0.5 mA; far smaller for small voltages | The accuracy of the current is in it, and each wiring counts as much as it does in the result. The zero error of the voltage range is not: it cancels when the current is reversed |
 | Four-point, square or rectangular sample | Up to 1.8 % | The exact formula, not straight lines between the rows of the printed table, three of which were wrong |
 | Four-point with a size and no thickness | A number, where there was none | Rs does not need the thickness |
-| The ± of a four-point spot with the current reversed | Smaller: 1.6 for 14 Ω/□ at 3083 Ω/□ and 0.1 mA; the smaller the voltage, the more | The zero error of the voltage range cancels when the current is reversed. It was counted all the same |
 | ρ of n-type silicon at 25 to 35 Ω·cm and p-type above 100 Ω·cm, corrected to 23 °C | At most 0.012 % | Every row of ASTM F84 Table 5 is used |
-| The ± of a four-point spot whose voltage is near the noise | Smaller or larger, at random before | It is the mean of what the readings have. It was the mean times a ratio that has no end near zero |
 | Resistance at the voltage limit, fixed range | No longer counted | The rows said `OK` with a resistance that was too low |
-| The ± of a resistance without offset compensation | Larger: 0.53 for 0.44 Ω at 680 Ω and 1 mA, up to 3 times for the smallest currents of a range | It has the accuracy of the current that is set. It had that of a measured one, and this current is not measured |
 | Mean of any run with readings at a limit or past the range | Without them | They are the limit, not the sample |
+| The ± of a van der Pauw result | 2.3 for 2.2 Ω/□ at 3083 Ω/□ and 0.5 mA; far smaller for small voltages | The accuracy of the current is in it, and each wiring counts as much as it does in the result. The zero error of the voltage range is not: it cancels when the current is reversed |
+| The ± of a four-point spot with the current reversed | Smaller: 1.6 for 14 Ω/□ at 3083 Ω/□ and 0.1 mA; the smaller the voltage, the more | The zero error of the voltage range cancels when the current is reversed. It was counted all the same |
+| The ± of a four-point spot whose voltage is near the noise | Smaller or larger, at random before | It is the mean of what the readings have. It was the mean times a ratio that has no end near zero |
+| The ± of a resistance without offset compensation | Larger: 0.53 for 0.44 Ω at 680 Ω and 1 mA, up to 3 times for the smallest currents of a range | It has the accuracy of the current that is set. It had that of a measured one, and this current is not measured |
 
 ### Numbers and uncertainties
 
@@ -62,7 +62,7 @@ Coming from 1.13.2: read [Before you upgrade](#before-you-upgrade) here and [Com
 - The mean of a film's spots has an uncertainty: their spread and the instrument's accuracy. [How](docs/concepts.md#uncertainty-instrument-vs-statistical-vs-combined)
 - The uncertainty of a van der Pauw result compares only wirings that must agree. It was too large for every sample that is not square.
 - The uncertainty of a four-point result takes the accuracy of the sourced current, not that of measuring one.
-- With auto range off, the uncertainty is that of the range in use. It was that of the smallest range the reading would fit.
+- With auto range off, the uncertainty is that of the range in use, in every measurement but Resistance. It was that of the smallest range the reading would fit.
 - The uncertainties for the 2425, 2430 and 2450 come from those models' own specifications. They came from the 2420 and the 2400.
 - With offset compensation below 1 NPLC, the uncertainty includes what the datasheet adds for speed.
 - Without a thickness, ρ is empty. Every version so far wrote it as 0.
@@ -111,6 +111,7 @@ The [format is now 3.0](docs/outputs.md#what-changed-between-format-versions). A
 - An output that may still be on is remembered over a crash or a restart, and shown until it is off.
 - 4-wire runs that source a current, and 4-wire sweeps of a voltage, set the instrument's overvoltage protection, because a lost sense lead takes the output past its limit. [How far](docs/concepts.md#touch-safety-warning)
 - The question about a hazardous voltage goes by the settings of the run. It went by the last saved ones, so a changed tab could start above 30 V without a word. In auto range it goes by the 21 V that the instrument allows itself.
+- A 4-wire run is judged by the voltage it can reach if a sense lead comes off. That is its overvoltage protection, or where it sets none the most the model has. So **4-wire resistance in auto range now asks before it starts**: 210 V on a 2400, 63 V on a 2420. [When it asks](docs/desktop.md#the-question-about-the-voltage)
 - Measuring the cable null always turns the output off again; a failed reading could leave it on. An open circuit is not taken for a null.
 - A van der Pauw reading that cannot be right is asked for again while the leads are at hand, and any wiring can be measured again.
 - Terminals at the front or the rear can be chosen for each measurement, without the key on the instrument. Version 1 always measured at the front.
@@ -137,7 +138,7 @@ The [format is now 3.0](docs/outputs.md#what-changed-between-format-versions). A
 
 - [Tests](docs/tests.md): seven measurements made ready for a purpose, from film sheet resistance to a check against a known resistor. Each brings its settings with the reason and calculates its result. You can save your own.
 - [Four-point](docs/desktop.md#four-point-probe) is built around the film and its spots: five- and nine-point patterns, a map, a spot left out with a reason, and a table and figure to export.
-- [Results](docs/desktop.md#results) lists every run with what it came out at and what is doubtful about it, back to August 2025. Runs can be searched, compared and exported. A file that was changed after its run says so.
+- [Results](docs/desktop.md#results) lists every run with what it came out at and what is doubtful about it, back to August 2025. Where a file of version 1 shows that its number is off, the number has a remark. Runs can be searched, compared and exported. A file that was changed after its run says so.
 - Values can be typed with their unit: `2 mA`, `100u`. The first **Thickness** needs one, `150 nm` or `525 um`. It was in µm for four-point and in cm for van der Pauw.
 - [Settings](docs/settings.md) are stored as you make them, with Undo. Every setting that a run uses has a field.
 - Files go to `Documents/ResistaMet`, or to a [folder you choose](docs/desktop.md#the-data-folder).

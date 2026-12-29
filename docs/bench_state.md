@@ -21,7 +21,7 @@ python scripts/bench_state.py GPIB0::24::INSTR --ohms 470 --out bench_2420
 | settings | a run, and a cable null, at the rear terminals | The leads can stay at the rear for both | **Stops a release**: the next run would turn its output on at the front |
 | settings | `*ESR?` and refused level | Late refusals are found at the end of a run | `still_holds` has to ask `:SYST:ERR?` instead |
 | settings | changing the sense mode turns the output off | A sense change in mid-run shows as a read error, not as a wrong number | It shows as `STATE_MISMATCH` |
-| settings | every overvoltage protection; `*RST` | The steps of the manual are the model's, and the next run starts without one | A step reads back as another one: correct `protection_steps`. Until then a 4-wire voltage sweep does not start on that model |
+| settings | every overvoltage protection; `*RST` | The steps of the manual are the model's, and the next run starts without one | A step reads back as another one: correct `protection_steps`. Until then a 4-wire run that sets this step does not start on that model |
 | hands | LOCAL, with no error bit beside it | A press while the leads are moved is recorded, and the run goes on | If settings moved, the detail says which: those belong in the check after LOCAL |
 | hands | LOCAL and 2-wire | A run stops before its output comes on | |
 | hands | power cycle | Told apart from a setting that moved | |
@@ -43,7 +43,7 @@ Only with `--only sense`, about three minutes, and only for somebody who stays w
 | a 4-wire voltage sweep under the protection | The protection does not disturb a healthy sweep | Send the folder; the step needs more room |
 | 25 V (7.5 V) asked for under a protection of 20 V (6 V) | The voltage a run is judged by is the right one. The 2400 stopped at 20.04 V on a multimeter, with bit 4 set | **Stops a release**: a run would be judged by a voltage it can exceed |
 | a voltage source without its leads | It stays under the protection whatever the sense leads pick up | **Stops a release** |
-| a current source without its leads | It stays under the protection | The runs with a 4-wire current source need the protection as well |
+| a current source without its leads | It stays under the protection | **Stops a release**, for the same reason |
 | with SENSE HI off, what comes on the resistor | A note. The manual (2-7) has the output rise until a limit holds it; the 2400 put 32 mV on 680 Ω for 10 mV asked | |
 
 The table `BENCH_SEEN` matters less than it did: where a status word is in doubt, the run asks the instrument for the setting itself, once, and believes that.
@@ -74,8 +74,9 @@ A MODEL 2400 (firmware C30) and a MODEL 2420 (C30), 680 Ω, 4-wire, FRONT termin
 ## Still open, for the next time at a bench
 
 1. **A swept current**, ±50 mA through a resistor, up and back, with the averaging filter off and on, on a 2400 and a 2420. The resistance has to be the one of the Resistance screen. The same with a swept voltage.
-2. **4-wire resistance in auto range with the sense leads off.** How far does the output go, and does auto ohms take an overvoltage protection? Until that is known, [no protection is set there](concepts.md#touch-safety-warning).
-3. **A four-point run with a limit of 25 V on a 2400, sense leads off.** Does it reach its protection of 40 V?
+2. **4-wire resistance in auto range with the sense leads off.** How far does the output go, and does auto ohms take an overvoltage protection? Until that is known, no protection is set there, and [the app asks first](concepts.md#touch-safety-warning).
+3. **A four-point run with a limit of 25 V on a 2400, sense leads off.** Does it reach its protection of 40 V, by which it is judged?
 4. Can the OUTPUT key turn the output **on** while the computer has the instrument, or only off?
 5. `:OUTP?` right after the `*RST` that clears an output left on. The run takes it for off without asking.
 6. The instrument switched off in the middle of a slow sweep leg: does the app say within half a minute that the output may be on?
+7. **The range in Resistance with a fixed range.** 10 Ω at 1 mA without offset compensation, once with a limit of 5 V and once with 0.1 V: what do `:SENS:VOLT:RANG?` and the two readings say? If the wide range is kept, [the ± is too small](concepts.md#uncertainty-instrument-vs-statistical-vs-combined).

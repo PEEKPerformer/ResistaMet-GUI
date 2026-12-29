@@ -155,7 +155,9 @@ From the keyboard: the arrow keys go through the runs, right and left open and c
 
 ![The question before 60 V goes on the leads](screenshots/voltage_question.png)
 
-A run that is set to put 30 V or more on the leads asks before its output comes on. The number is often the voltage limit and not the value you source. A 4-wire run whose sense leads are off [can go above its limit](concepts.md#touch-safety-warning), so connect them before you start.
+A run that is set to put 30 V or more on the leads asks before its output comes on. The number is often the voltage limit and not the value you source.
+
+In a 4-wire run it is the voltage the leads can reach **if a sense lead comes off**, and the question says so. Mostly that is the overvoltage protection, 20 V on a 2400 for a limit of 5 V, and the app does not ask. Resistance with **Range** on Auto sets no protection. There it is the most the instrument has, 210 V on a 2400 and 63 V on a 2420, and the app asks. With **Range** on Fixed it does not, up to a limit of 17 V. On a 2450 every 4-wire run asks. [Which voltage counts](concepts.md#touch-safety-warning)
 
 **Do not start** ends the run. **Turn on** starts it. Neither Enter nor Escape answers. You can choose not to be asked again today, up to the voltage that is named; a run that can reach more asks all the same. **Settings ▸ Voltage warning** has the threshold, and shows when you are not being asked.
 
