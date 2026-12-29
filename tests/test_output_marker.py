@@ -19,6 +19,7 @@ import pytest
 from resistamet_gui import output_marker
 from resistamet_gui._simulator import FakeKeithley
 from resistamet_gui.constants import DEFAULT_SETTINGS
+from resistamet_gui.file_lock import lock
 from resistamet_gui.instrument import Keithley2400
 from resistamet_gui.session.emitter import ListSink
 from resistamet_gui.session.instrument_lock import InstrumentBusy, hold_instrument, lock_path
@@ -142,6 +143,14 @@ class TestWhoseOutputItIs:
         with hold_instrument(ADDRESS):
             assert _left_on() == []
         assert _left_on() == [ADDRESS]
+
+    def test_somebody_else_who_asks_does_not_hide_it(self, crashed, monkeypatch):
+        """To ask is to take the lock for a moment. Two windows that asked at once
+        were both told now and then that the output was in good hands."""
+        with open(lock_path(ADDRESS), 'a+') as other:
+            lock(other)
+            monkeypatch.setattr(time, 'sleep', lambda seconds: seconds and other.close())
+            assert _left_on() == [ADDRESS]
 
     def test_a_process_that_was_killed_leaves_it(self, tmp_path, monkeypatch):
         """And the simulator's outputs are kept apart from the bench's."""

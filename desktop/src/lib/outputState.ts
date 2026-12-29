@@ -88,13 +88,13 @@ export function outputOf(facts: OutputFacts): Output {
       const ago = reading === null ? "contact lost" : `was on ${formatElapsed((now - reading.at) / 1000)} ago`;
       return { state: "unknown", detail: ago, mayBeOn: true };
     }
-    // A run's first question comes before it has touched the instrument: it
-    // has turned nothing on, and nothing off that was left on.
-    // Later ones come once the instrument has confirmed that it is off again.
-    if (status!.state === "awaiting_prompt" && energized) return offAt === null ? { state: "off", readBack: null, asked: true } : { state: "off", readBack: clockTime(offAt) };
-    if (status!.state === "awaiting_prompt" && !inDoubt) return { state: "off", readBack: null };
+    const waiting = status!.state === "awaiting_prompt";
+    // Asked in mid-run, once the instrument has confirmed that it is off again.
+    if (waiting && energized) return offAt === null ? { state: "off", readBack: null } : { state: "off", readBack: clockTime(offAt) };
     if (energized) return on(facts);
-    if (!inDoubt) return unconnected(facts, true);
+    // A run's first question comes before it has touched the instrument, which
+    // is as it was before the run: below.
+    if (!waiting && !inDoubt) return unconnected(facts, true);
   }
   if (inDoubt) return { state: "unknown", detail: "not confirmed off", mayBeOn: true };
   if (lost) return { state: "unknown", detail: "no contact", mayBeOn: false };

@@ -1,7 +1,8 @@
 import logging
 import re
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
-from typing import Any, Dict, NamedTuple, Optional, Tuple
+from typing import Any, Dict, Iterator, NamedTuple, Optional, Tuple
 
 import pyvisa
 
@@ -212,6 +213,26 @@ class Keithley2400(VisaInstrument):
         #: A query was given up, and its answer may still come.
         self._late_answer = False
 
+    @contextmanager
+    def _briefly(self) -> Iterator[None]:
+        """The session's own timeout, for all but a reading: one of a slow sweep
+        leg is given many minutes, and an instrument that had stopped answering
+        in it was given as long again to say whether its output is off."""
+        given = self.dev.timeout
+        if given <= self.timeout:
+            yield
+            return
+        self.dev.timeout = self.timeout
+        try:
+            yield
+        finally:
+            self.dev.timeout = given
+
+    def clear(self) -> None:
+        """Device clear: ends whatever the instrument is doing, a sweep leg too."""
+        with self._briefly():
+            self.dev.clear()
+
     def _drop_late_answer(self) -> None:
         """Device clear after a query that was given up.
 
@@ -224,7 +245,7 @@ class Keithley2400(VisaInstrument):
         if self._late_answer:
             self._late_answer = False
             try:
-                self.dev.clear()
+                self.clear()
             except Exception as exc:
                 logger.warning("no device clear after a query without an answer: %s", exc)
 
@@ -234,7 +255,8 @@ class Keithley2400(VisaInstrument):
             # Before it is sent: a program that dies here must be found to
             # have left the output on, not the other way round.
             output_marker.set_on(self.resource_str)
-        result = super().write(cmd)
+        with self._briefly():
+            result = super().write(cmd)
         if cmd.strip().upper() == '*RST':
             self.sent.clear()
         setting = split_setting(cmd)
@@ -248,7 +270,8 @@ class Keithley2400(VisaInstrument):
             now = steady_clock()
             self.under_way = UnderWay(now, now + self.reading_time_s, now + self.dev.timeout / 1000)
         try:
-            reply = super().query(cmd)
+            with nullcontext() if cmd == ':READ?' else self._briefly():
+                reply = super().query(cmd)
         except pyvisa.errors.VisaIOError:
             self._late_answer = True
             raise
@@ -287,12 +310,16 @@ class Keithley2400(VisaInstrument):
         Returns a :class:`ModelSpec` for documented 2400-family members,
         or ``None`` if the model number is not in the known table — in
         which case callers should proceed with conservative defaults
-        rather than refusing to operate.
+        rather than refusing to operate. An answer that is lost or broken
+        does not undo an earlier one: an unknown model is reset to its front
+        terminals, and is not asked for its settings or its output.
         """
+        before = self.attempt.identity
         try:
-            return parse_model_from_idn(self.idn())
+            spec = parse_model_from_idn(self.idn())
         except Exception:
-            return None
+            spec = None
+        return spec or parse_model_from_idn(before or '')
 
     def setup_sweep(self, source_func: str, start: float, stop: float, step: float,
                      compliance: float, nplc: float, source_delay: float = 0.0):

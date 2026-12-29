@@ -178,7 +178,7 @@ test("a voltage typed above the silenced one is asked about, also by the click t
   await typeOver(app, "Voltage", "61");
   await pressStart(app);
   await expect(app.dialog.getByRole("button", { name: "Turn on 61 V" })).toBeVisible();
-  await expect(app.runBar).toContainText(/Output, until you answer\s*Off/);
+  await expect(app.runBar).toContainText(/Output, read back [\d:]+\s*Off/);
   expect(await state(backend)).toBe("awaiting_prompt");
   await app.answerPrompt("Do not start");
   await expect.poll(() => state(backend)).toBe("idle");

@@ -125,9 +125,12 @@ def select_after_reset(keithley, spec: Optional[ModelSpec],
     if terminals is not None and terminals not in _TERMINALS:     # config edited by hand
         raise ValueError(f"The terminals are 'front' or 'rear', not {terminals!r}.")
     known = spec is not None and spec.family == '2400'
-    if known and terminals is None and keithley.query(
-            ":ROUT:TERM?").strip().upper().startswith('REAR'):
-        terminals = 'rear'
+    if known and terminals is None:
+        answer = keithley.query(":ROUT:TERM?").strip()
+        if answer.upper()[:4] not in _TERMINALS.values():
+            raise ValueError(f"The instrument does not say which terminals are selected "
+                             f"(:ROUT:TERM? {answer!r}).")
+        terminals = 'rear' if answer.upper().startswith('REAR') else None
     keithley.write("*RST"); time.sleep(0.5)
     keithley.write("*CLS")
     if not known or terminals is None:

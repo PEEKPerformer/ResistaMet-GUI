@@ -357,6 +357,25 @@ def test_the_output_is_confirmed_off_after_a_read_that_ended_the_run(run, mode):
     assert not outcome.ended['ok'] and outcome.ended['output_verified']
 
 
+@pytest.mark.parametrize('mode, settings', [('source_v', {}), ('vdp', {}), ('sweep', SWEEP)])
+def test_only_a_reading_is_waited_for_as_long_as_a_reading_takes(run, mode, settings):  # noqa: F811
+    """An instrument that no longer answered was given as long for each question
+    and command that turns its output off and finds out whether it is: 7 s at
+    10 PLC averaged ten times, in a sweep the time of a whole leg."""
+    given = {'reading': set(), 'other': set()}
+
+    def before(dev):
+        for name in ('write', 'query'):
+            def noted(cmd, real=getattr(dev, name)):
+                given['reading' if cmd == ':READ?' else 'other'].add(dev.timeout)
+                return real(cmd)
+            setattr(dev, name, noted)
+    outcome = run(mode, before=before, nplc=10.0, filter_enabled=True, filter_count=10, **settings)
+    assert outcome.ended['output_verified'] is True
+    assert min(given['reading']) > 7000
+    assert given['other'] == {5000}
+
+
 def test_the_local_key_changes_one_setting_by_itself(run):  # noqa: F811
     """...which is not to end a run whose retry cleared the key's bit."""
     def hand(dev):
@@ -556,3 +575,31 @@ def test_a_side_that_is_none_ends_the_run_before_anything_is_sent(run):  # noqa:
     outcome = run('source_v', terminals={'source_v': 'Rear'})
     assert outcome.ended['ok'] is False
     assert not [c for op, c in outcome.dev.command_log if op == 'write' and c in ('*RST', ':OUTP ON')]
+
+
+@pytest.mark.parametrize('mode', ['four_point', 'vdp'])
+def test_a_model_that_is_told_once_is_known(run, mode):  # noqa: F811
+    """*IDN? is asked twice. With the second answer lost the instrument was
+    taken for an unknown one: left at the front terminals by the reset, with the
+    leads at the rear, and nothing read back before its output came on."""
+    def before(dev):
+        dev.set_terminals('REAR')
+        dev.fail_next_query(skip_first=1)
+    outcome = run(mode, before=before)
+    assert outcome.ended['ok'] is True
+    assert outcome.footer['terminals'] == 'rear'
+    assert _read_back(outcome)['at_end'] == 'as sent'
+
+
+@pytest.mark.parametrize('mode', ['four_point', 'vdp'])
+@pytest.mark.parametrize('answer', ['', '#?$', '+9.910000E+37'])
+def test_an_answer_that_names_no_terminals_starts_nothing(run, mode, answer):  # noqa: F811
+    """It passed for "front", and the output came on there."""
+    def before(dev):
+        dev.set_terminals('REAR')
+        query = dev.query
+        dev.query = lambda cmd: answer if cmd == ':ROUT:TERM?' else query(cmd)
+    outcome = run(mode, before=before)
+    assert outcome.ended['ok'] is False
+    assert outcome.sent(':OUTP ON') == 0
+    assert ':ROUT:TERM?' in outcome.errors[0]

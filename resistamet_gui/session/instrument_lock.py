@@ -186,17 +186,29 @@ def hold_instrument(address: str, lock_dir: Optional[str] = None,
             handle.close()
 
 
+#: Waits before each look at a lock. They add up to what a status of a run that
+#: is going takes longer.
+_ASK_AGAIN_S = (0.0, 0.001, 0.002, 0.004)
+
+
 def is_held(address: str) -> bool:
     """Whether some process, this one included, holds ``address`` right now.
 
     A lock file that cannot be opened is held by nobody: no run can take it
     either. The callers ask in order to report an output that may be on, and
-    not knowing must not hide one.
+    not knowing must not hide one. Nor must somebody else who is asking: that
+    takes the lock too, and lets go of it at once, so it is tried again.
     """
     try:
-        with hold_instrument(address, wait_s=0):
-            return False
-    except InstrumentBusy:
+        with open(lock_path(address), 'a+') as handle:
+            for wait_s in _ASK_AGAIN_S:
+                time.sleep(wait_s)
+                try:
+                    lock(handle)
+                except OSError:
+                    continue
+                unlock(handle)
+                return False
         return True
     except OSError as exc:
         logger.debug("cannot tell whether %s is in use: %s", address, exc)  # asked every second
