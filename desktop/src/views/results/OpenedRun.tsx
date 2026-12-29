@@ -39,6 +39,7 @@ export function OpenedRun({ run: listed, file: { detail, rows, problem }, onOpen
   const { copied, copy, trouble, show } = useFileKeys(run);
   const summary = detail?.summary ?? null;
   const reading = readingOfRun(run, summary);
+  const line = notebookLine(run, summary);
   const value = readout(reading, run.figure?.unit).text;
   const faces: { value: Face; label: string }[] = [
     { value: "plot", label: film ? "Spots" : run.mode === "sweep" ? "Curve" : run.mode === "vdp" ? "Wirings" : "Readings" },
@@ -65,8 +66,8 @@ export function OpenedRun({ run: listed, file: { detail, rows, problem }, onOpen
       </ResultCard>
       <div className={styles.faces}>
         <Segmented look="quiet" label="Shown of the run" options={faces} value={face === "file" && film ? "plot" : face} onChange={(next) => changeRecord({ face: next })} />
-        <Key size="small" onClick={() => copy(notebookLine(run))}>
-          {copied === notebookLine(run) ? "Copied" : "Copy line"}
+        <Key size="small" onClick={() => copy(line)}>
+          {copied === line ? "Copied" : "Copy line"}
         </Key>
       </div>
       {trouble ? (

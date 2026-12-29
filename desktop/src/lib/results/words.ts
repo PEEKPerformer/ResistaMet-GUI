@@ -133,8 +133,8 @@ export const ofSpots = ({ spots }: RunEntry): boolean => spots.filter(({ spot })
 export const saysK = (u_is: string): boolean => /\bk = /.test(u_is);
 
 /** The run in one line, for a notebook: what, how much, how, when, by whom,
- *  and the file it can be found in. */
-export function notebookLine(run: RunEntry): string {
+ *  and the file it can be found in. `summary`: as for doubtsOf. */
+export function notebookLine(run: RunEntry, summary: unknown): string {
   const { figure, spots } = run;
   const value = valueText(figure);
   const spread = figure?.sd ? `SD ${spreadText(figure.sd, figure.unit)}` : "";
@@ -145,7 +145,7 @@ export function notebookLine(run: RunEntry): string {
   return [
     `${run.sample}: ${result}`,
     settingsLine(run.settings),
-    run.doubts.join(", "),
+    doubtsOf(run, summary).join(", "),
     [`${isoDay(run.started_at)} ${clock(run.started_at)}`, run.operator ?? run.folder].filter(Boolean).join(", "),
     spots.length > 0 ? `${counted(spots.length, "file")} from ${spots[0]!.name}` : run.name,
   ]

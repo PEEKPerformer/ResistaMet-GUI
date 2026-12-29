@@ -54,19 +54,21 @@ test("a setting reads as it was typed", () => {
 
 test("the line for a notebook can be traced to its file", () => {
   assert.equal(
-    notebookLine(entry({ settings: [{ name: "Current", value: 0.001, unit: "A" }], doubts: ["12 at the limit"] })),
+    notebookLine(entry({ settings: [{ name: "Current", value: 0.001, unit: "A" }], doubts: ["12 at the limit"] }), null),
     "wafer A3: resistance 102.539 ± 0.062 Ω (k = 1, instrument accuracy; SD 81 mΩ; n = 1260); 1 mA; 12 at the limit; 2026-12-27 14:36, Ana; 1_wafer_A3_R_1mA.csv",
   );
   assert.equal(
-    notebookLine(entry({ sample: "C", mode: "four_point", figure: figure({ name: "Sheet resistance", value: 450, u: null, u_is: "", unit: "Ω/sq", sd: 10, n: 3 }), spots: [spotEntry(1), spotEntry(2), spotEntry(3)] })),
+    notebookLine(entry({ sample: "C", mode: "four_point", figure: figure({ name: "Sheet resistance", value: 450, u: null, u_is: "", unit: "Ω/sq", sd: 10, n: 3 }), spots: [spotEntry(1), spotEntry(2), spotEntry(3)] }), null),
     "C: sheet resistance 450.00 Ω/sq (SD 10 Ω/sq; mean of 3 spots); 2026-12-27 14:36, Ana; 3 files from 1_C_4PP_1mA.csv",
   );
-  assert.match(notebookLine(entry({ figure: null, doubts: ["at the limit"] })), /^wafer A3: resistance, no result; at the limit;/);
+  assert.match(notebookLine(entry({ figure: null, doubts: ["at the limit"] }), null), /^wafer A3: resistance, no result; at the limit;/);
+  // Read from the whole file, so the list does not know it.
+  assert.match(notebookLine(entry({ figure: null, doubts: ["at the limit"] }), { unchanged: false }), /no result; at the limit, the file was changed after the run;/);
 });
 
 test("an uncertainty that says its own k is not called k = 1", () => {
   const checked = entry({ figure: figure({ name: "Deviation from nominal", value: 0.03, u: 0.12, unit: "%", sd: null, n: null, u_is: "k = 2 times the scatter of the mean" }) });
-  assert.match(notebookLine(checked), /^wafer A3: deviation from nominal 0\.03 ± 0\.12 % \(k = 2 times the scatter of the mean\);/);
+  assert.match(notebookLine(checked, null), /^wafer A3: deviation from nominal 0\.03 ± 0\.12 % \(k = 2 times the scatter of the mean\);/);
   assert.equal(basisOf(checked), "± k = 2 times the scatter of the mean");
 });
 
