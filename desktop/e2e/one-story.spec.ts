@@ -185,7 +185,7 @@ test("a sweep that was open while the instrument was asked is held to that model
 test("a start that was refused is no news once a run is going, and one run is not started for somebody else", async ({ app, backend, page }) => {
   await backend.addOperator("Bo");
   await backend.addOperator("Ada");
-  await backend.call("PATCH", "/profiles/Ada", { measurement: { res_measurement_type: "4-wire" } });
+  await backend.call("PATCH", "/profiles/Ada", { measurement: { res_measurement_type: "4-wire", res_auto_range: false } });
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.startRun();
   await expect(app.runBar).toContainText(/On\s*[\d.]+ V/);

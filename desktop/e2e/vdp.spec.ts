@@ -163,7 +163,8 @@ test("Abort asks once there is a reading, Stop never does, and both say what was
 
   // The voltage of the next run is said beside the last one's readings too.
   await app.setField("Voltage limit", "60 V");
-  await expect(app.main).toContainText("Up to 60 V on the leads you move.");
+  // As far as a 2420 goes when a sense lead is off: no protection of it is above 60 V.
+  await expect(app.main).toContainText("Up to 63 V on the leads you move.");
   await app.setField("Voltage limit", "5 V");
   await expect(app.main).not.toContainText("on the leads you move");
   await app.startRun();

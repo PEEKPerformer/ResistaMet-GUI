@@ -496,7 +496,7 @@ def _run_of_the_app(report, args, mode, measurement, stop_at='', stop_after_s=0.
     def follow(event):
         seen.append(event)
         if event.type == 'prompt':
-            control.answer_prompt(event.payload['prompt_id'], 'proceed')
+            control.answer_prompt(event.payload['prompt_id'], event.payload['options'][0])
         elif event.type == 'log' and event.payload['code'] == stop_at:
             if stop_after_s:
                 threading.Timer(stop_after_s, control.finish, ['user_stop']).start()
