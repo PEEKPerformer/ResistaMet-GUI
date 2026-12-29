@@ -14,16 +14,45 @@ export interface InstrumentAsk {
   oddity: ConnectionDiagnosis | null;
 }
 
+interface Wiring {
+  visa_library: string;
+  gpib_interface: string;
+}
+
 export type AskClient = Pick<ApiClient, "identify" | "status">;
 
 const last = newStore<InstrumentAsk>({ asking: false, failed: null, oddity: null });
 export const getInstrumentAsk = last.get;
 export const useInstrumentAsk = () => useStore(last);
 
+/** The one that is out, and the one that waits for it to be over. */
+let out: Promise<boolean> | null = null;
+let after: Promise<boolean> | null = null;
+
 /** Whether something answered. The address is asked the way this PC reaches its
  *  instrument, or as `wiring` has it. */
-export async function askInstrument(api: AskClient, address: string, wiring?: { visa_library: string; gpib_interface: string }): Promise<boolean> {
-  if (last.get().asking) return false;
+export async function askInstrument(api: AskClient, address: string, wiring?: Wiring): Promise<boolean> {
+  if (out !== null) return false;
+  out = ask(api, address, wiring);
+  try {
+    return await out;
+  } finally {
+    out = null;
+  }
+}
+
+/** For somebody who wants to know what is so now: an answer that is on its way
+ *  can be from before that. Then it is asked once more, however often this is. */
+export function askInstrumentNow(api: AskClient, address: string): Promise<boolean> {
+  if (out === null) return askInstrument(api, address);
+  after ??= out.then(() => {
+    after = null;
+    return askInstrument(api, address);
+  });
+  return after;
+}
+
+async function ask(api: AskClient, address: string, wiring?: Wiring): Promise<boolean> {
   last.set({ asking: true, failed: null, oddity: null });
   // What came of it is in the status as well: that nobody is being asked any
   // more, and an output that was found on, or was in doubt and is off.
