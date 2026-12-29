@@ -116,8 +116,9 @@ def test_a_current_sweep_leaves_out_its_clamped_point(sweep):
 
 
 def test_a_current_that_lags_in_the_reply_is_not_the_one_that_was_sourced(sweep):
-    """The CURR element of the lab's 2420, only sourced, moved a fifth of the
-    way to a new level with each reading, while V was right from the first."""
+    """The CURR element, only sourced, moves a fifth of the way to a new level
+    with each reading while V is right from the first, as in a four-point run of
+    a 2420 (test_recorded_values.py). Its one recorded sweep does not show it."""
     levels = [-0.05, -0.03, -0.01, 0.01, 0.03, 0.05]
 
     def leg(levels, shown=0.0):

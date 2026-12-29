@@ -65,9 +65,9 @@ def _commanded(settings, key, echoed):
     """The programmed source level; the echoed element only if it is unknown.
 
     With one function sensed, the other element of a reading is not a
-    measurement. The code took it for an echo of the programmed level, and on
-    a 2420 it was not one: after the source level had changed it approached
-    the setpoint by a fixed fraction per reading (20 % of it on the first row,
+    measurement. The code took it for an echo of the programmed level, and in
+    one run of a 2420 it was not one: it approached the setpoint by a fixed
+    fraction per reading (20 % of it on the first row,
     99.99 % by the fiftieth) while the measured voltage was steady from the
     first, so V/I started five times too high. The level sent to the
     instrument is known exactly, so that is what a row records.

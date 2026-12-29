@@ -43,8 +43,8 @@ Coming from 1.13.2: read [Before you upgrade](#before-you-upgrade) here and [Com
 | Where | How much | Why |
 |---|---|---|
 | Resistance, 4-wire, with a cable null set | Higher by the null | A 4-wire reading does not contain the cables. 1.4.1 to 1.13.2 took the null off all the same |
-| Four-point and current source on a 2420 | In one run the first reading was 5 times too high, the mean of 20 readings 55 % | V is divided by the current that was set. It was divided by the current the instrument sends back, which can lag there |
-| Sweep of a current on a 2420 | From 0.7 % up | The same |
+| Four-point and current source on a 2420 | In one run the first reading was 5 times too high, the mean of 20 readings 55 % | V is divided by the current that was set. It was divided by the current the instrument sends back, which lagged in that run; in the other recordings it did not |
+| Sweep of a current on a 2420 | Nothing, as far as recorded | The same. One sweep of September 2026 was 0.7 % off and may be a case |
 | Four-point, round sample with a diameter below 10 tip spacings | Rs lower: 4 % at 8 spacings, 12 % at 6, 19 % at 5, 30 % at 4 | The size correction stopped at the end of the ASTM table |
 | Four-point, square or rectangular sample | Up to 1.8 % | The exact formula, not straight lines between the rows of the printed table, three of which were wrong |
 | Four-point with a size and no thickness | A number, where there was none | Rs does not need the thickness |

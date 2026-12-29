@@ -50,8 +50,8 @@ def stepped_as_planned(source: str, values: List[float], start: float, stop: flo
 
     No status word shows a source that stands still. A sourced voltage is
     answered as programmed (the sweep traces), so each is compared. A sourced
-    current is not to be relied on: after a change of level the 2420's CURR
-    element crept up to it over tens of readings. It has to have moved, no more.
+    current is not to be relied on: in one run of a 2420 the CURR element crept
+    up to its level over tens of readings. It has to have moved, no more.
     """
     known = [(k, value) for k, value in enumerate(values) if math.isfinite(value)]
     if len(known) < 2 or start == stop:
@@ -238,11 +238,11 @@ class SweepRun:
     def _at_the_levels_sent(self, points, start: float, stop: float):
         """The points of a current sweep, each at the current that was sent.
 
-        The CURR element is no measurement of it: with only volts sensed, the
-        2420's takes tens of readings to follow a change of level
-        (``samples._commanded``), and in a sweep every point is one. A line
-        through those made 15 Ω of a 10 Ω resistor. A point that could not be
-        read, or was in the wrong state, stays as it is.
+        The CURR element is no measurement of it. In one run of a 2420 it took
+        tens of readings to follow a change of level (``samples._commanded``);
+        in a sweep, where every point is one, a line through such currents is no
+        resistance. A point that could not be read, or was in the wrong state,
+        stays as it is.
         """
         levels = levels_sent(start, stop, self._state.points)
         return [(v, level if math.isfinite(c) and flag != 'STATE_MISMATCH' else c, flag)

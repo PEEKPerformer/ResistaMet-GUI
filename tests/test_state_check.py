@@ -333,9 +333,9 @@ def test_local_ends_the_sweep_setup_and_the_source_stands_still(run, settings, l
 
 @pytest.mark.parametrize('held', [0.0, 3e-4])
 def test_a_current_element_that_does_not_step_is_no_fault_by_itself(run, held):
-    """No recording has a current sweep. The 2420's CURR element, sourced and
-    not measured, crept after a change of level; if it does not move at all in
-    a sweep, a sound one must not be thrown away for it."""
+    """In one run of a 2420 the CURR element, sourced and not measured, crept
+    after a change of level; if it does not move at all in a sweep, a sound one
+    must not be thrown away for it."""
     def before(dev):
         real = dev._format_elements
         dev._format_elements = lambda v, i, r, stat: real(v, held, r, stat)

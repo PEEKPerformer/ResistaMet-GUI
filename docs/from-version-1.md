@@ -45,7 +45,7 @@ These change what the instrument does or what number you get.
 | | Version 1 (to 1.13.2) | Version 2 |
 |---|---|---|
 | **Cable null in 4-wire** | Subtracted, which made R too low by it | Not used, and the run says so. [Old data](#a-cable-null-in-4-wire-runs) |
-| **The current in a four-point, current-source or current-sweep row** | What the instrument sent back, which on a 2420 can lag behind | The current that was set. [Old data](#the-current-of-runs-on-a-2420) |
+| **The current in a four-point, current-source or current-sweep row** | What the instrument sent back, which lagged behind in one run of a 2420 | The current that was set. [Old data](#the-current-of-runs-on-a-2420) |
 | **Voltage limit reached in Resistance** | Not noticed: the row said `OK`, with a wrong resistance | With **Range** on Fixed the row is flagged `V_COMP` and left out of the mean |
 | **Resistance with auto range** | The file named the current you had set | The instrument picks the current, as before. The file now gives the one that flowed |
 | **Four-point, with the film's size and no thickness** | Rs was empty (`NaN`) | Rs is calculated |
@@ -155,21 +155,21 @@ Those versions measured the voltage at the two outer tips, which carry the curre
 
 ### The current of runs on a 2420
 
-**Who:** **four-point**, **current-source** and **current-sweep** runs of **every version up to 1.13.2**, on a **2420**. Four-point runs in delta mode and van der Pauw runs are not affected: they used the current that was set.
+**Who:** perhaps **four-point**, **current-source** and **current-sweep** runs of **every version up to 1.13.2**, on a **2420**. Only a look at the file tells. Four-point runs in delta mode and van der Pauw runs are not affected: they used the current that was set.
 
-These versions divided the voltage by the current that the instrument sent back. In these measurements the instrument does not measure that current; it only repeats it. In runs on a 2420 (16 November 2026) the repeated number crept up to the current that was set over some tens of readings, while the real current was right from the start. The first resistance was then five times too high, and the mean of 20 readings 55 % too high. It does not always happen: in recordings of the same instrument the number is right from the first reading. It has not been seen on a 2400. Other models have not been tried.
+These versions divided the voltage by the current that the instrument sent back. In these measurements the instrument does not measure that current; it only repeats it. In one four-point run on a 2420 the repeated number began at a fifth of the current that was set and crept up to it over some forty readings, while the voltage was steady from the first. The first resistance was then five times too high, and the mean of 20 readings 55 % too high. What brings this about is not known, and it is rare: in all other recordings of the same instrument, about a hundred readings in April and December 2026, the number is right from the first reading. It has not been seen on a 2400. Other models have not been tried.
 
-**How to see it.** Look at the column of the current (`I`, `I_set`, or `Current (A)` in files before 1.10.0). If it begins below the current you had set and rises, while the voltage stays the same, the file is affected. If it is the set current in every row, the file is right. Voltage source and voltage sweep take the voltage in the same way; whether it can creep has not been looked at, so look at that column as well.
+**How to see it.** Look at the column of the current (`I`, `I_set`, or `Current (A)` in files before 1.10.0). If it begins below the current you had set and rises, while the voltage stays the same, the file is affected. If it is the set current in every row, the file is right. Voltage source and voltage sweep take the voltage in the same way. It is right in every recording of the 2420 and the 2400, but a look at that column costs nothing.
 
 **How to correct it.** Divide the voltage by the current that was **set**. It is in the header (`params.source_current_A`), and in the name of the file. For a four-point run, multiply Rs, and ρ, by the current in the row over the current that was set.
 
-**Current sweeps** suffer most, because every point is a new current. The resistance is off by 0.7 % and more, and the line fits badly although the sample is a resistor. This holds for sweeps of versions 1.4.0 to 1.13.2 and of the pre-releases of 2.0 up to 2.0.0-12. You find them by `params.source_function: current` and `MODEL 2420` in the header. The names of the columns do not tell: version 1 calls them `V_source,I_meas` whatever was sourced. The second column is always the voltage, and it is right; the third is the current.
+**Current sweeps** would suffer most, because every point is a new current. No recording shows it in a sweep: the one there is, three points on the 2420 with the filter off, is right. A sweep of a 10.08 Ω resistor in September 2026 gave 10.15 Ω and points that fitted the line badly. A late current would explain that, but it is not proven. So look at the file. Concerned are versions 1.4.0 to 1.13.2 and the pre-releases of 2.0 up to 2.0.0-12, with `params.source_function: current` and `MODEL 2420` in the header. The names of the columns do not tell: version 1 calls them `V_source,I_meas` whatever was sourced. The second column is always the voltage, and it is right; the third is the current.
 
-To correct one, work out the current of each row again:
+Work out the current of each row again. If the third column has the same numbers, the file is right:
 
 1. *a* is `params.start` and *b* is `params.stop`. The number of points in one direction is *N* = |*b* − *a*| / `params.step` + 1, rounded.
 2. The row with `point` *k* had the current *a* + *k* · (*b* − *a*) / (*N* − 1). On the way back of an `up_down` sweep (*k* from *N* on) it had *b* − (*k* − *N*) · (*b* − *a*) / (*N* − 1).
-3. Leave out the rows whose `compliance` is not `OK`, and fit a straight line to the voltage against this current. Its slope is the resistance.
+3. If they differ, leave out the rows whose `compliance` is not `OK`, and fit a straight line to the voltage against this current. Its slope is the resistance.
 
 A sweep with the direction *Down* made by version 1 cannot be corrected: the instrument did not go to these levels.
 

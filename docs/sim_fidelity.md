@@ -132,9 +132,11 @@ the 100 Ω traces add about 0.15 Ω.
   comparison allows 5 % on V and I, because the resistors on the bench were
   not exactly 100 Ω, 10 kΩ and 1 MΩ.
 - **The sourced element lagging**: here it is the programmed level from the
-  first reading. On the lab's 2420 the CURR element, only sourced, approached a
-  changed level over tens of readings: 20 % of it on the first, 99.99 % by the
-  fiftieth. The run layer records the level it sent for that reason.
+  first reading. In one four-point run of the lab's 2420 the CURR element, only
+  sourced, approached its level over tens of readings: 20 % of it on the first,
+  99.99 % by the fiftieth. In its other recordings, a three-point sweep among
+  them, it is the level from the first reading, and what makes the difference is
+  not known. The run layer records the level it sent for that reason.
 - **Time**: `:READ?` answers at once, whatever the NPLC, filter count or
   source delay. A test can give a reading a duration; it is then compared with
   the VISA timeout. After a timeout a real instrument is still measuring, and

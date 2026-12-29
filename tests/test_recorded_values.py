@@ -2,8 +2,8 @@
 
 Each class is a defect found in bench files or in review: a number that was
 written wrong while everything looked fine. The simulator reports the
-programmed source level from the first reading, where the lab's 2420 lagged
-behind it, so a simulated run alone does not show it: these tests put the
+programmed source level from the first reading, where one run of the lab's 2420
+lagged behind it, so a simulated run alone does not show it: these tests put the
 awkward readings in themselves.
 """
 import copy
