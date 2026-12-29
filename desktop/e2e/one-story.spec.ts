@@ -188,7 +188,7 @@ test("a start that was refused is no news once a run is going, and one run is no
   await backend.call("PATCH", "/profiles/Ada", { measurement: { res_measurement_type: "4-wire", res_auto_range: false } });
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.startRun();
-  await expect(app.runBar).toContainText(/On\s*[\d.]+ V/);
+  await expect(app.runBar).toContainText(/On\s*[\d.]+ mV/);
   await backend.press("2-wire");
   const again = app.main.getByRole("button", { name: "Start film 3 again" });
   await expect(again).toBeVisible();
