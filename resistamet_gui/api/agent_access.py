@@ -28,6 +28,8 @@ import time
 from pathlib import Path
 from typing import Callable, Optional
 
+from ..file_lock import once_let_go
+
 logger = logging.getLogger(__name__)
 
 
@@ -122,7 +124,7 @@ def _write_private(path: str, content: dict) -> None:
             handle.write(json.dumps(content).encode('utf-8'))
             handle.flush()
             os.fsync(handle.fileno())
-        os.replace(temporary, path)
+        once_let_go(lambda: os.replace(temporary, path))
     except BaseException:
         try:
             os.unlink(temporary)
@@ -185,7 +187,7 @@ class AgentAccess:
                 # since.
                 if _read_pid(self.path) == os.getpid():
                     try:
-                        os.remove(self.path)
+                        once_let_go(lambda: os.remove(self.path))
                     except FileNotFoundError:
                         pass
                     except OSError as exc:

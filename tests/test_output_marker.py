@@ -137,6 +137,36 @@ class TestTheDriver:
         assert _left_on() == []
 
 
+class TestAFileSomebodyIsReading:
+    """Windows does not delete a file that is open. The status opens this one
+    every two seconds; one that stayed said after an ordinary run that its
+    output may still be on."""
+
+    def test_it_goes_once_it_is_let_go(self, fake_rm):
+        output_marker.set_on(ADDRESS)
+        path, = output_marker.default_marker_dir().glob('*.json')
+        reader = open(path)
+        threading.Timer(0.3, reader.close).start()
+        output_marker.clear(ADDRESS)
+        assert _left_on() == []
+
+    def test_being_refused_is_not_the_end_of_it(self, fake_rm, monkeypatch):
+        """The same where nobody has a Windows at hand."""
+        output_marker.set_on(ADDRESS)
+        unlink, refused = Path.unlink, []
+
+        def refuse_twice(path, *args, **kwargs):
+            if len(refused) < 2:
+                refused.append(path)
+                raise PermissionError(13, 'used by another process')
+            unlink(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, 'unlink', refuse_twice)
+        output_marker.clear(ADDRESS)
+        assert len(refused) == 2
+        assert _left_on() == []
+
+
 class TestWhoseOutputItIs:
     def test_an_output_somebody_is_using_is_not_in_doubt(self, crashed):
         """Another program's run, or our own: it holds the instrument's lock."""

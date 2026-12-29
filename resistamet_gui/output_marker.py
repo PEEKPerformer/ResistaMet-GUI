@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Dict, List, NamedTuple, Optional
 
 from .config import ConfigSaveError, write_json_atomically
+from .file_lock import once_let_go
 
 logger = logging.getLogger(__name__)
 
@@ -97,7 +98,8 @@ def clear(address: str) -> None:
     path = _path(address)
     _unwritten.pop(path, None)
     try:
-        path.unlink()
+        # The status reads it every two seconds, and just when a run ends.
+        once_let_go(path.unlink)
     except (FileNotFoundError, NotADirectoryError):
         pass
     except OSError as exc:

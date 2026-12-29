@@ -7,7 +7,7 @@
 
 import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { chromium, expect, test, type Browser } from "@playwright/test";
@@ -15,11 +15,15 @@ import { App, type Mode } from "../harness/app.ts";
 
 const run = promisify(execFile);
 const PORT = 9333;
+const RUNS = 10;
 const { LOCALAPPDATA = "", APPDATA = "", USERPROFILE = "", SETUP = "", SHOTS = "shots" } = process.env;
 const FOLDER = join(LOCALAPPDATA, "ResistaMet");
 const EXE = join(FOLDER, "resistamet-desktop.exe");
 const BACKEND = join(FOLDER, "resistamet-api", "resistamet-api.exe");
 const MODES: readonly Mode[] = ["Resistance", "Voltage source", "Current source", "Four-point probe", "I-V sweep", "van der Pauw"];
+
+// The backend's own account of it, for whoever reads why this failed.
+test.afterEach(() => cp(join(LOCALAPPDATA, "edu.uconn.adamson.resistamet", "logs"), join(SHOTS, "logs"), { recursive: true }).catch(() => undefined));
 
 test.skip(process.platform !== "win32" || !process.env.CI, "installs and removes the app: only on GitHub");
 
@@ -129,6 +133,21 @@ test("the app is installed, measures, is closed in a run, updated and removed", 
     expect(await readFile(written[0]!, "utf-8")).toContain("# --- run completed ---");
   });
 
+  await test.step("every run ends with its output read back off", async () => {
+    // What Windows does not let go of, a file that is being read or scanned,
+    // shows only now and then.
+    for (let n = 2; n <= RUNS; n++) {
+      await expect(app.runBar).toContainText(/Output, read back/);
+      await expect(app.main.getByRole("alert")).toHaveCount(0);
+      await app.startRun();
+      await app.measureMore(3);
+      await app.stop();
+      await expect(app.result).toBeVisible();
+      await expect.poll(async () => (await files(data, ".csv")).length).toBe(n);
+    }
+    await expect(app.runBar).toContainText(/Output, read back/);
+  });
+
   await test.step("every screen", async () => {
     for (const mode of [...MODES, "Results"] as const) {
       await app.goTo(mode);
@@ -138,7 +157,7 @@ test("the app is installed, measures, is closed in a run, updated and removed", 
 
   await test.step("closed in the middle of a run", async () => {
     await app.goTo("Resistance");
-    await app.sample.fill("film 4");
+    await app.sample.fill("the last film");
     await app.startRun();
     await app.measureMore(5);
     await closeWindow();
@@ -148,7 +167,7 @@ test("the app is installed, measures, is closed in a run, updated and removed", 
     await expect.poll(running, { timeout: 60_000 }).toEqual([]);
     await browser.close();
     const written = await files(data, ".csv");
-    expect(written).toHaveLength(2);
+    expect(written).toHaveLength(RUNS + 1);
     for (const file of written) expect(await readFile(file, "utf-8")).toContain("# --- run completed ---");
   });
 
@@ -167,7 +186,7 @@ test("the app is installed, measures, is closed in a run, updated and removed", 
     await run(join(FOLDER, "uninstall.exe"), ["/S"]);
     // It goes on in a copy of itself.
     await expect.poll(() => existsSync(EXE) || existsSync(BACKEND), { timeout: 120_000 }).toBe(false);
-    expect(await files(data, ".csv")).toHaveLength(2);
+    expect(await files(data, ".csv")).toHaveLength(RUNS + 1);
     expect(await files(APPDATA, "config.json").then((all) => all.filter((file) => file.includes("resistamet")))).toHaveLength(1);
   });
 });
