@@ -36,9 +36,7 @@ test("a first launch offers the operators of version 1, and then asks which of t
 test("a reload keeps the operator and the sample", async ({ app }) => {
   await app.open();
   await app.selectOperator("Ada");
-  await app.sample.fill("film 3");
-  // Else a name that never got into the field looks like one that the reload lost.
-  await expect(app.sample).toHaveValue("film 3");
+  await app.nameSample("film 3");
   await app.page.reload();
   await app.expectConnected();
   await expect(app.dialog).toBeHidden();
@@ -75,7 +73,7 @@ test("each operator's runs are filed under their own name", async ({ app, backen
   await app.selectOperator("Grace");
   // The name on the sample was Ada's.
   await expect(app.sample).toHaveValue("");
-  await app.sample.fill("film 4");
+  await app.nameSample("film 4");
   await app.startRun();
   await app.measureMore(1);
   await app.stop();

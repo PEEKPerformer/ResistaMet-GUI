@@ -77,7 +77,7 @@ test("a result is shown to the operator whose run it was, and counts up nobody e
   await app.open({ operator: "Ada", sample: "film 3" });
   const other = await anotherWindow(context, backend);
   await other.selectOperator("Bob");
-  await other.sample.fill("film 3");
+  await other.nameSample("film 3");
   await app.startRun();
   await app.measureMore(3);
   await app.stop();

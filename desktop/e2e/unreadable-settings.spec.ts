@@ -46,7 +46,7 @@ test("going on with the defaults keeps the file, says where, and lets a run star
   await app.dialog.getByRole("button", { name: "Continue" }).click();
 
   await app.selectOperator("Grace");
-  await app.sample.fill("film 3");
+  await app.nameSample("film 3");
   await app.startRun();
   await app.measureMore(1);
   await app.stop();

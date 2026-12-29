@@ -140,7 +140,7 @@ test("a word that was being typed when an agent's run began marks nothing", asyn
 test("a name typed where there was none is one Enter away from its run", async ({ app, backend, page }) => {
   await app.open({ operator: "Ada", sample: "film 3", view: "resistance" });
   await expect(app.startButton).toBeEnabled();
-  await app.sample.fill("");
+  await app.nameSample("");
   await app.sample.pressSequentially("A3");
   await page.keyboard.press("Enter");
   await expect(app.runBar).toContainText("On");

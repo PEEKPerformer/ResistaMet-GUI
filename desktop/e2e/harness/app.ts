@@ -75,6 +75,15 @@ export class App {
     return this.main.getByRole("textbox", { name: /^(Next sample|Sample)$/ });
   }
 
+  /** Type the sample's name, and see that the field has it: now and then WebKit
+   *  drops what Playwright puts into a field just as something else closes. */
+  async nameSample(name: string): Promise<void> {
+    await expect(async () => {
+      await this.sample.fill(name);
+      await expect(this.sample).toHaveValue(name, { timeout: 1000 });
+    }).toPass({ timeout: 10_000 });
+  }
+
   async expectConnected(): Promise<void> {
     await expect(this.runBar).toBeVisible();
     await expect(this.runBar).not.toContainText(/Connecting|no contact/);

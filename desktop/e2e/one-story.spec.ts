@@ -80,7 +80,8 @@ test("beside Not connected no instrument is named, neither after another address
   await app.open({ operator: "Ada", sample: "film 3" });
   await expect(app.runBar).toContainText("Keithley 2420");
   await page.reload();
-  await expect(app.runBar).toContainText("Not connected");
+  // With its address: before the settings are read Connect leads to them.
+  await expect(app.runBar).toContainText(/GPIB0::24::INSTR\s*Not connected/);
   await expect(app.runBar).not.toContainText("Keithley");
   await app.runBar.getByRole("button", { name: /Connect/ }).click();
   await expect(app.runBar).toContainText("Keithley 2420");
@@ -201,7 +202,7 @@ test("a start that was refused is no news once a run is going, and one run is no
   await expect(again).toBeHidden();
   // Nor is Ada's sample Bo's.
   await expect(app.sample).toHaveValue("");
-  await app.sample.fill("film 4");
+  await app.nameSample("film 4");
   await app.startRun();
   await app.measureMore(1);
   await expect(app.main).not.toContainText("The bus is taken.");

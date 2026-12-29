@@ -530,6 +530,8 @@ def runs(keithley, report, args, _hands):
 
 #: Seconds of the sweep leg that is stopped, and of the one that is quit.
 LEG_S = 15.0
+#: How soon after the last reading of a leg the output has to be off.
+OFF_WITHIN_S = 2.0
 _SWEEP = {**dict(RUNS)['sweep'], 'sweep_stop': 0.1, 'filter_enabled': False}
 
 
@@ -608,7 +610,7 @@ def last(keithley, report, args, _people):
         off = _off_after(said)
         report.item('a Stop in a leg turns the output off when the leg ends',
                     ended['samples'] == 30 and ended['output_verified'] and off is not None
-                    and off < 2.0 and [cmd for _t, cmd, _a in said].count(':OUTP ON') == 1,
+                    and off < OFF_WITHIN_S and [cmd for _t, cmd, _a in said].count(':OUTP ON') == 1,
                     f'off {off:.2f} s after the last reading; {detail}' if off is not None
                     else detail)
 
@@ -625,7 +627,7 @@ def last(keithley, report, args, _people):
         # Without a wait there was no leg to quit in, and nothing is shown.
         report.item('quitting in a leg waits for it and turns the output off',
                     session.state == 'idle' and bool(waits) and waited > LEG_S / 3
-                    and off is not None and off < 2.0
+                    and off is not None and off < OFF_WITHIN_S
                     and sink.of_type('run_ended')[-1].payload['output_verified'],
                     f'gone after {waited:.1f} s, of the {waits[0]:.0f} s it had asked for; output '
                     f'off {off:.2f} s after the last reading' if off is not None and waits else

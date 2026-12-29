@@ -25,7 +25,7 @@ test("a run nobody answers says what is wrong and what to check, until it is rea
 
   // The next one that fails is news again.
   await app.goTo("Resistance");
-  await app.sample.fill("film 3");
+  await app.nameSample("film 3");
   await app.startRun();
   await expect(failure).toContainText("Nothing answers at GPIB0::5::INSTR");
 });

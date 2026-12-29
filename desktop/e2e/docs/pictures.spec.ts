@@ -45,7 +45,7 @@ test("a first start and a first measurement", async ({ app, backend, page }) => 
   await page.keyboard.press("Enter");
   await expect(app.runBar).toContainText(/read back [\d:]+\s*Off/);
 
-  await app.sample.fill("resistor 1");
+  await app.nameSample("resistor 1");
   await expect(app.startButton).toBeEnabled();
   await picture(page, "resistance_ready");
 

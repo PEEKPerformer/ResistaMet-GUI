@@ -239,7 +239,7 @@ four("a profile with two sizes is asked about before anything is measured", asyn
   await app.open({ view: "four_point" });
   await expect(app.dialog).toBeVisible();
   await app.selectOperator("Ada");
-  await app.sample.fill("film 3");
+  await app.nameSample("film 3");
   await expect(app.main).toContainText("Which size is the film?");
   await expect(app.main).toContainText("places spots on 10 × 10 mm and works out Rs for an infinite sheet");
   await expect(app.main).toContainText("Choose the film’s size.");
@@ -303,7 +303,7 @@ four("a spot left out on the screen is out of the map's file, of the record and 
   await expect(fp.result).toContainText("spot 1 on film 3, 1 left out");
   expect((await map()).rs.mean).toBeCloseTo(453.2, 6);
 
-  await app.sample.fill("film 4");
+  await app.nameSample("film 4");
   const today = page.getByRole("region", { name: "Films, today's samples" });
   await expect(today).toContainText(/film 3.*453.*1 spot left out/);
 
