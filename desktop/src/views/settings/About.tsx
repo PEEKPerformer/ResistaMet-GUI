@@ -52,9 +52,11 @@ function Licences() {
   };
   return (
     <>
-      <Key size="small" aria-pressed={text !== null} onClick={() => (text === null ? void show() : setText(null))}>
-        All licenses
-      </Key>
+      <div>
+        <Key size="small" aria-pressed={text !== null} onClick={() => (text === null ? void show() : setText(null))}>
+          All licenses
+        </Key>
+      </div>
       {text === null ? null : (
         <pre className={styles.licences} tabIndex={0} aria-label="All licenses">
           {text}
