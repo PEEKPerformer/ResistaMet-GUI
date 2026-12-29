@@ -65,17 +65,17 @@ test("silenced for today at 40 V, a run at 35 V starts and one at 45 V asks", as
  *  sense lead can do: the question the window asks when it opens gets no answer. */
 const unidentified = (page: Page) => page.route("**/instruments/identify", (route) => route.fulfill({ status: 503, json: { detail: "no answer" } }));
 
-test("a 4-wire voltage sweep says what a lost sense lead does, and stops asking about that alone", async ({ app, backend, page }) => {
-  await unidentified(page);
+test("a 4-wire voltage sweep says what a lost sense lead does, and stops asking about that alone", async ({ app, backend }) => {
   await backend.addOperator("Ada");
-  await backend.call("PATCH", "/profiles/Ada", { measurement: { sweep_measurement_type: "4-wire", sweep_stop: 1 } });
+  // Below 30 V by itself; the 2420 holds it with its protection of 36 V.
+  await backend.call("PATCH", "/profiles/Ada", { measurement: { sweep_measurement_type: "4-wire", sweep_stop: 28, sweep_step: 7 } });
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.goTo("I-V sweep");
   await app.startRun();
   await expect(app.dialog).toContainText(/V on the leads and on film 3 if a sense lead comes off/);
-  await expect(app.dialog).toContainText("The sweep itself stays within 1 V.");
+  await expect(app.dialog).toContainText("The sweep itself stays within 28 V.");
   await app.dialog.getByRole("radio", { name: /^Don't ask about lost sense leads today, up to \d+ V$/ }).check();
-  await app.answerPrompt("Turn on 1 V");
+  await app.answerPrompt("Turn on 28 V");
   await expect(app.main.getByRole("region", { name: "Result" })).toBeVisible();
 
   await app.startRun();

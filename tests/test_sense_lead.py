@@ -195,19 +195,37 @@ def _answer(client, **fields):
 
 class TestThroughTheApi:
     def test_every_place_has_the_same_number(self, client):
-        """Not known, then known from the first run: 1100 V, then 210 V."""
-        for volts in (1100.0, 210.0):
-            preview = _resolve(client)
-            assert preview['hazard']['voltage_v'] == volts and preview['hazard']['will_prompt']
-            assert preview['agent_limits']['violations'][0]['value'] == volts
-            refused = _start(client, AGENT)
-            assert refused.status_code == 422
-            assert refused.json()['detail']['violations'][0]['value'] == volts
-            assert _start(client).status_code == 202
-            detail = _wait_for(lambda: _pending(client))['detail']
-            assert (detail['voltage_v'], detail['asked_v']) == (volts, 1.0)
-            assert detail['explanation'] == preview['hazard']['explanation']
-            _answer(client)
+        client.post('/instruments/identify', headers=UI, json={
+            'address': DEFAULT_SETTINGS['measurement']['gpib_address']})
+        preview = _resolve(client)
+        assert preview['hazard']['voltage_v'] == 210.0 and preview['hazard']['will_prompt']
+        assert preview['agent_limits']['violations'][0]['value'] == 210.0
+        refused = _start(client, AGENT)
+        assert refused.status_code == 422
+        assert refused.json()['detail']['violations'][0]['value'] == 210.0
+        assert _start(client).status_code == 202
+        detail = _wait_for(lambda: _pending(client))['detail']
+        assert (detail['voltage_v'], detail['asked_v']) == (210.0, 1.0)
+        assert detail['explanation'] == preview['hazard']['explanation']
+        _answer(client)
+
+    def test_before_the_model_is_known_a_person_is_asked_by_the_run(self, client, fake_rm):
+        """Not about the 1100 V of the largest there is, which stood in for it: most
+        models need no question. An agent has to know before it starts."""
+        assert not _resolve(client)['hazard']['will_prompt']
+        refused = _start(client, AGENT)
+        assert refused.json()['detail']['violations'][0]['value'] == FAMILY_MAX_SOURCE_V
+        _start(client)
+        assert _wait_for(lambda: _pending(client))['detail']['voltage_v'] == 210.0
+        assert not _was_on(fake_rm)
+        _answer(client)
+        assert _was_on(fake_rm)
+
+    def test_and_not_at_all_where_the_model_needs_none(self, client, fake_rm):
+        fake_rm._idn = M2420                    # which holds a 1 V sweep at 6 V
+        _start(client)
+        assert _go_through(client) == []
+        assert _was_on(fake_rm)
 
     def test_a_silence_asked_for_here_is_only_for_this(self, client, config):
         _start(client)
@@ -218,8 +236,8 @@ class TestThroughTheApi:
         hazard = _resolve(client)['hazard']
         assert hazard['hazardous'] and hazard['silenced'] and not hazard['will_prompt']
         assert (hazard['silenced_until'], hazard['silenced_up_to_v']) == (
-            kept['safety_sense_lead_silenced_until'], 1100.0)
-        assert kept['safety_sense_lead_silenced_v'] == 1100.0       # as the question said
+            kept['safety_sense_lead_silenced_until'], 210.0)
+        assert kept['safety_sense_lead_silenced_v'] == 210.0        # as the question said
         assert _start(client).status_code == 202
         assert _wait_for(lambda: client.get('/session', headers=UI).json()['state'] == 'idle')
         # The question about a voltage that was asked for is still there.

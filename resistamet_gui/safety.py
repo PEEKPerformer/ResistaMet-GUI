@@ -32,7 +32,7 @@ hardware interlock integration. Flagged for later if needed.
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from typing import Dict, Mapping, NamedTuple, Optional, Tuple
 
@@ -255,9 +255,18 @@ def agent_threshold_v(settings: Mapping) -> float:
 def check_run(settings: Mapping, mode: str, by_a_person: bool,
               instrument: Optional[Mapping] = None) -> HazardCheck:
     """The check a run is started on: at the profile's threshold for a run a
-    person starts, at :func:`agent_threshold_v` for any other."""
-    return is_potentially_hazardous(
+    person starts, at :func:`agent_threshold_v` for any other.
+
+    With ``instrument`` None nothing has answered at the address yet. What a lost
+    sense lead does depends on the model, so a person is not asked about the
+    largest there is: the run asks, with its output off, once it knows which
+    one it is (``session/touch_safety.py``).
+    """
+    check = is_potentially_hazardous(
         settings, mode, None if by_a_person else agent_threshold_v(settings), instrument)
+    if by_a_person and instrument is None and check.only_if_sense_lead_off:
+        return replace(check, hazardous=False)
+    return check
 
 
 class Silence(NamedTuple):
@@ -359,9 +368,12 @@ def may_go_unasked(settings: Mapping, now: float) -> bool:
 def agreed_v(settings: Mapping, now: float, check: HazardCheck, by_a_person: bool) -> float:
     """The voltage a run's go-ahead was for, once ``check`` has let it start at
     ``now``: the one it was judged by or, under a silence, the one that was
-    given for."""
+    given for. Where the model was not known and nobody was asked, that is what
+    the settings ask for."""
     silence = covering_silence(settings, now, check) if by_a_person else None
-    return silence.volts if silence else check.voltage_v
+    if silence:
+        return silence.volts
+    return check.voltage_v if check.hazardous or check.model_known else check.asked_v
 
 
 def silence_note(fields: Mapping, check: HazardCheck) -> Optional[str]:
