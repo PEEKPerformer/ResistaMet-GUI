@@ -188,7 +188,7 @@ jobs:
               assert marker in text, "the CSV has no footer:\n" + text[-400:]
               assert "ended_at" in text.split(marker)[-1], text[-400:]
 
-              # h5py is in requirements.txt and named in the spec; this is the
+              # h5py is in requirements-backend.txt and named in the spec; this is the
               # only place a bundle built without it is found out.
               call("PATCH", "/profiles/ci", {"output": {"format": "hdf5"}})
               path = run_once("hdf5")

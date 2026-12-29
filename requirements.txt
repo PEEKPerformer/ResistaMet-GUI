@@ -1,5 +1,7 @@
-# ResistaMet-GUI dependencies
+# ResistaMet-GUI dependencies, to run and test the backend from the source.
 # Install with: pip install -r requirements.txt
+# The installers are frozen from requirements-backend.txt, which has the exact
+# versions; what is added here and is to be in them goes there as well.
 
 # Instrument communication
 pyvisa>=1.11.0
@@ -11,9 +13,7 @@ pyserial>=3.4
 # Data processing
 numpy>=1.19.0
 
-# HDF5 export backend. Here rather than in the optional dependencies only, so
-# that the frozen backend can write it: whoever installs the app has no pip to
-# add it with.
+# HDF5 export backend, an optional dependency of the package.
 h5py>=3.0.0
 
 # Typed settings / event contract (resistamet_gui/schema), which the session

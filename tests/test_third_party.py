@@ -60,11 +60,10 @@ def test_what_only_a_test_or_a_build_needs_is_not_frozen_in():
 
 
 def test_everything_the_package_depends_on_is_frozen_in():
-    """But what only the PySide6 window needs."""
     text = (ROOT / 'pyproject.toml').read_text('utf-8')
     needed = re.search(r'^dependencies = \[(.*?)^\]', text, re.M | re.S).group(1)
     names = {name.lower() for name in re.findall(r'^    "([\w-]+)', needed, re.M)}
-    assert names - {'pyside6', 'matplotlib', 'pyqtgraph'} <= set(third_party.python_pins())
+    assert names and names <= set(third_party.python_pins())
 
 
 def test_everything_the_frozen_backend_asks_for_by_name_is_installed():

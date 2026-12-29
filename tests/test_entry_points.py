@@ -75,11 +75,12 @@ def _asked_for(extras=False):
         r'^    "(.+)",$', always + (optional if extras else ''), re.M)}
 
 
-def test_the_frozen_backend_is_built_with_everything_the_package_needs():
-    """``requirements.txt`` is what the installers are built from."""
+def test_requirements_txt_has_everything_the_package_needs():
+    """The backend tests on GitHub install it, and whoever runs from the source.
+    What the installers are frozen from is in ``test_third_party.py``."""
     lines = (ROOT / 'requirements.txt').read_text(encoding='utf-8').splitlines()
-    built_with = {_requirement(line) for line in lines if line and not line.startswith('#')}
-    assert _asked_for() <= built_with
+    installed = {_requirement(line) for line in lines if line and not line.startswith('#')}
+    assert _asked_for() <= installed
 
 
 #: What is imported, by the name it is installed under where that is another.
