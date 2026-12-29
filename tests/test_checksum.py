@@ -97,3 +97,21 @@ class TestHdf5:
 
 def test_a_run_that_was_cut_off_has_none(tmp_path):
     assert _unchanged(_file(tmp_path, finalize=False)) is None
+
+
+def test_an_end_block_that_was_cut_short_is_none(tmp_path):
+    """A crash, or a copy that lost its end, in the middle of it: what is left
+    can be half of a result. The rows are all there."""
+    path = _file(tmp_path)
+    whole = path.read_bytes()
+    for cut in range(whole.index(b'# --- run completed') + 1, whole.index(b'# sha256: '), 5):
+        path.write_bytes(whole[:cut])
+        summary = summarise(read_lines(path))
+        assert (summary['end'], summary['finalized'], summary['rows']) == (None, False, 2), whole[:cut][-30:]
+
+
+def test_the_end_block_of_a_file_from_before_checksums_is_taken_as_it_is(tmp_path):
+    path = _file(tmp_path)
+    old = path.read_text(encoding='utf-8').replace('format_version: 3.0', 'format_version: 2.0')
+    path.write_text(old[:old.index('# sha256: ')], encoding='utf-8')
+    assert summarise(read_lines(path))['end']['statistics.r.mean'] == 100.05

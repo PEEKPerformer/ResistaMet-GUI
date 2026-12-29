@@ -63,6 +63,13 @@ export function flagsIn(summary: unknown): string[] {
   return Object.entries(kinds).map(([flag, count]) => `${counted(count, "reading")}: ${flagText(flag)}`);
 }
 
+/** Why a run's number may not be what it seems, with what only a reading of
+ *  the whole file finds. `unchanged` is null for a file without a checksum. */
+export function doubtsOf(run: Pick<RunEntry, "doubts">, summary: unknown): string[] {
+  const changed = (summary as { unchanged?: boolean | null } | null)?.unchanged === false;
+  return changed ? [...run.doubts, "the file was changed after the run"] : run.doubts;
+}
+
 interface FigureWords {
   /** "102.539", or a dash. */
   number: string;

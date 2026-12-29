@@ -15,6 +15,7 @@ import time
 import pytest
 from pathlib import Path
 
+from resistamet_gui import file_lock
 from resistamet_gui.config import ConfigManager
 from resistamet_gui.constants import DEFAULT_SETTINGS
 
@@ -352,6 +353,29 @@ class TestUnreadableConfig:
         assert list(manager.unreadable) == [str(temp_config_file)]
         assert Path(temp_config_file).read_text() == '[1, 2, 3]'
 
+    def test_what_is_chosen_after_it_is_still_so_at_the_next_start(self, temp_config_file, truncated):
+        """The output format is taken back once, from a config of before 1.13.
+        The defaults that stand in for a damaged file are not one."""
+        manager = ConfigManager(config_file=temp_config_file)
+        manager.go_on_without_unreadable()
+        manager.add_user("bob")
+        manager.merge_user_settings("bob", {'output': {'format': 'hdf5'}})
+        reopened = ConfigManager(config_file=temp_config_file)
+        assert reopened.get_user_settings("bob")['output']['format'] == 'hdf5'
+
+    def test_a_file_an_editor_saved_is_read(self, temp_config_file, machine_file):
+        """As UTF-8, and with the byte-order mark that Notepad and PowerShell put
+        in front. What is written here has neither a mark nor such a letter."""
+        manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        manager.add_user("Zo\u00eb")
+        manager.set_gpib_address('GPIB0::5::INSTR')
+        for path in map(Path, (temp_config_file, machine_file)):
+            text = json.dumps(json.loads(path.read_text(encoding='ascii')), ensure_ascii=False)
+            path.write_bytes(text.encode('utf-8-sig'))
+        manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        assert (manager.unreadable, manager.get_users()) == ({}, ["Zo\u00eb"])
+        assert manager.get_gpib_address() == 'GPIB0::5::INSTR'
+
     def test_a_good_file_is_not_flagged(self, temp_config_file):
         ConfigManager(config_file=temp_config_file).add_user("alice")
         assert ConfigManager(config_file=temp_config_file).unreadable == {}
@@ -391,7 +415,7 @@ class TestSaveRobustness:
             return real_replace(source, target)
 
         monkeypatch.setattr(config_module.os, 'replace', held_twice)
-        monkeypatch.setattr(config_module, '_REPLACE_RETRY_S', 0.0)
+        monkeypatch.setattr(file_lock, '_WAIT_S', 0.0)
 
         manager.add_user("alice")
 
@@ -409,7 +433,7 @@ class TestSaveRobustness:
             raise PermissionError(13, "sharing violation")
 
         monkeypatch.setattr(config_module.os, 'replace', always_held)
-        monkeypatch.setattr(config_module, '_REPLACE_RETRY_S', 0.0)
+        monkeypatch.setattr(file_lock, '_WAIT_S', 0.0)
 
         with caplog.at_level('ERROR', logger='resistamet_gui.config'):
             with pytest.raises(ConfigSaveError):
@@ -429,7 +453,7 @@ class TestSaveRobustness:
             raise PermissionError(13, "sharing violation")
 
         monkeypatch.setattr(config_module.os, 'replace', always_held)
-        monkeypatch.setattr(config_module, '_REPLACE_RETRY_S', 0.0)
+        monkeypatch.setattr(file_lock, '_WAIT_S', 0.0)
 
         with caplog.at_level('ERROR', logger='resistamet_gui.config'):
             manager.add_user("alice")

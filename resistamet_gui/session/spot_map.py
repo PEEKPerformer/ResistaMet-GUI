@@ -17,8 +17,7 @@ summary is derived data and is replaced whole; the run files are only ever
 read. Nothing here deletes anything.
 
 Runs are found in one directory, not its subdirectories: the runs of a map
-are one operator's, written side by side. Only the v2 CSV (plain or gzipped)
-and HDF5 files carry the header this reads; the legacy CSV+JSON pair does not.
+are one operator's, written side by side.
 
 No Qt, no instrument.
 """
@@ -30,10 +29,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, NamedTuple, Optional, Sequence, Tuple, Union
 
-import numpy as np
 from pydantic import Field
 
-from ..data_export import parse_metadata
 from ..schema.spots import MAP_ID_PATTERN, MapEditRequest
 from .control import OK_REASONS
 from .events import EventModel, SpotStats
@@ -41,12 +38,13 @@ from .map_edits import MapEdit, read_map_edits, record_map_edit
 from .map_files import brief, check_map_id, write_atomically
 from .map_image import MapImage, read_map_image
 from .run_files import MODE_FILE_TAGS, sanitize_path_component
-from .run_text import doubt
+from .run_summary import RunFile
+from .run_text import doubt, read_ends
 from .spot_record import SpotRecord, position_message, spot_record_from_settings
 
 logger = logging.getLogger(__name__)
 
-#: Files a four-point run writes that carry the v2 header.
+#: Files a run writes that are read back; of a legacy pair, the CSV.
 RUN_SUFFIXES = ('.csv', '.csv.gz', '.h5')
 
 #: Every run file is named ``<stamp>_<sample>_<mode tag>_<source>``. Only
@@ -59,9 +57,6 @@ _FOUR_POINT_TAG = f"_{MODE_FILE_TAGS['four_point']}_"
 #: this way (a run's name ends in its source value), so it also tells a
 #: summary from a legacy run's ``.json`` when listing a data directory.
 MAP_SUMMARY_SUFFIX = '_map.json'
-
-#: Header values that are identifiers, read back as written.
-_TEXT_KEYS = ('spot.map_id', 'spot.label', 'sample', 'started_at', 'spot_stats.end_reason')
 
 QUANTITIES = ('rs', 'rho', 'sigma')
 
@@ -261,26 +256,11 @@ def _film_statistics(spots: Sequence[MapSpot], quantity: str) -> InterSpotStats:
 
 
 def read_run_metadata(path: Path) -> Dict[str, Any]:
-    """The flat header-and-footer dict of one run file, CSV or HDF5."""
-    if path.name.endswith('.h5'):
-        return _read_hdf5_attributes(path)
-    return parse_metadata(path, text_keys=_TEXT_KEYS)
-
-
-def _read_hdf5_attributes(path: Path) -> Dict[str, Any]:
-    """HDF5 keeps the same flat keys as file attributes, already typed."""
-    import h5py  # optional; the caller reports ImportError as 'h5py not installed'
-
-    with h5py.File(path, 'r') as handle:
-        meta = {}
-        for key, value in handle.attrs.items():
-            if isinstance(value, np.generic):
-                value = value.item()
-            if isinstance(value, bytes):
-                value = value.decode('utf-8', errors='replace')
-            # The exporter writes None as an empty string.
-            meta[key] = None if isinstance(value, str) and value == '' else value
-        return meta
+    """The flat header-and-footer dict of one run, whichever way it is stored."""
+    run = RunFile(read_ends(path))
+    for _ in run.rows():
+        pass        # there are none: the end block is what follows them
+    return {**run.metadata, **(run.end or {})}
 
 
 def _four_point_files(directory: Path) -> List[Path]:
@@ -313,9 +293,6 @@ def _map_runs(directory: Path, sample: Optional[str] = None) -> Tuple[
             continue
         try:
             meta = read_run_metadata(path)
-        except ImportError:
-            unreadable.append(SkippedRun(file=path.name, reason='h5py not installed'))
-            continue
         except Exception as exc:
             unreadable.append(SkippedRun(file=path.name, reason=f"unreadable: {brief(exc)}"))
             continue

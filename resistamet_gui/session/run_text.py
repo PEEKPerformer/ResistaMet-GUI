@@ -1,9 +1,9 @@
 """A result file as text, whichever way it was written.
 
-A run is one CSV; compression and HDF5 are how it is stored. Read back, all
-three are the same lines -- ``#`` header, column row, data rows, ``#`` end
-block -- so a client parses one format and needs to know nothing about the
-others.
+A run is one CSV; compression, HDF5 and the legacy pair of a CSV and a JSON are
+how it is stored. Read back, all four are the same lines -- ``#`` header, column
+row, data rows, ``#`` end block -- so a client parses one format and needs to
+know nothing about the others.
 
 ``read_ends`` leaves the rows out: what a run was and what it came out at are
 in the two blocks, and a listing of thousands of runs reads only those.
@@ -16,7 +16,8 @@ from itertools import dropwhile
 from pathlib import Path
 from typing import Any, BinaryIO, Iterable, Iterator, List, Mapping, Optional, Tuple, Union
 
-from ..data_export import _CSV_END_MARKER, _csv_line, _metadata_line
+from ..data_export import (_CSV_END_MARKER, _csv_line, _metadata_line, as_written,
+                           legacy_metadata)
 
 #: Why the numbers of a run do not count, in short (:func:`doubt`).
 SETTINGS_MOVED = "the settings had moved"
@@ -44,13 +45,14 @@ def doubt(end: Mapping[str, Any]) -> str:
                  if why.startswith(short)), why)
 
 
-#: What a run wrote when it ended, up to format 2.0. HDF5 keeps all of a
-#: file's attributes in one unordered set, header and end alike; these tell the
-#: end block from the header. A later file lists the keys of each.
+#: What a run wrote when it ended. The JSON of a legacy pair and an HDF5 file
+#: have all of a run's metadata in one set, header and end alike; these tell the
+#: end block from the header. An HDF5 file from format 3.0 on lists the keys of each.
 _END_KEYS = ('ended_at', 'total_samples', 'duration_s', 'end_reason', 'marks_unwritten',
-             'rows_unwritten')
+             'rows_unwritten', 'replaced_rows')
 _END_BLOCKS = ('instrument_state.', 'read_back.', 'spot_stats.', 'statistics.', 'sweep_result.',
-               'sweep_incomplete.', 'vdp_result.', 'test_state.', 'test_result.')
+               'sweep_incomplete.', 'vdp_result.', 'current_used.', 'test_state.', 'test_result.',
+               'test_steps.')
 
 _CHUNK = 1 << 20
 _ROWS = 4096
@@ -90,15 +92,16 @@ class TooLarge(Exception):
 
 
 def read_text(path: Source, limit: int) -> str:
-    """The text of a ``.csv``, ``.csv.gz`` or ``.h5`` result, at most
-    ``limit`` characters of it: a small archive can hold a very long run."""
+    """The text of a ``.csv``, ``.csv.gz`` or ``.h5`` result, as the run wrote
+    it (``as_written``), at most ``limit`` characters of it: a small archive
+    can hold a very long run."""
     out, length = [], 0
     for piece in _pieces(path):
         length += len(piece)
         if length > limit:
             raise TooLarge()
         out.append(piece)
-    return ''.join(out)
+    return ''.join(as_written(io.StringIO(''.join(out))))
 
 
 def read_lines(path: Source) -> Iterator[str]:
@@ -123,17 +126,20 @@ def read_ends(path: Source) -> List[str]:
     with _damage_named(path), _opened(path) as handle:
         head, tail = _both_ends(handle)
     lines = head.split('\n')
+    header, footer = _blocks_beside(path, head)
+    if header:
+        lines, tail = f"{header}{lines[0]}\n{footer}".split('\n'), None
     if tail is not None:
         # The first piece ends, and the last begins, in the middle of a line.
         first, last = lines[:-1], tail.split('\n')[1:]
         if all(map(_in_a_block, first)) or all(map(_in_a_block, last)):
-            return list(_without_rows(read_lines(path)))    # a block longer than its piece
+            return list(_without_rows(as_written(read_lines(path))))    # a block longer than its piece
         lines = first + last
-    return list(_without_rows(line + '\n' for line in lines))
+    return list(_without_rows(as_written(line + '\n' for line in lines)))
 
 
 def _in_a_block(line: str) -> bool:
-    return line.startswith('#') or not line.strip()
+    return line.startswith(('#', '"#')) or not line.strip()
 
 
 def _without_rows(lines: Iterable[str]) -> Iterator[str]:
@@ -163,7 +169,7 @@ def _both_ends(handle: BinaryIO) -> Tuple[str, Optional[str]]:
 
 
 def _text(data: bytes) -> str:
-    return data.decode('utf-8', 'replace').replace('\r\n', '\n').replace('\r', '\n')
+    return data.decode('utf-8-sig', 'replace').replace('\r\n', '\n').replace('\r', '\n')
 
 
 @contextmanager
@@ -177,8 +183,36 @@ def _pieces(path: Source) -> Iterator[str]:
         yield from _hdf5_pieces(path)
         return
     with _damage_named(path), _opened(path) as handle, \
-            io.TextIOWrapper(handle, encoding='utf-8', errors='replace') as text:
+            io.TextIOWrapper(handle, encoding='utf-8-sig', errors='replace') as text:
+        first = text.read(_CHUNK)
+        header, footer = _blocks_beside(path, first)
+        yield header + first
         yield from iter(lambda: text.read(_CHUNK), '')
+        yield footer
+
+
+def _blocks_beside(path: Source, head: str) -> Tuple[str, str]:
+    """The header and the end block of a legacy pair, whose CSV has neither.
+    ``head``: how the file begins. Both are empty for any other file."""
+    if head.startswith('#') or not isinstance(path, Path) or not path.name.endswith('.csv'):
+        return '', ''
+    return _blocks(legacy_metadata(path))
+
+
+def _blocks(metadata: Mapping[str, Any], header: Optional[List[str]] = None,
+            footer: Optional[List[str]] = None) -> Tuple[str, str]:
+    """A run's whole metadata as the text of its two blocks. ``header`` and
+    ``footer``: the keys of each, where the file has them."""
+    metadata = dict(metadata)
+    if header is None:
+        footer = [key for key in metadata if key in _END_KEYS or key.startswith(_END_BLOCKS)]
+        header = [key for key in metadata if key not in footer and key != 'units'] + (
+            ['units'] if 'units' in metadata else [])
+    if 'units' in metadata:
+        metadata['units'] = ','.join(metadata['units'])
+    head, end = (''.join(_metadata_line(key, metadata[key]) for key in keys)
+                 for keys in (header, footer or ()))
+    return head, f"{_CSV_END_MARKER}\n{end}" if end else ''
 
 
 @contextmanager
@@ -206,22 +240,15 @@ def _hdf5_pieces(path: Source, rows: bool = True) -> Iterator[str]:
         columns = attributes.pop('columns', None)
         if columns is None or 'data' not in file:
             raise Unreadable(f"{path.name} is not a ResistaMet file")
-        footer = attributes.pop('footer_keys', None)
-        header = attributes.pop('header_keys', None)
-        if header is None:
-            footer = [key for key in attributes if key in _END_KEYS or key.startswith(_END_BLOCKS)]
-            header = [key for key in attributes if key not in footer and key != 'units'] + (
-                ['units'] if 'units' in attributes else [])
-        if 'units' in attributes:
-            attributes['units'] = ','.join(attributes['units'])
-        yield ''.join(_metadata_line(key, attributes[key]) for key in header)
+        header, footer = _blocks(attributes, attributes.pop('header_keys', None),
+                                 attributes.pop('footer_keys', None))
+        yield header
         yield _rows([columns])
         data = file['data'] if rows else ()
         for start in range(0, len(data), _ROWS):
             yield _rows([cell.decode('utf-8', 'replace') if isinstance(cell, bytes) else cell for cell in row]
                         for row in data[start:start + _ROWS].tolist())
-        if footer:
-            yield f"{_CSV_END_MARKER}\n" + ''.join(_metadata_line(key, attributes[key]) for key in footer)
+        yield footer
 
 
 def _rows(rows) -> str:

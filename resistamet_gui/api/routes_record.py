@@ -22,7 +22,7 @@ from ..schema.settings_modes import Username
 from ..session import run_index, run_summary, step_edits
 from ..session.run_compare import NotOneKind, as_table, compare
 from ..session.run_entry import NotARun, read_run
-from ..session.run_files import sanitize_path_component
+from ..session.run_files import operator_folder
 from ..session.run_index import Place, RunIndex
 from ..session.run_text import (GivenFile, TooLarge, Unreadable, read_ends, read_lines,
                                 read_text)
@@ -42,7 +42,7 @@ def _index(request: Request) -> RunIndex:
 
 def _places(request: Request, user: Optional[str]) -> List[Place]:
     if user:
-        return [Place(_data_directory(request, user), sanitize_path_component(user))]
+        return [Place(_data_directory(request, user), operator_folder(user))]
     return [Place(root) for root in _data_directories(request)]
 
 

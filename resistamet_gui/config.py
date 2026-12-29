@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from .constants import CONFIG_FILE, DEFAULT_SETTINGS, OUTPUT_RESET_MIGRATION
-from .file_lock import lock, unlock
+from .file_lock import lock, once_let_go, unlock
 
 # Get logger for this module
 logger = logging.getLogger(__name__)
@@ -51,11 +51,6 @@ _NAME_LISTS = ('users', 'migrations')
 
 #: How long a save waits for another process's save to finish.
 _FILE_LOCK_WAIT_S = 5.0
-
-#: os.replace fails with PermissionError on Windows while another process --
-#: a sync client, a virus scanner, a second ResistaMet -- has the target open.
-_REPLACE_ATTEMPTS = 10
-_REPLACE_RETRY_S = 0.1
 
 
 class ConfigSaveError(OSError):
@@ -177,7 +172,9 @@ def _check_types(loaded, types: Dict[str, type], where: str = '') -> None:
 
 
 def _read_json(path: str):
-    with open(path, 'r') as f:
+    # What is written here is ASCII. What an editor saved is UTF-8, often with a
+    # byte-order mark, and not the code page Windows would open it in.
+    with open(path, 'r', encoding='utf-8-sig') as f:
         return json.load(f)
 
 
@@ -224,15 +221,8 @@ def write_json_atomically(path: str, data: Dict) -> None:
             os.fsync(handle.fileno())
         if os.path.exists(path):
             shutil.copymode(path, temp)
-        for attempt in range(_REPLACE_ATTEMPTS):
-            try:
-                # os.replace is atomic on POSIX and on Windows (unlike rename).
-                os.replace(temp, path)
-                return
-            except PermissionError:
-                if attempt == _REPLACE_ATTEMPTS - 1:
-                    raise
-                time.sleep(_REPLACE_RETRY_S)
+        # os.replace is atomic on POSIX and on Windows (unlike rename).
+        once_let_go(lambda: os.replace(temp, path))
     except Exception as e:
         if temp is not None:
             try:
@@ -646,8 +636,11 @@ class ConfigManager:
 
     def _load_config(self, unreadable: Dict[str, Dict[str, Optional[str]]]) -> Dict:
         if os.path.exists(self.config_file):
+            # In place of one that cannot be read, defaults that no migration is
+            # due on: they are saved if a person goes on with them, and the next
+            # start would take back the output format chosen since.
             return (self._read_at_open(self.config_file, _read_config_file, unreadable)
-                    or copy.deepcopy(DEFAULT_SETTINGS))
+                    or {**copy.deepcopy(DEFAULT_SETTINGS), 'migrations': [OUTPUT_RESET_MIGRATION]})
         elif self.read_only or not self.persist_on_open:
             logger.info(f"Configuration file '{self.config_file}' not found. Using defaults.")
             return copy.deepcopy(DEFAULT_SETTINGS)

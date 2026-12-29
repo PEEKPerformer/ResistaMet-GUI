@@ -26,7 +26,7 @@ from typing import Any, Dict, Iterable, Iterator, List, Optional
 
 from ..calculations_sweep import SweepLeg, analyse_sweep, points_one_way
 from ..constants import F76_HOMOGENEITY_TOLERANCE_PCT
-from ..data_export import Checked, metadata_from_lines
+from ..data_export import CHECKSUM_KEY, Checked, as_written, metadata_from_lines
 from .old_files import OLD_BLOCK, old_metadata, todays_columns
 from .run_statistics import NOT_IN_COMPLIANCE, QUANTITIES, Running, RunStatistics, number
 from .run_text import in_doubt
@@ -53,7 +53,7 @@ class RunFile:
 
     def __init__(self, lines: Iterable[str], mode: Optional[str] = None):
         self._checked = Checked(lines)
-        self._lines = iter(self._checked)
+        self._lines = as_written(self._checked)
         self._end: List[str] = []
         self.columns: List[str] = []
         header: List[str] = []
@@ -93,8 +93,15 @@ class RunFile:
 
     @property
     def end(self) -> Optional[Dict[str, Any]]:
-        """The end block, once the rows have been read. None in an open run's file."""
-        return self._read(self._end) if self._end else None
+        """The end block, once the rows have been read. None in an open run's
+        file, and where the block itself was cut short: from format 3.0 on its
+        last line is the checksum, and part of a result reads as another."""
+        if not self._end:
+            return None
+        end = self._read(self._end)
+        version = self.metadata.get('resistamet_format_version')
+        cut = CHECKSUM_KEY not in end and isinstance(version, float) and version >= 3.0
+        return None if cut else end
 
     def _read(self, block: List[str]) -> Dict[str, Any]:
         return _json_safe(old_metadata(block) if self._old

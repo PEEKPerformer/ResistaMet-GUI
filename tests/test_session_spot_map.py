@@ -2,13 +2,14 @@
 import json
 import math
 import os
+import sys
 import time
 
 import pytest
 
 from resistamet_gui.calculations import four_point_method
 from resistamet_gui.constants import DEFAULT_SETTINGS
-from resistamet_gui.data_export import CsvExporter, Hdf5Exporter
+from resistamet_gui.data_export import CsvExporter, Hdf5Exporter, LegacyDualExporter
 from resistamet_gui.schema.spots import MapEditRequest
 from resistamet_gui.session.run_header import build_metadata
 from resistamet_gui.session.spot_map import (
@@ -30,7 +31,7 @@ def _quantity(mean, n=5, **more):
 def _write_run(directory, stamp, map_id, index, rs_mean, label=None, *, mode='four_point',
                footer=True, n=5, exporter=CsvExporter, tag='4PP', compression='never',
                position=None, started_at=None, base_name=None, params=None,
-               sample='wafer7', started_by='ui', flagged=0, ended=None, **u):
+               sample='wafer7', started_by='ui', flagged=0, ended=None, last=None, **u):
     """One finished run file, as ContinuousRun would have left it."""
     meta = {
         'user': 'alice', 'sample': sample, 'mode': mode,
@@ -54,7 +55,7 @@ def _write_run(directory, stamp, map_id, index, rs_mean, label=None, *, mode='fo
             'rs': _quantity(rs_mean, n, **u) if n else {'n': 0, 'mean': float('nan')},
             'rho': _quantity(rs_mean * 1e-4, n, **{k: v and v * 1e-4 for k, v in u.items()}), 'sigma': {'n': 0, 'mean': float('nan')},
         }
-        exp.finalize(end)
+        exp.finalize({**end, **(last or {})})
     else:
         exp.flush()
         exp._csv_file.close()      # a run that died: rows, no end block
@@ -438,6 +439,31 @@ class TestAssembleMap:
         assert found.spots[0].x_mm is None
         assert found.spots[0].stats.sigma.n == 0
 
+    def test_legacy_pairs_are_read(self, tmp_path):
+        """The CSV of one has no header: what it was is in the JSON beside it."""
+        for index, rs in enumerate((100.0, 120.0)):
+            _write_run(tmp_path, 1 + index, '12_3', index, rs, exporter=LegacyDualExporter)
+        found = assemble_map(tmp_path, '12_3')
+        assert [spot.file for spot in found.spots] == [
+            '1001_wafer7_4PP_1mA.csv', '1002_wafer7_4PP_1mA.csv']
+        assert (found.rs.mean, found.sample, found.skipped) == (110.0, 'wafer7', [])
+
+    @pytest.mark.parametrize('compression', ['never', 'always'])
+    def test_an_end_block_of_any_length(self, tmp_path, compression):
+        """A test's steps, the warnings and the state take more than 64 lines."""
+        _write_run(tmp_path, 1, 'wafer7', 0, 100.0, compression=compression, last={
+            'warnings': {str(i): {'code': 'autosave_failed', 'count': i} for i in range(1, 50)}})
+        assert assemble_map(tmp_path, 'wafer7').spots[0].stats.rs.mean == 100.0
+
+    def test_a_run_whose_end_block_was_cut_short_is_no_spot(self, tmp_path):
+        """The mean may stand before the cut, and what speaks against it after."""
+        path = _write_run(tmp_path, 1, 'wafer7', 0, 100.0)
+        text = path.read_bytes()
+        path.write_bytes(text[:text.index(b'# spot_stats.rho.')])
+        found = assemble_map(tmp_path, 'wafer7')
+        assert (found.spots, [run.reason for run in found.skipped]) == (
+            [], ['no footer: the run did not finish'])
+
     def test_files_of_other_modes_are_not_opened(self, tmp_path):
         _write_run(tmp_path, 1, 'wafer7', 0, 100.0, tag='R', mode='resistance')
         assert assemble_map(tmp_path, 'wafer7').spots == []
@@ -496,18 +522,14 @@ class TestOneBadFileDoesNotBreakTheMap:
         assert [run.file for run in found.skipped] == [bad.name]
 
     def test_hdf5_without_h5py_is_said_not_dropped(self, tmp_path, monkeypatch):
-        from resistamet_gui.session import spot_map
-
-        def no_h5py(path):
-            raise ImportError("No module named 'h5py'")
-        monkeypatch.setattr(spot_map, '_read_hdf5_attributes', no_h5py)
+        monkeypatch.setitem(sys.modules, 'h5py', None)
         _write_run(tmp_path, 1, 'wafer7', 0, 100.0)
         (tmp_path / '1002_wafer7_4PP_1mA.h5').write_bytes(b'not opened')
 
         found = assemble_map(tmp_path, 'wafer7')
         assert [spot.index for spot in found.spots] == [0]
-        assert [(run.file, run.reason) for run in found.skipped] == [
-            ('1002_wafer7_4PP_1mA.h5', 'h5py not installed')]
+        ((file, reason),) = [(run.file, run.reason) for run in found.skipped]
+        assert file == '1002_wafer7_4PP_1mA.h5' and 'need the h5py package' in reason
         assert [entry.map_id for entry in list_maps(tmp_path)] == ['wafer7']
 
     def test_a_file_that_cannot_be_read_at_all(self, tmp_path):

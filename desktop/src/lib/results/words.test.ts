@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { endingOf, figureWords, flagsIn, measuredWith, notebookLine, settingsLine, settingWords } from "./words.ts";
 import { basisOf } from "./stats.ts";
+import { doubtsOf, endingOf, figureWords, flagsIn, measuredWith, notebookLine, settingsLine, settingWords } from "./words.ts";
 import { flagText } from "../reading.ts";
 import { entry, figure, spotEntry } from "./entry.fixture.ts";
 
@@ -70,6 +70,12 @@ test("an uncertainty that says its own k is not called k = 1", () => {
   assert.equal(basisOf(checked), "± k = 2 times the scatter of the mean");
 });
 
+
+test("a file that is not as its run wrote it is a doubt, and one without a checksum is not", () => {
+  const run = { doubts: ["12 at the limit"] };
+  assert.deepEqual(doubtsOf(run, { unchanged: false }), ["12 at the limit", "the file was changed after the run"]);
+  assert.deepEqual([doubtsOf(run, { unchanged: true }), doubtsOf(run, { unchanged: null }), doubtsOf(run, null)], [run.doubts, run.doubts, run.doubts]);
+});
 
 test("what is flagged in a file is said by its own name", () => {
   assert.deepEqual(flagsIn({ compliance: { rows: 13, kinds: { V_COMP: 12, NEW_FLAG: 1 } } }), [`12 readings: ${flagText("V_COMP")}`, "1 reading: NEW_FLAG"]);

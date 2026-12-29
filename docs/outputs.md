@@ -11,7 +11,8 @@ Every run writes one file (a pair in legacy mode) into `<data_directory>/<saniti
 - `unix_timestamp` is whole seconds, UTC, taken when the file is opened.
 - `mode_tag` is `R`, `VSRC`, `ISRC`, `4PP` or `vdP`. An I-V sweep has no tag of its own and is written as `DATA`.
 - `source_value_str` is the source level: `1.00mA`, `0.500V`, `1.00mA_delta` (four-point delta mode), `sweep_0.0to1.0`, and `auto` for a resistance run in auto range, where the instrument chooses the current. A level too small for those decimals is given in the next smaller unit that shows it: `1.00uA`, `0.250mV`.
-- Username and sample name are sanitized before they touch the filesystem: path separators and `..` are removed, and every character that is not alphanumeric, `-` or `_` becomes `_`.
+- Username and sample name are sanitized before they touch the filesystem: path separators and `..` are removed, and every character that is not alphanumeric, `-` or `_` becomes `_`. An operator whose name Windows keeps for a device (`Con`, `Aux`) has a folder with a `_` after it.
+- Windows opens paths of up to 259 characters. A run whose file would have a longer one is refused before the output comes on.
 
 Examples: `1789858503_api-demo_R_auto.csv`, `1794850152_wafer-07_4PP_1.00mA.csv`, `1789860000_diode_DATA_sweep_0.0to1.0.csv`.
 
@@ -34,7 +35,7 @@ A four-point run that belongs to a map also refreshes `<map_id>_map.json` in the
 
 `<base>` is the name built above. The format version, `3.0` for the CSV and HDF5 backends and `1.0` for the legacy pair, is in the metadata: it goes up when a key gets another name or meaning, or a file another structure ([what each version changed](#what-changed-between-format-versions)).
 
-The legacy pair carries the header metadata in its JSON, but four-point maps are assembled only from the CSV and HDF5 files.
+The metadata of the legacy pair is in its JSON only. Results and four-point maps take it from there, so keep the two files together: from the CSV alone they have the rows, and the sample and the mode from its name.
 
 ## CSV layout
 
@@ -184,7 +185,7 @@ On a drive that has no `fsync` (some network drives) a run says so when it start
 
 A row the disk does not take is tried once more, then reported, and whatever part of it got in is removed. Three in a row end the run as `write_error`; a van der Pauw run ends at the first.
 
-A run whose file or folder was moved or deleted while it went on ends as `write_error`, with the path where the file no longer is. Until then the auto-save warns of it.
+A run whose file or folder was moved or deleted while it went on, or whose file a sync program replaced with another copy, ends as `write_error`, with the path where its file no longer is. Until then the auto-save warns of it. (Windows allows none of these while the file is open.)
 
 A file that was cut short shows it:
 
@@ -427,7 +428,7 @@ Each has `n`, `mean`, `sd`, `rsd_pct`, `min`, `max`, `drift` and `u_drift`, whic
 
 ### `current_used.*` — resistance runs
 
-The current the run measured with, from its own `I_meas` column: `first_A`, `last_A`, and `changes`, each with its data row (`row 41: 0.01 to 0.001 A`, the first 20; `changes_not_listed` counts the rest). In auto range the instrument chooses the current by its ohms range, a decade or more apart, so a change is a factor of two.
+The current the run measured with, from its own `I_meas` column (`from`): `first_A`, `last_A`, and `changes`, each with its data row (`row 41: 0.01 to 0.001 A`, the first 20; `changes_not_listed` counts the rest). In auto range the instrument chooses the current by its ohms range, a decade or more apart, so a change is a factor of two.
 
 ### `sweep_incomplete.*` — a sweep that sent too few points
 
@@ -520,7 +521,7 @@ A map is the set of four-point runs in one user directory whose headers carry th
 | `spots[]` | One entry per spot index, in index order: the header's `spot.*` values, `sample`, `started_at`, the run's `file` name and its `spot_stats` block as `stats`. |
 | `spots[].superseded` | The runs this one replaced, newest first. They stay on disk and are not used. A later run with the same index replaces the one before. Three do not: a run whose settings had moved never stands for a spot by itself, an AI agent's run does not replace a person's, and a run that was stopped early or failed needs at least as many readings that count, unless the one before was left out or an AI agent's. With a target of 0 readings, stopping is not early. "Later" is decided by the Unix stamp in the file name, then `started_at`, then the `-N` suffix. |
 | `rs`, `rho`, `sigma` | Spread between spots: `n`, `mean`, sample `sd` and `rsd_pct` over the spots' means, each spot counting once, and `u`, one standard uncertainty (k = 1) of `mean`: `√((sd/√n)² + ū²)`, with `ū` the plain average of the spots' `u_inst` ([why](concepts.md#uncertainty-instrument-vs-statistical-vs-combined)). `sd` and `u` need two spots, and `u` is `null` too where a spot has no `u_inst`. Probe spacing, thickness and position are not in it. |
-| `skipped[]` | `{file, reason, index}` for the other runs that name the map. With an `index` the run could stand for that spot and does not: `of another sample, …`, `measured by an agent`, `stopped after 4 of 20 readings`, `failed after 4 of 20 readings`, `the settings had moved` ([`read_back.in_doubt`](#read_back-the-settings-asked-for-back)), `the two directions of the current disagree` ([`spot_stats.invalid_reason`](#spot_stats-every-four-point-run)), `alice chose another run of the spot`. A person can choose it with `use`. With `index` `null` it cannot: `no footer: the run did not finish`, `no valid sample`, `unreadable spot block: …`, and files that could not be read at all (`h5py not installed`, `unreadable: …`). |
+| `skipped[]` | `{file, reason, index}` for the other runs that name the map. With an `index` the run could stand for that spot and does not: `of another sample, …`, `measured by an agent`, `stopped after 4 of 20 readings`, `failed after 4 of 20 readings`, `the settings had moved` ([`read_back.in_doubt`](#read_back-the-settings-asked-for-back)), `the two directions of the current disagree` ([`spot_stats.invalid_reason`](#spot_stats-every-four-point-run)), `alice chose another run of the spot`. A person can choose it with `use`. With `index` `null` it cannot: `no footer: the run did not finish`, `no valid sample`, `unreadable spot block: …`, and files that could not be read at all (`unreadable: …`, an HDF5 file where `h5py` is missing for one). |
 
 Only files in the user's own directory (not subdirectories) whose names contain `_4PP_` are opened.
 
@@ -702,11 +703,13 @@ grep -v '^# sha256: ' FILE.csv | tr -d '\r' | shasum -a 256
 
 A `.csv.gz` has the checksum of the text in it, and an HDF5 file that of the CSV it was made from, which the route puts together again.
 
+A byte-order mark that an editor put in front is not part of it: the route leaves it out, the command counts it.
+
 It finds an edit made by accident, a spreadsheet that saved the file, a copy that lost its end. **It is not a signature**: whoever changes a file on purpose can work out a new checksum. The CSV of the legacy pair has none.
 
 ## What changed between format versions
 
-Every version is still read, by the API, the MCP server, both windows and `parse_metadata`.
+Every version is still read by the API, the MCP server and the desktop app. `parse_metadata` reads 2.0 and 3.0.
 
 **3.0** (2.0.0)
 
@@ -750,6 +753,8 @@ print(df.head())
 ```
 
 `pd.read_csv(path, comment="#")` is shorter, but in files up to 2.0.0rc4 it also cuts an event mark at a `#`: `probe #2` is read as `probe `. Later files quote such a cell, and pandas then keeps it whole.
+
+**In a spreadsheet.** Open a copy, or import the file (in Excel: Data ▸ From Text/CSV, UTF-8, comma), and keep the original. A spreadsheet that saves a run's file writes the numbers as it shows them, with fewer digits, and puts commas after the `#` lines. Results still reads such a file, and says that it was changed since the run. Where the decimal separator is a comma, a double click puts every row into one column; the import asks for the separator.
 
 For HDF5:
 

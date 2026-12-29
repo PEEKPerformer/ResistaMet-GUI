@@ -8,7 +8,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from ..data_export import get_column_config, make_exporter
+from ..data_export import FileReplaced, get_column_config, make_exporter
 from ..simulator import is_practising
 from .run_header import build_metadata
 
@@ -53,6 +53,18 @@ def sanitize_path_component(name: str) -> str:
     return sanitized or 'unnamed'
 
 
+#: What Windows keeps for devices, in any case. The superscript digits count.
+_DEVICE_NAMES = re.compile(r'(con|prn|aux|nul|(com|lpt)[1-9\u00b9\u00b2\u00b3])', re.IGNORECASE)
+
+
+def operator_folder(username: str) -> str:
+    """The name of an operator's folder in the data folder. Windows makes none
+    called ``Con`` or ``aux``: such a name gets an underscore, on every system,
+    as a data folder may be shared between them."""
+    name = sanitize_path_component(username)
+    return f'{name}_' if _DEVICE_NAMES.fullmatch(name) else name
+
+
 def create_base_path(data_directory, username, sample_name, mode, source_value_str,
                       timestamp=None) -> Path:
     """Base path for one run's data files, without an extension.
@@ -63,7 +75,7 @@ def create_base_path(data_directory, username, sample_name, mode, source_value_s
     base_dir = data_root(data_directory)
     base_dir.mkdir(parents=True, exist_ok=True)
 
-    user_dir = base_dir / sanitize_path_component(username)
+    user_dir = base_dir / operator_folder(username)
     user_dir.mkdir(exist_ok=True)
 
     stamp = int(time.time()) if timestamp is None else int(timestamp)
@@ -82,6 +94,9 @@ def finalize_failure(exporter, error) -> str:
         return (f"The data file is no longer at {path}: the file, its folder or its drive "
                 f"was moved, deleted or disconnected during the run. If it still exists, "
                 f"it has the {exporter.row_count} rows.")
+    if isinstance(error, FileReplaced):
+        return (f"Another file took the place of {path} during the run, as a sync program can "
+                f"do. It is not this run's: the rows written since then are lost.")
     lost = f" {exporter.refused_rows} more could not be written." if exporter.refused_rows else ''
     return (f"The data file could not be completed: {error}. {path} has the "
             f"{exporter.row_count} rows written before that, and no end block.{lost}")

@@ -23,7 +23,7 @@ from ..data_export import without_cut_row
 from ..session import run_summary, step_edits
 from ..session.manager import MeasurementSession
 from ..session.map_files import is_map_file
-from ..session.run_files import PRACTICE_FOLDER, data_root, sanitize_path_component
+from ..session.run_files import PRACTICE_FOLDER, data_root, operator_folder
 from ..session.run_text import TooLarge, Unreadable, read_lines, read_text
 from .app import get_session, require_token
 
@@ -105,11 +105,11 @@ def list_results(request: Request, user: Optional[str] = Query(default=None),
     there, which with an unmounted share is not the same as no runs.
 
     ``user`` on a file is the name of the folder it is in, which is the
-    operator's name as ``sanitize_path_component`` wrote it ("Anna Lee" is
+    operator's name as ``operator_folder`` wrote it ("Anna Lee" is
     ``Anna_Lee``), so the filter compares that form.
     """
     roots = _data_directories(request, user)
-    folder = sanitize_path_component(user) if user else None
+    folder = operator_folder(user) if user else None
     words = q.lower().split()
     files: List[ResultFile] = []
     seen = set()

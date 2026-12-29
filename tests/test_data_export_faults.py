@@ -15,8 +15,9 @@ import stat
 
 import pytest
 
-from resistamet_gui import data_export
-from resistamet_gui.data_export import CsvExporter, Hdf5Exporter, LegacyDualExporter, parse_metadata
+from resistamet_gui import data_export, file_lock
+from resistamet_gui.data_export import (CsvExporter, FileReplaced, Hdf5Exporter, LegacyDualExporter,
+                                        parse_metadata)
 from resistamet_gui.session.run_files import finalize_failure
 
 COLUMNS = ['elapsed_s', 'V', 'event']
@@ -354,8 +355,24 @@ class TestTheCompressedCopy:
                 raise PermissionError(errno.EACCES, os.strerror(errno.EACCES))
             unlink(self, *args, **kwargs)
         monkeypatch.setattr(type(tmp_path), 'unlink', held)
+        monkeypatch.setattr(file_lock, '_WAIT_S', 0.0)
         finished.finalize({'end_reason': 'completed'})
         self._assert_only_the_csv(finished, tmp_path)
+
+    def test_a_csv_that_a_sync_client_holds_for_a_moment(self, finished, tmp_path, monkeypatch):
+        """It opens every new file, and lets go of it: no reason to keep the CSV."""
+        unlink, refused = type(tmp_path).unlink, []
+
+        def held(self, *args, **kwargs):
+            if self.name == 'run.csv' and len(refused) < 3:
+                refused.append(self)
+                raise PermissionError(errno.EACCES, os.strerror(errno.EACCES))
+            unlink(self, *args, **kwargs)
+        monkeypatch.setattr(type(tmp_path), 'unlink', held)
+        monkeypatch.setattr(file_lock, '_WAIT_S', 0.0)
+        finished.finalize({'end_reason': 'completed'})
+        assert len(refused) == 3
+        assert [p.name for p in tmp_path.iterdir()] == ['run.csv.gz']
 
     def test_the_operator_is_told(self, tmp_path, disk):
         told = []
@@ -416,6 +433,21 @@ class TestAFolderThatGoesAway:
         with pytest.raises(FileNotFoundError):
             running.finalize({'end_reason': 'completed'})
         assert list((tmp_path / 'alice').iterdir()) == []
+
+    def test_another_copy_put_in_its_place(self, running, tmp_path):
+        """A sync program's: there is a file, and the rows are not going into it."""
+        path = tmp_path / 'alice' / 'run.csv'
+        copy = tmp_path / 'copy'
+        copy.write_bytes(path.read_bytes())
+        copy.replace(path)
+        running.write_row([1.5, 2.0, ''])
+        with pytest.raises(FileReplaced):
+            running.flush()
+        with pytest.raises(FileReplaced) as failed:
+            running.finalize({'end_reason': 'completed'})
+        assert [p.name for p in path.parent.iterdir()] == ['run.csv']
+        message = finalize_failure(running, failed.value)
+        assert f'took the place of {path}' in message and 'has the' not in message
 
     def test_the_auto_save_notices(self, running, tmp_path):
         """Up to a minute later, and not at the end of the night."""

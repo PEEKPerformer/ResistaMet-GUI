@@ -11,9 +11,13 @@ from pathlib import Path
 
 import pytest
 
+from resistamet_gui.data_export import LegacyDualExporter, get_column_config, parse_metadata
 from resistamet_gui.session.old_files import from_the_name
 from resistamet_gui.session.run_entry import read_run
 from resistamet_gui.session.run_summary import summarise
+from resistamet_gui.session.run_text import read_lines, read_text
+
+from . import run_files
 
 FORMAT_2 = Path(__file__).parent / 'fixtures' / 'old_files'
 
@@ -127,3 +131,113 @@ class TestAFileOfFormat2:
             assert client.get('/results/file', params=asked).text == path.read_text(encoding='utf-8')
         assert summary['result'][quantity][key] == pytest.approx(number, rel=1e-4)
         assert summary['unchanged'] is None and summary['finalized'] is True
+
+
+def saved_by_excel(text):
+    """What Excel 365 wrote for a file of 1.9.0 opened and saved as a CSV: every
+    line of the first block and the last with commas up to the last column, CRLF.
+    A cell that had a quote in it is quoted, as in any CSV of its."""
+    lines = text.replace('\r\n', '\n').rstrip('\n').split('\n')
+    width = max(line.count(',') for line in lines if line[:1].isdigit())
+    padded = [line if line[:1].isdigit() else line + ',' * (width - line.count(',')) for line in lines]
+    return '\r\n'.join(
+        '"{}"{}'.format(line.rstrip(',').replace('"', '""'), ',' * (width - line.rstrip(',').count(',')))
+        if line.startswith('#') and '"' in line else line for line in padded) + '\r\n'
+
+
+class TestAFileSavedInASpreadsheet:
+    NAME = f'{run_files.STARTED}_film_R_1.00mA.csv'
+
+    @pytest.mark.parametrize('encoding', ['cp1252', 'utf-8', 'utf-8-sig'])
+    def test_it_reads_as_before(self, tmp_path, encoding):
+        text = run_files.text('resistance', 'film "B" 7', header={'units': 's,V,A,Ω,Ω,,'})
+        (tmp_path / self.NAME).write_bytes(saved_by_excel(text).encode(encoding, 'replace'))
+        run, _ = read_run(tmp_path / self.NAME, 'Ana', 1, 0.0)
+        assert (run.mode, run.sample, run.operator, run.state) == ('resistance', 'film "B" 7', 'Ana', 'finished')
+        assert (run.figure.value, run.figure.worked_out) == (102.539, False)
+        lines = read_text(tmp_path / self.NAME, 10**6).splitlines()
+        assert '# mode: resistance' in lines and '# --- run completed ---' in lines
+        meta = parse_metadata(tmp_path / self.NAME)
+        assert (meta['mode'], meta['nplc'], meta['statistics.r.mean']) == ('resistance', 1.0, 102.539)
+
+    def test_a_block_longer_than_the_piece_read_of_it(self, tmp_path):
+        text = run_files.text(header={f'test.inputs.n{i}': 'x' * 90 for i in range(400)}, rows=[
+            f'{i},0.1,0.001,100,0.06,OK,' for i in range(9000)])
+        (tmp_path / self.NAME).write_bytes(saved_by_excel(text).encode('utf-8'))
+        run, _ = read_run(tmp_path / self.NAME, 'Ana', 1, 0.0)
+        assert (run.sample, run.figure.value) == ('wafer A3', 102.539)
+
+    def test_the_oldest_files_too(self):
+        summary = read(saved_by_excel(OLDEST), 'four_point')
+        assert (summary['metadata']['sample'], summary['end']['ended_at']) == (
+            'film 7, second', '2025-08-25T08:00:03')
+        assert summary['result']['Rs']['mean'] == 453.0
+
+    def test_it_is_still_called_changed(self, tmp_path):
+        from resistamet_gui.data_export import CsvExporter
+        columns, units = get_column_config('resistance')
+        exporter = CsvExporter(tmp_path / 'run', {'mode': 'resistance'}, columns, units)
+        exporter.write_row([0.1, 0.1, 0.001, 100.0, 0.06, 'OK', ''])
+        exporter.finalize({'total_samples': 1})
+        assert summarise(read_lines(exporter.csv_path))['unchanged'] is True
+        exporter.csv_path.write_bytes(
+            saved_by_excel(exporter.csv_path.read_text(encoding='utf-8')).encode('utf-8'))
+        assert summarise(read_lines(exporter.csv_path))['unchanged'] is False
+
+
+def test_a_letter_of_the_windows_code_page_does_not_stop_the_reading(tmp_path):
+    """Version 1.2 wrote the micro sign of ``Thickness t (\u00b5m)`` in it."""
+    path = tmp_path / '1756123200_film_4PP_0.10mA.csv'
+    path.write_bytes(run_files.text('four_point', header={'note': '525 \u00b5m'}).encode('cp1252'))
+    assert parse_metadata(path)['spot_stats.rs.mean'] == 453.4
+
+
+class TestALegacyPair:
+    """``csv+legacy_json``: all that is known of the run but its rows is in the JSON."""
+
+    def _write(self, folder, end, mode='vdp'):
+        columns, units = get_column_config(mode)
+        pair = LegacyDualExporter(folder / f'{run_files.STARTED}_square_vdP_1.00mA', {
+            'user': 'Ana', 'sample': '1e5', 'mode': mode, 'started_at': '2025-12-27T14:32:00',
+            'params': {'source_current_A': 1e-3}}, columns, units)
+        pair.write_row([1.0, 'Geometry 1 of 4', 'A', 2, 1, 3, 4, 'V_21,34', 0.1, 'V_12,34', -0.1,
+                        1e-3, 100.0, '', 'OK', ''])
+        if end is None:
+            pair.flush()
+            pair._csv_file.close()      # killed: the checkpoint is what there is
+        else:
+            pair.finalize({'ended_at': '2025-12-27T14:36:12', 'duration_s': 252.0, **end})
+        return pair.csv_path
+
+    def test_it_has_the_run_s_own_result(self, tmp_path):
+        path = self._write(tmp_path, {'end_reason': 'completed', 'vdp_result': {
+            'sheet_resistance': 453.9, 'sheet_resistance_uncertainty': 0.95, 'homogeneous': True,
+            'asymmetry_pct': 1.4, 'valid': True, 'voltages': {'V_21,34': 0.1}},
+            'test_steps': {'value': [0.0, 1.0], 'withdrawn': [None, 'by Ana']}})
+        run, _ = read_run(path, 'Ana', 1, 0.0)
+        assert run.doubts == ['1 step withdrawn']
+        assert (run.sample, run.operator, run.state, run.end_reason, run.duration_s) == (
+            '1e5', 'Ana', 'finished', 'completed', 252.0)
+        assert (run.figure.value, run.figure.u, run.figure.worked_out) == (453.9, 0.95, False)
+        assert summarise(read_lines(path))['end']['vdp_result.voltages.V_21,34'] == 0.1
+        assert summarise(read_lines(path))['columns']['V_pos']['unit'] == 'V'
+
+    def test_a_result_the_run_did_not_stand_by_is_not_worked_out_again(self, tmp_path):
+        path = self._write(tmp_path, {'read_back': {'in_doubt': 'rows 1 to 4'}, 'vdp_result': {
+            'sheet_resistance': 453.9, 'homogeneous': True, 'asymmetry_pct': 1.4, 'valid': True}})
+        run, _ = read_run(path, 'Ana', 1, 0.0)
+        assert run.figure.value is None and 'the settings had moved' in run.doubts
+
+    def test_a_run_that_was_cut_off_is_said_to_be(self, tmp_path):
+        run, _ = read_run(self._write(tmp_path, None), 'Ana', 1, 0.0)
+        assert (run.sample, run.state) == ('1e5', 'cut_off')
+
+    @pytest.mark.parametrize('beside', [None, '', '{"meta": ', '[]', '{"meta": 3, "units": []}'])
+    def test_without_a_json_the_rows_are_still_read(self, tmp_path, beside):
+        path = self._write(tmp_path, {})
+        path.with_name(path.name[:-4] + '.json').unlink()
+        if beside is not None:
+            path.with_name(path.name[:-4] + '.json').write_text(beside)
+        run, _ = read_run(path, 'Ana', 1, 0.0)
+        assert (run.sample, run.mode, run.state) == ('square', 'vdp', 'finished')
+        assert summarise(read_lines(path), mode='vdp')['rows'] == 1

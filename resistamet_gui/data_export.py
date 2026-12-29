@@ -33,9 +33,11 @@ import os
 import re
 import shutil
 from datetime import datetime
-from itertools import islice
+from itertools import chain, islice
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Tuple, Union
+
+from .file_lock import once_let_go
 
 logger = logging.getLogger(__name__)
 
@@ -217,6 +219,26 @@ def _absorb_metadata_line(meta: Dict[str, Any], line: str, text_keys: frozenset)
         meta.setdefault(key, _parse_scalar(value))
 
 
+def as_written(lines: Iterable[str]) -> Iterator[str]:
+    """The lines of a data file as they were before a spreadsheet saved it.
+
+    Excel takes every line for cells. The ``#`` lines come back with a comma
+    for each column they do not have (``# mode: sweep,,,``), and in quotes if
+    one was in them. The first line shows it: none that a run writes ends in a
+    comma. The numbers stay as they are, though it may have rounded them;
+    ``Checked`` says that the file was changed.
+    """
+    lines = iter(lines)
+    first = next(lines, '')
+    if not first.startswith('#') or not first.rstrip('\r\n').endswith(','):
+        yield from chain([first] if first else (), lines)
+        return
+    for line in chain([first], lines):
+        if line.startswith(('#', '"#')):
+            line = ','.join(next(csv.reader([line]))).rstrip(',') + '\n'
+        yield line if line.strip(',\r\n') else '\n'
+
+
 def metadata_from_lines(lines: Iterable[str], text_keys: Iterable[str] = ()) -> Dict[str, Any]:
     """The ``#`` metadata lines of a data file, as ``parse_metadata`` reads them.
 
@@ -289,51 +311,46 @@ def parse_metadata(path: Union[str, Path], text_keys: Iterable[str] = ()) -> Dic
     integer 123 -- so a caller that compares identifiers asks for the text.
     """
     path = Path(path)
-    text_keys = frozenset(text_keys)
-    is_gz = path.suffix == '.gz'
-    opener = gzip.open if is_gz else open
-    meta: Dict[str, Any] = {}
-
-    def absorb(line: str) -> None:
-        _absorb_metadata_line(meta, line, text_keys)
-
-    # Head pass: read leading # lines until the column-header row.
-    with opener(path, 'rt', encoding='utf-8') as f:
-        for line in f:
-            line = line.rstrip('\n')
-            if not line:
-                continue
-            if not line.startswith('#'):
+    opener = gzip.open if path.suffix == '.gz' else open
+    head: List[str] = []
+    tail: List[str] = []
+    # Files of version 1 can have a letter that is not UTF-8; the rest reads.
+    with opener(path, 'rt', encoding='utf-8-sig', errors='replace') as f:
+        lines = as_written(f)
+        for line in lines:
+            if line.strip() and not line.startswith('#'):
                 break
-            absorb(line)
+            head.append(line)
+        for line in lines:
+            if line.startswith('#'):
+                tail.append(line)
+            elif line.strip():
+                tail.clear()
+    return metadata_from_lines([*head, *tail], text_keys)
 
-    # Tail pass: pick up any trailing # lines written at finalize.
-    # For plain CSVs we seek the last 64 KiB so this is cheap on large files
-    # and still holds a test's footer with a hundred steps in it.
-    # For .gz we fall back to a full streaming read since gzip can't seek.
-    try:
-        if is_gz:
-            with opener(path, 'rt', encoding='utf-8') as f:
-                tail_lines = f.readlines()[-64:]
-        else:
-            size = path.stat().st_size
-            with open(path, 'rb') as fb:
-                fb.seek(max(0, size - 65536))
-                tail_text = fb.read().decode('utf-8', errors='replace')
-            # Not splitlines(): see _LINE_BREAKS. A value holding, say, U+2028
-            # would otherwise end its line here and start a forged one.
-            tail_lines = _LINE_BREAKS.split(tail_text)
-        for line in reversed(tail_lines):
-            line = line.rstrip()
-            if not line:
-                continue
-            if not line.startswith('#'):
-                break
-            absorb(line)
-    except Exception as e:
-        logger.debug(f"parse_metadata tail pass failed (non-fatal): {e}")
 
-    return meta
+#: More than the metadata of a legacy pair takes; its JSON goes on with the rows.
+_LEGACY_HEAD_CHARS = 1 << 20
+
+
+def legacy_metadata(csv_path: Path) -> Dict[str, Any]:
+    """The metadata of a legacy pair (``LegacyDualExporter``) by the flat keys a
+    CSV has, from the JSON beside its CSV; empty when there is none. A run that
+    was cut off has only the checkpoint."""
+    stem = csv_path.name[:-len('.csv')]
+    for extension in ('.json', '.json.tmp'):
+        try:
+            with open(csv_path.with_name(stem + extension), encoding='utf-8') as f:
+                text = f.read(_LEGACY_HEAD_CHARS)
+            meta, end = json.JSONDecoder().raw_decode(text, text.index('"meta": ') + 8)
+            units, _ = json.JSONDecoder().raw_decode(text, text.index('"units": ', end) + 9)
+            return {'resistamet_format_version': LEGACY_FORMAT_VERSION,
+                    **dict(_flatten_metadata(meta)), 'units': units}
+        except FileNotFoundError:
+            continue
+        except (ValueError, TypeError, AttributeError) as e:
+            logger.warning(f"{csv_path.name}: the JSON beside it cannot be read: {e}")
+    return {}
 
 
 # --------------------------- Column config helpers --------------------------
@@ -558,7 +575,7 @@ _FSYNC_UNSUPPORTED = (errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP, errno.ENOSY
 def _discard(path: Path) -> None:
     """Remove a temporary file; one that will not go is left, and logged."""
     try:
-        path.unlink()
+        once_let_go(path.unlink)
     except FileNotFoundError:
         pass
     except OSError as e:
@@ -622,6 +639,25 @@ def _publish(part_path: Path, final_path: Path, fsync: bool) -> None:
             raise
 
 
+#: The longest path Windows opens, unless its registry says otherwise.
+WINDOWS_PATH_CHARS = 259
+
+
+def too_long_for_windows(path: Path, windows: bool = os.name == 'nt') -> Optional[OSError]:
+    """What is wrong when ``path`` cannot be created though its folder is there.
+    Windows says "no such file" of a path that is too long for it."""
+    length = len(os.path.abspath(path))
+    if not windows or length <= WINDOWS_PATH_CHARS:
+        return None
+    return OSError(errno.ENAMETOOLONG,
+                   f"the path is {length} characters long and Windows opens {WINDOWS_PATH_CHARS}. "
+                   f"Shorten the sample's name, or choose a data folder with a shorter path", str(path))
+
+
+class FileReplaced(OSError):
+    """Another file is where the run's was: its rows go into one that has no name."""
+
+
 class _DurableFile:
     """A new text file that grows by whole pieces, each on disk or not there.
 
@@ -637,8 +673,11 @@ class _DurableFile:
 
     def __init__(self, path: Path):
         self.path = path
-        # 'x': never open an existing file for writing (_create_unused).
-        self._file = open(path, 'xb', buffering=0)
+        try:
+            # 'x': never open an existing file for writing (_create_unused).
+            self._file = open(path, 'xb', buffering=0)
+        except FileNotFoundError as e:
+            raise too_long_for_windows(path) or e
         #: False once the first piece has shown that this drive has no fsync.
         self.fsyncs = True
         self.size = 0  # of the whole pieces
@@ -702,9 +741,13 @@ class _DurableFile:
 
     def check_in_place(self) -> None:
         """Raise if the file is not where it was opened. If its folder has
-        been moved or deleted, every write still succeeds; Windows allows
-        neither while the file is open."""
-        os.stat(self.path)
+        been moved or deleted, or a sync client has put another copy in its
+        place, every write still succeeds; Windows allows none of these while
+        the file is open."""
+        found = os.stat(self.path)
+        if os.name != 'nt' and not self._file.closed and not os.path.samestat(
+                found, os.fstat(self._file.fileno())):
+            raise FileReplaced(f"another file has taken the place of {self.path}")
 
     def close(self) -> None:
         self._file.close()
@@ -915,7 +958,7 @@ class CsvExporter(_BaseExporter):
             _discard(part_path)
         new_path = _with_extension(base, extension)
         try:
-            self.csv_path.unlink()
+            once_let_go(self.csv_path.unlink)
         except FileNotFoundError:
             pass  # moved away by someone; new_path is then the only copy here
         except OSError:
@@ -1101,7 +1144,8 @@ class LegacyDualExporter(_BaseExporter):
             self._dump(document, temp_path)
             if self._csv_file.fsyncs:
                 _fsync_path(temp_path)
-            os.replace(temp_path, _with_extension(self.base_path, '.json.tmp'))
+            checkpoint = _with_extension(self.base_path, '.json.tmp')
+            once_let_go(lambda: os.replace(temp_path, checkpoint))
         except BaseException:
             _discard(temp_path)
             raise
@@ -1115,8 +1159,10 @@ class LegacyDualExporter(_BaseExporter):
     def finalize(self, end_metadata: Optional[Dict[str, Any]] = None) -> None:
         if self._finalized:
             return
-        self._csv_file.close()
-        self._csv_file.check_in_place()
+        try:
+            self._csv_file.check_in_place()
+        finally:
+            self._csv_file.close()
         # Blocks with a part in each half, as the warnings have, keep both.
         self._write_json(self._document({**self.metadata, **{
             key: {**self.metadata[key], **value}
