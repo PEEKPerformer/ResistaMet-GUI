@@ -125,7 +125,7 @@ export function TestRecords({ test: { definition } }: NamedRun) {
   if (result === null || result.handed_on) return null;
   const shown = entriesOf(definition.records).flatMap(([name, meaning]) => {
     const value = result.values?.[name];
-    return value == null || Array.isArray(value) ? [] : [{ name, meaning, text: figure(name, value) }];
+    return value == null || Array.isArray(value) ? [] : [{ name, meaning: unitOf(name) === "%" ? meaning.replace(/, in %$/, "") : meaning, text: figure(name, value) }];
   });
   if (shown.length === 0) return null;
   return (

@@ -79,7 +79,7 @@ export function limitWords(mode: TimedMode, ask: Ask | null, sample: Sampled): L
   const flagged = "Rows are flagged.";
   if (sample.compliance === "OVP") return { title: "The overvoltage protection is holding the output", meaning: flagged };
   if (sample.compliance === "RANGE_COMP") return { title: "The measurement range is holding the output", meaning: `Below the limit that was set. ${flagged}` };
-  if (sample.compliance === "OVERRANGE") return { title: "Past the measurement range", meaning: flagged };
+  if (sample.compliance === "OVERRANGE") return { title: "Past the measurement range", meaning: mode === "resistance" ? `Too high a resistance to read, or a lead is open. ${flagged}` : flagged };
   const title = limit === null ? "The instrument's own limit is holding the output" : `The ${limit} limit is holding the output`;
   if (held === "i") return { title, meaning: `${bound ? `The sample is ${bound}, with ` : "There is "}less than ${ask ? sourceText(ask) : "was set"} on it. ${flagged}` };
   return { title, meaning: `The sample is ${bound ?? "past the top range"}, or a lead is open. ${flagged}` };

@@ -190,8 +190,8 @@ export function Dots(props: {
   );
 }
 
-/** What the drawing itself cannot say, under it: of the two lines the model's
- *  where the voltage scale leaves room for one. */
+/** What the drawing itself cannot say, under the voltage scale: of the two
+ *  lines the model's where there is room for one, and none on the scale. */
 export function Notes({ frame, height, envelope }: { frame: Frame; height: number; envelope: Envelope | null }) {
   return (
     <>
@@ -200,9 +200,11 @@ export function Notes({ frame, height, envelope }: { frame: Frame; height: numbe
           {`axes linear below ${setting(LINEAR_V, "V")}, ${setting(LINEAR_I, "A")}`}
         </text>
       )}
-      <text x={px(frame.cx + 14)} y={height - 14}>
-        {modelText(envelope)}
-      </text>
+      {height - 14 - frame.cy > 2.2 * LABEL_SIZE && (
+        <text x={px(frame.cx + 14)} y={height - 14}>
+          {modelText(envelope)}
+        </text>
+      )}
     </>
   );
 }
