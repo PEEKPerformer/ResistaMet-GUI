@@ -62,6 +62,8 @@ const dismissed = new Set<string>();
 let loading: string | null = null;
 /** Of the files picked: a large one takes a while to read. */
 const picks = new ReplyOrder();
+/** Sends the placement that has not rested yet; null when none waits. */
+let sendPlacement: (() => void) | null = null;
 let registrationTimer: ReturnType<typeof setTimeout> | undefined;
 
 export function setPhotoBackend(next: { api: ApiClient; user: string } | null): void {
@@ -199,11 +201,11 @@ export function replaceStoredPhoto(): void {
   void upload(true);
 }
 
-async function pushRegistration(): Promise<void> {
+async function pushRegistration(to = backend): Promise<void> {
   const { photo, mapId } = now();
-  if (backend === null || photo === null || mapId === null || photo.sha256 === null || now().server !== "stored") return;
+  if (to === null || photo === null || mapId === null || photo.sha256 === null || now().server !== "stored") return;
   try {
-    await backend.api.putMapRegistration(mapId, backend.user, registrationBody(photo, photo.sha256));
+    await to.api.putMapRegistration(mapId, to.user, registrationBody(photo, photo.sha256));
   } catch (e) {
     if (now().photo?.file === photo.file) change({ notice: `Placement kept in this browser only (${e instanceof Error ? e.message : String(e)}).` });
   }
@@ -247,7 +249,13 @@ export function setRegistration(patch: Partial<Registration>, calibrated?: boole
   change({ photo: { ...photo, registration: { ...photo.registration, ...patch }, calibrated: calibrated ?? photo.calibrated } });
   persist();
   clearTimeout(registrationTimer);
-  registrationTimer = setTimeout(() => void pushRegistration(), REGISTRATION_DEBOUNCE_MS);
+  const to = backend;
+  sendPlacement = () => {
+    clearTimeout(registrationTimer);
+    sendPlacement = null;
+    void pushRegistration(to);
+  };
+  registrationTimer = setTimeout(sendPlacement, REGISTRATION_DEBOUNCE_MS);
 }
 
 /** Follow the map. `mapId` is the active map, or null when the next run will
@@ -255,6 +263,8 @@ export function setRegistration(patch: Partial<Registration>, calibrated?: boole
  *  of the same sample, not because the sample changed. */
 export function followMap(mapId: string | null, fresh: boolean): void {
   if (mapId === now().mapId) return;
+  // The placement beside the runs is the one that holds when the film is back.
+  sendPlacement?.();
   if (mapId !== null && now().mapId === null && now().photo) {
     // The photograph was there before the map's first run: it is this map's.
     change({ mapId });
