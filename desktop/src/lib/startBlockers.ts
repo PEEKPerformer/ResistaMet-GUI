@@ -4,7 +4,7 @@
 import type { SessionStatus } from "../generated/session";
 import type { Mode } from "../generated/settings";
 import { describeIssue } from "./issueText.ts";
-import { runGoing } from "./runState.ts";
+import { runGoing, usedElsewhere } from "./runState.ts";
 import { runTitle } from "./runTitle.ts";
 import type { SettingsCheck } from "./settingsCheck";
 
@@ -27,6 +27,9 @@ export interface StartFacts {
   /** Whether the backend answers; null before the first reply. */
   reachable: boolean | null;
   session: (Pick<SessionStatus, "state" | "mode"> & Partial<Pick<SessionStatus, "test" | "in_use_elsewhere">>) | null;
+  /** Where the run would look for the instrument; null while the settings are
+   *  not read. */
+  address: string | null;
   username: string | null;
   sampleName: string;
   check: SettingsCheck;
@@ -48,7 +51,7 @@ export function startBlockers(facts: StartFacts): Blocker[] {
     const { mode, test = null } = facts.session!;
     return [{ text: mode ? `The ${runTitle({ mode, test })} run has to end first.` : "The run has to end first." }];
   }
-  if (facts.session?.in_use_elsewhere) return [{ text: "Another ResistaMet is using the instrument." }];
+  if (usedElsewhere(facts.session, facts.address) !== null) return [{ text: "Another ResistaMet is using the instrument." }];
 
   const blockers: Blocker[] = [];
   if (facts.username === null) blockers.push({ text: "Choose the operator." });

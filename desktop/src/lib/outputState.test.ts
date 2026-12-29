@@ -141,4 +141,7 @@ test("what was read back here says nothing while another ResistaMet has the inst
   assert.deepEqual([edgeOf(elsewhere(true)), lampWords(elsewhere(true)).word], ["on", "On"]);
   assert.deepEqual([edgeOf(elsewhere(false)), lampWords(elsewhere(false)).word], ["unknown", "In use"]);
   for (const on of [true, false]) assert.doesNotMatch(besideQuestion(elsewhere(on)), /output is off\.$/i);
+  // Nor does the other one say anything of an address that was set since.
+  const moved = outputOf({ ...IDLE, address: "GPIB0::25::INSTR", status: { state: "idle", mode: null, in_use_elsewhere: { address: "GPIB0::24::INSTR", program: null, output_on: true } } });
+  assert.deepEqual(lampWords(moved), { word: "Not connected", volts: null, small: "GPIB0::25::INSTR" });
 });

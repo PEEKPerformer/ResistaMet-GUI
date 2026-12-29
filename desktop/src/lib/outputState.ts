@@ -8,7 +8,7 @@ import type { Output } from "../frame/output";
 import type { SessionStatus } from "../generated/session";
 import type { Mode } from "../generated/settings";
 import { clockTime, formatElapsed, formatEngineering } from "./format.ts";
-import { readingEnds, runGoing } from "./runState.ts";
+import { readingEnds, runGoing, usedElsewhere } from "./runState.ts";
 
 /** Touch threshold where a profile has none: IEC 61010-1's 30 V. */
 const TOUCH_V = 30;
@@ -99,7 +99,8 @@ export function outputOf(facts: OutputFacts): Output {
   if (inDoubt) return { state: "unknown", detail: "not confirmed off", mayBeOn: true };
   if (lost) return { state: "unknown", detail: "no contact", mayBeOn: false };
   if (status === null) return { state: "unconnected", connecting: true, where: "Measurement backend" };
-  if (status.in_use_elsewhere) return { state: "elsewhere", on: status.in_use_elsewhere.output_on };
+  const elsewhere = usedElsewhere(status, facts.address);
+  if (elsewhere !== null) return { state: "elsewhere", on: elsewhere.output_on };
   if (offAt !== null) return { state: "off", readBack: clockTime(offAt) };
   return facts.unasked ? { state: "unknown", detail: "not read from this model", mayBeOn: false } : unconnected(facts, facts.asking);
 }

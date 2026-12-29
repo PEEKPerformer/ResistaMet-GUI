@@ -4,6 +4,7 @@
 
 import { createContext, useContext, useState } from "react";
 import { useApi } from "../../app/AppContext";
+import { useShell } from "../../app/shell";
 import type { Mode } from "../../generated/settings";
 import type { StartRequest } from "../../lib/api";
 import type { Overrides } from "../../lib/overridesModel";
@@ -59,6 +60,7 @@ export function useNewRun(mode: Mode): Run {
   const { overrides, check, checking, retry, test } = settings;
   const refused = useRefused("run");
   const { asking } = useInstrumentAsk();
+  const { address } = useShell();
   const [ownRun, setOwnRun] = useState<string | null>(null);
 
   const { status } = session;
@@ -79,6 +81,7 @@ export function useNewRun(mode: Mode): Run {
       asking,
       reachable: session.backendReachable,
       session: status,
+      address,
       username: ui.username,
       sampleName: ui.sampleName,
       check,
