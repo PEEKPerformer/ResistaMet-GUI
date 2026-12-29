@@ -91,6 +91,8 @@ export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommand
       outOfReach={lost}
       onReach={() => setReached(status?.run_id ?? null)}
     >
+      {/* Stop is never off, so it says so when there was nothing to stop. */}
+      <p role="status">{stop.idle && !going ? "Nothing is running." : null}</p>
       {unanswered || strange ? <Key onClick={toInstrument}>What to check</Key> : null}
       {field}
     </RunBar>
@@ -115,9 +117,11 @@ function runFacts({ status, runs, runStartedBy }: SessionSnapshot, time: string 
   ];
 }
 
-function noAnswer({ reason, at }: NonNullable<InstrumentAsk["failed"]>): Fact {
+/** The address is in the lamp beside it: said again, it left no room for what
+ *  is wrong. */
+function noAnswer({ address, reason, at }: NonNullable<InstrumentAsk["failed"]>): Fact {
   const title = reason instanceof ApiError ? reason.diagnosis?.title : undefined;
-  return { label: `Asked ${clockTime(at)}`, value: title ?? "No answer", name: true };
+  return { label: `Asked ${clockTime(at)}`, value: title?.replace(` at ${address}`, "") ?? "No answer", name: true };
 }
 
 /** The instrument as last seen; before that the lamp says where it would be. */

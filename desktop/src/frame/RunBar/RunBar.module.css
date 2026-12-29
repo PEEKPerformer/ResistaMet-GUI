@@ -67,6 +67,11 @@
   padding-top: var(--space-2);
 }
 
+.keys p {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .stop {
   display: flex;
   height: calc(var(--frame-bar) - 2 * var(--frame-gutter) + 8px);
