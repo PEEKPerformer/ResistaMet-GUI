@@ -1,4 +1,5 @@
 """The record of the runs in a folder: never stale, never hiding, never writing."""
+import gzip
 import os
 import sys
 import threading
@@ -403,3 +404,25 @@ class TestSearching:
         for i, sample in enumerate(['a 1', 'b', 'A_1', 'c', 'b']):
             write(ana, sample=sample, at=STARTED - i)
         assert [run.sample for run in by_sample(listed(index, tmp_path))] == ['a 1', 'A_1', 'b', 'b', 'c']
+
+
+class TestARunWithTwoFiles:
+    """A run is one line, or its number counts twice in a comparison."""
+
+    def test_the_csv_somebody_unpacked_is_not_another_run(self, index, tmp_path, ana):
+        path = write(ana)
+        packed = path.with_name(path.name + '.gz')
+        packed.write_bytes(gzip.compress(path.read_bytes()))
+        assert [run.name for run in listed(index, tmp_path)] == [packed.name]
+
+    def test_unless_the_packed_file_cannot_be_read(self, index, tmp_path, ana):
+        path = write(ana)
+        path.with_name(path.name + '.gz').write_bytes(gzip.compress(path.read_bytes())[:-20])
+        assert {run.name: run.state for run in listed(index, tmp_path)} == {
+            path.name: 'finished', path.name + '.gz': 'unreadable'}
+
+    def test_a_second_run_in_the_same_second_is(self, index, tmp_path, ana):
+        first = write(ana)
+        second = first.with_name(first.name.replace('.csv', '-2.csv.gz'))
+        second.write_bytes(gzip.compress(first.read_bytes()))
+        assert len(listed(index, tmp_path)) == 2

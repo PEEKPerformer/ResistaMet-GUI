@@ -122,7 +122,7 @@ class RunIndex:
         wait(reading.values(), timeout=wait_s)
         known.update((path, future.result()) for path, future in reading.items() if future.done())
         unread = [file.path for file in files if file.path not in known]
-        records = [known[file.path] for file in files if known.get(file.path)]
+        records = _each_run_once([known[file.path] for file in files if known.get(file.path)])
         return Listing(_with_films(records, unread, about_maps), len(files), len(unread), missing)
 
     def read(self, path: Path, root: Path) -> RunEntry:
@@ -232,6 +232,19 @@ def _scan(places: Iterable[Place]) -> Tuple[List[_File], Set[Path], List[str]]:
         elif (root / folder).is_dir():     # an operator's first run makes it
             look_in(root / folder, root)
     return sorted(found.values(), key=lambda file: file.newest_first), about_maps, missing
+
+
+def _each_run_once(records: List[Record]) -> List[Record]:
+    """Without the CSV of a run whose compressed or HDF5 file is there too: one
+    somebody unpacked, or that a crash left at the very end of the run. Two
+    runs are never given one name."""
+    packed = {_unpacked(entry.id) for entry, _ in records
+              if not entry.id.endswith('.csv') and entry.state != 'unreadable'}
+    return [record for record in records if record[0].id not in packed]
+
+
+def _unpacked(path: str) -> str:
+    return next(path[:-len(end)] for end in RUN_SUFFIXES if path.endswith(end)) + '.csv'
 
 
 def _unreadable(file: _File, reason: str) -> Record:
