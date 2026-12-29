@@ -561,8 +561,14 @@ def resistance_uncertainty(
     model: str = _DEFAULT_MODEL,
     nplc: float = 1.0,
     enhanced: bool = False,
+    current_sourced: bool = False,
 ) -> float:
     """±σ_R from V and I via RSS propagation of σ_V and σ_I.
+
+    ``current_sourced``: ``current`` is the level that was set and not a
+    measured one, so its accuracy is the source's (the manual's example with
+    source readback off, p. 4-9; "Source I Mode, Manual Ohms: Total
+    uncertainty = I source accuracy + V measure accuracy", datasheet p. 8).
 
     When ``enhanced=True``, the result comes from the datasheet's
     Enhanced R-accuracy column (active hardware-side when source-readback
@@ -626,7 +632,8 @@ def resistance_uncertainty(
             # too; no ohms range is one it names, so the smaller adder.
             return spec.uncertainty(r) + _nplc_modifier(nplc, spec, "resistance", model)
     sigma_v = voltage_uncertainty(voltage, model, nplc)
-    sigma_i = current_uncertainty(current, model, nplc)
+    sigma_i = (current_source_uncertainty(current, model) if current_sourced
+               else current_uncertainty(current, model, nplc))
     # The same expression with |R| taken inside the root:
     #   |R| * sqrt((σ_V/V)² + (σ_I/I)²) = sqrt(σ_V² + (R σ_I)²) / |I|
     # which is GUM Eq. 10 for R = V/I before it is divided through by R². In

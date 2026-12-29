@@ -152,12 +152,15 @@ def parse_resistance(parts, stat_word, hw_compliance, measurement_settings, nplc
     sigma_r = resistance_uncertainty(
         voltage, current, model=model_name, nplc=nplc,
         enhanced=bool(measurement_settings.get('res_offset_comp', False)),
+        # The ohms function answers the current that is set, on every row of
+        # both models on the bench (28 December 2026), and divides by it.
+        current_sourced=True,
     )
     data_dict = {
         'voltage': voltage, 'current': current, 'resistance': value,
         # The two that sigma_r is made of, outside the Enhanced table.
         'voltage_unc': voltage_uncertainty(voltage, model=model_name, nplc=nplc),
-        'current_unc': current_uncertainty(current, model=model_name, nplc=nplc),
+        'current_unc': current_source_uncertainty(current, model=model_name),
         'resistance_unc': sigma_r,
     }
 

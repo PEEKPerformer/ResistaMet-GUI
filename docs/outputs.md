@@ -571,7 +571,7 @@ One flag per row, in every mode. Only `OK` rows enter a mean, a fit or a van der
 | `V_meas` | V | Voltage measured at the DUT (across the probes if 4-wire) |
 | `I_meas` | A | Current sourced (instrument-reported, matches the test-current setpoint) |
 | `R_ohm` | Ω | Instrument-reported R — preserves Enhanced R / offset-comp / source-readback features (NOT `V_meas/I_meas` recomputed here). In a 2-wire run with a **cable null** the `res_cable_null` offset is subtracted from this column only; `V_meas` and `I_meas` are written as the instrument measured them. |
-| `R_unc_ohm` | Ω | Per-reading σ_R. When Enhanced R is on, this comes from the datasheet's Enhanced column; otherwise from V/I RSS propagation. |
+| `R_unc_ohm` | Ω | Per-reading σ_R. When Enhanced R is on, this comes from the datasheet's Enhanced column; otherwise from V/I RSS propagation, with the accuracy of measuring V and of *sourcing* I: the instrument divides by the current that is set. |
 | `compliance` | | `OK` on a normal reading, `V_COMP` when the voltage side hit compliance (see below) |
 | `event` | | Empty, or the labels of the event marks made since the previous row, joined with `; ` |
 

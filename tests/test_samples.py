@@ -58,12 +58,12 @@ class TestTheValuesAroundAResistance:
 
     def test_a_resistance_reading_has_those_of_v_and_i(self):
         # 0.1 V is on the 200 mV range: 0.012 % + 300 uV = 312 uV.
-        # 1 mA is on the 1 mA range: 0.027 % + 60 nA = 330 nA.
+        # 1 mA is set on the 1 mA range: 0.034 % + 200 nA = 540 nA.
         data, _, _ = _read(parse_resistance, 0.1)
         assert data['voltage_unc'] == pytest.approx(312e-6)
-        assert data['current_unc'] == pytest.approx(330e-9)
-        # R = 100 ohm: sqrt((312e-6/0.1)^2 + (330e-9/1e-3)^2) of it.
-        assert data['resistance_unc'] == pytest.approx(100 * math.hypot(3.12e-3, 3.3e-4))
+        assert data['current_unc'] == pytest.approx(540e-9)
+        # R = 100 ohm: sqrt((312e-6/0.1)^2 + (540e-9/1e-3)^2) of it.
+        assert data['resistance_unc'] == pytest.approx(100 * math.hypot(3.12e-3, 5.4e-4))
 
     @pytest.mark.parametrize('parser, value, ohms', [
         (parse_source_i, 0.1, 100.0), (parse_source_i, -0.1, -100.0), (parse_source_i, 0.0, 0.0),

@@ -168,7 +168,6 @@ The file has all three for each four-point spot and each van der Pauw result.
 
 - *Van der Pauw:* the accuracy of the current is not in it. At 1 mA that is about 0.05 %.
 
-- *Resistance without offset compensation:* it takes the accuracy of measuring the current, though the instrument answers the current that was set. At currents of 0.1 mA and less it can be too small by a factor of 2 to 3 in the current's part.
 
 The **mean of a film's spots** has an uncertainty of its own, `u = √((SD/√n)² + ū_inst²)`, with `SD` the sample standard deviation between the means of the `n` spots that count and `ū_inst` the plain average of their `u_inst`. More spots make the first part smaller and not the second: the same instrument measured them all, so what it is off by is common to them (GUM §5.2.2, correlated inputs). The scatter of the readings within a spot is not added again, since the spots' means scatter by it already. `SD` and RSD stay beside it: they say how even the film is, `u` how well its mean is known. Like the ± of a spot it leaves out the probe spacing, the thickness and the position. With one spot there is no spread to go by, and the film's number is that spot's, with its `u_total`.
 
