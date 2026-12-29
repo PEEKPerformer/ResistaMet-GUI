@@ -21,7 +21,7 @@ Before you trust a number, whatever this page says, measure a resistor you know.
 | 2440 | 42 V | 5.25 A | 55 W | Not tested |
 | 2450 | 210 V | 1.05 A | 20 W | Not tested. It needs its [SCPI 2400 command set](troubleshooting.md#what-a-failed-connection-says). Choosing the terminals and checking the instrument's state do not work on it |
 
-The two tested instruments have firmware C30. The 2420 has a fault of its own: it does not hold a negative current on its 100 µA and 10 µA ranges. The app found it by measuring both ways ([how it looks](troubleshooting.md#the-two-directions-of-the-current-disagree)); everything else on this page was right on it. The 2401 to 2440 use the same commands by the same manual, so they should work. That is an expectation and not a result. If you have one, [you can help](#help-with-another-model).
+The two tested instruments have firmware C30. The 2420 has a fault of its own: it loses a negative current beyond about half of a range, on every range that we tried (10 µA, 100 µA and 1 mA). The app found it by measuring both ways ([how it looks](troubleshooting.md#the-two-directions-of-the-current-disagree)); everything else on this page was right on it. The 2401 to 2440 use the same commands by the same manual, so they should work. That is an expectation and not a result. If you have one, [you can help](#help-with-another-model).
 
 An instrument gives its largest voltage and its largest current not at the same time: a 2420 gives 3.15 A up to 21 V, and 1.05 A up to 63 V. The numbers are the DC limits in each model's specifications.
 

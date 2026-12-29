@@ -81,7 +81,7 @@ The code of 2.0.0, 680 Ω at the front: `words`, `settings`, `runs` and `last`, 
 - **Auto ohms below 220 Ω.** It picks its own current, 10 mA into 100 Ω. From 220 Ω to 1 kΩ that is 1 mA, and `last` takes one run with it; the voltage limit is then the instrument's own, so leave the resistor on.
 - **Over-range.** Past the top range takes more than 1 V. Its flag rests on the manual.
 - **A 2450.**
-- **A negative current below 0.5 mA.** The 2420 of these tests has since been found not to hold one on its 100 µA and 10 µA ranges ([how that looks](troubleshooting.md#the-two-directions-of-the-current-disagree)).
+- **A negative current below 0.5 mA.** The 2420 of these tests has since been found not to hold one beyond about half of a range ([how that looks](troubleshooting.md#the-two-directions-of-the-current-disagree)).
 
 ## Still open, for the next time at a bench
 

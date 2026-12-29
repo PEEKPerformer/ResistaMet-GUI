@@ -148,16 +148,27 @@ With NI-VISA on Windows the adapter is driven by NI's software, not by this driv
 
 - a **contact** that is loose, or that conducts better one way;
 - the **sample**, if it has a junction in it;
-- the **instrument**, if it does not hold a negative current on that range.
+- the **instrument**, if it does not hold a negative current of that size on that range.
 
 **Do this:** measure a resistor you know, with the same current and the same settings.
 
 - *Its two directions agree:* the instrument is right. Clean and press the contacts, and measure again.
-- *Its two directions disagree as well:* it is not the sample. Try the next higher current range, for example 200 µA in place of 100 µA. If that is right, the source of the instrument is faulty on the lower range.
+- *Its two directions disagree as well:* it is not the sample. Try a current that is less than half of its range, for example 200 µA in place of 100 µA (it is measured on the 1 mA range). If that is right, the instrument is faulty at negative currents.
 
-**Take this seriously.** An instrument that loses a negative current can put far more through the sample than you set, up to the voltage limit. We have seen it on one 2420: asked for −100 µA on its 100 µA range, it drove about 6 mA through 680 Ω, until it reached the voltage limit. No warning bit was set and its own ammeter showed 70 µA. Positive currents, and negative ones on the 1 mA range, were right. Measuring in one direction only, it would never have been noticed.
+**Take this seriously.** An instrument that loses a negative current can put far more through the sample than you set, up to the voltage limit. We have seen it on one 2420: asked for −100 µA on its 100 µA range, it drove about 6 mA through 680 Ω, until it reached the voltage limit. No warning bit was set and its own ammeter showed 70 µA. Positive currents were right. Measuring in one direction only, it would never have been noticed.
 
-**With such an instrument:** do not use the range that is faulty, write that on the instrument, and have it repaired or calibrated. Keep the voltage limit as low as the measurement allows: it is what limits the current through the sample. The [standard-resistor check](tests.md#standard-resistor-check) measures with a positive current and does not find this fault; a four-point run with **Read at +I and −I** on a known resistor does.
+The fault is in how it measures a negative current, not only in its source. It is right up to about half of a range and then falls behind, on each of the ranges we tried (29 December 2026):
+
+| | Set | Through the resistor | It said |
+|---|---|---|---|
+| Current source | −500 µA | −500 µA | −500 µA |
+| Current source | −700 µA | −1035 µA | −700 µA |
+| Voltage source | −0.54 V | −800 µA | −667 µA |
+| Voltage source | −0.65 V | −950 µA | −690 µA |
+
+So the negative half of an I-V sweep is wrong on such an instrument too, and a current limit does not hold there.
+
+**With such an instrument:** keep negative currents below half of the range, or use positive ones only, write that on the instrument, and have it repaired. Keep the voltage limit as low as the measurement allows: it is what limits the current through the sample. The [standard-resistor check](tests.md#standard-resistor-check) measures with a positive current and does not find this fault; a four-point run with **Read at +I and −I** on a known resistor does.
 
 ### Four-point values are negative
 

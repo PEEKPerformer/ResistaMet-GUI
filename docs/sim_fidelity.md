@@ -171,7 +171,8 @@ the 100 Ω traces add about 0.15 Ω.
   ran on a 2400 and on the 2420 on 28 December 2026 at 0.5 mA. An attempt on the
   2420 on 30 April 2026, at 10 kΩ, reached the voltage limit in the negative
   direction only, and was put down to the wiring. That 2420 has since been found
-  not to hold a negative current on its low ranges, which looks the same.
+  not to hold a negative current beyond about half of a range, which looks the
+  same.
 
 ## Faults on demand
 
