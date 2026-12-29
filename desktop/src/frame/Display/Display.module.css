@@ -81,6 +81,8 @@
 }
 
 .caption h1 {
+  flex: none;
+  max-width: 60%;
   font-size: var(--type-title);
   font-weight: 600;
 }
