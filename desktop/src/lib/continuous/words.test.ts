@@ -81,5 +81,6 @@ test("the last run's log is not taken for this one's", () => {
 test("a run that ended says how, and after what time", () => {
   assert.equal(endNote({ reason: "user_stop", durationS: 251 }), "Stopped after 4:11");
   assert.equal(endNote({ reason: "compliance_stop", durationS: 3 }), "Stopped at the limit after 0:03");
+  assert.equal(endNote({ reason: "target_samples", durationS: 9 }), "Done after 0:09");
   assert.equal(endNote({ reason: "write_error", durationS: null }), "Ended: write error");
 });
