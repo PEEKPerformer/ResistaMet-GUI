@@ -34,3 +34,20 @@ test("a manual spot does not count until a person chooses it", async ({ app, bac
   await app.main.getByRole("button", { name: "Use it" }).click();
   await expect(app.main.getByRole("region", { name: "Result", exact: true })).toBeVisible();
 });
+
+test("a van der Pauw wiring is asked for again, and four that are kept give no result", async ({ app, backend }) => {
+  await app.open({ operator: "Ada", sample: "film 3", view: "vdp" });
+  await app.setField("Current", "0.1 mA");
+  await app.startRun();
+  for (const wiring of [1, 2, 3, 4]) {
+    await expect(app.main.getByText(`wiring ${wiring} of 4`)).toBeVisible();
+    await app.main.getByRole("button", { name: /^Measure/ }).click();
+    await expect(app.main.getByRole("heading", { level: 2 }).first()).toHaveText(`Check wiring ${wiring} and measure it again`);
+    await expect(app.main).toContainText("680 Ω forward, 43.5 kΩ reversed");
+    await app.main.getByRole("button", { name: /^Keep .* and go on$/ }).click();
+  }
+  await expect(app.main).toContainText("No result for film 3");
+  await expect(app.main).toContainText("The two directions of the current disagree at wiring 1, 2, 3, 4");
+  await expect(app.main.getByText(/Ω\/sq/)).toHaveCount(0);
+  expect((await backend.dataFile("Ada")).footer["vdp_result.valid"]).toBe("false");
+});
