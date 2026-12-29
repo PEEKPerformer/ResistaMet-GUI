@@ -31,8 +31,10 @@ use serde::{Deserialize, Serialize};
 const SHUTDOWN_GRACE: Duration = Duration::from_secs(40);
 /// On top of what it asks for.
 const EXIT_MARGIN: Duration = Duration::from_secs(5);
-/// How long to wait for the handshake line before giving up on the process.
-const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long to wait for the handshake line before giving up on the process. A
+/// first start after an install takes most of a minute (Startup.tsx, which
+/// counts the seconds meanwhile), and a slow PC needs more.
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BackendInfo {
@@ -282,7 +284,7 @@ pub fn spawn(mut options: SpawnOptions) -> Result<Backend, String> {
     let line = match rx.recv_timeout(HANDSHAKE_TIMEOUT) {
         Ok(Ok(line)) => line,
         Ok(Err(e)) => return Err(abandon(e)),
-        Err(_) => return Err(abandon("backend did not answer within 30 s".into())),
+        Err(_) => return Err(abandon(format!("backend did not answer within {} s", HANDSHAKE_TIMEOUT.as_secs()))),
     };
     let info: BackendInfo = match serde_json::from_str::<BackendInfo>(line.trim()) {
         Ok(info) => BackendInfo { simulated: options.simulate, ..info },
