@@ -36,5 +36,5 @@ If hardware-tested, list:
 ## Checklist
 
 - [ ] My changes follow the existing code style
-- [ ] I have updated `README.md` / version history if user-visible
+- [ ] I have updated `CHANGELOG.md` and the pages in `docs/` if user-visible
 - [ ] I have read the [CONTRIBUTING](../CONTRIBUTING.md) guidelines
