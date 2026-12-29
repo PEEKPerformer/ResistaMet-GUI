@@ -377,9 +377,9 @@ def configure_four_point(keithley, events, measurement_settings, nplc, instrumen
             f"Configured 4PP power ({format_power(worst_case_power)} = "
             f"{abs(source_current)*1e3:.3g} mA × {abs(voltage_compliance):.3g} V) "
             f"exceeds the probe-safety hard stop "
-            f"({format_power(state.power_stop_w)}). Lower the source "
-            f"current or the voltage compliance, or raise fpp_power_stop_w "
-            f"in settings if you've reviewed the probe spec."
+            f"({format_power(state.power_stop_w)}). Lower the current or the "
+            f"voltage limit, or raise \"Stop above\" under \"Power at the tips\" "
+            f"if the probe is made for it."
         )
         return
     if level == 'warn':
