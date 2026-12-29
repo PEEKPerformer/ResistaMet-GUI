@@ -172,7 +172,9 @@ def _check_types(loaded, types: Dict[str, type], where: str = '') -> None:
 
 
 def _read_json(path: str):
-    with open(path, 'r') as f:
+    # What is written here is ASCII. What an editor saved is UTF-8, often with a
+    # byte-order mark, and not the code page Windows would open it in.
+    with open(path, 'r', encoding='utf-8-sig') as f:
         return json.load(f)
 
 

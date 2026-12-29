@@ -381,6 +381,19 @@ class TestUnreadableConfig:
         reopened = ConfigManager(config_file=temp_config_file)
         assert reopened.get_user_settings("bob")['output']['format'] == 'hdf5'
 
+    def test_a_file_an_editor_saved_is_read(self, temp_config_file, machine_file):
+        """As UTF-8, and with the byte-order mark that Notepad and PowerShell put
+        in front. What is written here has neither a mark nor such a letter."""
+        manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        manager.add_user("Zo\u00eb")
+        manager.set_gpib_address('GPIB0::5::INSTR')
+        for path in map(Path, (temp_config_file, machine_file)):
+            text = json.dumps(json.loads(path.read_text(encoding='ascii')), ensure_ascii=False)
+            path.write_bytes(text.encode('utf-8-sig'))
+        manager = ConfigManager(config_file=temp_config_file, machine_file=machine_file)
+        assert (manager.unreadable, manager.get_users()) == ({}, ["Zo\u00eb"])
+        assert manager.get_gpib_address() == 'GPIB0::5::INSTR'
+
     def test_a_good_file_is_not_flagged(self, temp_config_file):
         ConfigManager(config_file=temp_config_file).add_user("alice")
         assert ConfigManager(config_file=temp_config_file).unreadable == {}
