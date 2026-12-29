@@ -272,6 +272,18 @@
   font-weight: 600;
 }
 
+.licences {
+  max-height: 420px;
+  overflow: auto;
+  padding: var(--space-3) var(--space-4);
+  border: 1.5px solid var(--edge);
+  border-radius: var(--round-glass);
+  font-family: inherit;
+  font-size: var(--type-label);
+  white-space: pre-wrap;
+  user-select: text;
+}
+
 .why {
   white-space: normal;
 }

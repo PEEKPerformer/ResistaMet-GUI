@@ -141,6 +141,31 @@ def _require_libusb_licence(analysis):
     analysis.datas.append((_LIBUSB_LICENCE, str(staged), "DATA"))
 
 
+def _require_notices(analysis):
+    """Stop the build for a package whose licence is not in THIRD_PARTY.txt.
+
+    PyInstaller collects what it finds an import of, asked for or not: test
+    tools and setuptools were in every bundle for a while. Checked on what was
+    collected, with the versions that are installed here.
+    """
+    from importlib.metadata import packages_distributions, version
+
+    notices = (ROOT / "desktop" / "public" / "THIRD_PARTY.txt").read_text(encoding="utf-8")
+    installed = packages_distributions()
+    modules = {re.split(r"[./\\]", dest)[0] for dest, _source, _kind in
+               list(analysis.pure) + list(analysis.binaries)}
+    bundled = {re.sub(r"[-_.]+", "-", name).lower() + " " + version(name)
+               for module in modules for name in installed.get(module, [])}
+    missing = sorted(package for package in bundled
+                     if "\n  %s |" % package not in notices
+                     and not package.startswith("resistamet-gui "))
+    if missing:
+        raise SystemExit(
+            "resistamet-api.spec: %s would be bundled without a licence in THIRD_PARTY.txt. "
+            "Freeze from requirements-backend.txt, and after a change to it run "
+            "python tools/third_party.py." % ", ".join(missing))
+
+
 a = Analysis(
     # A launcher, not the module: PyInstaller runs its entry as a plain
     # script, where the package-relative imports in api/__main__.py would fail.
@@ -211,6 +236,9 @@ a = Analysis(
         "tkinter",
         "IPython",
         "notebook",
+        # Comes with PyInstaller, and in through an import of distutils that
+        # nothing here makes.
+        "setuptools",
     ],
     win_no_prefer_redirects=False,
     win_private_assemblies=False,
@@ -219,6 +247,7 @@ a = Analysis(
 )
 
 _require_libusb_licence(a)
+_require_notices(a)
 
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)
 
