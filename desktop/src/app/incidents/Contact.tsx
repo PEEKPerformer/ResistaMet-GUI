@@ -1,13 +1,15 @@
 // The backend does not answer, during a run or with none; or it does, and its
-// readings do not get here.
+// readings do not get here; or there are none.
 
 import { useEffect, useState } from "react";
 import { LostContact } from "../../frame";
 import { clockTime, fileName, formatElapsed } from "../../lib/format";
-import { useLatestSample } from "../../state/samples";
-import { noteSeenOff, useSession } from "../../state/session";
+import { silentFor } from "../../lib/silence";
+import { getLatest, useLatestSample } from "../../state/samples";
+import { noteSeenOff, runPanelSettings, useSession } from "../../state/session";
 import { Key, Notice } from "../../ui";
 import { useServices } from "../AppContext";
+import { useNow } from "../useNow";
 
 /** The backend is polled at this rate anyway (AppContext). */
 const TRYING = "Trying again every 2 s.";
@@ -65,6 +67,32 @@ export function ReadingsStopped() {
   return (
     <Notice tone="attention" title="New readings are not reaching this window.">
       The run goes on, and its file has them.
+    </Notice>
+  );
+}
+
+/** For as long as a run is measuring: whether its readings still come. */
+export function ReadingsLate() {
+  const [runningSince] = useState(Date.now);
+  const now = useNow(true);
+  const session = useSession();
+  const { status, energizedRun, log } = session;
+  if (status === null || status.mode === null) return null;
+  const settling = energizedRun === status.run_id ? log.filter(({ code }) => code === "settling").at(-1) : undefined;
+  const missing = silentFor(
+    {
+      status,
+      settings: runPanelSettings(session, status.mode) ?? {},
+      settlingSince: settling === undefined ? null : settling.t * 1000,
+      runningSince,
+      latest: getLatest(),
+    },
+    now,
+  );
+  if (missing === null) return null;
+  return (
+    <Notice tone="attention" title={`No reading for ${formatElapsed(missing)}, with the output on.`}>
+      The instrument, the drive with the data file or this PC holds the run up. If Stop does not end it, turn the output off at the front panel.
     </Notice>
   );
 }
