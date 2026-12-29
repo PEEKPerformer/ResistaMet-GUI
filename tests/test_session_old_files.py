@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from resistamet_gui.data_export import get_column_config, parse_metadata
+from resistamet_gui.data_export import LegacyDualExporter, get_column_config, parse_metadata
 from resistamet_gui.session.old_files import from_the_name
 from resistamet_gui.session.run_entry import read_run
 from resistamet_gui.session.run_summary import summarise
@@ -203,3 +203,53 @@ def test_a_letter_of_the_windows_code_page_does_not_stop_the_reading(tmp_path):
     path.write_bytes(run_files.text('four_point', header={'note': '525 \u00b5m'}).encode('cp1252'))
     assert parse_metadata(path)['spot_stats.rs.mean'] == 453.4
 
+
+class TestALegacyPair:
+    """``csv+legacy_json``: all that is known of the run but its rows is in the JSON."""
+
+    def _write(self, folder, end, mode='vdp'):
+        columns, units = get_column_config(mode)
+        pair = LegacyDualExporter(folder / f'{run_files.STARTED}_square_vdP_1.00mA', {
+            'user': 'Ana', 'sample': '1e5', 'mode': mode, 'started_at': '2025-12-27T14:32:00',
+            'params': {'source_current_A': 1e-3}}, columns, units)
+        pair.write_row([1.0, 'Geometry 1 of 4', 'A', 2, 1, 3, 4, 'V_21,34', 0.1, 'V_12,34', -0.1,
+                        1e-3, 100.0, '', 'OK', ''])
+        if end is None:
+            pair.flush()
+            pair._csv_file.close()      # killed: the checkpoint is what there is
+        else:
+            pair.finalize({'ended_at': '2025-12-27T14:36:12', 'duration_s': 252.0, **end})
+        return pair.csv_path
+
+    def test_it_has_the_run_s_own_result(self, tmp_path):
+        path = self._write(tmp_path, {'end_reason': 'completed', 'vdp_result': {
+            'sheet_resistance': 453.9, 'sheet_resistance_uncertainty': 0.95, 'homogeneous': True,
+            'asymmetry_pct': 1.4, 'valid': True, 'voltages': {'V_21,34': 0.1}},
+            'test_steps': {'value': [0.0, 1.0], 'withdrawn': [None, 'by Ana']}})
+        run, _ = read_run(path, 'Ana', 1, 0.0)
+        assert run.doubts == ['1 step withdrawn']
+        assert (run.sample, run.operator, run.state, run.end_reason, run.duration_s) == (
+            '1e5', 'Ana', 'finished', 'completed', 252.0)
+        assert (run.figure.value, run.figure.u, run.figure.worked_out) == (453.9, 0.95, False)
+        assert summarise(read_lines(path))['end']['vdp_result.voltages.V_21,34'] == 0.1
+        assert summarise(read_lines(path))['columns']['V_pos']['unit'] == 'V'
+
+    def test_a_result_the_run_did_not_stand_by_is_not_worked_out_again(self, tmp_path):
+        path = self._write(tmp_path, {'read_back': {'in_doubt': 'rows 1 to 4'}, 'vdp_result': {
+            'sheet_resistance': 453.9, 'homogeneous': True, 'asymmetry_pct': 1.4, 'valid': True}})
+        run, _ = read_run(path, 'Ana', 1, 0.0)
+        assert run.figure.value is None and 'the settings had moved' in run.doubts
+
+    def test_a_run_that_was_cut_off_is_said_to_be(self, tmp_path):
+        run, _ = read_run(self._write(tmp_path, None), 'Ana', 1, 0.0)
+        assert (run.sample, run.state) == ('1e5', 'cut_off')
+
+    @pytest.mark.parametrize('beside', [None, '', '{"meta": ', '[]', '{"meta": 3, "units": []}'])
+    def test_without_a_json_the_rows_are_still_read(self, tmp_path, beside):
+        path = self._write(tmp_path, {})
+        path.with_name(path.name[:-4] + '.json').unlink()
+        if beside is not None:
+            path.with_name(path.name[:-4] + '.json').write_text(beside)
+        run, _ = read_run(path, 'Ana', 1, 0.0)
+        assert (run.sample, run.mode, run.state) == ('square', 'vdp', 'finished')
+        assert summarise(read_lines(path), mode='vdp')['rows'] == 1

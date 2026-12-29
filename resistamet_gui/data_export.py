@@ -317,6 +317,30 @@ def parse_metadata(path: Union[str, Path], text_keys: Iterable[str] = ()) -> Dic
     return metadata_from_lines([*head, *tail], text_keys)
 
 
+#: More than the metadata of a legacy pair takes; its JSON goes on with the rows.
+_LEGACY_HEAD_CHARS = 1 << 20
+
+
+def legacy_metadata(csv_path: Path) -> Dict[str, Any]:
+    """The metadata of a legacy pair (``LegacyDualExporter``) by the flat keys a
+    CSV has, from the JSON beside its CSV; empty when there is none. A run that
+    was cut off has only the checkpoint."""
+    stem = csv_path.name[:-len('.csv')]
+    for extension in ('.json', '.json.tmp'):
+        try:
+            with open(csv_path.with_name(stem + extension), encoding='utf-8') as f:
+                text = f.read(_LEGACY_HEAD_CHARS)
+            meta, end = json.JSONDecoder().raw_decode(text, text.index('"meta": ') + 8)
+            units, _ = json.JSONDecoder().raw_decode(text, text.index('"units": ', end) + 9)
+            return {'resistamet_format_version': LEGACY_FORMAT_VERSION,
+                    **dict(_flatten_metadata(meta)), 'units': units}
+        except FileNotFoundError:
+            continue
+        except (ValueError, TypeError, AttributeError) as e:
+            logger.warning(f"{csv_path.name}: the JSON beside it cannot be read: {e}")
+    return {}
+
+
 # --------------------------- Column config helpers --------------------------
 
 
