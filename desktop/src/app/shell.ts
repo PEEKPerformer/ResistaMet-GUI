@@ -27,7 +27,8 @@ export function useShell(): Shell {
 }
 
 export function useNewShell(): Shell {
-  const stop = useStop();
+  const address = useAddress();
+  const stop = useStop(address);
   const commands = useRunCommands();
   const { status } = useSession();
   // What did not get through to a run is no news once that run is over. While
@@ -42,7 +43,6 @@ export function useNewShell(): Shell {
       forgetCommands();
     };
   }, [run, forgetStop, forgetCommands]);
-  const address = useAddress();
   useAskAtStart(address);
   return { stop, commands, address };
 }

@@ -101,8 +101,9 @@ export class Backend {
     throw new Error(`The backend did not start:\n${this.stderr}`);
   }
 
-  /** Press a key on the instrument's front, in time for its next reading. */
-  press = (key: "2-wire" | "rear"): Promise<void> => this.handle("front-panel", key);
+  /** Press a key on the instrument's front, in time for its next reading or for
+   *  the next question about its output. */
+  press = (key: "2-wire" | "rear" | "output"): Promise<void> => this.handle("front-panel", key);
 
   /** Connect a sample of this many ohms; again, during a run, to change it. */
   connectSample = (ohms: number): Promise<void> => this.handle("sample_ohms", String(ohms));
