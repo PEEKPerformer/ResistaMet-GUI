@@ -30,7 +30,7 @@ If hardware-tested, list:
 
 ## Test suite
 
-- [ ] `QT_QPA_PLATFORM=offscreen pytest tests/ -v` passes locally
+- [ ] `pytest tests/ -v` passes locally (for the window: `npm test` and `npm run e2e` in `desktop/`)
 - [ ] Added new tests for new behavior, or explained why none are needed
 
 ## Checklist
