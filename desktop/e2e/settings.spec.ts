@@ -230,6 +230,17 @@ test("About names the program and the code that is running", async ({ app, backe
   await expect(app.main).toContainText("https://doi.org/10.5281/zenodo.19919751");
 });
 
+test("About has the licence of every package in the installer", async ({ app }) => {
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await app.openSettings("About");
+  await app.main.getByRole("button", { name: "All licences" }).click();
+  const licences = app.main.getByLabel("All licences", { exact: true }).last();
+  await expect(licences).toContainText(/fastapi [\d.]+ \| MIT/);
+  await expect(licences).toContainText(/react-dom [\d.]+ \| MIT/);
+  await expect(licences).toContainText(/tauri [\d.]+ \| Apache-2.0 OR MIT/);
+  await expect(licences).toContainText("Mozilla Public License Version 2.0");
+});
+
 const V1 = join(import.meta.dirname, "..", "..", "tests", "fixtures", "v1_config", "v1.13.1.json");
 
 test("version 1 operators come in as chosen, with what stays behind and why", async ({ app, backend }) => {

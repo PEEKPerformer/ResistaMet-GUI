@@ -23,7 +23,7 @@ on:
       - 'resistamet_gui/**'
       - 'resistamet-api.spec'
       - 'resistamet-api.py'
-      - 'requirements.txt'
+      - 'requirements-backend.txt'
       - 'contracts/**'
       - '.github/workflows/desktop.yml'
   pull_request:
@@ -34,7 +34,7 @@ on:
       - 'resistamet_gui/**'
       - 'resistamet-api.spec'
       - 'resistamet-api.py'
-      - 'requirements.txt'
+      - 'requirements-backend.txt'
       - 'contracts/**'
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
@@ -85,11 +85,14 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+          cache-dependency-path: requirements-backend.txt
 
       - name: Install backend dependencies
+        # Every version by its hash: what is frozen is then what was tested,
+        # whatever came out since, and what THIRD_PARTY.txt has the licences of.
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pyinstaller
+          pip install --require-hashes -r requirements-backend.txt
 
       - name: Install libusb (bundled with the frozen backend)
         # The NI GPIB-USB user-space driver needs it; resistamet-api.spec

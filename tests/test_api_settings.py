@@ -103,6 +103,21 @@ class TestUsersAndProfiles:
         assert response.json()['measurement']['fpp_current'] == 1e-4
         assert response.json()['measurement']['gpib_address'] == 'GPIB0::9::INSTR'
 
+    @pytest.mark.parametrize('section, key', [
+        ('measurement', 'fpp_curent'), ('file', 'data_dir'), ('display', 'x' * 5000)])
+    def test_a_key_that_is_no_setting_is_refused_by_name(self, client, config, section, key):
+        response = client.patch('/profiles/alice', json={section: {key: 1.0}})
+
+        assert response.status_code == 422
+        assert response.json()['detail']['issues'] == [
+            {'section': section, 'key': key, 'message': 'there is no such setting'}]
+        assert key not in config.get_user_settings('alice')[section]
+
+    def test_one_that_a_profile_already_has_can_be_sent_back(self, client, config):
+        config.update_user_settings('alice', {'display': {'of_an_older_version': 1}})
+        section = client.get('/profiles/alice').json()['display']
+        assert client.patch('/profiles/alice', json={'display': section}).status_code == 200
+
     def test_first_patch_keeps_what_the_user_was_running_on(self, client, config):
         """A user with no stored overrides runs on the shared sections."""
         config.config['measurement']['sampling_rate'] = 3.0

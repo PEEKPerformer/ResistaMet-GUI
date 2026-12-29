@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, List, Union
 
-from ..data_export import _csv_line, _metadata_line
+from ..data_export import _metadata_line, table_line
 from .map_files import check_map_id, write_unused
 from .spot_map import QUANTITIES, MapSpot, SpotMap, SpotSettings, assemble_map
 
@@ -71,8 +71,8 @@ def spots_table(found: SpotMap, operator: str, exported_at: datetime) -> str:
         between = getattr(found, quantity)
         lines += [_metadata_line(f'between_spots.{quantity}_{_UNITS[quantity]}.{name}', value)
                   for name, value in between.model_dump().items()]
-    lines.append(_csv_line(_COLUMNS))
-    lines += [_csv_line(['' if cell != cell else cell for cell in _row(spot)])
+    lines.append(table_line(_COLUMNS))
+    lines += [table_line(['' if cell != cell else cell for cell in _row(spot)])
               for spot in found.spots]
     return ''.join(lines)
 

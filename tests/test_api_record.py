@@ -178,6 +178,7 @@ class TestAFileFromElsewhere:
         ('gases.csv', b'date,bottle\n1,N2\n', 422, 'not a run'),
         ('film.csv.gz', b'\x1f\x8b\x08\x00cut', 422, 'damaged or cut off'),
         ('empty.csv', b'', 422, 'not a run'),
+        ('one_line.csv', b'x' * 200_000, 422, 'not a run'),
     ])
     def test_what_cannot_be_shown_says_why(self, client, name, body, status, says):
         reply = client.post('/results/given', params={'name': name}, content=body)

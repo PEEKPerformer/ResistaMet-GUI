@@ -240,7 +240,8 @@ def _refuse_a_worse_profile(sections: Dict[str, Any], role: str):
     """The check a profile edit has to pass before it is stored.
 
     An issue blocks the edit when it is on a key the edit changes, or when the
-    profile did not have it before. One that was already there and is not
+    profile did not have it before. So does a key that is no setting: stored,
+    a misspelt one would look saved and change nothing. One that was already there and is not
     being touched does not: a profile that drifted out of range long ago must
     still be editable, one key at a time.
     """
@@ -256,6 +257,9 @@ def _refuse_a_worse_profile(sections: Dict[str, Any], role: str):
                              'message': f"no such file: {library}"})
         for section, sent in sections.items():
             before = current.get(section, {})
+            known = set().union(*(model.model_fields for model in SECTION_MODELS[section]))
+            blocking += [{'section': section, 'key': key, 'message': 'there is no such setting'}
+                         for key in sent if key not in known and key not in before]
             changed = {key for key, value in sent.items()
                        if key not in before or before[key] != value}
             already = section_issues(section, before)

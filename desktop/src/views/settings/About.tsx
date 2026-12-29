@@ -37,8 +37,30 @@ export function About() {
         </p>
         <p>Typeface: {TYPEFACE}.</p>
         <p className={styles.path}>{REPOSITORY}</p>
+        <Licences />
       </Group>
     </Section>
+  );
+}
+
+/** Of every package in the installer, which their licences ask to go with it. */
+function Licences() {
+  const [text, setText] = useState<string | null>(null);
+  const show = async () => {
+    const reply = await fetch("/THIRD_PARTY.txt");
+    setText(reply.ok ? await reply.text() : `Not found: ${reply.url}`);
+  };
+  return (
+    <>
+      <Key size="small" aria-pressed={text !== null} onClick={() => (text === null ? void show() : setText(null))}>
+        All licences
+      </Key>
+      {text === null ? null : (
+        <pre className={styles.licences} tabIndex={0} aria-label="All licences">
+          {text}
+        </pre>
+      )}
+    </>
   );
 }
 

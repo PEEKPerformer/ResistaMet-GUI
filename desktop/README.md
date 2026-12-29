@@ -153,7 +153,14 @@ smoke-tested in CI — handshake, `/health`, a WebSocket upgrade, a simulated ru
 written to CSV and to HDF5, clean exit on stdin close — before the shell is
 built around it.
 
-Third-party: the macOS app bundles **libusb 1.0** (https://libusb.info),
+Third-party: the licences of every package in the installers are in
+`public/THIRD_PARTY.txt`, which About shows (Settings ▸ About ▸ *All licences*).
+`python tools/third_party.py` writes it from the three lock files, and a test
+fails when it is not of their versions any more. The backend is frozen from
+`../requirements-backend.txt`, which names every version with its hashes; how to
+take newer ones is at the top of `../requirements-backend.in`.
+
+The macOS app also bundles **libusb 1.0** (https://libusb.info),
 licensed under the GNU LGPL 2.1. The licence text ships inside the app as
 `libusb-COPYING`, and the build fails if it is missing. The library is the
 unmodified Homebrew build; its source is at

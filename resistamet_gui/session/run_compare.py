@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Dict, List, Optional
 
 from ..constants import __version__
-from ..data_export import _csv_line, _metadata_line
+from ..data_export import _metadata_line, table_line
 from ..schema.results import Comparison, LeftOut, RunEntry, SampleValue
 from .run_index import sample_key
 from .map_image import _sha256_of_file
@@ -60,7 +60,7 @@ def as_table(runs: List[RunEntry], exported_by: Optional[str], now: datetime) ->
                'ended', 'notes', 'file', 'sha256']
     rows = [_table_row(run, settings) for run in runs]
     return (''.join(_metadata_line(key, value) for key, value in head.items())
-            + ''.join(map(_csv_line, [columns, *rows])))
+            + ''.join(map(table_line, [columns, *rows])))
 
 
 def _table_row(run: RunEntry, settings) -> list:

@@ -51,7 +51,7 @@ from ..session.run_summary import counted_readings
 from ..session.run_text import Unreadable, read_lines
 from ..session.spot_map import (NotTheSpotsRun, assemble_map, edit_map, find_map_run,
                                 list_maps, write_map_summary)
-from .app import UI_ROLE, require_token
+from .app import UI_ROLE, body_up_to, require_token
 
 logger = logging.getLogger(__name__)
 
@@ -189,7 +189,7 @@ async def export_figure(request: Request, map_id: str = Path(pattern=MAP_ID_PATT
     if content_type not in FIGURE_EXTENSIONS:
         raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
                             detail=f"Content-Type must be one of {', '.join(FIGURE_EXTENSIONS)}")
-    data = await _body_up_to(request, MAX_FIGURE_BYTES, "a figure")
+    data = await body_up_to(request, MAX_FIGURE_BYTES, 'a figure')
     directory = _operator_directory(request, user)
     try:
         return _saved(await run_in_threadpool(save_figure, directory, map_id, quantity,
@@ -201,21 +201,6 @@ async def export_figure(request: Request, map_id: str = Path(pattern=MAP_ID_PATT
 def _not_saved(exc: OSError) -> HTTPException:
     return HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                          detail=f"nothing was saved: {exc}")
-
-
-async def _body_up_to(request: Request, limit: int, what: str = "an image") -> bytes:
-    """The request body, refused as soon as it is known to exceed ``limit``."""
-    too_large = HTTPException(status_code=_TOO_LARGE,
-                              detail=f"{what} may be at most {limit} bytes")
-    declared = request.headers.get('content-length', '')
-    if declared.isdigit() and int(declared) > limit:
-        raise too_large
-    received = bytearray()
-    async for chunk in request.stream():
-        received.extend(chunk)
-        if len(received) > limit:
-            raise too_large
-    return bytes(received)
 
 
 @router.put("/{map_id}/image")
@@ -233,7 +218,7 @@ async def store_image(request: Request, response: Response,
     if content_type not in IMAGE_EXTENSIONS:
         raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
                             detail=f"Content-Type must be one of {', '.join(IMAGE_EXTENSIONS)}")
-    data = await _body_up_to(request, MAX_IMAGE_BYTES)
+    data = await body_up_to(request, MAX_IMAGE_BYTES, 'an image')
     directory = _operator_directory(request, user)
 
     def store():
