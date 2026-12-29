@@ -42,6 +42,7 @@ from .control import RunStopped
 from .question import ask
 from .reading import volts_and_status
 from .samples import is_overflow
+from . import directions
 from .state_check import OTHER_LIMITS
 
 PROMPT_KIND = 'fpp_current_decision'
@@ -55,6 +56,8 @@ class Probe:
     resistance: float
     sigma_v: float
     in_compliance: bool
+    #: What it read each way, where at least half of its pairs disagree.
+    disagreeing: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -111,7 +114,7 @@ def probe_delta(keithley, control, state_check, current: float, settle_s: float)
     i_mag = abs(current)
     settle_s = max(settle_s, FPP_AUTOSELECT_MIN_SETTLE_S)
     keithley.write(f":SOUR:CURR:RANG {i_mag}")
-    v_deltas = []
+    v_deltas, disagreeing = [], []
     in_compliance = False
     for cycle in range(FPP_AUTOSELECT_PROBE_DISCARD_CYCLES + FPP_AUTOSELECT_PROBE_CYCLES):
         keithley.write(f":SOUR:CURR {i_mag}")
@@ -123,11 +126,14 @@ def probe_delta(keithley, control, state_check, current: float, settle_s: float)
         if cycle < FPP_AUTOSELECT_PROBE_DISCARD_CYCLES:
             continue
         v_deltas.append((v_plus - v_minus) / 2.0)
+        if directions.disagree(v_plus, v_minus):
+            disagreeing.append(directions.found(v_plus, v_minus, i_mag))
         if _in_compliance(most_serious((flag_plus, flag_minus))):
             in_compliance = True
     keithley.write(f":SOUR:CURR {i_mag}")
     resistance, sigma_v = delta_probe_statistics(v_deltas, i_mag)
-    return Probe(i_mag, resistance, sigma_v, in_compliance)
+    return Probe(i_mag, resistance, sigma_v, in_compliance,
+                 disagreeing[0] if 2 * len(disagreeing) >= len(v_deltas) and disagreeing else None)
 
 
 def _moving_filter_armed(measurement_settings) -> bool:
@@ -183,6 +189,12 @@ def assess(keithley, control, measurement_settings, state, state_check,
 
     if probe.in_compliance:
         return _bound_finding(measurement_settings, compliance_v)
+    if probe.disagreeing:
+        # Their mean is no resistance to work a current out from.
+        return Finding(
+            verdict='directions_differ', current=seed, resistance=math.nan,
+            expected_voltage=math.nan, reason=f"{probe.disagreeing} No current can be worked "
+            f"out from that; the run would be at the one that was asked for.")
 
     floor = probe.sigma_v if math.isfinite(probe.sigma_v) else 0.0
     floor = max(floor, FPP_AUTOSELECT_RESOLUTION_FLOOR)

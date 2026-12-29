@@ -61,7 +61,7 @@ In the 4PP tab → **Advanced** → check **Current Reversal (Delta Mode)**. Eac
 
 #### Auto-select current
 
-Off by default. Check **Auto-select current** on the 4PP tab and set **Target sig figs** (default 4); **Source current** is then the current the sample is probed at. Before the run a current-reversal probe measures V/I and its scatter, and the run sources the smallest current whose sense voltage reaches the target figures, kept under half the voltage compliance, the instrument's current limit and the power hard stop. If the sample cannot reach the target within those limits, or is too resistive or too conductive to measure, a **Proceed / Abort** dialog asks with the output off; Abort starts nothing and writes no file. See [Settings → Four-point current finder](settings.md#four-point-current-finder).
+Off by default. Check **Auto-select current** on the 4PP tab and set **Target sig figs** (default 4); **Source current** is then the current the sample is probed at. Before the run a current-reversal probe measures V/I and its scatter, and the run sources the smallest current whose sense voltage reaches the target figures, kept under half the voltage compliance, the instrument's current limit and the power hard stop. If the sample cannot reach the target within those limits, is too resistive or too conductive to measure, or reads another resistance each way of the current, a **Proceed / Abort** dialog asks with the output off; Abort starts nothing and writes no file. See [Settings → Four-point current finder](settings.md#four-point-current-finder).
 
 ### Van der Pauw
 

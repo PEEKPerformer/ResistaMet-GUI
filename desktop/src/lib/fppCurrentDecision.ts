@@ -1,7 +1,8 @@
 // What the four-point current finder's question shows. The finder asks only
 // when it could not simply choose: the target is out of reach (marginal), the
-// sense voltage is under the noise (too conductive), or the smallest current
-// needs more voltage than the compliance allows (too resistive). The numbers
+// sense voltage is under the noise (too conductive), the smallest current
+// needs more voltage than the compliance allows (too resistive), or the current
+// one way finds another resistance than the other. The numbers
 // and the reason are the backend's; this lays them out.
 
 import type { FppCurrentSelectedPayload } from "../generated/events";
@@ -22,6 +23,7 @@ const TITLES: Record<string, string> = {
   marginal: "Target significant figures not reached",
   too_conductive: "Sample too conductive",
   too_resistive: "Sample too resistive",
+  directions_differ: "The two directions disagree",
 };
 
 /** Non-finite numbers arrive as null, whatever the generated type says. */

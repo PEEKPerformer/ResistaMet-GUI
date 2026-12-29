@@ -9,7 +9,9 @@ A loose contact, or a junction in the sample, can look the same.
 
 One pair is worth a warning. A run in which at least half of the readings that
 count disagree has no result (``run_text.in_doubt``): its readings and statistics
-stay in the file as they are.
+stay in the file as they are. So has a van der Pauw run with one such wiring in it
+(``vdp_wirings.py``): there each pair is a quarter of the result. The current finder
+chooses no current from one.
 """
 from typing import Any, Dict, Sequence
 
@@ -25,11 +27,15 @@ def disagree(v_plus: float, v_minus: float) -> bool:
     return offset > REVERSAL_THERMAL_OFFSET_V and offset > REVERSAL_OFFSET_SHARE * signal
 
 
-def warning(v_plus: float, v_minus: float, amps: float, where: str = '') -> str:
-    """For the log and the window, with the resistance found each way."""
-    return (f"Warning: {where}The two directions of the current disagree: "
-            f"{format_resistance(v_plus / amps)} forward, {format_resistance(-v_minus / amps)} "
-            f"reversed. A contact may be loose, the sample may conduct better one way, or the "
+def found(v_plus: float, v_minus: float, amps: float) -> str:
+    """The resistance found each way."""
+    return (f"The two directions of the current disagree: {format_resistance(v_plus / amps)} "
+            f"forward, {format_resistance(-v_minus / amps)} reversed.")
+
+
+def explained(v_plus: float, v_minus: float, amps: float) -> str:
+    """With what it can be, for the person at the instrument."""
+    return (f"{found(v_plus, v_minus, amps)} A contact may be loose, the sample may conduct better one way, or the "
             f"instrument may not hold a negative current on this range. Measure a resistor of "
             f"known value with the same settings: if its two directions disagree as well, it is "
             f"not the sample. The current that way may have been far above the one set, up to "

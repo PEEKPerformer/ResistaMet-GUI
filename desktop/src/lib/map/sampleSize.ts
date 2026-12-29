@@ -52,7 +52,11 @@ function correctedSize(settings: Settings): SampleSize {
 /** The size the outline has; "endless" when it is left to the one above. */
 function outlinedSize(settings: Settings): SampleSize {
   if (settings.fpp_sample_shape === "circle") return { shape: "circle", diameter: entered(settings.fpp_sample_diameter_mm) };
-  if (settings.fpp_sample_shape === "rectangle") return rectangle(entered(settings.fpp_sample_length_mm), entered(settings.fpp_sample_width_mm));
+  if (settings.fpp_sample_shape === "rectangle") {
+    const [length, width] = [entered(settings.fpp_sample_length_mm), entered(settings.fpp_sample_width_mm)];
+    // Chosen, and its side not typed yet.
+    return length === null && width === null && settings.fpp_geometry === "square" ? { shape: "square", side: null } : rectangle(length, width);
+  }
   return { shape: "endless" };
 }
 
@@ -126,7 +130,8 @@ export function settingsFor(size: SampleSize): Record<string, unknown> {
       const [length, width] = size.shape === "square" ? [size.side, size.side] : [size.length, size.width];
       const geometry = length === null || width === null ? undefined : geometryOf(length, width);
       return {
-        ...(geometry === undefined ? endless : { fpp_geometry: geometry, fpp_diameter_cm: cm(width!) }),
+        // The outline has no word for a square: before it has a side, this does.
+        ...(geometry === undefined ? { ...endless, fpp_geometry: size.shape === "square" ? "square" : "circle" } : { fpp_geometry: geometry, fpp_diameter_cm: cm(width!) }),
         fpp_sample_shape: "rectangle",
         fpp_sample_length_mm: length ?? 0,
         fpp_sample_width_mm: width ?? 0,

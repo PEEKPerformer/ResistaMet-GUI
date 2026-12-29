@@ -3101,6 +3101,7 @@ class ResistanceMeterApp(QMainWindow):
             'marginal': "Target significant figures not reached",
             'too_conductive': "Sample too conductive",
             'too_resistive': "Sample too resistive",
+            'directions_differ': "The two directions disagree",
         }.get(verdict, "Auto-select current")
         proceed = self._ask_proceed(
             title, info.get('message', ''), f"Run at {abs(current)*1e3:.4g} mA?")

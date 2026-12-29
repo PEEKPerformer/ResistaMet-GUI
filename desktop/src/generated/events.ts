@@ -127,7 +127,7 @@ export interface FppCurrentSelectedPayload {
   sig_figs?: number | null;
   snr?: number | null;
   target_sig_figs: number;
-  verdict: "ok" | "marginal" | "too_conductive" | "too_resistive";
+  verdict: "ok" | "marginal" | "too_conductive" | "too_resistive" | "directions_differ";
 }
 
 /**

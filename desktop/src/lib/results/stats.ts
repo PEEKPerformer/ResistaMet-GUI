@@ -6,7 +6,7 @@ import type { RunEntry } from "../../generated/results";
 import { figuresOf, grouped, percent, type Figure } from "../continuous/figures.ts";
 import { HEADLINE, heldQuantity, readingOf, type TimedMode } from "../continuous/reading.ts";
 import { readout, type Reading } from "../readout.ts";
-import { counted } from "./words.ts";
+import { counted, ofSpots } from "./words.ts";
 
 /** A summary is JSON as deep as the file's blocks; this walks into it. */
 export type Json = Readonly<Record<string, unknown>>;
@@ -89,9 +89,10 @@ export function statsOf(run: RunEntry, summary: Json | null): Figure[] {
 
 /** What the number is of, and what its uncertainty is: "mean of 1 260
  *  readings, ± instrument accuracy, k = 1". */
-export function basisOf({ figure, spots, mode }: RunEntry): string {
+export function basisOf(run: RunEntry): string {
+  const { figure, mode } = run;
   if (figure === null || figure.value === null) return "";
-  const mean = figure.n === null || figure.n === 0 ? "" : spots.length > 0 ? `mean of ${counted(figure.n, "spot")}` : mode === "sweep" ? `line through ${counted(figure.n, "point")}` : `mean of ${counted(figure.n, "reading")}`;
+  const mean = figure.n === null || figure.n === 0 ? "" : ofSpots(run) ? `mean of ${counted(figure.n, "spot")}` : mode === "sweep" ? `line through ${counted(figure.n, "point")}` : `mean of ${counted(figure.n, "reading")}`;
   const u = figure.u !== null && figure.u_is ? `± ${figure.u_is}, k = 1` : "";
   return [mean, u, figure.worked_out ? "worked out now from the rows: the file records no result" : ""].filter(Boolean).join(", ");
 }

@@ -117,13 +117,17 @@ export function isoDay(seconds: number): string {
   return `${at.getFullYear()}-${twoDigits(at.getMonth() + 1)}-${twoDigits(at.getDate())}`;
 }
 
+/** Whether the number is a mean of spots. With one that counts it is that
+ *  spot's own, and its n are readings. */
+export const ofSpots = ({ spots }: RunEntry): boolean => spots.filter(({ spot }) => spot?.counted).length > 1;
+
 /** The run in one line, for a notebook: what, how much, how, when, by whom,
  *  and the file it can be found in. */
 export function notebookLine(run: RunEntry): string {
   const { figure, spots } = run;
   const value = valueText(figure);
   const spread = figure?.sd ? `SD ${spreadText(figure.sd, figure.unit)}` : "";
-  const of = figure?.n ? (spots.length > 0 ? `mean of ${counted(figure.n, "spot")}` : `n = ${figure.n}`) : "";
+  const of = figure?.n ? (ofSpots(run) ? `mean of ${counted(figure.n, "spot")}` : `n = ${figure.n}`) : "";
   const result = value
     ? `${lower(figure!.name)} ${value}${detail([figure!.u !== null && figure!.u_is ? `k = 1, ${figure!.u_is}` : "", spread, of])}`
     : `${lower(measuredWith(run))}, no result`;

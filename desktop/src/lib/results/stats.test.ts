@@ -41,7 +41,9 @@ test("until the file has been read its figures keep their places", () => {
 test("the number says what it is of", () => {
   assert.equal(basisOf(entry()), "mean of 1\u202f260 readings, ± instrument accuracy, k = 1");
   assert.equal(basisOf(entry({ figure: figure({ n: 1, u: null, u_is: "" }) })), "mean of 1 reading");
-  assert.equal(basisOf(entry({ figure: figure({ n: 3, u: null, u_is: "" }), spots: [spotEntry(1)] })), "mean of 3 spots");
+  assert.equal(basisOf(entry({ figure: figure({ n: 3, u: null, u_is: "" }), spots: [spotEntry(1), spotEntry(2), spotEntry(3)] })), "mean of 3 spots");
+  // One spot that counts: the number is its own, and so are its readings.
+  assert.equal(basisOf(entry({ figure: figure({ n: 20, u: null, u_is: "" }), spots: [spotEntry(1), spotEntry(2, {}, false)] })), "mean of 20 readings");
   assert.match(basisOf(entry({ figure: figure({ worked_out: true }) })), /worked out now from the rows/);
   assert.equal(basisOf(entry({ figure: null })), "");
 });

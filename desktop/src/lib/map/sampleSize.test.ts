@@ -21,6 +21,15 @@ test("one size sets the factor and the outline alike", () => {
   assert.deepEqual(outlineFromSettings(settingsFor({ shape: "rectangle", length: 75, width: 25 })), { shape: "rectangle", lengthMm: 75, widthMm: 25 });
 });
 
+test("a square stays one until its side is typed, and starts nothing meanwhile", () => {
+  const settings = settingsFor({ shape: "square", side: null });
+  assert.deepEqual(sizeOf(settings), { shape: "square", side: null });
+  assert.equal(isComplete(sizeOf(settings)), false);
+  assert.equal(settings.fpp_diameter_cm, 0);
+  assert.equal(twoSizes(settings), null);
+  assert.deepEqual(sizeOf(settingsFor({ shape: "rectangle", length: null, width: null })), { shape: "rectangle", length: null, width: null });
+});
+
 test("a rectangle the tables do not have keeps its outline and gets no other's factor", () => {
   const size: SampleSize = { shape: "rectangle", length: 25, width: 12 };
   const settings = settingsFor(size);

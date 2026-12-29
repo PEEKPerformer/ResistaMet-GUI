@@ -120,18 +120,53 @@ class TestAFilm:
 
 class TestVanDerPauw:
     """The same reversal at every wiring, and the same fault: the reciprocal wirings
-    are wrong alike, so their check finds nothing. So far a warning only."""
+    are wrong alike, so their check finds nothing."""
 
     AT_100_UA = {'vdp_current': 1e-4, 'vdp_voltage_compliance': 5.0}
 
-    def test_a_disagreement_is_said_once_and_changes_nothing(self, run):  # noqa: F811
+    def test_the_wiring_is_asked_for_again_and_a_kept_one_gives_no_result(self, run):  # noqa: F811
         outcome = run('vdp', before=_loses_a_negative_current, **self.AT_100_UA)
-        (said,) = outcome.logged('vdp_directions_differ')
-        assert 'Geometry 1' in said and '680 Ω forward, 43.5 kΩ reversed' in said
+        said = outcome.logged('vdp_directions_differ')
+        assert len(said) == 4 and '680 Ω forward, 43.5 kΩ reversed' in said[0]
+        asked = [event.payload for event in outcome.sink.of_type('prompt')]
+        assert asked[1]['detail']['index'] == 0 and 'keep' in asked[1]['options']
+        end = parse_metadata(outcome.ended['path'])
+        assert end['vdp_result.valid'] is False
+        assert end['vdp_result.invalid_reason'] == f'{DIRECTIONS_DISAGREE} at wiring 1, 2, 3, 4'
+        assert end['vdp_result.homogeneous'] is False
+
+    def test_a_contact_that_was_put_right_leaves_a_result(self, run):  # noqa: F811
+        """Wrong the first time, then measured again."""
+        again = []
+
+        def react(event, dev, control):
+            if event.type == 'vdp_geometry_complete':
+                dev.__dict__.pop('_at_the_terminals', None)     # the fault is gone
+            if event.type == 'prompt' and 'keep' in event.payload['options']:
+                again.append(event.payload['detail']['index'])
+                control.answer_prompt(event.payload['prompt_id'], 'proceed')
+        outcome = run('vdp', before=_loses_a_negative_current, react=react,
+                      **self.AT_100_UA)
+        assert again == [0]
+        end = parse_metadata(outcome.ended['path'])
+        assert end['vdp_result.valid'] is True
+        assert end['vdp_result.sheet_resistance'] == pytest.approx(680 * 4.532, rel=1e-3)
+
+    def test_a_good_one_says_nothing_of_it(self, run):  # noqa: F811
+        outcome = run('vdp', **self.AT_100_UA)
+        assert outcome.logged('vdp_directions_differ') == []
         assert parse_metadata(outcome.ended['path'])['vdp_result.valid'] is True
 
-    def test_not_of_a_good_one(self, run):  # noqa: F811
-        assert run('vdp', **self.AT_100_UA).logged('vdp_directions_differ') == []
+
+def test_no_current_is_worked_out_from_two_directions_that_disagree(run):  # noqa: F811
+    """22 kOhm, their mean, would have had it choose another current."""
+    outcome = run('four_point', before=_loses_a_negative_current,
+                  **{**REVERSED, 'fpp_delta_mode': False, 'fpp_autoselect_current': True})
+    (asked,) = [event.payload['detail'] for event in outcome.sink.of_type('prompt')]
+    assert asked['verdict'] == 'directions_differ'
+    assert asked['current_a'] == asked['requested_current_a'] == 1e-4
+    assert asked['resistance_ohm'] is None and asked['expected_voltage_v'] is None
+    assert '680 Ω forward, 43.5 kΩ reversed' in asked['message']
 
 
 def test_nobody_is_given_the_number_of_a_manual_run(run):  # noqa: F811

@@ -75,3 +75,9 @@ test("a negative requested current keeps its sign on the suggestion", () => {
 test("a detail this build does not know still has a title and no invented rows", () => {
   assert.deepEqual(fppCurrentDecision({}), { title: "Auto-select current", reason: "", rows: [] });
 });
+
+test("two directions that disagree give no resistance, and the current that was asked for", () => {
+  const { title, rows } = fppCurrentDecision({ verdict: "directions_differ", message: "", current_a: 1e-4, requested_current_a: 1e-4, resistance_ohm: null, bound: false, expected_voltage_v: null, noise_floor_v: null, snr: null, sig_figs: null, target_sig_figs: 4 });
+  assert.equal(title, "The two directions disagree");
+  assert.deepEqual(rows.map(({ label }) => label), ["Probe current", "Suggested current", "Significant figures"]);
+});

@@ -19,6 +19,7 @@ const NOT_NEWS: ReadonlySet<string> = new Set([
   "vdp_no_difference",
   "vdp_negative",
   "vdp_not_reciprocal",
+  "vdp_directions_differ",
   // Before Start, with the settings that cause it.
   "power_envelope",
   "cable_null_in_4_wire",

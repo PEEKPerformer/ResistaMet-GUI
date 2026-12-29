@@ -401,7 +401,8 @@
             "ok",
             "marginal",
             "too_conductive",
-            "too_resistive"
+            "too_resistive",
+            "directions_differ"
           ],
           "title": "Verdict",
           "type": "string"

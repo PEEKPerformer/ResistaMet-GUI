@@ -13,7 +13,6 @@ from ..constants import F76_HOMOGENEITY_TOLERANCE_PCT
 from ..instrument import limits_of
 from ..status_word import COMPLIANCE, LIMIT_FLAGS, most_serious
 from ..timing import TimingSettings, steady_clock
-from . import directions
 from .bring_up import confirm_output_off, output_on, turn_filter_on
 from .configure import current_label, protect_the_output
 from .control import RunStopped
@@ -180,7 +179,6 @@ class VdpRun(RunBase):
         self._v_comp = v_comp
         self._stops_at_limit = bool(measurement.get('stop_on_compliance', False))
         self._wirings = Wirings(v_comp, keep_held=not self._stops_at_limit)
-        self._directions_warned = False
         #: The voltage range sent when auto range is off (the compliance
         #: value, above), else None: the accuracy lookup then uses the range
         #: the instrument was on, not the one the reading would fit.
@@ -318,11 +316,6 @@ class VdpRun(RunBase):
         })
         if problem:
             self._events.warn(problem.code, f"{geom.name}: {problem.text}")
-        elif not self._directions_warned and directions.disagree(pos.voltage, neg.voltage):
-            # The reciprocal wiring is wrong by as much, so nothing else would tell.
-            self._directions_warned = True
-            self._events.warn('vdp_directions_differ', directions.warning(
-                pos.voltage, neg.voltage, self._i_mag, where=f"{geom.name}: "))
 
     def _read_both_polarities(self, geom, settling: float, n_avg: int
                               ) -> Tuple[Polarity, Polarity]:
@@ -386,16 +379,17 @@ class VdpRun(RunBase):
             model=instrument.model, nplc=float(self.settings['measurement'].get('nplc', 1.0)),
             v_fixed_range=self._v_fixed_range)
 
-        # Two things make a result invalid: readings whose signs cannot be
-        # one sample's (from the calculation), and readings that a limit held
-        # or whose status could not be read (from this run). The numbers are
-        # kept either way, for diagnosis; 'valid' says whether they are a
-        # measurement.
+        # Three things make a result invalid: readings whose signs cannot be
+        # one sample's (from the calculation), readings that a limit held or
+        # whose status could not be read, and wirings that read another
+        # resistance each way (from this run). The numbers are kept all the
+        # same, for diagnosis; 'valid' says whether they are a measurement.
         reasons = []
         if not result.valid:
             reasons.append(result.invalid_reason)
         in_force = self._wirings.in_force()
         reasons.extend(self._wirings.why_flagged(in_force))
+        reasons.extend(self._wirings.why_directions())
         held = [label for reading in in_force for label in reading.held]
         valid = not reasons
         invalid_reason = "; ".join(reasons)

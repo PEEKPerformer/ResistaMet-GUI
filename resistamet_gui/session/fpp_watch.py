@@ -3,7 +3,7 @@ import numpy as np
 
 from ..constants import KEITHLEY_COMPLIANCE_MAGIC_NUMBER
 from ..formatting import format_power
-from .directions import disagree, warning
+from .directions import disagree, explained
 
 
 class FourPointWatch:
@@ -66,7 +66,8 @@ class FourPointWatch:
         pair = polarities['v_plus'], polarities['v_minus']
         if disagree(*pair):
             self._directions_warned = True
-            self._events.warn('fpp_directions_differ', warning(*pair, abs(self._state.source_current)))
+            self._events.warn('fpp_directions_differ', "Warning: " +
+                              explained(*pair, abs(self._state.source_current)))
 
     def _check_power(self, values) -> None:
         """Measured V*I against the configured warn and hard-stop thresholds."""

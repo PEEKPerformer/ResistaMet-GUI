@@ -520,7 +520,8 @@ class FppCurrentSelectedPayload(EventModel):
 
     current_a: float
     requested_current_a: float
-    verdict: Literal['ok', 'marginal', 'too_conductive', 'too_resistive']
+    verdict: Literal['ok', 'marginal', 'too_conductive', 'too_resistive',
+                     'directions_differ']
     resistance_ohm: Optional[float] = None
     bound: bool = False
     expected_voltage_v: Optional[float] = None

@@ -59,10 +59,9 @@ svg .contact {
   fill: var(--edge);
 }
 
+/* A name on a lead, not a key: no outline. */
 .tag {
   fill: var(--glass);
-  stroke: var(--ink);
-  stroke-width: 1.75;
 }
 
 .swatch,

@@ -14,6 +14,8 @@ from typing import Dict, List, NamedTuple, Optional
 from ..calculations_vdp import f76_geometries, vdp_wiring_resistance
 from ..constants import F76_HOMOGENEITY_TOLERANCE_PCT
 from ..status_word import LIMIT_FLAGS, most_serious
+from .directions import disagree, explained
+from .run_text import DIRECTIONS_DISAGREE
 from .state_check import OTHER_LIMITS
 
 GEOMETRIES = f76_geometries()
@@ -46,6 +48,8 @@ class Reading(NamedTuple):
     row: int
     pos: Polarity
     neg: Polarity
+    #: What flowed, one way and the other.
+    amps: float
     #: (V(+I) - V(-I)) / 2I; NaN when a voltage is.
     resistance: float
     #: The flag of each polarity that has one, by its F76 label.
@@ -57,6 +61,11 @@ class Reading(NamedTuple):
     def flag(self) -> str:
         """The row's."""
         return most_serious(self.flags.values())
+
+    @property
+    def directions_differ(self) -> bool:
+        """Another resistance each way, in two readings that are otherwise good."""
+        return not self.flags and disagree(self.pos.voltage, self.neg.voltage)
 
     @property
     def held(self) -> List[str]:
@@ -97,7 +106,7 @@ class Wirings:
         """A wiring's two polarities as one reading, not yet recorded."""
         geometry, before = GEOMETRIES[index], self._readings.get(index)
         return Reading(
-            row=row, pos=pos, neg=neg,
+            row=row, pos=pos, neg=neg, amps=current,
             resistance=vdp_wiring_resistance(pos.voltage, neg.voltage, current),
             flags={label: polarity.flag for label, polarity in ((geometry.label_pos, pos),
                                                                 (geometry.label_neg, neg))
@@ -156,6 +165,10 @@ class Wirings:
             if 'V_COMP' in reading.flags.values():
                 why += ". An open contact, or too much current"
             return Problem(_CODES.get(reading.flag, 'vdp_compliance'), f"{why[0].upper()}{why[1:]}.")
+        if reading.directions_differ and reading.resistance > 0:
+            # The reciprocal wiring can be wrong by as much, and tell nothing.
+            return Problem('vdp_directions_differ',
+                           explained(reading.pos.voltage, reading.neg.voltage, reading.amps))
         if reading.resistance == 0:
             return Problem('vdp_no_difference',
                 "The voltage is the same at +I and -I. An open or shorted lead.")
@@ -225,6 +238,12 @@ class Wirings:
                 reasons.append(f"the status of {at} could not be read, so 4-wire sense was not "
                                f"verified there")
         return reasons
+
+    def why_directions(self) -> List[str]:
+        """The same of wirings that read another resistance each way."""
+        wrong = [str(index + 1) for index, reading in sorted(self._readings.items())
+                 if reading.directions_differ]
+        return [f"{DIRECTIONS_DISAGREE} at wiring {', '.join(wrong)}"] if wrong else []
 
 
 def _by_flag(readings: List[Reading]) -> Dict[str, List[str]]:
