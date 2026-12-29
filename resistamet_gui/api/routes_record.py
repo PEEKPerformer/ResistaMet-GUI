@@ -8,6 +8,7 @@ A file from anywhere else is one the person hands over: the window reads the
 file they picked and sends its bytes, so no route opens a path outside the
 data folders for anybody, and an agent's token is refused.
 """
+import csv
 import ipaddress
 from datetime import datetime
 from pathlib import Path
@@ -172,6 +173,8 @@ def _given(file: GivenFile) -> RunDetail:
         raise HTTPException(status_code=413, detail=f"{file.name} is too large to show")
     except (Unreadable, NotARun) as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+    except csv.Error as exc:
+        raise HTTPException(status_code=422, detail=f"{file.name} is not a run's file: {exc}")
     return RunDetail(run=run, summary=summary, text=text)
 
 
