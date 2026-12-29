@@ -37,6 +37,8 @@ test("a reload keeps the operator and the sample", async ({ app }) => {
   await app.open();
   await app.selectOperator("Ada");
   await app.sample.fill("film 3");
+  // Else a name that never got into the field looks like one that the reload lost.
+  await expect(app.sample).toHaveValue("film 3");
   await app.page.reload();
   await app.expectConnected();
   await expect(app.dialog).toBeHidden();
