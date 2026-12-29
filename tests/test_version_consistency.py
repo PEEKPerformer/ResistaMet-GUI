@@ -96,6 +96,13 @@ def test_readme_hero_version_matches():
     )
 
 
+def test_readme_downloads_are_of_this_version():
+    """The two buttons lead to files, whose names contain the version."""
+    from resistamet_gui.constants import __version__ as code_version
+    files = re.findall(r"releases/download/v([^/]+)/ResistaMet_([^_]+)_", _read("README.md"))
+    assert files == [(code_version, code_version)] * 2
+
+
 def test_changelog_has_entry_for_current_version():
     """CHANGELOG.md must include an entry for the current __version__.
     Forces release-flow discipline.

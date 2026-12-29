@@ -16,6 +16,25 @@ Open an issue at https://github.com/PEEKPerformer/ResistaMet-GUI/issues. Please 
 
 For usage questions or clarification, open a GitHub issue tagged as `question`. There is no separate forum or chat — issues are the venue for everything.
 
+## Setting up
+
+```bash
+git clone https://github.com/PEEKPerformer/ResistaMet-GUI.git
+cd ResistaMet-GUI
+python -m venv .venv                      # Python 3.10 to 3.12
+.venv/bin/pip install -e ".[dev]"         # on Windows: .venv\Scripts\pip
+.venv/bin/pytest tests/                   # no instrument needed
+.venv/bin/resistamet-api --simulate --config config.json --no-watchdog   # the backend alone
+```
+
+| Folder | What is in it |
+|---|---|
+| `resistamet_gui/` | The measurement backend (Python): `schema/` settings, `session/` the runs, `api/` HTTP and WebSocket on localhost, `mcp/` for AI agents, `testdefs/` the tests a user can run |
+| `desktop/` | The window (Tauri, React). [`desktop/README.md`](desktop/README.md) says how to run and test it |
+| `contracts/` | JSON Schemas between the two |
+| `tests/` | pytest. `tests/fixtures/` has recordings of real instruments; never change them |
+| `docs/` | The documentation |
+
 ## Submitting a pull request
 
 1. Fork the repo and create a topic branch off `main`: `git checkout -b fix/whatever-it-is`
