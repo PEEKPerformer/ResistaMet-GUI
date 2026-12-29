@@ -428,16 +428,29 @@ class VdpCombinedUncertainty(NamedTuple):
     """Combined uncertainty for a vdP result.
 
     ``u_inst_R`` and ``u_stat_R`` are intermediate (standard uncertainties
-    of the mean of the four per-geometry resistances, in ohms); ``u_rs``
-    and ``u_rho`` are the final per-Rs / per-ρ uncertainties propagated
-    through σ_X/X = σ_R/R (treating the F76 prefactor and thickness as
-    exact). See ``vdp_combined_uncertainty`` for the model.
+    of the mean of the four per-geometry resistances, in ohms, from the
+    voltages alone); ``u_rs`` and ``u_rho`` are those of Rs and ρ: each
+    geometry's by its weight in the van der Pauw equation, and the
+    accuracy of the current. The thickness is taken as exact. See
+    ``vdp_combined_uncertainty`` for the model.
     """
     u_inst_R: float
     u_stat_R: float
     u_total_R: float
     u_rs: float
     u_rho: float
+
+
+def _weights_in_rs(r_1: float, r_2: float, r_3: float, r_4: float) -> Tuple[float, ...]:
+    """∂ln Rs/∂R_k of the four geometries, per ohm: Rs is the mean of the two
+    groups' (geometries 1 and 2, 3 and 4). See ``vdp_combined_uncertainty``."""
+    groups = []
+    for r_a, r_b in ((r_1, r_2), (r_3, r_4)):
+        rs = 2.0 * F76_CONSTANT * (r_a + r_b) * vdp_geometric_factor(max(r_a / r_b, r_b / r_a))
+        e_a, e_b = math.exp(-math.pi * r_a / rs), math.exp(-math.pi * r_b / rs)
+        groups.append((rs, e_a / (r_a * e_a + r_b * e_b), e_b / (r_a * e_a + r_b * e_b)))
+    both = groups[0][0] + groups[1][0]
+    return tuple(rs / both * weight for rs, *weights in groups for weight in weights)
 
 
 def vdp_combined_uncertainty(
@@ -495,49 +508,42 @@ def vdp_combined_uncertainty(
         term: it reaches the result through the pair differences.
 
       - u_inst_R (Type B, GUM 4.3). For each geometry
-        σ_R = √(σ_V_p² + σ_V_n²) / (2|I|), with σ_V_p and σ_V_n from
-        accuracy.voltage_uncertainty on the +I and −I readings (the
-        Keithley 1-year accuracy, ±(% of reading + range offset), taken
-        as one standard deviation). u_inst_R is the mean of the four σ_R:
-        the four are not reduced by √4, as errors of one instrument on one
-        range are not independent from geometry to geometry.
-
-        Assumption, stated because it is one: the full specification,
-        gain term and offset term both, is applied to V(+I) and to V(−I)
-        as if the two errors were independent. The datasheet gives one
-        figure per range and no split into a part common to consecutive
-        readings and a part that is not, so no correlation is assumed.
-        The two extremes bracket it: an offset common to both readings
-        cancels in V(+I) − V(−I), which makes the quadrature sum too
-        large for the offset term; a gain error common to both adds
-        linearly, which makes it too small for the gain term by up to
-        √2. Which dominates depends on the reading as a fraction of the
-        range. The sourced current is treated as exact.
+        σ_R = (σ_V_p + σ_V_n) / (2|I|), with σ_V_p and σ_V_n from
+        accuracy.voltage_uncertainty on the +I and −I readings, as those of a
+        reversed pair: the percent of reading of the Keithley 1-year
+        accuracy, taken as one standard deviation, without the range offset.
+        What the zero is off by is in both readings and cancels in
+        V(+I) − V(−I); what the gain is off by is in both and adds. The noise
+        shows in u_stat_R. u_inst_R is the mean of the four σ_R: they are not
+        reduced by √4, as errors of one instrument on one range are not
+        independent from geometry to geometry.
 
       - u_total_R = √(u_inst_R² + u_stat_R²) (GUM 5.1.2).
-      - Relative uncertainty propagates equally to Rs and ρ:
-            σ_Rs / Rs = σ_ρ / ρ = u_total_R / |R_avg|
-        with R_avg the mean of the four R_k, treating the F76 prefactor
-        (π / ln2) · f and t as exact. f depends on Q and so on the same
-        readings; its sensitivity (zero at Q = 1, small for moderate Q)
-        is neglected.
+      - To Rs each R_k goes by its own weight: from van der Pauw's equation
+        exp(−π R_1/Rs) + exp(−π R_2/Rs) = 1,
+            ∂ln Rs/∂R_k = e_k / (R_1 e_1 + R_2 e_2),  e_k = exp(−π R_k/Rs),
+        and half of that for the mean of the two groups. At Q = 1 that is
+        σ_R / R_avg; at Q = 10 an error of the smaller R counts for more,
+        and the same σ gives 2.2 times as much. The instrument's four are
+        added, being errors of one instrument; the reciprocal pairs' two in
+        quadrature.
+      - The current is the same in all eight readings and Rs goes as 1/I:
+        its source accuracy adds in quadrature, as in a four-point spot.
+      - σ_ρ / ρ = σ_Rs / Rs, treating the thickness as exact.
 
     Returns NaN-filled tuple on missing keys / non-finite inputs.
     """
-    from .accuracy import voltage_uncertainty
+    from .accuracy import current_source_uncertainty, voltage_uncertainty
     try:
         r_values: list[float] = []
         per_geom_sigma_r: list[float] = []
         for p_label, n_label in _GEOMETRY_PAIRS:
             v_p = float(voltages[p_label]); v_n = float(voltages[n_label])
-            sig_p = voltage_uncertainty(v_p, model=model, nplc=nplc,
-                                        fixed_range=v_fixed_range)
-            sig_n = voltage_uncertainty(v_n, model=model, nplc=nplc,
-                                        fixed_range=v_fixed_range)
-            per_geom_sigma_r.append(
-                math.sqrt(sig_p ** 2 + sig_n ** 2) / (2.0 * abs(current))
-            )
-            r_values.append(vdp_wiring_resistance(v_p, v_n, current))
+            sig_p, sig_n = (voltage_uncertainty(v, model=model, nplc=nplc,
+                                                fixed_range=v_fixed_range, reversed_current=True)
+                            for v in (v_p, v_n))
+            per_geom_sigma_r.append((sig_p + sig_n) / (2.0 * abs(current)))
+            r_values.append(vdp_wiring_resistance(v_p, v_n, abs(current)))
     except (KeyError, TypeError, ValueError, ZeroDivisionError):
         nan = float("nan")
         return VdpCombinedUncertainty(nan, nan, nan, nan, nan)
@@ -549,10 +555,14 @@ def vdp_combined_uncertainty(
     u_stat_R = 0.25 * math.hypot(r_1 - r_3, r_2 - r_4)
     u_total_R = math.sqrt(u_inst_R ** 2 + u_stat_R ** 2)
 
-    if r_avg == 0 or not math.isfinite(r_avg):
+    if not (min(r_values) > 0 and math.isfinite(r_avg)):
         rel = float("nan")
     else:
-        rel = u_total_R / abs(r_avg)
+        c_1, c_2, c_3, c_4 = _weights_in_rs(*r_values)
+        s_1, s_2, s_3, s_4 = per_geom_sigma_r
+        rel = math.hypot(c_1 * s_1 + c_2 * s_2 + c_3 * s_3 + c_4 * s_4,
+                         (c_1 + c_3) * (r_1 - r_3) / 2.0, (c_2 + c_4) * (r_2 - r_4) / 2.0,
+                         current_source_uncertainty(current, model) / abs(current))
     u_rs = abs(sheet_resistance) * rel if math.isfinite(rel) else float("nan")
     u_rho = abs(rho_avg) * rel if math.isfinite(rel) else float("nan")
 

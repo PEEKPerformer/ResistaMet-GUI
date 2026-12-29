@@ -42,6 +42,7 @@ export function correctionWords({ correction: c, factor_rows }: Facts, size: Sam
 
 function rhoWords(c: Facts["correction"]): string {
   if (c.rho_from === "none") return "ρ needs the thickness";
+  if (c.rho_from === "outside_f84") return "no ρ: F84 corrects silicon from 18 to 28 °C only";
   const rho = c.rho_from === "bulk" ? "ρ = 2πs × V/I" : "ρ = Rs × t";
   if (typeof c.temperature_c !== "number") return rho;
   return `${rho}, from ${toSignificant(c.temperature_c, 3)} °C to 23 °C for ${c.dopant_type}-type Si`;

@@ -907,7 +907,8 @@ class F84ResistivityResult(NamedTuple):
 
     Attributes:
         rho_T: Resistivity at measurement temperature T, Ohm*cm.
-        rho_23: Resistivity corrected to 23 C, Ohm*cm. None if no temperature
+        rho_23: Resistivity corrected to 23 C, Ohm*cm. NaN from a temperature
+            F84 has no coefficients for. None if no temperature
             / dopant information was supplied.
         f2: F2 from Table 3 (finite-diameter correction).
         f_w_s: F(w/S) from Appendix X1 (thickness correction).
@@ -980,9 +981,14 @@ def calculate_resistivity_f84(
     rho_23: Optional[float] = None
     f_T: Optional[float] = None
     if temperature_c is not None and dopant_type is not None:
-        f_T = f_temperature_correction(rho_T, temperature_c, dopant_type)
-        if np.isfinite(f_T):
-            rho_23 = rho_T * f_T
+        low, high = F84_SILICON_TEMPERATURES_C
+        if temperature_c < low or temperature_c > high:
+            # Not rho_T: a rho with a temperature entered is one at 23 C.
+            rho_23 = float('nan')
+        else:
+            f_T = f_temperature_correction(rho_T, temperature_c, dopant_type)
+            if np.isfinite(f_T):
+                rho_23 = rho_T * f_T
 
     return F84ResistivityResult(
         rho_T=rho_T,
@@ -1003,13 +1009,13 @@ class FourPointCombinedUncertainty(NamedTuple):
     """Combined (statistical + instrument) uncertainty for a 4PP statistic.
 
     All quantities share the same units as the input statistic — typically
-    Ω/sq, Ω·cm, or S/cm. The instrument floor is a relative number
-    (mean per-reading σ_R / R), so the same factor scales to Rs, ρ, σ.
+    Ω/sq, Ω·cm, or S/cm. Each reading's instrument uncertainty is σ_R / R
+    of it, whichever of Rs, ρ and σ it is.
     """
     mean: float
     rsd_pct: float          # dispersion of the data (std / mean × 100)
     u_stat: float           # std(values) / √N — random component of σ_mean
-    u_inst: float           # |mean| × mean(σ_R/R) — systematic instrument floor
+    u_inst: float           # mean(|value| × σ_R/R) — systematic instrument floor
     u_total: float          # √(u_stat² + u_inst²)
 
 
@@ -1032,8 +1038,10 @@ def four_point_combined_uncertainty(
     to when auto range was off (``accuracy._measure_range``).
 
     The instrument contribution is treated as a *systematic* per-reading
-    floor (mean of σ_R/R across readings) that does NOT reduce with N —
-    matching how the Keithley datasheet specifies accuracy. The
+    floor (the mean of the readings' own) that does NOT reduce with N —
+    matching how the Keithley datasheet specifies accuracy. Not |mean| times
+    the mean of σ_R/R, which near zero is a small number times a large one
+    and can be anything. The
     statistical contribution is the standard uncertainty of the mean
     (std/√N), which DOES reduce with N. Combined in quadrature per
     GUM §5.1.2 Eq. 10 (uncorrelated sources).
@@ -1057,14 +1065,14 @@ def four_point_combined_uncertainty(
     rsd = (std / mean_val * 100.0) if mean_val != 0 else 0.0
     u_stat = std / math.sqrt(n) if n > 1 else 0.0
 
-    # Per-row relative instrument floor σ_R / R. Skip rows with bad V/I/R.
-    rel_floors = []
-    for v, i in zip(v_readings, i_readings):
+    # Each row's instrument floor. Skip rows with a bad value or V/I/R.
+    floors = []
+    for value, v, i in zip(values, v_readings, i_readings):
         try:
-            v = float(v); i = float(i)
+            value = float(value); v = float(v); i = float(i)
         except (TypeError, ValueError):
             continue
-        if not (math.isfinite(v) and math.isfinite(i)) or i == 0:
+        if not all(map(math.isfinite, (value, v, i))) or i == 0:
             continue
         r = v / i
         if r == 0 or not math.isfinite(r):
@@ -1076,9 +1084,8 @@ def four_point_combined_uncertainty(
         sigma_i = current_source_uncertainty(i, model)
         sigma_r = math.hypot(sigma_v, abs(r) * sigma_i) / abs(i)
         if math.isfinite(sigma_r) and sigma_r > 0:
-            rel_floors.append(sigma_r / abs(r))
-    mean_rel_inst = sum(rel_floors) / len(rel_floors) if rel_floors else 0.0
-    u_inst = abs(mean_val) * mean_rel_inst
+            floors.append(abs(value) * (sigma_r / abs(r)))
+    u_inst = sum(floors) / len(floors) if floors else 0.0
     u_total = math.sqrt(u_stat ** 2 + u_inst ** 2)
 
     return FourPointCombinedUncertainty(

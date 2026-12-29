@@ -339,7 +339,10 @@ class TestUnusableInputsReturnNaN:
         if not (math.isfinite(r) and math.isfinite(s) and math.isfinite(w) and s > 0 and w > 0):
             assert math.isnan(out.rho_T) and math.isnan(out.geometric_factor)
             assert out.rho_23 is None and out.f_T is None
-        if out.rho_23 is not None:
+        if out.rho_23 is not None and out.f_T is None:
+            # ASTM F84 Table 5 is for 18 to 28 C.
+            assert math.isnan(out.rho_23) and not 18.0 <= temp <= 28.0
+        elif out.rho_23 is not None:
             assert math.isfinite(out.f_T)
 
     @pytest.mark.parametrize("w, s", [(1e200, 1.0), (1.0, 1e-200), (1e-100, 5e-324)])
@@ -557,10 +560,10 @@ class TestCombinedUncertainty:
         volts = _readings(r, r * q, r * q, r, current)
         result = vdp.calculate_van_der_pauw(volts, current, thickness)
         out = vdp.vdp_combined_uncertainty(volts, current, result.sheet_resistance, result.rho_avg, model)
-        # A geometry reading +/-I*R_k gives R_k = (V_p - V_n) / (2I), whose
-        # spread from the two readings is sqrt(2) * sigma_V(I*R_k) / (2I).
-        # The instrument term is the mean of the four.
-        per_geometry = [math.sqrt(2.0) * voltage_uncertainty(current * r_k, model=model) / (2.0 * current)
+        # A geometry reading +/-I*R_k gives R_k = (V_p - V_n) / (2I), off by
+        # the gain error both readings have; the instrument term is the mean
+        # of the four.
+        per_geometry = [voltage_uncertainty(current * r_k, model=model, reversed_current=True) / current
                         for r_k in (r, r * q, r * q, r)]
         assert out.u_inst_R == pytest.approx(sum(per_geometry) / 4.0, rel=1e-9)
         assert out.u_stat_R >= 0

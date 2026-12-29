@@ -182,7 +182,17 @@ class TestResistanceInAutoRange:
         assert meta['current_used.first_A'] == pytest.approx(1e-3)
         assert not [key for key in meta if key.startswith('not_used.')]
         # 5 V / 1 mA is 5 kohm: the 20 kohm range, on the 1 mA source range.
-        assert (meta['range.source_A'], meta['range.measure_ohm']) == (1e-3, 2e4)
+        assert (meta['range.source_A'], meta['range.asked_ohm']) == (1e-3, 2e4)
+
+    def test_it_does_not_claim_an_ohms_range_the_manual_denies(self, fake_rm, tmp_path):
+        """2400 user's manual, 18-62: "You cannot select an ohms measurement
+        range if in manual ohms (you must be in auto ohms)." """
+        fixed = parse_metadata(_run('resistance', _profile(tmp_path, res_auto_range=False)))
+        assert fixed['range.measure_ohm'] == 'not known'
+        assert 'ohms range' in fixed['uncertainty.not_included']
+        auto = parse_metadata(_run('resistance', _profile(tmp_path, res_auto_range=True)))
+        assert auto['range.measure_ohm'] == 'auto' and 'range.asked_ohm' not in auto
+        assert 'ohms range' not in auto['uncertainty.not_included']
 
 
 class TestASweepUsesARepeatFilter:
@@ -362,12 +372,23 @@ class TestTheCableNull:
 
 
 class TestTheSiliconTemperature:
-    def test_a_correction_from_outside_its_table_is_said_in_the_file(self, fake_rm, tmp_path):
-        """At 150 C and 0.00825 per degree (F84 Table 5, p-type) the factor is
-        1 - 0.00825 x 127 = -0.05, and so is the sign of rho in every row."""
-        hot = dict(fpp_dopant_type='p', fpp_thickness_um=500.0)
-        meta = parse_metadata(_run('four_point', _profile(tmp_path, fpp_temperature_c=150.0, **hot)))
-        assert meta['spot_stats.rho.mean'] < 0
-        assert meta['warnings.1.code'] == 'silicon_temperature'
-        meta = parse_metadata(_run('four_point', _profile(tmp_path, fpp_temperature_c=25.0, **hot)))
-        assert 'warnings.1.code' not in meta
+    HOT = dict(fpp_dopant_type='p', fpp_thickness_um=500.0)
+
+    def _footer(self, tmp_path, celsius):
+        return parse_metadata(_run('four_point', _profile(tmp_path, fpp_temperature_c=celsius, **self.HOT)))
+
+    @pytest.mark.parametrize('celsius', [17.0, 29.0, 150.0])
+    def test_outside_f84_there_is_no_resistivity_and_the_file_says_why(self, fake_rm, tmp_path, celsius):
+        """The certificate of NIST SRM 2541: "Accurate values of the temperature
+        coefficient of silicon resistivity are available for the range 18 C to
+        28 C". At 150 C the straight line made rho negative."""
+        hot, room = self._footer(tmp_path, celsius), self._footer(tmp_path, 23.0)
+        assert (hot['spot_stats.rho.n'], hot['spot_stats.sigma.n']) == (0, 0)
+        assert hot['spot_stats.rs.mean'] == room['spot_stats.rs.mean']
+        assert hot['warnings.1.code'] == 'silicon_temperature'
+        assert 'no coefficients' in hot['correction.rho_from'] and 'correction.rho_at_C' not in hot
+
+    @pytest.mark.parametrize('celsius', [18.0, 28.0])
+    def test_within_it_there_is_one(self, fake_rm, tmp_path, celsius):
+        meta = self._footer(tmp_path, celsius)
+        assert meta['spot_stats.rho.n'] == 2 and 'warnings.1.code' not in meta

@@ -14,7 +14,6 @@ import time
 import pytest
 
 from resistamet_gui import calculations_vdp as vdp
-from resistamet_gui.accuracy import voltage_uncertainty
 from resistamet_gui.constants import (KEITHLEY_COMPLIANCE_MAGIC_NUMBER,
                                       KEITHLEY_STAT_BIT_COMPLIANCE)
 from resistamet_gui.data_export import get_column_config, parse_metadata
@@ -101,11 +100,33 @@ class TestStatisticalTermIsNotTheShapeOfTheSample:
         assert u.u_stat_R == pytest.approx(0.25 * math.hypot(2.0, 3.0), rel=1e-12)
         assert u.u_total_R == pytest.approx(math.hypot(u.u_inst_R, u.u_stat_R), rel=1e-12)
 
+    @pytest.mark.parametrize('q', [1.0, 3.0, 10.0])
+    def test_each_wiring_counts_as_it_does_in_van_der_pauws_equation(self, q):
+        """Against exp(-pi Ra/Rs) + exp(-pi Rb/Rs) = 1 (Philips Res. Rep. 13,
+        1958) solved again with every R off by its own voltage accuracy; and
+        0.034 % + 200 nA of 1 mA for the current (datasheet, 2400)."""
+        def solved(ra, rb):
+            low, high = 0.0, 1.0        # of 1/Rs, in units of 1/min(Ra, Rb)
+            small = min(ra, rb)
+            for _ in range(100):
+                middle = (low + high) / 2
+                if math.exp(-math.pi * ra / small * middle) + math.exp(-math.pi * rb / small * middle) > 1:
+                    low = middle
+                else:
+                    high = middle
+            return small / middle
+        ra, rb = 100.0, 100.0 / q
+        result, u = self._u(_readings(ra, rb, ra, rb))
+        off = [0.012e-2 * r * 1e-3 for r in (ra, rb)]       # of the reading, a thousandth of it
+        voltage_part = (solved(ra + off[0], rb + off[1]) / solved(ra, rb) - 1.0) * 1e3
+        assert u.u_rs / result.sheet_resistance == pytest.approx(
+            math.hypot(voltage_part, 0.034e-2 + 200e-9 / CURRENT), rel=1e-3)
+
     def test_the_instrument_term_follows_a_fixed_range(self):
         volts = _readings(100.0, 100.0, 100.0, 100.0)       # +/-0.1 V readings
         _, auto = self._u(volts)
         _, fixed = self._u(volts, v_fixed_range=20.0)
-        expected = math.sqrt(2.0) * voltage_uncertainty(0.1, fixed_range=20.0) / (2 * CURRENT)
+        expected = 0.015e-2 * 100.0             # the 20 V range's gain; 0.012 % on 200 mV
         assert fixed.u_inst_R == pytest.approx(expected, rel=1e-9)
         assert fixed.u_inst_R > auto.u_inst_R
 

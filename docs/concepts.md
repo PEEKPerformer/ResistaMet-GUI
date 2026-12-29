@@ -156,19 +156,17 @@ The same model says how long a leg of a sweep lasts. A sweep measures in auto ra
 
 There are three, on the screen and in the files:
 
-- **Instrument** uncertainty (`u_inst`): from the accuracy Keithley specifies for each range. More readings do not make it smaller, because every reading has it. In four-point mode it is the measurement accuracy of V and the *source* accuracy of I (the current is sourced, not measured); in van der Pauw the voltage accuracy of the eight readings, the current taken as exact. With auto range off the voltage spec is that of the range the run was pinned to.
+- **Instrument** uncertainty (`u_inst`): from the accuracy Keithley specifies for each range. More readings do not make it smaller, because every reading has it. In four-point mode it is the measurement accuracy of V and the *source* accuracy of I (the current is sourced, not measured); in van der Pauw the voltage accuracy of the eight readings, each wiring by its weight in the van der Pauw equation, and the source accuracy of the current. With auto range off the voltage spec is that of the range the run was pinned to.
 - **Statistical** uncertainty (`u_stat`): for four-point, the standard error of the mean, `std / √N`; reduces with more samples (random component). For van der Pauw, from the disagreement of the two reciprocal pairs of geometries (1 with 3, 2 with 4), `(1/4)·√((R₁ − R₃)² + (R₂ − R₄)²)`: the four resistances are not four repeats of one quantity (the pairs differ by Q on a sample that is not square), so their standard deviation is not used.
+  With the current reversed (delta mode) the zero error of the voltage range cancels in each reading, so `u_inst` leaves it out, of a van der Pauw result too, as Keithley does for compensated ohms. The noise is in `u_stat`; one reversed reading alone has no ±.
 - **Combined** uncertainty (`u_total = √(u_stat² + u_inst²)`): the right way to roll them up under GUM §5.1.2.
 
 The file has all three for each four-point spot and each van der Pauw result.
 
 **What these numbers do not say.** They leave out the probe spacing, the thickness and the position of the probe. Beyond that, this is known to be off:
 
-- *Four-point and van der Pauw with the current reversed:* `u_inst` still contains the zero error of the voltage range, which reversing the current cancels. For small voltages it is far too large: 12.5 Ω at 1 mA is given ± 2.4 %, where the error is about 0.02 %.
 
-- *Van der Pauw:* the accuracy of the current is not in it. At 1 mA that is about 0.05 %.
 
-- *Resistance without offset compensation:* it takes the accuracy of measuring the current, though the instrument answers the current that was set. At currents of 0.1 mA and less it can be too small by a factor of 2 to 3 in the current's part.
 
 The **mean of a film's spots** has an uncertainty of its own, `u = √((SD/√n)² + ū_inst²)`, with `SD` the sample standard deviation between the means of the `n` spots that count and `ū_inst` the plain average of their `u_inst`. More spots make the first part smaller and not the second: the same instrument measured them all, so what it is off by is common to them (GUM §5.2.2, correlated inputs). The scatter of the readings within a spot is not added again, since the spots' means scatter by it already. `SD` and RSD stay beside it: they say how even the film is, `u` how well its mean is known. Like the ± of a spot it leaves out the probe spacing, the thickness and the position. With one spot there is no spread to go by, and the film's number is that spot's, with its `u_total`.
 

@@ -46,10 +46,14 @@ Coming from 1.13.2: read [Before you upgrade](#before-you-upgrade) here and [Com
 | Four-point, after 1.13 looked for the current itself | In most such runs Rs lower: by a third over 20 readings, by a sixth over 50 | V is divided by the current that was set. It was divided by the current the instrument sends back, which is late after the search |
 | Four-point, round sample with a diameter below 10 tip spacings | Rs lower: 4 % at 8 spacings, 12 % at 6, 19 % at 5, 30 % at 4 | The size correction stopped at the end of the ASTM table |
 | Current source, sweep of a current | Nothing, as far as we have seen | V is divided by the current that was set here too |
+| The ± of a van der Pauw result | 2.3 for 2.2 Ω/□ at 3083 Ω/□ and 0.5 mA; far smaller for small voltages | The accuracy of the current is in it, and each wiring counts as much as it does in the result. The zero error of the voltage range is not: it cancels when the current is reversed |
 | Four-point, square or rectangular sample | Up to 1.8 % | The exact formula, not straight lines between the rows of the printed table, three of which were wrong |
 | Four-point with a size and no thickness | A number, where there was none | Rs does not need the thickness |
+| The ± of a four-point spot with the current reversed | Smaller: 1.6 for 14 Ω/□ at 3083 Ω/□ and 0.1 mA; the smaller the voltage, the more | The zero error of the voltage range cancels when the current is reversed. It was counted all the same |
 | ρ of n-type silicon at 25 to 35 Ω·cm and p-type above 100 Ω·cm, corrected to 23 °C | At most 0.012 % | Every row of ASTM F84 Table 5 is used |
+| The ± of a four-point spot whose voltage is near the noise | Smaller or larger, at random before | It is the mean of what the readings have. It was the mean times a ratio that has no end near zero |
 | Resistance at the voltage limit, fixed range | No longer counted | The rows said `OK` with a resistance that was too low |
+| The ± of a resistance without offset compensation | Larger: 0.53 for 0.44 Ω at 680 Ω and 1 mA, up to 3 times for the smallest currents of a range | It has the accuracy of the current that is set. It had that of a measured one, and this current is not measured |
 | Mean of any run with readings at a limit or past the range | Without them | They are the limit, not the sample |
 
 ### Numbers and uncertainties
@@ -67,7 +71,7 @@ Coming from 1.13.2: read [Before you upgrade](#before-you-upgrade) here and [Com
 - When the reversed current finds another resistance, the run says so. If at least half of the readings disagree, it has no result. [What it can be](docs/troubleshooting.md#the-two-directions-of-the-current-disagree)
 - A negative four-point V/I is warned about: a sense lead is open or swapped.
 - An Rs that its own file knows to be off, for a thick film or a probe near an edge, carries that remark wherever it is shown.
-- A silicon temperature outside 18 to 28 °C is warned about: ASTM F84 has no coefficients for it.
+- With a silicon temperature outside 18 to 28 °C there is no ρ and no σ, and the file says why: ASTM F84 has no coefficients for it. Rs is as before.
 - *Numbers read off the screen of version 1:* its four-point panel and **Export Summary** left out the ASTM F84 corrections and counted readings at the limit. The rows of the data file have the corrections.
 
 ### Data files

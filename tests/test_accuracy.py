@@ -157,6 +157,16 @@ class TestResistanceUncertainty:
         # Allow a generous bound for floating-point rounding.
         assert math.isclose(sigma, 0.689, rel_tol=0.01), f"σ_R = {sigma}"
 
+    def test_a_sourced_current_has_the_accuracy_of_the_source(self):
+        """2400 user's manual, p. 4-9, source readback off: (5 mA)(0.045 %) +
+        2 uA = 4.25 uA, and 60.01 % from V. In quadrature V hides it, so at
+        1.8 V and 1 uA on a 2420 as well, by the datasheet's rows: V 0.012 % +
+        300 uV = 516 uV, I 0.033 % + 2 nA = 2.33 nA, of 1.8 MOhm together
+        1.8e6 x hypot(2.8667e-4, 2.33e-3) = 4225.6 ohm."""
+        sigma = resistance_uncertainty(500e-6, 5e-3, model="2400", current_sourced=True)
+        assert sigma == pytest.approx(0.1 * math.hypot(300.06e-6 / 500e-6, 4.25e-6 / 5e-3), rel=1e-9)
+        assert resistance_uncertainty(1.8, 1e-6, model="2420", current_sourced=True) == pytest.approx(4225.6, abs=0.1)
+
     def test_zero_current_returns_nan(self):
         assert math.isnan(resistance_uncertainty(1.0, 0.0))
 

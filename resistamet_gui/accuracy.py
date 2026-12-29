@@ -529,7 +529,7 @@ def range_holding(quantity: str, value: float, model: str = _DEFAULT_MODEL) -> f
 
 
 def voltage_uncertainty(voltage: float, model: str = _DEFAULT_MODEL, nplc: float = 1.0,
-                        fixed_range: float | None = None) -> float:
+                        fixed_range: float | None = None, reversed_current: bool = False) -> float:
     """±σ_V for one voltage measurement (one-sigma equivalent, base unit V).
 
     Range is inferred from |voltage| via the 105% overrange rule, unless
@@ -537,11 +537,20 @@ def voltage_uncertainty(voltage: float, model: str = _DEFAULT_MODEL, nplc: float
     ``_measure_range``). ``model`` is the four-digit string from IDN
     ("2400", "2410", ...). NPLC modifies the offset term per the datasheet's
     Speed table.
+
+    ``reversed_current``: ``voltage`` is half the difference of two readings,
+    with the current one way and the other. What the range's zero is off by is
+    in both and cancels, so the offset is left out, as Keithley does for
+    compensated ohms (2400 user's manual, p. 4-10: percent of reading and the
+    noise). The noise is the scatter of such pairs, which is the caller's to
+    add. What a short integration adds stays: it is noise for the most part.
     """
     if not math.isfinite(voltage):
         return float("nan")
     specs = _V_MEASURE.get(model, _V_MEASURE[_DEFAULT_MODEL])
     spec = _measure_range(voltage, specs, fixed_range)
+    if reversed_current:
+        return abs(spec.pct_reading * voltage) + _nplc_modifier(nplc, spec, "voltage", model)
     return spec.uncertainty(voltage) + _nplc_modifier(nplc, spec, "voltage", model)
 
 
@@ -561,8 +570,14 @@ def resistance_uncertainty(
     model: str = _DEFAULT_MODEL,
     nplc: float = 1.0,
     enhanced: bool = False,
+    current_sourced: bool = False,
 ) -> float:
     """±σ_R from V and I via RSS propagation of σ_V and σ_I.
+
+    ``current_sourced``: ``current`` is the level that was set and not a
+    measured one, so its accuracy is the source's (the manual's example with
+    source readback off, p. 4-9; "Source I Mode, Manual Ohms: Total
+    uncertainty = I source accuracy + V measure accuracy", datasheet p. 8).
 
     When ``enhanced=True``, the result comes from the datasheet's
     Enhanced R-accuracy column (active hardware-side when source-readback
@@ -626,7 +641,8 @@ def resistance_uncertainty(
             # too; no ohms range is one it names, so the smaller adder.
             return spec.uncertainty(r) + _nplc_modifier(nplc, spec, "resistance", model)
     sigma_v = voltage_uncertainty(voltage, model, nplc)
-    sigma_i = current_uncertainty(current, model, nplc)
+    sigma_i = (current_source_uncertainty(current, model) if current_sourced
+               else current_uncertainty(current, model, nplc))
     # The same expression with |R| taken inside the root:
     #   |R| * sqrt((σ_V/V)² + (σ_I/I)²) = sqrt(σ_V² + (R σ_I)²) / |I|
     # which is GUM Eq. 10 for R = V/I before it is divided through by R². In

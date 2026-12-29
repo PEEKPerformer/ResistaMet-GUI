@@ -102,14 +102,12 @@ class RunStatistics:
         columns = list(columns)
         at = {name: index for index, name in enumerate(columns)}
         self._four_point = mode == 'four_point'
+        self._reversed = 'V_plus' in at
         self._time = at.get('elapsed_s')
         self._compliance = at.get('compliance')
         self._quantities = {key: (at.get(column), at.get(uncertainty), Running(), Running())
                             for key, (column, uncertainty) in QUANTITIES[mode].items()}
         self._ratio_columns = [at.get(name) for name in ('V', 'V_unc_V', 'I', 'I_unc_A')]
-        #: sigma_R / R of each reading: the instrument's floor, as a fraction.
-        #: Unknown, not zero, in a file whose rows do not state it.
-        self._floor = Running()
         #: Rows that counted, and rows left out for being in compliance.
         self.n = self.n_excluded = 0
 
@@ -121,49 +119,52 @@ class RunStatistics:
         self.n += 1
         t = _cell(row, self._time)
         t = _NAN if t is None else t        # no time, no drift
+        relative = (self._relative(*(_cell(row, column) for column in self._ratio_columns))
+                    if self._four_point else None)
         for column, uncertainty, values, uncertainties in self._quantities.values():
             value = _cell(row, column)
             if value is None:
                 continue
             values.add(value, t)
-            u = _cell(row, uncertainty)
+            u = _cell(row, uncertainty) if relative is None else abs(value) * relative
             if u is not None:
                 uncertainties.add(u)
-        if self._four_point:
-            self._add_floor(*(_cell(row, column) for column in self._ratio_columns))
 
-    def _add_floor(self, volts, u_volts, amps, u_amps) -> None:
+    @staticmethod
+    def _relative(volts, u_volts, amps, u_amps) -> Optional[float]:
         """V is measured and I sourced, uncorrelated: their relative
         uncertainties in quadrature are that of V/I (GUM 5.1.6, Eq. 12), and so
-        of everything proportional to it."""
+        of everything proportional to it. Unknown, not zero, in a file whose
+        rows do not state them."""
         if None in (volts, u_volts, amps, u_amps) or volts == 0 or amps == 0:
-            return
-        relative = math.hypot(u_volts / volts, u_amps / amps)
-        if relative > 0:
-            self._floor.add(relative)
+            return None
+        return math.hypot(u_volts / volts, u_amps / amps)
 
     def summary(self) -> Dict[str, Any]:
         """``n``, ``n_excluded``, and one block per quantity. NaN where undefined."""
         block: Dict[str, Any] = {'n': self.n, 'n_excluded': self.n_excluded}
         for key, (_, _, values, uncertainties) in self._quantities.items():
-            block[key] = (self._four_point_block(values) if self._four_point
+            block[key] = (self._four_point_block(values, uncertainties) if self._four_point
                           else {**_spread(values), 'u_inst': uncertainties.mean})
         return block
 
-    def _four_point_block(self, values: Running) -> Dict[str, Any]:
+    def _four_point_block(self, values: Running, uncertainties: Running) -> Dict[str, Any]:
         """With the combined uncertainty a four-point result is quoted with.
 
-        ``u_stat`` = sd / sqrt(n) shrinks with n; ``u_inst``, the mean relative
-        floor applied to the mean, does not. In quadrature (GUM 5.1.2, Eq. 10).
+        ``u_stat`` = sd / sqrt(n) shrinks with n; ``u_inst``, the mean of the
+        readings' own instrument uncertainty, does not. In quadrature (GUM 5.1.2, Eq. 10).
         They are the numbers ``calculations.four_point_combined_uncertainty``
         gives for the same rows, its zero ``u_stat`` for one reading included.
+        One reading with the current reversed has none: its ``u_inst`` leaves
+        the noise to the scatter, and there is no scatter of one.
         """
         block = _spread(values)
         if values.n == 0:
             return {**block, 'u_stat': _NAN, 'u_inst': _NAN, 'u_total': _NAN}
-        u_stat = values.sd / math.sqrt(values.n) if values.n > 1 else 0.0
+        alone = _NAN if self._reversed else 0.0
+        u_stat = values.sd / math.sqrt(values.n) if values.n > 1 else alone
         no_floor = _NAN if None in self._ratio_columns else 0.0
-        u_inst = abs(values.mean) * (self._floor.mean if self._floor.n else no_floor)
+        u_inst = uncertainties.mean if uncertainties.n else no_floor
         return {**block, 'u_stat': u_stat, 'u_inst': u_inst,
                 'u_total': math.hypot(u_stat, u_inst)}
 

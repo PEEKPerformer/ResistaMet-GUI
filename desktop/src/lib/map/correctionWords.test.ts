@@ -31,6 +31,12 @@ test("a thick sample shows both factors, and the temperature is said of ρ only"
   assert.doesNotMatch(words.formula, /23/);
 });
 
+test("a silicon temperature F84 has no coefficients for leaves Rs and takes ρ", () => {
+  const hot = correctionWords({ ...F84, correction: { ...F84.correction, f84_inputs: ["size", "temperature"], rho_from: "outside_f84" } }, WAFER);
+  assert.equal(hot.formula, "Rs = 4.516 × V/I");
+  assert.match(hot.rho, /^no ρ: .*18 to 28 °C/);
+});
+
 test("a thick sample on K is told what to expect and what would mend it", () => {
   const thick: Facts = { ...K, correction: { ...K.correction, thickness_ratio: 1, thickness_error: 0.0853, rho_from: "thickness" } };
   assert.deepEqual(cautions(thick, ENDLESS), [{ title: "Rs and ρ read about 8.5 % high", text: "t/s is 1.0, and K has no thickness term. F84 has one: enter the film’s size." }]);

@@ -13,6 +13,7 @@ import pytest
 
 from resistamet_gui.calculations import four_point_combined_uncertainty
 from resistamet_gui.calculations_vdp import vdp_combined_uncertainty
+from resistamet_gui.session.run_statistics import RunStatistics
 
 
 # ---------------------------------------------------------------------------
@@ -66,6 +67,22 @@ class TestFourPointCombinedUncertainty:
         assert result.u_total == pytest.approx(3.61046, rel=1e-5)
 
 
+    def test_a_signal_lost_in_the_noise_keeps_the_accuracy_of_the_range(self):
+        """The 200 mV range is good for 0.012 % + 300 uV whatever the reading
+        (datasheet 1KW-2798-3, p. 5): at 1 mA 0.3 ohm, times 4.532 1.3596
+        ohm/sq. Three readings of a metal film, of which one is nearly zero
+        and the mean 1 uV, were given 454 ohm/sq by |mean| x mean(sigma/|R|)."""
+        volts = [4e-6, -1.001e-6, 1e-9]
+        values = [4.532 * v / 1e-3 for v in volts]
+        by_function = four_point_combined_uncertainty(values, volts, [1e-3] * 3, model="2400")
+        columns = ["V", "I", "Rs_ohm_sq", "V_unc_V", "I_unc_A", "compliance"]
+        by_run = RunStatistics("four_point", columns)
+        for v, rs in zip(volts, values):
+            by_run.add([v, 1e-3, rs, 300e-6 + 0.012e-2 * abs(v), 540e-9, "OK"])
+        assert by_function.u_inst == pytest.approx(1.3596, rel=1e-4)
+        assert by_run.summary()["rs"]["u_inst"] == pytest.approx(1.3596, rel=1e-4)
+
+
 # ---------------------------------------------------------------------------
 # Van der Pauw combined uncertainty
 # ---------------------------------------------------------------------------
@@ -109,10 +126,10 @@ class TestVdpCombinedUncertainty:
             sheet_resistance=rs, rho_avg=rho,
             model="2400", nplc=1.0,
         )
-        # Each geometry reads ±1 V on the 2 V range: σ_V = 0.012 % × 1 V +
-        # 300 µV = 420 µV. R = (V_p − V_n) / (2I), so σ_R = √(σ_p² + σ_n²) /
-        # (2|I|) = √2 × 420e-6 / 2e-3 = 0.29698 Ω, the same for all four.
-        assert result.u_inst_R == pytest.approx(0.29698, rel=1e-4)
+        # Each geometry reads ±1 V on the 2 V range: 0.012 % × 1 V = 120 µV of
+        # gain in both, without the 300 µV that cancel (2400 user's manual,
+        # p. 4-10). σ_R = 2 × 120e-6 / 2e-3 = 0.12 Ω, the same for all four.
+        assert result.u_inst_R == pytest.approx(0.12, rel=1e-4)
         # No noise → statistical should be zero (or machine-epsilon).
         assert result.u_stat_R < 1e-6
         # Pythagorean total ≈ u_inst.
@@ -151,8 +168,9 @@ class TestVdpCombinedUncertainty:
             model="2400", nplc=1.0,
         )
         assert math.isclose(result.u_rs / rs, result.u_rho / rho, rel_tol=1e-9)
-        # No noise, so the relative uncertainty is 0.29698 Ω / 1000 Ω (above).
-        assert result.u_rs == pytest.approx(rs * 0.29698e-3, rel=1e-4)
+        # No noise and Q = 1: 0.12 Ω / 1000 Ω from the voltages (above), and
+        # 1 mA sourced on the 1 mA range, 0.034 % + 200 nA = 5.4e-4 of it.
+        assert result.u_rs == pytest.approx(rs * math.hypot(0.12e-3, 5.4e-4), rel=1e-4)
 
     def test_noisy_data_increases_u_stat(self):
         # Add synthetic noise to the V readings → u_stat_R should grow,

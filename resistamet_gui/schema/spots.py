@@ -208,8 +208,9 @@ class AppliedCorrection(BaseModel):
     and the rows leave it out.
 
     ``rho_from``: ``thickness`` is rho = Rs x t, ``bulk`` is 2 pi s x V/I, and
-    ``none`` is no rho for want of a thickness. With ``temperature_c`` and
-    ``dopant_type`` rho is the value at 23 C; Rs never is.
+    ``none`` is no rho for want of a thickness, ``outside_f84`` for a silicon
+    temperature the standard has no coefficients for. With ``temperature_c``
+    and ``dopant_type`` rho is the value at 23 C; Rs never is.
     """
 
     model_config = ConfigDict(extra='forbid', ser_json_inf_nan='null')
@@ -222,7 +223,7 @@ class AppliedCorrection(BaseModel):
     thickness_ratio: Optional[float] = None
     thickness_term: Optional[float] = None
     thickness_error: Optional[float] = None
-    rho_from: Literal['thickness', 'bulk', 'none']
+    rho_from: Literal['thickness', 'bulk', 'none', 'outside_f84']
     temperature_c: Optional[float] = None
     dopant_type: Optional[Literal['n', 'p']] = None
 

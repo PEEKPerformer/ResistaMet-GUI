@@ -219,7 +219,8 @@ A file that was cut short shows it:
 | `params.auto_zero`, `params.stop_on_compliance` | In every mode |
 | `params.terminals` | In every mode: `front` or `rear` as set for it on this PC, or `as_selected` with the instrument's FRONT/REAR key. `instrument_state.terminals` is what the instrument reported |
 | `not_used.*` | Settings the run was given that had no part in it, each with the reason: `not_used.test_current_A: 0.001 (auto range chooses its own; see current_used)`. They are text on purpose |
-| `range.source_*`, `range.measure_*` | The ranges in V, A or Ω: `auto`, or the lowest range of the model that holds what was sent. Worked out, not read back. Empty for an ohms range below 20 Ω |
+| `range.source_*`, `range.measure_*` | The ranges in V, A or Ω: `auto`, or the lowest range of the model that holds what was sent. Worked out, not read back |
+| `range.asked_ohm` | Resistance in a fixed range: the ohms range asked for, which is the voltage limit over the current. Empty below 20 Ω. `range.measure_ohm` is then `not known`: by the manual (18-62) no ohms range can be chosen in this kind of measurement, and the instrument takes the command all the same. The ± of the rows is that of the range the reading needs; if the instrument did keep to a wider one it would be too small |
 | `uncertainty.basis`, `.not_included`, `.accuracy_table` | What the file's uncertainties are, what is not in them, and the model whose accuracy table they come from (`2400` for a model that is not known) |
 | `warnings.N.*`, `answers.N.*` | [What the run warned of and was answered](#warnings-and-answers) |
 
@@ -250,7 +251,7 @@ How Rs and ρ in the rows come from V and I.
 | `F2`, `F_thickness` | The F84 factors in it: lateral, F₂ (Table 3), and thickness, F(w/S) (Table 4). Only on the F84 path; on the other the factor is `params.k_factor` × `params.alpha` |
 | `thickness_over_spacing`, `thickness_error` | t/s, and from t/s = 0.4, on the path without a thickness factor, what leaving it out costs, as a fraction of Rs |
 | `rho_from` | What ρ was worked out from |
-| `rho_at_C` | 23 when `rho_ohm_cm` and `sigma_S_cm` are corrected to 23 °C. Absent, they are at the sample's temperature. Rs is never corrected |
+| `rho_at_C` | 23 when `rho_ohm_cm` and `sigma_S_cm` are corrected to 23 °C. Absent, they are at the sample's temperature, or there are none: with a silicon temperature outside 18 to 28 °C, where F84 has no coefficients. Rs is never corrected |
 | `F_T` (footer) | The factor of that correction, over the run's means. It depends on ρ, so each row has its own: `rho_ohm_cm / (Rs_ohm_sq · t)` |
 
 ### `current_finder.*` — four-point runs that searched for their current
@@ -408,10 +409,10 @@ Then one group per derived quantity, `spot_stats.rs.*` (Ω/□), `spot_stats.rho
 | `min`, `max` | The smallest and the largest value |
 | `drift`, `u_drift` | The change from the first row to the last along the least-squares line of the value against `elapsed_s`, and that change's standard error from the scatter about the line. `sd / √n` is the uncertainty of the mean only for readings that scatter about one value: a `drift` of several `u_drift` says they do not. `NaN` below three rows. Absent in files written before they were recorded. |
 | `u_stat` | Standard uncertainty of the mean, `sd / √n`; 0 for a single value. Falls as samples are added. |
-| `u_inst` | Instrument floor: `|mean|` times the mean over the rows of σ_R/R, where σ_R/R is the RSS of the row's σ_V/V and σ_I/I: the voltage-measurement accuracy at the run's NPLC (of the pinned range when auto range was off) and the current-**source** accuracy, for the detected model. These are the two the rows' `V_unc_V` and `I_unc_A` columns carry. The same relative floor serves all three quantities. Does not fall with more samples. |
+| `u_inst` | Instrument floor: the mean over the rows of the row's own, which is its value times σ_R/R, where σ_R/R is the RSS of the row's σ_V/V and σ_I/I: the voltage-measurement accuracy at the run's NPLC (of the pinned range when auto range was off) and the current-**source** accuracy, for the detected model. These are the two the rows' `V_unc_V` and `I_unc_A` columns carry. The same σ_R/R serves all three quantities. Does not fall with more samples. Files up to 2.0.0rc13 have `|mean|` times the mean of σ_R/R, which is the same but for signals near the noise. |
 | `u_total` | `√(u_stat² + u_inst²)`, GUM §5.1.2 |
 
-`u_stat`, `u_inst` and `u_total` are the values `calculations.four_point_combined_uncertainty` returns, evaluated over the rows that are not in compliance. All are in the unit of their quantity. With no finite value every field but `n` is `NaN`.
+`u_stat`, `u_inst` and `u_total` are the values `calculations.four_point_combined_uncertainty` returns, evaluated over the rows that are not in compliance. All are in the unit of their quantity. With no finite value every field but `n` is `NaN`. A single reading with the current reversed has no `u_stat` and no `u_total`: its `u_inst` leaves the noise to the scatter, and there is none of one.
 
 In the example, `u_inst` (1.36 Ω/□) dwarfs `u_stat` (0.037 Ω/□) because 12.5 mV on the 200 mV range is dominated by the range's offset specification. That is the simulated setup, not a property of the format.
 
@@ -571,7 +572,7 @@ One flag per row, in every mode. Only `OK` rows enter a mean, a fit or a van der
 | `V_meas` | V | Voltage measured at the DUT (across the probes if 4-wire) |
 | `I_meas` | A | Current sourced (instrument-reported, matches the test-current setpoint) |
 | `R_ohm` | Ω | Instrument-reported R — preserves Enhanced R / offset-comp / source-readback features (NOT `V_meas/I_meas` recomputed here). In a 2-wire run with a **cable null** the `res_cable_null` offset is subtracted from this column only; `V_meas` and `I_meas` are written as the instrument measured them. |
-| `R_unc_ohm` | Ω | Per-reading σ_R. When Enhanced R is on, this comes from the datasheet's Enhanced column; otherwise from V/I RSS propagation. |
+| `R_unc_ohm` | Ω | Per-reading σ_R. When Enhanced R is on, this comes from the datasheet's Enhanced column; otherwise from V/I RSS propagation, with the accuracy of measuring V and of *sourcing* I: the instrument divides by the current that is set. |
 | `compliance` | | `OK` on a normal reading, `V_COMP` when the voltage side hit compliance (see below) |
 | `event` | | Empty, or the labels of the event marks made since the previous row, joined with `; ` |
 
@@ -618,7 +619,7 @@ Metadata `params`: `source_current_A`, `voltage_compliance_V`, `voltage_auto_ran
 | `Rs_ohm_sq` | Ω/□ | Sheet resistance = `K · α · V/I` (K modified by ASTM F84 corrections when applicable) |
 | `rho_ohm_cm` | Ω·cm | Resistivity = `Rs · thickness`; NaN when no thickness was entered (thin-film models) |
 | `sigma_S_cm` | S/cm | Conductivity = `1 / rho` |
-| `V_unc_V` | V | σ_V from per-range voltage-measurement spec; with auto range off, of the range the run was pinned to |
+| `V_unc_V` | V | σ_V from per-range voltage-measurement spec; with auto range off, of the range the run was pinned to. In delta mode without the offset of the range, which cancels (files up to 2.0.0rc13 have it in) |
 | `I_unc_A` | A | σ_I from the per-range current-**source** accuracy spec: the current is sourced, not measured |
 | `compliance` | | `OK` on a normal reading, `V_COMP` when the voltage side hit compliance |
 | `event` | | Event-marker label written by the `M` keyboard shortcut |
@@ -676,7 +677,7 @@ The final sheet resistance, resistivity, f-factors, Q ratios, and the §11.1 hom
 - `vdp_result.valid` (boolean) and `vdp_result.invalid_reason` — `false`, with the reason, when the numbers are not a measurement: a reading was held by a limit (it is the limit, not the sample), the status word of one could not be read, the two directions of the current disagree at a wiring by more than a thermal voltage explains (as under [Four-Point Probe](#four-point-probe)), or the V(+I) − V(−I) differences do not all have the sign the F76 wiring gives (swapped sense leads, for one). The numbers are kept for diagnosis; with inconsistent signs the sheet resistance and resistivities are `NaN` and `asymmetry_pct` is `Infinity`. `vdp_result.homogeneous` is `false` for every invalid result.
 - `vdp_result.compliance` (boolean) and `vdp_result.compliance_readings` — whether a limit held any reading, and the F76 labels of those that were, space-separated (the labels contain commas)
 
-The uncertainties are combined standard uncertainties (k = 1). The instrument part is the voltage accuracy of the eight readings (on the fixed range when `voltage_auto_range` is `false`), averaged over the four geometries. The statistical part comes from the disagreement of the two reciprocal pairs of geometries (1 with 3, 2 with 4), each of which measures one resistance twice: `(1/4)·√((R₁ − R₃)² + (R₂ − R₄)²)`. It is not the standard deviation of the four resistances, which differ by Q on any sample that is not square.
+The uncertainties are combined standard uncertainties (k = 1). The instrument part is the voltage accuracy of the eight readings without the zero error of the range, which cancels (on the fixed range when `voltage_auto_range` is `false`), carried to Rs by the weight each geometry has in the van der Pauw equation, and the source accuracy of the current. Files up to 2.0.0rc13 leave the current out and average over the four geometries, which is too little for a Q far from 1. The statistical part comes from the disagreement of the two reciprocal pairs of geometries (1 with 3, 2 with 4), each of which measures one resistance twice, by the same weights: `(1/4)·√((R₁ − R₃)² + (R₂ − R₄)²)` of the mean resistance when Q is 1. It is not the standard deviation of the four resistances, which differ by Q on any sample that is not square.
 
 `replaced_rows` lists the rows a later one replaces, space-separated; it is there only when there are any, and also in a run that was stopped. A replaced row keeps its flag. A run that was stopped, that the state check cut short, or whose file refused a row, ends without a `vdp_result`. A geometry cut short by the state check has `NaN` for the polarity that was not read.
 

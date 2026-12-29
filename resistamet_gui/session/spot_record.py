@@ -36,7 +36,8 @@ from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
 from .. import calculations_geometry as geo
-from ..calculations import f_thickness_correction, silicon_temperature
+from ..calculations import (f_thickness_correction, outside_f84_temperatures,
+                            silicon_temperature)
 from ..schema.spots import (AppliedCorrection, SampleGeometry, SpotPreflight, SpotRequest,
                             sample_geometry_from_settings)
 from .samples import _number, build_row
@@ -121,7 +122,9 @@ def applied_correction(measurement: Dict[str, Any]) -> AppliedCorrection:
                 'temperature': temperature is not None}
         found.update(f84_inputs=[name for name, is_set in used.items() if is_set],
                      thickness_term=term)
-        if temperature is not None:
+        if outside_f84_temperatures(measurement) is not None:
+            found['rho_from'] = 'outside_f84'
+        elif temperature is not None:
             found.update(temperature_c=temperature,
                          dopant_type=str(measurement['fpp_dopant_type']).lower())
     else:

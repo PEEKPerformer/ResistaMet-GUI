@@ -293,8 +293,9 @@ export interface SpotPreflight {
  * and the rows leave it out.
  *
  * ``rho_from``: ``thickness`` is rho = Rs x t, ``bulk`` is 2 pi s x V/I, and
- * ``none`` is no rho for want of a thickness. With ``temperature_c`` and
- * ``dopant_type`` rho is the value at 23 C; Rs never is.
+ * ``none`` is no rho for want of a thickness, ``outside_f84`` for a silicon
+ * temperature the standard has no coefficients for. With ``temperature_c``
+ * and ``dopant_type`` rho is the value at 23 C; Rs never is.
  */
 export interface AppliedCorrection {
   alpha?: number | null;
@@ -303,7 +304,7 @@ export interface AppliedCorrection {
   factor?: number | null;
   k_factor?: number | null;
   method: "legacy" | "f84";
-  rho_from: "thickness" | "bulk" | "none";
+  rho_from: "thickness" | "bulk" | "none" | "outside_f84";
   temperature_c?: number | null;
   thickness_error?: number | null;
   thickness_ratio?: number | null;

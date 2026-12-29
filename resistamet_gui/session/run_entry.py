@@ -18,8 +18,7 @@ from .run_text import Source, doubt, read_ends, read_lines
 INSTRUMENT = 'instrument accuracy'
 COMBINED = 'scatter and instrument accuracy'
 ABOUT_THE_LINE = 'scatter about the line'
-#: The accuracy of the current is not in it.
-OF_WIRINGS = 'reciprocal wirings and voltage accuracy'
+OF_WIRINGS = 'reciprocal wirings and instrument accuracy'
 OF_A_FILM = 'spread between the spots and instrument accuracy'
 
 #: mode -> what its number is called, where a summary's result has it, the

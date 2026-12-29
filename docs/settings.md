@@ -70,7 +70,7 @@ One page for each of the six.
 | **Array angle** (`fpp_array_angle_deg`) | 0° | −360 to 360° | Direction of the row of tips on the film, counterclockwise from +x |
 | **Mark edge effects above** (`fpp_edge_warn_pct`) | 1 % | 0 to 100 % | When a spot near an edge is warned about |
 | **K**, **α**, **Model** (`fpp_k_factor`, `fpp_alpha`, `fpp_model`) | 4.532, 1, Thin film K·α | | The factor for a film without a size. Not used when the film has one |
-| **Temperature** (`fpp_temperature_c`), **Silicon** (`fpp_dopant_type`) | none | −50 to 200 °C | Corrects ρ of n- or p-type silicon to 23 °C, by ASTM F84. The standard has coefficients for 18 to 28 °C; outside that the run warns, and far outside ρ is useless |
+| **Temperature** (`fpp_temperature_c`), **Silicon** (`fpp_dopant_type`) | none | −50 to 200 °C | Corrects ρ of n- or p-type silicon to 23 °C, by ASTM F84. The standard has coefficients for 18 to 28 °C; outside that there is no ρ and no σ, and the run says so |
 | **Warn above**, **Stop above** (`fpp_power_warn_w`, `fpp_power_stop_w`), **Stop the run** (`fpp_stop_on_overpower`) | 10 mW, 100 mW, on | | [Power at the tips](concepts.md#probe-power-envelope) |
 
 The size of the film is described [below](#four-point-sample-outline-and-spot-position).

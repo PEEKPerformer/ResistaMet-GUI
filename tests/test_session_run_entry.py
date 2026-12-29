@@ -50,7 +50,7 @@ class TestTheNumber:
         reciprocal, 1.13.2 made u = 29 % and 2.0 makes nothing but the voltmeter's
         accuracy. Its files have no word on whether the result is valid."""
         of_1 = {'end': {'vdp_result.valid': None}}
-        assert entry('vdp').figure.u_is == 'reciprocal wirings and voltage accuracy'
+        assert entry('vdp').figure.u_is == 'reciprocal wirings and instrument accuracy'
         assert entry('vdp', **of_1).figure.u_is == 'scatter and instrument accuracy'
         said = [summarise(run_files.text('vdp', **parts).splitlines(True))['result']['uncertainty']
                 for parts in ({}, of_1)]
