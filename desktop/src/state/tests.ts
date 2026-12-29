@@ -4,10 +4,11 @@
 import { useEffect } from "react";
 import type { InstrumentLog, TestList } from "../generated/tests";
 import type { ApiClient } from "../lib/api";
-import { reasonText } from "../lib/apiError";
-import { useSession } from "./session";
+import { reasonText } from "../lib/apiError.ts";
+import { ReplyOrder } from "../lib/replyOrder.ts";
+import { useSession } from "./session.ts";
 import { keepStored, newStore, stored, useStore } from "./store.ts";
-import { getUi, useUi } from "./ui";
+import { getUi, useUi } from "./ui.ts";
 
 export interface TestsState {
   /** Whose list it is; null before the first answer. */
@@ -34,16 +35,21 @@ function readOpened(): Record<string, number> {
 const NONE: TestsState = { user: null, list: null, problem: null, checks: [], opened: {} };
 const tests = newStore<TestsState>({ ...NONE, opened: readOpened() });
 const change = (part: Partial<TestsState>): void => tests.set({ ...tests.get(), ...part });
+export const getTests = tests.get;
 export const useTests = () => useStore(tests);
 
+const order = new ReplyOrder();
+
 /** Read `user`'s tests. An answer for somebody who is no longer selected is
- *  dropped. */
-export async function readTests(api: ApiClient, user: string): Promise<void> {
+ *  dropped, and one from before a test was saved or taken off. */
+export async function readTests(api: Pick<ApiClient, "tests">, user: string): Promise<void> {
+  const ticket = order.sent();
+  const wanted = () => getUi().username === user && order.accepts(ticket);
   try {
     const list = await api.tests(user);
-    if (getUi().username === user) change({ user, list, problem: null });
+    if (wanted()) change({ user, list, problem: null });
   } catch (reason) {
-    if (getUi().username === user) change({ user, list: tests.get().user === user ? tests.get().list : null, problem: reasonText(reason) });
+    if (wanted()) change({ user, list: tests.get().user === user ? tests.get().list : null, problem: reasonText(reason) });
   }
 }
 
