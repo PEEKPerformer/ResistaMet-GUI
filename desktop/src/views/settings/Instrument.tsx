@@ -49,8 +49,8 @@ export function Instrument() {
   const busy = own.busy ?? (last.asking ? "identify" : null);
   const held = busy !== null || !free;
   const answered = instrument !== null && instrument.address === stored.gpib_address;
-  // Of what was asked last, here or from the lamp, unless a run has got there since.
-  const failed: unknown = own.failed ?? (answered && last.failed?.address === stored.gpib_address ? null : last.failed?.reason) ?? null;
+  // Of what was asked last, here or from the lamp: a run that gets there ends it.
+  const failed: unknown = own.failed ?? last.failed?.reason ?? null;
   const clear = () => {
     own.clear();
     forgetInstrumentAsk();
