@@ -145,11 +145,10 @@ cd desktop && npm run tauri build
 
 `.github/workflows/desktop.yml` does this for Windows (msi, nsis) and macOS
 (dmg) on pushes to `main` and on pull requests that touch the desktop app or
-the backend, and on a `desktop-v<version>` tag — the version in
-`src-tauri/tauri.conf.json`, e.g. `desktop-v2.0.0-1` — it uploads the bundles to
-the release of that name. The release must already exist (`gh release create
-desktop-v<version> ...`): a workflow never creates one, and a `v*` tag of the
-PySide6 application never receives a desktop bundle. The frozen backend is
+the backend, and on a `v<version>` tag — the version in
+`src-tauri/tauri.conf.json`, e.g. `v2.0.0` — it uploads the bundles and a list of
+their SHA-256 sums to the release of that name. The release must already exist
+(`gh release create v<version> ...`): a workflow never creates one. The frozen backend is
 smoke-tested in CI — handshake, `/health`, a WebSocket upgrade, a simulated run
 written to CSV and to HDF5, clean exit on stdin close — before the shell is
 built around it.
