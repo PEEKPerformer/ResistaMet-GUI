@@ -31,7 +31,7 @@ export function About() {
           <Copy text={cite} />
         </div>
       </Group>
-      <Group title="Licence">
+      <Group title="License">
         <p>
           {LICENCE}. {COPYRIGHT}.
         </p>
@@ -53,10 +53,10 @@ function Licences() {
   return (
     <>
       <Key size="small" aria-pressed={text !== null} onClick={() => (text === null ? void show() : setText(null))}>
-        All licences
+        All licenses
       </Key>
       {text === null ? null : (
-        <pre className={styles.licences} tabIndex={0} aria-label="All licences">
+        <pre className={styles.licences} tabIndex={0} aria-label="All licenses">
           {text}
         </pre>
       )}

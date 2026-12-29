@@ -57,22 +57,43 @@ test("a refused number is not stored, and the bar says which", async ({ app, bac
   expect(await backend.call("GET", "/profiles/Ada")).toEqual(before);
 });
 
-test("a value only valid with another waits for it, and both are stored together", async ({ app, backend }) => {
+test("another source for a sweep brings a range of its own, in its own unit, and says so", async ({ app, backend }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.openSettings("I-V sweep");
-  // 20 is a voltage limit; while a voltage is swept it would be 20 A.
   await expect(app.row("Current limit")).toContainText("mA");
-  await expect(app.row("To")).toContainText("V");
-  await app.enter("Current limit", "20 A");
-  await expect(app.main.getByRole("status")).toContainText("Not stored: I-V sweep, limit");
-  const stored = async () => (await backend.call("GET", "/profiles/Ada")).measurement;
-  expect((await stored()).sweep_compliance).toBeLessThan(1);
-
+  await app.enter("To", "5 V");
   await app.main.getByRole("radio", { name: "Current" }).check();
-  await expect(app.main.getByRole("status")).toContainText(/Stored \d/);
-  const { sweep_source, sweep_compliance } = await stored();
-  expect([sweep_source, sweep_compliance]).toEqual(["current", 20]);
+  await expect(app.main).toContainText("Now in amps: range, step and limit are reset to 0 to 1 mA, 50 µA, 2 V.");
   await expect(app.row("Voltage limit")).toContainText("V");
+  const stored = async () => {
+    const { sweep_source, sweep_start, sweep_stop, sweep_step, sweep_compliance } = (await backend.call("GET", "/profiles/Ada")).measurement;
+    return [sweep_source, sweep_start, sweep_stop, sweep_step, sweep_compliance];
+  };
+  // 5 V would have been 5 A.
+  await expect.poll(stored).toEqual(["current", 0, 1e-3, 50e-6, 2]);
+  await app.enter("To", "2 mA");
+  await expect(app.main).not.toContainText("Now in amps");
+  await expect.poll(stored).toEqual(["current", 0, 2e-3, 50e-6, 2]);
+
+  // Back as it was, with the numbers it had: 1 by itself would be 1 A.
+  await expect(app.main.getByRole("button", { name: "Undo To" })).toBeHidden();
+  await app.main.getByRole("button", { name: "Undo Source" }).click();
+  await expect.poll(stored).toEqual(["voltage", 0, 1, 0.05, 0.1]);
+});
+
+test("a thickness is asked for with its unit in Settings too", async ({ app, backend }) => {
+  await backend.addOperator("Ada");
+  // From before the unit was asked for: it keeps its value and shows its unit.
+  await backend.call("PATCH", "/profiles/Ada", { measurement: { fpp_thickness_um: 525 } });
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await app.openSettings("Four-point probe");
+  await expect(app.box("Thickness")).toHaveValue("525.0");
+  await expect(app.row("Thickness")).toContainText("µm");
+  await app.openSettings("van der Pauw");
+  await app.enter("Thickness", "150");
+  await expect(app.row("Thickness")).toContainText("Add the unit: 150 nm or 150 µm");
+  await app.enter("Thickness", "150 nm");
+  await expect.poll(async () => (await backend.call("GET", "/profiles/Ada")).measurement.vdp_thickness_cm).toBe(1.5e-5);
 });
 
 test("a section goes back to the program's defaults, and each value back from there", async ({ app, backend }) => {
@@ -236,8 +257,8 @@ test("About names the program and the code that is running", async ({ app, backe
 test("About has the licence of every package in the installer", async ({ app }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.openSettings("About");
-  await app.main.getByRole("button", { name: "All licences" }).click();
-  const licences = app.main.getByLabel("All licences", { exact: true }).last();
+  await app.main.getByRole("button", { name: "All licenses" }).click();
+  const licences = app.main.getByLabel("All licenses", { exact: true }).last();
   await expect(licences).toContainText(/fastapi [\d.]+ \| MIT/);
   await expect(licences).toContainText(/react-dom [\d.]+ \| MIT/);
   await expect(licences).toContainText(/tauri [\d.]+ \| Apache-2.0 OR MIT/);
