@@ -48,7 +48,8 @@ export function Instrument() {
   const practice = status?.practice === true;
   const free = status?.state === "idle";
   const busy = own.busy ?? (last.asking ? "identify" : null);
-  const elsewhere = usedElsewhere(status, wiring.gpib_address) !== null;
+  // Another address can always be typed: at that one nobody may be in the way.
+  const elsewhere = usedElsewhere(status, wiring.gpib_address.trim()) !== null;
   const held = busy !== null || !free || elsewhere;
   const answered = instrument !== null && instrument.address === stored.gpib_address;
   // Of what was asked last, here or from the lamp: a run that gets there ends it.
@@ -172,7 +173,7 @@ export function Instrument() {
       {practice ? null : (
         <Group title="Set the address by hand">
           <div className={styles.line}>
-            <TextField label="Address" figures={26} value={wiring.gpib_address} onChange={(value) => type("gpib_address", value)} disabled={held} />
+            <TextField label="Address" figures={26} value={wiring.gpib_address} onChange={(value) => type("gpib_address", value)} disabled={busy !== null || !free} />
             {changed ? (
               <>
                 <Key disabled={held || !wiring.gpib_address.trim()} onClick={() => void identify(wiring.gpib_address.trim())}>
