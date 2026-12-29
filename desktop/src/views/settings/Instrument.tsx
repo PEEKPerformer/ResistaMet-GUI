@@ -47,7 +47,8 @@ export function Instrument() {
   const practice = status?.practice === true;
   const free = status?.state === "idle";
   const busy = own.busy ?? (last.asking ? "identify" : null);
-  const held = busy !== null || !free;
+  const elsewhere = status?.in_use_elsewhere != null;
+  const held = busy !== null || !free || elsewhere;
   const answered = instrument !== null && instrument.address === stored.gpib_address;
   // Of what was asked last, here or from the lamp, unless a run has got there since.
   const failed: unknown = own.failed ?? (answered && last.failed?.address === stored.gpib_address ? null : last.failed?.reason) ?? null;
@@ -132,7 +133,7 @@ export function Instrument() {
               {busy === "scan" ? "Looking" : "Find instruments"}
             </Key>
           )}
-          {!free && busy === null ? <Reason>A run has the instrument.</Reason> : null}
+          {!free && busy === null ? <Reason>A run has the instrument.</Reason> : elsewhere ? <Reason>Another ResistaMet is using the instrument.</Reason> : null}
         </div>
       </div>
 

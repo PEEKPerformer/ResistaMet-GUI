@@ -145,6 +145,10 @@ test("Stop asks nothing of an instrument that another ResistaMet has", async ({ 
     await expect(app.runBar).toContainText("Nothing is running here.");
     expect(questions).toEqual([]);
     expect((await other.call("GET", "/session")).state).toBe("running");
+
+    await app.openSettings("Instrument");
+    await expect(app.main.getByRole("button", { name: "Ask again" })).toBeDisabled();
+    await expect(app.main).toContainText("Another ResistaMet is using the instrument.");
   } finally {
     await other.close();
   }
