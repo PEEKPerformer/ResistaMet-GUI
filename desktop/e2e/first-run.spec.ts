@@ -91,3 +91,19 @@ test("on an ordinary morning nothing is in doubt: the instrument has said that i
   await app.stop();
   await expect(app.runBar).toContainText(/Output, read back \d/);
 });
+
+test("the tests come to the rail without moving the modes under the pointer", async ({ app, page }) => {
+  let letGo = (): void => undefined;
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route(/\/tests\?/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await app.open({ operator: "Ada", sample: "film 3" });
+  const place = () => app.railEntry("Four-point probe").boundingBox();
+  await expect(app.railEntry("Four-point probe")).toBeVisible();
+  const before = await place();
+  letGo();
+  await expect(app.railEntry("Resistance over time")).toBeVisible();
+  expect(await place()).toEqual(before);
+});

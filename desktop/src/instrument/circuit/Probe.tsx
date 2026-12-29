@@ -14,7 +14,7 @@ import { classes, isLive } from "./Conductor";
 import { probeLines } from "./currentLines";
 import { NoteText } from "./NoteText";
 import { outerTangents } from "./paths";
-import { layoutProbe, nudged, ringRadius, tipsOffSample, turned, type ProbeLayout } from "./probeLayout";
+import { layoutProbe, nudged, ringRadius, tipsOffSample, turned, wordAtRing, type ProbeLayout } from "./probeLayout";
 import { ProbeHead } from "./ProbeHead";
 import { edgeWords, outlineWords, positionWords, type EdgeEffect, type ProbeSpot } from "./probeSpots";
 import { forceLook, inOneLine, notesFor, outputWords, senseLook, terminalsReported, type CircuitReport, type Note } from "./report";
@@ -167,6 +167,7 @@ export function Probe({
           output={report.output}
           sensing={isLive(sense)}
           off={tipsOff}
+          spots={spots.flatMap(({ at }) => (at === null ? [] : [toFigure(view, at)]))}
           onTurn={placing && onAngle ? startTurn : null}
         />
       ) : null}
@@ -202,12 +203,14 @@ interface PlacementProps {
   sensing: boolean;
   /** The tips that are off the sample. */
   off: number[];
+  /** Where the measured ones are, in the figure. */
+  spots: Point[];
   onTurn: ((e: PointerEvent<SVGElement>) => void) | null;
 }
 
 /** This spot on the sample: dashed while it is only where the next one goes,
  *  solid once the output is on there. */
-function Placement({ layout, position, angleDeg, spacingMm, output, sensing, off, onTurn }: PlacementProps) {
+function Placement({ layout, position, angleDeg, spacingMm, output, sensing, off, spots, onTurn }: PlacementProps) {
   const live = output === "on";
   const { view, head, text } = layout;
   const centre = toFigure(view, position);
@@ -217,7 +220,6 @@ function Placement({ layout, position, angleDeg, spacingMm, output, sensing, off
   const direction = { x: Math.cos((angleDeg * Math.PI) / 180), y: -Math.sin((angleDeg * Math.PI) / 180) };
   const handle = { x: centre.x + direction.x * (r + 17), y: centre.y + direction.y * (r + 17) };
   const reach = head && outerTangents(head.lens.centre, head.lens.radius, centre, r);
-  const above = centre.y - r - text * 0.5 > layout.pane.y + text;
   return (
     <g>
       <g pointerEvents="none">
@@ -227,7 +229,7 @@ function Placement({ layout, position, angleDeg, spacingMm, output, sensing, off
           <circle key={i} cx={tip.x} cy={tip.y} r={dot} className={off.includes(i + 1) ? own.dotOff : i === 0 || i === 3 ? (live ? own.dotForce : own.dot) : sensing ? own.dotSense : own.dot} />
         ))}
         {output !== "off" && output !== "unread" ? null : (
-          <text x={centre.x} y={above ? centre.y - r - text * 0.45 : centre.y + r + text * 1.05} textAnchor="middle" fontSize={text} className={classes(own.onSample, styles.strong)}>
+          <text {...wordAtRing(layout, centre, r, spots)} fontSize={text} className={classes(own.onSample, styles.strong)}>
             next
           </text>
         )}

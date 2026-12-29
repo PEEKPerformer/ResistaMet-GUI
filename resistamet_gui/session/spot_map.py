@@ -510,7 +510,7 @@ def spots_of(runs: List[_Run], edits: Sequence[MapEdit] = ()) -> Tuple[
         if stats is None:
             skipped.append(SkippedRun(file=path.name, reason='no footer: the run did not finish'))
         elif stats.rs.n < 1:
-            skipped.append(SkippedRun(file=path.name, reason='no valid sample'))
+            skipped.append(SkippedRun(file=path.name, reason='no usable reading'))
         else:
             candidates.setdefault(spot.index, []).append(_Candidate(
                 _newest_first_key(path, meta), spot, _by_an_agent(meta),

@@ -49,8 +49,11 @@
   border-top: 1px solid var(--glass-line);
 }
 
+/* The name has the whole width; the value shares its line with the dot. */
 .words {
   display: block;
+  grid-row: 1;
+  grid-column: 1 / -1;
   min-width: 0;
   padding: 5px 0;
   line-height: 1.22;
@@ -90,6 +93,7 @@ button.words:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--space-3);
+  max-width: calc(100% - var(--track));
   color: var(--ink-2);
   font-size: var(--type-label);
   white-space: nowrap;
@@ -103,8 +107,12 @@ button.words:focus-visible {
 /* --at, --from and --width are places on the scale, 0 to 1. */
 .track {
   position: relative;
-  align-self: stretch;
-  margin: 0 7px;
+  grid-row: 1;
+  grid-column: -2 / -1;
+  align-self: start;
+  height: calc(1.22 * var(--type-label));
+  margin: calc(5px + 1.22 * var(--type-body)) 7px 0;
+  pointer-events: none;
 }
 
 .dot,
@@ -161,6 +169,10 @@ button.words:focus-visible {
 
 .today[data-compare="true"] .rows li {
   grid-template-columns: auto minmax(0, 1fr) var(--track);
+}
+
+.today[data-compare="true"] .words {
+  grid-column: 2 / -1;
 }
 
 .compare {

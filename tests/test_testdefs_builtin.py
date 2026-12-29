@@ -107,7 +107,7 @@ class TestPrechecks:
         def check(ohms, amps, auto=False):
             return prechecks.resistor_power({'res_auto_range': auto, 'res_test_current': amps},
                                             {'nominal_ohm': ohms})
-        assert check(10.0, 0.1) == ('ok', '100 mW in the resistor at 0.1 A')        # I^2 R
+        assert check(10.0, 0.1) == ('ok', '100 mW in the resistor at 100 mA')      # I^2 R
         assert check(10.0, -0.1).message.startswith('100 mW')
         # Datasheet 1KW-2798-3, p. 7: default test currents of the 20 and 2 ohm ranges.
         chosen_for_you = check(10.0, 1e-3, auto=True)

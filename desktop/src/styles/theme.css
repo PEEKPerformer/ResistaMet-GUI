@@ -179,3 +179,35 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* High contrast, as Windows sets it, leaves neither backgrounds nor shadows:
+   what is a key, and which of several is chosen, is drawn as a line again. */
+@media (forced-colors: active) {
+  button,
+  input,
+  select,
+  [role="switch"] + span,
+  [role="radiogroup"] > :last-child {
+    outline: 1px solid ButtonBorder;
+    outline-offset: -1px;
+  }
+
+  :disabled,
+  [aria-disabled="true"] {
+    outline: 1px dashed GrayText;
+  }
+
+  [aria-pressed="true"],
+  [aria-current],
+  [aria-checked="true"],
+  :checked + span {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
+  }
+
+  :focus-visible,
+  :focus-visible + span {
+    outline: 3px dashed CanvasText;
+    outline-offset: 1px;
+  }
+}

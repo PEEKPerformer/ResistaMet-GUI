@@ -1,20 +1,21 @@
 // What a run was measured with, and its file's two blocks word for word.
 
 import type { RunEntry } from "../../generated/results";
+import type { Mode } from "../../generated/settings";
 import type { ParsedCsv } from "../../lib/csv";
 import { formatElapsed } from "../../lib/format";
-import { numberIn, within, type Json } from "../../lib/results/stats";
+import { departuresIn, numberIn, within, type Json } from "../../lib/results/stats";
 import { flagsIn, settingWords } from "../../lib/results/words";
 import styles from "./results.module.css";
 
 export function RunSettings({ run, summary }: { run: RunEntry; summary: Json | null }) {
   const meta = (within(summary, "metadata") ?? {}) as Json;
   const said = (key: string) => (meta[key] === undefined || meta[key] === null ? null : String(meta[key]));
-  const departures = Object.keys(meta).filter((key) => /^test\.departures\..+\.used$/.test(key));
+  const departures = departuresIn(run.mode as Mode, meta);
   const rows: [string, string | null][] = [
     ...run.settings.map((setting): [string, string] => [setting.name, settingWords(setting)]),
     ["Test", run.test ? `${run.test.name}${run.test.version === null ? "" : `, version ${run.test.version}`}` : null],
-    ["Changed from the test", departures.length > 0 ? departures.map((key) => key.split(".")[2]).join(", ") : null],
+    ["Departs from the test", departures.join("; ")],
     ["Instrument", said("instrument")],
     ["Address", said("gpib_address")],
     ["Measured with", said("software_version") && `ResistaMet ${said("software_version")}`],

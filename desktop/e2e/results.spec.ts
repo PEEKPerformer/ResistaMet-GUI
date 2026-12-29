@@ -62,6 +62,22 @@ test("a window left open overnight does not show yesterday's samples as today's"
   await expect(today).toContainText("None yet.");
 });
 
+test("today's list says that it is being read, not that there is nothing, until it has been", async ({ app, backend, page }) => {
+  await backend.leaveRuns("Ada", [recordedRun({ sample: "this morning", at: NOW - 1, mean: 101 })]);
+  let letGo = (): void => undefined;
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route(/\/results\/runs/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await app.open({ operator: "Ada", view: "resistance" });
+  const today = page.getByRole("region", { name: "Resistance, today's samples" });
+  await expect(today).toContainText("Looking for runs");
+  await expect(today).not.toContainText("None yet");
+  letGo();
+  await expect(today).toContainText("this morning");
+});
+
 test("the arrow keys go through the runs and into a film, and Space ticks what is compared", async ({ app, backend, page }) => {
   await backend.leaveRuns("Ada", [
     recordedRun({ sample: "a", at: NOW - 10, mean: 100 }),

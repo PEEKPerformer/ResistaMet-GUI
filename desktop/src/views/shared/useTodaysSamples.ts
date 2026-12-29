@@ -30,6 +30,7 @@ export function useTodaysSamples(mode: Mode, changed: unknown = null): TodaysFee
   return {
     ...todaysList(list?.runs ?? [], mode, lastRunEnded?.path ?? null, test),
     problem: problem ?? undefined,
+    reading: list === null || list.unread > 0,
     onOpen: openInResults,
   };
 }

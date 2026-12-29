@@ -30,7 +30,7 @@ test("an instrument that is off is no alarm, and is asked again only by a press 
   await app.open({ operator: "Ada", sample: "film 3" });
   const lamp = app.runBar.getByRole("button", { name: /GPIB0::5::INSTR\s*Not connected\s*Connect/ });
   await expect(lamp).toBeVisible();
-  await expect(app.runBar).toContainText("Nothing answers at GPIB0::5::INSTR");
+  await expect(app.runBar).toContainText(/Asked [\d:]+\s*Nothing answers\s*What to check/);
   await expect(app.main.getByRole("alert")).toHaveCount(0);
   await expect(app.startButton).toBeEnabled();
   // Left alone, over more than one look at the status.
@@ -42,7 +42,7 @@ test("an instrument that is off is no alarm, and is asked again only by a press 
   await page.keyboard.press("Enter");
   await expect.poll(() => questions.length).toBe(2);
   await expect(lamp).toBeFocused();
-  await expect(app.runBar).toContainText("Nothing answers at GPIB0::5::INSTR");
+  await expect(app.runBar).toContainText(/Asked [\d:]+\s*Nothing answers\s*What to check/);
 
   // What is wrong is one press away.
   await app.runBar.getByRole("button", { name: "What to check" }).click();
@@ -99,4 +99,18 @@ test("a second ResistaMet on this PC is said to have the instrument, and its out
   } finally {
     await other.close();
   }
+});
+
+test("Stop says so when there is nothing to stop, and no longer once a run is going", async ({ app, backend }) => {
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await expect(app.runBar).toContainText(/Output, read back \d[\d:]*\s*Off/);
+  await app.stop();
+  await expect(app.runBar).toContainText("Nothing is running.");
+  await app.startRun();
+  await expect(app.runBar).toContainText(/On\s*[\d.]+ V/);
+  await expect(app.runBar).not.toContainText("Nothing is running.");
+  await app.stop();
+  await app.expectEnded("user stop");
+  await expect(app.runBar).not.toContainText("Nothing is running.");
+  expect((await backend.dataFile("Ada")).footer.end_reason).toBe("user_stop");
 });

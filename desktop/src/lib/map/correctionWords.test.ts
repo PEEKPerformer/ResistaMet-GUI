@@ -18,7 +18,7 @@ const WAFER: SampleSize = { shape: "circle", diameter: 50 };
 const ODD: SampleSize = { shape: "rectangle", length: 25, width: 12 };
 
 test("the line says the factor, what chose it, and what is missing", () => {
-  assert.deepEqual(correctionWords(K, ENDLESS), { method: "K", formula: "Rs = 4.532 × V/I", because: "for an endless sheet", rho: "ρ needs the thickness" });
+  assert.deepEqual(correctionWords(K, ENDLESS), { method: "K", formula: "Rs = 4.532 × V/I", because: "for an infinite sheet", rho: "ρ needs the thickness" });
   assert.deepEqual(correctionWords(F84, WAFER), { method: "F84", formula: "Rs = 4.516 × V/I", because: "for Ø 50 mm, t/s 0.00049", rho: "ρ = Rs × t" });
 });
 
@@ -40,8 +40,8 @@ test("a thick sample on K is told what to expect and what would mend it", () => 
 test("a rectangle without a factor says so, and what it costs", () => {
   const odd: Facts = { ...K, centre_error: 0.0532 };
   assert.match(correctionWords(odd, ODD).because, /there is no factor for 25 × 12 mm/);
-  assert.equal(cautions(odd, ODD)[0]?.title, "Rs reads 5.3 % high at the centre");
-  assert.equal(cautions({ ...odd, centre_error: -0.02 }, ODD)[0]?.title, "Rs reads 2.0 % low at the centre");
+  assert.equal(cautions(odd, ODD)[0]?.title, "Rs reads 5.3 % high at the center");
+  assert.equal(cautions({ ...odd, centre_error: -0.02 }, ODD)[0]?.title, "Rs reads 2.0 % low at the center");
   // Under the operator's own threshold nothing is said.
   assert.deepEqual(cautions({ ...odd, edge_warn_pct: 10 }, ODD), []);
 });

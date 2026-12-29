@@ -121,6 +121,10 @@ interface SpotsProps {
 export function Spots({ layout, spots, scale, quantity, labels, spacingMm, angleDeg, selected, onSelect }: SpotsProps) {
   const { view, text } = layout;
   const r = text * 0.78;
+  const chips = spots.flatMap((spot) => (spot.at === null ? [] : [toFigure(view, spot.at)]));
+  /** A line under a spot that would lie on another one hides its number; what
+   *  it says is in the table too. */
+  const onAnother = ({ x, y }: Point) => chips.some((chip) => Math.abs(chip.x - x) < r + text && y > chip.y - r && y - text * 0.8 < chip.y + r);
   return spots.map((spot) => {
     if (spot.at === null) return null;
     const at = toFigure(view, spot.at);
@@ -159,11 +163,14 @@ export function Spots({ layout, spots, scale, quantity, labels, spacingMm, angle
         <text x={at.x} y={at.y + text * 0.33} textAnchor="middle" fontSize={text * 0.93} {...(fill ? { style: { fill: inkOn(fill) } } : {})} className={spot.excluded ? own.excludedNumber : styles.strong}>
           {spot.index}
         </text>
-        {under.map((words, i) => (
-          <text key={i} x={at.x} y={at.y + r + text * (0.95 + i)} textAnchor="middle" fontSize={text * 0.86} className={own.onSample}>
-            {words}
-          </text>
-        ))}
+        {under.map((words, i) => {
+          const line = { x: at.x, y: at.y + r + text * (0.95 + i) };
+          return onAnother(line) ? null : (
+            <text key={i} {...line} textAnchor="middle" fontSize={text * 0.86} className={own.onSample}>
+              {words}
+            </text>
+          );
+        })}
       </g>
     );
   });
@@ -179,7 +186,7 @@ export function SampleSize({ layout, outline, photo, scaleKnown }: { layout: Pro
     if (!scaleKnown) {
       return (
         <text x={pane.x} y={y + text * 0.34} fontSize={text}>
-          {outline === null ? "Sample size not entered" : photo ? "Scale not set" : "No edges given: taken as endless"}
+          {outline === null ? "Sample size not entered" : photo ? "Scale not set" : "No edges given: taken as infinite"}
         </text>
       );
     }
@@ -240,7 +247,7 @@ export function ScaleLegend({ layout, scale, quantity }: { layout: ProbeLayout; 
     );
   }
   return (
-    <g role="img" aria-label={`Colour scale: ${symbol} from ${labels.low} to ${labels.high} ${labels.unit}`}>
+    <g role="img" aria-label={`Color scale: ${symbol} from ${labels.low} to ${labels.high} ${labels.unit}`}>
       <linearGradient id={ramp}>
         {Array.from({ length: RAMP_STEPS + 1 }, (_, i) => (
           <stop key={i} offset={i / RAMP_STEPS} stopColor={resistanceRamp(i / RAMP_STEPS)} />

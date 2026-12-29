@@ -266,8 +266,14 @@
   gap: 0 var(--space-4);
 }
 
+/* What the hands do comes before a long name. */
 .step button {
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  max-width: 50%;
+}
+
+.step button > span {
+  min-width: 0;
 }
 
 .step b {
@@ -275,7 +281,7 @@
   font-weight: 600;
 }
 
-.step span {
+.step p span {
   font-size: var(--type-title);
 }
 

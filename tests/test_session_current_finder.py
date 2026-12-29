@@ -437,4 +437,7 @@ class TestTheFindersChoiceAgainstThePowerStop:
         assert _ended(sink)['path'] is None
         assert sink.of_type('sample') == [] and sink.of_type('overpower_trip') == []
         assert _output_is_on(fake_rm) is False
-        assert any("hard stop" in e.payload['message'] for e in sink.of_type('error'))
+        [said] = [e.payload['message'] for e in sink.of_type('error')]
+        # In the words of the screen, not in the profile's keys.
+        assert "hard stop" in said and '"Stop above"' in said
+        assert 'fpp_' not in said

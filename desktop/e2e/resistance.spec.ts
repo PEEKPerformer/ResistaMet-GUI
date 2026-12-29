@@ -275,6 +275,18 @@ test("a name too long for its place keeps its ending, which tells one wafer from
   await expect(today.getByText("wafer 12")).toBeInViewport(whole);
 });
 
+test("in the smallest window today's list has the whole of a sample's name", async ({ app, page }) => {
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await app.open({ operator: "Ada", sample: "wafer 0128-A-01" });
+  await app.startRun();
+  await app.measureMore(1);
+  await app.stop();
+  const name = app.main.getByRole("region", { name: /today's samples/ }).getByRole("button").locator("b");
+  await expect(name).toContainText("0128-A-01");
+  // Cut, a part of it is wider than its box.
+  expect(await name.evaluate((shown) => [...shown.querySelectorAll("span")].filter((part) => part.scrollWidth > part.clientWidth + 1).map((part) => part.textContent))).toEqual([]);
+});
+
 test("Start stays where it is while More is open", async ({ app }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
   const at = await app.startButton.boundingBox();

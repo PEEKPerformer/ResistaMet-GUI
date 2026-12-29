@@ -47,7 +47,7 @@ export function reportedItems({ asked, report, flag, limit }: {
     item(`Reads ${asked.measure}`, report && `reads ${report.measure.includes(asked.measure) ? asked.measure : report.measure.join(", ") || "nothing"}`),
     item(asked.sense, report && report.sense),
     // A run on the 2400 series keeps the ones the person had selected; the first reading says which.
-    report === null ? { text: "Terminals not reported", state: "asked" as const } : { text: `${sentence(report.terminals)} terminals`, state: "reported" as const },
+    report === null ? { text: "Terminals: –", state: "asked" as const } : { text: `${sentence(report.terminals)} terminals`, state: "reported" as const },
     item(onOff("Filter", asked.filter === true), report && onOff("filter", report.filter)),
   ];
   // Means something in the ohms function alone.

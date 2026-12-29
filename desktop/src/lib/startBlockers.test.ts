@@ -77,7 +77,7 @@ test("every setting the backend refuses is listed, the ones the tab has no field
     { key: "nplc", message: "said, not refused", severity: "warning" },
   ];
   assert.deepEqual(texts({ check: { state: "answered", resolved: resolved({ ok: false, issues }) } }), [
-    "Step: Input should be greater than 0",
+    "Step: must be more than 0",
     "Settings ▸ Aux sensor ▸ Log the aux sensor: not available for this mode",
   ]);
 });

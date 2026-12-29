@@ -3,8 +3,11 @@
 
 import type { QuantityStats } from "../../generated/events";
 import type { RunEntry } from "../../generated/results";
+import type { Mode } from "../../generated/settings";
+import type { Departure, TestRecord } from "../../generated/tests";
 import { figuresOf, grouped, percent, type Figure } from "../continuous/figures.ts";
 import { HEADLINE, heldQuantity, readingOf, type TimedMode } from "../continuous/reading.ts";
+import { departureWords } from "../namedTest.ts";
 import { readout, type Reading } from "../readout.ts";
 import { counted, ofSpots, saysK } from "./words.ts";
 
@@ -70,9 +73,9 @@ export function statsOf(run: RunEntry, summary: Json | null): Figure[] {
     const offset = within(result, "intercept");
     const unit = String(within(offset, "unit") ?? "");
     found.push(
-      bend === null ? null : { label: "Off the line", value: percent(bend) },
+      bend === null ? null : { label: "Non-linearity", value: percent(bend) },
       back === null ? null : { label: "Up against back", value: percent(back) },
-      measured(unit === "A" ? "Current at 0 V" : "Voltage at 0 A", offset, unit, ["value"], ["standard_error"]),
+      measured(`${unit === "A" ? "Current" : "Voltage"} at zero`, offset, unit, ["value"], ["standard_error"]),
       { label: "Points", value: grouped(numberIn(result, "n") ?? numberIn(summary, "rows") ?? 0) },
     );
   }
@@ -85,6 +88,17 @@ export function statsOf(run: RunEntry, summary: Json | null): Figure[] {
     );
   }
   return found.filter((one) => one !== null);
+}
+
+/** What the run did otherwise than its test says, from the file's header, in
+ *  the words the test's own screen has for it. */
+export function departuresIn(mode: Mode, metadata: Json): string[] {
+  const found: Record<string, Partial<Departure>> = {};
+  for (const [line, value] of Object.entries(metadata)) {
+    const [, key, side] = /^test\.departures\.(.+)\.(test|used)$/.exec(line) ?? [];
+    if (key && side) found[key] = { ...found[key], [side]: value };
+  }
+  return departureWords(mode, found as TestRecord["departures"]);
 }
 
 /** What the number is of, and what its uncertainty is: "mean of 1 260

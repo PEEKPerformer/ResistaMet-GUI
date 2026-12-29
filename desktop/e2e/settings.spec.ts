@@ -61,7 +61,9 @@ test("a value only valid with another waits for it, and both are stored together
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.openSettings("I-V sweep");
   // 20 is a voltage limit; while a voltage is swept it would be 20 A.
-  await app.enter("Limit", "20");
+  await expect(app.row("Current limit")).toContainText("mA");
+  await expect(app.row("To")).toContainText("V");
+  await app.enter("Current limit", "20 A");
   await expect(app.main.getByRole("status")).toContainText("Not stored: I-V sweep, limit");
   const stored = async () => (await backend.call("GET", "/profiles/Ada")).measurement;
   expect((await stored()).sweep_compliance).toBeLessThan(1);
@@ -70,6 +72,7 @@ test("a value only valid with another waits for it, and both are stored together
   await expect(app.main.getByRole("status")).toContainText(/Stored \d/);
   const { sweep_source, sweep_compliance } = await stored();
   expect([sweep_source, sweep_compliance]).toEqual(["current", 20]);
+  await expect(app.row("Voltage limit")).toContainText("V");
 });
 
 test("a section goes back to the program's defaults, and each value back from there", async ({ app, backend }) => {
@@ -267,7 +270,7 @@ test.describe("without an instrument", () => {
     const badge = app.rail.getByText("Simulated", { exact: true });
     await expect(badge).toBeHidden();
     await app.openSettings("Instrument");
-    await app.main.getByRole("button", { name: "Practise without an instrument" }).click();
+    await app.main.getByRole("button", { name: "Practice without an instrument" }).click();
     await expect(app.main).toContainText("Keithley 2420");
     await expect(badge).toBeVisible();
     // The address of the real one is not to be set by what answers here.
@@ -292,7 +295,7 @@ test.describe("without an instrument", () => {
     await expect(app.main).not.toContainText("Keithley 2420");
     await expect(app.main).not.toContainText("front terminals");
 
-    await app.main.getByRole("button", { name: "Practise without an instrument" }).click();
+    await app.main.getByRole("button", { name: "Practice without an instrument" }).click();
     await expect(badge).toBeVisible();
     await backend.restart();
     await expect(badge).toBeHidden({ timeout: 15_000 });

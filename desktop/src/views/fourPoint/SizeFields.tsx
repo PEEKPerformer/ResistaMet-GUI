@@ -16,7 +16,7 @@ export function SizeFields({ size, onSize, invalid }: { size: SampleSize; onSize
   );
   return (
     <>
-      <Select label="Film" options={SHAPES} value={size.shape} onChange={(shape) => onSize(reshaped(size, shape as Shape))} figures={8} />
+      <Select label="Film" options={SHAPES} value={size.shape} onChange={(shape) => onSize(reshaped(size, shape as Shape))} figures={11} />
       {size.shape === "circle" ? length("Diameter", size.diameter, (diameter) => ({ shape: "circle", diameter })) : null}
       {size.shape === "square" ? length("Side", size.side, (side) => ({ shape: "square", side })) : null}
       {size.shape === "rectangle" ? (

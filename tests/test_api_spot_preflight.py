@@ -145,7 +145,8 @@ class TestAgainstTheRunsOwnFunctions:
         assert found['edge_clearance_s'] == pytest.approx(3.0)
         assert found['relative_error'] == pytest.approx(0.053, abs=0.002)
         assert found['factor_here'] < found['factor_centre']
-        assert '3.0 s from the edge' in found['message']
+        # Not "3.0 s", which is what F84 calls the spacing and a reader takes for time.
+        assert '3.0 tip spacings from the edge' in found['message']
 
     def test_off_the_sample(self, client):
         found = _preflight(client, OFF_SAMPLE).json()

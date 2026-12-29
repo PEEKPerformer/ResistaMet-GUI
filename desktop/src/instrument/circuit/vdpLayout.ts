@@ -27,6 +27,8 @@ interface VdpLayout {
   /** The row has room for no more than the numbers. */
   narrow: boolean;
   square: SquareLayout;
+  /** Height of a row of the list of leads. */
+  row: number;
   /** Where the list of leads fits; null when only the square does. */
   list: "beside" | "below" | null;
 }
@@ -51,6 +53,9 @@ export function layoutVdp(width: number, height: number, tagged: boolean, note =
     strip,
     narrow,
     list: beside ? "beside" : below ? "below" : null,
+    // Beside the square there is height to spare, large enough for a glance; in
+    // a low window all four still stand clear of the wirings under them.
+    row: beside ? clampTo(room / 4 - 1, text * 1.7, text * 3.2) : text * LIST_ROW,
     square: layoutSquare(beside ? Math.min(width * 0.6, width - 270) : width, Math.max(150, below ? room - text * LIST_ROW * 4 - 12 : room), text, tagged),
   };
 }

@@ -41,6 +41,12 @@ test("a limit says what it is and what is left to know of the sample", () => {
 const note = (over: Partial<Parameters<typeof readingNote>[0]>) =>
   plain(readingNote({ mode: "resistance", sample: at("OK"), paused: false, gap: false, staleS: null, settings: RESISTANCE, ...over }));
 
+test("past the range of a resistance the lead is named, elsewhere nothing is guessed", () => {
+  const over = { values: {}, compliance: "OVERRANGE" } as unknown as Parameters<typeof limitWords>[2];
+  assert.match(limitWords("resistance", null, over)!.meaning, /^Too high a resistance to read, or a lead is open\./);
+  assert.equal(limitWords("source_v", null, over)!.meaning, "Rows are flagged.");
+});
+
 test("the big number says which reading it is, and what it is less", () => {
   assert.equal(note({}), "reading 1 260");
   assert.equal(note({ paused: true }), "last reading before the pause");

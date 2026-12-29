@@ -7,8 +7,10 @@ import { FIELD_META } from "../../generated/settings";
 import { dialledIn } from "../../lib/dialledIn";
 import { explain } from "../../lib/explain";
 import { MODE_LABEL, type FieldSpec } from "../../lib/fields";
+import { plainMessage } from "../../lib/issueText";
 import { same } from "../../lib/overridesModel";
 import { settingValue } from "../../lib/settingWords";
+import { sweptField } from "../../lib/sweep/plan";
 import { giveBack, useAllTabs } from "../../state/overrides";
 import { useForm } from "./form";
 import styles from "./settings.module.css";
@@ -28,7 +30,7 @@ export function Fields({ stored, model, specs, explained = false, disabled = fal
   return (
     <div className={styles.fields}>
       {applying({ fields: [...specs] }, valueOf).map((spec) => (
-        <Field key={spec.key} {...{ spec, stored, model, explained, disabled, valueOf }} />
+        <Field key={spec.key} {...{ spec: sweptField(spec, valueOf("sweep_source")), stored, model, explained, disabled, valueOf }} />
       ))}
     </div>
   );
@@ -67,7 +69,7 @@ function Field({ spec, stored, model, explained, disabled, valueOf }: FieldProps
         zeroLike={typeof sibling === "number" && sibling !== 0 ? sibling : undefined}
       />
       <div className={styles.notes}>
-        {issue ? <p className={styles.refused}>Not stored: {issue.message}</p> : null}
+        {issue ? <p className={styles.refused}>Not stored: {plainMessage(issue.message)}</p> : null}
         {was !== undefined ? (
           <p>
             Was {settingValue(spec.key, was)}.{" "}

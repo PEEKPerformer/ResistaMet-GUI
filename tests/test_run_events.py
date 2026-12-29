@@ -208,6 +208,9 @@ class TestEarlyExitReasons:
 
         assert _reasons(sink) == ['power_envelope']
         assert sink.of_type('run_ended')[0].payload['ok'] is False
+        # In the words of the screen, not in the profile's keys.
+        [said] = [e.payload['message'] for e in sink.of_type('error')]
+        assert '"Stop above"' in said and 'fpp_' not in said
 
 
 class TestDerivedValues:

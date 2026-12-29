@@ -63,7 +63,7 @@ export function VdpWiring({ width, height, report, steps, current, connected, re
   const said = report.output === "off" ? words : null;
   const force = instructing ? "asked" : forceLook(report, hazard !== null);
   const sense = instructing ? force : (senseLook(report, 4, hazard !== null) ?? "asked");
-  const sized = { width, height, "--text": `${layout.square.text}px`, "--heading": `${layout.heading}px`, "--strip": `${layout.strip}px` } as CSSProperties;
+  const sized = { width, height, "--text": `${layout.square.text}px`, "--heading": `${layout.heading}px`, "--strip": `${layout.strip}px`, "--row": `${layout.row}px` } as CSSProperties;
 
   return (
     <div className={own.wiring} style={sized}>

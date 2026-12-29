@@ -46,7 +46,7 @@ export function FileLine({ file, onOpenFolder, onCopy, copied = false }: Pick<Re
     <div className={styles.file}>
       <div>
         <b>
-          <Shortened ending={24}>{file.name}</Shortened>
+          <Shortened ending={18}>{file.name}</Shortened>
         </b>
         <span>{file.note}</span>
       </div>
