@@ -4,7 +4,8 @@ The arguments are the backend's own. SIM_IDN is what the instrument answers to
 *IDN?, SIM_IGNORES a setting it takes without effect, SIM_OUTPUT_ON that its
 output is on when it is first spoken to, SIM_LOSES_NEGATIVE that it drives up to
 6.4 mA instead of a negative current past two thirds of its 100 uA range, SIM_READING_S how long each reading takes: a simulated sweep is over at once, so nothing could be
-seen of one that is going.
+seen of one that is going. SIM_NOISE_RSD is the scatter of the readings, the same
+in every process, and SIM_CLOCK the Unix time the computer shows at the start.
 
 Three files in the backend's folder are a hand at the bench. A key named in
 ``front-panel`` is pressed before the next reading; ``sample_ohms`` is the
@@ -15,6 +16,10 @@ import os
 import runpy
 import time
 from pathlib import Path
+
+if os.environ['SIM_CLOCK']:
+    _shown, _zero = float(os.environ['SIM_CLOCK']), time.monotonic()
+    time.time = lambda: _shown + time.monotonic() - _zero
 
 from resistamet_gui._simulator import FakeKeithley
 
@@ -33,6 +38,7 @@ def _made_to_order(self, *args, **kwargs):
     _init(self, *args, **kwargs)
     self._idn = os.environ['SIM_IDN'] or self._idn
     self.state['outp'] = bool(os.environ['SIM_OUTPUT_ON'])
+    self._noise_rsd = float(os.environ['SIM_NOISE_RSD'])
     if os.environ['SIM_IGNORES']:
         self.ignore(os.environ['SIM_IGNORES'])
     if float(os.environ['SIM_READING_S']):

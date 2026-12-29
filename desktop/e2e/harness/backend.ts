@@ -35,6 +35,10 @@ export interface Instrument {
   losesNegativeCurrent?: boolean;
   /** Its output was turned on at the front panel before anybody asked. */
   outputOn?: boolean;
+  /** The scatter of its readings, relative to them. None unless given. */
+  noise?: number;
+  /** What the clock of the computer it is connected to shows at the start. */
+  clock?: string;
 }
 
 /** What a profile holds once the question about `volts` was answered "not again
@@ -64,7 +68,7 @@ export class Backend {
     await mkdir(this.folder, { recursive: true });
     // The same port after a restart: a page in a plain browser holds the URL.
     const port = this.url ? new URL(this.url).port : "0";
-    const { ohms = 100, readingS = 0, idn = "", ignores = "", outputOn = false, losesNegativeCurrent = false } = this.instrument;
+    const { ohms = 100, readingS = 0, idn = "", ignores = "", outputOn = false, losesNegativeCurrent = false, noise = 0, clock = "" } = this.instrument;
     const program = this.simulate ? [join(import.meta.dirname, "instrument.py"), "--simulate", "--sim-resistance", String(ohms)] : ["-m", "resistamet_gui.api"];
     const child = spawn(
       python(),
@@ -83,6 +87,8 @@ export class Backend {
           SIM_IGNORES: ignores,
           SIM_LOSES_NEGATIVE: losesNegativeCurrent ? "1" : "",
           SIM_OUTPUT_ON: outputOn ? "1" : "",
+          SIM_NOISE_RSD: String(noise),
+          SIM_CLOCK: clock ? String(Date.parse(clock) / 1000) : "",
         },
       },
     );
