@@ -407,7 +407,7 @@ class TestAssembleMap:
         _write_run(tmp_path, 2, 'wafer7', 0, 0.0, n=0)
         found = assemble_map(tmp_path, 'wafer7')
         assert [spot.stats.rs.mean for spot in found.spots] == [100.0]
-        assert [run.reason for run in found.skipped] == ['no valid sample']
+        assert [run.reason for run in found.skipped] == ['no usable reading']
 
     def test_an_id_that_looks_like_a_number_still_matches(self, tmp_path):
         _write_run(tmp_path, 1, '12_3', 0, 100.0, label='007')
