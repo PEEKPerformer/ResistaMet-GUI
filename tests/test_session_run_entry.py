@@ -88,6 +88,18 @@ class TestTheDoubts:
         assert entry('vdp', end={'vdp_result.asymmetry_pct': 10.0}).doubts == []
         assert entry('vdp', end={'vdp_result.asymmetry_pct': 14.2}).doubts == ['A and B differ by 14.2 %']
 
+    @pytest.mark.parametrize('header, said', [
+        # A 10 x 6 mm film with 4.532: ASTM F84 and Smits have no such size,
+        # and the image series gives 3.79 at its centre.
+        ({'spot.relative_error_rows': 0.1953, 'spot.edge_warn_pct': 1.0}, ['reads 20 % high, place or size not corrected for']),
+        ({'spot.relative_error_rows': -0.031, 'spot.edge_warn_pct': 1.0}, ['reads 3.1 % low, place or size not corrected for']),
+        ({'spot.relative_error_rows': 0.031, 'spot.edge_warn_pct': 5.0}, []),
+        # 1 mm thick under a 1.016 mm probe, F(t/s) = 0.926, in a file of no spot.
+        ({'correction.thickness_error': 0.0803}, ['reads 8 % high, thickness not corrected for']),
+        ({'correction.thickness_error': 0.0026}, [])])
+    def test_an_error_the_run_knew_its_rs_has_goes_with_the_number(self, header, said):
+        assert entry('four_point', header=header).doubts == said
+
     def test_a_sweep_whose_legs_differ_has_no_one_resistance(self):
         pooled = {key: None for key in run_files.STATISTICS['sweep'] if '.pooled.' in key}
         leg = {'n': 21, 'r': 210.0, 'u_r': 0.1, 'offset': 0.0, 'u_offset': 0.0, 'r2': 1.0, 'in_compliance': 0,

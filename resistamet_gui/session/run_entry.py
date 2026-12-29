@@ -7,9 +7,9 @@ from its rows by the same code, and says so.
 """
 import math
 from datetime import datetime
-from typing import Any, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Dict, Iterable, List, Mapping, Optional, Tuple
 
-from ..constants import F76_HOMOGENEITY_TOLERANCE_PCT
+from ..constants import DEFAULT_SETTINGS, F76_HOMOGENEITY_TOLERANCE_PCT
 from ..schema.results import RunEntry, RunFigure, RunSetting, RunSpot, RunTestName
 from . import run_summary, step_edits
 from .old_files import from_the_name
@@ -58,6 +58,11 @@ _EVERY_RUN = (('Rate', 'sampling_rate_hz', 'Hz', 1), ('NPLC', 'nplc', '', 1),
 #: Header and end keys a map is put together from (``spot_map.spots_of``).
 _OF_A_SPOT = ('spot.', 'spot_stats.')
 
+#: Header key -> what the factor behind Rs did not allow for. The value is the
+#: error that makes in Rs, a fraction of it.
+PLACE_ERROR, THICKNESS_ERROR = 'spot.relative_error_rows', 'correction.thickness_error'
+_NOT_ALLOWED_FOR = {PLACE_ERROR: 'place or size', THICKNESS_ERROR: 'thickness'}
+
 
 class NotARun(Exception):
     """A file in the data folder that no run wrote."""
@@ -105,7 +110,7 @@ def record_of(source: Source, lines: Iterable[str], folder: str, size: int, modi
         spot=_spot(meta))
     about_the_spot = {key: value for key, value in {**meta, **end}.items()
                       if key.startswith(_OF_A_SPOT) or key in ('sample', 'started_at', 'started_by',
-                                                             'params.target_samples',
+                                                             'params.target_samples', THICKNESS_ERROR,
                                                              'read_back.in_doubt')}
     return entry, about_the_spot
 
@@ -172,6 +177,8 @@ def _doubts(cut_off: bool, figure: Optional[RunFigure], summary: Dict[str, Any],
         found.append('not valid')
     elif end.get('test_result.reason'):
         found.append(end['test_result.reason'])
+    if not valueless:
+        found += reads_off(summary['metadata'])
     asymmetry = result.get('homogeneity', {}).get('asymmetry_pct')
     if asymmetry is not None and asymmetry > F76_HOMOGENEITY_TOLERANCE_PCT:
         found.append(f"A and B differ by {asymmetry:.3g} %")
@@ -181,6 +188,22 @@ def _doubts(cut_off: bool, figure: Optional[RunFigure], summary: Dict[str, Any],
         found.append('curved')
     if valueless and not found:
         found.append('no result')
+    return found
+
+
+def reads_off(meta: Mapping[str, Any]) -> List[str]:
+    """What a four-point run's header says its Rs is off by, where it is more
+    than the run was to warn of. The run said so when it was measured; the
+    uncertainty beside the number does not have it."""
+    limit_pct = _number(meta.get('spot.edge_warn_pct'))
+    if limit_pct is None:
+        limit_pct = DEFAULT_SETTINGS['measurement']['fpp_edge_warn_pct']
+    found = []
+    for key, what in _NOT_ALLOWED_FOR.items():
+        error_pct = 100.0 * (_number(meta.get(key)) or 0.0)
+        if abs(error_pct) > limit_pct:
+            found.append(f"reads {abs(error_pct):.2g} % {'high' if error_pct > 0 else 'low'}, "
+                         f"{what} not corrected for")
     return found
 
 

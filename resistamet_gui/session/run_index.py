@@ -15,6 +15,7 @@ but one is made sense of at a time: the processor is a run's too.
 Four-point runs of one map are one entry, a film with its spots under it.
 """
 import logging
+import math
 import os
 import re
 import threading
@@ -22,7 +23,7 @@ import time
 from concurrent.futures import Future, ThreadPoolExecutor, wait
 from datetime import date, datetime
 from pathlib import Path
-from typing import Callable, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
+from typing import Any, Callable, Dict, Iterable, List, NamedTuple, Optional, Set, Tuple
 
 from ..schema.results import RunEntry, RunFigure
 from . import step_edits
@@ -31,10 +32,11 @@ from .instrument_log import FOLDER as INSTRUMENT_LOG_FOLDER
 from .map_edits import map_edits_path
 from .map_files import is_map_file
 from .old_files import from_the_name
-from .run_entry import COMBINED, OF_A_FILM, NotARun, Record, record_of
+from .run_entry import (COMBINED, OF_A_FILM, PLACE_ERROR, THICKNESS_ERROR, NotARun, Record,
+                        reads_off, record_of)
 from .run_files import PRACTICE_FOLDER
 from .run_text import Unreadable, read_ends, read_lines
-from .spot_map import RUN_SUFFIXES, assemble_runs, map_summary_path
+from .spot_map import RUN_SUFFIXES, SpotMap, assemble_runs, map_summary_path
 
 logger = logging.getLogger(__name__)
 
@@ -299,6 +301,7 @@ def _film(summary: Path, records: List[Record], incomplete: bool, about_maps: Se
     if not_used:
         doubts.append(f"{len(not_used)} run{'s' if len(not_used) > 1 else ''} not used: "
                       + '; '.join(dict.fromkeys(not_used.values())))
+    doubts += reads_off(_mean_errors(film, counted, records))
     if film.edits_unread:
         doubts.append('all spots: what was left out could not be read')
     figure = None
@@ -318,6 +321,18 @@ def _film(summary: Path, records: List[Record], incomplete: bool, about_maps: Se
         'size': sum(entry.size for entry in spots), 'figure': figure, 'doubts': doubts,
         'state': 'going' if any(entry.state == 'going' for entry in spots) else 'finished',
         'error': None})
+
+
+def _mean_errors(film: SpotMap, counted: Set[str], records: List[Record]) -> Dict[str, Any]:
+    """By the keys ``reads_off`` reads, what the film's mean is off by: the mean
+    over its spots. The place is the one the map has, where a spot was moved."""
+    about = [meta for entry, meta in records if entry.name in counted]
+    found = {PLACE_ERROR: [spot.relative_error_rows for spot in film.spots if spot.file in counted],
+             THICKNESS_ERROR: [meta.get(THICKNESS_ERROR) for meta in about]}
+    known = {key: [error for error in errors if isinstance(error, (int, float))]
+             for key, errors in found.items()}
+    return {'spot.edge_warn_pct': next((meta.get('spot.edge_warn_pct') for meta in about), None),
+            **{key: math.fsum(errors) / len(errors) for key, errors in known.items() if errors}}
 
 
 def _under_a_film(entry: RunEntry, rs: Optional[QuantityStats],
