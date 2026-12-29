@@ -102,12 +102,15 @@ def read_events(request: Request, since_seq: int = Query(default=0, ge=0),
     because ``seq`` restarts with every run (``EventHub.history``).
     """
     hub = request.app.state.api.hub
+    # Before the events: one that comes in between is then sent next time, and
+    # not passed over.
+    newest = hub.cursor
     events, gap = hub.history(run_id or None, since_seq, limit,
                               since_cursor=request.app.state.api.place_of(run_id, since_cursor))
     if events:
         cursor = events[-1].cursor
     else:
-        cursor = since_cursor if since_cursor is not None else hub.cursor
+        cursor = since_cursor if since_cursor is not None else newest
     return {
         'events': [event.model_dump() for event in events],
         'gap': gap,
