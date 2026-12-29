@@ -13,9 +13,11 @@ from typing import Optional
 
 import pyvisa
 
-from ..calculations import four_point_power_level, four_point_worst_case_power_w
+from ..calculations import (four_point_power_level, four_point_worst_case_power_w,
+                            outside_f84_temperatures)
 from ..data_export import cable_null_in_force
-from ..formatting import CABLE_NULL_IN_4_WIRE, format_power, four_point_power_warning
+from ..formatting import (CABLE_NULL_IN_4_WIRE, format_power, four_point_power_warning,
+                          silicon_temperature_note)
 from ..safety import FAMILY_MAX_SOURCE_V, protection_step
 from ..status_word import AskedState
 
@@ -386,6 +388,11 @@ def configure_four_point(keithley, events, measurement_settings, nplc, instrumen
         events.warn('power_envelope', "Warning: 4PP power envelope: " +
                     four_point_power_warning(worst_case_power, state.power_warn_w,
                                              source_current))
+
+    extrapolated = outside_f84_temperatures(measurement_settings)
+    if extrapolated is not None:
+        events.warn('silicon_temperature',
+                    "Warning: " + silicon_temperature_note(extrapolated))
 
     source_value_str = _four_point_fragment(state)
 

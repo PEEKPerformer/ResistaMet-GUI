@@ -21,7 +21,8 @@ from typing import Callable, NamedTuple, Optional, Sequence, Tuple
 import numpy as np
 
 from .constants import (
-    FPP_AUTOSELECT_COMPLIANCE_HEADROOM, FPP_AUTOSELECT_MIN_CURRENT, FPP_AUTOSELECT_MIN_SNR,
+    F84_SILICON_TEMPERATURES_C, FPP_AUTOSELECT_COMPLIANCE_HEADROOM, FPP_AUTOSELECT_MIN_CURRENT,
+    FPP_AUTOSELECT_MIN_SNR,
 )
 
 
@@ -482,6 +483,25 @@ def calculate_four_point_probe(
     )
 
 
+def silicon_temperature(measurement_settings) -> Optional[float]:
+    """The temperature a four-point run corrects rho from, to 23 C; None when
+    it does not: that takes a temperature and a dopant type."""
+    try:
+        temperature = float(measurement_settings.get('fpp_temperature_c'))
+    except (TypeError, ValueError):
+        return None
+    dopant = str(measurement_settings.get('fpp_dopant_type') or 'none').lower()
+    return temperature if math.isfinite(temperature) and dopant in ('n', 'p') else None
+
+
+def outside_f84_temperatures(measurement_settings) -> Optional[float]:
+    """That temperature, when it is one that F84 has no coefficients for. The
+    factor is a straight line in it, and reaches zero near 140 C."""
+    temperature = silicon_temperature(measurement_settings)
+    low, high = F84_SILICON_TEMPERATURES_C
+    return None if temperature is None or low <= temperature <= high else temperature
+
+
 def four_point_method(measurement_settings) -> str:
     """Which calculation a four-point run uses: ``'f84'`` or ``'legacy'``.
 
@@ -498,13 +518,8 @@ def four_point_method(measurement_settings) -> str:
     except (TypeError, ValueError):
         diameter_cm = 0.0
     geometry = str(measurement_settings.get('fpp_geometry') or 'circle')
-    try:
-        temperature = float(measurement_settings.get('fpp_temperature_c'))
-    except (TypeError, ValueError):
-        temperature = float('nan')
-    dopant = str(measurement_settings.get('fpp_dopant_type') or 'none').lower()
     if (diameter_cm > 0 or geometry != 'circle'
-            or (math.isfinite(temperature) and dopant in ('n', 'p'))):
+            or silicon_temperature(measurement_settings) is not None):
         return 'f84'
     return 'legacy'
 

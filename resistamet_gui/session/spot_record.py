@@ -36,7 +36,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, Optional
 
 from .. import calculations_geometry as geo
-from ..calculations import f_thickness_correction
+from ..calculations import f_thickness_correction, silicon_temperature
 from ..schema.spots import (AppliedCorrection, SampleGeometry, SpotPreflight, SpotRequest,
                             sample_geometry_from_settings)
 from .samples import _number, build_row
@@ -115,16 +115,15 @@ def applied_correction(measurement: Dict[str, Any]) -> AppliedCorrection:
         'rho_from': 'thickness' if thick else 'none',
     }
     if derived['method'] == 'f84':
-        temperature = _number(measurement, 'fpp_temperature_c', float('nan'))
-        dopant = str(measurement.get('fpp_dopant_type') or 'none').lower()
-        corrected = math.isfinite(temperature) and dopant in ('n', 'p')
+        temperature = silicon_temperature(measurement)
         used = {'size': _number(measurement, 'fpp_diameter_cm', 0.0) > 0,
                 'shape': str(measurement.get('fpp_geometry') or 'circle') != 'circle',
-                'temperature': corrected}
+                'temperature': temperature is not None}
         found.update(f84_inputs=[name for name, is_set in used.items() if is_set],
                      thickness_term=term)
-        if corrected:
-            found.update(temperature_c=temperature, dopant_type=dopant)
+        if temperature is not None:
+            found.update(temperature_c=temperature,
+                         dopant_type=str(measurement['fpp_dopant_type']).lower())
     else:
         model = str(measurement.get('fpp_model') or 'thin_film')
         found['k_factor'] = _number(measurement, 'fpp_k_factor', 4.532)
