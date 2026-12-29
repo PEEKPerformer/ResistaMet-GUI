@@ -1,7 +1,9 @@
 """The one way a power, and a resistance, is written into a message."""
 import pytest
 
-from resistamet_gui.formatting import format_power, format_resistance, four_point_power_warning
+from resistamet_gui.formatting import (
+    fault_words, format_power, format_resistance, four_point_power_warning,
+)
 
 
 @pytest.mark.parametrize("watts, text", [
@@ -53,3 +55,10 @@ def test_the_power_warning_says_what_lowers_it():
 def test_without_a_current_it_names_the_knobs_alone():
     text = four_point_power_warning(0.0, 10e-3, 0.0)
     assert text.endswith("; lower fpp_voltage_compliance or fpp_current to bring it under.")
+
+
+def test_a_fault_of_a_file_is_said_without_pythons_marks():
+    path = 'C:\\Users\\Zoë\\run.csv'
+    assert fault_words(OSError(28, 'No space left on device', path)) == f'No space left on device: {path}'
+    assert fault_words(OSError(28, 'No space left on device')) == 'No space left on device'
+    assert fault_words(OSError('gone')) == 'gone' and fault_words(ValueError('no file')) == 'no file'

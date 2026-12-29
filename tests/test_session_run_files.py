@@ -7,6 +7,7 @@ import pytest
 
 from resistamet_gui import data_export
 from resistamet_gui.data_export import too_long_for_windows
+from resistamet_gui.formatting import fault_words
 from resistamet_gui.session import run_files
 from resistamet_gui.session.emitter import EventEmitter, ListSink
 
@@ -108,7 +109,7 @@ class TestFoldersAndPathsOnWindows:
         assert too_long_for_windows(longer, windows=False) is None
         problem = too_long_for_windows(longer, windows=True)
         assert problem.errno == errno.ENAMETOOLONG
-        assert '260 characters' in str(problem) and str(longer) in str(problem)
+        assert '260 characters' in fault_words(problem) and str(longer) in fault_words(problem)
 
     def test_it_is_what_the_run_reports(self, tmp_path, monkeypatch):
         monkeypatch.setattr(data_export, 'too_long_for_windows',

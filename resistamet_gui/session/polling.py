@@ -8,6 +8,7 @@ import numpy as np
 
 from ..constants import HEALTH_CHECK_INTERVAL_S, MAX_WRITE_FAILURES, MODE_DISPLAY_NAMES
 from ..data_export import splice_before_tail
+from ..formatting import fault_words
 from ..status_word import COMPLIANCE, LIMIT_FLAGS
 from ..timing import steady_clock
 from .aux_log import AuxLog
@@ -292,7 +293,7 @@ class PollingLoop:
         except Exception as e:
             self._write_failures += 1
             self._events.warn('write_failed',
-                f"Warning: Error writing data ({self._write_failures}/{MAX_WRITE_FAILURES}): {str(e)}")
+                f"Warning: Error writing data ({self._write_failures}/{MAX_WRITE_FAILURES}): {fault_words(e)}")
             if self._write_failures >= MAX_WRITE_FAILURES:
                 self._events.error('write_failed', 'file',
                     f"CRITICAL: {self._write_failures} consecutive write failures. "

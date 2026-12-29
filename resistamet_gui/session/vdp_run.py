@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Tuple
 
 from ..calculations_vdp import calculate_van_der_pauw, vdp_combined_uncertainty
 from ..constants import F76_HOMOGENEITY_TOLERANCE_PCT
+from ..formatting import fault_words
 from ..instrument import limits_of
 from ..status_word import COMPLIANCE, LIMIT_FLAGS, most_serious
 from ..timing import TimingSettings, steady_clock
@@ -284,7 +285,7 @@ class VdpRun(RunBase):
             # output is already off.
             logger.warning("vdP: failed to write export row", exc_info=True)
             self._events.error('write_failed', 'file',
-                f"CRITICAL: could not write the row for {geom.name}: {e}. "
+                f"CRITICAL: could not write the row for {geom.name}: {fault_words(e)}. "
                 f"Possible disk full or write permission issue. "
                 f"The data file is incomplete; the run is ended.")
             self._control.fail('write_error')

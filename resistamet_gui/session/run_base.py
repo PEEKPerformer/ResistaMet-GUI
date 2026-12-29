@@ -6,6 +6,7 @@ from typing import Any, Dict, Iterator, Optional
 
 from ..connection import diagnose, wrong_command_set
 from ..constants import MODE_DISPLAY_NAMES
+from ..formatting import fault_words
 from ..instrument import Keithley2400
 from ..system_utils import SleepInhibitor
 from ..timing import steady_clock
@@ -144,7 +145,7 @@ class RunBase:
             raise
         except Exception as e:
             logger.warning("%s", doing, exc_info=True)
-            self._events.error(reason, source, f"{doing}: {e}")
+            self._events.error(reason, source, f"{doing}: {fault_words(e)}")
             self._control.fail(reason)
             raise RunAbandoned() from e
 

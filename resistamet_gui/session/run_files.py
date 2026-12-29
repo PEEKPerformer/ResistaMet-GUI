@@ -9,6 +9,7 @@ from datetime import datetime
 from pathlib import Path
 
 from ..data_export import FileReplaced, get_column_config, make_exporter
+from ..formatting import fault_words
 from ..simulator import is_practising
 from .run_header import build_metadata
 
@@ -98,7 +99,7 @@ def finalize_failure(exporter, error) -> str:
         return (f"Another file took the place of {path} during the run, as a sync program can "
                 f"do. It is not this run's: the rows written since then are lost.")
     lost = f" {exporter.refused_rows} more could not be written." if exporter.refused_rows else ''
-    return (f"The data file could not be completed: {error}. {path} has the "
+    return (f"The data file could not be completed: {fault_words(error)}. {path} has the "
             f"{exporter.row_count} rows written before that, and no end block.{lost}")
 
 

@@ -4,6 +4,7 @@ from dataclasses import dataclass, field
 from typing import List
 
 from ..constants import MAX_WRITE_FAILURES
+from ..formatting import fault_words
 from ..status_word import COMPLIANCE, LIMIT_FLAGS, most_serious, parse_status_word
 from ..timing import TimingSettings
 from .bring_up import output_on
@@ -288,7 +289,7 @@ class SweepRun:
             self._write_failures += 1
             self._events.warn('write_failed',
                 f"Warning: Error writing sweep row {row_data[0]} "
-                f"({self._write_failures}/{MAX_WRITE_FAILURES}): {str(e)}")
+                f"({self._write_failures}/{MAX_WRITE_FAILURES}): {fault_words(e)}")
             if self._write_failures == MAX_WRITE_FAILURES:
                 self._events.error('write_failed', 'file',
                     f"CRITICAL: {self._write_failures} consecutive write failures at sweep "

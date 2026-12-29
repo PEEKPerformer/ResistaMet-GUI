@@ -15,6 +15,15 @@ _VOLTAGE_UNITS = ((1.0, 'V'), (1e-3, 'mV'), (1e-6, 'µV'), (1e-9, 'nV'))
 _RESISTANCE_UNITS = ((1e9, 'GΩ'), (1e6, 'MΩ'), (1e3, 'kΩ'), (1.0, 'Ω'), (1e-3, 'mΩ'), (1e-6, 'µΩ'))
 
 
+def fault_words(fault: BaseException) -> str:
+    """What the system says of a file it could not read or write, with the path
+    as a person writes it. Python's own text has the error's number in front and
+    every backslash of a Windows path twice."""
+    if not isinstance(fault, OSError) or not fault.strerror:
+        return str(fault)
+    return fault.strerror + (f": {fault.filename}" if fault.filename else '')
+
+
 def format_power(watts: float) -> str:
     """A power with the SI prefix that suits it, to three figures.
 
