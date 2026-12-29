@@ -44,6 +44,10 @@ def _lock_dir(lock_dir: Optional[str] = None) -> Path:
 
 
 _GPIB_INSTR = re.compile(r'^GPIB(\d*)::(\d+)(?:::(\d+))?(?:::INSTR)?$')
+#: An instrument that is its host: by VXI-11, by HiSLIP or by a bare socket.
+#: Another device name is that of an instrument behind a gateway.
+_LAN_HOST = re.compile(r'^TCPIP\d*::([^:]+|\[[^\]]+\])'
+                       r'(?:(?:::(?:INST0|HISLIP0(?:,\d+)?))?(?:::INSTR)?|::\d+::SOCKET)$')
 
 
 def canonical_address(address: str) -> str:
@@ -55,11 +59,15 @@ def canonical_address(address: str) -> str:
     processes that spelt it differently each took a lock of their own and
     both opened the bus.
 
-    GPIB instrument addresses are written out in full. Anything else is only
-    upper-cased and stripped of whitespace: its defaults are not ours to
+    GPIB instrument addresses are written out in full, and an instrument on
+    Ethernet goes by its host: no listing says which of its spellings is meant.
+    Anything else is only upper-cased and stripped of whitespace: its defaults are not ours to
     guess, and folding case can at worst make two resources share a lock.
     """
     text = re.sub(r'\s+', '', address).upper()
+    lan = _LAN_HOST.match(text)
+    if lan:
+        return f"TCPIP0::{lan.group(1)}::INSTR"
     match = _GPIB_INSTR.match(text)
     if not match:
         return text

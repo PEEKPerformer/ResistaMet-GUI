@@ -61,10 +61,12 @@ screencapture -x "$out/mac-3-after-the-views.png"   # Results, the seventh
 
 # An hour of measuring is the ordinary use, with the screen asleep for most of it.
 measure() {
-  press "Settings"; sleep 2; press "Practice without an instrument"; sleep 5
+  press "Settings" && sleep 2 && press "Practice without an instrument" || return 1
+  sleep 5
   type_in 'keystroke "1" using command down'; sleep 2
   # The first press only hands Start the focus, and it takes none in the moment after.
-  press "Start"; sleep 3; press "Start"; sleep 5; press "Circuit"; sleep 60
+  press "Start" && sleep 3 && press "Start" && sleep 5 && press "Circuit" || return 1
+  sleep 60
   screencapture -x "$out/mac-4-running.png"
   echo "after a minute of measuring:"; drawing
   pmset displaysleepnow; sleep 90

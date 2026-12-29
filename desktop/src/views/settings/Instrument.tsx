@@ -131,7 +131,8 @@ export function Instrument() {
             {busy === "identify" ? "Asking" : answered ? "Ask again" : "Ask what is there"}
           </Key>
           {practice ? null : (
-            <Key disabled={held} onClick={() => void scan()}>
+            // It goes over the whole bus, whatever address is typed below.
+            <Key disabled={held || status?.in_use_elsewhere != null} onClick={() => void scan()}>
               {busy === "scan" ? "Looking" : "Find instruments"}
             </Key>
           )}

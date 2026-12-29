@@ -50,9 +50,23 @@ def test_other_resource_strings_only_lose_case_and_whitespace(tmp_path):
     assert lock_path(' asrl6::instr ', str(tmp_path)).name == 'ASRL6__INSTR.lock'
     assert lock_path('ASRL6::INSTR', str(tmp_path)).name == 'ASRL6__INSTR.lock'
     # No INSTR is added where the default class is not ours to know.
-    assert lock_path('TCPIP0::10.0.0.5::5025::SOCKET', str(tmp_path)).name == (
-        'TCPIP0__10.0.0.5__5025__SOCKET.lock')
     assert lock_path('ASRL6', str(tmp_path)).name == 'ASRL6.lock'
+
+
+@pytest.mark.parametrize('spelling', [
+    'TCPIP::192.0.2.7::INSTR', 'TCPIP0::192.0.2.7::inst0::INSTR', 'tcpip1::192.0.2.7',
+    'TCPIP0::192.0.2.7::hislip0::INSTR', 'TCPIP::192.0.2.7::hislip0,4880::INSTR',
+    'TCPIP0::192.0.2.7::5025::SOCKET',
+])
+def test_an_instrument_on_ethernet_goes_by_its_host(tmp_path, spelling):
+    """Opened at its address without being listed, so any of them gets there."""
+    assert lock_path(spelling, str(tmp_path)).name == 'TCPIP0__192.0.2.7__INSTR.lock'
+
+
+@pytest.mark.parametrize('address', ['TCPIP0::192.0.2.7::gpib0,24::INSTR', 'TCPIP0::192.0.2.8::INSTR'])
+def test_two_instruments_on_ethernet_are_two_locks(tmp_path, address):
+    """A gateway has several instruments at one host."""
+    assert lock_path(address, str(tmp_path)) != lock_path('TCPIP0::192.0.2.7::INSTR', str(tmp_path))
 
 
 def test_two_spellings_exclude_each_other(tmp_path):

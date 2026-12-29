@@ -40,6 +40,8 @@ test.describe("with a second ResistaMet on this PC", () => {
 
   test("it is not in the way at an address that it does not use", async ({ app }) => {
     await useUnasked(app, "GPIB0::25::INSTR");
+    // A listing would still go over the bus that the other one measures on.
+    await expect(app.main.getByRole("button", { name: "Find instruments" })).toBeDisabled();
     await app.goTo("Resistance");
     await expect(app.runBar).toContainText(/GPIB0::25::INSTR\s*Not connected/);
     await expect(app.startButton).toBeEnabled();
@@ -113,8 +115,9 @@ test.describe("with an instrument that takes its time", () => {
     // At once: it is over before the status is next looked at.
     await expect(app.runBar).toContainText(/Output\s*On/, { timeout: 1000 });
     // On another view too, which knows nothing of the key that was pressed.
-    await app.goTo("Voltage source");
+    await app.goTo("Four-point probe");
     await expect(app.runBar).toContainText(/Output\s*On/, { timeout: 500 });
+    await expect(app.main).not.toContainText("Put the probe on the film", { timeout: 500 });
     await expect(app.runBar).toContainText(READ_OFF);
     await expect(app.startButton).toBeEnabled();
   });
