@@ -229,15 +229,14 @@ UNCERTAINTY_FOUR_POINT = (
 UNCERTAINTY_VDP = (
     "u is a combined standard uncertainty, k = 1, not expanded. Instrument part: the "
     "Keithley 1-year datasheet voltage accuracy of each of the eight readings, taken as "
-    "one standard deviation (the sourced current as exact; on the range the run was "
-    "pinned to when auto range was off), carried to each wiring's resistance and "
-    "averaged over the four wirings, not reduced by sqrt(4). Statistical part: the "
+    "one standard deviation (on the range the run was pinned to when auto range was off), "
+    "carried to R_s by each wiring's weight in the van der Pauw equation, not reduced by "
+    "sqrt(4), and the 1-year source accuracy of the current. Statistical part: the "
     "disagreement of the two reciprocal pairs of wirings (1 with 3, 2 with 4), each of "
-    "which measures one resistance twice: u_stat = (1/4) sqrt((R_1 - R_3)^2 + (R_2 - "
-    "R_4)^2), one degree of freedom per pair. It is not the standard deviation of the "
-    "four resistances, which differ by Q on a sample that is not square. The two parts "
-    "are combined in quadrature and carried to R_s and rho with the F76 factor and the "
-    "thickness taken as exact.")
+    "which measures one resistance twice, by the same weights: (1/4) sqrt((R_1 - R_3)^2 + "
+    "(R_2 - R_4)^2) / R on a square, one degree of freedom per pair. It is not the standard "
+    "deviation of the four resistances, which differ by Q on a sample that is not square. "
+    "The parts are combined in quadrature; for rho the thickness is taken as exact.")
 UNCERTAINTY_VDP_1 = (
     "u is a combined standard uncertainty, k = 1, not expanded, as version 1 worked it "
     "out. Instrument part: the Keithley 1-year datasheet voltage accuracy, taken as one "

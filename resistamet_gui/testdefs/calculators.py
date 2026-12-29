@@ -202,8 +202,7 @@ def vdp_f76(run: Measured) -> Result:
         value=result['sheet_resistance'], unit='Ω/sq',
         uncertainty=result['sheet_resistance_uncertainty'],
         uncertainty_is="disagreement of the reciprocal wirings combined with the "
-                       "instrument's one-year voltage accuracy (k = 1); the current is taken "
-                       "as exact",
+                       "instrument's one-year accuracy (k = 1)",
         values={'reciprocity_difference_pct': result['asymmetry_pct'],
                 'reciprocity_limit_pct': F76_HOMOGENEITY_TOLERANCE_PCT})
 

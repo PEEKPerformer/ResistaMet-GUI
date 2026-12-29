@@ -243,7 +243,7 @@ UNCERTAINTY = {
     'source_v': (_DATASHEET, "cables and contacts"),
     'source_i': (_DATASHEET, "cables and contacts"),
     'four_point': (_DATASHEET, "probe spacing, thickness, temperature, place on the sample"),
-    'vdp': (_DATASHEET, "the current, taken as exact; thickness; size and place of the contacts"),
+    'vdp': (_DATASHEET, "thickness; size and place of the contacts"),
     'sweep': ("standard error from the scatter about the line, k = 1", "the instrument's accuracy"),
 }
 

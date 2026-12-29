@@ -151,8 +151,9 @@ class TestVdpCombinedUncertainty:
             model="2400", nplc=1.0,
         )
         assert math.isclose(result.u_rs / rs, result.u_rho / rho, rel_tol=1e-9)
-        # No noise, so the relative uncertainty is 0.29698 Ω / 1000 Ω (above).
-        assert result.u_rs == pytest.approx(rs * 0.29698e-3, rel=1e-4)
+        # No noise and Q = 1: 0.29698 Ω / 1000 Ω from the voltages (above), and
+        # 1 mA sourced on the 1 mA range, 0.034 % + 200 nA = 5.4e-4 of it.
+        assert result.u_rs == pytest.approx(rs * math.hypot(0.29698e-3, 5.4e-4), rel=1e-4)
 
     def test_noisy_data_increases_u_stat(self):
         # Add synthetic noise to the V readings → u_stat_R should grow,

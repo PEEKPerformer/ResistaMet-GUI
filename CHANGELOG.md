@@ -46,6 +46,7 @@ Coming from 1.13.2: read [Before you upgrade](#before-you-upgrade) here and [Com
 | Four-point and current source on a 2420 | In one run the first reading was 5 times too high, the mean of 20 readings 55 % | V is divided by the current that was set. It was divided by the current the instrument sends back, which lagged in that run; in the other recordings it did not |
 | Sweep of a current on a 2420 | Nothing, as far as recorded | The same. One sweep of September 2026 was 0.7 % off and may be a case |
 | Four-point, round sample with a diameter below 10 tip spacings | Rs lower: 4 % at 8 spacings, 12 % at 6, 19 % at 5, 30 % at 4 | The size correction stopped at the end of the ASTM table |
+| The ± of a van der Pauw result | Larger: 3.2 for 2.2 Ω/□ at 3083 Ω/□ and 0.5 mA. At Q = 10 up to 2.2 times the part of the voltage | The accuracy of the current is in it, and each wiring counts as much as it does in the result |
 | Four-point, square or rectangular sample | Up to 1.8 % | The exact formula, not straight lines between the rows of the printed table, three of which were wrong |
 | Four-point with a size and no thickness | A number, where there was none | Rs does not need the thickness |
 | ρ of n-type silicon at 25 to 35 Ω·cm and p-type above 100 Ω·cm, corrected to 23 °C | At most 0.012 % | Every row of ASTM F84 Table 5 is used |

@@ -187,13 +187,12 @@ class TestHandedOn:
             spot_mean(Measured({}, {}, footer=footer))
 
     def test_what_a_van_der_pauw_uncertainty_is_made_of(self):
-        """The reciprocal wirings' disagreement is in it and the current is
-        not, as ``run_header.UNCERTAINTY`` has it in the same file."""
+        """The reciprocal wirings' disagreement is in it, beside the accuracy."""
         result = vdp_f76(Measured({}, {}, footer={'vdp_result': {
             'valid': True, 'sheet_resistance': 450.0, 'sheet_resistance_uncertainty': 2.0,
             'asymmetry_pct': 0.1}}))
         assert 'reciprocal wirings' in result.uncertainty_is
-        assert 'current is taken as exact' in result.uncertainty_is
+        assert 'one-year accuracy' in result.uncertainty_is
 
     def test_an_invalid_van_der_pauw_result_is_refused_with_its_reason(self):
         footer = {'vdp_result': {'valid': False, 'invalid_reason': 'compliance at V12,34'}}
