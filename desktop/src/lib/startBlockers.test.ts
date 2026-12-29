@@ -27,6 +27,7 @@ test("nothing stands in the way of a named sample, an operator and settings the 
 });
 
 test("each thing that keeps Start off says so", () => {
+  assert.deepEqual(texts({ session: { state: "idle", mode: null, in_use_elsewhere: { address: "GPIB0::24::INSTR", program: null, output_on: true } } }), ["Another ResistaMet is using the instrument."]);
   assert.deepEqual(texts({ sampleName: "  " }), ["Name the sample."]);
   assert.deepEqual(texts({ username: null }), ["Choose the operator."]);
   assert.deepEqual(texts({ check: { state: "waiting" } }), ["The settings are being checked."]);

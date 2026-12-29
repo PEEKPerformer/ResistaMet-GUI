@@ -7,17 +7,22 @@ cleanup reads the output state back, warns with its own code when it cannot
 confirm it off, and ``run_ended`` carries ``output_verified``.
 """
 import copy
+import subprocess
+import sys
 import time
 
 import pyvisa
 import pytest
 
+from resistamet_gui import output_marker
 from resistamet_gui._simulator import FakeKeithley
 from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.session.continuous_run import ContinuousRun
 from resistamet_gui.session.control import RunControl
 from resistamet_gui.session.emitter import EventEmitter, ListSink
+from resistamet_gui.session import instrument_lock
 from resistamet_gui.session.manager import MeasurementSession
+from resistamet_gui.session.status import InstrumentInfo
 
 ADDRESS = 'GPIB0::24::INSTR'
 UNVERIFIED = "Instrument output may still be ON — check the front panel."
@@ -404,3 +409,58 @@ class TestTheNextRunTurnsTheOutputOff:
         assert _wait_for(lambda: session.state == 'idle')
         assert _ended(sink)['reason'] == 'connect_failed'
         assert _in_doubt(session) == [ADDRESS]
+
+
+OTHER = """
+import sys
+from pathlib import Path
+from resistamet_gui import output_marker
+from resistamet_gui.session.instrument_lock import hold_instrument, name_this_process
+name_this_process('ResistaMet desktop app')
+output_marker.default_marker_dir = lambda: Path(sys.argv[2])
+with hold_instrument('GPIB0::24::INSTR', sys.argv[1]):
+    print('held', flush=True)
+    for _ in sys.stdin:
+        output_marker.set_on('GPIB0::24::INSTR')
+        print('on', flush=True)
+"""
+
+
+class TestAnotherProgramHasTheInstrument:
+    """Two windows on one PC: the idle one went on saying "Off", as it had read
+    before the other turned the output on."""
+
+    @pytest.fixture
+    def other(self):
+        folders = [str(instrument_lock.default_lock_dir()), str(output_marker.default_marker_dir())]
+        program = subprocess.Popen([sys.executable, '-c', OTHER, *folders], text=True,
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        yield program
+        program.kill()
+        program.wait(timeout=5)
+
+    def test_the_status_says_who_and_whether_its_output_is_on(self, session, fake_rm, other):
+        assert other.stdout.readline().strip() == 'held'
+        assert session.status()['in_use_elsewhere'] is None, "nothing was seen here yet"
+        other.stdin.write('\n')
+        other.stdin.flush()
+        assert other.stdout.readline().strip() == 'on'
+        session._instrument = InstrumentInfo(address=ADDRESS, idn='', model='2420', max_source_v=None,
+                                             max_source_i=None, max_power_w=None)
+        found = session.status()['in_use_elsewhere']
+        assert found == {'address': ADDRESS, 'output_on': True,
+                         'program': f'ResistaMet desktop app, PID {other.pid}'}
+        # Its output is its own to answer for, until it dies.
+        assert session.status()['output_may_be_on'] == []
+        other.kill()
+        other.wait(timeout=5)
+        assert session.status()['in_use_elsewhere'] is None
+        assert [one['address'] for one in session.status()['output_may_be_on']] == [ADDRESS]
+
+    def test_a_run_of_its_own_is_not_somebody_elses(self, session, fake_rm, profile):
+        session.identify(ADDRESS)
+        assert session.status()['in_use_elsewhere'] is None
+        session.start(profile, 'four_point', 'wafer1', 'alice')
+        while session.state != 'idle':
+            assert session.status()['in_use_elsewhere'] is None
+        assert session.status()['in_use_elsewhere'] is None

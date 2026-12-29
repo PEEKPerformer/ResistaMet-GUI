@@ -52,7 +52,7 @@ export function touchThreshold(measurement: Record<string, unknown> | null): num
 
 export interface OutputFacts {
   /** Null before the backend's first answer. */
-  status: Pick<SessionStatus, "state" | "mode" | "reading_ends_at"> | null;
+  status: (Pick<SessionStatus, "state" | "mode" | "reading_ends_at"> & Partial<Pick<SessionStatus, "in_use_elsewhere">>) | null;
   /** The backend does not answer. */
   lost: boolean;
   /** The run going has got as far as its output. */
@@ -99,6 +99,7 @@ export function outputOf(facts: OutputFacts): Output {
   if (inDoubt) return { state: "unknown", detail: "not confirmed off", mayBeOn: true };
   if (lost) return { state: "unknown", detail: "no contact", mayBeOn: false };
   if (status === null) return { state: "unconnected", connecting: true, where: "Measurement backend" };
+  if (status.in_use_elsewhere) return { state: "elsewhere", on: status.in_use_elsewhere.output_on };
   if (offAt !== null) return { state: "off", readBack: clockTime(offAt) };
   return facts.unasked ? { state: "unknown", detail: "not read from this model", mayBeOn: false } : unconnected(facts, facts.asking);
 }

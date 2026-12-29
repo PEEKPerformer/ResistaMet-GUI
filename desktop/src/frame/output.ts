@@ -36,6 +36,13 @@ export type Output =
       where: string;
     }
   | {
+      /** Another ResistaMet process has the instrument, and what was read back
+       *  here before says nothing of it any more. */
+      state: "elsewhere";
+      /** It has turned the output on. */
+      on: boolean;
+    }
+  | {
       /** There is a reason for doubt. */
       state: "unknown";
       /** "was on 0:14 ago", "not confirmed off". */
@@ -55,6 +62,8 @@ export function edgeOf(output: Output): Edge {
       return output.state;
     case "on":
       return output.above === undefined ? "on" : "hazard";
+    case "elsewhere":
+      return output.on ? "on" : "unknown";
     case "unknown":
       return output.mayBeOn ? "lost" : "unknown";
   }
@@ -64,7 +73,7 @@ export function edgeOf(output: Output): Edge {
  *  before it has said that it is off, there is nothing they could show of it. */
 export function drawnOutput(output: Output): "on" | "off" | "unknown" {
   if (output.state === "off") return output.readBack === null ? "unknown" : "off";
-  return output.state === "unconnected" ? "unknown" : output.state;
+  return output.state === "on" ? "on" : "unknown";
 }
 
 /** The lamp's words. The big one is the output's own state, so a paused run
@@ -85,6 +94,8 @@ export function lampWords(output: Output): { word: string; volts: string | null;
     }
     case "unconnected":
       return { word: output.connecting ? "Connecting" : "Not connected", volts: null, small: output.where };
+    case "elsewhere":
+      return output.on ? { word: "On", volts: null, small: "Output, by another ResistaMet" } : { word: "In use", volts: null, small: "By another ResistaMet" };
     case "unknown":
       return { word: "Unknown", volts: null, small: `Output, ${output.detail}` };
   }
@@ -93,6 +104,7 @@ export function lampWords(output: Output): { word: string; volts: string | null;
 /** Said beside a question, where somebody decides whether to touch the leads. */
 export function besideQuestion(output: Output): string {
   if (output.state === "off") return output.readBack === null ? "The output was told to go off, and has not confirmed it." : "Output is off.";
+  if (output.state === "elsewhere") return output.on ? "Another ResistaMet has the output on." : "Another ResistaMet is using the instrument. Whether the output is off is not known.";
   if (output.state === "unconnected" || (output.state === "unknown" && !output.mayBeOn)) return "Whether the output is off is not known.";
   return "An output may still be on: check the front panel.";
 }

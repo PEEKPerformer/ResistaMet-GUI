@@ -42,9 +42,9 @@ from .continuous_run import ContinuousRun
 from .control import InvalidPromptChoice, RunControl
 from .emitter import EventEmitter
 from .events import InstrumentStatePayload
-from .instrument_lock import HeldInstrument, hold_instrument
+from .instrument_lock import HeldInstrument, held_by_another, hold_instrument
 from .named_test import NamedTest
-from .status import (InstrumentInfo, OutputInDoubt, PendingPrompt, SensorReadout, SessionState,
+from .status import (InstrumentInfo, InUseElsewhere, OutputInDoubt, PendingPrompt, SensorReadout, SessionState,
                      SessionStatus, TestRef)
 from .vdp_run import VdpRun
 
@@ -179,9 +179,19 @@ class MeasurementSession:
             instrument_state=self._instrument_state,
             output_may_be_on=[OutputInDoubt(**marker._asdict())
                               for marker in self.outputs_in_doubt()],
+            in_use_elsewhere=self._in_use_elsewhere(),
             simulated=simulator.is_simulating(),
             practice=simulator.is_practising(),
         ).model_dump()
+
+    def _in_use_elsewhere(self) -> Optional[InUseElsewhere]:
+        if self._instrument is None or self.state != 'idle':
+            return None
+        address = self._instrument.address
+        program = held_by_another(address)
+        return None if program is None else InUseElsewhere(
+            address=address, program=program or None,
+            output_on=output_marker.pending(address) is not None)
 
     def run_record(self, run_id: str) -> Optional[RunRecord]:
         """What is remembered of a run this process started, or None."""

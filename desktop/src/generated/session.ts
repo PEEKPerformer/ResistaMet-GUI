@@ -209,6 +209,7 @@ export interface ChannelReading {
  */
 export interface SessionStatus {
   can_pause?: boolean;
+  in_use_elsewhere?: InUseElsewhere | null;
   instrument: InstrumentInfo | null;
   instrument_state: InstrumentStatePayload | null;
   last_seq: number;
@@ -223,6 +224,16 @@ export interface SessionStatus {
   started_by: string | null;
   state: "idle" | "identifying" | "nulling" | "running" | "paused" | "awaiting_prompt" | "stopping";
   test: TestRef | null;
+}
+/**
+ * Another ResistaMet process has the instrument: a second window, a script.
+ *
+ * ``output_on`` is whether it has turned the output on and not read it back off.
+ */
+export interface InUseElsewhere {
+  address: string;
+  output_on: boolean;
+  program: string | null;
 }
 /**
  * The SourceMeter as last seen: what ``identify`` returns, and the data

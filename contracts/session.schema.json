@@ -1072,6 +1072,38 @@
           "title": "AskedState",
           "type": "object"
         },
+        "InUseElsewhere": {
+          "additionalProperties": false,
+          "description": "Another ResistaMet process has the instrument: a second window, a script.\n\n``output_on`` is whether it has turned the output on and not read it back off.",
+          "properties": {
+            "address": {
+              "title": "Address",
+              "type": "string"
+            },
+            "output_on": {
+              "title": "Output On",
+              "type": "boolean"
+            },
+            "program": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Program"
+            }
+          },
+          "required": [
+            "address",
+            "program",
+            "output_on"
+          ],
+          "title": "InUseElsewhere",
+          "type": "object"
+        },
         "InstrumentInfo": {
           "additionalProperties": false,
           "description": "The SourceMeter as last seen: what ``identify`` returns, and the data\nof a run's ``instrument_connected`` event. ``model`` is None when the\n*IDN? reply names a model the limits table does not know.",
@@ -1418,6 +1450,17 @@
           "default": false,
           "title": "Can Pause",
           "type": "boolean"
+        },
+        "in_use_elsewhere": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/InUseElsewhere"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "instrument": {
           "anyOf": [

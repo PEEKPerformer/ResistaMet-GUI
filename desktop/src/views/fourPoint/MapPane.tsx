@@ -73,7 +73,7 @@ export function MapPane({ fp, photo, selected, onSelect }: Props) {
 
   const volts = typeof measurement.fpp_voltage_compliance === "number" ? Math.abs(measurement.fpp_voltage_compliance) : null;
   const hazardous = volts !== null && volts >= touchThreshold(measurement);
-  const unread = output.state === "unconnected" || (output.state === "unknown" && !output.mayBeOn);
+  const unread = output.state === "unconnected" || output.state === "elsewhere" || (output.state === "unknown" && !output.mayBeOn);
   const atLimit = run.running && sample?.mode === "four_point" && isOwnLimit(sample.compliance);
   const photoTool =
     photo.photo === null || mode === null
