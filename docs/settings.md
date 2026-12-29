@@ -1,28 +1,223 @@
-# Settings reference
+# Settings
 
-Open via the **Settings** button or menu. Four tabs: Measurement, Display, File, Output. All values are persisted per-user-profile in `config.json` (gitignored, in the working directory), except the three [machine-local settings](#machine-local-settings). Cross-references in this page link to [Concepts](concepts.md) for term explanations.
+**Settings** is the last entry on the left. It has four parts: the instrument, the defaults of the person who is measuring, this PC, and the program itself.
 
-The tab layout below is the PySide6 window's. The [desktop app](desktop.md) edits the same profiles through the [API](api.md), and the setting names in `code font` are the keys both of them, `config.json` and an API `overrides` dict use. Defaults come from `DEFAULT_SETTINGS` in `resistamet_gui/constants.py`; bounds from the models in `resistamet_gui/schema/`. A value outside its bounds in a stored profile still loads; it is reported as an issue, and an API run (`POST /session/start`) is refused with 422 until it is fixed.
+![Settings, open at the instrument: what answered at the address, its serial number and reach, and the keys to ask again or to look for instruments](screenshots/settings_instrument.png)
 
-## Measurement tab
+A change is stored as you make it. Until you leave Settings, the old value stands beside it with **Undo**. A value that is not allowed stays on the screen with the reason and is not stored. **Explain** says what each field on the page does. **Back to defaults** puts a page back to the program's own values.
 
-### General instrument
+**Where a run takes its values from.** First the program's defaults, then your own from Settings, then what a [test](tests.md) presets, then what you type on the measurement's page. A value typed there stays there until **Back to the profile**.
 
-| Setting | Default | Range / type | What it does |
+The names in `code font` are the ones in `config.json`, in the [API](api.md) and in the data files.
+
+## Instrument
+
+| Setting | Default | What it does |
+|---|---|---|
+| **Address** (`gpib_address`) | `GPIB0::24::INSTR` | Where the instrument is. **Find instruments** lists what VISA sees; **Use** asks an address and stores it when something answers |
+| **VISA** (`visa_library`, under **More**) | Automatic | Which VISA library opens the connection: **Automatic**, **NI-VISA** or **pyvisa-py**. Automatic takes NI-VISA when it is installed. On a Mac with NI-VISA choose pyvisa-py. [More](gpib.md) |
+| **Prologix interface** (`gpib_interface`, under **More**) | none | The adapter's own resource name. [An instrument behind one cannot be used yet](gpib.md#current-limitation-a-run-does-not-connect-through-it-yet) |
+| **Terminals** (`terminals`) | as on the instrument | Where the leads of each measurement are, front or rear. Chosen beside **Start** on the measurement's page; shown here, with a key to undo all. 2400 series only |
+
+These four belong to the PC and not to a person ([Machine-local settings](#machine-local-settings)). They cannot change during a run.
+
+## The defaults for each measurement
+
+One page for each of the six.
+
+### Resistance
+
+| Setting | Default | Limits | What it does |
 |---|---|---|---|
-| **GPIB Address** (`gpib_address`) | `GPIB0::24::INSTR` | VISA resource string, not empty | Where to find the instrument. **Detect Devices** scans the VISA buses and offers the result in a picker. [Machine-local](#machine-local-settings). |
-| **VISA backend** (`visa_library`) | `""` (Automatic) | `""`, `@ivi`, `@py`, or the path of a VISA library | Which VISA implementation opens the bus. Automatic is pyvisa's own default: the vendor library (NI-VISA) when one is installed, otherwise pyvisa-py. `@py` forces pyvisa-py, which is the route to an NI GPIB-USB-HS on macOS or Linux, a Prologix adapter, or a serial link. See [GPIB and VISA backends](gpib.md). [Machine-local](#machine-local-settings). |
-| **GPIB interface** (`gpib_interface`) | `""` (none) | `""`, `PRLGX-ASRL[board]::<device>::INTFC` or `PRLGX-TCPIP[board]::<host>[::port]::INTFC` | The interface resource of a Prologix-style adapter, opened before the instrument. pyvisa-py only; ignored with a logged warning under a vendor library. See [GPIB → Prologix and AR488](gpib.md#prologix-and-ar488-adapters) for the grammar and for what does not work yet. [Machine-local](#machine-local-settings). |
-| **Terminals** (`terminals`) | `{}` | mode → `front` or `rear` | Where the leads of each mode are, so that the four-point probe can stay wired at the back while the front is free. Chosen beside Start in each mode of the desktop app, and sent right after the reset, whatever the FRONT/REAR key says. A mode without one is at the front; with none chosen for any mode, all go by that key. The cable null uses that of Resistance. 2400 series only. The output comes on at these terminals. [Machine-local](#machine-local-settings). |
-| **Sampling Rate** | `10.0 Hz` | `0.1 – 100 Hz` | Default readings per second. Each measurement tab has its own spinbox that overrides this. Each per-tab spinbox is dynamically capped based on the active (NPLC × auto-zero × filter × offset-comp × current reversal) combination; if you commit a value above the cap the status bar reports the cap and suggests the cheapest single setting change to reach the requested rate. See [Concepts → Rate-cap predictor](concepts.md#rate-cap-predictor). |
-| **NPLC** | `1` | `0.01 – 10` | [Integration time](concepts.md#nplc-number-of-power-line-cycles) per reading. Lower = faster + noisier; higher = slower + cleaner. |
-| **Settling Time** | `0.2 s` | `0 – 10 s` | Delay after output enable before the first reading. Lets DUT + instrument stabilize. |
+| **Current** (`res_test_current`) | 1 mA | 0.1 µA to 3 A | The current, when the range is fixed |
+| **Voltage limit** (`res_voltage_compliance`) | 5 V | 0.1 to 200 V | The most voltage the instrument may use, when the range is fixed |
+| **Leads** (`res_measurement_type`) | 2-wire | 2-wire, 4-wire | [Which to take](concepts.md#2-wire-vs-4-wire) |
+| **Auto range** (`res_auto_range`) | on | | The instrument chooses the current and the limit by itself, and the two above are not used |
+| **Offset compensation** (`res_offset_comp`) | on | | [Takes thermal voltages out](concepts.md#enhanced-r-mode), at half the speed |
+| **Cable null** (`res_cable_null`) | 0 Ω | 0 or more | Taken off every 2-wire reading. Better [measured than typed](desktop.md#cable-null) |
 
-The PySide6 Settings dialog has the three as **GPIB Address**, **VISA Backend** and **GPIB Interface**; the desktop app has them under Settings ▸ Instrument. In both, the scan (**Detect Devices**, **Find instruments**) goes through the backend and interface shown, as a run does.
+### Voltage source
+
+| Setting | Default | Limits |
+|---|---|---|
+| **Voltage** (`vsource_voltage`) | 1 V | −200 to 200 V |
+| **Current limit** (`vsource_current_compliance`) | 100 mA | 0.1 µA to 3 A |
+| **Auto range** (`vsource_current_range_auto`), for the measured current | on | |
+| **Stop after** (`vsource_duration_hours`) | 0: until stopped | up to 168 h |
+
+### Current source
+
+| Setting | Default | Limits |
+|---|---|---|
+| **Current** (`isource_current`) | 1 mA | −3 to 3 A |
+| **Voltage limit** (`isource_voltage_compliance`) | 5 V | 0.1 to 200 V |
+| **Auto range** (`isource_voltage_range_auto`), for the measured voltage | on | |
+| **Stop after** (`isource_duration_hours`) | 0: until stopped | up to 168 h |
+
+### Four-point probe
+
+| Setting | Default | Limits | What it does |
+|---|---|---|---|
+| **Current** (`fpp_current`) | 100 µA | −3 to 3 A | |
+| **Voltage limit** (`fpp_voltage_compliance`) | 5 V | 0.1 to 200 V | |
+| **Auto range** (`fpp_voltage_range_auto`) | on | | For the measured voltage |
+| **Readings per spot** (`fpp_samples`) | 20 | up to 1 000 000 | 0: until stopped |
+| **Find the current first** (`fpp_autoselect_current`), **Figures wanted** (`fpp_autoselect_sigfigs`) | off, 4 | 1 to 6 figures | [The current finder](#four-point-current-finder) |
+| **Read at +I and −I** (`fpp_delta_mode`) | off | | Each reading takes the current both ways, so that thermal voltages cancel. Twice as slow |
+| **Wait after reversing** (`fpp_delta_settling`) | 0.1 s | 0.01 to 5 s | |
+| **Tip spacing** (`fpp_spacing_cm`) | 0.1016 cm | 0.001 to 5 cm | Of your probe head. The default is that of a Signatone SP4. The four-point page shows it in mm |
+| **Array angle** (`fpp_array_angle_deg`) | 0° | −360 to 360° | Direction of the row of tips on the film, counterclockwise from +x |
+| **Mark edge effects above** (`fpp_edge_warn_pct`) | 1 % | 0 to 100 % | When a spot near an edge is warned about |
+| **K**, **α**, **Model** (`fpp_k_factor`, `fpp_alpha`, `fpp_model`) | 4.532, 1, Thin film K·α | | The factor for a film without a size. Not used when the film has one |
+| **Temperature** (`fpp_temperature_c`), **Silicon** (`fpp_dopant_type`) | none | −50 to 200 °C | Corrects ρ of n- or p-type silicon to 23 °C, by ASTM F84 |
+| **Warn above**, **Stop above** (`fpp_power_warn_w`, `fpp_power_stop_w`), **Stop the run** (`fpp_stop_on_overpower`) | 10 mW, 100 mW, on | | [Power at the tips](concepts.md#probe-power-envelope) |
+
+The size of the film is described [below](#four-point-sample-outline-and-spot-position).
+
+### I-V sweep
+
+| Setting | Default | Limits | What it does |
+|---|---|---|---|
+| **Source** (`sweep_source`) | Voltage | Voltage, Current | |
+| **From**, **To** (`sweep_start`, `sweep_stop`) | 0, 1 V | −200 to 200 | In V or A |
+| **Step** (`sweep_step`) | 0.05 V | up to 200 | At most 2500 points a leg. The instrument spreads the points evenly |
+| **Direction** (`sweep_direction`) | Up | Up, Down, Up and back | |
+| **Limit** (`sweep_compliance`) | 0.1 | [see below](#i-v-sweep-compliance) | |
+| **Delay before each reading** (`sweep_delay`) | 0.01 s | 0 to 10 s | |
+| **Leads** (`sweep_measurement_type`) | 2-wire | 2-wire, 4-wire | |
+
+### van der Pauw
+
+| Setting | Default | Limits | What it does |
+|---|---|---|---|
+| **Current** (`vdp_current`) | 1 mA | up to 1 A | |
+| **Voltage limit** (`vdp_voltage_compliance`) | 5 V | up to 200 V | |
+| **Auto range** (`vdp_voltage_range_auto`) | on | | For the measured voltage |
+| **Thickness** (`vdp_thickness_cm`) | 0: not known | up to 10 cm | Needed for ρ only |
+| **Settling** (`vdp_settling_s`) | 0.2 s | 0 to 10 s | After each change of direction |
+| **Readings** (`vdp_readings_per_polarity`) | 5 | 1 to 100 | Averaged for each direction |
+
+### Tests
+
+The [tests](tests.md) and what each presets. A test that comes with the app does not change: your own values are kept as a copy with a title of its own.
+
+## Timing
+
+Used by every measurement, unless its page has a value of its own.
+
+| Setting | Default | Limits | What it does |
+|---|---|---|---|
+| **NPLC** (`nplc`) | 1 | 0.01 to 10 | [Integration time](concepts.md#nplc-number-of-power-line-cycles) of a reading. Lower is faster and noisier |
+| **Rate** (`sampling_rate`) | 10 Hz | 0.1 to 100 Hz | Readings a second. When the other settings [cannot reach it](concepts.md#rate-cap-predictor), the page says so |
+| **Settle before first reading** (`settling_time`) | 0.2 s | 0 to 10 s | After the output comes on |
+| **Auto zero** (`auto_zero`) | Once | On, Once, Off | [Explained here](concepts.md#auto-zero). Four-point and van der Pauw use On |
+| **Filter**, **Filter type**, **Filter count** (`filter_enabled`, `filter_type`, `filter_count`) | on, Repeat, 5 | 1 to 100 | [Averaging in the instrument](concepts.md#hardware-averaging-filter) |
+| **Stop at the limit** (`stop_on_compliance`) | off | | Ends the run when the voltage or current limit is reached. A leg of a sweep cannot be cut short: only the leg back is left out. A van der Pauw run turns the output off and asks for that wiring again |
+
+## Files
+
+| Setting | Default | What it does |
+|---|---|---|
+| **Format** (`format`) | CSV | CSV, HDF5, or CSV with a JSON file as version 1 before 1.10 wrote. [Data files](outputs.md#format-choices) |
+| **Compress** (`compression`), **Compress above** (`compression_threshold_mb`) | Never, 5 MB | Makes a `.csv.gz` at the end of a run. Excel and Origin do not open that |
+| **Folder** (`data_directory`) | `measurement_data` | A name is a folder inside the [data folder](desktop.md#the-data-folder) of this PC. A full path is used as it is |
+| **Check the file every** (`auto_save_interval`) | 60 s | How often a run looks whether its file is still there. Rows are on the disk as they are measured, whatever this says |
+
+The page also shows the folder where your files land.
+
+## Aux sensor
+
+A second instrument, such as a thermocouple reader, whose value is written beside each reading. Sweeps and van der Pauw runs go without it.
+
+| Setting | Default | What it does |
+|---|---|---|
+| **Log the aux sensor** (`aux_log_enabled`) | off | |
+| **Kind** (`aux_driver`) | Arduino thermocouple | Chosen from a list |
+| **Port** (`aux_address`) | `ASRL6::INSTR` | **Find ports** lists the serial ports |
+
+**Read once** shows what the sensor says now.
+
+## Voltage warning
+
+<a id="advanced-instrument-settings"></a>
+
+| Setting | Default | Limits | What it does |
+|---|---|---|---|
+| **Ask at or above** (`safety_voltage_warn_v`) | 30 V | 0 to 1100 V | A run that can put this voltage or more on the leads asks before its output comes on. 0: never. [Which voltage counts](concepts.md#touch-safety-warning) |
+
+At the question you can choose not to be asked again today, up to the voltage it names. The page then says so, and **Ask again** ends it. In `config.json` this is `safety_voltage_warn_silenced_until` and `…_v`, and `safety_sense_lead_silenced_until` and `…_v` for the case that a sense lead comes off in a 4-wire sweep.
+
+Whoever works above 30 V every day raises **Ask at or above**. A run that an AI agent starts asks from 30 V in any case.
+
+## This PC
+
+- **Data folder.** Where the files of all operators are. [More](desktop.md#the-data-folder)
+- **AI agents.** Whether they may connect, and [the most a run of theirs may do](#agent-limits).
+- **Appearance.** Light, dark, or as the system.
+
+### Agent limits
+
+The most that a run started by an AI agent may put on the sample. One set for each PC. A run that a person starts is never held to them.
+
+| Setting | Default | |
+|---|---|---|
+| **Most voltage** (`max_voltage_v`) | 30 V | Sourced, or allowed as a limit |
+| **Most current** (`max_current_a`) | none | Sourced, or allowed as a limit |
+| **Most power** (`max_power_w`) | none | Voltage times current |
+
+Empty means the instrument's own limit. Only a person at the window can change them, for the agent's next run. Raising the voltage does not take the person out: every run of an agent from 30 V on [waits for an answer at the window](api.md#an-agents-run-always-asks). They are stored in `machine.json`, so an agent cannot get wider limits by naming another operator. Details are in the [API](api.md#agent-limits).
+
+## Version 1 settings, About
+
+**Version 1 settings** brings operators in from an old `config.json`: [Coming from version 1](from-version-1.md#bring-in-version-1-settings).
+
+**About** has the versions of the app and of the measuring program, the commit they were built from, where the logs are, and how to cite.
+
+## Details
+
+### Four-point sample outline and spot position
+
+On the four-point page you enter the film's shape and size once. It sets two groups of settings together:
+
+| Group | Settings | Used for |
+|---|---|---|
+| Correction | `fpp_geometry` (circle, square, rectangle 2:1, 3:1, 4:1), `fpp_diameter_cm` | The factor in every row |
+| Outline | `fpp_sample_shape` (`unbounded`, `circle`, `rectangle`), `fpp_sample_diameter_mm`, `fpp_sample_length_mm` (along x), `fpp_sample_width_mm` (along y) | The drawing and the check for edges |
+
+With no size the film counts as infinite and no edge is checked. In **Settings** the two groups are separate, so a profile can hold two different films; the four-point page then asks which is right before anything is measured.
+
+A rectangle that is not 1, 2, 3 or 4 times as long as wide has no factor in the standard. Rs is then worked out as for an infinite film, and the page says what that costs.
+
+**Edges.** A spot with a tip off the film is refused before the output comes on. For a spot near an edge the run warns when the factor for its place differs from the one in use by more than **Mark edge effects above**, and the file has the size of the effect. It is reported and never applied: `fpp_position_correction` has the one value `warn`.
+
+For a script: while `fpp_sample_shape` is `unbounded`, the outline is taken from `fpp_geometry` and `fpp_diameter_cm`. When both groups are set and disagree, the run starts and `POST /settings/resolve` answers with a warning. Only the sizes that belong to the shape are read.
+
+### Four-point current finder
+
+With **Find the current first** on, a run begins with a short probe at the current you set: nine readings with the current both ways, the first thrown away. They give V/I and its scatter. The run then uses the smallest current whose voltage is large enough for the figures you want, at least 1 µA. The current is not made larger than
+
+- half of the voltage limit allows,
+- the connected model can give,
+- **Stop above** allows (current times voltage limit).
+
+If the figures can be reached, the run goes on at that current without a word. If not, it asks whether to go on or to stop, with the output off. It also asks when the sample is too resistive (1 µA already needs more than half the voltage limit) and when the two directions of the current find different resistances. Stopping there writes no file.
+
+The file name and `params.source_current_A` have the current that was used, `params.autoselect_requested_current_A` the one you set. The finder has been tried [in the simulator only](tested.md#measurements).
+
+### I-V sweep compliance
+
+The limit of a sweep is for what is measured, so its unit follows the source:
+
+| Source | The limit is a | Limits | Default |
+|---|---|---|---|
+| Voltage | current | 0.1 µA to 3.15 A | 0.1 A |
+| Current | voltage | 0.1 µV to 210 V | 0.1 V |
+
+These are the bounds of the whole 2400 family. The instrument refuses what it cannot do. In the app, changing the source puts range, step and limit back to that source's defaults. In a request to the API nothing is converted: 0.1 is then 0.1 A or 0.1 V.
 
 ### Machine-local settings
 
-`gpib_address`, `visa_library`, `gpib_interface` and `terminals` describe a PC and its cabling, not an operator. They are not stored in `config.json` at all. Each PC keeps them in a small file of its own, in the home directory of the user account that runs ResistaMet, beside the instrument locks:
+The address, the VISA library, the Prologix interface, the terminals, the agent limits and whether agents may connect belong to the PC. They are in a file of their own, in the home folder of the Windows or Mac account:
 
 ```
 ~/.resistamet/machine.json          (Windows: C:\Users\<you>\.resistamet\machine.json)
@@ -35,159 +230,15 @@ The PySide6 Settings dialog has the three as **GPIB Address**, **VISA Backend** 
 }
 ```
 
-What that means when one `config.json` is shared between PCs through a synced folder or a network drive:
+So several PCs can share one `config.json`, through a network drive or a synced folder, and each keeps its own address. Two accounts on one PC have a file each.
 
-- Operators, profiles and every other setting travel with `config.json`. The address, the VISA backend and the GPIB interface stay on the PC, because its file is outside the shared folder.
-- When a profile is read, the values of the current PC are filled into its `measurement` section, so a run, the API and both UIs see them as ordinary settings. When a profile is saved, they are taken back out and written to `machine.json`; stale copies in `config.json` are removed.
-- The file is per user account, not per PC: two accounts on one PC each have their own.
-- An empty `gpib_address` is never stored. An empty `visa_library` or `gpib_interface` is a real choice (Automatic, none) and is stored.
-- Through the API these keys cannot be changed while a run is in progress (409), and none of them can be sent as a run override. An AI agent may not change `terminals` (403).
+Through the API these settings are part of a profile's `measurement` section. They cannot change during a run (409) and cannot be sent with a run. `allow_agents` is the exception: a person may change it at any time, so that agents can be shut out while one is measuring. An agent may change neither it nor the terminals (403).
 
-`allow_agents` (`false` by default) is kept in the same file: whether a backend on this PC lets AI agents connect ([API → Agent access](api.md#agent-access)). It is read from `machine.json` only, never from `config.json` or an older version's entry, and anything there but `true` means off. Through the API only the `ui` role may change it (403 otherwise), also during a run, and a run request may not send it. It is not a setting of a run: resolved run settings, the `run_started` event and the data files leave it out. In the desktop app it is **Allow AI agents to connect**, under Settings → AI agents.
+If there is no `machine.json`, the address is taken once from an older `config.json` on the same computer, where version 1 kept it under `machines`.
 
-**Coming from an earlier version.** Versions up to 1.12 kept the address in `config.json` under `machines.<hostname>`. That broke whenever the hostname changed, which macOS does on its own depending on the network. The first time this version opens a config on a PC that has no `machine.json`, it copies that PC's old entry (or an even older shared `measurement.gpib_address`) into `machine.json`, skipping values that equal the default. The old entry is left in `config.json`, is still consulted for a key `machine.json` lacks, and is never written again, so an older ResistaMet opening the same file keeps working.
+### Configuration storage
 
-### Resistance defaults
-
-Applied to the Resistance tab on launch; the tab itself has live widgets that override these per-run.
-
-| Setting | Default | Notes |
-|---|---|---|
-| **Test Current** | `1 mA` | DC current sourced through the DUT |
-| **Voltage Compliance** | `5 V` | Maximum allowed across the DUT |
-| **Measurement Type** | `2-wire` | Or `4-wire` for Kelvin |
-
-### Voltage Source defaults
-
-| Setting | Default | Notes |
-|---|---|---|
-| **Source Voltage** | `1.0 V` | Accepts negative values |
-| **Current Compliance** | `100 mA` |  |
-| **Duration (hours)** | `0` (= run until stopped) | Set non-zero for unattended runs |
-
-### Current Source defaults
-
-| Setting | Default | Notes |
-|---|---|---|
-| **Source Current** | `1 mA` | Accepts negative values |
-| **Voltage Compliance** | `5 V` |  |
-| **Duration (hours)** | `0` (= run until stopped) |  |
-| **Stop on compliance** | `False` | Auto-Stop when compliance is reached. Useful for protecting sensitive samples in source-V too. A **sweep** leg cannot be cut short: at the limit only the leg back is skipped (the run ends as `compliance_stop`), and a sweep of one leg is measured whole, with a warning. **Van der Pauw** turns the output off after the first current direction that is held, and asks for that wiring again; its reading cannot be kept. |
-
-### Advanced instrument settings
-
-| Setting | Default | Notes |
-|---|---|---|
-| **Enable Hardware Filter** | `True` | Use the Keithley's built-in averaging filter (see [Concepts → Hardware averaging filter](concepts.md#hardware-averaging-filter)) |
-| **Filter Type** | `repeat` | `repeat` (N readings → 1 result, then repeat) or `moving` (running average). A sweep, van der Pauw and four-point with current reversal always repeat |
-| **Filter Count** | `5` | `1 – 100` |
-| **Enhanced accuracy in Resistance mode** | `True` | Offset-compensated ohms. See [Concepts → Enhanced R mode](concepts.md#enhanced-r-mode). |
-| **Touch-safety warn threshold** (`safety_voltage_warn_v`) | `30 V` | `0 – 1100 V`. Voltage at or above this triggers the warning before run start. `0` disables. It and the silence keys below belong to the profile: an API run request cannot override any of them. See [Concepts → Touch-safety warning](concepts.md#touch-safety-warning). |
-| `safety_voltage_warn_silenced_until`, `safety_voltage_warn_silenced_v` | `null` | The warning is silenced until this Unix time, midnight of the day it was given, for runs that reach no more than this voltage: what the settings asked for when the question was answered "Don't ask again today, up to … V" ([API → Prompts](api.md#prompts)). One without a voltage, or with a later time, silences nothing. Settings shows it while it is in force and can end it. It does not apply to a run an AI agent started. |
-| `safety_sense_lead_silenced_until`, `safety_sense_lead_silenced_v` | `null` | The same for what a 4-wire voltage sweep can reach if a sense lead comes off, and for nothing else. Counts only where the sweep itself is below the threshold or silenced. |
-
-Before, "Don't show this again" and "Don't ask again" held for good, or for 7 days, and at any voltage: silenced at 40 V, a run at 200 V was not asked about either. Such a silence no longer counts, so whoever gave one is asked again at the next run above the threshold. The old key, `safety_voltage_warn_silenced`, is ignored if it is still in `config.json`. To work above 30 V every day without the question, raise **Touch-safety warn threshold**.
-
-### Four-point sample outline and spot position
-
-Seven settings describe the sample a four-point spot sits on and how its position is judged. They exist for the position check of a [spot](concepts.md#spots-and-maps); they do not change any number in a data row.
-
-| Setting | Default | Bounds | What it does |
-|---|---|---|---|
-| `fpp_sample_shape` | `unbounded` | `unbounded`, `circle`, `rectangle` | The outline a spot's position is checked against. `unbounded` means "use the legacy keys" (below). |
-| `fpp_sample_diameter_mm` | `0` | `0 – 1000 mm` | Circle diameter. `0` = not entered; a circle with no diameter is an error. |
-| `fpp_sample_width_mm` | `0` | `0 – 1000 mm` | Rectangle side along y, across the probe array at 0°. `0` = not entered. |
-| `fpp_sample_length_mm` | `0` | `0 – 1000 mm` | Rectangle side along x, along the probe array at 0°. `0` = not entered. |
-| `fpp_array_angle_deg` | `0` | `−360 – 360°` | Direction of the probe array on the sample, counterclockwise from +x. Used when a spot does not give its own angle. |
-| `fpp_edge_warn_pct` | `1.0` | `0 – 100 %` | A spot is flagged as near an edge when assuming a centered probe would cost more than this. The comparison is against the factor the rows really apply when there is one; see [Data outputs → `spot.*`](outputs.md#spot-four-point-runs-that-carry-a-spot). |
-| `fpp_position_correction` | `warn` | `warn` only | The position effect is reported in the file and as a warning, never applied. No other value is implemented: the API refuses one (422), and the PySide6 path ignores a hand-edited one with a log warning and still records `warn` in the file. |
-
-Only the dimensions the chosen shape has are read: a width left over from a rectangle is ignored once the shape is a circle. Positions are in millimeters from the center of the sample.
-
-**Relation to `fpp_geometry` and `fpp_diameter_cm`.** Those two older settings (Four-Point Probe tab: specimen shape and diameter) still drive the F₂ geometry factor (ASTM F84 Table 3 or the closed-form image solution; see [Data outputs](outputs.md#four-point-probe)) behind every `Rs_ohm_sq` in the data rows. The `fpp_sample_*` keys feed only the position check. The two are tied together as follows:
-
-- While `fpp_sample_shape` is `unbounded`, the outline is derived from the legacy keys, so an existing profile needs no change: `circle` with `fpp_diameter_cm` = D gives a circle of diameter 10·D mm; `square`, `rectangle_2`, `rectangle_3`, `rectangle_4` give a rectangle whose width is 10·D mm and whose length is 1, 2, 3 or 4 times that; `fpp_diameter_cm` = 0 gives an unbounded sheet, for which no position check is made.
-- When `fpp_sample_shape` names a shape, that outline is used for the position check, with any aspect ratio. The rows still use the legacy keys. If the two describe different samples the run is allowed and `POST /settings/resolve` returns a `warning` issue on `fpp_sample_shape` saying so; the file then shows the disagreement as a large `spot.relative_error_rows`.
-
-The desktop app has the first six in the **Sample** group of the four-point settings panel. The PySide6 window has no fields for them at this commit; there, set them in `config.json` (or through `PATCH /profiles/{user}`). An API run can send them as overrides.
-
-### Four-point current finder
-
-| Setting | Default | Bounds | What it does |
-|---|---|---|---|
-| **Auto-select current** (`fpp_autoselect_current`) | `False` | on / off | Before the run, probe the sample and choose the source current. `fpp_current` (**Source current**) is then the current the probe is made at, not necessarily the one the run uses. |
-| **Target sig figs** (`fpp_autoselect_sigfigs`) | `4` | `1 – 6` | Significant figures the finder aims for: a sense voltage of 10ⁿ times the noise floor the probe measured. |
-
-With the setting on, a four-point run starts with a current-reversal probe at `fpp_current`: nine +I / −I pairs, the first thrown away, which give V/I and, as the noise floor, the scatter of the eight pair values (never taken as less than 1 µV). The run then sources the smallest current, not below 1 µA, whose sense voltage reaches the target; the current is capped where the sense voltage would pass half of `fpp_voltage_compliance`, at the connected model's current limit, and where current × compliance would pass `fpp_power_stop_w`. When the target is met inside those caps the run goes on at that current without asking. Otherwise it asks **Proceed / Abort** with the output off (prompt `fpp_current_decision` through the [API](api.md#prompts)): when the capped current falls short of the target, when it gives less than one significant figure, and when the sample is too resistive, meaning 1 µA would already need more than half the compliance voltage or the source is still in compliance at 1 µA. Abort, or no answer within the prompt's timeout, ends the run before a data file is opened.
-
-The file name and `params.source_current_A` carry the current the run used; the header also records the one asked for ([Data outputs → Four-Point Probe](outputs.md#four-point-probe)). The PySide6 window has both fields on the Four-Point Probe tab, the desktop app in the **Auto-select current** group of the four-point panel. Checked against the simulator only at this commit.
-
-### I-V sweep compliance
-
-`sweep_compliance` limits the quantity the sweep *measures*, so its unit follows `sweep_source`:
-
-| `sweep_source` | `sweep_compliance` is a | Bounds | Default |
-|---|---|---|---|
-| `voltage` | current limit | `1e-7 – 3.15 A` | `0.1` |
-| `current` | voltage limit | `1e-7 – 210 V` | `0.1` |
-
-3.15 A is the compliance ceiling of the 3 A class (2420, 2425) and 210 V that of the 2400's 200 V range. They are the family's envelope, not the connected model's; the instrument rejects what it cannot do. The value is not converted when you switch the source: 0.1 means 0.1 A on a voltage sweep and 0.1 V on a current sweep. `sweep_start` and `sweep_stop` are bounded at ±200 and `sweep_step` at 200 for both sources.
-
-**Hazardous-voltage check.** For a voltage-sourced sweep the voltage that counts is `max(|sweep_start|, |sweep_stop|)`; for a current-sourced sweep it is `sweep_compliance`, because an open circuit drives the output to its voltage limit. For a voltage-sourced sweep with 4-wire sense it is the overvoltage protection the run sets, or the largest voltage of the connected model where it can set none, which a sense lead that comes off can lead to ([Concepts](concepts.md#touch-safety-warning)); the dialog and the prompt say so and give the sweep's own voltage beside it. When that value reaches the touch-safety threshold, the PySide6 window shows its warning dialog before starting, and a run started through the API stops at a `safety_voltage_ack` prompt before the instrument is opened (see [API → Prompts](api.md#prompts)). `POST /settings/resolve` reports the same check as `hazard` without starting anything.
-
-!!! note "Auto-Zero lives on each tab, not in Settings"
-    Pre-v1.10 it was here, but per-tab makes more sense: 4PP and vdP force `auto_zero='on'` regardless; sensor modes (resistance, source_v, source_i) expose the knob on the tab itself so re-tuning the speed/accuracy trade doesn't require a Settings dialog detour.
-
-## Display tab
-
-| Setting | Default | Notes |
-|---|---|---|
-| **Enable Real-time Plots** | `True` | Disable for high-rate runs (>50 Hz) where rendering eats CPU |
-| **Resistance Plot Color** | `#D55E00` (Wong vermillion) | Matches the V/I/R/P live-readout label colors |
-| **V Source Plot Color** | `#0072B2` (Wong blue) | |
-| **I Source Plot Color** | `#009E73` (Wong green) |  |
-| **Data Buffer Size (points)** | `0` (Unlimited) | `0` = no cap. pyqtgraph downsamples on render (peak-mode + `clipToView`) so a 17-hour / 270k-sample run is ~13 MB and stays smooth. Set a finite cap only if RAM is tight. |
-
-!!! warning "Pre-v1.10 buffer-size default was 1000"
-    Old configs that explicitly set `buffer_size` to a small number silently truncated the live trace on overnight runs. New default is unlimited; existing configs override unless you reset.
-
-## File tab
-
-| Setting | Default | Notes |
-|---|---|---|
-| **Auto-save Interval** | `60 s` | How often the CSV + Legacy JSON format writes its `.json.tmp` checkpoint during a run. Rows are on disk as they are measured, in every format, whatever this says. The run also checks at this interval that its file is still where it was opened. |
-| **Data Directory** | `measurement_data` | Root for run output. A subdirectory is created for each user. **Browse...** button opens a folder picker. |
-
-## Output tab
-
-See [Data Outputs](outputs.md) for the full format reference; this tab just selects which backend to use.
-
-| Setting | Default | Notes |
-|---|---|---|
-| **Output format** | `csv` | One of: `csv` (default, single `.csv` with `#`-prefixed metadata header), `hdf5` (requires `h5py`), `csv+legacy_json` (pre-2.0 dual emit for back-compat with downstream pipelines) |
-| **Compression** | `never` | Applies only to the `csv` backend. `never` / `always` / `auto`. Default is `never` because Excel, Origin, and most lab tools can't open `.csv.gz` directly. HDF5 is always internally gzip-compressed regardless. |
-| **Auto-compression threshold** | `5 MB` | Only used by the `auto` compression policy |
-
-!!! info "HDF5 grayed out?"
-    If `h5py` isn't installed, the HDF5 option is disabled with a tooltip explaining why. `pip install h5py` and restart to enable it.
-
-## Agent limits
-
-The most a run started by an AI agent may put on the device ([API → Agent limits](api.md#agent-limits)). There is one set per PC, stored in `~/.resistamet/machine.json`, so an agent cannot get wider limits by naming another user. Every profile shows it as its `agent_limits` section, and changing it from any profile, in any window on the PC, changes it for all, from an agent's next run. The desktop app edits it under Settings → AI agents; the PySide6 window does not show it. Limits that an earlier version stored per profile are read as the strictest of them, never wider than the defaults, until somebody sets the PC's own. They never apply to a run a person starts.
-
-| Setting | Default | Notes |
-|---|---|---|
-| `max_voltage_v` | `30 V` | Largest voltage an agent's run may source, or allow as compliance. 30 V is the touch-safety threshold's default, the IEC 61010-1 SELV bound. |
-| `max_current_a` | none | Largest current an agent's run may source, or allow as compliance. |
-| `max_power_w` | none | Largest voltage times current an agent's run could deliver. |
-
-None (an empty field) means no cap beyond the instrument's own limits; a cap is a number greater than 0. Only the window can change them: through the API a role other than `ui` gets 403, and a run request may not send them as overrides.
-
-Raising `max_voltage_v` does not take the person out of the loop. Every agent-started run at or above 30 V, or the profile's touch-safety threshold if that is lower, waits for a person to acknowledge it at the window. Silencing the warning, turning it off or raising its threshold applies only to runs a person starts ([API → An agent's run always asks](api.md#an-agents-run-always-asks)).
-
-## Configuration storage
-
-Settings are kept in `config.json` in the working directory (gitignored — per-user, not portable). Structure mirrors the four Settings tabs:
+Operators and their settings are in `config.json`. [Where it is](desktop.md#where-things-are).
 
 ```json
 {
@@ -198,60 +249,14 @@ Settings are kept in `config.json` in the working directory (gitignored — per-
   "users": ["alice", "bob"],
   "last_user": "alice",
   "user_settings": {
-    "alice": {"measurement": {...}, ...},
-    "bob": {"measurement": {...}, ...}
+    "alice": {"measurement": {...}, ...}
   }
 }
 ```
 
-When a user is selected, their per-user overrides deep-merge on top of the global defaults, and the current PC's [machine-local](#machine-local-settings) values are filled in from `~/.resistamet/machine.json`. The file is written atomically (temporary file, `fsync`, then rename), so a crash during a save leaves the previous file intact. A save takes an operating-system lock on `config.json.lock`, re-reads the file and applies only what this program changed, so the PySide6 window and a backend on the same PC do not undo each other's edits (two users added from two programs are both kept; the same key changed in both ends with the later value). The lock does not reach across a file-sync service: between two PCs sharing the file that way, the last sync still wins. Editing this file by hand works but is error-prone — prefer the dialog. A `config.json` that cannot be read (a half-synced file, say) is left exactly as found: ResistaMet runs on the defaults in memory, and copies the unreadable file aside before the first deliberate save writes over it. The PySide6 window warns when it opens. A backend starts no run in that state until the file can be read or a person goes on without it ([API → Unreadable settings](api.md#unreadable-settings)). To start over, delete the file and ResistaMet will recreate it from `DEFAULT_SETTINGS` (in [`resistamet_gui/constants.py`](https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/resistamet_gui/constants.py)).
+The sections at the top are for everybody. What an operator has set stands over them, key by key. `display` is left from version 1 and not used.
 
-### Coming from version 1
-
-The desktop app has a `config.json` of its own and starts with no operators. A version 1 `config.json` (beside the program, or wherever it was started from) can be brought in: the file is read, what it holds is shown, and only what is picked is stored. The file itself is not changed. An operator who is already here is only replaced when that is chosen for them; settings version 1 did not have are kept then.
-
-The data folder is offered as the full path of the one version 1 used, and only if it is on this computer. These stay behind, each with its reason:
-
-| Setting | Why |
-|---|---|
-| Output format and compression | Version 1 stored them and always wrote plain CSV. |
-| Cable null | It belongs to the leads of the day it was measured, and would be subtracted from every 2-wire reading. |
-| A silenced voltage warning, or a threshold above 30 V or at 0 | The question starts switched on here; each operator can change it. |
-| A value outside the bounds on this page, or a setting this version does not have | |
-
-A four-point profile saved before 1.13 is mentioned as well: 1.13 chose the current by itself for it, and here that is off until switched on.
-
-## Profiles menu
-
-The top-level **Profiles** menu has two entries that operate on the currently-active tab (Resistance / Voltage Source / Current Source / Four-Point Probe — Sweep and vdP are excluded):
-
-- **Save Profile for Current Mode...** writes the active tab's measurement settings to a `.json` file (suggested name `<mode>_profile.json`). Useful for "sensor A typical run" vs "sensor B typical run" templates that you swap between samples.
-- **Load Profile to Current Mode...** reads a `.json` and applies known fields to the active tab's widgets. Unknown fields are ignored. Legacy `fpp_thickness_cm` is auto-converted to `fpp_thickness_um` for backward compatibility.
-
-These are file-level profiles distinct from the per-user settings stored in `config.json`. They don't move the GPIB address (which is machine-local).
-
-## Results Viewer tab
-
-A 7th tab "Results Viewer" is included by default. It lets you:
-
-- Open any v2.0 `.csv` or `.csv.gz` file produced by ResistaMet GUI (also accepts older legacy CSVs)
-- Pick any column from the dropdown to plot vs `elapsed_s`
-- Read the trailing metadata (run mode, sample name, start time) into the status log
-
-No write-back — it's strictly a post-run viewer.
-
-## Per-tab settings (not in this dialog)
-
-Some settings live on the individual mode tabs because they're per-measurement-context, not session-wide:
-
-- **Auto Zero** — Resistance / Voltage Source / Current Source tabs (each)
-- **Enhanced accuracy** — Resistance tab (separate from the global Settings checkbox, which sets the default)
-- **Source Range Auto / Voltage Range Auto** — every tab
-- **Cable null** — Resistance tab
-- **Delta mode (current reversal)** — Four-Point Probe tab Advanced section
-- **Auto-select current / Target sig figs** — Four-Point Probe tab (see [Four-point current finder](#four-point-current-finder))
-- **Geometry / dopant / temperature** — Four-Point Probe tab (drive F84 corrections)
-- **Sample thickness** — Four-Point Probe and Van der Pauw tabs
-- **Sweep start / stop / step / direction / per-step delay / measurement type** — I-V Sweep tab (`sweep_measurement_type`: `2-wire` by default, or `4-wire` for remote sense)
-
-These follow the same per-user persistence — they're written into the user's section of `config.json` when the user clicks **Save Settings** on the active tab.
+- The file is written whole and then put in place, so a crash during saving leaves the old one.
+- Two programs on one PC can save at the same time: each writes only what it changed. Between two PCs that share the file through a sync service, the last one to sync wins.
+- **A file that cannot be read** is left as it is. No run starts until it can be read again, or until you decide to go on without it, which keeps a copy. [In the API](api.md#unreadable-settings)
+- To start over, close the app and rename the file.
