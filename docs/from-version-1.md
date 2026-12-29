@@ -165,7 +165,7 @@ Those versions measured the voltage at the two outer tips, which carry the curre
 
 **Who:** four-point runs of **1.13.0 to 1.13.2** in which the program looked for the current itself (**Auto-select current**, on unless somebody switched it off). Most such runs that we went through were affected, on a 2400 as well as on a 2420: one in four of all runs of 1.13.1. Rs was then about **50 % too high** as the mean of 20 readings, and about 20 % as the mean of 50. In runs of earlier versions we have not found it. Runs in delta mode are not affected.
 
-These versions divided the voltage by the current that the instrument sent back. The instrument did not measure that current, it only repeated the one that was set, and after the search it was late in doing so. The repeated number began near the small current of the search and came up to the new one over some tens of readings. The real current was right from the start. That the search causes it is our conclusion; the file does not say whether there was one.
+These versions divided the voltage by the current that the instrument sent back. The instrument did not measure that current, it only repeated the one that was set, and after the search it was late in doing so. The repeated number began near the small current of the search and came up to the new one over some tens of readings. The real current was right from the start. On 29 December 2026 we saw the same on the lab's 2400: after a change of level, with the repeat filter on, the voltage is right at the first reading and the repeated current is late. The rule we found there gives the currents in our twelve affected files, on both instruments, row by row, to within one in the last digit.
 
 **How to see it.** Two signs together:
 

@@ -132,12 +132,17 @@ the 100 Ω traces add about 0.15 Ω.
   comparison allows 5 % on V and I, because the resistors on the bench were
   not exactly 100 Ω, 10 kΩ and 1 MΩ.
 - **The sourced element lagging**: here it is the programmed level from the
-  first reading. In some four-point runs of version 1.13, on a 2400 and on a
-  2420, the CURR element, only sourced, approached its level over tens of
-  readings: 20 % of it on the first, 99.99 % by the fiftieth. These runs had
-  probably searched for their current just before. In all other recordings it is
-  the level from the first reading. The run layer records the level it sent for
-  that reason.
+  first reading. On a real one it is late after a change of level, if only one
+  function is measured and the repeat filter is on (2400, 2026-12-29). With a
+  filter of N a reading makes N conversions, each giving the mean of the level
+  and the N−1 means before it; the last is returned and not kept. With 10, a
+  step is 24 % done at the first reading, 47 % at the third, and then 17 % of
+  the rest follows with each. The measured quantity is right from the first
+  reading. An auto range change, `:SENS:AVER OFF`, and any `:SENS:AVER:COUN`,
+  `:TRIG:COUN`, `:SENS:VOLT:NPLC` or `:SENS:VOLT:PROT` starts it afresh; the
+  output, the source range and a measuring range set by hand do not. This is
+  what four-point runs of version 1.13 ran into, on a 2400 and on a 2420. The
+  run layer records the level it sent for that reason.
 - **Time**: `:READ?` answers at once, whatever the NPLC, filter count or
   source delay. A test can give a reading a duration; it is then compared with
   the VISA timeout. After a timeout a real instrument is still measuring, and
