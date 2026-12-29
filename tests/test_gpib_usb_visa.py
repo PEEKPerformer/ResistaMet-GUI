@@ -14,31 +14,22 @@ from typing import List
 
 import pytest
 
-pyvisa_py = pytest.importorskip('pyvisa_py')
-# pyvisa-py 0.8 requires Python 3.10, so a 3.9 run resolves to a release whose
-# Session API predates what the session is written against. The driver itself
-# degrades (install() catches the ImportError and registers nothing); there is
-# nothing here to test on such a run.
-if not hasattr(pytest.importorskip('pyvisa_py.sessions'), 'OpenError'):
-    pytest.skip('pyvisa-py predates the Session API this needs (0.8+)',
-                allow_module_level=True)
+import pyvisa
+from pyvisa import constants
+from pyvisa.constants import StatusCode
+from pyvisa_py.sessions import Session
 
-import pyvisa  # noqa: E402
-from pyvisa import constants  # noqa: E402
-from pyvisa.constants import StatusCode  # noqa: E402
-from pyvisa_py.sessions import Session  # noqa: E402
-
-import resistamet_gui.gpib_usb as gpib_usb  # noqa: E402
-from resistamet_gui.gpib_usb import protocol as p  # noqa: E402
-from resistamet_gui.gpib_usb import tables as t  # noqa: E402
-from resistamet_gui.gpib_usb import controller as controller_module  # noqa: E402
-from resistamet_gui.gpib_usb import transport, visa_session  # noqa: E402
-from resistamet_gui.gpib_usb import boards  # noqa: E402
-from resistamet_gui.gpib_usb.boards import BoardRegistry  # noqa: E402
-from resistamet_gui.gpib_usb.transport import AdapterInfo, TransportAccessDenied, TransportError  # noqa: E402
-from resistamet_gui.gpib_usb.visa_session import GPIB_INSTR, NiUsbGpibDispatch  # noqa: E402
-from tests.fakes.gpib_usb import FakeClock, FakeInstrument, SimulatedAdapter, fake_adapter_info, h  # noqa: E402
-from tests.fakes.gpib_usb_visa import (Sentinel, enumeration, ni_instructions,  # noqa: E402,F401
+import resistamet_gui.gpib_usb as gpib_usb
+from resistamet_gui.gpib_usb import protocol as p
+from resistamet_gui.gpib_usb import tables as t
+from resistamet_gui.gpib_usb import controller as controller_module
+from resistamet_gui.gpib_usb import transport, visa_session
+from resistamet_gui.gpib_usb import boards
+from resistamet_gui.gpib_usb.boards import BoardRegistry
+from resistamet_gui.gpib_usb.transport import AdapterInfo, TransportAccessDenied, TransportError
+from resistamet_gui.gpib_usb.visa_session import GPIB_INSTR, NiUsbGpibDispatch
+from tests.fakes.gpib_usb import FakeClock, FakeInstrument, SimulatedAdapter, fake_adapter_info, h
+from tests.fakes.gpib_usb_visa import (Sentinel, enumeration, ni_instructions,  # noqa: F401
                                        session_registry, switch_unset)
 
 

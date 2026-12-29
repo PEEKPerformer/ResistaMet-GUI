@@ -62,7 +62,7 @@ def test_the_version_is_an_answer():
 
 
 def _requirement(text):
-    """``name>=1.0; python_version >= "3.10"`` -> its name."""
+    """``name>=1.0`` -> its name."""
     return re.match(r'[A-Za-z0-9._-]+', text).group(0).lower().replace('_', '-')
 
 
@@ -88,7 +88,6 @@ INSTALLED_AS = {'usb': 'pyusb', 'pyvisa_py': 'pyvisa-py',
                 'gpib': None}           # linux-gpib: looked for, never needed
 
 
-@pytest.mark.skipif(sys.version_info < (3, 10), reason="sys.stdlib_module_names")
 def test_the_package_imports_nothing_it_does_not_ask_for():
     asked = _asked_for(extras=True)
     for path in sorted((ROOT / 'resistamet_gui').rglob('*.py')):

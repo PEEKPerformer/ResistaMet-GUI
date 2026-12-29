@@ -26,7 +26,7 @@ def _read(rel: str) -> str:
 
 def _pyproject_version() -> str:
     # Match the [project] table's version line. Avoid pulling in tomllib
-    # (3.11+) so we stay compatible with the 3.9 floor in requires-python.
+    # (3.11+) so we stay compatible with the 3.10 floor in requires-python.
     m = re.search(
         r'^\s*\[project\][^[]*?^version\s*=\s*"([^"]+)"',
         _read("pyproject.toml"), re.MULTILINE | re.DOTALL,

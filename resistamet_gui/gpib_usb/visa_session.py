@@ -51,9 +51,6 @@ The board itself, ``GPIB<n>::INTFC``, is ``visa_intfc``; ``install()``
 here installs both. Not supported on the INSTR session:
 ``gpib_pass_control`` (§5.17 leaves the adapter's report of the hand-over
 uncertain) and ``VI_ATTR_SUPPRESS_END_EN`` set to True.
-
-Python: this module is 3.10+ by dependency (pyvisa-py 0.8.1 requires it);
-the rest of the package stays 3.9.
 """
 import logging
 from typing import Any, Callable, ClassVar, List, Optional, Tuple, Type

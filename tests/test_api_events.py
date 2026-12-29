@@ -31,7 +31,6 @@ class TestDropPolicy:
     @pytest.fixture(autouse=True)
     def _loop(self):
         loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
         yield loop
         loop.close()
 
@@ -112,7 +111,6 @@ class TestPublishIsNonBlocking:
         hub = EventHub()
         loop = asyncio.new_event_loop()
         hub.bind(loop)
-        asyncio.set_event_loop(loop)    # Python 3.9 binds the queue to it
         # A client that is never drained and slow to take each event.
         stream = hub.add_client()
         taken = []

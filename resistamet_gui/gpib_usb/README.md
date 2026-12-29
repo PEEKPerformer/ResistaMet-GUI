@@ -77,11 +77,9 @@ The full list of what the specification leaves open is its §11.
 
 ## Requirements
 
-- Python 3.10 or later, for the pyvisa-py sessions. The layers below them
-  (protocol, transport, controller) run on 3.9.
+- Python 3.10 or later.
 - pyvisa-py 0.8 or later, whose `Session` API the sessions are written
-  against. pyvisa-py 0.8 requires Python 3.10. pyvisa at whatever version
-  that pyvisa-py requires.
+  against. pyvisa at whatever version that pyvisa-py requires.
 - pyusb 1.2 or later.
 - A libusb-1.0 shared library. macOS: `brew install libusb`. Linux: the
   distribution's `libusb-1.0` package. A `libusb-1.0` inside a PyInstaller

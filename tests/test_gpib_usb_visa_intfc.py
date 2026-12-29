@@ -11,28 +11,23 @@ from typing import List
 
 import pytest
 
-pytest.importorskip('pyvisa_py')
-if not hasattr(pytest.importorskip('pyvisa_py.sessions'), 'OpenError'):
-    pytest.skip('pyvisa-py predates the Session API this needs (0.8+)',
-                allow_module_level=True)
+import pyvisa
+from pyvisa import constants
+from pyvisa.constants import StatusCode
+from pyvisa_py.sessions import OpenError, Session
 
-import pyvisa  # noqa: E402
-from pyvisa import constants  # noqa: E402
-from pyvisa.constants import StatusCode  # noqa: E402
-from pyvisa_py.sessions import OpenError, Session  # noqa: E402
-
-import resistamet_gui.gpib_usb as gpib_usb  # noqa: E402
-from resistamet_gui.gpib_usb import controller as controller_module  # noqa: E402
-from resistamet_gui.gpib_usb import protocol as p  # noqa: E402
-from resistamet_gui.gpib_usb import tables as t  # noqa: E402
-from resistamet_gui.gpib_usb import visa_intfc, visa_session  # noqa: E402
-from resistamet_gui.gpib_usb.boards import BoardRegistry  # noqa: E402
-from resistamet_gui.gpib_usb.transport import TransportError  # noqa: E402
-from resistamet_gui.gpib_usb.visa_intfc import (GPIB_INTFC, NiUsbGpibIntfcDispatch,  # noqa: E402
+import resistamet_gui.gpib_usb as gpib_usb
+from resistamet_gui.gpib_usb import controller as controller_module
+from resistamet_gui.gpib_usb import protocol as p
+from resistamet_gui.gpib_usb import tables as t
+from resistamet_gui.gpib_usb import visa_intfc, visa_session
+from resistamet_gui.gpib_usb.boards import BoardRegistry
+from resistamet_gui.gpib_usb.transport import TransportError
+from resistamet_gui.gpib_usb.visa_intfc import (GPIB_INTFC, NiUsbGpibIntfcDispatch,
                                                 NiUsbGpibIntfcSession)
-from resistamet_gui.gpib_usb.visa_session import GPIB_INSTR, NiUsbGpibDispatch  # noqa: E402
-from tests.fakes.gpib_usb import FakeInstrument, SimulatedAdapter, fake_adapter_info, h  # noqa: E402
-from tests.fakes.gpib_usb_visa import (Sentinel, enumeration, ni_instructions,  # noqa: E402,F401
+from resistamet_gui.gpib_usb.visa_session import GPIB_INSTR, NiUsbGpibDispatch
+from tests.fakes.gpib_usb import FakeInstrument, SimulatedAdapter, fake_adapter_info, h
+from tests.fakes.gpib_usb_visa import (Sentinel, enumeration, ni_instructions,  # noqa: F401
                                        session_registry, switch_unset)
 
 UNL, MTA0, MLA0, LAD24, TAD24, UNT = 0x3F, 0x40, 0x20, 0x38, 0x58, 0x5F
