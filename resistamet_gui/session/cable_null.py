@@ -82,7 +82,9 @@ def measure(address: str, test_current: float, measured_by: str, visa_library: s
     somebody else is using the instrument.
     """
     record, error, output_off = None, None, True
-    with hold_instrument(address, wait_s=0):
+    # Not refused at once: every status that is asked for looks whether the
+    # instrument is held, by holding it for a moment.
+    with hold_instrument(address):
         instrument = Keithley2400(address, visa_library=visa_library,
                                   gpib_interface=gpib_interface)
         try:

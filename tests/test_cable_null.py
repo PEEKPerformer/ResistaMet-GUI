@@ -184,6 +184,22 @@ def test_an_instrument_in_use_is_left_alone(fake_rm):
     assert fake_rm.opened == []
 
 
+def test_nor_is_it_refused_for_a_window_that_looks_whether_it_is_in_use(fake_rm):
+    """Every idle window does, once a second, by holding it for a moment."""
+    looking = threading.Event()
+
+    def look():
+        with hold_instrument(ADDRESS):
+            looking.set()
+            time.sleep(0.1)
+    looker = threading.Thread(target=look)
+    looker.start()
+    assert looking.wait(5.0)
+    outcome = _measure()
+    looker.join()
+    assert outcome.record is not None and outcome.output_off
+
+
 @pytest.mark.parametrize('reply', ['+9.910000E+37', '+9.900000E+37', '-9.910000E+37',
                                    'nan', '-1.0'])
 def test_a_reading_that_is_not_a_resistance_is_refused(fake_rm, monkeypatch, reply):
