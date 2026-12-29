@@ -54,7 +54,7 @@
   text-decoration: line-through;
 }
 
-@media (max-width: 1199px), (max-height: 720px) {
+@media (max-width: 1199px), (max-height: 780px) {
   .table [data-minor="true"] {
     display: none;
   }

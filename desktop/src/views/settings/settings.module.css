@@ -79,7 +79,7 @@
 }
 
 /* Wide enough, a group's name stands beside its fields. */
-@media (min-width: 1200px) and (min-height: 721px) {
+@media (min-width: 1200px) and (min-height: 781px) {
   .group:has(> .fields) {
     flex-direction: row;
     gap: var(--space-5);
@@ -313,7 +313,7 @@
   }
 }
 
-@media (max-width: 1199px), (max-height: 720px) {
+@media (max-width: 1199px), (max-height: 780px) {
   .view {
     gap: var(--space-5);
   }

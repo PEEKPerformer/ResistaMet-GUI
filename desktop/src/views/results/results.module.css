@@ -243,7 +243,7 @@
 /* With less room the mode is its icon and the operator goes under the
    sample's name; in a small window so does what is doubtful about the run.
    How an ordinary run ended is in the open run. */
-@media (max-width: 1599px), (max-height: 720px) {
+@media (max-width: 1599px), (max-height: 780px) {
   .operator {
     display: none;
   }
@@ -261,7 +261,7 @@
   }
 }
 
-@media (max-width: 1199px), (max-height: 720px) {
+@media (max-width: 1199px), (max-height: 780px) {
   .runs thead th:nth-child(6),
   .ended {
     display: none;

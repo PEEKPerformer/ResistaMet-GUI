@@ -215,7 +215,7 @@ button.compare:focus-visible {
 }
 
 /* A narrow pane has no room for the curve, the words and a wide scale. */
-@media (max-width: 1199px), (max-height: 720px) {
+@media (max-width: 1199px), (max-height: 780px) {
   .today[data-compare="true"] {
     --track: 24%;
   }

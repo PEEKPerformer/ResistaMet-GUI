@@ -484,6 +484,17 @@ four("a long name leaves what the hands do in sight, and stays in its half of th
   expect(said!.width).toBeGreaterThan(4 * said!.height / 2);
 });
 
+four("on a laptop 768 pixels high the table shows most of five spots", async ({ app, fp, page }) => {
+  await page.setViewportSize({ width: 1366, height: 728 });       // without the taskbar
+  await app.open(FILM);
+  await fp.readings(2);
+  for (const spot of [1, 2, 3, 4, 5]) await fp.measure(spot);
+  const table = app.main.getByRole("table").filter({ hasText: "From mean" });
+  await expect(table.getByRole("row")).toHaveCount(6);
+  // It was two of them, between a large number and the line below the table.
+  await expect(table.getByRole("row").nth(4)).toBeInViewport({ ratio: 0.9 });
+});
+
 four("the word at the next spot is not written over a spot that is measured", async ({ app, fp, page }) => {
   await app.open(FILM);
   await fp.film("rectangle", { "Length, along probe": "20", Width: "10" });

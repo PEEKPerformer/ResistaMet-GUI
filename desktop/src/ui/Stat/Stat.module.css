@@ -36,7 +36,7 @@
   font-size: 0.76em;
 }
 
-@media (max-width: 1199px), (max-height: 720px) {
+@media (max-width: 1199px), (max-height: 780px) {
   .stat[data-minor="true"] {
     display: none;
   }

@@ -62,7 +62,7 @@
 }
 
 /* The smallest window, and larger ones scaled by 125 to 150 %. */
-@media (max-width: 1199px), (max-height: 720px) {
+@media (max-width: 1199px), (max-height: 780px) {
   :root {
     --space-4: 12px;
     --space-5: 16px;
