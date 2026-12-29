@@ -609,20 +609,18 @@ class ConfigManager:
             self._change_machine_file(
                 lambda: {_AGENT_LIMITS: {**self.get_agent_limits(), **limits}})
 
-    def _store_machine_local_from(self, measurement_in) -> None:
-        """Route any machine-local keys in an incoming measurement block.
+    def _store_machine_local_from(self, machine_local: Dict) -> None:
+        """Store the machine-local keys of an edit.
 
         Only the ones that differ from what this manager last knew, stored
         here or not, judged before the first is stored: a client that sends
         back everything it was shown must not write back a value, or a
         default, that another program has changed since.
         """
-        if not isinstance(measurement_in, dict):
-            return
-        changed = [key for key in _MACHINE_LOCAL_MEASUREMENT_KEYS if key in measurement_in
-                   and self.get_machine_local(key) != measurement_in[key]]
+        changed = [key for key, value in machine_local.items()
+                   if self.get_machine_local(key) != value]
         for key in changed:
-            self.set_machine_local(key, measurement_in[key])
+            self.set_machine_local(key, machine_local[key])
 
     # --- migrations -------------------------------------------------------
 
