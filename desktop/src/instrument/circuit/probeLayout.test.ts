@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { edgeClearanceS, probeTips, toFigure, type Outline } from "../../lib/map/geometry.ts";
 import { distance } from "./paths.ts";
-import { draggedAngle, dropPosition, intoLens, layoutProbe, nudged, tipsOffSample, turned, typed } from "./probeLayout.ts";
+import { draggedAngle, dropPosition, intoLens, layoutProbe, nudged, tipsOffSample, turned, typed, wordAtRing } from "./probeLayout.ts";
 
 const close = (a: number, b: number, tolerance = 1e-9) => assert.ok(Math.abs(a - b) <= tolerance, `${a} vs ${b}`);
 
@@ -112,4 +112,17 @@ test("without the probe the sample has the whole box, in any size", () => {
     assert.equal(head, null);
     assert.equal(pane.width, width - 8);
   }
+});
+
+test("the word at the ring keeps off the spots that are measured", () => {
+  const layout = { pane: { x: 0, y: 0, width: 200, height: 200 }, text: 10 };
+  const ring = { x: 100, y: 100 };
+  assert.deepEqual(wordAtRing(layout, ring, 20, []), { x: 100, y: 75.5, textAnchor: "middle" });
+  // Over the ring stands a spot, then under it too.
+  assert.equal(wordAtRing(layout, ring, 20, [{ x: 104, y: 70 }]).y, 130.5);
+  assert.equal(wordAtRing(layout, ring, 20, [{ x: 104, y: 70 }, { x: 98, y: 128 }]).textAnchor, "end");
+  // At the top of the sample there is no room over it.
+  assert.equal(wordAtRing(layout, { x: 100, y: 25 }, 20, []).y, 55.5);
+  // With spots all round it stands where it always did.
+  assert.equal(wordAtRing(layout, ring, 20, [{ x: 104, y: 70 }, { x: 98, y: 128 }, { x: 70, y: 100 }]).y, 75.5);
 });

@@ -210,6 +210,7 @@
 }
 
 .ended button {
+  white-space: nowrap;
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;

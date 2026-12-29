@@ -101,6 +101,26 @@ export function ringRadius(layout: ProbeLayout, spacingMm: number): number {
   return Math.max(11, LENS_REACH * spacingMm * layout.view.pxPerMm);
 }
 
+/** Where the word at the ring of the next spot stands, by its baseline: over
+ *  the ring, under it or left of it, the first of these that is in the pane and
+ *  not on a spot. On one it would hide the spot's number and its note. */
+export function wordAtRing({ pane, text }: Pick<ProbeLayout, "pane" | "text">, ring: Point, r: number, spots: readonly Point[]): Point & { textAnchor: "middle" | "end" } {
+  const wide = 2.2 * text;
+  const places = [
+    { x: ring.x, y: ring.y - r - text * 0.45, textAnchor: "middle" },
+    { x: ring.x, y: ring.y + r + text * 1.05, textAnchor: "middle" },
+    { x: ring.x - r - text * 0.45, y: ring.y + text * 0.33, textAnchor: "end" },
+  ] as const;
+  const boxOf = ({ x, y, textAnchor }: (typeof places)[number]) => ({ left: textAnchor === "end" ? x - wide : x - wide / 2, top: y - text, right: textAnchor === "end" ? x : x + wide / 2, bottom: y });
+  const inPane = (at: (typeof places)[number]) => boxOf(at).top > pane.y && boxOf(at).left > pane.x;
+  // A spot is its number with a line under it.
+  const free = (at: (typeof places)[number]) => {
+    const { left, top, right, bottom } = boxOf(at);
+    return !spots.some((spot) => right > spot.x - 1.4 * text && left < spot.x + 1.4 * text && bottom > spot.y - 0.8 * text && top < spot.y + 1.8 * text);
+  };
+  return places.find((at) => inPane(at) && free(at)) ?? places.find(inPane) ?? places[1];
+}
+
 /** Sample mm -> magnifier. The array lies level in it whatever its angle on
  *  the sample: the sample turns under the probe. */
 export function intoLens(lens: Lens, probe: Point, angleDeg: number, spacingMm: number): (p: Point) => Point {

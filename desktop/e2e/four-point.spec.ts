@@ -432,6 +432,35 @@ four("a tip off the film keeps Start off", async ({ app, backend, fp }) => {
   await expect(fp.start(1)).not.toHaveAttribute("aria-disabled");
 });
 
+four("a long name leaves what the hands do in sight, and stays in its half of the display", async ({ app, fp, page }) => {
+  await page.setViewportSize({ width: 1024, height: 700 });
+  await app.open({ ...FILM, sample: "Graphene/PEDOT:PSS composite on PET, batch 2026-12-28-B, wafer 13" });
+  await fp.readings(2);
+  await fp.measure(1);
+  const [next, said, drawing] = await Promise.all([
+    app.main.getByRole("button", { name: /^Next film: .*wafer 14$/ }).boundingBox(),
+    app.main.getByText("Output is off. Lift the probe.").boundingBox(),
+    page.getByRole("radiogroup", { name: "Where the spots go" }).boundingBox(),
+  ]);
+  expect(next!.x + next!.width).toBeLessThan(drawing!.x);
+  // Two lines at most: it had one word to a line.
+  expect(said!.width).toBeGreaterThan(4 * said!.height / 2);
+});
+
+four("the word at the next spot is not written over a spot that is measured", async ({ app, fp, page }) => {
+  await app.open(FILM);
+  await fp.film("rectangle", { "Length, along probe": "20", Width: "10" });
+  await fp.readings(2);
+  await page.getByRole("radio", { name: "9 points" }).click();
+  for (const spot of [1, 2, 3]) await fp.measure(spot);
+  // Spot 4 goes over spot 1, close to the upper edge.
+  await expect(app.main.getByText(/Next: Spot 4, 4 of 9, at x 0\.0/)).toBeVisible();
+  const word = (await app.main.getByText("next", { exact: true }).boundingBox())!;
+  const one = (await app.main.getByRole("button", { name: /^Spot 1\b/ }).boundingBox())!;
+  const apart = word.x + word.width <= one.x || one.x + one.width <= word.x || word.y + word.height <= one.y || one.y + one.height <= word.y;
+  expect(apart, JSON.stringify({ word, one })).toBe(true);
+});
+
 four("a thick film on K says what to expect", async ({ app, fp }) => {
   await app.open(FILM);
   await fp.enter("Thickness", "1016");

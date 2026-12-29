@@ -7,7 +7,7 @@ import { positionWords } from "../../instrument/circuit/probeSpots";
 import { nextSample } from "../../lib/nextSample";
 import { useSession } from "../../state/session";
 import { setSampleName } from "../../state/ui";
-import { Key } from "../../ui";
+import { Key, Shortened } from "../../ui";
 import type { FourPoint } from "./useFourPoint";
 import styles from "./fourPoint.module.css";
 
@@ -45,7 +45,11 @@ export function Step({ fp, taken }: { fp: FourPoint; taken: readonly string[] })
 /** On to the film after this one, by the name that follows. */
 function NextFilm({ fp, taken }: { fp: FourPoint; taken: readonly string[] }) {
   const following = nextSample(fp.owner?.sample ?? "", taken);
-  return fp.spots.length > 0 && following !== "" ? <Key onClick={() => setSampleName(following)}>Next film: {following}</Key> : null;
+  return fp.spots.length > 0 && following !== "" ? (
+    <Key aria-label={`Next film: ${following}`} onClick={() => setSampleName(following)}>
+      Next film: <Shortened>{following}</Shortened>
+    </Key>
+  ) : null;
 }
 
 function Line({ now, children, action }: { now: string; children: ReactNode; action?: ReactNode }) {
