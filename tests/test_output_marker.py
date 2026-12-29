@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -212,6 +213,22 @@ class TestTheNextSession:
             with pytest.raises(InstrumentBusy):
                 session.output_checked(ADDRESS)
         assert _reported(session) == [ADDRESS]
+
+    def test_a_person_is_not_refused_for_a_status_being_read(self, crashed, session):
+        """Whoever asks for the status holds the instrument for a moment, to see
+        whether anybody does; in that moment the answer was "in use"."""
+        looking, held = threading.Event(), hold_instrument(ADDRESS)
+
+        def look():
+            with held:
+                looking.set()
+                time.sleep(0.1)
+        looker = threading.Thread(target=look)
+        looker.start()
+        assert looking.wait(5.0)
+        session.output_checked(ADDRESS)
+        looker.join()
+        assert _reported(session) == []
 
 
 class TestOverTheApi:
