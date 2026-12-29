@@ -5,12 +5,10 @@ import { useEffect, useState } from "react";
 import { useApi } from "../../app/AppContext";
 import { offeredNull, shownNull, type CableNull, type NullShown } from "../../lib/cableNull";
 import { reasonText } from "../../lib/apiError";
-import { measureLeads, setCableNull, useCableNull, useMeasuringLeads } from "../../state/cableNull";
+import { measureLeads, NULL_KEY, setCableNull, useCableNull, useMeasuringLeads } from "../../state/cableNull";
 import { useOverrides } from "../../state/overrides";
 import { useUi } from "../../state/ui";
 import type { Run } from "../shared/useRun";
-
-const KEY = "res_cable_null";
 
 export interface Nulling {
   /** The backend can measure one. */
@@ -52,10 +50,7 @@ export function useNulling({ tab: name, onChange, locked }: Pick<Run, "tab" | "o
     if (username === null || amps === null) return;
     setShort(false);
     setProblem(null);
-    measureLeads(api, username, amps).then(
-      (measured) => onChange(KEY, measured.resistance_ohm),
-      (reason: unknown) => setProblem(reasonText(reason)),
-    );
+    measureLeads(api, username, name, amps).catch((reason: unknown) => setProblem(reasonText(reason)));
   };
   return {
     offeredHere: told !== undefined,
@@ -71,7 +66,7 @@ export function useNulling({ tab: name, onChange, locked }: Pick<Run, "tab" | "o
     },
     cancel: () => setShort(false),
     measure,
-    use: (measured) => onChange(KEY, measured.resistance_ohm),
-    clear: () => onChange(KEY, 0),
+    use: (measured) => onChange(NULL_KEY, measured.resistance_ohm),
+    clear: () => onChange(NULL_KEY, 0),
   };
 }

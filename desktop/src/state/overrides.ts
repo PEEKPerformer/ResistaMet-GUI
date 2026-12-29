@@ -7,9 +7,9 @@
 // pick their name must get their own currents and compliance limits, not the
 // ones left on the tab.
 
-import { followingProfile, readTabs, readUntracked, resetToProfile, tabOf, withEdit, withoutEdit, type AllTabs, type Overrides } from "../lib/overridesModel";
+import { followingProfile, readTabs, readUntracked, resetToProfile, tabOf, withEdit, withoutEdit, type AllTabs, type Overrides } from "../lib/overridesModel.ts";
 import { newKeptStore, stored, useStore, useStorePart } from "./store.ts";
-import { getUi, useUi } from "./ui";
+import { getUi, useUi } from "./ui.ts";
 
 const STORAGE_KEY = "resistamet.overrides.v3";
 /** Values without the record of which were edited. The store before that was
@@ -24,7 +24,7 @@ const EMPTY: Overrides = {};
 /** The selected operator's values on a tab; follows a change of operator. */
 export function useOverrides(tab: string): Overrides {
   const user = useUi().username ?? "";
-  return useStorePart(tabs, (all) => tabOf(all, user, tab)?.values ?? EMPTY);
+  return useStorePart(tabs, () => overridesOf(user, tab));
 }
 
 /** Every operator's values on every tab, for Settings to name them. */
@@ -35,10 +35,14 @@ export function giveBack(tab: string, key: string, value: unknown): void {
   tabs.set(withoutEdit(tabs.get(), getUi().username ?? "", tab, key, value));
 }
 
-/** The selected operator changed a value on a tab. */
-export function setOverride(tab: string, key: string, value: unknown): void {
-  tabs.set(withEdit(tabs.get(), getUi().username ?? "", tab, key, value));
+/** The selected operator changed a value on a tab; or `username` did, who may
+ *  not be selected any more. */
+export function setOverride(tab: string, key: string, value: unknown, username = getUi().username ?? ""): void {
+  tabs.set(withEdit(tabs.get(), username, tab, key, value));
 }
+
+/** An operator's values on a tab. */
+export const overridesOf = (username: string, tab: string): Overrides => tabOf(tabs.get(), username, tab)?.values ?? EMPTY;
 
 /** `username`'s profile was read. The name is whose profile it is, not who is
  *  selected: that may have changed while the request was out. */
