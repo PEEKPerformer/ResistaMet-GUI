@@ -35,7 +35,9 @@ test("a mark is made at once and can be labelled afterwards", async ({ app, back
   await page.keyboard.press("l");
   await page.keyboard.type("tip lifted");
   await page.keyboard.press("Enter");
-  await app.measureMore(2);
+  // In the file, not by the count on screen, which is some readings behind: a
+  // label that no reading follows is in the end block and in no row.
+  await expect.poll(async () => (await backend.dataFile("Ada")).rows.some((row) => row.event?.startsWith("tip lifted"))).toBe(true);
   await app.stop();
   await app.expectEnded("user stop");
 
