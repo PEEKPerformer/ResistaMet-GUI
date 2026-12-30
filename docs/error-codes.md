@@ -14,8 +14,8 @@ The instrument keeps its errors, oldest first. Ask with `:SYST:ERR?` until the a
 | **-113** | Undefined header | A command it does not know: a typing error, a space inside the command, or none before the number |
 | **-410** | Query INTERRUPTED | The next command was sent before the last answer was read |
 | **-420** | Query UNTERMINATED | You read, and there was no answer to give: no question was asked, or it was refused. **Look at the error before it**, often -113 |
-| **-221** | Settings conflict | Allowed, but not with the present settings |
-| **-222** | Parameter data out of range | More than the model can do. The old value stays |
+| **-221** | Settings conflict | Allowed, but not with the present settings: often a level above a range that was picked by hand |
+| **-222** | Parameter data out of range | More than the model can do, or a sweep step that does not fit the sweep. The old value stays |
 | **-230** | Data corrupt or stale | Data was asked for that is not there, such as the statistics of an empty buffer |
 | **803** | Not permitted with OUTPUT off | A reading was asked for with the output off. [Often after a switch to 4-wire](#803-after-a-switch-to-4-wire) |
 | **824** | Cannot exceed compliance range | The measuring range is above the one that the limit is in; after a reset the limit is 105 µA. Set the limit first, then the range: `:SENS:CURR:PROT 1E-2`, `:SENS:CURR:RANG 1E-2`. The old range stays |
@@ -35,7 +35,7 @@ One bad command in a line takes the rest of the line with it: after `:SENS:DATE?
 
 Connect the sense leads before `:OUTP ON`. With one off, [the voltage can go above the one you set](safety.md#4-wire-connect-the-sense-leads-first).
 
-**The manual says 802.** In its Table B-1 the numbers from 800 to 809 are one too low: section 18 has their neighbors one higher, and [an instrument answered 803](https://github.com/HuangJunye/GrapheneLab-Measurement-Code/issues/20).
+**The manual says 802.** In its Table B-1 the numbers from 800 to 809 are one too low: section 18 has their neighbors one higher, and our 2400 and 2420 both answer 803.
 
 ## Timeouts { #timeouts }
 

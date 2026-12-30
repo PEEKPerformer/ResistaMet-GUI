@@ -103,7 +103,7 @@ the 100 Ω traces add about 0.15 Ω.
 |---|---|
 | Changing the sense mode turns the output off | p. 2-12 |
 | Changing the terminals turns it off | p. 2-2, for the front-panel key; taken to hold for `:ROUT:TERM` too |
-| `:READ?` with the output off queues 803 "Not permitted with OUTPUT off" and is not answered | p. 17-5 and 18-55 say no reading is made. The number is Table B-1's, whose number column is one row out as printed; that the query times out is an assumption |
+| `:READ?` with the output off queues 803 "Not permitted with OUTPUT off" and is not answered | 2400 and 2420, 2026-12-30. Table B-1 of the manual prints 802 beside it: its number column is one row out |
 
 ### Settings
 
@@ -113,10 +113,10 @@ the 100 Ω traces add about 0.15 Ω.
 | A range is the lowest that takes the value, and reads back as its full scale: 5 V gives `21.00` | 2026-11-16 |
 | A source level is held to the resolution of its range: 695.12829 µA becomes 695.15 µA | 2026-11-16; the other ranges from the specification sheets |
 | A value beyond the model's limits is refused with −222 and the old one stays | 2026-11-16; other models' limits from their sheets |
-| A level above a range picked by hand is refused | p. 18-78; that the number is −222 is an assumption |
+| A level above a range picked by hand is refused with −221 | p. 18-78; 2400 and 2420, 2026-12-30 |
 | A sweep keeps its number of points and derives the step: 0.3 V over 0 to 1 V becomes 4 points, 0.3333 V apart. A step away from the stop value is refused with −222 | 2026-11-16 |
 | A sweep's levels are held to the resolution of one range (`BEST`), of the best range for each (`AUTO`), or of the present range, which they then do not pass (`FIXed`) | p. 18-83 |
-| A step larger than the sweep is refused with −221 | p. 18-88 |
+| A step larger than the sweep, or of 0, is refused with −222 | 2400 and 2420, 2026-12-30. The manual says −221 (p. 18-88) |
 | `:SOUR:DEL` turns auto delay off, and auto delay replaces the delay with 1 ms | 2026-11-16 |
 | After a query that was given up nothing is answered until a device clear; `*CLS` does not help. The clear changes no setting and leaves the output on | 2400, 2026-12-28 |
 | After a reading with offset compensation `:SOUR:CURR?` answers 0 until a level is sent, and the readings go on at the level that was sent | 2400, 2026-12-28 |

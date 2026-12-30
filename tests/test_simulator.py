@@ -104,7 +104,7 @@ class TestLevelsAndRanges:
     def test_a_level_above_a_range_picked_by_hand_is_refused(self, fake_instrument):
         """Manual 18-78: on the 2 V range the amplitude cannot be set to 3 V."""
         _send(fake_instrument, ':SOUR:VOLT:RANG 2', ':SOUR:VOLT 1', ':SOUR:VOLT 3')
-        assert _errors(fake_instrument) == [-222]
+        assert _errors(fake_instrument) == [-221]
         assert fake_instrument.query(':SOUR:VOLT?') == '1.000000E+00'
 
     @pytest.mark.parametrize('header', [':TRIG:COUN', ':SYST:LFR', ':SOUR:VOLT', ':SOUR:VOLT:STEP'])
@@ -115,10 +115,11 @@ class TestLevelsAndRanges:
         assert _errors(fake_instrument) == [-222]
         assert fake_instrument.query(header + '?') == before
 
-    def test_a_step_larger_than_the_sweep_is_a_conflict(self, fake_instrument):
-        """Manual 18-88."""
-        _send(fake_instrument, ':SOUR:VOLT:STOP 1', ':SOUR:VOLT:STEP 1.5')
-        assert _errors(fake_instrument) == [-221]
+    @pytest.mark.parametrize('step', ['1.5', '0', '-0.1'])
+    def test_a_step_that_does_not_fit_the_sweep_is_refused(self, fake_instrument, step):
+        """-222 on a 2400 and a 2420, 2026-12-30, where the manual has -221 (18-88)."""
+        _send(fake_instrument, ':SOUR:VOLT:STOP 1', f':SOUR:VOLT:STEP {step}')
+        assert _errors(fake_instrument) == [-222]
         assert fake_instrument.query(':SOUR:SWE:POIN?') == '2500'
 
     def test_functions_add_up_until_concurrent_measurement_is_turned_off(self, fake_instrument):
@@ -519,7 +520,7 @@ class TestTheEventRegister:
         assert dev.query(':SENS:FUNC?') == '"CURR:DC"'
         assert dev.query(':SOUR:VOLT:RANG:AUTO?') == '0'
         dev.write(':SOUR:VOLT 3')                  # 1 V had put it on the 2 V range
-        assert _errors(dev) == [-222]
+        assert _errors(dev) == [-221]
 
     @pytest.mark.parametrize('commands, bit', [
         (['*OPC'], COMPLETE), ([':NOT:A:COMMAND 1'], COMMAND_ERROR),
