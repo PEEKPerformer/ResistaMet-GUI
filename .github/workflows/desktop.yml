@@ -421,13 +421,73 @@ jobs:
             desktop/test-results-installed
           if-no-files-found: ignore
 
+  installed-linux:
+    # The oldest Ubuntu it is for and the newest, with X11 and with Wayland, and
+    # other distributions from their own images. In an image there is no systemd
+    # and no udev running: what is seen there is that the app has all it needs.
+    name: Install it, use it, remove it (${{ matrix.package }} on ${{ matrix.on }})
+    needs: build
+    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
+    container:
+      image: ${{ matrix.image }}
+      # An AppImage mounts itself.
+      options: --privileged
+    timeout-minutes: 30
+    # Arch is another one every day, and no release waits for it.
+    continue-on-error: ${{ matrix.on == 'Arch' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {package: deb, on: Ubuntu 22.04, os: ubuntu-22.04}
+          - {package: deb, on: Ubuntu 24.04, os: ubuntu-24.04}
+          - {package: deb, on: Ubuntu 26.04 with Wayland, os: ubuntu-26.04, screen: --wayland}
+          - {package: deb, on: Debian 12, image: "debian:12"}
+          - {package: deb, on: Debian 13, image: "debian:13"}
+          - {package: AppImage, on: Ubuntu 22.04, os: ubuntu-22.04}
+          - {package: AppImage, on: Ubuntu 26.04 with Wayland, os: ubuntu-26.04, screen: --wayland}
+          - {package: AppImage, on: Fedora 45, image: "fedora:45"}
+          - {package: AppImage, on: openSUSE Leap 16.1, image: "opensuse/leap:16.1"}
+          - {package: AppImage, on: Arch, image: "archlinux:latest"}
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download the packages
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: resistamet-desktop-ubuntu-22.04
+          path: bundles
+
+      - name: Download the driver of the WebKitGTK in the AppImage
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: webkitwebdriver
+          path: driver
+
+      - name: Install it, use it, remove it
+        shell: bash
+        run: desktop/e2e/installed/linux.sh bundles/*/*.${{ matrix.package }} driver/WebKitWebDriver shots ${{ matrix.screen }}
+
+      - name: Upload the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: installed-linux-${{ matrix.package }}-${{ matrix.on }}
+          path: shots
+          if-no-files-found: ignore
+
   attach:
     name: Attach the bundles to the release
     # The only job with a token that can write, and it runs nothing from the
     # repository: no checkout, no dependency install, no build. It takes the
     # bundles the build jobs uploaded and hands them to gh. All three platforms
     # must have built; a release never gets some of its bundles.
-    needs: [build, installed]
+    needs: [build, installed, installed-linux]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
