@@ -15,7 +15,7 @@ Measure resistance, I-V curves and sheet resistance with a Keithley 2400 or 2420
 
 *A film at five spots. All pictures here show a simulated instrument.*
 
-**[Install the app](installation.md)**, then make [the first measurement](quickstart.md). It takes ten minutes, also [without an instrument](quickstart.md#without-an-instrument). Read [Safety](safety.md) before you connect a sample.
+**[Try it in the browser with a simulated Keithley 2420](https://bfer.land/ResistaMet-GUI/demo/)**, or **[install the app](installation.md)** and make [the first measurement](quickstart.md). It takes ten minutes, also [without an instrument](quickstart.md#without-an-instrument). Read [Safety](safety.md) before you connect a sample.
 
 | You want | Go to |
 |---|---|

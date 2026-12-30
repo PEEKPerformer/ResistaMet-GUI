@@ -14,6 +14,7 @@ on:
       - docs-theme/**
       - mkdocs.yml
       - tools/check_docs_search.mjs
+      - web-demo/**
       - .github/workflows/docs.yml
   pull_request:
     paths:
@@ -21,6 +22,7 @@ on:
       - docs-theme/**
       - mkdocs.yml
       - tools/check_docs_search.mjs
+      - web-demo/**
       - .github/workflows/docs.yml
   workflow_dispatch:
 
@@ -51,6 +53,30 @@ jobs:
 
       - name: Check that the search leads to the right pages
         run: node tools/check_docs_search.mjs site
+
+      # The demo at /demo/: the window and the backend of the release named in
+      # web-demo/RELEASE, in a browser tab (web-demo/README.md).
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Test the samples of the demo
+        run: |
+          pip install -e ".[dev]"
+          python -m pytest web-demo/tests -q -o addopts=
+
+      - name: Build the demo
+        run: |
+          git worktree add ../release "$(cat web-demo/RELEASE)"
+          npm ci --prefix web-demo --ignore-scripts
+          RESISTAMET_SOURCE="$(cd ../release && pwd)" node web-demo/build.mjs
+
+      - name: Go through the demo as a visitor
+        run: |
+          npm ci --prefix desktop --ignore-scripts
+          (cd desktop && npx playwright install --with-deps chromium)
+          node web-demo/tests/tab.mjs chromium
+          cp -R web-demo/dist site/demo
 
       - name: Upload built site as Pages artifact
         if: github.event_name != 'pull_request'
