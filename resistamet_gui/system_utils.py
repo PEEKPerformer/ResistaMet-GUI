@@ -6,10 +6,12 @@ preventing sleep during long measurements.
 """
 
 import logging
+import os
 import platform
 import subprocess
+import sys
 from pathlib import Path
-from typing import Optional
+from typing import Dict, Optional
 
 logger = logging.getLogger(__name__)
 
@@ -18,6 +20,37 @@ PLATFORM = platform.system().lower()
 IS_MACOS = PLATFORM == 'darwin'
 IS_WINDOWS = PLATFORM == 'windows'
 IS_LINUX = PLATFORM == 'linux'
+
+
+def host_environment() -> Dict[str, str]:
+    """The environment for a program of this computer that the app starts.
+
+    On Linux the frozen backend finds its own libraries first, and in an
+    AppImage so does everything the window starts. A file manager that inherits
+    that loads the app's libraries in place of its own, and may not start.
+    """
+    env = dict(os.environ)
+    if not IS_LINUX or not getattr(sys, 'frozen', False):
+        return env
+    # PyInstaller's start-up code notes there what it is about, and keeps what
+    # was there before it.
+    for name in [name for name in env if name.startswith('_PYI_')]:
+        del env[name]
+    before = env.pop('LD_LIBRARY_PATH_ORIG', None)
+    env.pop('LD_LIBRARY_PATH', None)
+    if before:
+        env['LD_LIBRARY_PATH'] = before
+    appdir = env.get('APPDIR')
+    if appdir:
+        for name in ('APPDIR', 'APPIMAGE', 'ARGV0', 'OWD', 'GTK_THEME'):
+            env.pop(name, None)
+        for name, value in list(env.items()):
+            if appdir in value:
+                parts = [part for part in value.split(':') if part and not part.startswith(appdir)]
+                env.pop(name)
+                if parts:
+                    env[name] = ':'.join(parts)
+    return env
 
 
 class SleepInhibitor:
@@ -155,7 +188,7 @@ def show_in_file_manager(path: Path) -> None:
     else:
         command = ['xdg-open', str(path.parent)]
     process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                               stderr=subprocess.DEVNULL)
+                               stderr=subprocess.DEVNULL, env=host_environment())
     try:
         code = process.wait(_SHOW_TIMEOUT_S)
     except subprocess.TimeoutExpired:

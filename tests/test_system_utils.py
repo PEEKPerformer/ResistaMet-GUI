@@ -3,6 +3,9 @@ Unit tests for system utilities.
 
 """
 
+import os
+import sys
+
 import pytest
 from unittest.mock import patch, MagicMock
 
@@ -100,6 +103,48 @@ class TestMacOSInhibitor:
             # Verify caffeinate is called
             call_args = mock_popen.call_args[0][0]
             assert 'caffeinate' in call_args
+
+
+class TestHostEnvironment:
+    """What a program of the computer gets from the frozen backend."""
+
+    @pytest.fixture
+    def frozen(self, monkeypatch):
+        monkeypatch.setattr(system_utils, 'IS_LINUX', True)
+        monkeypatch.setattr(sys, 'frozen', True, raising=False)
+        monkeypatch.setattr(os, 'environ', {'PATH': '/usr/bin', 'HOME': '/home/ada'})
+        return os.environ
+
+    @staticmethod
+    def _given():
+        env = system_utils.host_environment()
+        env.pop('PYTEST_CURRENT_TEST', None)
+        return env
+
+    def test_without_the_libraries_of_the_app(self, frozen):
+        frozen.update(LD_LIBRARY_PATH='/usr/lib/resistamet/resistamet-api/_internal',
+                      _PYI_ARCHIVE_FILE='/usr/lib/resistamet/resistamet-api/resistamet-api')
+        assert self._given() == {'PATH': '/usr/bin', 'HOME': '/home/ada'}
+
+    def test_with_the_ones_this_account_had(self, frozen):
+        frozen.update(LD_LIBRARY_PATH='/app:/opt/lib', LD_LIBRARY_PATH_ORIG='/opt/lib')
+        assert self._given()['LD_LIBRARY_PATH'] == '/opt/lib'
+
+    def test_without_what_an_appimage_adds(self, frozen):
+        # As the AppRun of Tauri's AppImage and its GTK hook set them.
+        there = '/tmp/.mount_resistAbCdEf'
+        frozen.update(
+            APPDIR=there, APPIMAGE='/home/ada/resistamet.AppImage', ARGV0='resistamet.AppImage',
+            LD_LIBRARY_PATH=f'{there}/_internal:{there}/usr/lib', LD_LIBRARY_PATH_ORIG=f'{there}/usr/lib/:',
+            PATH=f'{there}/usr/bin/:/usr/bin', XDG_DATA_DIRS=f'{there}/usr/share:/usr/share:',
+            GTK_PATH=f'{there}//usr/lib/gtk-3.0', GTK_THEME='Adwaita:dark')
+        assert self._given() == {
+            'PATH': '/usr/bin', 'HOME': '/home/ada', 'XDG_DATA_DIRS': '/usr/share'}
+
+    def test_from_the_source_as_it_is(self, monkeypatch):
+        monkeypatch.setattr(system_utils, 'IS_LINUX', True)
+        monkeypatch.setenv('LD_LIBRARY_PATH', '/opt/lib')
+        assert system_utils.host_environment() == dict(os.environ)
 
 
 class TestWindowsInhibitor:
