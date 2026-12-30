@@ -566,6 +566,16 @@ class TestWhatATestCanDoToIt:
         _source_i(fake_instrument, 1e-3, limit=20)
         assert fake_instrument.query(':SENS:VOLT:PROT?') == '2.000000E+00'
 
+    def test_a_refused_command_queues_its_error_and_changes_nothing(self, fake_instrument):
+        dev = fake_instrument
+        dev.refuse(':SYST:AZER:STAT ONCE')
+        dev.refuse(':SYST:RSEN', -222)
+        _send(dev, ':SYST:AZER:STAT ONCE', ':SYST:RSEN ON')
+        assert (dev.query(':SYST:AZER:STAT?'), dev.query(':SYST:RSEN?')) == ('1', '0')
+        assert _errors(dev) == [-113, -222]
+        dev.write(':SYST:AZER:STAT OFF')
+        assert dev.query(':SYST:AZER:STAT?') == '0' and _errors(dev) == []
+
     def test_an_instrument_can_be_set_up_before_the_run_opens_it(self):
         rm = FakeResourceManager(lead_resistance_ohms=2.0)
         rm.on_open = lambda dev: dev.set_terminals('REAR')

@@ -356,6 +356,7 @@ class FakeKeithley:
         self._link_error: Optional[BaseException] = None
         self._faults: deque = deque()               # one per coming query, None for no fault
         self._ignored: set[str] = set()
+        self._refusals: dict[str, int] = {}
         self._coerced: dict[str, str] = {}
 
         # Last-issued command (handy in tests)
@@ -465,6 +466,10 @@ class FakeKeithley:
         """
         self._ignored.add(command.upper())
 
+    def refuse(self, command: str, code: int = -113) -> None:
+        """Queue error ``code`` at a write, and change nothing. ``command``: as for ``ignore``."""
+        self._refusals[command.upper()] = code
+
     def coerce(self, header: str, argument) -> None:
         """Take every write of ``header`` as if it had said ``argument``."""
         self._coerced[header.upper()] = str(argument)
@@ -483,6 +488,9 @@ class FakeKeithley:
             return
         argument = self._coerced.get(header, argument)
         try:
+            code = self._refusals.get(cmd.upper(), self._refusals.get(header))
+            if code is not None:
+                raise _Refused(code)
             if header == "*RST":
                 self._reset()
             elif header == "*CLS":

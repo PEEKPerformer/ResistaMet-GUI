@@ -192,6 +192,7 @@ the same instrument as it was left: an output left on by a crash is still on.
 | `press_local()`, `set_terminals('REAR')`, `power_cycle()` | What a person at the front panel can do. LOCAL ends a sweep setup, turns source auto range off and concurrent measurement on, and leaves the output as it is (p. 14-3, 18-73). |
 | `drop_link()`, `restore_link()` | The cable; the output stays as it was |
 | `ignore(':SYST:RSEN')`, `ignore(':OUTP OFF')` | A setting, or one command, that is accepted and does nothing |
+| `refuse(':SYST:AZER:STAT ONCE')`, `refuse(':ROUT:TERM', -222)` | A command, or a setting, that is refused: it queues an error, −113 unless another is given, and changes nothing |
 | `coerce(':SOUR:CURR', 2e-3)` | A setting that takes another value than the one sent |
 | `over_range = True` | Readings of 9.9E37 with bit 0, until it is cleared |
 | `fail_next_query(n)` | Queries that raise |
