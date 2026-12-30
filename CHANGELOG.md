@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### For developers
 
+- **The simulator refuses with the numbers of real instruments.** A level above a range picked by hand is −221 and a sweep step that does not fit the sweep −222, as a 2400 and a 2420 answered; it had them the other way round, after the manual.
 - **`scripts/community_capture.py` records everything an instrument says of itself**, for models and firmware we do not have. It used to take four short readings on one of three resistors. Now it writes down every setting with its default and limits, the ranges, what is refused, and times; and, with any resistor from 1 Ω to 10 MΩ or with bare terminals, each range both ways, noise, limits, sweeps, the filter and drift. It also runs with the output off, and can send the record itself, without an account. [What it records](docs/sim_fidelity.md#community-cross-model-submissions)
 
 ## [2.0.0] - 2026-12-30

@@ -563,29 +563,27 @@ class FakeKeithley:
         """The level the source can set nearest to ``value``, on its present range.
 
         Auto range moves to the best range first. A range picked by hand does
-        not, and refuses a level above it (manual 18-78; the error number is
-        the one a level beyond the model gets).
+        not, and refuses a level above it as a conflict (manual 18-78; 2400 and
+        2420, 2026-12-30). Beyond the model it is refused before, as -222.
         """
         unit, range_key = _SETTINGS[header].limits, _key(header) + "_rang"
         best = self._range_for(unit, value)
         if self.state[range_key + "_auto"]:
             self.state[range_key] = best.full_scale
         elif best.full_scale > self.state[range_key]:
-            raise _Refused(-222)
+            raise _Refused(-221)
         resolution = self._range_for(unit, self.state[range_key]).resolution
         return round(value / resolution) * resolution
 
     def _set_step(self, header: str, step: float) -> None:
         """Turn a step into a number of points, which is what is kept.
 
-        0.3 over 0 to 1 V became 4 points, 0.3333 V apart, and a step away
-        from the stop value was refused, on the bench.
+        0.3 over 0 to 1 V became 4 points, 0.3333 V apart, and a step of 0, away
+        from the stop value or larger than the sweep was refused, on the bench.
         """
         span = self._span(header)
-        if step * span < 0:
+        if step * span <= 0 or abs(step) > abs(span):
             raise _Refused(-222)
-        if step == 0 or abs(step) > abs(span):
-            raise _Refused(-221)                       # manual 18-88
         points = round(span / step) + 1
         if points > 2500:
             raise _Refused(-222)
