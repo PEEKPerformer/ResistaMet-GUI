@@ -22,7 +22,7 @@ What it does:
     4. With a DUT, runs a polarity sanity check — refuses to capture if the
        magnitude is wrong.
     5. Captures, with the output off: the defaults after *RST, two documented
-       quirks, and each mode's configuration with the error queue read after
+       quirks, the auto-zero settings, and each mode's configuration with the error queue read after
        every command. This much needs nothing wired (--dut none).
     6. With a DUT, captures the same configurations with the output on and a
        few readings.
@@ -63,8 +63,8 @@ except ImportError:
 
 #: Raised when the trace files gain a field or the scenarios change, so a
 #: reader can tell what a file does and does not record. 1 (unmarked) did
-#: not record the error queue or the command set.
-CAPTURE_VERSION = 2
+#: not record the error queue or the command set; 2 did not try auto zero.
+CAPTURE_VERSION = 3
 
 #: ``--dut`` value for a capture with nothing wired.
 NO_DUT = "none"
@@ -452,6 +452,15 @@ def _quirk_form_elem(t: _Tracer) -> None:
     t.query(":FORM:ELEM?")
 
 
+def _auto_zero(t: _Tracer) -> None:
+    """Every auto-zero setting, each with its refusal and what is set then."""
+    t.query(":SYST:AZER:STAT?")
+    for setting in ("OFF", "ON", "ONCE"):
+        t.write(f":SYST:AZER:STAT {setting}")
+        _read_errors(t)
+        t.query(":SYST:AZER:STAT?")
+
+
 def _baseline_reset(t: _Tracer) -> None:
     for q in (":SYST:LFR?", ":SYST:RSEN?", ":SENS:FUNC?", ":SENS:FUNC:CONC?",
               ":SENS:RES:MODE?", ":SOUR:FUNC?", ":SOUR:VOLT?", ":SOUR:CURR?",
@@ -476,6 +485,10 @@ def scenarios(dut: Optional[float]) -> list:
          "Documented quirk: FORM:ELEM argument order is silently re-ordered "
          "to canonical VOLT,CURR,RES,TIME,STAT.",
          _quirk_form_elem),
+        ("auto_zero_settings",
+         "Auto zero off, on and once, with the output off. Firmware C17 of a 2410 "
+         "is reported to refuse ONCE.",
+         _auto_zero),
     ]
     for mode in modes:
         plan.append((

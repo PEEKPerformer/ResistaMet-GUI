@@ -133,7 +133,20 @@ class TestWithNothingWired:
         assert {"accepts_resistance_4wire", "accepts_source_v", "accepts_source_i",
                 "accepts_compliance_v_in_compliance", "accepts_source_v_low_limit",
                 "baseline_reset_state", "quirk_auto_ohms_rejects_source",
-                "quirk_form_elem_canonical_order"} == set(traces)
+                "quirk_form_elem_canonical_order", "auto_zero_settings"} == set(traces)
+
+    def test_firmware_without_auto_zero_once_is_told_apart(
+            self, script, monkeypatch, tmp_path):
+        """A 2410 with firmware C17 is reported to refuse it."""
+        class Older(RefusesCommand):
+            refused = ":SYST:AZER:STAT ONCE"
+
+        _, traces = run(script, monkeypatch, Older(model="2410"), tmp_path, "--dut", "none")
+        events = traces["auto_zero_settings"].events
+        at = [ev.cmd for ev in events].index(":SYST:AZER:STAT ONCE")
+        assert events[at + 1].response == '-113,"Undefined header"'
+        # The setting before it stays.
+        assert (events[at + 3].cmd, events[at + 3].response) == (":SYST:AZER:STAT?", "1")
 
     def test_every_configuration_command_is_followed_by_the_error_queue(
             self, script, monkeypatch, tmp_path):
