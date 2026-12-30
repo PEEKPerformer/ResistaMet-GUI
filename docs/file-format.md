@@ -109,6 +109,7 @@ An HDF5 run is a CSV until it ends. If it cannot be converted or compressed, the
 | `mode` | `resistance`, `source_v`, `source_i`, `four_point`, `sweep`, `vdp` |
 | `started_at` | Local time with its offset from UTC, ISO 8601 |
 | `software_version`, `software_commit`, `software_modified` | What wrote the file, the commit it was built from (or `unknown`), and whether the code had been changed since |
+| `software_citation` | How to cite ResistaMet, from 2.0.1. The [DOI](citation.md) stands for all versions |
 | `simulated` | `true` for a simulated instrument. Absent from a measurement |
 | `instrument`, `gpib_address` | The reply to `*IDN?`, and the address |
 | `line_frequency_hz` | The mains, as the instrument says it. Empty for van der Pauw, or when it did not answer |

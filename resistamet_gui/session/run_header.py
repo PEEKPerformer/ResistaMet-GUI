@@ -14,6 +14,7 @@ from ..accuracy import range_holding
 from ..build_info import build_info
 from ..calculations import four_point_method
 from ..calculations_sweep import points_one_way
+from ..constants import CITATION
 from ..data_export import (AUX_LOG_MODES, _format_scalar, cable_null_in_force,
                            effective_filter_type, why_not_moving)
 from ..simulator import is_simulating
@@ -293,6 +294,7 @@ def build_metadata(
         'mode': mode,
         'started_at': local_time(start_time and start_time.timestamp()),
         'software_version': build.version,
+        'software_citation': CITATION.format(version=build.version),
         'software_commit': build.commit,
         'software_modified': build.dirty,
         'instrument': instrument_idn,

@@ -2,6 +2,8 @@
 __version__ = "2.0.0"
 __original_version__ = "0.9.2"
 __author__ = "Brenden Ferland"
+#: The line in every data file. The DOI stands for all versions.
+CITATION = "Ferland, B., ResistaMet {version}, https://doi.org/10.5281/zenodo.19919751"
 
 # Configuration file
 CONFIG_FILE = "config.json"

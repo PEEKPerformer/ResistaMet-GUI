@@ -348,6 +348,8 @@ class TestWhereAndWhen:
             meta = parse_metadata(_run(mode, _profile(tmp_path)))
             assert (meta['software_version'], meta['software_commit'], meta['software_modified']) == (
                 9.9, 'abc123', True)
+            assert meta['software_citation'] == (
+                'Ferland, B., ResistaMet 9.9, https://doi.org/10.5281/zenodo.19919751')
             assert meta['line_frequency_hz'] == line_hz
             assert meta.get('uncertainty.accuracy_table') == table
             assert 'k = 1' in meta['uncertainty.basis'] and meta['uncertainty.not_included']

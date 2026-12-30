@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **One line on how to cite ResistaMet** is in the header of every data file: `software_citation`, below `software_version`.
+
 ### Fixed
 
 - **An instrument that refuses auto zero Once can be measured with.** A 2410 with firmware C17 is reported to refuse the command, and no run would have started on it but four-point and van der Pauw: *The instrument refused a setting*. The run now goes on with auto zero On, says so, and its file has `auto_zero: on` and the refused `once` under `not_used`. Readings take up to three times as long. Tried in the simulator only. For instruments that take the command nothing changes.
