@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { lastRunOf } from "./lastRun.ts";
 
-// The header keys as docs/outputs.md lists them.
+// The header keys as docs/file-format.md lists them.
 const RESISTANCE = { "params.test_current_A": 1e-3, "params.voltage_compliance_V": 5, "params.auto_range": false };
 
 test("the last run is what its file says it asked and found", () => {

@@ -99,7 +99,7 @@ class TestALateCurrent:
     def test_the_opened_run_has_the_corrected_mean_and_where_to_read_on(self):
         assert fault(four_point(0.5, 0.8, 1))['explained'] == (
             'With the current that was set, 2 mA, the mean sheet resistance is 45.32 Ω/sq '
-            '(see "Coming from version 1" in the documentation).')
+            '(see "Which old data to correct" in the documentation).')
 
     def test_from_a_higher_level_it_reads_low(self):
         """22.66 and 45.32: 33.99, a quarter under."""

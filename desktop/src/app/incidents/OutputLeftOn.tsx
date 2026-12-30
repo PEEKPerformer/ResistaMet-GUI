@@ -1,16 +1,18 @@
 // An output that was turned on and never read back off: its run lost the link,
 // or the program that ran it died, this one or another. The backend remembers
 // it over a crash and lists it until the instrument or a person says that it
-// is off (docs/api.md, An output left on). Or one that was on when it was asked,
+// is off (docs/api-reference.md, An output left on). Or one that was on when it was asked,
 // by a hand at the front panel or by another program.
 
 import { useState } from "react";
 import type { OutputInDoubt } from "../../generated/session";
 import { reasonText } from "../../lib/apiError";
+import { HELP } from "../../lib/documentation";
 import { clockTime } from "../../lib/format";
 import { setIdentifiedInstrument } from "../../state/session";
 import { Key, Notice } from "../../ui";
 import { useApi } from "../AppContext";
+import { DocumentationLink } from "../DocumentationLink";
 
 export function OutputLeftOn({ address, since }: OutputInDoubt) {
   const api = useApi();
@@ -51,7 +53,8 @@ export function OutputLeftOn({ address, since }: OutputInDoubt) {
         </>
       }
     >
-      {error ?? (since === null ? "It is not known what turned it on." : `Turned on ${when(since)} and never read back off.`)}
+      {error ?? (since === null ? "It is not known what turned it on." : `Turned on ${when(since)} and never read back off.`)}{" "}
+      <DocumentationLink place={HELP.outputLeftOn}>What to do</DocumentationLink>
     </Notice>
   );
 }

@@ -1,7 +1,7 @@
 // What the "Allow AI agents" switch cannot say by itself. The switch is the
 // stored setting; GET /agents is what is in force, and the two differ when
 // the backend was started with --allow-agents or another backend holds the
-// agents' connection file (docs/api.md, Agent access).
+// agents' connection file (docs/api-reference.md, Agent access).
 
 /** What was in force, asked while `stored` was the saved allow_agents. */
 export interface InForce {

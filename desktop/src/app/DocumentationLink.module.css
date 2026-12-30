@@ -1,0 +1,14 @@
+.link {
+  border-radius: 3px;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+/* To be typed, or copied, where the browser did not open. */
+.address {
+  overflow-wrap: anywhere;
+  user-select: text;
+}

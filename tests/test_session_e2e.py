@@ -255,7 +255,7 @@ class TestFiles:
             pytest.approx([v / DUT_OHMS for v in volts], abs=1e-5)
 
 
-#: The documented columns of each mode that samples (docs/outputs.md), written
+#: The documented columns of each mode that samples (docs/file-format.md), written
 #: out here rather than read from ``get_column_config``, which writes them, and
 #: what each holds for the profile's defaults on 100 ohm. None: any value > 0.
 DOCUMENTED_COLUMNS = {

@@ -236,7 +236,7 @@ test("an old run whose current was recorded late says how far it is off and what
   await run(page, "old film").click();
   await expect(card(page)).toContainText("68 ± 23 Ω/sq");
   await expect(card(page)).toContainText("With the current that was set, 2 mA, the mean sheet resistance is 45.32 Ω/sq");
-  await expect(card(page)).toContainText("Coming from version 1");
+  await expect(card(page)).toContainText("Which old data to correct");
 });
 
 test("looking, comparing and exporting change nothing in the data folder", async ({ app, backend, page }) => {

@@ -1,6 +1,6 @@
 // A run that did not end as it should, in words: what happened, what to check
 // next, and what is kept. The backend's own sentences where it sends them;
-// here are only the names of its end reasons (docs/api.md, run_ended).
+// here are only the names of its end reasons (docs/api-reference.md, Why a run ended).
 
 import type { ConnectionDiagnosis } from "../generated/events";
 import { grouped } from "./continuous/figures.ts";

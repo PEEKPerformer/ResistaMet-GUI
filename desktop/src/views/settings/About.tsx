@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { version } from "../../../package.json";
 import { useApi } from "../../app/AppContext";
+import { DocumentationLink } from "../../app/DocumentationLink";
 import type { Health } from "../../generated/session";
 import { buildText, citation, COPYRIGHT, LICENCE, REPOSITORY, TYPEFACE } from "../../lib/about";
 import { inTauri, invokeShell } from "../../shell/tauri";
@@ -25,6 +26,9 @@ export function About() {
         <Fact label="Commit" value={health ? buildText(health) : "not known"} />
         <Fact label="Logs" value={logs ?? "in the terminal the backend was started from"} />
       </dl>
+      <p>
+        <DocumentationLink>Documentation</DocumentationLink>
+      </p>
       <Group title="To cite">
         <div className={styles.line}>
           <p className={styles.cite}>{cite}</p>

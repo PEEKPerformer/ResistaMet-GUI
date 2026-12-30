@@ -137,3 +137,30 @@ test("a simulated instrument is called so on every view", async ({ app, backend,
   await app.goTo("Results");
   await expect(app.rail).toContainText("Simulated");
 });
+
+test("the documentation opens in the person's browser, and the window stays where it is", async ({ app, backend, page, context }) => {
+  const opened: string[] = [];
+  let broken = false;
+  await DesktopShell.around(page, backend, {
+    open_documentation: ({ place }) => {
+      if (broken) throw new Error("no browser");
+      opened.push(place);
+    },
+  });
+  await backend.addOperator("Ada");
+  await backend.call("PATCH", "/profiles/Ada", { measurement: { gpib_address: "GPIB0::5::INSTR" } });
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await app.runBar.getByRole("button", { name: "What to check" }).click();
+  await app.main.getByRole("link", { name: "What to do" }).click();
+  await expect.poll(() => opened).toEqual(["troubleshooting/#what-a-failed-connection-says"]);
+
+  await app.openSettings("About");
+  await app.main.getByRole("link", { name: "Documentation" }).click();
+  await expect.poll(() => opened.at(-1)).toBe("");
+  // Where no browser opens, the address can be typed into one.
+  broken = true;
+  await app.main.getByRole("link", { name: "Documentation" }).click();
+  await expect(app.main).toContainText("The browser did not open: https://bfer.land/ResistaMet-GUI/");
+  expect(context.pages()).toHaveLength(1);
+  expect(page.url()).toContain("localhost:1420");
+});

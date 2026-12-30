@@ -3,7 +3,7 @@
 A file says what its run wrote, and its number stays that. Three faults of
 version 1 can be told from the file itself, and whoever reads the number has to
 be told with it. How each came about, and what to do with such data, is on the
-page "Coming from version 1" of the documentation.
+page "Which old data to correct" of the documentation (docs/old-data.md).
 """
 import re
 from typing import Any, Mapping, NamedTuple, Optional, Sequence
@@ -11,7 +11,7 @@ from typing import Any, Mapping, NamedTuple, Optional, Sequence
 from ..formatting import format_current, format_resistance
 from .run_statistics import NOT_IN_COMPLIANCE, Running, number
 
-_PAGE = '(see "Coming from version 1" in the documentation)'
+_PAGE = '(see "Which old data to correct" in the documentation)'
 
 #: A mean that a late current puts off by less is not said to be, in percent.
 #: The instrument sends the level that was set back to the last digit of its

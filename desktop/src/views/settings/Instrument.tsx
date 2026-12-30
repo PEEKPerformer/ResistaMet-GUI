@@ -6,8 +6,10 @@
 
 import { useState } from "react";
 import { useApi } from "../../app/AppContext";
+import { DocumentationLink } from "../../app/DocumentationLink";
 import { useKept } from "../../components/plot/useRemembered";
 import type { Mode } from "../../generated/settings";
+import { HELP } from "../../lib/documentation";
 import { MODE_LABEL } from "../../lib/fields";
 import { WIRING } from "../../lib/profileFields";
 import { sideOf, terminalsOf } from "../../lib/terminals";
@@ -246,7 +248,9 @@ const reachOf =
 export function Fault({ diagnosis }: { diagnosis: ConnectionDiagnosis }) {
   return (
     <Notice tone="attention" title={diagnosis.title}>
-      <p>{diagnosis.next_step}</p>
+      <p>
+        {diagnosis.next_step} <DocumentationLink place={HELP.notReached}>What to do</DocumentationLink>
+      </p>
       {diagnosis.identity ? <p className={styles.quiet}>It answered: {diagnosis.identity}</p> : null}
     </Notice>
   );

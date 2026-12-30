@@ -21,6 +21,11 @@ test("an output left on by a crash is said on every view, and Identify turns it 
     await expect(app.main.getByRole("alert")).toContainText(LEFT_ON);
     await expect(app.runBar).toContainText("Unknown");
   }
+  // In a plain browser it is a link like any other.
+  await expect(app.main.getByRole("alert").getByRole("link", { name: "What to do" })).toHaveAttribute(
+    "href",
+    "https://bfer.land/ResistaMet-GUI/troubleshooting/#the-output-may-still-be-on",
+  );
   await app.main.getByRole("button", { name: "Turn it off" }).click();
   await expect(app.main).not.toContainText(LEFT_ON);
   await expect(app.runBar).toContainText(/Output, read back \d/);

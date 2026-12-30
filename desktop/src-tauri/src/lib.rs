@@ -6,6 +6,7 @@
 mod backend;
 mod close;
 mod data_folder;
+mod documentation;
 mod logs;
 #[cfg(target_os = "macos")]
 mod menu;
@@ -212,6 +213,12 @@ fn log_folder(app: AppHandle) -> Result<String, String> {
     app.path().app_log_dir().map(|dir| shown(&dir)).map_err(|e| format!("no app log dir: {e}"))
 }
 
+/// Open a page of the documentation in the person's browser.
+#[tauri::command]
+fn open_documentation(place: String) -> Result<(), String> {
+    documentation::open(&place)
+}
+
 /// Make `path` the data folder: create it, prove it can be written to, store
 /// the choice, and restart the backend in it when it is not already there.
 ///
@@ -379,7 +386,8 @@ pub fn run() {
             pick_data_folder,
             set_data_folder,
             pick_settings_file,
-            log_folder
+            log_folder,
+            open_documentation
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
