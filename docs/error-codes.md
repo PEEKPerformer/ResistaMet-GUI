@@ -75,7 +75,7 @@ An NI GPIB-USB-HS does not know seconds, only about a dozen fixed limits. NI's d
 
 A second adapter, on a Mac with [our driver](gpib-mac.md), took 20 s for 5 s. For a quick answer ask for 1 s.
 
-**Does every command take 16.78 s, whatever timeout you set?** In nearly all our recordings NI's driver gives the step that addresses the instrument the limit called 10 s, so a wait of exactly this length suggests that something holds the bus there. We have not seen it ourselves. [One user of a 2401](https://stackoverflow.com/q/79868179) cured it with a longer T1 delay, 2 µs: `instrument.set_visa_attribute(0x3FFF0184, 1)`.
+**Does every command take 16.78 s, whatever timeout you set?** In nearly all our recordings NI's driver gives the step that addresses the instrument the limit called 10 s, so a wait of exactly this length suggests that something holds the bus there. We have not seen it ourselves. [One user of a 2401](https://stackoverflow.com/q/79868179) cured it by having the driver unaddress the instrument after each read and write: `instrument.set_visa_attribute(0x3FFF0184, 1)`. PyVISA calls this setting `enable_unaddressing`. The answer there takes it for the T1 delay, which is another one.
 
 ## Sources
 
