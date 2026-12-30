@@ -5,6 +5,12 @@ All notable changes to ResistaMet-GUI are documented here.
 The format is loosely based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### For developers
+
+- **`scripts/community_capture.py` records everything an instrument says of itself**, for models and firmware we do not have. It used to take four short readings on one of three resistors. Now it writes down every setting with its default and limits, the ranges, what is refused, and times; and, with any resistor from 1 Ω to 10 MΩ or with bare terminals, each range both ways, noise, limits, sweeps, the filter and drift. It also runs with the output off, and can send the record itself, without an account. [What it records](docs/sim_fidelity.md#community-cross-model-submissions)
+
 ## [2.0.0] - 2026-12-30
 
 ResistaMet 2.0 is a new desktop app for Windows, for Macs with Apple silicon and for Linux, in place of the window of version 1. It makes the same six measurements and reads the files of every earlier version. New are ready-made tests, maps of a film spot by spot, a searchable record of all runs, and a simulated instrument to practice on. Every setting is read back from the instrument before the output comes on, and each data file says how it was measured and what came out. Scripts and, if you allow it, AI agents can drive the same runs.

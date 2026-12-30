@@ -79,14 +79,16 @@ Every change is also tested by machine, without an instrument: the Python part o
 
 ## Help with another model
 
-With a resistor of 100 Ω, 10 kΩ or 1 MΩ that you know well, connected 4-wire, run this from the [source](installation.md#from-the-source):
+Ten minutes with your instrument tell us more than any manual. Download [one file](https://raw.githubusercontent.com/PEEKPerformer/ResistaMet-GUI/main/scripts/community_capture.py) and run it:
 
 ```bash
 pip install pyvisa pyvisa-py
-python scripts/community_capture.py
+python community_capture.py
 ```
 
-Do not touch the leads while it runs. It records what your instrument answers and says how to send in the result. [Details](sim_fidelity.md#community-cross-model-submissions)
+It needs a GPIB adapter that PyVISA can use, and nothing connected at the rear. It asks what is at the front: a resistor of any value from 1 Ω to 10 MΩ, nothing, or whether the output has to stay off. It never sets more than 20 V and 0.1 A. **Do not touch the leads while it runs.** [What it records](sim_fidelity.md#community-cross-model-submissions)
+
+At the end it offers to send the record, without an account. [What is kept, and how it is deleted again](https://upload.bfer.land/). Nothing is sent without your yes.
 
 ## For reviewers
 

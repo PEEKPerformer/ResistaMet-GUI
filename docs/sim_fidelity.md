@@ -232,12 +232,34 @@ RESISTAMET_HARDWARE_ADDR=GPIB0::24::INSTR pytest tests/hardware/ -v
 ## Community cross-model submissions
 
 Anyone with a Keithley 2400-family instrument can run
-``scripts/community_capture.py`` against a 100 Ω, 10 kΩ, or 1 MΩ
-4-wire Kelvin reference DUT and submit the resulting SCPI traces via
-the ``Keithley compatibility`` issue template. Accepted submissions
-land under ``tests/fixtures/scpi_traces_community/<model>_<serial>/``
-and are automatically replayed through the simulator by
-``tests/test_community_traces.py`` on every CI run.
+``scripts/community_capture.py``, one file that needs only PyVISA, and submit
+what it writes: from the script itself, or by hand with the issue form
+*Record of a Keithley instrument*.
+
+| ``--dut`` | The output | Records |
+|---|---|---|
+| ``none`` | Stays off | What was set before the capture, every setting with its default and limits, the ranges, which values are taken and which are refused, how errors are reported, how long commands take |
+| ``open`` | On, at most 10 V and 1 mA into nothing | The same, and the voltage source against the voltmeter, offset, noise, reading times, a reading given up, the buffer |
+| ``680``, ``4.7k``... | On, at most 20 V, 0.1 A and 40 % of the power the resistor takes | The same, and each current range both ways as meter and as source, the edge of a limit, auto range, ohms, sweeps, what a filter remembers, settling |
+
+It writes two kinds of file:
+
+- **``record.jsonl``** has everything that went over the bus, in order and with
+  times, written as it happens. The first line says who, what and with which
+  software. Nothing replays it: it is there to be read, also for questions
+  that nobody has thought of yet.
+- **The ``.json`` files** are short traces. They land under
+  ``tests/fixtures/scpi_traces_community/<model>_<serial>/`` and
+  ``tests/test_community_traces.py`` replays them through the simulator on
+  every CI run. A trace that stopped early says why in its ``error`` field and
+  is not replayed.
+
+The output goes on only after the instrument itself has said what is set, and
+in 4-wire only with the overvoltage protection. Calibration, stored setups and
+the mains frequency are never written to (``tests/test_community_capture.py``).
+It resets the instrument, so it does not start while the output is on or the
+output enable line of a test fixture is in use. A 2450 is captured in its SCPI
+2400 command set only.
 
 When a submitted trace fails the simulator, that's evidence of real
 cross-model variance — the maintainers either update the simulator to
@@ -245,10 +267,8 @@ handle it (with the trace as the regression fixture) or document the
 divergence here as a known gap. Either way, the testable surface
 grows.
 
-The model spec table in ``resistamet_gui/instrument.py`` (mirrored in
-``scripts/community_capture.py`` so the script can run without the
-project installed) is updated as new models are confirmed by
-submissions.
+The model spec table in ``resistamet_gui/instrument.py`` is updated as new
+models are confirmed by submissions.
 
 ## Recapturing golden traces
 
