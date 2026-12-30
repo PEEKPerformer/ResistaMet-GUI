@@ -24,9 +24,9 @@ Before you trust a number, measure a resistor you know. The [standard-resistor c
 | 2440 | 42 V | 5.25 A | 55 W | No |
 | 2450 | 210 V | 1.05 A | 20 W | No. It needs its [SCPI 2400 command set](troubleshooting.md#what-a-failed-connection-says). Choosing the terminals and checking its state do not work on it |
 
-- These are the instruments' own limits. **ResistaMet sources at most 200 V and 3 A** on any model, also on a 2410.
+- These are the instruments' own limits. **You can set at most 200 V and 3 A as the source** on any model, also on a 2410. If a sense lead comes off in 4-wire, [more can come](safety.md#4-wire-connect-the-sense-leads-first), up to 1100 V on a 2410.
 - No model gives its most voltage and its most current together: a 2420 gives 3.15 A up to 21 V, and 1.05 A up to 63 V.
-- Both tested instruments have firmware C30. The 2420 has a fault of its own: it [loses negative currents](troubleshooting.md#the-two-directions-of-the-current-disagree) beyond about half of a range, seen from 10 µA to 100 mA. Everything else here was right on it.
+- Both tested instruments have firmware C30. The 2420 has a fault of its own: it [loses negative currents](troubleshooting.md#the-two-directions-of-the-current-disagree) beyond about half of a range, seen from 10 µA to 100 mA, and in auto range much sooner. Everything else here was right on it.
 - The 2401 to 2440 take the same commands by the same manual, so they should work. That is an expectation, not a result. [You can help](#help-with-another-model).
 
 ## Measurements
@@ -56,6 +56,7 @@ On 28 and 29 December 2026 each of the six ran on both instruments, 680 Ω at th
 | 4-wire with SENSE HI alone off | **On both: a wrong reading without a flag.** 0.5 mA through 680 Ω read 0.30 V and 0.31 V, not 0.34 V |
 | 4-wire resistance in auto range with its sense leads off, where no protection is set | Not tested. The app takes the most the model can give, and [asks first](safety.md) |
 | A fault at any command of a run: no answer, a wrong one, a lost link, a power cut | Simulator, 16 000 runs: the output was off at the end, or the app said that it may be on |
+| Voltages above 20 V at the terminals | None in the checks of 28 and 29 December. The most was 20.04 V, under the protection |
 | The question before 30 V and more | On a 2420, September 2026. The voltage was not put on a sample |
 | Cable pulled out | On an instrument, on a Mac. [The output can stay on](troubleshooting.md#the-output-may-still-be-on) |
 | Power cut, crash of the program | Simulator. The output can stay on, also when a laptop goes to sleep |
@@ -85,7 +86,7 @@ pip install pyvisa pyvisa-py
 python scripts/community_capture.py
 ```
 
-It records what your instrument answers and says how to send in the result. [Details](sim_fidelity.md#community-cross-model-submissions)
+Do not touch the leads while it runs. It records what your instrument answers and says how to send in the result. [Details](sim_fidelity.md#community-cross-model-submissions)
 
 ## For reviewers
 

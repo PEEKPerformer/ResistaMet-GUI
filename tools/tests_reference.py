@@ -117,7 +117,8 @@ def _section(d, earlier, fields):
               "may stay empty" if part.optional else "to be entered" if part.default is None
               else f"{part.default:g}", part.note) for part in d.inputs.values()])]
     if d.ends_after:
-        lines += ['', "The run ends by itself after the number of readings entered."]
+        lines += ['', "The run ends by itself after the number of readings entered. "
+                  "Stopped before that, it gives no `pass`."]
     lines += _bullets("Checked before the start", [PRECHECKS[name].question for name in d.prechecks])
     lines += ['', "**Compared with the instrument at the first reading:** "
               + ', '.join(STATE_WORDS[name] for name in d.confirms) + '.']

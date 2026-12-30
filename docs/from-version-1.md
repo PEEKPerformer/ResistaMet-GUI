@@ -56,10 +56,10 @@ Do not change over in the middle of a series.
 | Sweep of more than 2500 points | Measured one point | Refused |
 | Sweep, changing the source | 0 to 1 V became 0 to 1 A | A safe start: [the numbers](settings.md#i-v-sweep-compliance) |
 | Rate | 10 Hz ran at about 6 Hz with 50 ms readings | The one you set, where the settings allow it |
-| 4-wire runs that set a current or sweep a voltage | No overvoltage protection | One just above your limit, in case a sense lead comes off |
+| 4-wire runs that set a current or sweep a voltage | No overvoltage protection | One above your limit (20 V for 5 V on a 2400), in case a sense lead comes off. Near the top of a model's range there is none, and the app asks |
 | The question about a hazardous voltage | "Don't show again" was for good | Until midnight, up to the voltage you answered for. [Safety](safety.md) |
 | 4-wire resistance in auto range | Did not ask | Asks: up to 210 V on a 2400 if a sense lead comes off |
-| Terminals | Always the front | By the instrument's key, or as you choose beside **Start** |
+| Terminals | Always the front | By the instrument's own FRONT/REAR key, until you choose a side for any measurement. From then on **the front**, or the side chosen beside **Start** |
 
 </details>
 
@@ -95,7 +95,7 @@ Do not change over in the middle of a series.
 
 On the first page, or later under **Settings ▸ Version 1 settings**.
 
-![Version 1 settings: the operators of the old file with what differs, the address, and what stays behind](screenshots/version_1_settings.png)
+[![Version 1 settings: the operators of the old file with what differs, the address, and what stays behind](screenshots/version_1_settings.png)](screenshots/version_1_settings.png)
 
 1. Choose the old `config.json` and press **Show what is in it**. Nothing is stored yet, and the old file is only read.
 2. Look at each operator. **Keep saving in …** goes on using the folder of version 1; it is on unless you switch it off.

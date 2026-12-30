@@ -365,7 +365,7 @@ The measured quantity is fitted on the swept one. `sweep_incomplete.leg`, `.poin
 | `test_result.headline`, `.value`, `.unit` | The result. Empty when there is none |
 | `test_result.uncertainty`, `.uncertainty_is` | Its ±, and in words what that is |
 | `test_result.valid`, `.reason` | `false`, with the reason |
-| `test_result.verdict` | `pass` or `fail`, if the test gives one |
+| `test_result.verdict` | `pass` or `fail`, if the test gives one. With fewer readings than the test asks for there is no `pass`, and `.reason` says `stopped at 5 of 60` |
 | `test_result.voltage_min_V`, `.voltage_max_V`, `.current_min_A`, `.current_max_A` | Of the readings used |
 | `test_result.*` | More for each test: [the tests](tests-reference.md) |
 | `test_steps.value`, `.at_s`, `.withdrawn` | Every step that was entered by hand |

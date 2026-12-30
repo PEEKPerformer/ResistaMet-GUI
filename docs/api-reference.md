@@ -229,7 +229,7 @@ With `test`, `POST /settings/resolve` also says what the file will say of it, in
 | `GET /instruments/resources` | `?visa_library`, `gpib_interface` | `resources`, `backend` (`requested`, `kind`: `ivi`, `py` or `unknown`, `library`, `version`), `gpib_interface`, `diagnosis` when this PC's address is not there | 409 a run is on; 422; 503 |
 | `POST /instruments/identify` | `{"address", "visa_library"?, "gpib_interface"?}` | `idn`, `model`, its limits, `output` (`off` when it said so, else `on`; null outside the 2400 series), `diagnosis` | 409 busy; 422; 503 |
 | `GET /instruments/cable-null` | | `{"cable_null"}`: `resistance_ohm`, `test_current_a`, `measured_at`, `measured_by`, `address`, or null | 403 |
-| `POST /instruments/cable-null` | `{"username", "test_current_a"}`, with the probe tips shorted together. **Turns the output on** | The new record. A 2-wire run takes it off when it is sent as `res_cable_null`; a 4-wire run never does | 403; 409 busy, or on the practice instrument; 422; 503 |
+| `POST /instruments/cable-null` | `{"username", "test_current_a"}`, with the leads clipped together. **Turns the output on**: the current asked for flows, so nobody may hold them | The new record. A 2-wire run subtracts it from its readings when it is sent as `res_cable_null`; a 4-wire run never does | 403; 409 busy, or on the practice instrument; 422; 503 |
 
 A scan and an identify put traffic on the bus. In a request `visa_library` may be `""`, `@ivi`, `@py` or the stored value, and `gpib_interface` a Prologix `…::INTFC` name or the stored value: that tries one before it is saved. A path to a library can only be stored, by the `ui` role.
 

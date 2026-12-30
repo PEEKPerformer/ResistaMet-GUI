@@ -44,7 +44,7 @@ nav:
     - Safety: safety.md
   - Measure:
     - Resistance: resistance.md
-    - Measure a film: four-point.md
+    - Four-point probe: four-point.md
     - van der Pauw: van-der-pauw.md
     - I-V sweep: iv-sweep.md
     - Constant voltage or current: source.md
@@ -54,13 +54,13 @@ nav:
     - What the ± means: uncertainty.md
     - Your files: outputs.md
     - Coming from version 1: from-version-1.md
-    - Old data to correct: old-data.md
+    - Which old data to correct: old-data.md
     - Cite ResistaMet: citation.md
   - Something is wrong:
     - Messages and what to do: troubleshooting.md
     - Report a problem: https://github.com/PEEKPerformer/ResistaMet-GUI/issues
   - Look up:
-    - The words: concepts.md
+    - Glossary: concepts.md
     - What was tested: tested.md
     - Settings: settings.md
     - File format: file-format.md
@@ -88,6 +88,9 @@ plugins:
         title:
           boost: 10
   - meta
+
+extra_css:
+  - assets/extra.css
 
 # With --strict, a link to a page or a heading that is not there fails the build.
 validation:

@@ -59,7 +59,7 @@ It prints ten times `680 ohm OK`, then `user_stop` and the data file. The file i
 
 ### The question about the voltage
 
-A run that can put 30 V or more on the leads asks first, in a script as in the app. So does 4-wire resistance with `res_auto_range` on, which can reach 210 V if a sense lead comes off. [Safety](safety.md) says what counts.
+A run that can put 30 V or more on the leads asks first, in a script as in the app. So does 4-wire resistance with `res_auto_range` on: if a sense lead comes off, it can reach the most the instrument has, 210 V on a 2400 and 1100 V on a 2410. [Safety](safety.md) says what counts.
 
 The question is an event of the type `prompt`, and it comes before the output does. Without an answer the run ends after 15 minutes, as `prompt_timeout`. To put it to the person at the keyboard, add this branch to the loop:
 
@@ -114,7 +114,7 @@ curl localhost:8000/session/wait -H "Authorization: Bearer my-token" -H "Content
 curl localhost:8000/results/summary -H "Authorization: Bearer my-token"
 ```
 
-The last one answers with the mean and all that the file says. Choose a token of your own: whoever has it can turn the output on. Ctrl-C in the first terminal stops a run, turns the output off and ends the program. [API reference](api-reference.md)
+The last one answers with the mean. Choose a token of your own: whoever has it can turn the output on. Ctrl-C in the first terminal stops a run, turns the output off and ends the program. [API reference](api-reference.md)
 
 ## Later versions
 

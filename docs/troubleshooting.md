@@ -2,10 +2,10 @@
 title: "Troubleshooting a Keithley 2400 and its GPIB connection"
 description: "No instrument found, NI-VISA and GPIB errors, compliance, overflow, values that differ by direction: what the message means and what to do."
 search:
-  boost: 4
+  boost: 5
 ---
 
-# Something is wrong
+# Messages and what to do
 
 Search for the message on your screen (the field at the top). Not here? [Ask for help](#ask-for-help).
 
@@ -19,15 +19,17 @@ Search for the message on your screen (the field at the top). Not here? [Ask for
 - **No reading for 0:12, with the output on.**
 - **Stopped: the output is not confirmed off.**
 
+The *backend* is the part of the program that measures.
+
 **Do this, in this order:**
 
 1. Do not touch the leads or the probe.
-2. Look at the instrument. If its OUTPUT light is on, press **OUTPUT** on its front panel.
-3. Then the program: **Turn it off** asks the instrument, **I checked, it is off** is for when you have looked. **The instrument answered and did not confirm that it is off:** press OUTPUT.
+2. Look at the instrument. **Only if its OUTPUT light is on**, press **OUTPUT** on its front panel. The same button also turns the output on.
+3. Then the program: **Turn it off** asks the instrument, **I checked, it is off** is for when you have looked. **The instrument answered and did not confirm that it is off:** look again, as in step 2.
 
 Why: a cable came out, the program or the PC stopped or slept, or somebody pressed OUTPUT. The app remembers such an output over a restart, and turns it off at the next run at that address.
 
-**No reading for …** means that a slow drive for the data, or an instrument that no longer answers, holds the run up. It goes on by itself when it can. If **Stop** does not end it, press OUTPUT.
+**No reading for …** means that a slow drive for the data, or an instrument that no longer answers, holds the run up. It goes on by itself when it can. If **Stop** does not end it, press OUTPUT if its light is on.
 
 ## The instrument does not answer
 
@@ -125,11 +127,11 @@ Linux: join the group `dialout` for a serial port, install the udev rule for the
 
 #### … stopped answering
 
-It had answered before. Switch the instrument off and on.
+It had answered before. If a run was going, [the output may still be on](#the-output-may-still-be-on). Then switch the instrument off, take the sample off its leads, and switch it on again. Do not touch the leads meanwhile: by its manual the terminals can have voltage spikes at power-up, at hazardous levels (42.4 V peak).
 
 #### The link to … was lost
 
-Check the USB and GPIB cables.
+If a run was going, [the output may still be on](#the-output-may-still-be-on). Then check the USB and GPIB cables.
 
 #### '…' is not a VISA address
 
@@ -172,41 +174,59 @@ The reason stands beside it. Press it to go to the field.
 
 ## While it measures
 
+**Press Stop and wait until the lamp says Off before you touch a lead, the probe or the sample.** A lead that is off can have the whole voltage limit on it.
+
 ### The limit is reached
 
 <a id="compliance-hit-readings-show-nan"></a>
 
 **The 5 V limit is holding the output**, or **At the 5 V limit**, and the value is a bound, `≥ 5.00 kΩ`. The reading is the limit and not the sample. It does not count.
 
-1. Is a lead off, or the sample broken? An open circuit always goes to the limit.
+1. **Stop**, wait for **Off**. Is a lead off, or the sample broken? An open circuit always goes to the limit.
 2. Lower the source, or raise the limit. A sample of 10 kΩ at 1 mA needs 10 V.
 
 **The measurement range is holding the output:** choose auto range. **The overvoltage protection is holding the output:** a sense lead may be off. **Past the measurement range:** the resistance is too high to read, or a lead is open.
 
 ### *Nothing seems to be connected at the front terminals*
 
-A lead is off, or the leads are at the other side. If they are at the back, press **Use rear next time** after the run, or choose **Rear** beside **Terminals**.
+**Stop**, wait for **Off**. A lead is off, or the leads are at the other side. If they are at the back, press **Use rear next time** after the run, or choose **Rear** beside **Terminals**.
 
 ### *The two directions of the current disagree*
 
-For example *680 Ω forward, 43.7 kΩ reversed*. A sample has one resistance both ways. When at least half of the readings are like this, the run has no result. It is one of three: a **contact** that is loose or conducts better one way, a **sample** with a junction in it, or an **instrument** that does not hold a negative current on that range.
+For example *680 Ω forward, 43.7 kΩ reversed*. A sample has one resistance both ways. When at least half of the readings are like this, the run has no result. It is one of three: a **contact** that is loose or conducts better one way, a **sample** with a junction in it, or an **instrument** that loses negative currents.
 
-**Measure a resistor you know** with the same settings.
+With the lamp at **Off**, take the sample off and connect a resistor you know. Measure it with the same settings.
 
-- *Its two directions agree:* clean and press the contacts, measure again.
-- *They disagree as well:* it is not the sample. Try a current below half of its range, for example 200 µA (on the 1 mA range) in place of 100 µA. If that is right, the instrument is faulty.
+- *Its two directions agree:* it is a contact or the sample. Clean and press the contacts, measure again.
+- *They disagree as well:* it is not the sample. If a current of less than half of its range comes out right, it is the instrument.
 
-**A faulty instrument can put far more through the sample than you set.** One 2420, asked for −100 µA on its 100 µA range, drove about 6 mA through 680 Ω until it reached the voltage limit. No warning bit was set, and its own ammeter showed 70 µA. Positive currents were right. It falls behind beyond about half of each range we tried, as a voltage source too: at −0.65 V it said −690 µA, and −950 µA flowed. So **the negative half of an I-V sweep is wrong on it, and a current limit does not hold there**.
+#### An instrument that loses negative currents
 
-With such an instrument: use positive currents, or negative ones below half of the range. Keep the voltage limit as low as you can. Write it on the instrument and have it repaired. The [standard-resistor check](tests-reference.md#standard-resistor-check) does not find this fault; a four-point run with **Read at +I and −I** on a known resistor does.
+We know one 2420 like this. **Nothing is flagged.** Positive currents and all voltages are right.
+
+- **It reads a negative current too small** from about half of the range on, on every range from 10 µA to 100 mA.
+- **As a current source it then puts out too much.** Set to −100 µA on its 100 µA range, it drove about 6 mA, until it reached the voltage limit.
+- **A current limit does not hold** a negative current.
+- **In auto range it stays on the lowest range** and reads up to hundreds of times too little. A sweep from 0 downwards then looks like a **diode**. Sweeps always measure in auto range.
+
+**Test yours:** sweep a resistor you know, about 1 kΩ, from 0 to 1 V, and then from 0 to −1 V. Start at 0 both times: coming from the far end hides most of it. Both have to give the resistance you know. This covers currents up to 1 mA. The [standard-resistor check](tests-reference.md#standard-resistor-check) uses a positive current and does not find the fault.
+
+**With such an instrument:**
+
+- Use positive currents. Or use a fixed range and less than half of it: 200 µA (on the 1 mA range) and not 100 µA; for a voltage source **Auto range** off and a current limit of more than twice the current you expect.
+- Set the voltage limit as low as you can. It is all that protects the sample.
+- Write it on the instrument, and have it repaired.
+
+### A negative resistance
+
+**four-point V/I is negative.** The sense leads are swapped, or one is off. **Stop**, wait for **Off**, and check the plugs. Outer tips: INPUT/OUTPUT HI and LO. Inner tips: 4-WIRE SENSE HI and LO.
 
 ### Other warnings
 
 | You see | Do this |
 |---|---|
-| **four-point V/I is negative** | The sense leads are swapped, or one is off. Outer tips: INPUT/OUTPUT HI and LO. Inner tips: 4-WIRE SENSE HI and LO |
 | **Spot '…' is 5.8 tip spacings from the edge** | Rs is off by the percentage it names. [It is not corrected](concepts.md#spots-and-maps) |
-| **Check wiring 2 and measure it again** (van der Pauw) | The reason follows: a lead on the wrong corner, a loose contact, the limit. **Keep it and go on** if you know better |
+| **Check wiring 2 and measure it again** (van der Pauw) | The reason follows: a lead on the wrong corner, a loose contact, the limit. Touch the leads only while the lamp says **Off**, then **Measure again**. **Keep it and go on** if you know better |
 | **Target significant figures not reached**, **Sample too conductive**, **Sample too resistive** | The current finder asks. **Proceed**, or **Do not measure** and change the voltage limit or **Stop above** |
 | **No ρ and σ: ASTM F84 corrects silicon …** | It has numbers for 18 to 28 °C only. Rs is right |
 | **the LOCAL key was pressed** | Every setting is read back; if one moved, the run ends. Leave the front panel alone |
@@ -217,12 +237,12 @@ With such an instrument: use positive currents, or negative ones below half of t
 | **Auxiliary sensor: …** | The sensor has a fault. Its column is empty or marked; the run goes on |
 | **New readings are not reaching this window.** | The run goes on, and its file has them |
 | **An AI agent changed your settings** | It names what was and what is. Correct it in Settings |
-| **… is not a cable resistance** (cable null) | The two tips were not held together. Measure the leads again |
+| **… is not a cable resistance** (cable null) | The two leads did not touch each other. With the lamp at **Off** clip them together, and measure again |
 | **Rs and ρ read about … high** | A thick film. Enter its size: K has no factor for the thickness, ASTM F84 has one |
 
 ### The app asks about 210 V, and I measure a small resistor
 
-**210 V on the leads … if a sense lead comes off** (63 V on a 2420). The run is 4-wire with **Range** on Auto, which sets no overvoltage protection. It is the most the instrument can give, not what the resistor gets. Connect both sense leads and press **Turn on**, or choose **Range: Fixed** with a voltage limit of up to 17 V. [Safety](safety.md)
+**210 V on the leads … if a sense lead comes off** (63 V on a 2420). The run is 4-wire with **Range** on Auto, which sets no overvoltage protection. It is the most the instrument can give, not what the resistor gets. Are both sense leads connected? Then **Turn on**. If not, **Do not start**, connect them while the lamp says **Off**, and start again. Or choose **Range: Fixed** with a voltage limit of up to 17 V. [Safety](safety.md)
 
 ### The rate is lower than the one I set
 
@@ -235,12 +255,12 @@ The box says what happened, what to check, and what is in the file.
 | You see | Do this |
 |---|---|
 | **The instrument could not be reached** | [What a failed connection says](#what-a-failed-connection-says) |
-| **The instrument could not be set up** | It refused a setting or did not take it; the message names it. Nothing was measured. Switch the instrument off and on. If it comes back, [tell us](#ask-for-help) |
+| **The instrument could not be set up** | It refused a setting or did not take it; the message names it. Nothing was measured. Switch the instrument off, take the sample off its leads, and switch it on again without touching them (voltage spikes). If the message comes back, [tell us](#ask-for-help) |
 | **Stopped: the instrument reports …**, **Stopped: a setting is not as this run left it**, **… was switched off and on** | Somebody pressed a key on the front panel, or the power went. Leave it alone and measure again. The file says which readings are in doubt |
 | **Not confirmed: the instrument reports …**, **The instrument's state could not be verified** | The readings are kept, and are not a good result. Measure again |
-| **The instrument stopped answering** | Cable, power. The rows before that are right |
+| **The instrument stopped answering** | **Look at its OUTPUT light first:** [the output may still be on](#the-output-may-still-be-on). Then cable and power. The rows before that are right |
 | **The sweep was not finished** | The points that came are in the file. Measure again |
-| **Stopped at the limit, as this profile asks** | **Stop at the limit** is on |
+| **Stopped at the limit, as this profile asks** | **Stop at the limit** is on in your *profile*, your values from Settings |
 | **Stopped: too much power at the probe** | Lower the current |
 | **Not started: the spot is off the sample** | A tip would stand outside the film. Check size, place, angle and tip spacing |
 | **The data file is not complete**, **The data file could not be made** | Disk full, no right to write there, or the folder was moved. The message has the path |

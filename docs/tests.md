@@ -5,9 +5,9 @@ description: "Seven ready-made measurements for a Keithley 2400: what each is fo
 
 # Ready-made tests
 
-A ready-made test is one of the six measurements with the settings filled in for a purpose. It tells you why each is set, and works out the result at the end.
+A ready-made test is one of the six measurements with the settings filled in for a purpose. It says why each is set, and works out the result at the end.
 
-![The Standard-resistor check: its preset settings with a reason for each, what is left to you, and what it does not do](screenshots/test_presets.png)
+[![The Standard-resistor check: its preset settings with a reason for each, what is left to you, and what it does not do](screenshots/test_presets.png)](screenshots/test_presets.png)
 
 | Take | To | It does not |
 |---|---|---|
@@ -30,7 +30,7 @@ A ready-made test is one of the six measurements with the settings filled in for
 
 If the instrument was not set as the test needs it, for example to four leads, the result is marked **not valid**.
 
-A test never changes the [voltage question](safety.md#the-question-from-30-v), the power limits of the probe or the address of the instrument.
+A test never changes the [voltage warning](safety.md#the-question-from-30-v), the power limits of the probe or the address of the instrument.
 
 ## Check your instrument
 
@@ -39,7 +39,7 @@ Measure a known resistor with the **Standard-resistor check** before you trust a
 <a id="the-log-of-the-instrument"></a>
 Each check adds a line to a log for this instrument, by its serial number: `instrument_checks/<model>_<serial>.csv` in the data folder. The bar at the top shows the last one.
 
-It measures with a positive current. A fault with negative currents, [which we have seen on one 2420](troubleshooting.md#the-two-directions-of-the-current-disagree), it does not find.
+It measures with a positive current, so it does not find a fault at negative currents, [seen on one 2420](troubleshooting.md#the-two-directions-of-the-current-disagree). [The check for that](four-point.md#check-the-instrument) takes the four-point probe screen and the same resistor.
 
 ## Type the strain
 

@@ -5,18 +5,18 @@ description: "Sheet resistance of a flat film of any outline by ASTM F76 with a 
 
 # van der Pauw
 
-For a flat film of any outline, without holes, with four contacts on its edge. You move the leads by hand four times; the app says where to.
+For a flat film of any outline, without holes, with four contacts on its edge. You connect four leads and move them three times; the app says where to.
 
-![The first wiring: a square film with its contacts 1 to 4, and which lead goes to which](screenshots/van_der_pauw_wiring.png)
+[![The first wiring: a square film with its contacts 1 to 4, and which lead goes to which](screenshots/van_der_pauw_wiring.png)](screenshots/van_der_pauw_wiring.png)
 
-1. **Number the contacts** 1 to 4 counter-clockwise, on the film or on paper.
+1. **Make four small contacts** on the edge, on a square in the corners, and number them 1 to 4 counter-clockwise. The film must lie on a substrate that does not conduct.
 2. Open **van der Pauw** and name the **Sample**. **Thickness** is needed for the resistivity only, with its unit: `150 nm`.
-3. **Current**: 1 mA until you change it, with a **Voltage limit** of 5 V.
+3. **Current**: 1 mA until you change it, with a **Voltage limit** of 5 V. [The table for the four-point probe](four-point.md#choose-the-current) holds here too: on a square the voltage is about current × Rs / 4.5, and has to stay below the limit. The current goes both ways. Before the first film on an instrument, [check it with a resistor](four-point.md#check-the-instrument).
 4. **Start**. The output is off. Connect the four leads as the drawing shows. Force HI and LO are INPUT/OUTPUT, Sense HI and LO are 4-WIRE SENSE.
 5. **Measure**, or Enter. The app sends the current both ways and turns the output off again.
 6. Three more times: **move every lead one corner counter-clockwise**, then **Measure**.
 
-Take as long as you like between the wirings. [Touch the leads](safety.md) only while the lamp says **Off**. If the instrument does not confirm that, the measurement ends and says so. Leave its OUTPUT button alone meanwhile: the app does not look again until you press **Measure**.
+Take as long as you like between the wirings. [Touch the leads](safety.md) only while the lamp says **Off**. If the instrument does not confirm that, the measurement ends: then do not touch the leads, and look at its OUTPUT light. Leave the OUTPUT button alone between the wirings: the app does not look again until you press **Measure**.
 
 **Cables on this bench**, under **More**, gives each lead in the drawing the color of your cable.
 

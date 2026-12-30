@@ -13,12 +13,14 @@ on:
       - docs/**
       - docs-theme/**
       - mkdocs.yml
+      - tools/check_docs_search.mjs
       - .github/workflows/docs.yml
   pull_request:
     paths:
       - docs/**
       - docs-theme/**
       - mkdocs.yml
+      - tools/check_docs_search.mjs
       - .github/workflows/docs.yml
   workflow_dispatch:
 
@@ -46,6 +48,9 @@ jobs:
 
       - name: Build site
         run: mkdocs build --strict
+
+      - name: Check that the search leads to the right pages
+        run: node tools/check_docs_search.mjs site
 
       - name: Upload built site as Pages artifact
         if: github.event_name != 'pull_request'

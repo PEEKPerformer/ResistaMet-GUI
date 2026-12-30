@@ -1,6 +1,8 @@
 ---
 title: "Install ResistaMet for the Keithley 2400 on Windows or Mac"
 description: "Download and install ResistaMet for a Keithley 2400-series SourceMeter: Windows 10 and 11, Macs with Apple silicon, and the NI drivers for GPIB."
+search:
+  boost: 4
 ---
 
 # Install ResistaMet
@@ -22,7 +24,7 @@ The files are not signed with a certificate that Windows or Apple knows, so both
 1. Open the file. Windows says **Windows protected your PC**. Press **More info**, then **Run anyway**.
 2. Follow the installer. It needs no administrator.
 3. Install [the driver](#the-driver-for-the-instrument) if you have an instrument.
-4. Start **ResistaMet** from the Start menu. The first start can take more than a minute, because Windows checks the new files. If it says **The measurement backend did not start**, press **Try again**.
+4. Start **ResistaMet** from the Start menu. The first start can take more than a minute, because Windows checks the new files. If it says **The measurement backend did not start** (the part that measures), press **Try again**.
 
 **No Run anyway?** An administrator manages this PC and has to allow the program. For administrators there is `ResistaMet_2.0.0_x64_en-US.msi`, which installs for all users. Do not use it on a PC that has had the other installer.
 
@@ -37,9 +39,11 @@ If Microsoft's WebView2 is missing, the installer downloads it from the internet
 
 macOS asks again after each update. [Apple describes the steps too](https://support.apple.com/102445).
 
-## The driver for the instrument
+<a id="the-driver-for-the-instrument"></a>
 
-**Windows, NI GPIB adapter:** install [NI-VISA](https://www.ni.com/en/support/downloads/drivers/download.ni-visa.html) and [NI-488.2](https://www.ni.com/en/support/downloads/drivers/download.ni-488-2.html), then restart the PC.
+## The driver for the instrument: NI-VISA and NI-488.2
+
+**Windows, NI GPIB adapter:** install [NI-VISA](https://www.ni.com/en/support/downloads/drivers/download.ni-visa.html) and [NI-488.2](https://www.ni.com/en/support/downloads/drivers/download.ni-488-2.html), then restart the PC. NI's installers need an administrator.
 
 **Mac, NI GPIB-USB-HS:** install nothing, the app has its own driver. If NI-VISA is on the Mac all the same, set **Settings ▸ Instrument ▸ More ▸ VISA** to **pyvisa-py**.
 

@@ -3,7 +3,7 @@ title: "Compliance, 4-wire, NPLC, sheet resistance: the words explained"
 description: "Compliance, 2-wire and 4-wire, NPLC, auto zero, offset compensation, sheet resistance and spots on a Keithley 2400, in short."
 ---
 
-# The words, explained
+# Glossary
 
 ## Source and measure
 
@@ -53,13 +53,15 @@ A **spot** is one place where the probe stood: one run, one file. A **map** (on 
 
 A run that can put 30 V or more on the leads asks first. 30 V is our own cautious default, not a voltage that is safe to touch. What counts is the largest voltage the settings allow, which is often the limit and not the value you source. [Safety](safety.md)
 
-## Probe power envelope
+## Power limit at the probe
+
+<a id="probe-power-envelope"></a>
 
 Too much power at the tips heats the film and can damage the tips. The run says so once above **Warn above** (10 mW) and ends above **Stop above** (100 mW). If current times voltage limit is more than that, it does not start.
 
 ## Cable null
 
-The resistance of the leads, measured with the two tips held together, and taken off every **2-wire** reading from then on, until you clear it. A 4-wire reading does not contain the leads, so nothing is taken off one.
+The resistance of the leads, measured once with the two leads clipped together, and subtracted from every **2-wire** reading from then on, until you clear it. A 4-wire reading does not contain the leads, so nothing is subtracted from one.
 
 ## NPLC (Number of Power Line Cycles)
 
@@ -116,7 +118,7 @@ Past its range the instrument sends `9.9E+37`, which means "no value". The file 
 
 ## Output-off mode
 
-With the output off, a relay in the instrument disconnects the terminals (high impedance).
+With the output off, a relay in the instrument disconnects the terminals (high impedance). **It does not discharge the sample.** A capacitor or a thick insulator can keep the voltage it had. [Safety](safety.md)
 
 ## Auto source delay
 

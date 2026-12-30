@@ -7,7 +7,7 @@ description: "What the lamp says about the output of a Keithley 2400, what Stop 
 
 The lamp at the top left says what the output of the instrument is doing. Touch the leads only when it says **Off**.
 
-![The window while it measures: the lamp and Stop at the top, the measurements at the left, the settings at the bottom](screenshots/resistance_running.png)
+[![The window while it measures: the lamp and Stop at the top, the measurements at the left, the settings at the bottom](screenshots/resistance_running.png)](screenshots/resistance_running.png)
 
 At the left are the [ready-made tests](tests.md), the six measurements, **Results** and [**Settings**](settings.md). A black square marks what is running. You can look at anything meanwhile.
 
@@ -19,7 +19,7 @@ At the bottom are the settings and **Start**; **More** has the rest. While **Sta
 
 | Touch the leads? | The lamp | It means |
 |---|---|---|
-| Yes, [if nobody has pressed OUTPUT since](safety.md) | ![Off](screenshots/lamp_off.png){ width="186" style="max-width:none" } | The instrument answered at this time that its output is off |
+| Yes, [if nobody has pressed OUTPUT since, and the sample holds no charge](safety.md) | ![Off](screenshots/lamp_off.png){ width="186" style="max-width:none" } | The instrument answered at this time that its output is off |
 | No | ![On, 1.000 V, limit 100 mA](screenshots/lamp_on.png){ width="188" style="max-width:none" } | **On**, with the last voltage and the limit |
 | No | ![On, 60.00 V, above 30 V](screenshots/lamp_above.png){ width="250" style="max-width:none" } | **On**, and voltage or voltage limit are 30 V or more |
 | No | ![Unknown, output not confirmed off](screenshots/lamp_unknown.png){ width="177" style="max-width:none" } | **Unknown**: the output may be on. [Do this](troubleshooting.md#the-output-may-still-be-on) |
@@ -28,26 +28,26 @@ At the bottom are the settings and **Start**; **More** has the rest. While **Sta
 
 **Asked off** and **Turning off** also mean: not yet.
 
-Between measurements the app asks the instrument only when it opens and when you press **Connect** or **Stop**. If another program is measuring just then, the question can disturb it.
+Between measurements the app asks the instrument only when it opens and when you press **Connect** or **Stop**. If another program is measuring just then, the question can disturb it. An output that it finds on is reported and left on.
 
 ## Stop and Pause
 
-- **Stop** turns the output off after the reading under way, in a [sweep](iv-sweep.md) only at the end of the way up or back. With nothing running it asks whether the output is off.
+- **Stop** turns the output off after the reading under way, in a [sweep](iv-sweep.md) only at the end of the sweep in that direction. With nothing running it asks whether the output is off.
 - **Pause** stops the readings. **The output stays on.**
 
 ## The drawing and the numbers
 
-Before a start the drawing shows what the instrument can do, voltage across and current up. The dashed box is what you ask for; its hatched side is the limit. Each slanted line is a resistance.
+Before a start the drawing shows what the instrument can do, voltage across and current up. The dashed box is what you ask for; its hatched side is the limit. Each slanted line is a resistance. If the source is a hundred times that of the last run or more, the drawing says so: look at the unit.
 
 Gray digits are finer than the ± of the instrument. In the list **Reported**, a filled square is what the instrument has confirmed, a dashed one is only asked for.
 
 ## Front or rear
 
-**Terminals** says at which side of the instrument the leads are. The app switches there before each measurement and remembers it for each of the six, so a probe can stay at the back while the front is free. Until you choose a side, the instrument's own FRONT/REAR button decides.
+**Terminals** says at which side of the instrument the leads are. The app switches there before each measurement and remembers it for each of the six, so a probe can stay at the back while the front is free. As long as no side is chosen for any of them, the instrument's own FRONT/REAR button decides. **Once you have chosen one for one measurement, every other without a choice is at the front**, whatever the button says.
 
 ## Who is measuring
 
-Each operator has settings and a folder of their own. **Change** at the bottom left changes the operator. What you change on a screen stays there for you, with a small square, until **More ▸ Back to the profile**.
+Each operator has settings and a folder of their own. **Change** at the bottom left changes the operator. What you change on a screen stays there for you, with a small square, until **More ▸ Back to the profile**. The profile is your values from **Settings**.
 
 ## Typing a value
 
@@ -55,7 +55,7 @@ Beside `mA`, `2` is 2 mA. With a unit it is what you type: `2 A`, `100u`, `1e-3 
 
 ## Results
 
-![The list of all measurements, with one of them open](screenshots/results.png)
+[![The list of all measurements, with one of them open](screenshots/results.png)](screenshots/results.png)
 
 Every measurement in the data folder, also those of version 1 since August 2025.
 
@@ -89,7 +89,7 @@ If the folder is on a drive that is not connected, the app says so and uses `Doc
 | Enter | Start the next sample |
 
 <a id="a-simulated-instrument"></a><a id="the-question-about-the-voltage"></a>
-See also [a simulated instrument](quickstart.md#without-an-instrument) and [the question from 30 V](safety.md#the-question-from-30-v).
+See also [a simulated instrument](quickstart.md#without-an-instrument) and [the warning at 30 V and above](safety.md#the-question-from-30-v).
 
 ## Closing the window
 

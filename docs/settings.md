@@ -7,9 +7,9 @@ description: "Every setting of ResistaMet with its default and limits: NPLC, com
 
 **A change is stored as you make it**, with **Undo** beside it until you leave the page. **Explain** says what each field does. **Back to defaults** gives a page the program's own values again. A value that is not allowed stays on the screen with the reason and is not stored.
 
-![Settings, open at the instrument: what answered at the address, its serial number and reach, and the buttons to ask again or to look for instruments](screenshots/settings_instrument.png)
+[![Settings, open at the instrument: what answered at the address, its serial number and reach, and the buttons to ask again or to look for instruments](screenshots/settings_instrument.png)](screenshots/settings_instrument.png)
 
-**Which value a run takes:** the program's default, then yours from Settings, then what a [ready-made test](tests.md) brings, then what you type on the measurement's own screen. That one stays there until **Back to the profile**.
+**Which value a run takes:** the program's default, then yours from Settings (your *profile*), then what a [ready-made test](tests.md) brings, then what you type on the measurement's own screen. That one stays there until **Back to the profile**.
 
 The names in `code font` are those in `config.json`, in [scripts](api.md) and in the data files.
 
@@ -20,7 +20,7 @@ The names in `code font` are those in `config.json`, in [scripts](api.md) and in
 | **Address** (`gpib_address`) | `GPIB0::24::INSTR` | **Find instruments** lists what is there, **Use** takes one. On Ethernet type `TCPIP0::<host>::INSTR` |
 | **VISA** (`visa_library`, under **More**) | Automatic | Automatic takes NI-VISA when it is installed. On a Mac with NI-VISA choose **pyvisa-py**. [More](gpib.md) |
 | **Prologix interface** (`gpib_interface`, under **More**) | none | [An instrument behind one cannot be used yet](gpib.md#current-limitation-a-run-does-not-connect-through-it-yet) |
-| **Terminals** (`terminals`) | as on the instrument | Front or rear, for each measurement. Chosen beside **Start**. 2400 series only |
+| **Terminals** (`terminals`) | as on the instrument | Front or rear, for each measurement. Chosen beside **Start**. **Once one is chosen, every measurement without a choice is at the front**, whatever the instrument's own key says. 2400 series only |
 
 These belong to [the PC](#machine-local-settings), not to a person, and cannot change during a run.
 
@@ -35,7 +35,7 @@ These belong to [the PC](#machine-local-settings), not to a person, and cannot c
 | **Leads** (`res_measurement_type`) | 2-wire | 2-wire, 4-wire | [Which to take](concepts.md#2-wire-vs-4-wire) |
 | **Auto range** (`res_auto_range`) | on | | The instrument chooses current and limit. In 4-wire the app [asks before it starts](safety.md) |
 | **Offset compensation** (`res_offset_comp`) | on | | [Takes thermal voltages out](concepts.md#enhanced-r-mode), at half the speed |
-| **Cable null** (`res_cable_null`) | 0 Ω | 0 or more | Taken off every 2-wire reading. Better [measured than typed](resistance.md) |
+| **Cable null** (`res_cable_null`) | 0 Ω | 0 or more | Subtracted from every 2-wire reading. Better [measured than typed](resistance.md) |
 
 ### Voltage source
 
@@ -72,7 +72,7 @@ These belong to [the PC](#machine-local-settings), not to a person, and cannot c
 | **Mark edge effects above** (`fpp_edge_warn_pct`) | 1 % | 0 to 100 % | When a spot near an edge is warned about |
 | **K**, **α**, **Model** (`fpp_k_factor`, `fpp_alpha`, `fpp_model`) | 4.532, 1, Thin film | | For a film without a size |
 | **Temperature** (`fpp_temperature_c`), **Silicon** (`fpp_dopant_type`) | none | −50 to 200 °C | Corrects ρ of n- or p-type silicon to 23 °C. Outside 18 to 28 °C there is no ρ and no σ |
-| **Warn above**, **Stop above** (`fpp_power_warn_w`, `fpp_power_stop_w`), **Stop the run** (`fpp_stop_on_overpower`) | 10 mW, 100 mW, on | | [Power at the tips](concepts.md#probe-power-envelope) |
+| **Warn above**, **Stop above** (`fpp_power_warn_w`, `fpp_power_stop_w`), **Stop the run** (`fpp_stop_on_overpower`) | 10 mW, 100 mW, on | | [Power at the tips](concepts.md#power-limit-at-the-probe) |
 
 The size of the film is [below](#four-point-sample-outline-and-spot-position).
 

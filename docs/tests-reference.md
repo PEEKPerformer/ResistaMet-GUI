@@ -391,7 +391,7 @@ Measures a resistor of known value and says whether the reading agrees with it, 
 | Coverage factor k | 1 | The instrument's accuracy is the datasheet limit, taken as one standard uncertainty; k multiplies it and the scatter of the mean |
 | Readings | 20 |  |
 
-The run ends by itself after the number of readings entered.
+The run ends by itself after the number of readings entered. Stopped before that, it gives no `pass`.
 
 **Checked before the start**
 

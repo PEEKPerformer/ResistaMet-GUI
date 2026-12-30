@@ -5,7 +5,7 @@ description: "Where ResistaMet puts its CSV files, how to open them in Excel and
 
 # Your files
 
-**Every measurement is one CSV file: a table with commas.** The lines above the table say how it was measured. The lines below it say what came out, and there [the mean](#where-the-mean-is) stands.
+**Every measurement is one CSV file: a table with commas.** The lines above the table say how it was measured. The lines below it say what came out, and [the mean](#where-the-mean-is) is there.
 
 **Open folder** shows the file after a run and in **Results**. Unless you chose another folder, it is in `Documents/ResistaMet/measurement_data/<your name>/`. The name has the start time in seconds, the sample, the kind of measurement and the current or voltage: `1798589318_wafer-07_4PP_1.00mA.csv`.
 
@@ -80,7 +80,7 @@ The column `compliance` has one word per row. Only `OK` rows count in the mean.
 | Flag | What happened | The number in the row |
 |---|---|---|
 | `OK` | Measured as asked | Good |
-| `V_COMP`, `I_COMP`, in a sweep `COMP` | The voltage or current limit you set was reached | A bound, not the sample |
+| `V_COMP`, `I_COMP`, in a sweep `COMP` | The voltage or current limit you set was reached. [What to do](troubleshooting.md#the-limit-is-reached) | A bound, not the sample |
 | `RANGE_COMP` | The top of a fixed measurement range was reached, below your limit. Use auto range or a higher one | A bound, given by the range |
 | `OVP` | The instrument's overvoltage protection held the output | A bound |
 | `OVERRANGE` | The reading was past the range | None: `NaN` |

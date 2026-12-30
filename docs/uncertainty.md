@@ -5,13 +5,13 @@ description: "Whether the ± that ResistaMet shows may go into a paper, how to w
 
 # What the ± means
 
-**May it go into a paper? Yes, if you write what it is:** one standard uncertainty (k = 1), and what it leaves out. It holds for an instrument that was calibrated within the last year and is used at 18 to 28 °C, because Keithley states its accuracy for that.
+**May it go into a paper? Yes, if you write what it is:** one standard uncertainty (k = 1), and what it leaves out. It holds for an instrument that was calibrated within the last year, has been on for an hour, stands at 18 to 28 °C and has auto zero on, because Keithley states its accuracy for that. Auto zero is on **Once** by default, but for four-point and van der Pauw: in a long run the zero can then drift away.
 
 To copy and change (the numbers are from the simulated instrument):
 
 > The sheet resistance was 451.8 ± 1.4 Ω/sq (mean of n = 20 readings at one spot, combined standard uncertainty, k = 1), measured with a Keithley 2420 and ResistaMet 2.0.0 by a four-point probe at 1 mA with the ASTM F84 correction for the sample size. The uncertainties of probe spacing, probe position and temperature are not included.
 
-If a journal wants about 95 %, double the ± and write k = 2. How to cite the program is under [Citation](citation.md).
+If a journal wants about 95 %, double the ± and write k = 2. Not for van der Pauw or a film of a few spots: their scatter rests on too few values for that. How to cite the program is under [Citation](citation.md).
 
 ## What it leaves out
 

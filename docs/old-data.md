@@ -17,7 +17,7 @@ description: "Seven known faults in data files of ResistaMet before 2.0: who has
 | [Resistance at a limit](#resistance-at-a-limit) | up to 1.13.2 | A bound, called `OK` | Leave the rows out |
 | [Sweep with the direction *Down*](#also-worth-a-look) | 1.4.0 to 1.13.2 | Other points than the header says | Voltage sweep: yes |
 
-Smaller matters are [at the end](#also-worth-a-look). So are [pre-releases of 2.0](#pre-releases-of-20).
+Smaller matters are [at the end](#also-worth-a-look). So are [pre-releases of 2.0](#pre-releases-of-20). No row fits, here or there? Then we know of no fault in your file.
 
 ## Which version wrote my file?
 
@@ -26,7 +26,7 @@ Open it in a text editor.
 - **1.10.0 and later:** `# software_version:` in the first lines.
 - **1.3.0 to 1.9.0:** the CSV begins with the column names. `software_version` is in the `.json` of the same name beside it.
 - **1.2.0 and before:** `# Software Version,1.2.0` in a block that begins with `### METADATA START ###`.
-- **Neither:** go by the date. 1.3.0 came out on 1 April 2026, 1.7.0 on 12 May 2026, 1.13.0 on 1 July 2026. A file is never from a later version than its day allows, but it can be from an older one.
+- **Neither:** go by the date. 1.3.0 came out on 1 April 2026, 1.7.0 on 12 May 2026, 1.13.0 on 1 July 2026. The date gives the newest version possible; it may be an older one.
 
 ## A cable null in 4-wire runs
 
@@ -112,7 +112,7 @@ The correction for the size stopped at the end of the printed table. A smaller s
 
 **Who:** **voltage-source** runs of 1.2.0, made until 1 April 2026.
 
-Voltage and current are exchanged, and the resistance is wrong with them. **How to see it:** the column of the current holds the voltage that was set, for example 0.5 in every row. **How to correct it:** exchange the two columns, and work out the resistance again as voltage over current.
+Voltage and current are exchanged, and the resistance is wrong with them. Not every file of 1.2.0 has it. **How to see it:** the column of the current holds the voltage that was set, for example 0.5 in every row. **How to correct it:** exchange the two columns, and work out the resistance again as voltage over current.
 
 ## Resistance at a limit
 
@@ -122,7 +122,7 @@ Most rows at a limit say `OK`. The sign is one and the same number in row after 
 
 ## Also worth a look
 
-- **Current reversed** (four-point in delta mode, van der Pauw). If the two directions disagree in the file (`V_plus` against `V_minus`, `V_pos` against `V_neg`), [one of three things](troubleshooting.md#the-two-directions-of-the-current-disagree) was wrong. Version 1 did not say so.
+- **Current reversed** (four-point in delta mode, van der Pauw). If the two directions disagree in the file (`V_plus` against `V_minus`, `V_pos` against `V_neg`), [one of three things](troubleshooting.md#the-two-directions-of-the-current-disagree) was wrong. Version 1 did not say so. If it was the instrument, the negative half of its sweeps is wrong too, and nothing in the file shows it.
 - **Current source, 1.2.0.** The voltage was always read at the 4-wire sense terminals. If only two leads were connected, it means nothing.
 - **Four-point numbers read off the screen, or from *Export Summary*** (1.7.0 to 1.13.2) left out the ASTM F84 corrections and counted readings at the voltage limit. With a size or a silicon temperature entered, use the rows of the file.
 - **Four-point ρ of exactly 0:** no thickness was entered. Rs is right.

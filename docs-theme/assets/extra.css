@@ -1,0 +1,22 @@
+/* On a phone the last column of a table stood outside the screen, and nothing
+   said that one can push the table aside. */
+@media (max-width: 480px) {
+  .md-typeset table:not([class]) th {
+    min-width: 0;
+  }
+
+  .md-typeset table:not([class]) :is(th, td) {
+    padding-inline: 0.5em;
+  }
+
+  /* The pictures of the lamp have their width in the page. */
+  .md-typeset td img {
+    max-width: 7.5rem !important;
+  }
+}
+
+/* A picture is a link to itself: a click shows it in its full size. */
+.md-typeset a > img,
+.md-typeset a > picture {
+  cursor: zoom-in;
+}

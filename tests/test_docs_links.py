@@ -133,6 +133,17 @@ def test_a_wrong_link_is_found(link):
     assert len(broken(link)) == 1
 
 
+def test_a_click_enlarges_every_picture_that_stands_alone():
+    """They show a whole window, and a page has room for a third of that."""
+    alone = {page.name: found for page in DOCS.glob('*.md')
+             if (found := re.findall(r'^!\[[^\]]*\]\((\S+?)\)', page.read_text(encoding='utf-8'), re.M))}
+    assert alone == {}
+    linked = re.findall(r'^\[!\[[^\]]*\]\((\S+?)\)\]\((\S+?)\)',
+                        '\n'.join(page.read_text(encoding='utf-8') for page in DOCS.glob('*.md')), re.M)
+    assert len(linked) > 10
+    assert [pair for pair in linked if pair[0] != pair[1]] == []
+
+
 def test_a_heading_has_the_name_that_each_of_the_two_gives_it():
     page = "# I-V / contact check\n\n## `read_back.*`: the settings\n\n```\n# no heading\n```\n"
     assert headings(page, _mkdocs_id) == {'i-v-contact-check', 'read_back-the-settings'}

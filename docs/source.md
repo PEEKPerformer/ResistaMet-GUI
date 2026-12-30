@@ -7,7 +7,7 @@ description: "Hold a voltage and record the current, or hold a current and recor
 
 **Voltage source** holds a voltage and records the current. **Current source** holds a current and records the voltage. Set the limit first: it protects the sample.
 
-![A voltage source at 1 V: the last current with its ±, mean, scatter and drift, and current, resistance and voltage over time](screenshots/source_running.png)
+[![A voltage source at 1 V: the last current with its ±, mean, scatter and drift, and current, resistance and voltage over time](screenshots/source_running.png)](screenshots/source_running.png)
 
 1. Connect the sample to **INPUT/OUTPUT HI** and **LO**. These two always use two leads, so the leads are part of the resistance shown.
 2. Open **Voltage source** or **Current source** and name the **Sample**.
@@ -27,7 +27,7 @@ description: "Hold a voltage and record the current, or hold a current and recor
 
 ## What you get
 
-The large number is the latest reading, with ± the accuracy of the instrument. Below it are mean, scatter (SD), smallest and largest value, and the drift since the start. When you stop, the output goes off, and the mean and the file stay on the screen.
+The large number is the latest reading, with ± the accuracy of the instrument. Below it are mean, scatter (SD), smallest and largest value, and the drift since the start. Press **Stop** and wait for **Off** before you touch the sample. The mean and the file stay on the screen.
 
 ## If it is at the limit
 
