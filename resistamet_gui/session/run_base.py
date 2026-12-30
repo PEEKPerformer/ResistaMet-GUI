@@ -2,7 +2,7 @@
 import logging
 import time
 from contextlib import contextmanager
-from typing import Any, Dict, Iterator, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
 from ..connection import diagnose, wrong_command_set
 from ..constants import MODE_DISPLAY_NAMES
@@ -95,6 +95,8 @@ class RunBase:
         self._state_check = None
         #: Asks for the settings back; from the configure step on.
         self._settings_check = None
+        #: What the instrument refused before the configure step.
+        self._refused_at_reset: List[str] = []
         self._sleep_inhibitor = SleepInhibitor()
         #: When the file was opened, on steady_clock(): what the times within
         #: the run count from. None until there is a file.
@@ -235,17 +237,30 @@ class RunBase:
         return identify(self.keithley, self._events, address)
 
     def _reset(self, instrument: Instrument) -> None:
-        """``bring_up.reset``: what every mode starts from."""
-        reset(self.keithley, self._events, self.settings['measurement'].get('auto_zero', 'on'),
-              output_in_doubt=self._recover_output, spec=instrument.spec,
-              terminals=side_of(self.settings['measurement'].get('terminals', {}), self.mode))
+        """``bring_up.reset``: what every mode starts from.
+
+        Where the instrument refuses auto zero ONCE, the run's settings become a
+        copy in which ``auto_zero`` is the one in force, for the timing and the
+        file; the one asked for is kept beside it.
+        """
+        measurement = self.settings['measurement']
+        asked = measurement.get('auto_zero', 'on')
+        in_force, self._refused_at_reset = reset(
+            self.keithley, self._events, asked,
+            output_in_doubt=self._recover_output, spec=instrument.spec,
+            terminals=side_of(measurement.get('terminals', {}), self.mode))
+        if in_force != asked:
+            self.settings = {**self.settings, 'measurement': {
+                **measurement, 'auto_zero': in_force, 'auto_zero_refused': asked}}
+            if self._test:
+                self.settings['test'] = self._test.used_instead('auto_zero', in_force)
 
     def _hold_to_the_settings(self, instrument: Instrument) -> None:
         """End here if the instrument refused one of them, or answers another
         value than it was sent. From now on every reading is held against what
         was asked for."""
         measurement = self.settings['measurement']
-        refused_settings = rejected_settings(self.keithley)
+        refused_settings = [*self._refused_at_reset, *rejected_settings(self.keithley)]
         if refused_settings:
             language = wrong_command_set(measurement['gpib_address'], instrument.spec,
                                          refused_settings)

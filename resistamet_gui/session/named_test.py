@@ -88,6 +88,17 @@ class NamedTest:
         }, prompt_timeout_s, "No answer to the test's question; abandoning the run.")
         return choice != 'proceed'
 
+    def used_instead(self, key: str, value: Any) -> Dict[str, Any]:
+        """The test's record once the run had to use another value than asked
+        for: a departure from the test, or no longer one."""
+        departures = {name: departure for name, departure in self._record['departures'].items()
+                      if name != key}
+        fixed = self.definition.fixed.get(key)
+        if fixed is not None and fixed.value != value:
+            departures[key] = {'test': fixed.value, 'used': value}
+        self._record = {**self._record, 'departures': departures}
+        return self._record
+
     # --- during the run ---------------------------------------------------
 
     def step_label(self, value: float) -> str:

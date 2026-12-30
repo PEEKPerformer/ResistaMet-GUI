@@ -138,7 +138,9 @@ _EVERY_MODE = (
     Line('filter.count', 'filter_count', _FILTER),
     # What was asked for; ``terminals`` in the end block is what was reported.
     Line('params.terminals', lambda run: side_of(run.m.get('terminals', {}), run.mode) or 'as_selected'),
+    # After a refused ONCE this is ON, and the one asked for is the line below.
     Line('params.auto_zero', 'auto_zero'),
+    Line('params.auto_zero', 'auto_zero_refused', lambda run: "the instrument refused it"),
     Line('params.stop_on_compliance', 'stop_on_compliance', _STOPS),
 )
 

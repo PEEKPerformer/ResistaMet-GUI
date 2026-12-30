@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **An instrument that refuses auto zero Once can be measured with.** A 2410 with firmware C17 is reported to refuse the command, and no run would have started on it but four-point and van der Pauw: *The instrument refused a setting*. The run now goes on with auto zero On, says so, and its file has `auto_zero: on` and the refused `once` under `not_used`. Readings take up to three times as long. Tried in the simulator only. For instruments that take the command nothing changes.
+
 ### For developers
 
 - **`scripts/community_capture.py` records everything an instrument says of itself**, for models and firmware we do not have. It used to take four short readings on one of three resistors. Now it writes down every setting with its default and limits, the ranges, what is refused, and times; and, with any resistor from 1 Ω to 10 MΩ or with bare terminals, each range both ways, noise, limits, sweeps, the filter and drift. It also runs with the output off, and can send the record itself, without an account. [What it records](docs/sim_fidelity.md#community-cross-model-submissions)

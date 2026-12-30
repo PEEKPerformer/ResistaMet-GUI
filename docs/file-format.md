@@ -132,7 +132,7 @@ Not in the file: the VISA library, whether the voltage question is switched off,
 
 | Measurement | Keys |
 |---|---|
-| All | `auto_zero`, `stop_on_compliance`, `terminals` |
+| All | `auto_zero` (`on` where the instrument refused `once`, which is then under `not_used`), `stop_on_compliance`, `terminals` |
 | Resistance | `test_current_A`, `voltage_compliance_V` (both under `not_used` in auto range), `measurement_type`, `auto_range`, `offset_compensated_ohms`, `cable_null_ohm` |
 | Voltage source | `source_voltage_V`, `current_compliance_A`, `current_auto_range`, `duration_hours` |
 | Current source | `source_current_A`, `voltage_compliance_V`, `voltage_auto_range`, `duration_hours` |

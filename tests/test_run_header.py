@@ -113,7 +113,8 @@ class TestEverySettingIsAccountedFor:
             _run(mode, settings)
         fields = {name: field for model in (MODE_MODELS[mode], InstrumentSettings, AuxSensorSettings)
                   for name, field in model.model_fields.items()}
-        read -= {'fpp_autoselect_requested_current'}    # the run's own note of fpp_current
+        # The run's own notes of fpp_current and auto_zero.
+        read -= {'fpp_autoselect_requested_current', 'auto_zero_refused'}
         # The timing estimate looks at res_offset_comp in every mode and uses it in one.
         read -= {name for other in MODES if other != mode for name in MODE_MODELS[other].model_fields}
         assert set(MODE_MODELS[mode].model_fields) - set(NOT_RECORDED) <= read, "the runs above miss some"

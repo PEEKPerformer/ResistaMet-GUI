@@ -20,6 +20,7 @@ from resistamet_gui.session.run_index import Place, RunIndex
 from resistamet_gui.testdefs.builtin import (
     BUILTIN, FILM_SHEET_RESISTANCE, IV_CONTACT_CHECK, PIEZORESISTIVE, PIEZORESISTIVE_VOLTAGE,
     STANDARD_RESISTOR, VAN_DER_PAUW)
+from resistamet_gui.testdefs.definition import Fixed
 
 
 @pytest.fixture
@@ -257,6 +258,22 @@ class TestWhatTheFileSays:
         assert header['test.departures'] == 'none'
         assert header['test.prechecks.thin_sheet.status'] == 'skipped'
         assert header['test.prechecks.thin_sheet.message'] == 'no thickness entered'
+
+    @pytest.mark.parametrize('preset, departure', [
+        ('on', {'test.departures': 'none'}),
+        ('once', {'test.departures.auto_zero.test': 'once', 'test.departures.auto_zero.used': 'on'}),
+    ])
+    def test_a_departure_is_from_what_the_instrument_took(self, bench, fake_rm, profile, preset,
+                                                          departure):
+        """Auto zero Once was asked for, and refused: the run had it On."""
+        fake_rm.on_open = lambda dev: dev.refuse(':SYST:AZER:STAT ONCE')
+        test = STANDARD_RESISTOR.model_copy(update={'fixed': {
+            **STANDARD_RESISTOR.fixed, 'auto_zero': Fixed(value=preset, reason='x')}})
+        bench.after_row = {3: bench.session.stop}
+        header = parse_metadata(bench.run(profile, test, TestStandardResistorCheck.INPUTS,
+                                          overrides={'auto_zero': 'once'}))
+        assert {key: value for key, value in header.items()
+                if key.startswith('test.departures')} == departure
 
     def test_a_manual_run_says_nothing_of_tests(self, bench, profile):
         bench.after_row = {3: bench.session.stop}
