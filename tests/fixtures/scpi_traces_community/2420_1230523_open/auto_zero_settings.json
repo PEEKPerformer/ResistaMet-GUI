@@ -1,0 +1,79 @@
+{
+  "name": "auto_zero_settings",
+  "description": "Auto zero off, on and once, with the output off. Firmware C17 of a 2410 is reported to refuse ONCE.",
+  "instrument_idn": "KEITHLEY INSTRUMENTS INC.,MODEL 2420,1230523,C30   Mar 17 2006 09:29:29/A02  /H/L",
+  "model": "2420",
+  "serial": "1230523",
+  "captured_at": "2026-12-30T18:25:34Z",
+  "dut_resistance_ohms": null,
+  "events": [
+    {
+      "op": "write",
+      "cmd": "*RST",
+      "response": null
+    },
+    {
+      "op": "write",
+      "cmd": "*CLS",
+      "response": null
+    },
+    {
+      "op": "query",
+      "cmd": ":SYST:AZER:STAT?",
+      "response": "1"
+    },
+    {
+      "op": "write",
+      "cmd": ":SYST:AZER:STAT OFF",
+      "response": null
+    },
+    {
+      "op": "query",
+      "cmd": ":SYST:ERR?",
+      "response": "0,\"No error\""
+    },
+    {
+      "op": "query",
+      "cmd": ":SYST:AZER:STAT?",
+      "response": "0"
+    },
+    {
+      "op": "write",
+      "cmd": ":SYST:AZER:STAT ON",
+      "response": null
+    },
+    {
+      "op": "query",
+      "cmd": ":SYST:ERR?",
+      "response": "0,\"No error\""
+    },
+    {
+      "op": "query",
+      "cmd": ":SYST:AZER:STAT?",
+      "response": "1"
+    },
+    {
+      "op": "write",
+      "cmd": ":SYST:AZER:STAT ONCE",
+      "response": null
+    },
+    {
+      "op": "query",
+      "cmd": ":SYST:ERR?",
+      "response": "0,\"No error\""
+    },
+    {
+      "op": "query",
+      "cmd": ":SYST:AZER:STAT?",
+      "response": "0"
+    },
+    {
+      "op": "query",
+      "cmd": ":SYST:ERR?",
+      "response": "0,\"No error\""
+    }
+  ],
+  "command_language": null,
+  "captured_by": "community_capture.py v4",
+  "error": null
+}
