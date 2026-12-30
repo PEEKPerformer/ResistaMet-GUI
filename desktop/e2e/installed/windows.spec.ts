@@ -134,7 +134,8 @@ test("the app is installed, measures, is closed in a run, updated and removed", 
     await app.openSettings("Instrument");
     await shot(app, "3-settings-instrument");
     await app.openSettings("About");
-    await expect(app.main).toContainText(/2\.0\.0/);
+    const { version } = JSON.parse(await readFile("package.json", "utf-8")) as { version: string };
+    await expect(app.main).toContainText(version);
     await shot(app, "4-about");
   });
 
