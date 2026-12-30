@@ -1,0 +1,24 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "resistamet",
+  "bundle": {
+    "shortDescription": "Measure resistance with a Keithley 2400-series SourceMeter",
+    "longDescription": "Resistance, voltage and current source, I-V sweeps, four-point probe and van der Pauw, with a simulated instrument to practice on.",
+    "homepage": "https://github.com/PEEKPerformer/ResistaMet-GUI",
+    "icon": ["icons/128x128.png", "icons/32x32.png", "icons/128x128@2x.png", "icons/icon.png"],
+    "linux": {
+      "appimage": {
+        "files": { "/usr/share/common-licenses": "/usr/share/common-licenses" }
+      },
+      "deb": {
+        "section": "science",
+        "depends": ["xdg-utils"],
+        "files": {
+          "/usr/lib/udev/rules.d/60-ni-gpib-usb.rules": "../../resistamet_gui/gpib_usb/60-ni-gpib-usb.rules"
+        },
+        "desktopTemplate": "linux/resistamet.desktop",
+        "postInstallScript": "linux/postinst"
+      }
+    }
+  }
+}

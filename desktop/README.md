@@ -37,6 +37,7 @@ desktop/
 - Node 22.12 or later and npm
 - Rust (`rustup`, stable) — <https://rustup.rs>
 - The Python backend in a venv at the repo root (`pip install -e ".[dev]"`)
+- On Linux, what the window is built with. On Ubuntu and Debian: `sudo apt install libwebkit2gtk-4.1-dev librsvg2-dev`
 
 ## Develop
 
@@ -153,8 +154,8 @@ pyinstaller resistamet-api.spec --noconfirm --clean --distpath desktop/sidecar
 cd desktop && npm run tauri build
 ```
 
-`.github/workflows/desktop.yml` does this for Windows (msi, nsis) and macOS
-(dmg) on pushes to `main` and on pull requests that touch the desktop app or
+`.github/workflows/desktop.yml` does this for Windows (msi, nsis), macOS (dmg)
+and Linux (deb, AppImage) on pushes to `main` and on pull requests that touch the desktop app or
 the backend, and on a `v<version>` tag — the version in
 `src-tauri/tauri.conf.json`, e.g. `v2.0.0` — it uploads the bundles and a list of
 their SHA-256 sums to the release of that name. The release must already exist
@@ -166,7 +167,15 @@ built around it.
 It then installs what it built on a machine that has never had ResistaMet, uses it
 without an instrument, closes it in the middle of a run and removes it again
 (`e2e/installed/`), and keeps pictures of each screen with the run. Do not run
-that on a computer that has the app.
+that on a computer that has the app. Started by hand with `linux_only`, the
+workflow leaves out Windows and the Mac.
+
+Linux is built on the oldest Ubuntu that GitHub has a runner for: the app then
+runs with that version of glibc and WebKitGTK and all later ones. What is only
+for Linux is in `src-tauri/tauri.linux.conf.json` and `src-tauri/linux/`: the
+package is called `resistamet`, has the entry in the menu, and installs the
+udev rule of the GPIB adapters (`resistamet_gui/gpib_usb/60-ni-gpib-usb.rules`).
+The `.deb` uses the WebKitGTK of the system, the AppImage has its own inside.
 
 Third-party: the licenses of every package in the installers are in
 `public/THIRD_PARTY.txt`, which About shows (Settings ▸ About ▸ *All licenses*).
@@ -175,25 +184,29 @@ fails when it is not of their versions any more. The backend is frozen from
 `../requirements-backend.txt`, which names every version with its hashes; how to
 take newer ones is at the top of `../requirements-backend.in`.
 
-The macOS app also bundles **libusb 1.0** (https://libusb.info),
+The Mac and Linux apps also bundle **libusb 1.0** (https://libusb.info),
 licensed under the GNU LGPL 2.1. The licence text ships inside the app as
 `libusb-COPYING`, and the build fails if it is missing. The library is the
-unmodified Homebrew build; its source is at
-https://github.com/libusb/libusb/releases (the version Homebrew's `libusb`
-formula provided when the bundle was built).
+unmodified build of Homebrew or Ubuntu; its source is at
+https://github.com/libusb/libusb/releases (the version that was provided when
+the bundle was built). On Linux PyInstaller takes more libraries of Ubuntu
+along, OpenSSL and zlib among them; their licences are in
+`system-libraries-COPYING`, and those of what only the AppImage has are in its
+`usr/share/doc`. Their sources are Ubuntu's packages of the same names.
 
 `sidecar/resistamet-api/` holds only a README in the repository so the resource
 path exists at compile time; the build fills it.
 
-## Instruments on a Mac
+## Instruments on a Mac and on Linux
 
 NI ships no GPIB driver for current macOS (NI-488.2 ended at 21.5.1, whose
 kernel extension does not load on macOS 13+). The backend therefore has its
 own user-space driver for the NI GPIB-USB-HS family over libusb
 (`resistamet_gui/gpib_usb`), used through pyvisa-py. Settings ▸ Instrument ▸
 VISA backend chooses: *Automatic* takes NI-VISA when installed (right on the
-lab's Windows PCs), *pyvisa-py* is the Mac route. The frozen macOS backend
-bundles libusb; a source checkout needs `brew install libusb`.
+lab's Windows PCs), *pyvisa-py* is the Mac route. On Linux the same driver
+works, with a udev rule. The frozen backends of both bundle libusb; a source
+checkout needs `brew install libusb`, or `libusb-1.0-0` on Debian and Ubuntu.
 
 To ask an installed build what it can see, without a GUI:
 

@@ -5,7 +5,8 @@ name: desktop
 # Windows is the target the lab runs; NI-VISA is a Windows install and the
 # frozen backend talks to it through pyvisa at runtime, so nothing VISA-specific
 # is bundled. macOS is built too so the app can be developed and demoed off the
-# bench against the simulator.
+# bench against the simulator. Linux is built on the oldest Ubuntu GitHub has:
+# what is built there runs on that glibc and WebKitGTK and on every later one.
 #
 # Releases: the tag is v<version>, where <version> is the one in
 # tauri.conf.json. The release is made by hand (gh release create): a published
@@ -42,6 +43,10 @@ on:
       mac_minutes:
         description: How long the installed Mac app measures, with the screen on and again with it asleep
         default: "2"
+      linux_only:
+        description: Build and check Linux alone, for work on it. A release needs all three
+        type: boolean
+        default: false
 
 jobs:
   build:
@@ -51,13 +56,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: Windows x64
-            os: windows-latest
-            bundles: msi,nsis
-          - name: macOS arm64
-            os: macos-latest
-            bundles: dmg
+        include: >-
+          ${{ fromJSON(format('[{0} {1}]',
+            !inputs.linux_only && '
+              {"name": "Windows x64", "os": "windows-latest", "bundles": "msi,nsis"},
+              {"name": "macOS arm64", "os": "macos-latest", "bundles": "dmg"},' || '',
+            '{"name": "Linux x64", "os": "ubuntu-22.04", "bundles": "deb,appimage"}')) }}
     # Read-only, and the token is not left in .git/config: pip, npm, cargo
     # build scripts and third-party actions all run in this job, on every
     # branch push and pull request. Only the attach job below can write.
@@ -104,6 +108,13 @@ jobs:
         # copies the dylib beside the executable.
         if: runner.os == 'macOS'
         run: brew install libusb
+
+      - name: Install the libraries of the window, and libusb
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          # The last is for the check of the AppImage below, which has this WebKitGTK inside.
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libusb-1.0-0 webkit2gtk-driver
 
       - name: Freeze the backend
         # One-dir bundle into desktop/sidecar, where tauri.conf.json's
@@ -224,8 +235,8 @@ jobs:
           for path in shipped:
               licence = os.path.join(os.path.dirname(path), "libusb-COPYING")
               assert os.path.isfile(licence), f"{path} is bundled without {licence}"
-          if sys.platform == "darwin":
-              assert shipped, "no libusb in the macOS bundle"
+          if os.name != "nt":
+              assert shipped, "no libusb in the bundle"
           done = subprocess.run([exe, "--check-visa", "--visa-library", "@py",
                                  "--config", "ci-config.json"],
                                 capture_output=True, text=True, timeout=120)
@@ -234,7 +245,7 @@ jobs:
           report = json.loads(done.stdout)
           assert report["backend"]["kind"] == "py", report["backend"]
           ni_usb = report["ni_usb"]
-          if sys.platform == "darwin":
+          if os.name != "nt":
               assert ni_usb["available"], ni_usb
               assert ni_usb["libusb"], "the bundled libusb was not found"
           else:
@@ -271,6 +282,27 @@ jobs:
       - name: Build the app
         working-directory: desktop
         run: npm run tauri build -- --bundles ${{ matrix.bundles }}
+
+      - name: Give the AppImage the backend as it was frozen
+        # What packs it strips every library it finds in the app and changes
+        # where it looks for others: the backend's too, which would then not be
+        # the one that was tested above.
+        if: runner.os == 'Linux'
+        working-directory: desktop/src-tauri/target/release/bundle/appimage
+        env:
+          ARCH: x86_64
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          backend=resistamet.AppDir/usr/lib/resistamet/resistamet-api
+          rm -r "$backend"
+          cp -a "$GITHUB_WORKSPACE/desktop/sidecar/resistamet-api" "$backend"
+          export LDAI_OUTPUT="$(echo *.AppImage)"
+          rm "$LDAI_OUTPUT"
+          ~/.cache/tauri/linuxdeploy-plugin-appimage.AppImage --appdir resistamet.AppDir
+          chmod +x "$LDAI_OUTPUT"
+          "./$LDAI_OUTPUT" --appimage-extract > /dev/null
+          diff -r "$GITHUB_WORKSPACE/desktop/sidecar/resistamet-api" "squashfs-root/usr/lib/resistamet/resistamet-api"
+          rm -r squashfs-root
 
       - name: Shell unit tests
         # The shell's decisions (which backend to launch, where data goes,
@@ -312,12 +344,23 @@ jobs:
             desktop/src-tauri/target/release/bundle/msi/*.msi
             desktop/src-tauri/target/release/bundle/nsis/*.exe
             desktop/src-tauri/target/release/bundle/dmg/*.dmg
+            desktop/src-tauri/target/release/bundle/deb/*.deb
+            desktop/src-tauri/target/release/bundle/appimage/*.AppImage
+          if-no-files-found: error
+
+      - name: Upload the driver of the WebKitGTK in the AppImage
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: webkitwebdriver
+          path: /usr/bin/WebKitWebDriver
           if-no-files-found: error
 
   installed:
     name: Install it, use it, remove it (${{ matrix.name }})
     # On a machine without ResistaMet, Python or a VISA library, as a person's is.
     needs: build
+    if: "!inputs.linux_only"
     runs-on: ${{ matrix.os }}
     # A long mac_minutes is counted twice, with the screen on and asleep.
     timeout-minutes: 60
@@ -382,8 +425,8 @@ jobs:
     name: Attach the bundles to the release
     # The only job with a token that can write, and it runs nothing from the
     # repository: no checkout, no dependency install, no build. It takes the
-    # bundles the build jobs uploaded and hands them to gh. Both platforms
-    # must have built; a release never gets half of its bundles.
+    # bundles the build jobs uploaded and hands them to gh. All three platforms
+    # must have built; a release never gets some of its bundles.
     needs: [build, installed]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
@@ -412,15 +455,15 @@ jobs:
           bundles=()
           while IFS= read -r file; do
             bundles+=("$file")
-          done < <(find bundles -type f \( -name '*.msi' -o -name '*.exe' -o -name '*.dmg' \) | sort)
+          done < <(find bundles -type f \( -name '*.msi' -o -name '*.exe' -o -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' \) | sort)
           printf 'found: %s\n' "${bundles[@]}"
-          for kind in msi exe dmg; do
+          for kind in msi exe dmg deb AppImage; do
             if ! printf '%s\n' "${bundles[@]}" | grep -q "\.${kind}\$"; then
               echo "::error::No .${kind} among the downloaded bundles."
               exit 1
             fi
           done
-          # Neither installer is signed by a paid certificate: this is what a
+          # No installer is signed by a paid certificate: this is what a
           # download can be held to. Names without their folder, as people
           # have them beside the list.
           for file in "${bundles[@]}"; do

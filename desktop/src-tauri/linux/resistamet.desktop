@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ResistaMet
+Comment={{comment}}
+Exec={{exec}}
+Icon={{icon}}
+StartupWMClass={{exec}}
+Terminal=false
+Categories=Science;Engineering;Electronics;
+Keywords=Keithley;SourceMeter;Resistance;Four-point probe;GPIB;
