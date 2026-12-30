@@ -122,7 +122,7 @@ The 01CEE482 figures were measured on the wire on 2026-09-21 (spec §7.3), with 
 
 With NI-VISA on Windows the adapter is driven by NI's software, not by this driver. The 013CC9DF column is what it does: a 5 s timeout reports after about 16.8 s, measured on the wire on 2026-09-19 and 2026-09-22.
 
-**Fix:** None needed. The reading is not affected, only how long a failure takes to report. Pressing Stop during the wait is honored once the read returns. If the delay is a nuisance while you hunt for the right GPIB address, use **Scan** instead of repeated connection attempts.
+**Fix:** None needed. The reading is not affected, only how long a failure takes to report. Pressing Stop during the wait is honored once the read returns. If the delay is a nuisance while you hunt for the right GPIB address, use **Settings ▸ Instrument ▸ Find instruments** instead of repeated connection attempts.
 
 ## A reading or a result is not right
 
