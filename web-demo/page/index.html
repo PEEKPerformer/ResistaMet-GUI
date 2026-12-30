@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Try ResistaMet in the browser with a simulated Keithley 2420</title>
+    <meta name="description" content="ResistaMet 2 running in a browser tab with a simulated Keithley 2420. Press a graphene foam, measure a resistor, map a film, and pull the cable out.">
+    <link rel="canonical" href="https://bfer.land/ResistaMet-GUI/demo/">
+    <link rel="icon" href="./icon.png">
+    <link rel="stylesheet" href="./bench.css">
+    <script>
+      // The reader's choice on bfer.land, or the system's.
+      const chosen = (() => { try { return localStorage.getItem("theme"); } catch { return null; } })();
+      document.documentElement.dataset.theme = chosen === "dark" || chosen === "light" ? chosen : matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+    </script>
+  </head>
+  <body>
+    <header>
+      <p><strong>ResistaMet</strong> <span id="what">running in this tab with a simulated instrument. Everything on the bench is a model; the program is the released one.</span></p>
+      <nav>
+        <a href="https://bfer.land/ResistaMet-GUI/">Get ResistaMet</a>
+        <a href="https://github.com/PEEKPerformer/ResistaMet-GUI">Source</a>
+        <a href="https://bfer.land/">bfer.land</a>
+      </nav>
+    </header>
+    <main>
+      <div id="window" aria-label="The ResistaMet window">
+        <p id="intro">ResistaMet is the program I wrote to run a Keithley sourcemeter. The released version is starting in this tab: its window, its measuring code, and the simulated instrument it is tested with. That is about 12 MB, once.</p>
+      </div>
+      <section id="bench" aria-label="The bench">
+        <svg id="drawing" viewBox="0 0 344 486" preserveAspectRatio="xMinYMin meet" role="group" aria-label="A simulated Keithley with a sample in its clips"></svg>
+        <input id="lever" class="unseen" type="range" min="0" max="20" step="0.1" value="0" aria-label="Lever of the press: compression of the foam in percent">
+        <ol id="tape" hidden aria-label="Commands on the cable"></ol>
+        <p id="caption" aria-live="polite"></p>
+        <p id="about"></p>
+        <div id="shelf" role="group" aria-label="Samples on the bench"></div>
+        <button id="listen" type="button">listen in on the cable</button>
+      </section>
+    </main>
+    <script type="module" src="./bench.js"></script>
+  </body>
+</html>
