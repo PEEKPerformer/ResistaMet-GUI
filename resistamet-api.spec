@@ -19,7 +19,7 @@ a hook that takes one along makes the bundle several times the size.
     dist/resistamet-api/resistamet-api --port 0 --simulate --config /tmp/c.json
 """
 import re
-import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -57,6 +57,7 @@ from resistamet_gui.build_info import write_stamp  # noqa: E402
 _LIBUSB_BINARY = re.compile(
     r"^(?:lib|cyg)?usb(?:-?[0-9.]+)*\.(?:dylib|dll|so(?:\.[0-9]+)*)$", re.IGNORECASE)
 _LIBUSB_LICENCE = "libusb-COPYING"
+_SYSTEM_LICENCES = "system-libraries-COPYING"
 
 
 def _libusb_binaries():
@@ -112,6 +113,50 @@ def _libusb_licence_source(library):
     return None
 
 
+def _licence_text(source):
+    """A licence file whole: Debian and Ubuntu keep the texts of the usual
+    licences in one place and only refer to them."""
+    text = Path(source).read_text(encoding="utf-8", errors="replace")
+    named = set(re.findall(r"/usr/share/common-licenses/([\w.+-]*\w)", text))
+    common = [Path("/usr/share/common-licenses") / name for name in sorted(named)]
+    return "\n\n".join([text.strip()] + [path.read_text(encoding="utf-8").strip("\n")
+                                         for path in common if path.is_file()]) + "\n"
+
+
+def _bundle_text(analysis, name, text):
+    # datas keeps the source file's name: write it under the one it should have.
+    staged = Path(tempfile.mkdtemp(prefix="resistamet-licences-")) / name
+    staged.write_text(text, encoding="utf-8")
+    analysis.datas.append((name, str(staged), "DATA"))
+
+
+def _add_system_licences(analysis):
+    """On Linux, the licences of what the bundle takes from this computer.
+
+    Python and libusb link to libraries of the distribution, and PyInstaller
+    brings them along: OpenSSL, libffi, zlib, libudev and others. The build
+    stops for one that no package of the distribution owns.
+    """
+    if not sys.platform.startswith("linux"):
+        return
+    owners = {}
+    for _dest, source, _kind in analysis.binaries:
+        path = Path(source).resolve()
+        if not str(path).startswith(("/lib/", "/usr/lib/")):
+            continue
+        # A package may name the file as it was before /lib became a link.
+        for name in (str(path), str(path).removeprefix("/usr")):
+            found = subprocess.run(["dpkg-query", "--search", name], capture_output=True, text=True)
+            if found.returncode == 0:
+                owners[found.stdout.split(":")[0]] = path.name
+                break
+        else:
+            raise SystemExit("resistamet-api.spec: no package owns %s, so its licence is not known" % path)
+    texts = ["%s (%s)\n\n%s" % (package, library, _licence_text("/usr/share/doc/%s/copyright" % package))
+             for package, library in sorted(owners.items())]
+    _bundle_text(analysis, _SYSTEM_LICENCES, ("\n%s\n" % ("=" * 78)).join(texts))
+
+
 def _require_libusb_licence(analysis):
     """Ship ``libusb-COPYING`` with any bundled libusb, or stop the build.
 
@@ -134,11 +179,7 @@ def _require_libusb_licence(analysis):
             "build machine (looked beside the library's Homebrew keg and in "
             "/usr/share/doc/libusb-1.0-0)."
             % (", ".join(sorted(dest for dest, _ in bundled)), _LIBUSB_LICENCE))
-    # datas keeps the source file's name; stage a copy under the name it
-    # should have in the bundle.
-    staged = Path(tempfile.mkdtemp(prefix="resistamet-libusb-")) / _LIBUSB_LICENCE
-    shutil.copyfile(licence, staged)
-    analysis.datas.append((_LIBUSB_LICENCE, str(staged), "DATA"))
+    _bundle_text(analysis, _LIBUSB_LICENCE, _licence_text(licence))
 
 
 def _require_notices(analysis):
@@ -239,6 +280,9 @@ a = Analysis(
         # Comes with PyInstaller, and in through an import of distutils that
         # nothing here makes.
         "setuptools",
+        # Line editing at a prompt, which there is none of. On Linux it brings
+        # GNU readline, whose GPL does not go with this program's licence.
+        "readline",
     ],
     win_no_prefer_redirects=False,
     win_private_assemblies=False,
@@ -247,6 +291,7 @@ a = Analysis(
 )
 
 _require_libusb_licence(a)
+_add_system_licences(a)
 _require_notices(a)
 
 pyz = PYZ(a.pure, a.zipped_data, cipher=block_cipher)

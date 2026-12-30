@@ -35,7 +35,7 @@ BUILD_ONLY = {'altgraph', 'macholib', 'packaging', 'pefile', 'pyinstaller',
               'pyinstaller-hooks-contrib', 'pywin32-ctypes', 'setuptools'}
 
 #: What an installer is built for, in the names uv and cargo share.
-PLATFORMS = ('x86_64-pc-windows-msvc', 'aarch64-apple-darwin')
+PLATFORMS = ('x86_64-pc-windows-msvc', 'aarch64-apple-darwin', 'x86_64-unknown-linux-gnu')
 
 #: Crates published without their licence file, and one of the same authors
 #: and licence that has it.
@@ -225,7 +225,11 @@ def render(groups: list) -> str:
             _clean((ROOT / 'LICENSE.md').read_text('utf-8')), '',
             'Written by tools/third_party.py. The numbers are those of the texts below.',
             'The source of a package under the MPL-2.0 is at https://crates.io/crates/ and its name.',
-            'The macOS app also has libusb 1.0 (LGPL-2.1), with its licence beside it: libusb-COPYING.',
+            'The Mac and Linux apps also have libusb 1.0 (LGPL-2.1), with its licence beside it: '
+            'libusb-COPYING.',
+            'The Linux app has more libraries of Ubuntu, with theirs beside them: '
+            'system-libraries-COPYING,',
+            'and in the AppImage usr/share/doc.',
             made_from()]
     body = [f"\n{'=' * 78}\n[{number}]\n\n{text}" for text, number in numbers.items()]
     return '\n'.join(head + index + body) + '\n'

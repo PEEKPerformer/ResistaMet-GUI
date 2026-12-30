@@ -74,5 +74,5 @@ def test_everything_the_frozen_backend_asks_for_by_name_is_installed():
                  'pydantic-core': 'pydantic_core'}
     installed = {module_of.get(name, name) for name in third_party.python_pins()}
     excluded = {'PySide6', 'shiboken6', 'PyQt5', 'PyQt6', 'matplotlib', 'pyqtgraph', 'tkinter',
-                'IPython', 'notebook', 'setuptools'}
+                'IPython', 'notebook', 'setuptools', 'readline'}
     assert asked - excluded - {'resistamet_gui'} <= installed
