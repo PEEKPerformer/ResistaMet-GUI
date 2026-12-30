@@ -25,5 +25,6 @@ Measure resistance, I-V curves and sheet resistance with a Keithley 2400 or 2420
 | a constant voltage or current | [Constant voltage or current](source.md) |
 | to know what the ± means | [What the ± means](uncertainty.md) |
 | help with a message or a fault | [Messages and what to do](troubleshooting.md) |
+| to replace LabTracer or KickStart | [LabTracer and KickStart](from-labtracer.md) |
 | to use version 1's settings or data | [Coming from version 1](from-version-1.md) |
 | to know whether it was tested | [What was tested](tested.md) |

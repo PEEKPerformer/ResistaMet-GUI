@@ -17,7 +17,7 @@ const WORDS = {
   resistance: ["overnight", "weekend"],
   safety: ["touch", "safe", "60 V", "sense lead", "shock"],
   installation: ["install", "NI-VISA", "NI-488.2", "Windows", "Linux", "Ubuntu", "driver"],
-  troubleshooting: ["negative resistance", "error"],
+  troubleshooting: ["negative resistance", "no instrument"],
   outputs: ["Excel", "Origin", "V_COMP"],
   uncertainty: ["±"],
   concepts: ["compliance", "NPLC"],
@@ -28,6 +28,10 @@ const WORDS = {
   api: ["python"],
   mcp: ["MCP"],
   gpib: ["Prologix"],
+  "gpib-mac": ["Apple silicon"],
+  "from-labtracer": ["LabTracer", "KickStart alternative"],
+  "error-codes": ["803", "undefined header", "VI_ERROR_TMO", "error"],
+  "correction-factors": ["correction factor"],
 };
 
 /** What the app says, and the headings of troubleshooting.md that answer it. */

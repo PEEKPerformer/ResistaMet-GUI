@@ -42,6 +42,7 @@ nav:
     - Install: installation.md
     - The first measurement: quickstart.md
     - Safety: safety.md
+    - Coming from LabTracer or KickStart: from-labtracer.md
   - Measure:
     - Resistance: resistance.md
     - Four-point probe: four-point.md
@@ -58,6 +59,7 @@ nav:
     - Cite ResistaMet: citation.md
   - Something is wrong:
     - Messages and what to do: troubleshooting.md
+    - Error codes and timeouts: error-codes.md
     - Report a problem: https://github.com/PEEKPerformer/ResistaMet-GUI/issues
   - Look up:
     - Glossary: concepts.md
@@ -65,7 +67,9 @@ nav:
     - Settings: settings.md
     - File format: file-format.md
     - The ready-made tests in full: tests-reference.md
+    - Four-point correction factors: correction-factors.md
     - Adapters and drivers: gpib.md
+    - NI GPIB-USB-HS on a Mac: gpib-mac.md
     - Changelog: https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/CHANGELOG.md
   - Program:
     - Measure from Python: api.md
