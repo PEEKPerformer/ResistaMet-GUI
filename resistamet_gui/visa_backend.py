@@ -26,6 +26,7 @@ import logging
 import os
 import re
 import threading
+from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 import pyvisa
@@ -444,6 +445,39 @@ def _leave_the_network_alone() -> None:
 
 
 register_py_extension(_leave_the_network_alone)
+
+
+#: Where Linux describes its serial ports.
+_TTYS = Path('/sys/class/tty')
+
+
+def _has_hardware(resource: str) -> bool:
+    """False for a serial port of which Linux has the name and nothing else."""
+    port = re.match(r'ASRL/dev/(ttyS\d+)::', resource)
+    try:
+        return port is None or (_TTYS / port.group(1) / 'type').read_text().strip() != '0'
+    except OSError:
+        return True
+
+
+def _list_real_serial_ports() -> None:
+    """Keep names without a port behind them out of a listing.
+
+    Linux has ttyS0 to ttyS31 whatever is in the computer. pyserial tells the
+    real ones by a sign that kernels from 6.5 on give to all of them.
+    """
+    from pyvisa_py.serial import SerialSession
+    everything = SerialSession.list_resources
+    if getattr(everything, 'only_real', False):
+        return
+
+    def list_resources() -> List[str]:
+        return [name for name in everything() if _has_hardware(name)]
+    list_resources.only_real = True
+    SerialSession.list_resources = staticmethod(list_resources)
+
+
+register_py_extension(_list_real_serial_ports)
 
 
 def on_the_network(address: str) -> bool:

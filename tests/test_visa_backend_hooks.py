@@ -77,3 +77,23 @@ def test_a_listing_asks_nobody_on_the_network(monkeypatch):
 
     assert asked == []
     assert not [name for name in listed if name.startswith(('TCPIP', 'VICP'))]
+
+
+def test_a_listing_has_the_serial_ports_that_are_there(monkeypatch, tmp_path):
+    """A Linux PC with one port at the back and a USB adapter. The kernel names
+    32 ports; ``type`` is 0 where it found no chip (Documentation/ABI/testing/sysfs-tty)."""
+    serial = pytest.importorskip('pyvisa_py.serial')
+    for name, kind in (('ttyS0', '4'), ('ttyS1', '0'), ('ttyS2', '0'), ('ttyUSB0', None)):
+        (tmp_path / name).mkdir()
+        if kind is not None:
+            (tmp_path / name / 'type').write_text(kind + '\n')
+    monkeypatch.setattr(visa_backend, '_TTYS', tmp_path)
+    monkeypatch.setattr(serial.SerialSession, 'list_resources', staticmethod(
+        lambda: [f'ASRL/dev/{name}::INSTR' for name in ('ttyS0', 'ttyS1', 'ttyS2', 'ttyUSB0', 'ttyS9')]))
+
+    for _again in range(2):
+        visa_backend._list_real_serial_ports()
+
+    # What says nothing of itself stays.
+    assert serial.SerialSession.list_resources() == [
+        f'ASRL/dev/{name}::INSTR' for name in ('ttyS0', 'ttyUSB0', 'ttyS9')]
