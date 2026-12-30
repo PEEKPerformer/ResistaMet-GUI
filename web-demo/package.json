@@ -1,0 +1,9 @@
+{
+  "name": "resistamet-web-demo",
+  "private": true,
+  "type": "module",
+  "description": "ResistaMet in a browser tab: the released window and backend with a simulated instrument.",
+  "dependencies": {
+    "pyodide": "314.0.8"
+  }
+}
