@@ -16,7 +16,7 @@ Some lines of a four-point run on a simulated 2420:
 ```
 # sample: wafer-07
 # started_at: 2026-12-29T19:08:38.989-05:00
-# software_version: 2.0.0
+# software_version: 2.0.1
 # params.source_current_A: 0.001
 # units: s,V,A,Ω,Ω/□,Ω·cm,S/cm,V,A,,
 elapsed_s,V,I,V_over_I,Rs_ohm_sq,rho_ohm_cm,sigma_S_cm,V_unc_V,I_unc_A,compliance,event

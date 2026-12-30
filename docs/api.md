@@ -118,4 +118,4 @@ The last one answers with the mean. Choose a token of your own: whoever has it c
 
 ## Later versions
 
-The API has no version of its own and may change. To stay on one version of ResistaMet, put its name behind the address you install from: `...ResistaMet-GUI@v2.0.0`.
+The API has no version of its own and may change. To stay on one version of ResistaMet, put its name behind the address you install from: `...ResistaMet-GUI@v2.0.1`.

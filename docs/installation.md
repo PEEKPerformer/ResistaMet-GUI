@@ -13,10 +13,10 @@ Download the file for your computer from the [releases page](https://github.com/
 
 | You have | File |
 |---|---|
-| Windows 10 or 11 | `ResistaMet_2.0.0_x64-setup.exe` |
-| A Mac with Apple silicon (M1 or later) | `ResistaMet_2.0.0_aarch64.dmg` |
-| Ubuntu 22.04 or later, Debian 12 or later | `resistamet_2.0.0_amd64.deb` |
-| Another Linux on a PC | `resistamet_2.0.0_amd64.AppImage` |
+| Windows 10 or 11 | `ResistaMet_2.0.1_x64-setup.exe` |
+| A Mac with Apple silicon (M1 or later) | `ResistaMet_2.0.1_aarch64.dmg` |
+| Ubuntu 22.04 or later, Debian 12 or later | `resistamet_2.0.1_amd64.deb` |
+| Another Linux on a PC | `resistamet_2.0.1_amd64.AppImage` |
 | A Mac with an Intel processor | No app. [Run it from the source](#from-the-source) |
 
 </div>
@@ -30,7 +30,7 @@ The files are not signed with a certificate that Windows or Apple knows, so both
 3. Install [the driver](#the-driver-for-the-instrument) if you have an instrument.
 4. Start **ResistaMet** from the Start menu. The first start can take more than a minute, because Windows checks the new files. If it says **The measurement backend did not start** (the part that measures), press **Try again**.
 
-**No Run anyway?** An administrator manages this PC and has to allow the program. For administrators there is `ResistaMet_2.0.0_x64_en-US.msi`, which installs for all users. Do not use it on a PC that has had the other installer.
+**No Run anyway?** An administrator manages this PC and has to allow the program. For administrators there is `ResistaMet_2.0.1_x64_en-US.msi`, which installs for all users. Do not use it on a PC that has had the other installer.
 
 If Microsoft's WebView2 is missing, the installer downloads it from the internet.
 
@@ -48,14 +48,14 @@ macOS asks again after each update. [Apple describes the steps too](https://supp
 **Ubuntu, Debian and their relatives.** In the folder of the file, type this, then start the app from the menu:
 
 ```bash
-sudo apt install ./resistamet_2.0.0_amd64.deb
+sudo apt install ./resistamet_2.0.1_amd64.deb
 ```
 
 **Other distributions.** The AppImage is the whole app in one file. Allow it to run, then open it:
 
 ```bash
-chmod +x resistamet_2.0.0_amd64.AppImage
-./resistamet_2.0.0_amd64.AppImage
+chmod +x resistamet_2.0.1_amd64.AppImage
+./resistamet_2.0.1_amd64.AppImage
 ```
 
 ### The GPIB adapter with the AppImage
@@ -96,12 +96,12 @@ Stop the measurement, then run the new installer over the old version. An AppIma
 Compare the file's SHA-256 sum with its line in `SHA256SUMS.txt` on the releases page. In the folder of the file:
 
 ```powershell
-Get-FileHash .\ResistaMet_2.0.0_x64-setup.exe      # Windows, PowerShell
+Get-FileHash .\ResistaMet_2.0.1_x64-setup.exe      # Windows, PowerShell
 ```
 
 ```bash
-shasum -a 256 ResistaMet_2.0.0_aarch64.dmg         # Mac, Terminal
-sha256sum resistamet_2.0.0_amd64.deb               # Linux
+shasum -a 256 ResistaMet_2.0.1_aarch64.dmg         # Mac, Terminal
+sha256sum resistamet_2.0.1_amd64.deb               # Linux
 ```
 
 ## From the source

@@ -5,11 +5,13 @@ All notable changes to ResistaMet-GUI are documented here.
 The format is loosely based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.0.1] - 2026-12-30
+
+ResistaMet runs on instruments with older firmware. Data, files and settings are as in 2.0.0.
 
 ### Fixed
 
-- **An instrument that refuses auto zero Once can be measured with.** A 2410 with firmware C17 is reported to refuse the command, and no run would have started on it but four-point and van der Pauw: *The instrument refused a setting*. The run now goes on with auto zero On, says so, and its file has `auto_zero: on` and the refused `once` under `not_used`. Readings take up to three times as long. Tried in the simulator only. For instruments that take the command nothing changes.
+- **An instrument that refuses auto zero Once can be measured with.** A 2410 with firmware C17 is reported to refuse the command, and no run would have started on it but four-point and van der Pauw: *The instrument refused a setting*. The run now goes on with auto zero On, says so, and its file has `auto_zero: on` and the refused `once` under `not_used`. Readings take up to three times as long. Tried on a 2400 that was sent a wrong word in place of Once, not yet on such a firmware. For instruments that take the command nothing changes.
 
 ### For developers
 
