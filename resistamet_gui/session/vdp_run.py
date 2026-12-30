@@ -180,7 +180,9 @@ class VdpRun(RunBase):
         self._v_fixed_range = None if auto_range else v_comp
 
         # The line frequency is not asked for here; 50 Hz is the slower one.
-        self.keithley.allow_reading_time(TimingSettings.from_dict(measurement, self.mode, line_hz=50.0))
+        # From the settings as the reset left them: ``measurement`` is from before it.
+        self.keithley.allow_reading_time(
+            TimingSettings.from_dict(self.settings['measurement'], self.mode, line_hz=50.0))
 
     def _run_geometries(self) -> None:
         """Ask for a wiring and measure it, until all four are measured."""

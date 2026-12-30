@@ -238,6 +238,7 @@ We know one 2420 like this. **Nothing is flagged.** Positive currents and all vo
 | **Target significant figures not reached**, **Sample too conductive**, **Sample too resistive** | The current finder asks. **Proceed**, or **Do not measure** and change the voltage limit or **Stop above** |
 | **No ρ and σ: ASTM F84 corrects silicon …** | It has numbers for 18 to 28 °C only. Rs is right |
 | **the LOCAL key was pressed** | Every setting is read back; if one moved, the run ends. Leave the front panel alone |
+| **this instrument refuses auto zero Once** | Nothing is wrong with the data: the run has auto zero **On**, which is more accurate and up to three times slower. The rate and the duration shown before **Start** are those for Once. Choose **On** in the settings, and they are right and the message is gone |
 | **the instrument reports its filter …** | The scatter differs, not the mean |
 | **the status of a reading could not be read** | Those rows do not count |
 | **how a 2450 reports its state is not confirmed** | The run goes on; 4-wire is not verified |

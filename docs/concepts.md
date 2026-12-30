@@ -82,6 +82,8 @@ The instrument compares itself with its own zero and reference, and corrects the
 - **Once:** at the start of the run. **This is the default.** Choose On for runs longer than about 30 minutes in which the absolute value matters.
 - **Off:** never. Readings drift as the instrument warms or cools.
 
+Some older instruments do not know **Once**; a 2410 with firmware C17 is reported to be one. The run then goes on with **On**, warns, and its file says `auto_zero: on`.
+
 Four-point and van der Pauw start from On.
 
 ## Hardware averaging filter

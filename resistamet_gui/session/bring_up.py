@@ -6,12 +6,13 @@ is the behaviour, and a change to it is bench work first.
 import logging
 import math
 import time
-from typing import Mapping, Optional
+from typing import List, Mapping, Optional, Tuple
 
 from ..connection import unsupported_model
 from ..data_export import effective_filter_type, why_not_moving
 from ..formatting import repeat_filter_note
 from ..instrument import ModelSpec, limits_of
+from .configure import rejected_settings
 from .control import RunStopped
 from .run_state import Instrument
 
@@ -139,12 +140,41 @@ def select_after_reset(keithley, spec: Optional[ModelSpec],
     return terminals
 
 
+def zero_once(keithley, events) -> Tuple[bool, List[str]]:
+    """Auto zero ONCE, or ON with a firmware that refuses it, as C17 of a 2410
+    is reported to. The lab's 2400 and 2420 have C30, which takes it.
+
+    Returns False where auto zero stays ON, and what the instrument has refused
+    so far. With another setting among that, the run ends on it as on any that
+    is refused later, and what became of ONCE does not matter.
+    """
+    keithley.write(":SYST:AZER:STAT ON")
+    keithley.write(":SYST:AZER:STAT ONCE")
+    refused = rejected_settings(keithley)
+    if not refused:
+        return True, []
+    # The queue is empty now: what a second ONCE leaves in it is ONCE's own.
+    keithley.write(":SYST:AZER:STAT ONCE")
+    if len(refused) > len(rejected_settings(keithley)):
+        return True, refused
+    keithley.write("*CLS")      # *ESR? still has the error, and would end the run later
+    keithley.write(":SYST:AZER:STAT ON")
+    events.warn('auto_zero_once_refused',
+        f"Warning: this instrument refuses auto zero Once ({refused[-1]}). Auto zero is On "
+        f"for this run: a reading takes up to three times as long.")
+    return False, []
+
+
 def reset(keithley, events, auto_zero, output_in_doubt: bool,
-          spec: Optional[ModelSpec] = None, terminals: Optional[str] = None) -> None:
+          spec: Optional[ModelSpec] = None, terminals: Optional[str] = None
+          ) -> Tuple[str, List[str]]:
     """A known state: ``select_after_reset``, and what every mode shares.
 
     ``output_in_doubt``: an output at this address may have been left on
     (``output_marker``). The *RST settles it, and the log says so.
+
+    Returns the auto zero in force, ``auto_zero`` or 'on', and what was refused
+    (``zero_once``).
     """
     selected = select_after_reset(keithley, spec, terminals)
     if output_in_doubt:
@@ -160,14 +190,15 @@ def reset(keithley, events, auto_zero, output_in_doubt: bool,
             f"Warning: the {terminals} terminals are set, and only the 2400 series is told. "
             f"This model was left as it is.")
     # Auto zero: ON (accurate), ONCE (fast), OFF (fastest)
-    azer = str(auto_zero).upper()
+    azer, refused = str(auto_zero).upper(), []
     if azer == 'ONCE':
-        keithley.write(":SYST:AZER:STAT ON")
-        keithley.write(":SYST:AZER:STAT ONCE")
+        taken, refused = zero_once(keithley, events)
+        auto_zero = auto_zero if taken else 'on'
     else:
         keithley.write(f":SYST:AZER:STAT {azer}")
     keithley.write(":SENS:FUNC:CONC OFF")
     keithley.write(":OUTP:SMOD HIMP")
+    return auto_zero, refused
 
 
 def turn_filter_on(keithley, events, mode, measurement) -> str:
