@@ -238,25 +238,22 @@ close, and nothing was bound after the close; unplugging and replugging the
 adapter gives the device back to the kernel.
 
 Opening the device as a user other than root needs permission on its USB
-device node. In the virtual machine the node was `root:root 0664` without a
-rule and the open failed; the driver then says so, naming the node and this
-rule. With the rule's 709b line installed the unprivileged user opened the
-adapter. The other lines are the same rule for models never connected. In
-`/etc/udev/rules.d/60-ni-gpib-usb.rules`:
+device node. Without a rule the node is `root:root 0664` and the open fails;
+the driver then says so, naming the node and this rule. The rule is
+[`60-ni-gpib-usb.rules`](60-ni-gpib-usb.rules), which ResistaMet's `.deb`
+installs. Without that package, two lines put it in place, and then the
+adapter has to be unplugged and plugged back in:
 
-```
-# NI GPIB-USB adapters (vendor 3923) for the user-space driver
-SUBSYSTEM=="usb", ATTR{idVendor}=="3923", ATTR{idProduct}=="709b", MODE="0660", GROUP="plugdev"
-SUBSYSTEM=="usb", ATTR{idVendor}=="3923", ATTR{idProduct}=="7618", MODE="0660", GROUP="plugdev"
-SUBSYSTEM=="usb", ATTR{idVendor}=="3923", ATTR{idProduct}=="702a", MODE="0660", GROUP="plugdev"
-SUBSYSTEM=="usb", ATTR{idVendor}=="3923", ATTR{idProduct}=="702b", MODE="0660", GROUP="plugdev"
-SUBSYSTEM=="usb", ATTR{idVendor}=="3923", ATTR{idProduct}=="725c", MODE="0660", GROUP="plugdev"
-SUBSYSTEM=="usb", ATTR{idVendor}=="3923", ATTR{idProduct}=="725d", MODE="0660", GROUP="plugdev"
+```bash
+echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="3923", ATTR{idProduct}=="709b|7618|702a|702b|725c|725d", MODE="0660", GROUP="plugdev", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/60-ni-gpib-usb.rules
+sudo udevadm control --reload
 ```
 
-Then `sudo udevadm control --reload-rules`, replug the adapter, and make
-sure your user is in the group named (`plugdev` on Debian and Ubuntu; other
-distributions use other groups, or `TAG+="uaccess"` for the logged-in user).
+`uaccess` gives the adapter to whoever is logged in at the computer. Over SSH
+the group counts: `plugdev` is there on Debian and Ubuntu, and udev ignores
+it where it is not. In the virtual machine a rule with the group alone, for
+709b, let the unprivileged user open the adapter. The others are the same for
+models never connected.
 
 ## Layout
 

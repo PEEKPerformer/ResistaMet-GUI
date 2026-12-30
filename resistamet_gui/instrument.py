@@ -8,7 +8,7 @@ import pyvisa
 
 from . import output_marker, visa_backend
 from .calculations_sweep import points_one_way
-from .connection import Attempt, ConnectFailed, NotListed, diagnose
+from .connection import Attempt, ConnectFailed, diagnose, not_listed
 from .constants import MAX_SWEEP_POINTS
 from .timing import TimingSettings, steady_clock
 
@@ -129,7 +129,7 @@ class VisaInstrument:
         try:
             self.rm = self.attempt.list_bus()
             if self.resource_str not in self.attempt.on_bus and not visa_backend.on_the_network(self.resource_str):
-                raise NotListed(f"{self.resource_str} not found: VISA does not list it")
+                raise not_listed(self.resource_str, self.attempt)
             self.attempt.step = 'opening'
             self.dev = self.rm.open_resource(self.resource_str)
         except Exception as exc:

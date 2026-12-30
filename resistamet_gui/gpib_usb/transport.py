@@ -133,15 +133,29 @@ def _is_access_denied(exc: Exception) -> bool:
 
 def _access_denied_message(device: Any, interface: int, exc: Exception) -> str:
     """What to tell the user when the claim is refused: the cause, and on Linux the remedy."""
-    bus, address = getattr(device, 'bus', None), getattr(device, 'address', None)
     if sys.platform.startswith('linux'):
-        node = ('/dev/bus/usb/%03d/%03d' % (bus, address)) if bus is not None and address is not None \
-            else 'under /dev/bus/usb'
         return ('cannot open the adapter: no permission on its USB device node %s (%s). Install the '
-                'udev rule in resistamet_gui/gpib_usb/README.md ("Linux"), reload the rules, replug '
-                'the adapter, and make sure your user is in the group the rule names' % (node, exc))
+                'udev rule in resistamet_gui/gpib_usb/README.md ("Linux"), reload the rules and '
+                'replug the adapter' % (_device_node(device) or 'under /dev/bus/usb', exc))
     return ('cannot claim interface %d: the operating system denied access to the adapter (%s); '
             'another program may have it open' % (interface, exc))
+
+
+def _device_node(device: Any) -> Optional[str]:
+    bus, address = getattr(device, 'bus', None), getattr(device, 'address', None)
+    if bus is None or address is None:
+        return None
+    return '/dev/bus/usb/%03d/%03d' % (bus, address)
+
+
+def access_refusal(info: 'AdapterInfo') -> Optional[str]:
+    """Why opening the adapter would be refused, where that can be known without
+    opening it: on Linux, from its device node. None when it would not be."""
+    node = _device_node(info)
+    if not sys.platform.startswith('linux') or node is None or not os.path.exists(node) \
+            or os.access(node, os.R_OK | os.W_OK):
+        return None
+    return _access_denied_message(info, 0, PermissionError(errno.EACCES, os.strerror(errno.EACCES)))
 
 
 def _carrying_codes(error: TransportError, exc: Exception) -> TransportError:

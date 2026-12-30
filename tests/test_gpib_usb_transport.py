@@ -8,8 +8,10 @@ and that USB errors become the transport's own exceptions.
 """
 import array
 import errno
+import re
 import sys
 import types
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import pytest
@@ -314,6 +316,21 @@ class TestPyUsbTransport:
         assert 'udev rule' in message and 'README' in message and 'replug' in message
         assert (info.value.errno, info.value.backend_code) == (error_args[2], error_args[1])
         assert fake['calls']['dispose'] == [device]
+
+    def test_the_udev_rule_is_for_every_adapter_the_driver_knows(self):
+        package = Path(transport.__file__).parent
+        rule, = [line for line in (package / '60-ni-gpib-usb.rules').read_text().splitlines()
+                 if line.startswith('SUBSYSTEM')]
+        products = re.search(r'ATTR\{idProduct\}=="([^"]+)"', rule).group(1).split('|')
+        assert {int(product, 16) for product in products} == set(t.MODELS)
+        assert f'ATTR{{idVendor}}=="{t.VENDOR_ID:04x}"' in rule
+        # What there is to type where no package has installed it, wherever it stands.
+        pages = {page: page.read_text(encoding='utf-8')
+                 for page in [package / 'README.md', *(package.parents[1] / 'docs').rglob('*.md')]}
+        typed = {page: text for page, text in pages.items() if 'sudo tee /etc/udev' in text}
+        assert package / 'README.md' in typed
+        for page, text in typed.items():
+            assert f"echo '{rule}' | sudo tee" in text, page.name
 
     def test_a_claim_refused_elsewhere_says_access_was_denied(self, monkeypatch):
         device = HS()

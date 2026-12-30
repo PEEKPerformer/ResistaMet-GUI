@@ -253,11 +253,32 @@ def gpib_boards(rm: Any) -> Optional[List[int]]:
     return None
 
 
+def _ni_usb_disabled() -> bool:
+    return os.environ.get(DISABLE_NI_USB_ENV, '') == '1'
+
+
+def adapter_refusal(rm: Any, board: int) -> Optional[str]:
+    """Why the operating system will not let this process use the adapter that
+    is ``GPIB<board>``; None when it does, or there is no such adapter.
+
+    A listing leaves such an adapter out like one with nothing behind it.
+    Sends nothing.
+    """
+    if kind_of(rm) != 'py' or _ni_usb_disabled():
+        return None
+    try:
+        from .gpib_usb.visa_session import registry
+        return registry().access_refusal(str(board))
+    except Exception as exc:
+        logger.debug("could not ask for the permission on GPIB%s: %s", board, exc)
+        return None
+
+
 def _user_space_gpib_boards() -> List[int]:
     """Boards pyvisa-py can reach: linux-gpib's, then NI adapters on USB."""
     from .gpib_usb import boards
     names = list(range(boards._linux_gpib_board_count()))
-    if os.environ.get(DISABLE_NI_USB_ENV, '') != '1':
+    if not _ni_usb_disabled():
         from .gpib_usb.visa_session import registry
         registry().refresh()
         names += [int(name) for name in registry().board_names()]
@@ -327,7 +348,7 @@ def report(visa_library: str = AUTO, probe_bus: bool = False,
     here does. Without ``probe_bus`` that is a missing library, or no adapter
     where that can be seen without asking the bus.
     """
-    from .connection import Attempt, NotListed, diagnose  # imports this module
+    from .connection import Attempt, NotListed, diagnose, not_listed  # imports this module
 
     interface = (gpib_interface or '').strip()
     attempt = Attempt(address, visa_library, interface, step='library')
@@ -365,10 +386,12 @@ def report(visa_library: str = AUTO, probe_bus: bool = False,
         else:
             attempt.on_bus = tuple(info['resources'])
             if address and address not in attempt.on_bus and not on_the_network(address):
-                found(NotListed(f"{address} not found: VISA does not list it"))
-    elif (kind_of(rm) == 'py' and not interface and address.upper().startswith('GPIB')
-          and gpib_boards(rm) == []):
-        found(NotListed("no GPIB adapter on USB"))
+                found(not_listed(address, attempt))
+    elif kind_of(rm) == 'py' and not interface and address.upper().startswith('GPIB'):
+        if gpib_boards(rm) == []:
+            found(NotListed("no GPIB adapter on USB"))
+        elif (missing := not_listed(address, attempt)).__cause__:
+            found(missing)
     return info
 
 
@@ -395,7 +418,7 @@ def _install_ni_usb() -> None:
 
     Also a no-op while :data:`DISABLE_NI_USB_ENV` is ``1``.
     """
-    if os.environ.get(DISABLE_NI_USB_ENV, '') == '1':
+    if _ni_usb_disabled():
         logger.info("NI GPIB-USB driver not installed: %s=1", DISABLE_NI_USB_ENV)
         return
     from . import gpib_usb

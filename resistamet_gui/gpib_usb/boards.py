@@ -221,6 +221,10 @@ class BoardRegistry:
                 self._refresh_locked()
             return sorted(self._boards, key=int)
 
+    def access_refusal(self, board: str) -> Optional[str]:
+        """Why the operating system will not let this process use ``board``, if it is ours."""
+        return transport.access_refusal(self._boards[board].info) if self.owns(board) else None
+
     def acquire(self, board: str) -> Controller:
         """The attached controller for ``board``; opened on first use. KeyError if unknown.
 

@@ -85,7 +85,18 @@ def scan(address: str, visa_library: str = visa_backend.AUTO,
     listed = list(attempt.on_bus)
     if not address or address in listed or visa_backend.on_the_network(address):
         return rm, listed, None
-    return rm, listed, diagnose(NotListed(f"{address} not found: VISA does not list it"), address, attempt)
+    return rm, listed, diagnose(not_listed(address, attempt), address, attempt)
+
+
+def not_listed(address: str, attempt: Attempt) -> NotListed:
+    """``address`` is not in a listing. Its cause is the operating system,
+    where that keeps this process from the adapter it is behind."""
+    missing = NotListed(f"{address} not found: VISA does not list it")
+    kind, board = _interface_of(address)
+    refusal = visa_backend.adapter_refusal(attempt.rm, board) if kind == 'GPIB' else None
+    if refusal:
+        missing.__cause__ = PermissionError(errno.EACCES, refusal)
+    return missing
 
 
 def diagnose(exc: BaseException, address: str = '', attempt: Any = None) -> ConnectionDiagnosis:
@@ -185,6 +196,8 @@ def _fault(exc: BaseException, attempt: Attempt) -> str:
     if isinstance(exc, InstrumentBusy):
         return 'busy_resistamet'
     if isinstance(exc, NotListed):
+        if isinstance(exc.__cause__, PermissionError):
+            return 'permission_denied'
         return 'no_answer' if _interface_exists(attempt) is not False else 'no_adapter'
     if isinstance(exc, visa_backend.GpibInterfaceError):
         code = _by_code(exc.__cause__, attempt)
@@ -310,9 +323,13 @@ def _no_answer(s: _Subject) -> Tuple[str, str]:
 
 def _permission_denied(s: _Subject) -> Tuple[str, str]:
     title = f"No permission to open {s.interface or s.at}"
+    if s.system == 'Linux' and s.kind == 'GPIB' and not s.interface:
+        return title, ("Linux keeps the adapter to itself until a rule lets you use it: two lines "
+                       "to type (see \"Install ResistaMet\" in the documentation). Then unplug the "
+                       "adapter and plug it back in.")
     if s.system == 'Linux':
-        return title, ("Add this account to the port's group (dialout) or install the adapter's "
-                       "udev rule, then log in again.")
+        return title, ("Add this account to the port's group (dialout on most systems), then log "
+                       "out and in again.")
     return title, "This account may not use the port. Ask whoever manages this computer."
 
 

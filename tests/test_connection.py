@@ -6,6 +6,8 @@ pyserial 3.5 raise. The status codes are the VISA ones (VPP-4.3.2, table of
 completion and error codes; ``pyvisa.constants.StatusCode``).
 """
 import errno
+import os
+import sys
 
 import pytest
 import pyvisa
@@ -16,6 +18,7 @@ from resistamet_gui import connection, visa_backend
 from resistamet_gui.connection import ConnectFailed, scan
 from resistamet_gui.instrument import VisaInstrument, parse_model_from_idn
 from resistamet_gui.session.instrument_lock import InstrumentBusy
+from tests.fakes.gpib_usb import fake_adapter_info
 
 GPIB = 'GPIB0::24::INSTR'
 SERIAL = 'ASRL5::INSTR'
@@ -231,6 +234,57 @@ class TestRefusedByTheComputer:
         found = _failure()
         assert found.code == 'permission_denied'
         assert '/dev/bus/usb/001/004' in found.detail
+
+
+@pytest.mark.skipif(os.name == 'nt' or getattr(os, 'geteuid', lambda: 1)() == 0,
+                    reason="POSIX permission bits, which root does not feel")
+class TestAnAdapterLinuxKeepsForItself:
+    """Without the udev rule the adapter is on USB and the listing leaves it out,
+    as it does one with nothing behind it."""
+
+    @pytest.fixture
+    def node(self, monkeypatch, tmp_path):
+        """The device node of an adapter that is plugged in."""
+        pytest.importorskip('pyvisa_py')
+        from resistamet_gui.gpib_usb import transport, visa_session
+        from resistamet_gui.gpib_usb.boards import BoardRegistry
+        node = tmp_path / '004'
+        node.touch()
+        monkeypatch.setattr(transport, '_device_node', lambda info: str(node))
+        monkeypatch.setattr(transport, 'find_adapters', lambda: [fake_adapter_info()])
+        monkeypatch.setattr(visa_session, '_REGISTRY', BoardRegistry(first_board=0))
+        monkeypatch.setattr(visa_backend, '_user_space_gpib_boards', lambda: [0])
+        monkeypatch.setattr(sys, 'platform', 'linux')
+        monkeypatch.setattr(connection.platform, 'system', lambda: 'Linux')
+        return node
+
+    def test_it_is_the_permission_and_not_the_instrument(self, bus, node):
+        bus(listed=[], library='py')
+        node.chmod(0o444)
+        found = _failure()
+        assert found.code == 'permission_denied'
+        assert 'rule' in found.next_step and '"Install ResistaMet"' in found.next_step
+        assert str(node) in found.detail
+        _, _, scanned = scan(GPIB)
+        assert scanned.code == 'permission_denied'
+
+    def test_check_visa_says_so_without_touching_the_bus(self, bus, node):
+        manager = bus(listed=[], library='py')
+        node.chmod(0o444)
+        assert visa_backend.report(address=GPIB)['diagnosis']['code'] == 'permission_denied'
+        assert manager.queries == []
+
+    def test_with_the_rule_it_is_the_instrument_again(self, bus, node):
+        bus(listed=[], library='py')
+        node.chmod(0o600)
+        assert _failure().code == 'no_answer'
+        assert visa_backend.report(address=GPIB)['diagnosis'] is None
+
+    def test_a_serial_port_has_a_group_and_no_rule(self, bus, node):
+        bus(listed=[SERIAL], open_error=OSError(errno.EACCES, 'could not open port'))
+        found = _failure(SERIAL)
+        assert found.code == 'permission_denied'
+        assert 'dialout' in found.next_step and 'rule' not in found.next_step
 
 
 class TestAfterItAnswered:

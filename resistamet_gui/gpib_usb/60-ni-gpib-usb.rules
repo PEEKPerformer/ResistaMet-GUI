@@ -1,0 +1,3 @@
+# NI GPIB-USB adapters for whoever is at this computer, without NI's driver.
+# The products are those of tables.MODELS (resistamet_gui/gpib_usb).
+SUBSYSTEM=="usb", ATTR{idVendor}=="3923", ATTR{idProduct}=="709b|7618|702a|702b|725c|725d", MODE="0660", GROUP="plugdev", TAG+="uaccess"
