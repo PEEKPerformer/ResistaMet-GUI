@@ -20,6 +20,19 @@ Take as long as you like between the wirings. [Touch the leads](safety.md) only 
 
 **Cables on this bench**, under **More**, gives each lead in the drawing the color of your cable.
 
+## The four wirings { #the-four-wirings }
+
+Contacts 1 to 4 counter-clockwise. The app shows each one when it is due; the table is for wiring by hand. **Turn the output off before you move a lead.**
+
+| Wiring | INPUT/OUTPUT HI | INPUT/OUTPUT LO | 4-WIRE SENSE HI | 4-WIRE SENSE LO |
+|---|---|---|---|---|
+| 1 | 2 | 1 | 3 | 4 |
+| 2 | 3 | 2 | 4 | 1 |
+| 3 | 4 | 3 | 1 | 2 |
+| 4 | 1 | 4 | 2 | 3 |
+
+With the current both ways these are the eight readings of ASTM F76.
+
 ## What you get
 
 The sheet resistance with its [±](uncertainty.md), the resistivity if you gave a thickness, and how far the two groups of wirings are apart. ASTM F76 allows 10 %.

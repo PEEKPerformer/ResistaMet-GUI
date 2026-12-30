@@ -32,7 +32,7 @@ All four at the front, or all at the back.
 
 1. Open **Four-point probe** and name the **Sample**.
 2. **Terminals**: **Front** or **Rear**, where the plugs are.
-3. **Film**: **Square**, **Side** 25 mm. Or **Circle**, or **Rectangle** with the row of tips along its length. With **No size** the film counts as infinite: Rs of this one would read 1.2 % high, and of a 10 mm square 7.6 %.
+3. **Film**: **Square**, **Side** 25 mm. Or **Circle**, or **Rectangle** with the row of tips along its length. With **No size** the film counts as infinite: Rs of this one would read 1.2 % high, and of a 10 mm square 7.6 %. [All factors](correction-factors.md)
 4. **Thickness**, only if you want the resistivity: `150 nm`.
 5. **More ▸ Tip spacing**: that of your probe head. It is 1.016 mm until you change it.
 6. **More ▸ Read at +I and −I**: on. It takes out thermal voltages and the zero error of the voltmeter. (In the test **Film sheet resistance** it is on already.)
