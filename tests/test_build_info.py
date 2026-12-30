@@ -19,10 +19,13 @@ def checkout(tmp_path):
 
     def git(*args):
         return subprocess.run(
-            ['git', '-C', str(root), '-c', 'user.name=t', '-c', 'user.email=t@example.org',
-             '-c', 'commit.gpgsign=false', *args],
+            ['git', '-C', str(root), *args],
             check=True, capture_output=True, text=True).stdout.strip()
     git('init', '-q')
+    # In the repository, where a hook of the person's own looks for who commits.
+    for name, value in (('user.name', 't'), ('user.email', 't@example.org'),
+                        ('commit.gpgsign', 'false')):
+        git('config', name, value)
     git('add', '.')
     git('commit', '-q', '-m', 'first')
     return root, git('rev-parse', 'HEAD')
