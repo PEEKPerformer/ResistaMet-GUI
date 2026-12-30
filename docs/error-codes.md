@@ -1,6 +1,6 @@
 ---
 title: "Keithley 2400 error codes: -113, -420, 803 and VISA timeouts"
-description: "What -113, -410, -420, -221, -222, -230, 803 and 825 mean on a Keithley 2400, why 803 comes after a switch to 4-wire, and what to do after a VISA timeout."
+description: "What -113, -410, -420, -221, -222, -230, 803, 824 and 825 mean on a Keithley 2400, why 803 comes after a switch to 4-wire, and what to do after a VISA timeout."
 ---
 
 # Keithley 2400 error codes and VISA timeouts
@@ -18,6 +18,7 @@ The instrument keeps its errors, oldest first. Ask with `:SYST:ERR?` until the a
 | **-222** | Parameter data out of range | More than the model can do. The old value stays |
 | **-230** | Data corrupt or stale | Data was asked for that is not there, such as the statistics of an empty buffer |
 | **803** | Not permitted with OUTPUT off | A reading was asked for with the output off. [Often after a switch to 4-wire](#803-after-a-switch-to-4-wire) |
+| **824** | Cannot exceed compliance range | The measuring range is above the one that the limit is in; after a reset the limit is 105 µA. Set the limit first, then the range: `:SENS:CURR:PROT 1E-2`, `:SENS:CURR:RANG 1E-2`. The old range stays |
 | **825** | Invalid with auto-ohms on | In auto ohms the instrument chooses the current, its range and the voltage limit itself. `:SENS:RES:MODE MAN` first |
 
 One bad command in a line takes the rest of the line with it: after `:SENS:DATE?; :SENS:FUNC?` neither is answered.
