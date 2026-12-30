@@ -119,7 +119,7 @@ BENCH_SEEN: Dict[Tuple[str, str], Dict[str, tuple]] = {
                       'auto_ohms': (True, False), 'offset_compensation': (True, False)},
     ('2400', 'C30'): {'sense': ('4-wire',), 'source': ('voltage', 'current'),
                       'measure': ('voltage', 'current', 'resistance'),
-                      'auto_ohms': (True,), 'offset_compensation': (False,)},
+                      'auto_ohms': (True, False), 'offset_compensation': (False,)},
 }
 
 

@@ -75,10 +75,10 @@ BENCH = [reading for path in sorted(FIXTURES.glob('scpi_traces*/**/*.json'))
 
 
 def test_the_bench_took_this_many_readings():
-    """57 replies; the sweeps' hold a word per point. An empty list would pass
+    """67 replies; the sweeps' hold a word per point. An empty list would pass
     every test below."""
-    assert len(BENCH) == 57
-    assert sum(len(words) for _, _, words in BENCH) == 69
+    assert len(BENCH) == 67
+    assert sum(len(words) for _, _, words in BENCH) == 79
 
 
 @pytest.mark.parametrize('trace, asked, words', BENCH, ids=[trace for trace, _, _ in BENCH])
