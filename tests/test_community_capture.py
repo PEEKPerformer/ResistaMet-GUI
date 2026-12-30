@@ -253,7 +253,7 @@ def test_a_low_current_under_a_low_limit_is_not_compliance(script, monkeypatch, 
     device = FakeKeithley(model="2400", dut_resistance_ohms=1e6)
     _, traces = run(script, monkeypatch, device, tmp_path, "--dut", "1000000")
     trace = traces["source_v_50mV_100nA_limit_into_1Mohm"]
-    assert ":SENS:CURR:PROT 1e-07" in [ev.cmd for ev in trace.events]
+    assert ":SENS:CURR:PROT 1.0e-07" in [ev.cmd for ev in trace.events]
     readings = [ev.response for ev in trace.events if ev.cmd == ":READ?"]
     assert len(readings) == 3
     for reading in readings:
@@ -563,6 +563,70 @@ def _link(script, tmp_path, device=None):
                     script.Record(tmp_path / "record.jsonl"))
     k.cap = script.Cap(5.0, 5e-3)
     return k
+
+
+@pytest.mark.parametrize("asked, sent", [
+    (":SENS:CURR:PROT 1e-06", ":SENS:CURR:PROT 1.0e-06"), (":SOUR:CURR -1E-6", ":SOUR:CURR -1.0E-6"),
+    (":SOUR:LIST:CURR 1e-06,-2e-06,0", ":SOUR:LIST:CURR 1.0e-06,-2.0e-06,0"),
+    (":SENS:RES:RANG 2E3", ":SENS:RES:RANG 2.0E3"), (":SOUR:CURR 1.05E-9", ":SOUR:CURR 1.05E-9"),
+    (":SOUR:CURR .5e-3", ":SOUR:CURR .5e-3"), (":SOUR:CURR 12e-3", ":SOUR:CURR 12.0e-3"),
+    (":SOUR:VOLT 1", ":SOUR:VOLT 1"), (":SOUR2:TTL 3", ":SOUR2:TTL 3"),
+])
+def test_a_number_has_its_point(script, asked, sent):
+    assert script.with_a_point(asked) == sent
+
+
+class WantsThePoint(Whole):
+    """Refuses 1e-06 as one 2410 is reported to do."""
+
+    refused = re.compile(r"(?<![\w.])\d+[eE]")
+
+    def _dispatch_write(self, cmd):
+        if self.refused.search(cmd):
+            self._queue_error(-102)
+            return
+        super()._dispatch_write(cmd)
+
+
+def test_an_instrument_that_wants_the_point_gets_it(script, monkeypatch, tmp_path):
+    run(script, monkeypatch, WantsThePoint(model="2410", dut_resistance_ohms=680.0), tmp_path, "--dut", "680")
+    refused = {line["step"] for line in record(tmp_path) if "-102" in str(line.get("reply"))}
+    assert refused == {"how a number may be written"}
+
+
+class SilentAfterRsyn(Whole):
+    """Answers nothing to the next questions after a command it does not know."""
+
+    unanswered = 0
+
+    def _dispatch_write(self, cmd):
+        if "RSYN" in cmd:
+            self.unanswered = 2
+        super()._dispatch_write(cmd)
+
+    def _dispatch_query(self, cmd):
+        if "RSYN" in cmd:
+            self.unanswered = 3
+        if self.unanswered:
+            self.unanswered -= 1
+            raise pyvisa.errors.VisaIOError(-1073807339)  # VI_ERROR_TMO
+        return super()._dispatch_query(cmd)
+
+
+def test_a_silent_instrument_is_left_alone_and_asked_again(script, monkeypatch, tmp_path):
+    run(script, monkeypatch, SilentAfterRsyn(model="2400"), tmp_path, "--dut", "none")
+    lines = record(tmp_path)
+    assert {line["s"] for line in lines if line["op"] == "pause"} >= set(script.LEAVE_ALONE_S)
+    assert [line["error"] for line in lines if line["op"] == "part_end" and line["error"]] == []
+
+
+def test_with_the_output_on_nobody_waits(script, tmp_path):
+    link = script.Link(lambda: SilentAfterRsyn(model="2400"), script.Record(tmp_path / "record.jsonl"))
+    link.on, link.dev.unanswered = True, 1
+    with pytest.raises(pyvisa.errors.VisaIOError):
+        link.errors()
+    link.on, link.dev.unanswered = False, 2
+    assert link.errors() == []
 
 
 class TestNever:

@@ -226,6 +226,20 @@ _IN_VOLTS = re.compile(r":SOUR:VOLT(:START|:STOP|:STEP|:CENT|:SPAN|:TRIG)?$|:SOU
 _IN_AMPS = re.compile(r":SOUR:CURR(:START|:STOP|:STEP|:CENT|:SPAN|:TRIG)?$|:SOUR:LIST:CURR$|:SENS:CURR:PROT$")
 
 
+#: A number with an exponent and no point, 1E-6.
+_NO_POINT = re.compile(r"(?<![\w.])(\d+)(?=[eE][-+]?\d)")
+
+#: How long to leave an instrument alone that has stopped answering, before
+#: each new try. One 2400 of about 2000 (A02) is silent for 10 s after a
+#: command it does not know (reported by the author of SpectralSweep).
+LEAVE_ALONE_S = (3.0, 12.0)
+
+
+def with_a_point(cmd: str) -> str:
+    """1E-6 as 1.0E-6: one 2410 is reported to refuse the first with -102."""
+    return _NO_POINT.sub(r"\1.0", cmd)
+
+
 class Link:
     """Everything that goes to the instrument goes through here.
 
@@ -266,7 +280,8 @@ class Link:
         self.record.line(op, t=began, dt=round(self.record.now() - began, 6), cmd=cmd, **said, **more)
         return reply
 
-    def write(self, cmd: str) -> None:
+    def write(self, cmd: str, as_it_is: bool = False) -> None:
+        cmd = cmd if as_it_is else with_a_point(cmd)
         self._judge(cmd)
         if self.trace is not None:
             self.trace.events.append(TraceEvent("write", cmd))
@@ -340,12 +355,23 @@ class Link:
         """Read the error queue until it is empty."""
         found = []
         self.dev.timeout = 5000
-        for _ in range(MAX_ERRORS):
-            reply = self.query(":SYST:ERR?")
+        for number in range(MAX_ERRORS):
+            reply = self.query(":SYST:ERR?") if number else self._first_error()
             if _no_error(reply):
                 break
             found.append(reply)
         return found
+
+    def _first_error(self) -> str:
+        """Ask for an error; if nothing answers, leave the instrument alone
+        for a while and ask again. Not with the output on: it goes off first."""
+        for seconds in () if self.on else LEAVE_ALONE_S:
+            try:
+                return self.query(":SYST:ERR?")
+            except Exception:
+                self.pause(seconds)
+                self.clear()
+        return self.query(":SYST:ERR?")
 
     def clear(self) -> None:
         """Device clear. Changes no setting and leaves the output as it is."""
@@ -573,7 +599,7 @@ QUESTIONS = _words("""
     :SENS:FUNC :SENS:FUNC:CONC :SENS:FUNC:ON:COUN :SENS:FUNC:OFF :SENS:FUNC:OFF:COUN
     :SENS:CURR:RANG :SENS:CURR:RANG:AUTO :SENS:CURR:RANG:AUTO:ULIM :SENS:CURR:RANG:AUTO:LLIM
     :SENS:CURR:RANG:HOLD :SENS:CURR:RANG:HOLD:DEL :SENS:CURR:NPLC :SENS:CURR:PROT
-    :SENS:CURR:PROT:TRIP :SENS:CURR:PROT:RSYN
+    :SENS:CURR:PROT:TRIP
     :SENS:VOLT:RANG :SENS:VOLT:RANG:AUTO :SENS:VOLT:RANG:AUTO:ULIM :SENS:VOLT:RANG:AUTO:LLIM
     :SENS:VOLT:NPLC :SENS:VOLT:PROT :SENS:VOLT:PROT:TRIP :SENS:VOLT:PROT:RSYN
     :SENS:RES:MODE :SENS:RES:OCOM :SENS:RES:RANG :SENS:RES:RANG:AUTO :SENS:RES:RANG:AUTO:ULIM
@@ -600,6 +626,7 @@ QUESTIONS = _words("""
     :TRAC:FREE :TRAC:POIN :TRAC:POIN:ACT :TRAC:FEED :TRAC:FEED:CONT :TRAC:TST:FORM
     :ARM:COUN :ARM:SOUR :ARM:TIM :ARM:DIR :ARM:ILIN :ARM:OLIN :ARM:OUTP
     :TRIG:COUN :TRIG:DEL :TRIG:SOUR :TRIG:DIR :TRIG:ILIN :TRIG:INP :TRIG:OLIN :TRIG:OUTP
+    :SENS:CURR:PROT:RSYN
 """)
 
 #: Those with a number, which also tell their default and their limits.
@@ -639,7 +666,6 @@ CHOICES = (
     (":SENS:CURR:RANG:AUTO:LLIM", "1E-5 1E-3 1E-6"),
     (":SENS:VOLT:RANG:AUTO:LLIM", "2 20 0.2"),
     (":SENS:CURR:RANG:HOLD", "ON OFF"),
-    (":SENS:CURR:PROT:RSYN", "ON OFF"),
     (":SENS:AVER:TCON", "MOV REP"),
     (":SENS:AVER:COUN", "0 1 100 101 10"),
     (":SENS:AVER", "ON OFF"),
@@ -674,6 +700,7 @@ CHOICES = (
     (":CALC3:FORM", "SDEV MAX MIN PKPK MEAN"),
     (":CALC:STAT", "ON OFF"),
     (":SENS:FUNC", "WRONG"),
+    (":SENS:CURR:PROT:RSYN", "ON OFF"),     # last: see LEAVE_ALONE_S
 )
 
 #: Things a program gets wrong.
@@ -786,6 +813,13 @@ def choices(k: Link) -> None:
             k.write(f"{head} {value}")
             k.errors()
             k.ask(f"{head}?")
+    k.step("how a number may be written")
+    k.reset()
+    for number in ("1E-6", "1e-06", "1.0e-06", "1.E-6", ".000001", "0.000001", "+1E-6", "1 E-6", "1uA"):
+        k.write(":SENS:CURR:RANG 1.0E-5")
+        k.write(f":SENS:CURR:RANG {number}", as_it_is=True)
+        k.errors()
+        k.ask(":SENS:CURR:RANG?")
     k.step("sweep steps")
     for unit, stop in (("VOLT", 1), ("CURR", 1e-3)):
         k.reset()
