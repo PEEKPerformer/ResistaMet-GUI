@@ -61,6 +61,8 @@ resistamet-api --check-visa bus --visa-library @py     # try a choice without st
 
 ## NI GPIB-USB-HS on macOS and Linux
 
+*On a Mac, start with [NI GPIB-USB-HS on an Apple silicon Mac](gpib-mac.md).*
+
 The app's own driver needs nothing from NI. The instrument has its usual address, `GPIB0::24::INSTR`. The apps for the Mac and for Linux have all they need inside. For Python:
 
 ```bash
