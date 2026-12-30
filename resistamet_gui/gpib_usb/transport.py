@@ -134,6 +134,11 @@ def _is_access_denied(exc: Exception) -> bool:
 def _access_denied_message(device: Any, interface: int, exc: Exception) -> str:
     """What to tell the user when the claim is refused: the cause, and on Linux the remedy."""
     if sys.platform.startswith('linux'):
+        group = access_group(device)
+        if group is not None:
+            return ('cannot open the adapter: its USB device node %s belongs to the group %s, and this '
+                    'account is not in it (%s). Add it (sudo usermod -aG %s "$USER"), then log out and '
+                    'in again' % (_device_node(device), group, exc, group))
         return ('cannot open the adapter: no permission on its USB device node %s (%s). Install the '
                 'udev rule in resistamet_gui/gpib_usb/README.md ("Linux"), reload the rules and '
                 'replug the adapter' % (_device_node(device) or 'under /dev/bus/usb', exc))
@@ -146,6 +151,24 @@ def _device_node(device: Any) -> Optional[str]:
     if bus is None or address is None:
         return None
     return '/dev/bus/usb/%03d/%03d' % (bus, address)
+
+
+def access_group(device: Any) -> Optional[str]:
+    """The group that may use the adapter's device node while this process may
+    not: the udev rule is there, and the account is not in the rule's group.
+    Whoever sits at the computer does not need the group; over SSH and in
+    WSL, where nobody does, the group is what counts."""
+    node = _device_node(device)
+    if not sys.platform.startswith('linux') or node is None or not os.path.exists(node):
+        return None
+    status = os.stat(node)
+    if status.st_mode & 0o060 != 0o060 or status.st_gid == 0 or status.st_gid in (os.getegid(), *os.getgroups()):
+        return None
+    import grp
+    try:
+        return grp.getgrgid(status.st_gid).gr_name
+    except KeyError:
+        return str(status.st_gid)
 
 
 def access_refusal(info: 'AdapterInfo') -> Optional[str]:

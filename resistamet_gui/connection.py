@@ -47,6 +47,10 @@ class NotListed(RuntimeError):
     """VISA does not list the address, so it was not opened."""
 
 
+class AdapterFailed(RuntimeError):
+    """The adapter an address is behind is plugged in and does not work."""
+
+
 @dataclass
 class Attempt:
     """One attempt to reach an address: how far it got and what it learned."""
@@ -90,12 +94,17 @@ def scan(address: str, visa_library: str = visa_backend.AUTO,
 
 def not_listed(address: str, attempt: Attempt) -> NotListed:
     """``address`` is not in a listing. Its cause is the operating system,
-    where that keeps this process from the adapter it is behind."""
+    where that keeps this process from the adapter it is behind, or the adapter
+    itself, where that is plugged in and does not work."""
     missing = NotListed(f"{address} not found: VISA does not list it")
     kind, board = _interface_of(address)
     refusal = visa_backend.adapter_refusal(attempt.rm, board) if kind == 'GPIB' else None
     if refusal:
         missing.__cause__ = PermissionError(errno.EACCES, refusal)
+        return missing
+    failure = visa_backend.adapter_failure(attempt.rm, board) if kind == 'GPIB' else None
+    if failure:
+        missing.__cause__ = AdapterFailed(failure)
     return missing
 
 
@@ -198,6 +207,8 @@ def _fault(exc: BaseException, attempt: Attempt) -> str:
     if isinstance(exc, NotListed):
         if isinstance(exc.__cause__, PermissionError):
             return 'permission_denied'
+        if isinstance(exc.__cause__, AdapterFailed):
+            return 'adapter_fault'
         return 'no_answer' if _interface_exists(attempt) is not False else 'no_adapter'
     if isinstance(exc, visa_backend.GpibInterfaceError):
         code = _by_code(exc.__cause__, attempt)
@@ -323,6 +334,11 @@ def _no_answer(s: _Subject) -> Tuple[str, str]:
 
 def _permission_denied(s: _Subject) -> Tuple[str, str]:
     title = f"No permission to open {s.interface or s.at}"
+    group = (visa_backend.adapter_group(s.attempt.rm, s.board)
+             if s.kind == 'GPIB' and not s.interface else None)
+    if group:
+        return title, (f"This account is not in the group {group}, to which the adapter belongs. Type "
+                       f"sudo usermod -aG {group} $USER, then log out and in again.")
     if s.system == 'Linux' and s.kind == 'GPIB' and not s.interface:
         return title, ("Linux keeps the adapter to itself until a rule lets you use it: two lines "
                        "to type (see \"Install ResistaMet\" in the documentation). Then unplug the "

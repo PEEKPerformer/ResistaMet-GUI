@@ -105,7 +105,7 @@ The Prologix-style adapter is unplugged, or its port changed. An instrument behi
 
 #### The GPIB adapter did not open
 
-Unplug it, plug it back in.
+If a run was going, [the output may still be on](#the-output-may-still-be-on): look at the instrument first. Then unplug the adapter and plug it back in. The program cannot turn anything off before that.
 
 #### Nothing answers at …
 
@@ -129,7 +129,7 @@ Close KickStart, LabVIEW, NI MAX or the script that has it.
 
 #### No permission to open …
 
-Linux, GPIB: [type two lines](installation.md#the-gpib-adapter-with-the-appimage), then unplug the adapter and plug it back in. Linux, serial port: add your account to the group `dialout`, then log out and in again. Elsewhere ask whoever manages the PC.
+Linux, GPIB: if the message names a group, add your account to it as it says, then log out and in again; this happens over SSH and in WSL. If it speaks of a rule, [type two lines](installation.md#the-gpib-adapter-with-the-appimage), then unplug the adapter and plug it back in. Linux, serial port: add your account to the group `dialout`, then log out and in again. Elsewhere ask whoever manages the PC.
 
 #### … stopped answering
 

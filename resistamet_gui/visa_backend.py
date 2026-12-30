@@ -265,13 +265,30 @@ def adapter_refusal(rm: Any, board: int) -> Optional[str]:
     A listing leaves such an adapter out like one with nothing behind it.
     Sends nothing.
     """
+    return _of_adapter(rm, board, 'access_refusal')
+
+
+def adapter_group(rm: Any, board: int) -> Optional[str]:
+    """The group this account has to be in to use the adapter that is
+    ``GPIB<board>``, where that is all it lacks."""
+    return _of_adapter(rm, board, 'access_group')
+
+
+def adapter_failure(rm: Any, board: int) -> Optional[str]:
+    """How the adapter that is ``GPIB<board>`` failed in the last listing, which
+    leaves it out like one with nothing behind it."""
+    return _of_adapter(rm, board, 'failure')
+
+
+def _of_adapter(rm: Any, board: int, question: str) -> Optional[str]:
+    """What the registry of our own adapters says of one; None for any other. Sends nothing."""
     if kind_of(rm) != 'py' or _ni_usb_disabled():
         return None
     try:
         from .gpib_usb.visa_session import registry
-        return registry().access_refusal(str(board))
+        return getattr(registry(), question)(str(board))
     except Exception as exc:
-        logger.debug("could not ask for the permission on GPIB%s: %s", board, exc)
+        logger.debug("could not ask for the %s of GPIB%s: %s", question, board, exc)
         return None
 
 
@@ -391,7 +408,8 @@ def report(visa_library: str = AUTO, probe_bus: bool = False,
     elif kind_of(rm) == 'py' and not interface and address.upper().startswith('GPIB'):
         if gpib_boards(rm) == []:
             found(NotListed("no GPIB adapter on USB"))
-        elif (missing := not_listed(address, attempt)).__cause__:
+        elif isinstance((missing := not_listed(address, attempt)).__cause__, PermissionError):
+            # Not a failure of the last listing: this one has made none.
             found(missing)
     return info
 

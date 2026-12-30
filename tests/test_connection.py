@@ -274,6 +274,28 @@ class TestAnAdapterLinuxKeepsForItself:
         assert visa_backend.report(address=GPIB)['diagnosis']['code'] == 'permission_denied'
         assert manager.queries == []
 
+    def test_an_account_outside_the_rule_s_group_is_told_the_group(self, bus, node, monkeypatch):
+        """In WSL and over SSH the rule is there and the account is not in its
+        group; it was told to type the rule once more (Ubuntu 24.04, 30 December 2026)."""
+        grp = pytest.importorskip('grp')
+        from resistamet_gui.gpib_usb import transport
+        bus(listed=[], library='py')
+        node.chmod(0o060)
+        monkeypatch.setattr(transport.os, 'getgroups', lambda: [])
+        monkeypatch.setattr(transport.os, 'getegid', lambda: -1)
+        if node.stat().st_gid == 0:
+            pytest.skip("here a new file belongs to root's group")
+        group = grp.getgrgid(node.stat().st_gid).gr_name
+        found = _failure()
+        assert found.code == 'permission_denied'
+        assert f'usermod -aG {group} ' in found.next_step and 'rule' not in found.next_step
+        assert f'group {group}' in found.detail
+
+    def test_a_group_of_ours_is_not_what_is_missing(self, bus, node):
+        bus(listed=[], library='py')
+        node.chmod(0o060)
+        assert 'rule' in _failure().next_step
+
     def test_with_the_rule_it_is_the_instrument_again(self, bus, node):
         bus(listed=[], library='py')
         node.chmod(0o600)
@@ -285,6 +307,58 @@ class TestAnAdapterLinuxKeepsForItself:
         found = _failure(SERIAL)
         assert found.code == 'permission_denied'
         assert 'dialout' in found.next_step and 'rule' not in found.next_step
+
+
+class TestAnAdapterThatIsThereAndDoesNotWork:
+    """A backend killed in the middle of a reading leaves the adapter hung. The
+    listing leaves it out, and "Nothing answers. Check the cable" was the
+    advice while the output was on (lab PC, WSL, 30 December 2026)."""
+
+    @pytest.fixture
+    def registry(self, monkeypatch):
+        pytest.importorskip('pyvisa_py')
+        from resistamet_gui.gpib_usb import transport, visa_session
+        from resistamet_gui.gpib_usb.boards import BoardRegistry
+        from resistamet_gui.gpib_usb.protocol import AdapterNotReady
+
+        class Registry(BoardRegistry):
+            hung = True
+
+            def acquire(self, board):
+                if self.hung:
+                    raise AdapterNotReady('GPIB-USB-HS never replied: the adapter is hung.')
+                return object()
+
+            def release(self, board):
+                pass
+
+        registry = Registry(first_board=0)
+        monkeypatch.setattr(transport, 'find_adapters', lambda: [fake_adapter_info()])
+        monkeypatch.setattr(visa_session, '_REGISTRY', registry)
+        monkeypatch.setattr(visa_backend, '_user_space_gpib_boards', lambda: [0])
+        return registry
+
+    def test_the_advice_is_to_replug_it(self, bus, registry):
+        bus(listed=[], library='py')
+        assert registry.list_instruments() == []
+        found = _failure()
+        assert found.code == 'adapter_fault'
+        assert found.next_step.startswith('Unplug the adapter, plug it back in')
+        assert 'the adapter is hung' in found.detail
+
+    def test_one_that_works_again_is_not_blamed(self, bus, registry, monkeypatch):
+        from resistamet_gui.gpib_usb import boards
+        bus(listed=[], library='py')
+        registry.list_instruments()
+        registry.hung = False
+        monkeypatch.setattr(boards.ops, 'find_listeners', lambda controller, pads: [])
+        registry.list_instruments()
+        assert _failure().code == 'no_answer'
+
+    def test_check_visa_without_the_bus_says_nothing_of_an_earlier_listing(self, bus, registry):
+        bus(listed=[], library='py')
+        registry.list_instruments()
+        assert visa_backend.report(address=GPIB)['diagnosis'] is None
 
 
 class TestAfterItAnswered:

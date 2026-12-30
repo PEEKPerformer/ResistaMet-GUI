@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **After a crash on a Mac or Linux the advice is the right one.** A GPIB adapter that hangs, because the program was killed in the middle of a reading, was taken for an instrument that does not answer: *Check the cable*. Now it says: unplug the adapter, plug it back in. *Turn it off* needs that too. Seen on a 2420 whose output was on.
+- **On Linux, an account outside the adapter's group is told the group.** It was told to type the udev rule, which the `.deb` had brought already. This concerns WSL and SSH.
+- **A 2400 in Resistance with a fixed range is held to manual ohms**, as a 2420 is: the run ends if the instrument reports auto ohms, where it chooses the test current itself.
 - **An instrument that refuses auto zero Once can be measured with.** A 2410 with firmware C17 is reported to refuse the command, and no run would have started on it but four-point and van der Pauw: *The instrument refused a setting*. The run now goes on with auto zero On, says so, and its file has `auto_zero: on` and the refused `once` under `not_used`. Readings take up to three times as long. Tried in the simulator only. For instruments that take the command nothing changes.
 
 ### For developers

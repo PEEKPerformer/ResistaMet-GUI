@@ -153,6 +153,8 @@ class BoardRegistry:
         self._boards: Dict[str, _Board] = {}
         self._lock = threading.RLock()
         self._enumerated = False
+        #: Boards the last listing left out because their adapter failed, and how.
+        self._failures: Dict[str, str] = {}
 
     def refresh(self) -> None:
         """Re-enumerate. Known adapters keep their numbers; boards in use keep their handles."""
@@ -224,6 +226,15 @@ class BoardRegistry:
     def access_refusal(self, board: str) -> Optional[str]:
         """Why the operating system will not let this process use ``board``, if it is ours."""
         return transport.access_refusal(self._boards[board].info) if self.owns(board) else None
+
+    def access_group(self, board: str) -> Optional[str]:
+        """The group this account has to be in to use ``board``, where that is all it lacks."""
+        return transport.access_group(self._boards[board].info) if self.owns(board) else None
+
+    def failure(self, board: str) -> Optional[str]:
+        """Why the last ``list_instruments`` left out ``board``: its adapter is
+        on USB and did not work. None for one that worked and found nobody."""
+        return self._failures.get(board)
 
     def acquire(self, board: str) -> Controller:
         """The attached controller for ``board``; opened on first use. KeyError if unknown.
@@ -322,18 +333,21 @@ class BoardRegistry:
         control), probes every primary address, and shuts it down again.
         """
         self.refresh()
+        self._failures = {}
         names: List[str] = []
         for board in self.board_names():
             try:
                 controller = self.acquire(board)
             except (GpibError, TransportError) as exc:
                 logger.debug('GPIB%s: not listed, %s', board, exc)
+                self._failures[board] = str(exc)
                 continue
             try:
                 for pad in ops.find_listeners(controller, PROBE_ADDRESSES):
                     names.append('GPIB%s::%d::INSTR' % (board, pad))
             except (GpibError, TransportError) as exc:
                 logger.debug('GPIB%s: listener probe failed, %s', board, exc)
+                self._failures[board] = str(exc)
             finally:
                 self.release(board)
         return names
