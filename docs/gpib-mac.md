@@ -17,11 +17,11 @@ The app needs a Mac with Apple silicon. For an Intel Mac there is only [the sour
 
 ## With another instrument, from Python
 
-With Python 3.10 or later; Apple's own is older.
+With Python 3.10 or later; Apple's own is older, Homebrew's is not.
 
 ```bash
-brew install libusb python@3.12
-python3.12 -m venv gpib && source gpib/bin/activate
+brew install libusb python
+python3 -m venv gpib && source gpib/bin/activate
 pip install "resistamet-gui[usb] @ git+https://github.com/PEEKPerformer/ResistaMet-GUI"
 ```
 
@@ -37,7 +37,7 @@ instrument = rm.open_resource("GPIB0::24::INSTR")
 print(instrument.query("*IDN?"))
 ```
 
-If the list is empty, look at `gpib_usb.available()`: `False` means that libusb or pyusb is missing.
+No `GPIB0::…` in the list? `gpib_usb.available()` is `False` when libusb or pyusb is missing, and `gpib_usb.find_adapters()` is empty when the Mac does not see the adapter.
 
 The driver has talked to a Keithley 2400 and a 2420, and to nothing else so far.
 
