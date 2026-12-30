@@ -165,7 +165,7 @@ def _watch_stdin(on_eof):
 
 
 def _exit_through_the_shutdown_on_signals(server) -> None:
-    """Make SIGTERM, SIGINT and Ctrl+Break end the process the ordered way.
+    """Make SIGTERM, SIGINT, SIGHUP and Ctrl+Break end the process the ordered way.
 
     While it serves, uvicorn handles these itself and stops serving. It then
     puts back whatever handler was there before and raises the signal again
@@ -174,16 +174,20 @@ def _exit_through_the_shutdown_on_signals(server) -> None:
     Python-level handler here is what gets put back, so the second delivery
     is harmless and ``main`` carries on to its shutdown.
 
+    SIGHUP is a closed terminal: also for the app, when it was started from
+    one, as an AppImage often is. ``nohup`` has it ignored, and it stays so.
+
     Closing the console window on Windows (CTRL_CLOSE_EVENT) is not a signal
     Python can handle; the parent closing stdin is the route that covers it.
     """
     def ask_to_exit(signum, frame):
         server.should_exit = True
 
-    for name in ('SIGTERM', 'SIGINT', 'SIGBREAK'):
+    for name in ('SIGTERM', 'SIGINT', 'SIGHUP', 'SIGBREAK'):
         signum = getattr(signal, name, None)
-        if signum is not None:
-            signal.signal(signum, ask_to_exit)
+        if signum is None or (name == 'SIGHUP' and signal.getsignal(signum) is signal.SIG_IGN):
+            continue
+        signal.signal(signum, ask_to_exit)
 
 
 def build(args):

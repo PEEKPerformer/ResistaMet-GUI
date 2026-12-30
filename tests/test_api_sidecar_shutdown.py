@@ -90,11 +90,11 @@ def _assert_finalized(process, path):
 @pytest.mark.skipif(sys.platform == 'win32',
                     reason="SIGTERM is TerminateProcess on Windows; nothing can handle it")
 class TestSignals:
-    @pytest.mark.parametrize('signum', [signal.SIGTERM, signal.SIGINT])
-    def test_a_signal_mid_run_finalizes_the_file(self, running_sidecar, signum):
+    @pytest.mark.parametrize('name', ['SIGTERM', 'SIGINT', 'SIGHUP'])
+    def test_a_signal_mid_run_finalizes_the_file(self, running_sidecar, name):
         process, path = running_sidecar
 
-        process.send_signal(signum)
+        process.send_signal(getattr(signal, name))
         process.wait(timeout=45)
 
         _assert_finalized(process, path)
