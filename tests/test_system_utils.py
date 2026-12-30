@@ -4,7 +4,11 @@ Unit tests for system utilities.
 """
 
 import os
+import signal
+import subprocess
 import sys
+import time
+from pathlib import Path
 
 import pytest
 from unittest.mock import patch, MagicMock
@@ -103,6 +107,86 @@ class TestMacOSInhibitor:
             # Verify caffeinate is called
             call_args = mock_popen.call_args[0][0]
             assert 'caffeinate' in call_args
+
+
+def _until(happened, seconds=10.0):
+    deadline = time.monotonic() + seconds
+    while not happened() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    return happened()
+
+
+@pytest.mark.real_sleep_inhibitor
+@pytest.mark.skipif(IS_WINDOWS, reason="what Linux has are shell scripts here")
+class TestLinuxInhibitor:
+    """With stand-ins for the programs of systemd and GNOME: each writes that it
+    holds, runs the program it was given, and writes that it has let go."""
+
+    HOLDER = '''#!/bin/sh
+echo "holds $*" >> "{log}"
+while [ "$1" != cat ]; do shift; done
+cat
+echo "let go" >> "{log}"
+'''
+
+    @pytest.fixture
+    def holders(self, tmp_path, monkeypatch):
+        """Puts programs of these names on the path; what each has written."""
+        monkeypatch.setattr(system_utils, 'IS_MACOS', False)
+        monkeypatch.setattr(system_utils, 'IS_LINUX', True)
+        folder = tmp_path / 'bin'
+        folder.mkdir()
+        monkeypatch.setenv('PATH', f'{folder}:/usr/bin:/bin')
+
+        def install(*names):
+            logs = []
+            for name in names:
+                log = tmp_path / f'{name}.log'
+                log.touch()
+                (folder / name).write_text(self.HOLDER.format(log=log))
+                (folder / name).chmod(0o755)
+                logs.append(log)
+            return logs
+        return install
+
+    def test_the_desktop_is_asked_as_well_as_systemd(self, holders):
+        logs = holders('systemd-inhibit', 'gnome-session-inhibit')
+        inhibitor = SleepInhibitor()
+        assert inhibitor._inhibit_linux()
+        inhibitor._active = True
+        for log in logs:
+            assert _until(lambda: log.read_text().startswith('holds '))
+        assert '--what=idle:sleep' in logs[0].read_text()
+        assert '--inhibit suspend' in logs[1].read_text()
+        inhibitor.uninhibit()
+        assert inhibitor._processes == []
+
+    def test_it_lets_go_when_this_process_is_killed(self, holders):
+        log, = holders('systemd-inhibit')
+        script = ('import time; from resistamet_gui import system_utils as s; s.IS_LINUX = True; '
+                  's.SleepInhibitor()._inhibit_linux(); time.sleep(60)')
+        process = subprocess.Popen([sys.executable, '-c', script], cwd=Path(__file__).parents[1])
+        try:
+            assert _until(lambda: 'holds' in log.read_text(), 30.0)
+            assert 'let go' not in log.read_text()
+        finally:
+            process.send_signal(signal.SIGKILL)
+            process.wait(10)
+        assert _until(lambda: 'let go' in log.read_text())
+
+    def test_a_computer_with_none_of_them_is_not_kept_awake(self, holders, monkeypatch):
+        monkeypatch.setenv('PATH', str(Path(__file__).parent / 'fixtures'))
+        assert not SleepInhibitor()._inhibit_linux()
+
+    def test_a_refusal_is_in_the_log(self, holders, tmp_path, caplog):
+        holders('systemd-inhibit')
+        (tmp_path / 'bin' / 'systemd-inhibit').write_text('#!/bin/sh\nexit 1\n')
+        inhibitor = SleepInhibitor()
+        assert inhibitor._inhibit_linux()
+        inhibitor._active = True
+        assert _until(lambda: inhibitor._processes[0].poll() is not None)
+        inhibitor.uninhibit()
+        assert 'may have gone to sleep' in caplog.text and 'systemd-inhibit ended with 1' in caplog.text
 
 
 class TestHostEnvironment:

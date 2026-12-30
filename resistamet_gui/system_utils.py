@@ -10,8 +10,9 @@ import os
 import platform
 import subprocess
 import sys
+import time
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, List
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +59,8 @@ class SleepInhibitor:
 
     def __init__(self):
         self._active = False
-        self._process: Optional[subprocess.Popen] = None
+        #: The programs that keep it awake for as long as they run.
+        self._processes: List[subprocess.Popen] = []
         self._reason = ""
 
     def inhibit(self, reason: str = "Measurement in progress") -> bool:
@@ -100,7 +102,7 @@ class SleepInhibitor:
             if IS_WINDOWS:
                 self._uninhibit_windows()
             else:
-                self._end_process()
+                self._end_processes()
 
             self._active = False
             logger.info("System sleep re-enabled")
@@ -112,22 +114,33 @@ class SleepInhibitor:
         """Use caffeinate to prevent sleep on macOS."""
         # -i: prevent idle sleep
         # -w: wait for process (we'll kill it on uninhibit)
-        self._process = subprocess.Popen(
-            ['caffeinate', '-i', '-w', str(subprocess.os.getpid())],
+        process = subprocess.Popen(
+            ['caffeinate', '-i', '-w', str(os.getpid())],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL
         )
-        return self._process.poll() is None
+        self._processes = [process]
+        return process.poll() is None
 
-    def _end_process(self) -> None:
-        """End caffeinate, or systemd-inhibit."""
-        if self._process:
-            self._process.terminate()
+    def _end_processes(self) -> None:
+        """End what keeps the computer awake."""
+        processes, self._processes = self._processes, []
+        ended = [process for process in processes if process.poll() is not None]
+        if processes and len(ended) == len(processes):
+            logger.warning("The computer may have gone to sleep during the run: %s",
+                           ', '.join(f"{process.args[0]} ended with {process.returncode}"
+                                     for process in ended))
+        for process in processes:
+            if process.stdin:
+                process.stdin.close()
+            process.terminate()
+        # One second for all of them: the run has more to put away after this.
+        deadline = time.monotonic() + 1
+        for process in processes:
             try:
-                self._process.wait(timeout=1)
+                process.wait(timeout=max(0, deadline - time.monotonic()))
             except subprocess.TimeoutExpired:
-                self._process.kill()
-            self._process = None
+                process.kill()
 
     def _inhibit_windows(self) -> bool:
         """Use SetThreadExecutionState on Windows."""
@@ -151,24 +164,28 @@ class SleepInhibitor:
         ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS)
 
     def _inhibit_linux(self) -> bool:
-        """Try systemd-inhibit on Linux."""
-        # This is a best-effort approach - may not work on all distros
-        try:
-            self._process = subprocess.Popen(
-                [
-                    'systemd-inhibit',
-                    '--what=idle:sleep',
-                    f'--why={self._reason}',
-                    '--mode=block',
-                    'sleep', 'infinity'
-                ],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL
-            )
-            return self._process.poll() is None
-        except FileNotFoundError:
-            logger.debug("systemd-inhibit not available")
-            return False
+        """Ask systemd, and the desktop where it has a say of its own.
+
+        Before systemd 257 logind lets a user's own request to sleep through
+        that user's block, and such a request is how GNOME and MATE send an
+        idle computer to sleep. They ask their session manager first. So does
+        Cinnamon, and it has no program for this.
+        """
+        session = ['--inhibit', 'suspend', '--app-id', 'resistamet', '--reason', self._reason]
+        for holder in (['systemd-inhibit', '--what=idle:sleep', '--mode=block',
+                        '--who=ResistaMet', f'--why={self._reason}'],
+                       ['gnome-session-inhibit', *session],
+                       ['mate-session-inhibit', *session]):
+            try:
+                # Each holds for as long as the program it is given runs, and
+                # cat runs until its input ends: here, or with this process,
+                # whatever ends that.
+                self._processes.append(subprocess.Popen(
+                    [*holder, 'cat'], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL, env=host_environment()))
+            except FileNotFoundError:
+                logger.debug("%s is not on this computer", holder[0])
+        return bool(self._processes)
 
 
 #: How long a file manager may take to say that it cannot open a folder.
