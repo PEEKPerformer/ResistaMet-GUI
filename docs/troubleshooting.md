@@ -157,9 +157,11 @@ The app sees only version 2. **Close version 1, KickStart and LabVIEW yourself.*
 
 On a Mac or Linux. The window says **The GPIB adapter did not open**, the log *the adapter is hung*. Unplug it from USB and plug it back in. Nothing else helps.
 
-### A timeout takes about 20 s although 5 s was asked
+<a id="a-timeout-takes-about-20-s-although-5-s-was-asked"></a>
 
-On a Mac or Linux the adapter's own clock is that slow. No reading is affected. To look for an address, use **Find instruments**.
+### A timeout takes 17 to 20 s although 5 s was asked
+
+The adapter's own clock is that slow, [also with NI's driver](error-codes.md#why-5-s-takes-17-s). No reading is affected. To look for an address, use **Find instruments**.
 
 ## Start cannot be pressed
 
