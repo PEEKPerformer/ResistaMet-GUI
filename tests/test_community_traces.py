@@ -45,8 +45,11 @@ def _community_traces():
 @pytest.mark.parametrize("trace_path", _community_traces())
 def test_community_trace_replays_through_fake(trace_path):
     trace = Trace.read(trace_path)
+    if trace.error:
+        pytest.skip(f"the capture stopped early ({trace.error}); "
+                    "it records what the instrument did, not a replayable run")
     # The bench reference's model when a submission does not name its own.
-    replay(trace, FakeKeithley(dut_resistance_ohms=trace.dut_resistance_ohms,
+    replay(trace, FakeKeithley(dut_resistance_ohms=trace.dut_resistance_ohms or 100.0,
                                model=trace.model or "2420"))
 
 
