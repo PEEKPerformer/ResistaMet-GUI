@@ -1,6 +1,6 @@
 ---
-title: "What ResistaMet has been tested on"
-description: "Which Keithley 2400-series models, measurements and systems ResistaMet has run on: on a real instrument, only in the simulator, or not at all."
+title: "Keithley models tested with ResistaMet: 2400 and 2420"
+description: "ResistaMet was tested on a real Keithley 2400 and 2420, not on a 2401, 2410, 2425, 2430, 2440 or 2450. Which measurements and systems ran on an instrument."
 ---
 
 # What has been tested, and on what

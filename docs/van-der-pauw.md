@@ -1,9 +1,9 @@
 ---
-title: "van der Pauw measurement with a Keithley 2400, step by step"
-description: "Sheet resistance of a flat film of any outline by ASTM F76 with a Keithley 2400: four contacts, four wirings, and what the 10 % means."
+title: "van der Pauw with a Keithley 2400: wiring and result"
+description: "Sheet resistance of a flat film of any outline by ASTM F76 with a Keithley 2400: four contacts, the four wirings, and what the 10 % means."
 ---
 
-# van der Pauw
+# van der Pauw with a Keithley 2400
 
 For a flat film of any outline, without holes, with four contacts on its edge. You connect four leads and move them three times; the app says where to.
 

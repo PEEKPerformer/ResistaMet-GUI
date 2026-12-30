@@ -3,7 +3,7 @@ title: "Control a Keithley 2400 from Python: ten readings with ResistaMet"
 description: "A short Python script that takes ten readings with a Keithley 2400-series SourceMeter, or with a simulated one, and what to know before you change it."
 ---
 
-# Measure from Python
+# Control a Keithley 2400 from Python
 
 ```bash
 pip install "git+https://github.com/PEEKPerformer/ResistaMet-GUI"

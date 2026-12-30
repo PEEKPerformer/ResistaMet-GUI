@@ -1,11 +1,11 @@
 ---
-title: "Measure the sheet resistance of a film with a four-point probe"
-description: "From the plugs to a number for a paper: four-point probe on a Keithley 2400, which current to choose, where to put the probe, square and round films."
+title: "Four-point probe with a Keithley 2400: sheet resistance"
+description: "Sheet resistance of a film with a four-point probe and a Keithley 2400: how to connect it, which current to choose, where to put the probe, and ASTM F84 corrections."
 search:
   boost: 4
 ---
 
-# Four-point probe: the sheet resistance of a film
+# Four-point probe with a Keithley 2400: the sheet resistance of a film
 
 Plug in the probe, enter the size of the film, choose a current, and start in the middle of the film.
 

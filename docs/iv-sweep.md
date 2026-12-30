@@ -1,11 +1,11 @@
 ---
-title: "I-V sweep with a Keithley 2400: settings and result"
-description: "Sweep voltage or current up, down or both ways with a Keithley 2400, and get the curve and the resistance if it is a straight line."
+title: "I-V curves with a Keithley 2400, without LabVIEW"
+description: "Sweep voltage or current up, down or both ways with a Keithley 2400 and free software. You get the curve, and the resistance if it is a straight line."
 search:
   boost: 2
 ---
 
-# I-V sweep
+# I-V sweep with a Keithley 2400
 
 Type the range and the limit, press **Start sweep**, and wait: the points arrive together at the end.
 

@@ -1,9 +1,9 @@
 ---
-title: "Measure resistance with a Keithley 2400, for a minute or for days"
-description: "2-wire or 4-wire resistance with a Keithley 2400: which leads and range to choose, how to run it overnight or over a weekend, and how to subtract the leads."
+title: "Log resistance over time with a Keithley 2400"
+description: "2-wire or 4-wire resistance with a Keithley 2400, recorded to a CSV file: which leads and range to choose, how to run it overnight, and how to subtract the leads."
 ---
 
-# Resistance
+# Resistance with a Keithley 2400
 
 Two leads add their own resistance, often 0.1 to 1 Ω. If that matters, use four: 0.5&nbsp;Ω is already 0.5&nbsp;% of a 100&nbsp;Ω sample.
 

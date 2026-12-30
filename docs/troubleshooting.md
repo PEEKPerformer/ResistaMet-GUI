@@ -5,7 +5,7 @@ search:
   boost: 5
 ---
 
-# Messages and what to do
+# Troubleshooting a Keithley 2400: messages and what to do
 
 Search for the message on your screen (the field at the top). Not here? [Ask for help](#ask-for-help).
 
