@@ -113,7 +113,7 @@ fn shown(path: &Path) -> String {
 /// The folder a backend launched now would run in.
 fn resolve_data_folder(app: &AppHandle, app_data: &Path) -> data_folder::Decision {
     let stored = data_folder::read_choice(app_data);
-    let documents = app.path().document_dir().ok();
+    let documents = data_folder::documents(app.path().document_dir().ok(), app.path().home_dir().ok());
     data_folder::decide(stored.as_deref(), documents.as_deref(), app_data, |folder| {
         data_folder::ensure_writable(folder).is_ok()
     })

@@ -44,6 +44,18 @@ pub struct Decision {
     pub unavailable: Option<PathBuf>,
 }
 
+/// The user's Documents. `named` is the platform's answer. A Linux desktop
+/// writes the folder's name, in the user's language, into a file at login; an
+/// account without that file has none, and gets the `Documents` that every
+/// desktop would have made. Its files would otherwise go to a hidden folder.
+pub fn documents(named: Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBuf> {
+    if cfg!(target_os = "linux") {
+        named.or_else(|| Some(home?.join("Documents")))
+    } else {
+        named
+    }
+}
+
 /// Decide the folder. `usable` says whether a directory exists (or can be
 /// made) and can be written to; it is only asked about a folder that would
 /// then be used, so a launch with a working choice leaves Documents alone.
@@ -168,6 +180,15 @@ mod tests {
                 unavailable: None,
             }
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn an_account_no_desktop_has_set_up_gets_documents_in_its_home() {
+        let home = Some(PathBuf::from("/home/ada"));
+        assert_eq!(documents(None, home.clone()), Some(PathBuf::from("/home/ada/Documents")));
+        let named = Some(PathBuf::from("/home/ada/Dokumente"));
+        assert_eq!(documents(named.clone(), home), named);
     }
 
     #[test]
