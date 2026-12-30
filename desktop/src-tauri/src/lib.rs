@@ -337,8 +337,31 @@ fn spawn_options(app: &AppHandle, on_exit: ExitHook) -> Result<SpawnOptions, Str
     Ok(SpawnOptions { launch, cwd, config, simulate, stderr_log, on_exit })
 }
 
+/// What WebKitGTK is told before it starts. A variable that is set already
+/// stays as it is.
+///
+/// It paints with the processor. No test of ours has a graphics card, so this
+/// way what runs at a person's desk is what was tested, whatever the driver of
+/// their card does. The page needs no card, and without one it takes half the
+/// memory like this.
+///
+/// It draws at a rate of its own, 60 a second. It would take the rate from the
+/// screen and divide by it, and a virtual screen can say 0: WebKitGTK 2.52.6
+/// then ends the program at its start (DisplayLinkGLib.cpp, line 62).
+#[cfg(target_os = "linux")]
+fn prepare_webkit() {
+    for switch in ["WEBKIT_DISABLE_DMABUF_RENDERER", "WEBKIT_FORCE_VBLANK_TIMER"] {
+        if std::env::var_os(switch).is_none() {
+            std::env::set_var(switch, "1");
+        }
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // First: the environment may only be changed while there is one thread.
+    #[cfg(target_os = "linux")]
+    prepare_webkit();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
