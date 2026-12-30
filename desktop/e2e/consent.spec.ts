@@ -103,6 +103,7 @@ test("a voltage question that comes up under the pointer is not answered by the 
   const on = app.dialog.getByRole("button", { name: "Turn on 60 V" });
   const { x, y, width, height } = (await on.boundingBox())!;
   await app.answerPrompt("Do not start");
+  await expect.poll(() => state(backend)).toBe("idle");
 
   // Somebody going through the list, at eight clicks a second.
   await ask();
