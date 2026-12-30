@@ -67,12 +67,12 @@ What is doubtful about a measurement stands beside it. Nothing here changes a da
 
 ## Where things are
 
-| | Windows | Mac |
-|---|---|---|
-| Your data | `Documents\ResistaMet\measurement_data\<operator>\` | `Documents/ResistaMet/measurement_data/<operator>/` |
-| Settings, `config.json` | `%APPDATA%\edu.uconn.adamson.resistamet\` | `~/Library/Application Support/edu.uconn.adamson.resistamet/` |
-| Logs | `%LOCALAPPDATA%\edu.uconn.adamson.resistamet\logs\` | `~/Library/Logs/edu.uconn.adamson.resistamet/` |
-| What belongs to the PC, such as the address | `C:\Users\<you>\.resistamet\` | `~/.resistamet/` |
+| | Windows | Mac | Linux |
+|---|---|---|---|
+| Your data | `Documents\ResistaMet\measurement_data\<operator>\` | `Documents/ResistaMet/measurement_data/<operator>/` | The same, in the documents folder of your language |
+| Settings, `config.json` | `%APPDATA%\edu.uconn.adamson.resistamet\` | `~/Library/Application Support/edu.uconn.adamson.resistamet/` | `~/.local/share/edu.uconn.adamson.resistamet/` |
+| Logs | `%LOCALAPPDATA%\edu.uconn.adamson.resistamet\logs\` | `~/Library/Logs/edu.uconn.adamson.resistamet/` | `~/.local/share/edu.uconn.adamson.resistamet/logs/` |
+| What belongs to the PC, such as the address | `C:\Users\<you>\.resistamet\` | `~/.resistamet/` | `~/.resistamet/` |
 
 ### The data folder
 

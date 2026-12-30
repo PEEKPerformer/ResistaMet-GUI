@@ -1,4 +1,4 @@
-// The README's own pictures that are not the app: two download buttons, three
+// The README's own pictures that are not the app: three download buttons, three
 // small cards made of the pictures of readme.spec.ts, and the card that a link
 // to the repository shows. Run it after readme.spec.ts and demo.spec.ts.
 
@@ -22,7 +22,7 @@ const page_of = (style: string, body: string) => `<style>
 test.use({ deviceScaleFactor: 3, viewport: { width: 700, height: 400 } });
 
 for (const { end, key, ink, quiet, card, text, line } of Object.values(LOOK)) {
-  for (const [file, name, below] of [["windows", "Download for Windows", "Windows 10 or 11"], ["mac", "Download for Mac", "Apple silicon"]]) {
+  for (const [file, name, below] of [["windows", "Download for Windows", "Windows 10 or 11"], ["mac", "Download for Mac", "Apple silicon"], ["linux", "Download for Linux", "Ubuntu or Debian"]]) {
     test(`the button for ${file}${end}`, async ({ page }) => {
       // The margin keeps two of them apart, side by side and one above the other.
       await page.setContent(page_of(`#all { width: 250px; padding: 5px 7px; }
@@ -52,7 +52,7 @@ test.describe("the card of a link", () => {
       #words { position: absolute; left: 60px; top: 76px; width: 470px; } #words img { width: 74px; margin-bottom: 22px; }
       h1 { font: 700 76px/80px Sofia; } p { font: 460 32px/40px Sofia; margin-top: 22px; }
       #shot { position: absolute; left: 560px; top: 76px; width: 960px; border-radius: 10px; box-shadow: 0 10px 40px #0005; }`,
-      `<div id="all"><div id="words"><img src="${data(join(DOCS, "logo.png"), "image/png")}"><h1>ResistaMet</h1><p>Resistance, I-V curves and sheet resistance with a Keithley 2400.</p><p>Free, for Windows and Mac.</p></div>
+      `<div id="all"><div id="words"><img src="${data(join(DOCS, "logo.png"), "image/png")}"><h1>ResistaMet</h1><p>Resistance, I-V curves and sheet resistance with a Keithley 2400.</p><p>Free, for Windows, Mac and Linux.</p></div>
       <img id="shot" src="${data(join(SCREENSHOTS, "readme_four_point.png"), "image/png")}"></div>`));
     await page.evaluate(() => document.fonts.ready);
     await page.locator("#all").screenshot({ path: join(SCREENSHOTS, "social_preview.png") });

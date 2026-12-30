@@ -59,6 +59,12 @@ Still nothing? Ask the measuring program what it finds:
     /Applications/ResistaMet.app/Contents/Resources/resistamet-api/resistamet-api --check-visa bus
     ```
 
+=== "Linux, with the .deb"
+
+    ```bash
+    /usr/lib/resistamet/resistamet-api/resistamet-api --check-visa bus
+    ```
+
 === "From the source"
 
     ```bash
@@ -123,7 +129,7 @@ Close KickStart, LabVIEW, NI MAX or the script that has it.
 
 #### No permission to open …
 
-Linux: join the group `dialout` for a serial port, install the udev rule for the adapter, log in again. Elsewhere ask whoever manages the PC.
+Linux, GPIB: [type two lines](installation.md#the-gpib-adapter-with-the-appimage), then unplug the adapter and plug it back in. Linux, serial port: add your account to the group `dialout`, then log out and in again. Elsewhere ask whoever manages the PC.
 
 #### … stopped answering
 
@@ -337,6 +343,6 @@ The [data folder](desktop.md#the-data-folder) is on a drive that is not connecte
 
 ### What to send
 
-[Open an issue](https://github.com/PEEKPerformer/ResistaMet-GUI/issues/new/choose) with the version (**Settings ▸ About**), Windows or macOS, the model and firmware (**Settings ▸ Instrument**), the exact words of the message, what you did before it, and the newest log.
+[Open an issue](https://github.com/PEEKPerformer/ResistaMet-GUI/issues/new/choose) with the version (**Settings ▸ About**), Windows, macOS or which Linux, the model and firmware (**Settings ▸ Instrument**), the exact words of the message, what you did before it, and the newest log.
 
 **Issues are public.** Logs and data files have the names of operators and samples in them, and your folders. Take out what others must not see.

@@ -2,12 +2,14 @@
 
 <p align="center">
   <b>Measure resistance, I-V curves and sheet resistance with a Keithley 2400 or 2420.</b><br>
-  Four-point probe and van der Pauw included. Free, for Windows and Mac, no programming.
+  Four-point probe and van der Pauw included. Free, for Windows, Mac and Linux, no programming.
 </p>
 
 <p align="center">
   <a href="https://github.com/PEEKPerformer/ResistaMet-GUI/releases/download/v2.0.0/ResistaMet_2.0.0_x64-setup.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/readme_windows_dark.png"><img src="docs/screenshots/readme_windows.png" alt="Download for Windows 10 or 11" width="250"></picture></a>
   <a href="https://github.com/PEEKPerformer/ResistaMet-GUI/releases/download/v2.0.0/ResistaMet_2.0.0_aarch64.dmg"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/readme_mac_dark.png"><img src="docs/screenshots/readme_mac.png" alt="Download for Mac with Apple silicon" width="250"></picture></a>
+  <a href="https://github.com/PEEKPerformer/ResistaMet-GUI/releases/download/v2.0.0/resistamet_2.0.0_amd64.deb"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/readme_linux_dark.png"><img src="docs/screenshots/readme_linux.png" alt="Download for Ubuntu or Debian Linux" width="250"></picture></a>
+  <br><sub>Fedora, Arch, openSUSE: <a href="https://github.com/PEEKPerformer/ResistaMet-GUI/releases/download/v2.0.0/resistamet_2.0.0_amd64.AppImage">the AppImage</a></sub>
 </p>
 
 <p align="center">
@@ -39,7 +41,7 @@ It also sources a constant voltage or current. Each run, and each spot on a film
 ## What you need
 
 - **A Keithley 2400 or 2420.** The [other 2400 models](https://bfer.land/ResistaMet-GUI/tested/) are not tested yet.
-- **An NI GPIB-USB-HS adapter.** On Windows also NI-VISA and NI-488.2, [both from NI](https://bfer.land/ResistaMet-GUI/installation/#the-driver-for-the-instrument). A Mac needs no driver.
+- **An NI GPIB-USB-HS adapter.** On Windows also NI-VISA and NI-488.2, [both from NI](https://bfer.land/ResistaMet-GUI/installation/#the-driver-for-the-instrument). A Mac needs no driver, nor does Linux.
 
 No instrument at hand? The app can [simulate one](https://bfer.land/ResistaMet-GUI/quickstart/#without-an-instrument).
 
@@ -47,7 +49,7 @@ The installers are unsigned, so Windows and macOS warn you. Windows: **More info
 
 ## Can you trust it?
 
-Every kind of measurement ran on a real 2400 and 2420 with a 680 Ω resistor. Maps, and van der Pauw on a film, ran only in the simulator. The calculations are tested against ASTM F84 and F76. [What was tested, and what was not](https://bfer.land/ResistaMet-GUI/tested/)
+Every kind of measurement ran on a real 2400 and 2420 with a 680 Ω resistor. Maps, and van der Pauw on a film, ran only in the simulator. The app for Linux has not measured with an instrument yet. The calculations are tested against ASTM F84 and F76. [What was tested, and what was not](https://bfer.land/ResistaMet-GUI/tested/)
 
 ## More
 

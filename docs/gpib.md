@@ -61,14 +61,14 @@ resistamet-api --check-visa bus --visa-library @py     # try a choice without st
 
 ## NI GPIB-USB-HS on macOS and Linux
 
-The app's own driver needs nothing from NI. The instrument has its usual address, `GPIB0::24::INSTR`. The app for the Mac has all it needs inside. For Python:
+The app's own driver needs nothing from NI. The instrument has its usual address, `GPIB0::24::INSTR`. The apps for the Mac and for Linux have all they need inside. For Python:
 
 ```bash
 pip install "resistamet-gui[usb] @ git+https://github.com/PEEKPerformer/ResistaMet-GUI"
 brew install libusb          # Linux: the package libusb-1.0
 ```
 
-Linux also wants a [udev rule](https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/resistamet_gui/gpib_usb/README.md#linux), or only root may open the adapter.
+On Linux a rule has to let you use the adapter. The `.deb` brings it, otherwise it is [two lines to type](installation.md#the-gpib-adapter-with-the-appimage).
 
 - **If the cable comes out during a measurement, the output stays on.** The file is finished, but nobody can reach the instrument. Turn it off at its front panel. The next connection turns it off too.
 - **Each connection asks all 31 addresses** who is there. Other instruments on the bus notice it.

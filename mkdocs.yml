@@ -1,5 +1,5 @@
 site_name: ResistaMet
-site_description: Free, open-source software for Keithley 2400-series SourceMeters on Windows and Mac. Resistance, I-V sweeps, and sheet resistance by four-point probe or van der Pauw.
+site_description: Free, open-source software for Keithley 2400-series SourceMeters on Windows, Mac and Linux. Resistance, I-V sweeps, and sheet resistance by four-point probe or van der Pauw.
 site_url: https://bfer.land/ResistaMet-GUI/
 repo_url: https://github.com/PEEKPerformer/ResistaMet-GUI
 repo_name: PEEKPerformer/ResistaMet-GUI

@@ -5,9 +5,9 @@ All notable changes to ResistaMet-GUI are documented here.
 The format is loosely based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.0.0] - 2026-12-29
+## [2.0.0] - 2026-12-30
 
-ResistaMet 2.0 is a new desktop app for Windows and for Macs with Apple silicon, in place of the window of version 1. It makes the same six measurements and reads the files of every earlier version. New are ready-made tests, maps of a film spot by spot, a searchable record of all runs, and a simulated instrument to practice on. Every setting is read back from the instrument before the output comes on, and each data file says how it was measured and what came out. Scripts and, if you allow it, AI agents can drive the same runs.
+ResistaMet 2.0 is a new desktop app for Windows, for Macs with Apple silicon and for Linux, in place of the window of version 1. It makes the same six measurements and reads the files of every earlier version. New are ready-made tests, maps of a film spot by spot, a searchable record of all runs, and a simulated instrument to practice on. Every setting is read back from the instrument before the output comes on, and each data file says how it was measured and what came out. Scripts and, if you allow it, AI agents can drive the same runs.
 
 Coming from 1.13.2: read [Before you upgrade](#before-you-upgrade) here and [Coming from version 1](docs/from-version-1.md). If a script reads your data files, read [Data files](#data-files) first. What has been tried on a real instrument, and what has not, is in [What has been tested](docs/tested.md).
 
@@ -16,7 +16,7 @@ Coming from 1.13.2: read [Before you upgrade](#before-you-upgrade) here and [Com
 **Gone**
 
 - The window of version 1 and its single-file `ResistaMet.exe`. [1.13.2](https://github.com/PEEKPerformer/ResistaMet-GUI/releases/tag/v1.13.2) stays available, and both can be installed [side by side](docs/from-version-1.md#both-side-by-side).
-- A window on Linux and on Macs with Intel processors. The backend runs there, [from the source](docs/installation.md#from-the-source).
+- A window on Macs with Intel processors. The backend runs there, [from the source](docs/installation.md#from-the-source).
 - Saving and loading a profile of one mode as a `.json` file. **Save as a test** takes its place; old profile files are not read.
 - *Global Settings*, the settings for all users together. Values that are there still count, and nothing in the app changes them.
 - The plot colors, the buffer size and switching the plot off.
@@ -125,6 +125,8 @@ The [format is now 3.0](docs/file-format.md#what-changed-between-format-versions
 - Slow settings, such as 10 NPLC averaged ten times, no longer time out.
 - A reading that fails or comes late is taken again, also with the current reversed. It could end the run.
 - The clock of the PC can change without stopping a run.
+- On Linux, a PC with GNOME or MATE no longer goes to sleep by itself during a run.
+- On a Mac or Linux, closing the terminal that ResistaMet was started from ends a run in order: output off, file finished.
 - The time of a pause does not count in a run with a set duration, and Stop acts at once while a run settles.
 - The current finder for four-point discards readings after a change of range, uses at most half of the voltage limit, and asks instead of measuring at a limit. [How it chooses](docs/settings.md#four-point-current-finder)
 - A spot with a tip off the sample is refused, and one near an edge is warned about, with the size of the effect. A sample too small for the probe is not measured; it used to get the factor of a larger one.
@@ -158,7 +160,7 @@ The [format is now 3.0](docs/file-format.md#what-changed-between-format-versions
 
 ### Installing
 
-- Windows: an [installer](docs/installation.md#windows) that needs no administrator, and an `.msi` for managed PCs. Mac: a `.dmg` for Apple silicon. Neither is signed with a certificate the system knows, so both ask once.
+- Windows: an [installer](docs/installation.md#windows) that needs no administrator, and an `.msi` for managed PCs. Mac: a `.dmg` for Apple silicon. Neither is signed with a certificate the system knows, so both ask once. [Linux](docs/installation.md#linux): a `.deb` for Ubuntu and Debian, and an AppImage for the others.
 - `SHA256SUMS.txt` comes with the release, to check a download.
 - On a Mac and on Linux, ResistaMet brings [its own driver](docs/gpib.md) for the NI GPIB-USB-HS. NI has none for current versions of macOS.
 - The VISA library can be chosen for each PC.

@@ -16,7 +16,7 @@ const WORDS = {
   "four-point": ["four-point probe", "four point probe", "sheet resistance", "which current", "substrate", "glass", "thin film"],
   resistance: ["overnight", "weekend"],
   safety: ["touch", "safe", "60 V", "sense lead", "shock"],
-  installation: ["install", "NI-VISA", "NI-488.2", "Windows", "driver"],
+  installation: ["install", "NI-VISA", "NI-488.2", "Windows", "Linux", "Ubuntu", "driver"],
   troubleshooting: ["negative resistance", "error"],
   outputs: ["Excel", "Origin", "V_COMP"],
   uncertainty: ["±"],

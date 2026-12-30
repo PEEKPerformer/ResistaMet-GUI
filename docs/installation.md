@@ -1,6 +1,6 @@
 ---
-title: "Install ResistaMet for the Keithley 2400 on Windows or Mac"
-description: "Download and install ResistaMet for a Keithley 2400-series SourceMeter: Windows 10 and 11, Macs with Apple silicon, and the NI drivers for GPIB."
+title: "Install ResistaMet for the Keithley 2400: Windows, Mac, Linux"
+description: "Download and install ResistaMet for a Keithley 2400-series SourceMeter: Windows 10 and 11, Macs with Apple silicon, Linux, and the GPIB drivers."
 search:
   boost: 4
 ---
@@ -9,15 +9,19 @@ search:
 
 Download the file for your computer from the [releases page](https://github.com/PEEKPerformer/ResistaMet-GUI/releases/latest), under **Assets**. You need no Python.
 
+<div data-search-exclude markdown>
+
 | You have | File |
 |---|---|
 | Windows 10 or 11 | `ResistaMet_2.0.0_x64-setup.exe` |
 | A Mac with Apple silicon (M1 or later) | `ResistaMet_2.0.0_aarch64.dmg` |
-| A Mac with an Intel processor, or Linux | No app. [Run it from the source](#from-the-source) |
+| Ubuntu 22.04 or later, Debian 12 or later | `resistamet_2.0.0_amd64.deb` |
+| Another Linux on a PC | `resistamet_2.0.0_amd64.AppImage` |
+| A Mac with an Intel processor | No app. [Run it from the source](#from-the-source) |
 
-<!-- Linux: a row above, a section after Mac and a line under the driver come from the branch v2-linux. -->
+</div>
 
-The files are not signed with a certificate that Windows or Apple knows, so both stop you once.
+The files are not signed with a certificate that Windows or Apple knows, so both stop you once. Linux does not.
 
 ## Windows
 
@@ -39,6 +43,30 @@ If Microsoft's WebView2 is missing, the installer downloads it from the internet
 
 macOS asks again after each update. [Apple describes the steps too](https://support.apple.com/102445).
 
+## Linux
+
+**Ubuntu, Debian and their relatives.** In the folder of the file, type this, then start the app from the menu:
+
+```bash
+sudo apt install ./resistamet_2.0.0_amd64.deb
+```
+
+**Other distributions.** The AppImage is the whole app in one file. Allow it to run, then open it:
+
+```bash
+chmod +x resistamet_2.0.0_amd64.AppImage
+./resistamet_2.0.0_amd64.AppImage
+```
+
+### The GPIB adapter with the AppImage
+
+Linux keeps the adapter to itself until a rule allows you to use it. The `.deb` brings the rule. For the AppImage, type these two lines once, then unplug the adapter and plug it back in:
+
+```bash
+echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="3923", ATTR{idProduct}=="709b|7618|702a|702b|725c|725d", MODE="0660", GROUP="plugdev", TAG+="uaccess"' | sudo tee /etc/udev/rules.d/60-ni-gpib-usb.rules
+sudo udevadm control --reload
+```
+
 <a id="the-driver-for-the-instrument"></a>
 
 ## The driver for the instrument: NI-VISA and NI-488.2
@@ -47,19 +75,21 @@ macOS asks again after each update. [Apple describes the steps too](https://supp
 
 **Mac, NI GPIB-USB-HS:** install nothing, the app has its own driver. If NI-VISA is on the Mac all the same, set **Settings ▸ Instrument ▸ More ▸ VISA** to **pyvisa-py**.
 
+**Linux, NI GPIB-USB-HS:** install nothing, the app has its own driver. The AppImage needs [two lines](#the-gpib-adapter-with-the-appimage) once.
+
 **On the instrument:** **MENU ▸ COMMUNICATION ▸ GPIB**. The address from the factory is 24. A 2450 needs its [SCPI 2400 command set](troubleshooting.md#what-a-failed-connection-says).
 
 RS-232, Ethernet and other adapters: see [Adapters and drivers](gpib.md).
 
 ## Update
 
-Stop the measurement, then run the new installer over the old version. Settings and data stay. Do not update in the middle of a series that you want to compare.
+Stop the measurement, then run the new installer over the old version. An AppImage: put the new file in the place of the old one. Settings and data stay. Do not update in the middle of a series that you want to compare.
 
 [Version 1](from-version-1.md) can stay installed beside version 2.
 
 ## Remove
 
-**Windows:** Settings ▸ Apps ▸ ResistaMet ▸ Uninstall. **Delete the application data** also deletes settings and operators. **Mac:** drag the app to the Trash. Your [data files](desktop.md#where-things-are) stay on both.
+**Windows:** Settings ▸ Apps ▸ ResistaMet ▸ Uninstall. **Delete the application data** also deletes settings and operators. **Mac:** drag the app to the Trash. **Linux:** `sudo apt remove resistamet`, or delete the AppImage. Your [data files](desktop.md#where-things-are) stay.
 
 ## Check a download
 
@@ -71,6 +101,7 @@ Get-FileHash .\ResistaMet_2.0.0_x64-setup.exe      # Windows, PowerShell
 
 ```bash
 shasum -a 256 ResistaMet_2.0.0_aarch64.dmg         # Mac, Terminal
+sha256sum resistamet_2.0.0_amd64.deb               # Linux
 ```
 
 ## From the source
@@ -84,4 +115,4 @@ python -m venv .venv
 .venv/bin/pip install -e ".[usb,hdf5]"     # Windows: .venv\Scripts\pip
 ```
 
-`usb` is the driver for NI adapters on a Mac or Linux and needs libusb. The window: [`desktop/README.md`](https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/desktop/README.md).
+`usb` is the driver for NI adapters on a Mac or Linux and needs libusb, on Linux also [the rule above](#the-gpib-adapter-with-the-appimage). The window: [`desktop/README.md`](https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/desktop/README.md).

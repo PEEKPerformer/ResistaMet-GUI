@@ -33,7 +33,7 @@ The longest measurement on a real instrument so far took 45 minutes. In the simu
     | 1 Hz | 230,400 | 12 days |
     | 0.1 Hz | 23,040 | 121 days |
 
-3. **Keep the PC awake.** While it measures, the app keeps the PC from falling asleep by itself. It cannot help against a closed lid, an empty battery or a restart for an update: plug a laptop in, leave it open, and pause Windows updates. If the PC sleeps or restarts all the same, [the output stays on](safety.md#when-the-output-stays-on).
+3. **Keep the PC awake.** While it measures, the app keeps the PC from falling asleep by itself. It cannot help against a closed lid, an empty battery or a restart for an update: plug a laptop in, leave it open, and pause Windows updates. On Linux with the Cinnamon desktop (Mint), switch automatic suspend off. If the PC sleeps or restarts all the same, [the output stays on](safety.md#when-the-output-stays-on).
 4. Save to [a folder](desktop.md#the-data-folder) on the PC, not to a network drive: if the drive drops out, the measurement ends.
 
 Rows are written as they are measured. After a crash they are there, and the results at the end of the file are missing.

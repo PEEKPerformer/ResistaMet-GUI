@@ -67,13 +67,13 @@ On 28 and 29 December 2026 each of the six ran on both instruments, 680 Ω at th
 |---|---|---|
 | **Windows 10/11**, the installed app | NI-VISA, NI GPIB-USB-HS | **On a 2420**: all six measurements and every dialog on 18 September 2026 in a pre-release; four-point and sweep on 28 December |
 | **Mac with Apple silicon**, the installed app | The app's own driver, NI GPIB-USB-HS | **On a 2400**, 21 September 2026 in a pre-release. On 28 December all six through the same driver, from a script and not from the window |
-| **Linux**, the backend | The same driver | Once, in a virtual machine, 23 September 2026 |
+| **Linux**, the installed app | The app's own driver, NI GPIB-USB-HS | **No instrument has been measured with it.** The driver has met a 2400 once, in a virtual machine, 23 September 2026 |
 | Mac with an Intel processor | | No. There is no app |
 | Any | RS-232, Ethernet, USB of a 2450 | No |
 | Any | Prologix or AR488 adapter | [Does not work yet](gpib.md#current-limitation-a-run-does-not-connect-through-it-yet) |
 | Any | Other NI adapters, Keithley KUSB-488 with the app's own driver | No |
 
-Every change is also tested by machine, without an instrument: the Python part on Windows and Linux, the window in the browser engines of Windows and macOS, and each installer on a clean Windows PC and a clean Mac.
+Every change is also tested by machine, without an instrument: the Python part on Windows and Linux, the window in the browser engines of Windows, macOS and Linux, and each installer on clean systems: Windows, a Mac, Ubuntu 22.04, 24.04 and 26.04, Debian 12 and 13, and, with the AppImage, Ubuntu, Fedora 45, openSUSE Leap 16.1 and Arch. On Windows and Linux the app is also used there in practice: a run, its file, closing it in the middle of another.
 
 [AI agents](mcp.md) have started runs in the simulator only.
 
