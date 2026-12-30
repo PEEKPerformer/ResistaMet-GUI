@@ -13,6 +13,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "tools"))
 
 import export_contracts  # noqa: E402
+import tests_reference  # noqa: E402
+
+from resistamet_gui.testdefs.builtin import BUILTIN  # noqa: E402
 
 CONTRACTS = list(export_contracts.CONTRACTS.items())
 
@@ -32,9 +35,18 @@ def test_export_is_deterministic(name, builder):
 
 
 def test_the_tests_page_prints_the_definitions_as_they_are():
-    text = export_contracts.TESTS_PAGE.read_text(encoding='utf-8')
-    assert export_contracts.tests_page(text) == text, (
-        "docs/tests.md is stale — run python tools/export_contracts.py")
+    assert export_contracts.TESTS_PAGE.read_text(encoding='utf-8') == tests_reference.page(), (
+        "docs/tests-reference.md is stale — run python tools/export_contracts.py")
+
+
+def test_the_tests_page_calls_a_setting_what_the_app_calls_it():
+    """The labels are read out of TypeScript: a key on the page is one that was missed."""
+    keys = {key for d in BUILTIN for key in (*d.fixed, *d.open)}
+    fields = tests_reference.app_fields()
+    assert keys <= fields.keys()
+    assert fields['fpp_delta_mode'][0] == "Read at +I and −I"
+    text = tests_reference.page()
+    assert [key for key in keys if f"`{key}`" in text or f"| {key} |" in text] == []
 
 
 def test_every_mode_has_a_definition():

@@ -1,0 +1,43 @@
+---
+title: "I-V sweep with a Keithley 2400: settings and result"
+description: "Sweep voltage or current up, down or both ways with a Keithley 2400, and get the curve and the resistance if it is a straight line."
+---
+
+# I-V sweep
+
+Type the range and the limit, press **Start sweep**, and wait: the points arrive together at the end.
+
+![A sweep of a resistor from −1 V to 1 V and back: the resistance, how far the curve is from a straight line, and the curve](screenshots/sweep_result.png)
+
+1. Open **I-V sweep** and name the **Sample**.
+2. **From** and **To**. Or press **±** and type one number for both sides.
+3. **Points**, or **Step** under **More**: up to 2500 points one way.
+4. **Current limit**: the most the sample may get.
+5. **Leads**: **4-wire** if their resistance matters. [Connect the sense leads first](safety.md#4-wire-connect-the-sense-leads-first).
+6. **More ▸ Direction**: Up, Down, or Up and back.
+7. **Start sweep**. Beside it stands how long it will take.
+
+**A sweep cannot be interrupted.** **Stop** works at the end of the way up or back, and the output is on until then. To end it at once, press **OUTPUT** on the instrument.
+
+To sweep a current, choose **More ▸ Source: Current**. Range, step and limit then start again at 0 to 1 mA with 2 V, because their numbers were volts.
+
+**Slow samples:** **More ▸ Delay before each reading** gives each point time to settle. It is 10 ms until you change it.
+
+## What you get
+
+- **The resistance** from a straight line through the points, with how many there were. Its ± is the scatter about the line and [not the accuracy of the instrument](uncertainty.md#what-it-leaves-out).
+- **Non-linearity**: how far the curve is from a straight line. *Significant* means more than scatter. The number is then an average over the whole sweep.
+- **Up against back**: the difference between the two ways. If it is more than scatter, there are two resistances and no single one. The sample may have warmed or charged.
+- **Hollow points** are at the limit. They do not count.
+
+Drag a box in the curve to zoom, and press **Whole curve** to go back. **PNG** and **SVG** save it with sample, operator, time and settings.
+
+## If there is no resistance
+
+| It says | Look at |
+|---|---|
+| Every point is at the limit | Voltage swept: a short, or a limit too low. Current swept: an open lead, or a limit too low |
+| The current does not follow the voltage beyond its scatter | An open lead, or a resistance too high for this range |
+| The points curve | The sample is not ohmic. The curve is your result |
+
+To check contacts, use the ready-made test **I-V / contact check**: ±0.1 V, up and back, with two leads.

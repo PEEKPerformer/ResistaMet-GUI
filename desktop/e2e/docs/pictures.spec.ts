@@ -5,7 +5,8 @@
 
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import type { Backend } from "../harness/backend.ts";
+import type { App } from "../harness/app.ts";
+import { Backend } from "../harness/backend.ts";
 import { DesktopShell } from "../harness/desktopShell.ts";
 import { expect, test } from "../harness/test.ts";
 
@@ -23,7 +24,9 @@ const FOLDER = {
   legacy: null,
 };
 
-test.use({ instrument: { ohms: 680, noise: 2e-4, clock: CLOCK } });
+// Smaller than the window opens: a page of the documentation is some 700 px wide, and what
+// stands in the picture has to be read there.
+test.use({ instrument: { ohms: 680, noise: 2e-4, clock: CLOCK }, viewport: { width: 1198, height: 812 } });
 test.beforeEach(({ page }) => page.clock.install({ time: CLOCK }));
 
 async function picture(page: Page, name: string): Promise<void> {
@@ -59,21 +62,129 @@ test("a first start and a first measurement", async ({ app, backend, page }) => 
   await picture(page, "resistance_result");
 });
 
+test("a resistance that is followed over time, with a mark", async ({ app, backend, page }) => {
+  await app.open({ ...ADA, sample: "foil 1" });
+  await app.main.getByRole("radio", { name: "Fixed" }).check({ force: true });
+  await app.main.getByRole("radio", { name: "4-wire" }).check({ force: true });
+  await app.startRun();
+  await app.measureMore(20);
+  await app.mark();
+  await settling(app, backend, 680, 683.2);
+  await picture(page, "resistance_over_time");
+});
+
+/** The sample goes from one resistance to another, fast and then slowly. */
+async function settling(app: App, backend: Backend, from: number, to: number): Promise<void> {
+  for (let k = 1; k <= 30; k++) {
+    await backend.connectSample(to + (from - to) * Math.exp(-k / 9));
+    await app.measureMore(2);
+  }
+}
+
+/** Five spots on the film that is on the screen, each with its V/I. */
+async function fiveSpots(app: App, backend: Backend, ratios: readonly number[]): Promise<void> {
+  await app.page.getByRole("radio", { name: "5 points" }).click();
+  for (const [i, ohms] of ratios.entries()) {
+    await backend.connectSample(ohms);
+    await app.main.getByRole("button", { name: `Start spot ${i + 1}`, exact: true }).click();
+    await expect(app.main.getByRole("button", { name: `Start spot ${i + 2}`, exact: true })).toBeEnabled();
+  }
+}
+
 test("a film of five spots", async ({ app, backend, page }) => {
-  // A little taller than the window opens, for the whole of the fifth row.
-  await page.setViewportSize({ width: 1440, height: 924 });
   await app.open({ ...ADA, sample: "wafer 07", view: "four_point" });
   await app.main.getByRole("combobox", { name: "Film" }).selectOption("circle");
   await app.setField("Diameter", "50.8");
   await app.setField("Thickness", "200 nm");
   await app.setField("Current", "1 mA");
-  await page.getByRole("radio", { name: "5 points" }).click();
-  for (const [i, ohms] of [80.2, 80.9, 79.6, 80.4, 82.3].entries()) {
-    await backend.connectSample(ohms);
-    await app.main.getByRole("button", { name: `Start spot ${i + 1}`, exact: true }).click();
-    await expect(app.main.getByRole("button", { name: `Start spot ${i + 2}`, exact: true })).toBeEnabled();
-  }
+  await fiveSpots(app, backend, [80.2, 80.9, 79.6, 80.4, 82.3]);
   await picture(page, "four_point_film");
+});
+
+test.describe("a film on glass", () => {
+  test.use({ instrument: { ohms: 22.4, noise: 1.2e-3, clock: CLOCK } });
+
+  test("a square of 25 mm, read both ways at five places", async ({ app, backend, page }) => {
+    await app.open({ ...ADA, sample: "film 3", view: "four_point" });
+    await app.main.getByRole("combobox", { name: "Film" }).selectOption("square");
+    await app.setField("Side", "25");
+    await app.setField("Thickness", "150 nm");
+    await app.setField("Current", "1 mA");
+    await app.main.getByRole("button", { name: "More", exact: true }).click();
+    await app.field("Read at +I and −I").click();
+    await app.main.getByRole("button", { name: "Less", exact: true }).click();
+    // The four away from the middle read high by about their edge effect.
+    await fiveSpots(app, backend, [22.4, 22.78, 22.86, 22.71, 22.9]);
+    // It says so of the last; the table and the drawing say it of each.
+    await app.main.getByRole("button", { name: "Seen" }).click();
+    await picture(page, "four_point_square");
+  });
+});
+
+test("a constant voltage, and the current over time", async ({ app, backend, page }) => {
+  await app.open({ ...ADA, sample: "film 3", view: "source_v" });
+  await app.startRun();
+  await app.measureMore(5);
+  await settling(app, backend, 680, 668);
+  await picture(page, "source_running");
+});
+
+test("what a ready-made test presets, and why", async ({ app, page }) => {
+  await app.open({ ...ADA, sample: "R-17" });
+  await app.openTest("Standard-resistor check");
+  await page.getByRole("button", { name: /preset settings$/ }).click();
+  await expect(app.dialog).toContainText("What it does not do");
+  await picture(page, "test_presets");
+});
+
+test.describe("the lamp", () => {
+  test.use({ deviceScaleFactor: 2 });
+
+  const lamp = (app: App, name: string) => app.runBar.locator("[data-edge]").first().screenshot({ path: join(SCREENSHOTS, `lamp_${name}.png`) });
+
+  test("off, on, and on above 30 V", async ({ app }) => {
+    await app.open({ ...ADA, sample: "film 3", view: "source_v" });
+    await expect(app.runBar).toContainText(/read back [\d:]+\s*Off/);
+    await lamp(app, "off");
+    await app.startRun();
+    await app.measureMore(3);
+    await lamp(app, "on");
+    await app.stop();
+    await expect(app.startButton).toBeEnabled();
+    await app.setField("Voltage", "60 V");
+    await app.startRun();
+    await app.answerPrompt("Turn on 60 V");
+    await app.measureMore(3);
+    await lamp(app, "above");
+  });
+
+  test("not connected", async ({ app, page }) => {
+    await page.route("**/instruments/identify", (route) => route.fulfill({ status: 503, json: { detail: "no answer" } }));
+    await app.open(ADA);
+    await expect(app.runBar).toContainText("Not connected");
+    await lamp(app, "not_connected");
+  });
+
+  test("another ResistaMet has the instrument", async ({ app }, testInfo) => {
+    await app.open(ADA);
+    await expect(app.runBar).toContainText(/read back [\d:]+\s*Off/);
+    // Its locks are in the same home, as for two programs of one person.
+    const other = new Backend(testInfo.outputPath("backend"));
+    await other.start();
+    await other.call("POST", "/session/start", { mode: "resistance", username: "Ada", sample_name: "film 9" });
+    await expect(app.runBar).toContainText(/by another ResistaMet\s*On/);
+    await lamp(app, "in_use");
+    await other.close();
+  });
+
+  test("an output nobody knows of", async ({ app, backend }) => {
+    await app.open({ ...ADA, sample: "film 3" });
+    await app.startRun();
+    await app.measureMore(2);
+    await backend.restart();
+    await expect(app.main).toContainText("may still be on");
+    await lamp(app, "unknown");
+  });
 });
 
 test("a sweep up and back", async ({ app, page }) => {

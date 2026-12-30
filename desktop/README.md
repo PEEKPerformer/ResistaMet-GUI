@@ -213,7 +213,7 @@ Keithley over RS-232 (`ASRL/dev/cu.…::INSTR`), or a 2450 over Ethernet
 
 A Prologix GPIB-USB / GPIB-ETHERNET or AR488 adapter answers
 `GPIB0::24::INSTR` only while its own interface resource is open. Settings ▸
-Instrument ▸ GPIB interface names it (`PRLGX-ASRL::/dev/cu.usbserial-…::INTFC`,
+Instrument ▸ More ▸ Prologix interface names it (`PRLGX-ASRL::/dev/cu.usbserial-…::INTFC`,
 `PRLGX-ASRL::5::INTFC` for COM5 on Windows, `PRLGX-TCPIP::host::INTFC`); the
 backend opens it with every ResourceManager, and `--check-visa bus` says
 whether it opened. A run does not connect through it yet: connecting still

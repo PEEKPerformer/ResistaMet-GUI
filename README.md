@@ -51,7 +51,7 @@ Every kind of measurement ran on a real 2400 and 2420 with a 680 Ω resistor. Ma
 
 ## More
 
-- **Using version 1?** It keeps working beside version 2. [What changed, and which old data to check](https://bfer.land/ResistaMet-GUI/from-version-1/)
+- **Using version 1?** It keeps working beside version 2. [What changed](https://bfer.land/ResistaMet-GUI/from-version-1/), and [which old data to correct](https://bfer.land/ResistaMet-GUI/old-data/)
 - **Writing scripts?** [Control it from Python](https://bfer.land/ResistaMet-GUI/api/), or [work on the app itself](CONTRIBUTING.md).
 - **Publishing?** [Please cite it](https://bfer.land/ResistaMet-GUI/citation/): [doi.org/10.5281/zenodo.19919751](https://doi.org/10.5281/zenodo.19919751)
 

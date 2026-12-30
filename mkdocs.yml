@@ -38,32 +38,56 @@ theme:
 
 nav:
   - Home: index.md
-  - Get started:
-    - Installation: installation.md
-    - Quick start: quickstart.md
+  - Start:
+    - Install: installation.md
+    - The first measurement: quickstart.md
+    - Safety: safety.md
+  - Measure:
+    - Resistance: resistance.md
+    - Measure a film: four-point.md
+    - van der Pauw: van-der-pauw.md
+    - I-V sweep: iv-sweep.md
+    - Constant voltage or current: source.md
+    - Ready-made tests: tests.md
+    - The window: desktop.md
+  - Your data:
+    - What the ± means: uncertainty.md
+    - Your files: outputs.md
     - Coming from version 1: from-version-1.md
-  - Use it:
-    - The app, screen by screen: desktop.md
-    - Tests: tests.md
+    - Old data to correct: old-data.md
+    - Cite ResistaMet: citation.md
+  - Something is wrong:
+    - Messages and what to do: troubleshooting.md
+    - Report a problem: https://github.com/PEEKPerformer/ResistaMet-GUI/issues
+  - Look up:
+    - The words: concepts.md
+    - What was tested: tested.md
     - Settings: settings.md
-    - Data files: outputs.md
-    - Concepts: concepts.md
-    - Troubleshooting: troubleshooting.md
-  - Script it:
-    - Backend API: api.md
+    - File format: file-format.md
+    - The ready-made tests in full: tests-reference.md
+    - Adapters and drivers: gpib.md
+    - Changelog: https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/CHANGELOG.md
+  - Program:
+    - Measure from Python: api.md
+    - API reference: api-reference.md
     - AI agents (MCP): mcp.md
-  - Judge it:
-    - What has been tested: tested.md
-    - VISA backends and GPIB adapters: gpib.md
-    - Simulator fidelity: sim_fidelity.md
-    - Bench check: bench_state.md
-  - Citation: citation.md
-  - Contributing: https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/CONTRIBUTING.md
-  - Changelog: https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/CHANGELOG.md
-  - Issues: https://github.com/PEEKPerformer/ResistaMet-GUI/issues
+    - Contributing: https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/CONTRIBUTING.md
 
+# For developers and reviewers. Online, linked from "What was tested", and out
+# of the search too: by their front matter, and design/ by its .meta.yml.
 not_in_nav: |
+  sim_fidelity.md
+  bench_state.md
   design/
+
+plugins:
+  - search:
+      # A heading counts 10 times its text and not 1000 times: a message that
+      # somebody types in is often in the text, under a heading of other words.
+      fields:
+        title:
+          boost: 10
+  - meta
 
 # With --strict, a link to a page or a heading that is not there fails the build.
 validation:
@@ -88,6 +112,7 @@ markdown_extensions:
   - tables
   - toc:
       permalink: true
+      toc_depth: 3
 
 extra:
   social:

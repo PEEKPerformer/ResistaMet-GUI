@@ -1,0 +1,44 @@
+---
+title: "van der Pauw measurement with a Keithley 2400, step by step"
+description: "Sheet resistance of a flat film of any outline by ASTM F76 with a Keithley 2400: four contacts, four wirings, and what the 10 % means."
+---
+
+# van der Pauw
+
+For a flat film of any outline, without holes, with four contacts on its edge. You move the leads by hand four times; the app says where to.
+
+![The first wiring: a square film with its contacts 1 to 4, and which lead goes to which](screenshots/van_der_pauw_wiring.png)
+
+1. **Number the contacts** 1 to 4 counter-clockwise, on the film or on paper.
+2. Open **van der Pauw** and name the **Sample**. **Thickness** is needed for the resistivity only, with its unit: `150 nm`.
+3. **Current**: 1 mA until you change it, with a **Voltage limit** of 5 V.
+4. **Start**. The output is off. Connect the four leads as the drawing shows. Force HI and LO are INPUT/OUTPUT, Sense HI and LO are 4-WIRE SENSE.
+5. **Measure**, or Enter. The app sends the current both ways and turns the output off again.
+6. Three more times: **move every lead one corner counter-clockwise**, then **Measure**.
+
+Take as long as you like between the wirings. [Touch the leads](safety.md) only while the lamp says **Off**. If the instrument does not confirm that, the measurement ends and says so. Leave its OUTPUT button alone meanwhile: the app does not look again until you press **Measure**.
+
+**Cables on this bench**, under **More**, gives each lead in the drawing the color of your cable.
+
+## What you get
+
+The sheet resistance with its [±](uncertainty.md), the resistivity if you gave a thickness, and how far the two groups of wirings are apart. ASTM F76 allows 10 %.
+
+**Two groups that agree do not show that the film is uniform.** They check the contacts, the wiring, and that nothing drifted.
+
+With version 2 this has run on a resistor and in the simulator, [not yet on a real film](tested.md).
+
+## If a reading cannot be right
+
+The app says why and asks for that wiring again:
+
+| It says | Look at |
+|---|---|
+| The voltage limit was reached | A contact that is open, or too much current for this film |
+| A resistance of zero or below | Two leads that are swapped |
+| Another resistance each way of the current | A bad contact. [What else it can be](troubleshooting.md#the-two-directions-of-the-current-disagree) |
+| More than 10 % from the wiring with current and voltage exchanged | A contact, or a lead at the wrong corner |
+
+**Measure again**, or **Keep it and go on**. **Retake** measures an earlier wiring again. The first reading stays in the file.
+
+If the readings cannot be those of one sample, there is **No result**, with the reason.

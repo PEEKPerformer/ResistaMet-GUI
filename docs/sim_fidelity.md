@@ -1,3 +1,10 @@
+---
+title: "The simulated Keithley 2400 of ResistaMet, compared with real ones"
+description: "What the simulated Keithley 2400-series instrument does, what of it was confirmed on an instrument, and what it leaves out."
+search:
+  exclude: true
+---
+
 # Simulator fidelity
 
 ResistaMet has a stateful in-memory Keithley 2400-series simulator

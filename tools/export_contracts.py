@@ -9,8 +9,9 @@ Usage::
 
     python tools/export_contracts.py
 
-Writes ``contracts/<name>.schema.json`` for each of ``CONTRACTS``, and the
-definitions printed in ``docs/tests.md``.
+Writes ``contracts/<name>.schema.json`` for each of ``CONTRACTS``, and
+``docs/tests-reference.md``, the shipped tests printed for a reader
+(``tools/tests_reference.py``).
 ``tests/test_contracts_up_to_date.py`` fails when the committed files are
 stale.
 """
@@ -21,8 +22,10 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT))
 
+import tests_reference  # noqa: E402
+
 CONTRACT_DIR = REPO_ROOT / "contracts"
-TESTS_PAGE = REPO_ROOT / "docs" / "tests.md"
+TESTS_PAGE = REPO_ROOT / "docs" / "tests-reference.md"
 
 
 def settings_schema():
@@ -148,20 +151,6 @@ CONTRACTS = {'settings': settings_schema, 'events': events_schema, 'maps': maps_
              'session': session_schema, 'tests': tests_schema, 'results': results_schema}
 
 
-#: What stands before the generated half of docs/tests.md.
-PAGES_BEGIN = "<!-- The definitions, printed by tools/export_contracts.py. -->\n"
-
-
-def tests_page(text):
-    """docs/tests.md with the shipped definitions printed below its marker."""
-    from resistamet_gui.testdefs.builtin import BUILTIN
-
-    written, marker, _ = text.partition(PAGES_BEGIN)
-    if not marker:
-        raise SystemExit("docs/tests.md has lost its marker line")
-    return written + marker + ''.join(f"\n{d.page()}\n" for d in BUILTIN)
-
-
 def render(schema):
     """Stable text: sorted keys, fixed indent, trailing newline."""
     return json.dumps(schema, indent=2, sort_keys=True) + "\n"
@@ -173,7 +162,7 @@ def main():
         path = CONTRACT_DIR / f"{name}.schema.json"
         path.write_text(render(schema()))
         print(f"wrote {path.relative_to(REPO_ROOT)}")
-    TESTS_PAGE.write_text(tests_page(TESTS_PAGE.read_text(encoding='utf-8')), encoding='utf-8')
+    TESTS_PAGE.write_text(tests_reference.page(), encoding='utf-8')
     print(f"wrote {TESTS_PAGE.relative_to(REPO_ROOT)}")
 
 

@@ -191,7 +191,7 @@ class Definition(Part):
                 **{key: part.value for key, part in self.fixed.items()}}
 
     def page(self) -> str:
-        """The whole definition as Markdown, as docs/tests.md prints it."""
+        """The whole definition as Markdown, for a client of ``GET /tests``."""
         return '\n'.join(_page(self))
 
 

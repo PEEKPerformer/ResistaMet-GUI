@@ -35,7 +35,7 @@ Coming from 1.13.2: read [Before you upgrade](#before-you-upgrade) here and [Com
 - A resistance run in auto range is `…_R_auto.csv`, because the instrument chooses the current.
 - A small value goes to the next smaller unit: `1.00uA` and `0.250mV`, not `0.00mA` and `0.000V`.
 
-**Numbers that come out differently.** The same sample can give another number than in 1.13.2 here. The first three concern data you already have: [how to see it and what to do](docs/from-version-1.md#old-data-that-may-need-a-correction). Four-point data from before 1.7.0 and voltage-source data of 1.2.0 have faults of their own, described there too.
+**Numbers that come out differently.** The same sample can give another number than in 1.13.2 here. The first three concern data you already have: [how to see it and what to do](docs/old-data.md). Four-point data from before 1.7.0 and voltage-source data of 1.2.0 have faults of their own, described there too.
 
 | Where | How much | Why |
 |---|---|---|
@@ -55,8 +55,8 @@ Coming from 1.13.2: read [Before you upgrade](#before-you-upgrade) here and [Com
 
 ### Numbers and uncertainties
 
-- Every run ends with its result: mean, standard deviation, extremes and drift; a sweep's resistance for each way, with its error and how far the curve is from a straight line. [Footer keys](docs/outputs.md#footer-keys)
-- The mean of a film's spots has an uncertainty: their spread and the instrument's accuracy. [How](docs/concepts.md#uncertainty-instrument-vs-statistical-vs-combined)
+- Every run ends with its result: mean, standard deviation, extremes and drift; a sweep's resistance for each way, with its error and how far the curve is from a straight line. [Footer keys](docs/file-format.md#footer-keys)
+- The mean of a film's spots has an uncertainty: their spread and the instrument's accuracy. [How](docs/uncertainty.md)
 - The uncertainty of a van der Pauw result compares only wirings that must agree. It was too large for every sample that is not square.
 - The uncertainty of a four-point result takes the accuracy of the sourced current, not that of measuring one.
 - With auto range off, the uncertainty is that of the range in use, in every measurement but Resistance. It was that of the smallest range the reading would fit.
@@ -73,7 +73,7 @@ Coming from 1.13.2: read [Before you upgrade](#before-you-upgrade) here and [Com
 
 ### Data files
 
-The [format is now 3.0](docs/outputs.md#what-changed-between-format-versions). A parser that reads `# key: value` lines and goes by the names of the columns keeps working, but for what is listed here. One that counts header lines does not.
+The [format is now 3.0](docs/file-format.md#what-changed-between-format-versions). A parser that reads `# key: value` lines and goes by the names of the columns keeps working, but for what is listed here. One that counts header lines does not.
 
 - What was set and not used is under `not_used`, with the reason. It stood under `params` as if it had applied: the test current and voltage limit in auto range, K, α and the model when the F84 factors are used, the filter when it is off.
 - The current that flowed in auto range, and each change of it, is in `current_used`.
@@ -83,8 +83,8 @@ The [format is now 3.0](docs/outputs.md#what-changed-between-format-versions). A
 - Numbers in a CSV have ten digits. They had six, which cut the last digit of every reading.
 - A reading past the range is `NaN`, flagged `OVERRANGE`. It was `9.9e37`.
 - `compliance` has new values: `RANGE_COMP`, `OVP`, `OVERRANGE`, `NO_STATUS`, `STATE_MISMATCH`. The first two used to be `OK`. [What each means](docs/outputs.md#the-compliance-column)
-- New [in the header](docs/outputs.md#header-keys), among others: `effective` (what the instrument reported back), `correction` and `params.method` (which four-point calculation, with what), `range`, `filter`, `uncertainty`, `warnings`, `answers`, `spot`, `test`, `client`, `started_by`, `software_commit`.
-- New [at the end](docs/outputs.md#footer-keys): `end_reason`, `statistics`, `sweep_result`, `spot_stats`, `vdp_result.valid` with its reason, `instrument_state`, `read_back`. When there were any: `rows_unwritten`, `marks_unwritten`, `sweep_incomplete`.
+- New [in the header](docs/file-format.md#header-keys), among others: `effective` (what the instrument reported back), `correction` and `params.method` (which four-point calculation, with what), `range`, `filter`, `uncertainty`, `warnings`, `answers`, `spot`, `test`, `client`, `started_by`, `software_commit`.
+- New [at the end](docs/file-format.md#footer-keys): `end_reason`, `statistics`, `sweep_result`, `spot_stats`, `vdp_result.valid` with its reason, `instrument_state`, `read_back`. When there were any: `rows_unwritten`, `marks_unwritten`, `sweep_incomplete`.
 - Van der Pauw files have the columns `compliance`, `event`, `R_geometry_ohm` and `replaces_row`. A wiring that is measured again adds a row, so **the first four rows are not always the result**.
 - The end reasons of a van der Pauw run are those of the other modes. They were all `worker_error`.
 - Sweep and van der Pauw headers have no `sampling_rate_hz` and `settling_time_s`: those runs do not use them.
@@ -106,9 +106,9 @@ The [format is now 3.0](docs/outputs.md#what-changed-between-format-versions). A
 - **Stop** can always be pressed. With no run going it asks the instrument whether its output is off, and one that is on can be turned off there.
 - "Off" means that the instrument has answered so. A van der Pauw run asks before each wiring.
 - An output that may still be on is remembered over a crash or a restart, and shown until it is off.
-- 4-wire runs that source a current, and 4-wire sweeps of a voltage, set the instrument's overvoltage protection, because a lost sense lead takes the output past its limit. [How far](docs/concepts.md#touch-safety-warning)
+- 4-wire runs that source a current, and 4-wire sweeps of a voltage, set the instrument's overvoltage protection, because a lost sense lead takes the output past its limit. [How far](docs/safety.md#4-wire-connect-the-sense-leads-first)
 - The question about a hazardous voltage goes by the settings of the run. It went by the last saved ones, so a changed tab could start above 30 V without a word. In auto range it goes by the 21 V that the instrument allows itself.
-- A 4-wire run is judged by the voltage it can reach if a sense lead comes off. That is its overvoltage protection, or where it sets none the most the model has. So **4-wire resistance in auto range now asks before it starts**: 210 V on a 2400, 63 V on a 2420. [When it asks](docs/desktop.md#the-question-about-the-voltage)
+- A 4-wire run is judged by the voltage it can reach if a sense lead comes off. That is its overvoltage protection, or where it sets none the most the model has. So **4-wire resistance in auto range now asks before it starts**: 210 V on a 2400, 63 V on a 2420. [When it asks](docs/safety.md#the-question-from-30-v)
 - Measuring the cable null always turns the output off again; a failed reading could leave it on. An open circuit is not taken for a null.
 - A van der Pauw reading that cannot be right is asked for again while the leads are at hand, and any wiring can be measured again.
 - Terminals at the front or the rear can be chosen for each measurement, without the key on the instrument. Version 1 always measured at the front.
@@ -133,14 +133,15 @@ The [format is now 3.0](docs/outputs.md#what-changed-between-format-versions). A
 
 ### The window
 
-- [Tests](docs/tests.md): seven measurements made ready for a purpose, from film sheet resistance to a check against a known resistor. Each brings its settings with the reason and calculates its result. You can save your own.
-- [Four-point](docs/desktop.md#four-point-probe) is built around the film and its spots: five- and nine-point patterns, a map, a spot left out with a reason, and a table and figure to export.
+- [Ready-made tests](docs/tests.md): seven measurements made ready for a purpose, from film sheet resistance to a check against a known resistor. Each brings its settings with the reason and calculates its result. You can save your own.
+- [Four-point](docs/four-point.md) is built around the film and its spots: five- and nine-point patterns, a map, a spot left out with a reason, and a table and figure to export.
 - [Results](docs/desktop.md#results) lists every run with what it came out at and what is doubtful about it, back to August 2025. Where a file of version 1 shows that its number is off, the number has a remark. Runs can be searched, compared and exported. A file that was changed after its run says so.
 - Values can be typed with their unit: `2 mA`, `100u`. The first **Thickness** needs one, `150 nm` or `525 um`. It was in µm for four-point and in cm for van der Pauw.
 - [Settings](docs/settings.md) are stored as you make them, with Undo. Every setting that a run uses has a field.
 - Files go to `Documents/ResistaMet`, or to a [folder you choose](docs/desktop.md#the-data-folder).
 - A failed connection says what is wrong and [what to check](docs/troubleshooting.md#what-a-failed-connection-says).
-- A [simulated instrument](docs/desktop.md#a-simulated-instrument) to practice on. Its files cannot be taken for measurements.
+- **Settings ▸ About** opens the documentation in your browser. **What to do**, beside a failed connection and an output that may still be on, opens the page about it.
+- A [simulated instrument](docs/quickstart.md#without-an-instrument) to practice on. Its files cannot be taken for measurements.
 - An auxiliary sensor can be read once, to try it before a run.
 - Closing the window during a run asks, and waits until the output is off.
 - A `config.json` that cannot be read stops the start of runs until it is repaired, or until you go on without it. It used to be replaced by the defaults.
@@ -148,9 +149,9 @@ The [format is now 3.0](docs/outputs.md#what-changed-between-format-versions). A
 
 ### Scripts, API and agents
 
-- A [local HTTP and WebSocket API](docs/api.md) does everything the app does. It has no version of its own yet and may change.
+- A [local HTTP and WebSocket API](docs/api-reference.md) does everything the app does. It has no version of its own yet and may change.
 - `resistamet-api` starts it from the command line, `--simulate` with a simulated instrument, and `--check-visa` says in one line what stands between a PC and its instrument.
-- `MeasurementSession` in `resistamet_gui.session` runs a measurement from Python. The modules `workers`, `buffers` and `ui` are gone.
+- `MeasurementSession` in `resistamet_gui.session` [runs a measurement from Python](docs/api.md). The modules `workers`, `buffers` and `ui` are gone.
 - [AI agents](docs/mcp.md) can start, follow and read runs through an MCP server. This is off unless a person allows it, held to 30 V and to limits a person sets, and logged. A file says when an agent started its run. Tried on the simulator only.
 - The address of the instrument, the VISA library and the terminals are in `~/.resistamet/machine.json`, no longer in `config.json`. A `config.json` of version 1 that is opened directly on its own PC still gives its address.
 - Two programs can save `config.json` at the same time without undoing each other's changes. What an operator has not set comes from the shared part of the file, not from the factory defaults.

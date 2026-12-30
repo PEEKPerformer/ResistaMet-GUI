@@ -41,7 +41,7 @@ from .file_lock import once_let_go
 
 logger = logging.getLogger(__name__)
 
-#: Of a CSV or HDF5 file. What each version changed is in docs/outputs.md: a
+#: Of a CSV or HDF5 file. What each version changed is in docs/file-format.md: a
 #: change of what a key means, or of its name, is a new version.
 FORMAT_VERSION = "3.0"
 LEGACY_FORMAT_VERSION = "1.0"

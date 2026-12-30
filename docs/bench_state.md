@@ -1,3 +1,10 @@
+---
+title: "Check a Keithley 2400-series instrument with bench_state.py"
+description: "A twenty-minute check of an instrument before ResistaMet is trusted with it, item by item, and what a 2400 and a 2420 answered."
+search:
+  exclude: true
+---
+
 # Bench check: the instrument's own word
 
 What `scripts/bench_state.py` finds out about an instrument, and what follows from each answer. It takes about twenty minutes. It has run on a 2400 and a 2420 ([results](#on-the-bench-28-december-2026)); run it before you trust ResistaMet with another model, and after a change to what is sent to the instrument. **Stops a release** marks what must not be shipped.
