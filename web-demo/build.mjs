@@ -81,8 +81,8 @@ cpSync(await fetched(PYVISA.file, PYVISA.url, PYVISA.sha256), join(python, PYVIS
 const stage = join(cache, "backend");
 rmSync(stage, { recursive: true, force: true });
 mkdirSync(stage, { recursive: true });
-// GPIB over USB and the MCP server have nothing to talk to here.
-const LEFT_OUT = /__pycache__|resistamet_gui\/(gpib_usb|mcp)(\/|$)/;
+// GPIB over USB has nothing to talk to here.
+const LEFT_OUT = /__pycache__|resistamet_gui\/gpib_usb(\/|$)/;
 cpSync(join(repository, "resistamet_gui"), join(stage, "resistamet_gui"), { recursive: true, filter: (from) => !LEFT_OUT.test(from) });
 const git = (...args) => execFileSync("git", ["-C", repository, ...args], { encoding: "utf8" }).trim();
 writeFileSync(join(stage, "resistamet_gui/_build.json"),

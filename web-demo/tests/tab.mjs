@@ -135,6 +135,77 @@ async function story() {
   await page.close();
 }
 
+/** The visitor puts the probe down, writes with whatever keys, and an agent measures. */
+async function conversation() {
+  const page = await open();
+  await page.waitForSelector("#shelf [data-sample=chip]:enabled", { timeout: 60_000 });
+  await page.click("#shelf [data-sample=chip]");
+  await says(page, "put it down on the film");
+  await running(page);
+  const app = page.frameLocator("#window iframe");
+  const probe = await page.locator("#drawing .head .steel").boundingBox();
+  const [x, y] = [probe.x + probe.width / 2, probe.y + probe.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 25, { steps: 5 });
+  await page.mouse.up();
+  await says(page, "whatever keys you press");
+  const recorded = JSON.parse(readFileSync(join(dist, "conversations.json"), "utf8"));
+  const typed = page.locator(".typed");
+  await page.keyboard.type("qwerty");
+  const begun = await typed.textContent();
+  assert(begun.length > 6 && recorded.chip.question.startsWith(begun), begun);
+  await page.keyboard.press("Backspace");
+  assert((await typed.textContent()).length < begun.length, "a letter can be taken back");
+  assert(await page.locator(".send").isDisabled(), "half a question is not sent");
+  await page.keyboard.press("Enter");
+  assert.equal(await typed.textContent(), recorded.chip.question);
+  await page.keyboard.press("Enter");
+  await app.getByText("AI agent", { exact: true }).first().waitFor({ timeout: 20_000 });
+  assert(await page.locator("#drawing.on").count(), "the lamp is on while the agent measures");
+  await page.waitForSelector(".after button", { timeout: 60_000 });
+  const answer = await page.locator(".reply").innerText();
+  // The words were recorded, the number beside them was measured just now.
+  const [now] = (await page.locator(".steps li").last().innerText()).match(/\d+\.\d\d ± \d\.\d\d/);
+  assert(answer.includes(`${now} Ω/□`), `${now} is not in: ${answer.slice(0, 300)}`);
+  await app.getByText("ITO_glass_10x10mm").first().waitFor({ timeout: 8000 });
+  done(`an agent, asked: ${now} Ω/□`);
+
+  await page.click(".after button");
+  await says(page, "You are at home");
+  let lit = false;
+  const watch = setInterval(async () => { lit ||= (await page.locator("#drawing.on").count().catch(() => 0)) > 0; }, 100);
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.waitForSelector(".after a", { timeout: 60_000 });
+  clearInterval(watch);
+  assert.match(await page.locator(".steps .no").innerText(), /no, 30 V at most/);
+  assert.match(await page.locator(".reply").innerText(), /I haven't measured anything yet/);
+  assert(!lit, "the lamp stays off");
+  done("an agent, refused 60 V");
+  await page.close();
+}
+
+/** A run of the agent is a run like any other: who stops it gets no recorded result. */
+async function stopped() {
+  const page = await open();
+  await page.waitForSelector("#shelf [data-sample=chip]:enabled", { timeout: 60_000 });
+  await page.click("#shelf [data-sample=chip]");
+  await running(page);
+  await page.locator("#drawing .head").press("Enter");
+  await says(page, "whatever keys you press");
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Enter");
+  await page.waitForFunction(() => /[1-9]\d* readings/.test(document.querySelector(".steps")?.textContent ?? ""), null, { timeout: 30_000 });
+  await page.frameLocator("#window iframe").getByRole("button", { name: /^Stop/ }).first().click();
+  await says(page, "it stays stopped");
+  assert.equal(await page.locator(".reply").innerText(), "");
+  await page.click(".after button");
+  await says(page, "put it down on the film");
+  done("an agent, stopped");
+  await page.close();
+}
+
 async function phone() {
   const page = await open({ viewport: { width: 390, height: 844 } });
   const asked = [];
@@ -164,7 +235,7 @@ async function picture(colorScheme) {
 }
 
 try {
-  await (pictures ? Promise.all([picture("dark"), picture("light")]).then(phone) : Promise.all([story(), phone()]));
+  await (pictures ? Promise.all([picture("dark"), picture("light")]).then(phone) : Promise.all([story(), phone()]).then(conversation).then(stopped));
   assert.deepEqual(problems.filter((text) => !/404/.test(text)), []);
   console.log(`${name}: all as it should be`);
 } catch (error) {

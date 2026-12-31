@@ -44,6 +44,68 @@ export const SAMPLES = {
     after: "It bends. The app gives a resistance, and says beside it that one number does not describe this.",
     about: "A made-up barrier in front of 500 Ω.",
   },
+  chip: {
+    name: "ask an agent",
+    view: "four_point",
+    operator: "sam",
+    start: "A piece of glass with ITO on it. Take the probe and put it down on the film.",
+    about: "The agent's words are recorded: Claude Sonnet 5.6, in a test on the simulator. Its calls to the app are made again here, on this film.",
+    link: ["How to set it up", "https://bfer.land/ResistaMet-GUI/mcp/"],
+  },
+  oxide: {
+    name: "oxide capacitor",
+    view: "source_v",
+    operator: "sam",
+    shelf: false,
+    about: "The agent's words are recorded: Claude Sonnet 5.6, in a test on the simulator. Its calls to the app are made again here.",
+    link: ["How to set it up", "https://bfer.land/ResistaMet-GUI/mcp/"],
+  },
+};
+
+/** Around a conversation. `readings`: how many the run has of which the answer speaks;
+ *  `fit`: the answer, with the name of the file that was written. */
+export const AGENT = {
+  chip: {
+    write: "Now ask for it. Type: whatever keys you press, they write your question.",
+    whole: "Press Enter.",
+    sent: "The agent is at it. Its run is in the app like any other, and you can stop it there.",
+    after: "You gave it the 10 × 10 mm, and it entered them. Without that the value would be 8 % too high.",
+    broken: "That run was stopped, and it stays stopped. The recorded answer is about a whole one.",
+    again: "Ask again",
+    readings: 20,
+    fit: (answer, said) => answer.replace(/`measurement_data\/[^`]+`/, `\`${said.wait_for.answer.status.path}\``),
+    next: [["Ask for 60 V, from home", "oxide"]],
+  },
+  oxide: {
+    write: "You are at home, the capacitor is in the lab, and nobody is there. Type your question.",
+    whole: "Press Enter.",
+    sent: "Watch the lamp on the instrument.",
+    after: "The lamp never came on. That is not good manners: the program gives an agent 30 V at most, until a person at the window allows more.",
+    broken: "The program did not answer the agent.",
+    again: "Ask again",
+    readings: 0,
+    fit: (answer) => answer,
+    next: [["Let an agent use yours", { href: "https://bfer.land/ResistaMet-GUI/mcp/" }]],
+  },
+};
+
+const volts = (value) => `${value} V`;
+/** What the agent does with a tool, and what it hears: from the answer it got here. */
+export const STEPS = {
+  Skill: { asks: "Reads the page on measuring well", hears: () => ({ text: "" }) },
+  get_status: { asks: "Is the instrument free?", hears: ({ state }) => ({ text: state === "idle" ? "yes" : state }) },
+  list_users: { asks: "Who measures here?", hears: ({ users }) => ({ text: users.join(", ") }) },
+  get_profile: { asks: "How does sam measure?", hears: ({ measurement }) => ({ text: `${Object.keys(measurement).length} settings` }) },
+  identify_instrument: { asks: "Which instrument is it?", hears: ({ model, max_source_v }) => ({ text: `${model}, up to ${volts(max_source_v)}` }) },
+  describe_mode: { asks: "What can be set?", hears: ({ mode_keys }) => ({ text: `${Object.keys(mode_keys).length} things` }) },
+  list_tests: { asks: "Is there a ready-made test?", hears: ({ tests }) => ({ text: `${tests.length}, none for this` }) },
+  check_settings: {
+    asks: "May I do it like this?",
+    hears: ({ can_start, agent_limits }) => can_start ? { text: "yes" } : { text: `no, ${volts(agent_limits.violations[0].allowed)} at most`, no: true },
+  },
+  start_run: { asks: "Start", hears: ({ status }) => ({ text: status.started_by === "agent" ? "started by an AI agent" : "" }) },
+  wait_for: { asks: "Waits for the readings", hears: () => ({ text: "all there" }) },
+  get_run_summary: { asks: "What came out?", hears: ({ result }) => ({ text: `${result.Rs.mean.toFixed(2)} ± ${result.Rs.u_total.toFixed(2)} Ω/□` }) },
 };
 
 export const LINES = {

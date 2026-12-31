@@ -1,6 +1,7 @@
 // The bench: what the visitor holds in the hand, and what the lamp, the leads and the
 // pencil do with what the simulated instrument reports. The app beside it is not
 // touched from here; it is started, and it is told by the program like any window.
+import { conversation } from "./agent.js";
 import { el, lead, sketched, through } from "./draw.js";
 import { foam, HAND_TRAVEL, instrument, notebook, plot, SCENES, SOCKETS } from "./scenes.js";
 import { LINES, SAMPLES, spoken } from "./words.js";
@@ -95,6 +96,10 @@ function clipIn(name) {
   Object.assign(state, { hand: 0, strain: 0, deepest: 0, presses: 0, senses: false });
   place.replaceChildren(state.scene.group);
   graph.group.style.display = name === "foam" ? "" : "none";
+  const asking = "operator" in SAMPLES[name];
+  document.querySelector("main").classList.toggle("asking", asking);
+  drawing.setAttribute("viewBox", asking ? "0 0 344 262" : "0 0 344 486");      // the rest is for the sheet
+  drawing.classList.toggle("away", name === "oxide");
   graph.clear();
   notes.clear();
   if (name === "foam") holdLever(state.scene.arm);
@@ -240,6 +245,12 @@ function runProgram() {
     backend.postMessage({ request, method, path, headers: { Authorization: "Bearer in-this-tab", "Content-Type": "application/json" }, body: body === undefined ? null : new TextEncoder().encode(JSON.stringify(body)) });
   });
   const hand = (bench, value) => backend.postMessage({ bench, value });
+  /** One call of an AI agent: what the tool answers, or why it refuses. */
+  const use = (tool, given) => new Promise((resolve) => {
+    const agent = `agent-${++asking}`;
+    answers.set(agent, ({ body }) => resolve(JSON.parse(new TextDecoder().decode(body))));
+    backend.postMessage({ agent, tool, given });
+  });
 
   // --- the app's window
 
@@ -257,12 +268,12 @@ function runProgram() {
   /** Opens the app where this sample is measured. What the app keeps between two
    *  launches is set first, so that it does not ask a visitor who is measuring. */
   async function openApp(name) {
-    const { view } = SAMPLES[name];
+    const { view, operator = VISITOR } = SAMPLES[name];
     frame?.remove();
     localStorage.removeItem("resistamet.overrides.v3");
-    localStorage.setItem("resistamet.ui", JSON.stringify({ view, lastUsername: VISITOR, theme: document.documentElement.dataset.theme }));
+    localStorage.setItem("resistamet.ui", JSON.stringify({ view, lastUsername: operator, theme: document.documentElement.dataset.theme }));
     localStorage.setItem("resistamet.dataFolderDismissed", "true");
-    sessionStorage.setItem("resistamet.launch", JSON.stringify({ username: VISITOR, sample: SAMPLES[name].name, measured: {}, started: null, logOpen: false }));
+    sessionStorage.setItem("resistamet.launch", JSON.stringify({ username: operator, sample: operator === VISITOR ? SAMPLES[name].name : "", measured: {}, started: null, logOpen: false }));
     frame = document.createElement("iframe");
     frame.title = "ResistaMet";
     frame.allow = "clipboard-write";
@@ -281,8 +292,8 @@ function runProgram() {
     while ((await ask("GET", "/session")).state !== "idle") await wait(60);
   };
 
-  async function change(name) {
-    if (state.busy || name === state.sample) return;
+  async function change(name, again = false) {
+    if (state.busy || (name === state.sample && !again)) return;
     state.busy = true;
     for (const button of $("shelf").children) button.disabled = true;
     try {
@@ -300,11 +311,13 @@ function runProgram() {
   }
 
   async function prepare(name) {
-    const { settings, start, view } = SAMPLES[name];
+    const { settings, start, view, operator } = SAMPLES[name];
     spots = 0;
+    leave();
     clipIn(name);
     Object.assign(state, { pulledWhileOn: false, touched: false, turnedDown: false });
     hand("sample", name);
+    if (operator) return await prepareToAsk(name);
     await ask("PATCH", `/profiles/${VISITOR}`, { measurement: { sampling_rate: 10, nplc: 1, filter_enabled: false, ...settings } });
     if (name === "foam") {
       await ask("POST", "/session/start", { mode: view, username: VISITOR, sample_name: SAMPLES.foam.name });
@@ -312,6 +325,70 @@ function runProgram() {
       demonstrate();
     } else say(start);
     await openApp(name);
+  }
+
+  // --- an agent, whom the visitor asks
+
+  let leave = () => {};
+  let taken = 0;                // readings of the run that is on
+
+  async function prepareToAsk(name) {
+    const { operator, start } = SAMPLES[name];
+    say(start ?? "");
+    const recorded = fetch("./conversations.json").then((reply) => reply.json());
+    // They measure with the settings a new operator has, as in the recording.
+    const { users } = await ask("GET", "/users");
+    if (!users.includes(operator)) await ask("POST", "/users", { username: operator });
+    await openApp(name);
+    const talk = async () => {
+      if (state.sample !== name) return;
+      leave = conversation($("sheet"), { recorded: await recorded, name, use, say, readings: () => taken, next: (to) => change(to, true) });
+    };
+    if (state.scene.probe) putDown(state.scene, talk);
+    else talk();
+  }
+
+  /** The visitor takes the probe and puts it on the film. It stays there. */
+  function putDown({ probe, lower, down }, then) {
+    let from = null;
+    let at = 0;
+    const move = (to) => {
+      at = Math.max(0, Math.min(down, to));
+      lower(at);
+      hangLeads();
+    };
+    const landed = () => {
+      probe.removeEventListener("pointerdown", take);
+      probe.removeEventListener("keydown", key);
+      probe.classList.add("landed");
+      drawing.classList.remove("held");
+      then();
+    };
+    /** Let go in the air, or pressed with a key: it goes the rest of the way by itself. */
+    const fall = async () => {
+      if (still.matches) move(down);
+      for (let speed = 1; at < down; speed += 1.1) {
+        move(at + speed);
+        await wait(16);
+      }
+      landed();
+    };
+    const take = (event) => {
+      event.preventDefault();
+      probe.setPointerCapture(event.pointerId);
+      drawing.classList.add("held");
+      from = event.clientY - at * (drawing.getScreenCTM()?.a || 1);
+      probe.addEventListener("pointermove", pull);
+      probe.addEventListener("lostpointercapture", () => { probe.removeEventListener("pointermove", pull); fall(); }, { once: true });
+    };
+    const pull = (event) => move((event.clientY - from) / (drawing.getScreenCTM()?.a || 1));
+    const key = (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      fall();
+    };
+    probe.addEventListener("pointerdown", take);
+    probe.addEventListener("keydown", key);
   }
 
   // --- the hand
@@ -397,6 +474,7 @@ function runProgram() {
     else if (message.sample !== state.sample) return;
     else if ("values" in message) {
       const { voltage, current, resistance } = message.values;
+      taken++;
       read({ volts: voltage, amps: current, ohms: resistance, strain: message.of.strain, presses: message.of.presses });
     } else happened(message);
   }
@@ -409,6 +487,7 @@ function runProgram() {
     if (event === "run_started") {
       state.running = true;
       statistics = null;
+      taken = 0;
       drawing.classList.remove("lifted");
     }
     if (event === "run_started" || event === "prompt") {
@@ -486,8 +565,9 @@ function runProgram() {
 
 // --- the shelf --------------------------------------------------------------------
 
-const CROP = { foam: "26 192 180 100", resistor: "24 200 284 100", film: "52 166 240 240", square: "64 176 210 210", contact: "36 212 264 90" };
-for (const [name, { name: title }] of Object.entries(SAMPLES)) {
+const CROP = { foam: "26 192 180 100", resistor: "24 200 284 100", film: "52 166 240 240", square: "64 176 210 210", contact: "36 212 264 90", chip: "84 120 176 136" };
+for (const [name, { name: title, shelf = true }] of Object.entries(SAMPLES)) {
+  if (!shelf) continue;
   const button = Object.assign(document.createElement("button"), { type: "button", disabled: true });
   button.dataset.sample = name;
   const small = el("svg", { viewBox: CROP[name], "aria-hidden": "true" });

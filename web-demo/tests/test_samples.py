@@ -4,6 +4,7 @@ calculations, which know nothing of them.
     .venv/bin/pytest web-demo/tests
 """
 import copy
+import json
 import math
 import sys
 import threading
@@ -12,6 +13,7 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1] / 'runtime'))
+PAGE = Path(__file__).parents[1] / 'page'
 
 import bench as bench_module                                                        # noqa: E402
 import samples                                                                      # noqa: E402
@@ -183,3 +185,29 @@ def test_the_lamp_stays_on_when_the_cable_is_pulled(on_the_bench):
 def test_two_visits_do_not_scatter_alike(on_the_bench):
     first = [bench_module.Keithley(on_the_bench[0])._noise_rng.random() for _ in range(2)]
     assert first[0] != first[1]
+
+
+# --- the piece of film for the agent, against the words that were recorded ------
+
+def test_the_recorded_answer_is_true_of_the_piece_of_film():
+    recorded = json.loads((PAGE / 'conversations.json').read_text(encoding='utf-8'))['chip']
+    assert '10 by 10 mm' in recorded['question'] and '1.016 mm' in recorded['question']
+    chip = samples.Chip()
+    chip.spacing = 1.016
+    # 86.00 ohm per square, V/I = 20.420 ohm and the factor 4.212 are in the answer.
+    assert chip.resistance() == pytest.approx(20.420, abs=0.005)
+    assert chip.SHEET / chip.resistance() == pytest.approx(4.212, abs=0.001)
+    for said in ('86.00 ± 0.05', '20.420', '4.212', '1.2900 ± 0.0007'):
+        assert said in recorded['answer']
+
+
+def test_the_recorded_calls_are_tools_an_agent_has():
+    recorded = json.loads((PAGE / 'conversations.json').read_text(encoding='utf-8'))
+    source = (Path(tools_file()).read_text(encoding='utf-8'))
+    for name in ('chip', 'oxide'):
+        for tool, _given in recorded[name]['calls']:
+            assert tool == 'Skill' or f'async def {tool}(' in source
+
+
+def tools_file():
+    return Path(simulator.__file__).parent / 'mcp' / 'tools.py'

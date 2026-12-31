@@ -125,6 +125,8 @@ class Bench:
 
     def _do_sample(self, name):
         self.sample = samples.ALL[name]()
+        if self.sample.seed is not None:
+            self.keithley._noise_rng.seed(self.sample.seed)
 
     def _do_press(self, strain):
         if isinstance(self.sample, samples.Foam):
