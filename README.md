@@ -6,10 +6,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/PEEKPerformer/ResistaMet-GUI/releases/download/v2.0.0/ResistaMet_2.0.0_x64-setup.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/readme_windows_dark.png"><img src="docs/screenshots/readme_windows.png" alt="Download for Windows 10 or 11" width="250"></picture></a>
-  <a href="https://github.com/PEEKPerformer/ResistaMet-GUI/releases/download/v2.0.0/ResistaMet_2.0.0_aarch64.dmg"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/readme_mac_dark.png"><img src="docs/screenshots/readme_mac.png" alt="Download for Mac with Apple silicon" width="250"></picture></a>
-  <a href="https://github.com/PEEKPerformer/ResistaMet-GUI/releases/download/v2.0.0/resistamet_2.0.0_amd64.deb"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/readme_linux_dark.png"><img src="docs/screenshots/readme_linux.png" alt="Download for Ubuntu or Debian Linux" width="250"></picture></a>
-  <br><sub>Fedora, Arch, openSUSE: <a href="https://github.com/PEEKPerformer/ResistaMet-GUI/releases/download/v2.0.0/resistamet_2.0.0_amd64.AppImage">the AppImage</a></sub>
+  <a href="https://github.com/PEEKPerformer/ResistaMet-GUI/releases/download/v2.0.1/ResistaMet_2.0.1_x64-setup.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/readme_windows_dark.png"><img src="docs/screenshots/readme_windows.png" alt="Download for Windows 10 or 11" width="250"></picture></a>
+  <a href="https://github.com/PEEKPerformer/ResistaMet-GUI/releases/download/v2.0.1/ResistaMet_2.0.1_aarch64.dmg"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/readme_mac_dark.png"><img src="docs/screenshots/readme_mac.png" alt="Download for Mac with Apple silicon" width="250"></picture></a>
+  <a href="https://github.com/PEEKPerformer/ResistaMet-GUI/releases/download/v2.0.1/resistamet_2.0.1_amd64.deb"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/readme_linux_dark.png"><img src="docs/screenshots/readme_linux.png" alt="Download for Ubuntu or Debian Linux" width="250"></picture></a>
+  <br><sub>Fedora, Arch, openSUSE: <a href="https://github.com/PEEKPerformer/ResistaMet-GUI/releases/download/v2.0.1/resistamet_2.0.1_amd64.AppImage">the AppImage</a></sub>
 </p>
 
 <p align="center">
@@ -57,4 +57,4 @@ Every kind of measurement ran on a real 2400 and 2420 with a 680 Ω resistor. Ma
 - **Writing scripts?** [Control it from Python](https://bfer.land/ResistaMet-GUI/api/), or [work on the app itself](CONTRIBUTING.md).
 - **Publishing?** [Please cite it](https://bfer.land/ResistaMet-GUI/citation/): [doi.org/10.5281/zenodo.19919751](https://doi.org/10.5281/zenodo.19919751)
 
-<sub>**Version:** 2.0.0 · [MIT license](LICENSE.md) · Made by Brenden Ferland at the Institute of Materials Science, University of Connecticut</sub>
+<sub>**Version:** 2.0.1 · [MIT license](LICENSE.md) · Made by Brenden Ferland at the Institute of Materials Science, University of Connecticut</sub>

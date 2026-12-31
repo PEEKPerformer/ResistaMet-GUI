@@ -1,5 +1,5 @@
 # Script version and metadata
-__version__ = "2.0.0"
+__version__ = "2.0.1"
 __original_version__ = "0.9.2"
 __author__ = "Brenden Ferland"
 #: The line in every data file. The DOI stands for all versions.

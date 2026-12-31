@@ -14,7 +14,7 @@ body:
     attributes:
       label: ResistaMet GUI version
       description: Found in Settings ▸ About; in version 1 under Help → About
-      placeholder: "2.0.0"
+      placeholder: "2.0.1"
     validations:
       required: true
 
