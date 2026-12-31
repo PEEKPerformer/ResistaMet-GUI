@@ -71,7 +71,9 @@ sudo udevadm control --reload
 
 ## The driver for the instrument: NI-VISA and NI-488.2
 
-**Windows, NI GPIB adapter:** install [NI-VISA](https://www.ni.com/en/support/downloads/drivers/download.ni-visa.html) and [NI-488.2](https://www.ni.com/en/support/downloads/drivers/download.ni-488-2.html), then restart the PC. NI's installers need an administrator.
+**Windows, NI GPIB-USB-HS:** nothing to install either, if no other program needs the adapter: press **Use this adapter** in **Settings ▸ Instrument**. [What that does](gpib.md#windows-without-nis-software)
+
+**Windows, with LabVIEW or KickStart on the PC, or another NI adapter:** install [NI-VISA](https://www.ni.com/en/support/downloads/drivers/download.ni-visa.html) and [NI-488.2](https://www.ni.com/en/support/downloads/drivers/download.ni-488-2.html), then restart the PC. NI's installers need an administrator.
 
 **Mac, NI GPIB-USB-HS:** install nothing, the app has its own driver. If NI-VISA is on the Mac all the same, set **Settings ▸ Instrument ▸ More ▸ VISA** to **pyvisa-py**.
 

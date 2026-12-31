@@ -129,7 +129,7 @@ test("the app is installed, measures, is closed in a run, updated and removed", 
     await app.page.keyboard.press("Enter");
     await expect(app.dialog).toBeHidden();
     await app.nameSample("film 3");
-    await expect(app.runBar).toContainText("NI-VISA is not installed", { timeout: 60_000 });
+    await expect(app.runBar).toContainText("No GPIB adapter found", { timeout: 60_000 });
     await shot(app, "2-no-instrument");
     await app.openSettings("Instrument");
     await shot(app, "3-settings-instrument");

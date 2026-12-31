@@ -26,6 +26,7 @@ import { askInstrument, forgetInstrumentAsk, useInstrumentAsk } from "../../stat
 import { holdingStart } from "../../state/refusedText";
 import { useSession } from "../../state/session";
 import { Key, Notice, Reason, Segmented, TextField } from "../../ui";
+import { Adapter } from "./Adapter";
 import { useForm } from "./form";
 import { Fact, Group, Section } from "./Section";
 import styles from "./settings.module.css";
@@ -139,7 +140,7 @@ export function Instrument() {
               {busy === "scan" ? "Looking" : "Find instruments"}
             </Key>
           )}
-          {!free && busy === null ? <Reason>A run has the instrument.</Reason> : elsewhere ? <Reason>Another ResistaMet is using the instrument.</Reason> : null}
+          {!free && status?.state !== "identifying" && busy === null ? <Reason>A run has the instrument.</Reason> : elsewhere ? <Reason>Another ResistaMet is using the instrument.</Reason> : null}
         </div>
       </div>
 
@@ -151,6 +152,7 @@ export function Instrument() {
         </Notice>
       ) : null}
       {remark ? <Fault diagnosis={remark} /> : null}
+      <Adapter held={held} onChanged={() => void scan()} />
 
       {found || fault?.on_bus ? (
         <Group title="On the bus">
@@ -197,7 +199,7 @@ export function Instrument() {
               <Segmented label="VISA" options={VISA.some((v) => v.value === wiring.visa_library) ? VISA : [...VISA, { value: wiring.visa_library, label: wiring.visa_library }]} value={wiring.visa_library} onChange={(value) => type("visa_library", value)} disabled={held} />
               <TextField label="Prologix interface" figures={34} placeholder="PRLGX-ASRL::5::INTFC" value={wiring.gpib_interface} onChange={(value) => type("gpib_interface", value)} disabled={held} />
               <p className={styles.quiet}>
-                pyvisa-py reaches a Prologix adapter, a serial link, and an NI USB adapter on a Mac. The Prologix interface is used with it only: PRLGX-ASRL::5::INTFC for COM5, PRLGX-ASRL::/dev/cu.usbserial-…::INTFC, PRLGX-TCPIP::host::INTFC.
+                pyvisa-py reaches a Prologix adapter, a serial link, and an NI USB adapter on a Mac, on Linux and on a Windows PC without NI&rsquo;s driver. The Prologix interface is used with it only: PRLGX-ASRL::5::INTFC for COM5, PRLGX-ASRL::/dev/cu.usbserial-…::INTFC, PRLGX-TCPIP::host::INTFC.
               </p>
             </div>
           ) : null}

@@ -16,12 +16,16 @@ export const INSTRUMENT_TIMEOUT_MS = 60_000;
 /** Routes that read every row of a data file: minutes for one of a week. */
 export const FILE_TIMEOUT_MS = 180_000;
 
+/** Somebody has to answer Windows' question for an administrator, or fetch one. */
+export const ADMINISTRATOR_TIMEOUT_MS = 200_000;
+
 const FILE_PATHS = ["/results/run?", "/results/steps?"];
 const INSTRUMENT_PATHS = ["/session/start", "/session/stop", "/session/abort", "/instruments/", "/sensors/"];
 
 export function timeoutFor(method: string, path: string): number {
   if (method === "GET" && path === "/session") return STATUS_TIMEOUT_MS;
   if (FILE_PATHS.some((prefix) => path.startsWith(prefix))) return FILE_TIMEOUT_MS;
+  if (path === "/instruments/adapters/driver") return ADMINISTRATOR_TIMEOUT_MS;
   if (INSTRUMENT_PATHS.some((prefix) => path.startsWith(prefix))) return INSTRUMENT_TIMEOUT_MS;
   return DEFAULT_TIMEOUT_MS;
 }

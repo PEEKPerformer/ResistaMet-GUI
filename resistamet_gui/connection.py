@@ -20,7 +20,7 @@ from typing import Any, Iterable, List, Optional, Tuple
 
 from pyvisa.constants import StatusCode
 
-from . import visa_backend
+from . import adapter_driver, visa_backend
 from .schema.connection import ConnectionDiagnosis
 
 logger = logging.getLogger(__name__)
@@ -49,6 +49,10 @@ class NotListed(RuntimeError):
 
 class AdapterFailed(RuntimeError):
     """The adapter an address is behind is plugged in and does not work."""
+
+
+class AdapterInUse(AdapterFailed):
+    """Another program has it open."""
 
 
 @dataclass
@@ -104,7 +108,8 @@ def not_listed(address: str, attempt: Attempt) -> NotListed:
         return missing
     failure = visa_backend.adapter_failure(attempt.rm, board) if kind == 'GPIB' else None
     if failure:
-        missing.__cause__ = AdapterFailed(failure)
+        in_use = visa_backend.adapter_in_use(attempt.rm, board)
+        missing.__cause__ = (AdapterInUse if in_use else AdapterFailed)(failure)
     return missing
 
 
@@ -202,11 +207,21 @@ _BY_PYSERIAL_TEXT = (('PermissionError(13', 'busy_other_program'),
 
 
 def _fault(exc: BaseException, attempt: Attempt) -> str:
+    code = _fault_of(exc, attempt)
+    if code in ('no_adapter', 'no_visa_library') and _interface_of(attempt.address)[0] in ('GPIB', '') \
+            and adapter_driver.is_there_one_on('none'):
+        return 'adapter_without_driver'
+    return code
+
+
+def _fault_of(exc: BaseException, attempt: Attempt) -> str:
     if isinstance(exc, InstrumentBusy):
         return 'busy_resistamet'
     if isinstance(exc, NotListed):
         if isinstance(exc.__cause__, PermissionError):
             return 'permission_denied'
+        if isinstance(exc.__cause__, AdapterInUse):
+            return 'busy_other_program'
         if isinstance(exc.__cause__, AdapterFailed):
             return 'adapter_fault'
         return 'no_answer' if _interface_exists(attempt) is not False else 'no_adapter'
@@ -299,13 +314,13 @@ def _no_adapter(s: _Subject) -> Tuple[str, str]:
                 "NI-VISA has no GPIB driver on a Mac: choose the pyvisa-py backend in Settings.")
     if s.system == 'Windows' and visa_backend.kind_of(s.attempt.rm) == 'py':
         # The app brings pyvisa-py along, so that is what a PC without NI-VISA
-        # has. On Windows it does not reach a GPIB card or an NI adapter.
-        if s.attempt.visa_library == visa_backend.PY:
-            return ("No GPIB adapter found",
-                    "pyvisa-py does not reach one on Windows: choose Automatic in Settings.")
-        return ("NI-VISA is not installed",
-                "Install NI-VISA and the driver of the GPIB adapter (NI-488.2 for one of NI's), "
-                "then restart the PC.")
+        # has. It reaches an adapter on the app's own driver and no other.
+        if adapter_driver.is_there_one_on('other'):
+            return ("The GPIB adapter is on NI's driver",
+                    "Choose Automatic in Settings. If it is chosen, install NI-VISA and restart the PC.")
+        return ("No GPIB adapter found",
+                "Plug in the adapter, then scan again. An NI GPIB-USB-HS needs no software from NI. "
+                "Any other needs NI-VISA and its maker's driver.")
     if s.system == 'Windows':
         return ("No GPIB adapter found",
                 "Plug in the adapter and install its driver (NI-488.2 for an NI adapter).")
@@ -352,6 +367,10 @@ def _permission_denied(s: _Subject) -> Tuple[str, str]:
 _WORDS = {
     'no_visa_library': _no_visa_library,
     'no_adapter': _no_adapter,
+    'adapter_without_driver': lambda s: (
+        "The GPIB adapter has no driver",
+        "Choose \"Use this adapter\" in Settings, Instrument. Or install NI-VISA and NI-488.2 "
+        "from ni.com, then restart the PC."),
     'no_answer': _no_answer,
     'permission_denied': _permission_denied,
     'adapter_fault': lambda s: (

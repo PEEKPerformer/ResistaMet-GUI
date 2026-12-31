@@ -580,6 +580,19 @@ class MeasurementSession:
             with self._lock:
                 self._state = 'idle'
 
+    def change_adapter_driver(self, step: str, instance_id: str) -> bool:
+        """Put a GPIB adapter of this Windows PC on ResistaMet's driver or give it
+        back; True when Windows wants a restart. Refused unless idle, and giving
+        it back also while an output may still be on: after that this program
+        may not be able to turn it off."""
+        from .. import adapter_driver
+
+        with self._bus('identifying'):
+            # Asked in here: the identify that was waited for may have found one.
+            if step == 'give-back' and self.outputs_in_doubt():
+                raise SessionBusy("an output may still be on; see to that first")
+            return adapter_driver.change(step, instance_id)
+
     def practise(self, on: bool, measurement: Dict[str, Any]) -> None:
         """Put a simulated instrument in place of the real one, or take it away.
 

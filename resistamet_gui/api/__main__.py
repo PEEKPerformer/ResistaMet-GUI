@@ -91,6 +91,10 @@ def _parse_args(argv):
     parser.add_argument("--gpib-interface", default=None, metavar="'' | PRLGX-...::INTFC",
                          help="Override the machine's configured GPIB interface, for "
                               "--check-visa. Only 'bus' opens it.")
+    parser.add_argument("--adapter-driver", nargs=2, default=None, metavar=("use|give-back", "INSTANCE_ID"),
+                         help="Windows, as an administrator: put an NI GPIB-USB adapter on "
+                              "WinUSB for ResistaMet's own driver, or give it back to NI's, "
+                              "and exit. The instance id is the one Device Manager shows.")
     parser.add_argument("--allow-agents", action="store_true",
                          help="Let AI agents connect to this process, whatever this "
                               "machine's allow_agents setting says, without changing "
@@ -246,6 +250,13 @@ def main(argv=None):
 
     if args.check_visa is not None:
         return check_visa(args)
+
+    if args.adapter_driver is not None:
+        from ..gpib_usb import windows
+        step, instance_id = args.adapter_driver
+        if step not in (windows.USE, windows.GIVE_BACK):
+            sys.exit(f"--adapter-driver {step}: use or give-back")
+        return windows.helper(step, instance_id)
 
     if args.simulate:
         from ..simulator import enable_simulation

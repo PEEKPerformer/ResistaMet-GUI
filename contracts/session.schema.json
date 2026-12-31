@@ -1,5 +1,65 @@
 {
   "definitions": {
+    "AdapterDriverReply": {
+      "$defs": {
+        "GpibAdapter": {
+          "additionalProperties": false,
+          "description": "An NI GPIB-USB adapter on a Windows PC, and whose driver it is on.",
+          "properties": {
+            "driver": {
+              "enum": [
+                "none",
+                "own",
+                "other"
+              ],
+              "title": "Driver",
+              "type": "string"
+            },
+            "instance_id": {
+              "title": "Instance Id",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "other_available": {
+              "title": "Other Available",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "instance_id",
+            "name",
+            "driver",
+            "other_available"
+          ],
+          "title": "GpibAdapter",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "What ``POST /instruments/adapters/driver`` answers: the adapters afterwards.",
+      "properties": {
+        "adapters": {
+          "items": {
+            "$ref": "#/$defs/GpibAdapter"
+          },
+          "title": "Adapters",
+          "type": "array"
+        },
+        "restart": {
+          "title": "Restart",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "adapters",
+        "restart"
+      ],
+      "title": "AdapterDriverReply",
+      "type": "object"
+    },
     "CableNullReply": {
       "$defs": {
         "CableNullRecord": {
@@ -73,6 +133,7 @@
               "enum": [
                 "no_visa_library",
                 "no_adapter",
+                "adapter_without_driver",
                 "adapter_fault",
                 "no_answer",
                 "unsupported_model",
@@ -157,6 +218,61 @@
       "title": "ConnectionRefusal",
       "type": "object"
     },
+    "GpibAdaptersReply": {
+      "$defs": {
+        "GpibAdapter": {
+          "additionalProperties": false,
+          "description": "An NI GPIB-USB adapter on a Windows PC, and whose driver it is on.",
+          "properties": {
+            "driver": {
+              "enum": [
+                "none",
+                "own",
+                "other"
+              ],
+              "title": "Driver",
+              "type": "string"
+            },
+            "instance_id": {
+              "title": "Instance Id",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "other_available": {
+              "title": "Other Available",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "instance_id",
+            "name",
+            "driver",
+            "other_available"
+          ],
+          "title": "GpibAdapter",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "What ``GET /instruments/adapters`` answers. Empty on a Mac and on Linux, where\nthe driver of an adapter is no question, and with a simulated instrument.",
+      "properties": {
+        "adapters": {
+          "items": {
+            "$ref": "#/$defs/GpibAdapter"
+          },
+          "title": "Adapters",
+          "type": "array"
+        }
+      },
+      "required": [
+        "adapters"
+      ],
+      "title": "GpibAdaptersReply",
+      "type": "object"
+    },
     "Health": {
       "additionalProperties": false,
       "description": "What ``GET /health`` answers: the backend is up, and which one it is.",
@@ -234,6 +350,7 @@
               "enum": [
                 "no_visa_library",
                 "no_adapter",
+                "adapter_without_driver",
                 "adapter_fault",
                 "no_answer",
                 "unsupported_model",
@@ -748,6 +865,7 @@
               "enum": [
                 "no_visa_library",
                 "no_adapter",
+                "adapter_without_driver",
                 "adapter_fault",
                 "no_answer",
                 "unsupported_model",

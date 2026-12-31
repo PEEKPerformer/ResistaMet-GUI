@@ -9,13 +9,15 @@ which is also how a UI shows validation before the Start button.
 """
 import os
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
-from .. import connection, visa_backend
+from .. import adapter_driver, connection, visa_backend
+from ..gpib_usb.windows import DriverChangeError
 from ..safety import HAZARD_KEYS, may_go_unasked
+from ..schema.connection import AdapterDriverReply, GpibAdaptersReply
 from ..schema.describe import fixed_values, key_descriptions
 from ..schema.hazard import preview as hazard_preview
 from ..schema.profile import SECTION_MODELS, section_issues
@@ -488,6 +490,37 @@ def identify(body: IdentifyRequest, request: Request,
         raise busy_as_conflict(exc)
     return IdentifyReply(
         **found, diagnosis=connection.unsupported_model(body.address, found['idn'])).model_dump()
+
+
+class AdapterDriverRequest(BaseModel):
+    instance_id: str
+    #: Put it on ResistaMet's own driver, or let Windows choose again.
+    step: Literal['use', 'give-back']
+
+
+@router.get("/instruments/adapters")
+def gpib_adapters(role: str = Depends(require_token)):
+    """The NI GPIB adapters of a Windows PC and whose driver each is on. Asks
+    Windows, not the bus, so it may be asked during a run."""
+    return GpibAdaptersReply(adapters=adapter_driver.adapters()).model_dump()
+
+
+@router.post("/instruments/adapters/driver")
+def change_adapter_driver(body: AdapterDriverRequest,
+                          session: MeasurementSession = Depends(get_session),
+                          role: str = Depends(require_token)):
+    """Change the Windows driver of one adapter. Windows asks for an administrator
+    first; the reply comes after the answer. For the window only, while idle."""
+    if role != UI_ROLE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                             detail="the driver of the adapter is for the person at the computer")
+    try:
+        restart = session.change_adapter_driver(body.step, body.instance_id)
+    except SessionBusy as exc:
+        raise busy_as_conflict(exc)
+    except DriverChangeError as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc))
+    return AdapterDriverReply(adapters=adapter_driver.adapters(), restart=restart).model_dump()
 
 
 def _at_the_window(role: str = Depends(require_token)) -> None:

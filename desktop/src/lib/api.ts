@@ -10,7 +10,9 @@ import type { BackendInfo } from "./backend";
 import type { ClientInfo, ConfigStatus, HazardPreview, Mode, RunRequest, SettingsWarning } from "../generated/settings";
 import type { EventEnvelope } from "../generated/events";
 import type {
+  AdapterDriverReply,
   ConnectionDiagnosis,
+  GpibAdapter,
   Health,
   IdentifyReply,
   ImportChoice,
@@ -435,6 +437,16 @@ export class ApiClient {
     if (visaLibrary !== undefined) body.visa_library = visaLibrary;
     if (gpibInterface !== undefined) body.gpib_interface = gpibInterface;
     return this.request("POST", "/instruments/identify", body);
+  }
+
+  /** The NI GPIB adapters of a Windows PC and whose driver each is on; elsewhere none. */
+  async gpibAdapters(): Promise<GpibAdapter[]> {
+    return (await this.request<{ adapters: GpibAdapter[] }>("GET", "/instruments/adapters")).adapters;
+  }
+
+  /** Put one on ResistaMet's own driver, or give it back. Windows asks for an administrator first. */
+  changeAdapterDriver(instanceId: string, step: "use" | "give-back"): Promise<AdapterDriverReply> {
+    return this.request("POST", "/instruments/adapters/driver", { instance_id: instanceId, step });
   }
 
   /** What was last measured of this PC's leads; null when nothing was. */

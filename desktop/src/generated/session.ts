@@ -3,6 +3,23 @@
 // Do not edit. Regenerate with `npm run gen:types`.
 
 /**
+ * What ``POST /instruments/adapters/driver`` answers: the adapters afterwards.
+ */
+export interface AdapterDriverReply {
+  adapters: GpibAdapter[];
+  restart: boolean;
+}
+/**
+ * An NI GPIB-USB adapter on a Windows PC, and whose driver it is on.
+ */
+export interface GpibAdapter {
+  driver: "none" | "own" | "other";
+  instance_id: string;
+  name: string;
+  other_available: boolean;
+}
+
+/**
  * What ``GET /instruments/cable-null`` answers; None when none was measured.
  */
 export interface CableNullReply {
@@ -35,6 +52,7 @@ export interface ConnectionDiagnosis {
   code:
     | "no_visa_library"
     | "no_adapter"
+    | "adapter_without_driver"
     | "adapter_fault"
     | "no_answer"
     | "unsupported_model"
@@ -54,6 +72,13 @@ export interface ConnectionDiagnosis {
   title: string;
 }
 
+/**
+ * What ``GET /instruments/adapters`` answers. Empty on a Mac and on Linux, where
+ * the driver of an adapter is no question, and with a simulated instrument.
+ */
+export interface GpibAdaptersReply {
+  adapters: GpibAdapter[];
+}
 /**
  * What ``GET /health`` answers: the backend is up, and which one it is.
  */

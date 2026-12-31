@@ -72,6 +72,7 @@ export interface ConnectionDiagnosis {
   code:
     | "no_visa_library"
     | "no_adapter"
+    | "adapter_without_driver"
     | "adapter_fault"
     | "no_answer"
     | "unsupported_model"

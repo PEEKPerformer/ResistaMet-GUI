@@ -42,7 +42,7 @@ The lamp says **Not connected**, or **Find instruments** lists nothing.
 1. Is the instrument on, and the cable in at both ends? Is the adapter in the USB port?
 2. On the front panel, **MENU → COMMUNICATION**: GPIB and not RS-232, and the address, 24 from the factory. It has to be the one under **Settings ▸ Instrument**.
 3. Close KickStart, LabVIEW, NI MAX and version 1. Press **Connect**.
-4. Windows: are [both parts of the driver](installation.md#the-driver-for-the-instrument) installed, NI-VISA and NI-488.2? Restart the PC after that.
+4. Windows: does the adapter [have a driver](installation.md#the-driver-for-the-instrument)? **Settings ▸ Instrument** says when it has none. NI's has two parts, NI-VISA and NI-488.2, and the PC has to be restarted after them.
 5. A Mac with NI-VISA: set **Settings ▸ Instrument ▸ More ▸ VISA** to **pyvisa-py**. NI-VISA cannot see GPIB there.
 
 Still nothing? Ask the measuring program what it finds:
@@ -83,13 +83,21 @@ Windows: install [NI-VISA](installation.md#the-driver-for-the-instrument) and re
 
 Choose another under **Settings ▸ Instrument ▸ More**.
 
-#### NI-VISA is not installed
+#### The GPIB adapter is on NI's driver
 
-Windows needs it, and the adapter's driver. [Install both](installation.md#the-driver-for-the-instrument), restart the PC.
+ResistaMet then reaches it through NI-VISA. Choose **Automatic** under **Settings ▸ Instrument ▸ More**. If NI-VISA is missing, [install it](installation.md#the-driver-for-the-instrument) and restart the PC.
+
+#### The GPIB adapter has no driver
+
+Windows sees the adapter and has nothing that can use it. Press **Use this adapter** in **Settings ▸ Instrument**, or install NI's driver. [Which of the two](gpib.md#windows-without-nis-software)
+
+#### Another program is using the adapter
+
+Its driver can only be changed while nothing has it open. Close NI MAX, LabVIEW and every other program that measures, then try again. ResistaMet itself can be the one, after it has measured through NI-VISA: start it again. Nothing was changed.
 
 #### No GPIB adapter found
 
-Plug the adapter in. Windows: install its driver (NI-488.2 for NI). Mac: choose **pyvisa-py**.
+Plug the adapter in. Mac: choose **pyvisa-py**. Windows, another adapter than an NI GPIB-USB-HS: [install its driver](installation.md#the-driver-for-the-instrument).
 
 #### There is no adapter GPIB1
 
@@ -155,7 +163,7 @@ The app sees only version 2. **Close version 1, KickStart and LabVIEW yourself.*
 
 ### The NI GPIB-USB adapter stops answering
 
-With the app's own driver. The window says **The GPIB adapter did not open**, the log *the adapter hangs, or is busy with the last order of a program that was ended*. After a crash it lets go by itself, at the latest after a minute: try again. If that does not help, unplug it from USB and plug it back in.
+With the app's own driver. The window says **The GPIB adapter did not open**, the log *the adapter hangs, or is busy with the last order of a program that was ended*. After a crash it lets go by itself, mostly within a minute: try again. If that does not help, unplug it from USB and plug it back in.
 
 <a id="a-timeout-takes-about-20-s-although-5-s-was-asked"></a>
 

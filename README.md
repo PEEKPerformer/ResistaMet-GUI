@@ -41,7 +41,7 @@ It also sources a constant voltage or current. Each run, and each spot on a film
 ## What you need
 
 - **A Keithley 2400 or 2420.** The [other 2400 models](https://bfer.land/ResistaMet-GUI/tested/) are not tested yet.
-- **An NI GPIB-USB-HS adapter.** On Windows also NI-VISA and NI-488.2, [both from NI](https://bfer.land/ResistaMet-GUI/installation/#the-driver-for-the-instrument). A Mac needs no driver, nor does Linux.
+- **An NI GPIB-USB-HS adapter.** Nothing to install for it: the app has its own driver, on Windows too. [With NI's driver on the PC](https://bfer.land/ResistaMet-GUI/installation/#the-driver-for-the-instrument) it uses that.
 
 No instrument at hand? The app can [simulate one](https://bfer.land/ResistaMet-GUI/quickstart/#without-an-instrument).
 

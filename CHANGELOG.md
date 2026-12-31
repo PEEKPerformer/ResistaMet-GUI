@@ -5,6 +5,18 @@ All notable changes to ResistaMet-GUI are documented here.
 The format is loosely based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **On Windows an NI GPIB-USB-HS works without NI's software.** When Windows has no driver for the adapter, **Settings ▸ Instrument** offers **Use this adapter**: Windows asks once for an administrator, and the instrument answers. Nothing is downloaded, and the PC does not restart. LabVIEW and NI MAX cannot use the adapter then; it can be given back. A PC with NI's driver goes on as before. [How it works](docs/gpib.md#windows-without-nis-software), [what was tested](docs/bench_adapter.md)
+
+### Fixed
+
+- **After a crash the GPIB adapter works again without being unplugged**, with the app's own driver. What the program that ended had left behind was taken for a hung adapter. In 80 of 80 trials the next program could measure, mostly within 2 s, at the latest after 40 s.
+- **An adapter that another program has open is said to be in use.** The advice was to unplug it, which would have stopped the other program's measurement. On a Mac and Linux too.
+- **Waiting for a service request ends when it should on Windows**, for scripts that use the driver. It took twice as long.
+
 ## [2.0.1] - 2026-12-31
 
 ResistaMet runs on instruments with older firmware, and gives the right advice when a GPIB adapter hangs. Settings are as in 2.0.0, and data files have one line more in their header.

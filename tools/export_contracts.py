@@ -101,6 +101,7 @@ def session_schema():
     ``fields`` an answer to the touch-safety prompt may carry, what the
     instrument routes answer, a refusal included, and the offer, choice and
     result of a version 1 import (``POST /settings/import``)."""
+    from resistamet_gui.schema.connection import AdapterDriverReply, GpibAdaptersReply
     from resistamet_gui.schema.v1_import import ImportChoice, ImportOffer, ImportResult
     from resistamet_gui.session.status import (
         CableNullReply, ConnectionRefusal, Health, IdentifyReply, SafetyAckFields, ScanReply,
@@ -111,6 +112,8 @@ def session_schema():
         'SafetyAckFields': SafetyAckFields.model_json_schema(),
         'Health': Health.model_json_schema(),
         'ScanReply': ScanReply.model_json_schema(),
+        'GpibAdaptersReply': GpibAdaptersReply.model_json_schema(),
+        'AdapterDriverReply': AdapterDriverReply.model_json_schema(),
         'IdentifyReply': IdentifyReply.model_json_schema(),
         'CableNullReply': CableNullReply.model_json_schema(),
         'ConnectionRefusal': ConnectionRefusal.model_json_schema(),

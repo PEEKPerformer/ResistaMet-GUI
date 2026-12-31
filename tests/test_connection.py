@@ -17,6 +17,7 @@ from pyvisa.errors import LibraryError, VisaIOError
 from resistamet_gui import connection, visa_backend
 from resistamet_gui.connection import ConnectFailed, scan
 from resistamet_gui.instrument import VisaInstrument, parse_model_from_idn
+from resistamet_gui.schema.connection import GpibAdapter
 from resistamet_gui.session.instrument_lock import InstrumentBusy
 from tests.fakes.gpib_usb import fake_adapter_info
 
@@ -139,16 +140,17 @@ class TestNoAdapter:
         bus(listed=[SERIAL], library='py')
         assert _failure().code == 'no_adapter'
 
-    @pytest.mark.parametrize('library, title, step', [
+    @pytest.mark.parametrize('drivers, title, step', [
         # The app has pyvisa-py inside, so pyvisa never says that there is nothing.
-        ('', 'NI-VISA is not installed', 'NI-488.2'),
-        ('@py', 'No GPIB adapter found', 'Automatic'),
+        ([], 'No GPIB adapter found', 'needs no software from NI'),
+        (['other'], "The GPIB adapter is on NI's driver", 'Automatic'),
     ])
-    def test_a_windows_pc_without_ni_visa_is_told_to_install_it(self, bus, monkeypatch,
-                                                                library, title, step):
+    def test_a_windows_pc_without_ni_visa(self, bus, monkeypatch, drivers, title, step):
         monkeypatch.setattr(connection.platform, 'system', lambda: 'Windows')
+        monkeypatch.setattr(connection.adapter_driver, 'adapters', lambda: [
+            GpibAdapter(instance_id='1', name='HS', driver=driver, other_available=True) for driver in drivers])
         bus(listed=[SERIAL], library='py')
-        found = _failure(library=library)
+        found = _failure()
         assert (found.code, found.title) == ('no_adapter', title)
         assert step in found.next_step
 
@@ -345,6 +347,14 @@ class TestAnAdapterThatIsThereAndDoesNotWork:
         assert found.code == 'adapter_fault'
         assert found.next_step.startswith('Unplug the adapter, plug it back in')
         assert 'the adapter is hung' in found.detail
+
+    def test_one_that_another_program_has_is_not_to_be_unplugged(self, bus, registry, monkeypatch):
+        from resistamet_gui.gpib_usb.transport import TransportInUse
+        bus(listed=[], library='py')
+        registry._failures = {'0': TransportInUse('another program has the adapter open')}
+        found = _failure()
+        assert found.code == 'busy_other_program'
+        assert found.next_step.startswith('Close it')
 
     def test_one_that_works_again_is_not_blamed(self, bus, registry, monkeypatch):
         from resistamet_gui.gpib_usb import boards

@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict
 FaultCode = Literal[
     'no_visa_library',     # nothing that can open a bus
     'no_adapter',          # VISA is there; the GPIB board or serial port is not
+    'adapter_without_driver',  # plugged into a Windows PC that has no driver for it
     'adapter_fault',       # the board is there and does not open
     'no_answer',           # the bus is there; nobody answers at the address
     'unsupported_model',   # something answers, and it is not a known SourceMeter
@@ -50,3 +51,34 @@ class ConnectionDiagnosis(BaseModel):
         """All of it as one line, for a client that only shows text."""
         listed = f" VISA lists {', '.join(self.on_bus)}." if self.on_bus else ''
         return f"{self.title}. {self.next_step}{listed}"
+
+
+class GpibAdapter(BaseModel):
+    """An NI GPIB-USB adapter on a Windows PC, and whose driver it is on."""
+
+    model_config = ConfigDict(extra='forbid')
+
+    #: Windows' name for this one device; what a change of its driver is asked with.
+    instance_id: str
+    name: str
+    #: ``none``: no program can use it. ``own``: ResistaMet, through WinUSB, and
+    #: no program that needs NI's driver. ``other``: NI's.
+    driver: Literal['none', 'own', 'other']
+    #: Whether this PC has another driver that would take it back.
+    other_available: bool
+
+
+class GpibAdaptersReply(BaseModel):
+    """What ``GET /instruments/adapters`` answers. Empty on a Mac and on Linux, where
+    the driver of an adapter is no question, and with a simulated instrument."""
+
+    model_config = ConfigDict(extra='forbid')
+
+    adapters: List[GpibAdapter]
+
+
+class AdapterDriverReply(GpibAdaptersReply):
+    """What ``POST /instruments/adapters/driver`` answers: the adapters afterwards."""
+
+    #: Windows finishes the change with the next restart of the PC.
+    restart: bool

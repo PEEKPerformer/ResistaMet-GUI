@@ -227,6 +227,8 @@ With `test`, `POST /settings/resolve` also says what the file will say of it, in
 | Route | Request | Answer | Errors |
 |---|---|---|---|
 | `GET /instruments/resources` | `?visa_library`, `gpib_interface` | `resources`, `backend` (`requested`, `kind`: `ivi`, `py` or `unknown`, `library`, `version`), `gpib_interface`, `diagnosis` when this PC's address is not there | 409 a run is on; 422; 503 |
+| `GET /instruments/adapters` | | `adapters`: the NI GPIB-USB adapters of a Windows PC, each with `instance_id`, `name`, `driver` (`none`; `own`: ResistaMet's, through WinUSB; `other`: NI's) and `other_available`. Elsewhere empty | |
+| `POST /instruments/adapters/driver` | `{"instance_id", "step"}`, `use` for ResistaMet's own driver or `give-back`. Windows asks for an administrator first | `adapters` afterwards, `restart` when Windows wants one | 403 an agent; 409 busy, or an output may be on; 502 what Windows said |
 | `POST /instruments/identify` | `{"address", "visa_library"?, "gpib_interface"?}` | `idn`, `model`, its limits, `output` (`off` when it said so, else `on`; null outside the 2400 series), `diagnosis` | 409 busy; 422; 503 |
 | `GET /instruments/cable-null` | | `{"cable_null"}`: `resistance_ohm`, `test_current_a`, `measured_at`, `measured_by`, `address`, or null | 403 |
 | `POST /instruments/cable-null` | `{"username", "test_current_a"}`, with the leads clipped together. **Turns the output on**: the current asked for flows, so nobody may hold them | The new record. A 2-wire run subtracts it from its readings when it is sent as `res_cable_null`; a 4-wire run never does | 403; 409 busy, or on the practice instrument; 422; 503 |
@@ -415,7 +417,7 @@ A 503, and the 409 for a held lock, have a `diagnosis` beside the `detail`. So h
                "identity": null, "on_bus": ["GPIB0::10::INSTR"], "detail": "NotListed: …"}}
 ```
 
-`code` is `no_visa_library`, `no_adapter`, `adapter_fault`, `no_answer`, `unsupported_model`, `wrong_command_set`, `busy_resistamet`, `busy_other_program`, `permission_denied`, `timeout`, `link_lost`, `bad_address`, `not_shorted` (what the cable null read is no cable) or `unknown`. [What each means](troubleshooting.md#what-a-failed-connection-says)
+`code` is `no_visa_library`, `no_adapter`, `adapter_without_driver` (Windows), `adapter_fault`, `no_answer`, `unsupported_model`, `wrong_command_set`, `busy_resistamet`, `busy_other_program`, `permission_denied`, `timeout`, `link_lost`, `bad_address`, `not_shorted` (what the cable null read is no cable) or `unknown`. [What each means](troubleshooting.md#what-a-failed-connection-says)
 
 ## A practice instrument
 
