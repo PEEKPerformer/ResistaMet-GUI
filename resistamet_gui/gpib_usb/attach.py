@@ -36,8 +36,8 @@ logger = logging.getLogger(__name__.rpartition('.')[0] + '.controller')
 #: that waited for nothing was run twice by the adapter before it let go, each
 #: time for as long as its clock: 2 x 3.75 s for a VISA timeout of 3 s, 2 x 20 s
 #: for the 5 s that ResistaMet gives a reading. Why twice is not known. A sweep
-#: has a longer timeout, and is not waited for. A stop is not looked at before the
-#: end: this program has switched nothing on by then.
+#: has a longer timeout, and is not waited for. Neither a stop nor the end of the app
+#: cuts it short: what waits here may be the order that turns an output off.
 LEFTOVER_WAIT_S = 45.0
 #: Of these, at most, are read before the control requests are tried again.
 MAX_LEFTOVERS = 32

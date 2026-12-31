@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **After a crash the GPIB adapter works again without being unplugged**, with the app's own driver. What the program that ended had left behind was taken for a hung adapter. In 80 of 80 trials the next program could measure, mostly within 2 s, at the latest after 40 s.
+- **After a crash the GPIB adapter works again without being unplugged**, with the app's own driver. What the program that ended had left behind was taken for a hung adapter. In 134 of 134 trials, on Windows and on Linux, the next program could measure, mostly within 2 s, at the latest after 40 s. Not tried on a Mac.
 - **An adapter that another program has open is said to be in use.** The advice was to unplug it, which would have stopped the other program's measurement. On a Mac and Linux too.
 - **Waiting for a service request ends when it should on Windows**, for scripts that use the driver. It took twice as long.
 
