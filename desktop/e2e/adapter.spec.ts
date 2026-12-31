@@ -34,6 +34,17 @@ test("an adapter without a driver is put to work with one button, and the bus is
   await expect(app.main.getByRole("button", { name: "Use this adapter" })).toHaveCount(0);
 });
 
+test("the instrument at this PC's address is asked at once", async ({ app, page }) => {
+  // The simulated one stands for it: nobody has asked it when the button is pressed.
+  await page.route("**/instruments/identify", (route) => route.fulfill({ status: 503, json: { detail: "no driver" } }), { times: 1 });
+  await withAdapter(page, "none");
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await app.openSettings("Instrument");
+  await app.main.getByRole("button", { name: "Use this adapter" }).click();
+  await expect(app.main).toContainText("Keithley 2400");
+  await expect(app.runBar).toContainText(/Output, read back/);
+});
+
 test("a No to Windows' question changes nothing, and is said", async ({ app, page }) => {
   await withAdapter(page, "none", { refuses: "Windows asked for an administrator, and nobody said Yes. Nothing was changed" });
   await app.open({ operator: "Ada", sample: "film 3" });

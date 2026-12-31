@@ -20,7 +20,7 @@ import { same } from "../../lib/overridesModel";
 import { wiringOf, type Wiring } from "../../lib/profileEdits";
 import { formatEngineering } from "../../lib/format";
 import { usedElsewhere } from "../../lib/runState";
-import { askInstrument, forgetInstrumentAsk, useInstrumentAsk } from "../../state/instrumentAsk";
+import { askInstrument, forgetInstrumentAsk, mayAskAtStart, useInstrumentAsk } from "../../state/instrumentAsk";
 import { holdingStart } from "../../state/refusedText";
 import { useSession } from "../../state/session";
 import { Key, Notice, Reason, Segmented, TextField } from "../../ui";
@@ -73,6 +73,14 @@ export function Instrument() {
     own.ask("scan", async () => {
       forgetInstrumentAsk();
       setFound(await api.resources(wiring.visa_library, wiring.gpib_interface));
+    });
+  /** The adapter is on another driver now: the list, and who is at this PC's address when it is in it. */
+  const lookAgain = () =>
+    own.ask("scan", async () => {
+      forgetInstrumentAsk();
+      const reply = await api.resources(stored.visa_library, stored.gpib_interface);
+      setFound(reply);
+      if (reply.diagnosis === null && status && mayAskAtStart(status, null)) await askInstrument(api, stored.gpib_address);
     });
   const identify = async (address: string) => {
     own.clear();
@@ -142,7 +150,7 @@ export function Instrument() {
         </div>
       </div>
 
-      <InTheWay diagnosis={fault ?? remark} held={held} onChanged={() => void scan()} />
+      <InTheWay diagnosis={fault ?? remark} held={held} onChanged={() => void lookAgain()} />
       {failed !== null && !fault ? (
         <Notice tone="attention" title="That did not work" action={<Key size="small" onClick={clear}>Close</Key>}>
           <p>{reasonText(failed)}</p>

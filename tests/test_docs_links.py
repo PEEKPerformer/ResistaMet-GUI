@@ -116,7 +116,7 @@ def test_the_links_people_use_most_are_among_those_looked_at():
     assert _ON_SITE.search((REPO / "README.md").read_text(encoding='utf-8'))
     assert len(_FILE.findall((REPO / "CHANGELOG.md").read_text(encoding='utf-8'))) > 20
     app = (REPO / "desktop/src/lib/documentation.ts").read_text(encoding='utf-8')
-    assert len(_OF_THE_APP.findall(app)) == 2
+    assert len(_OF_THE_APP.findall(app)) == 3
 
 
 @pytest.mark.parametrize('link', [
