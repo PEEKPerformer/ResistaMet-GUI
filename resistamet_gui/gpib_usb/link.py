@@ -165,7 +165,7 @@ class AdapterLink:
         """The error for an adapter that does not answer (§8.17). It may be busy with
         the last order of a program that was ended, which ends by itself (§8.17a)."""
         return AdapterNotReady('%s %s: the adapter hangs, or is busy with the last order of a program '
-                               'that was ended. Unplug it and plug it back in, or wait a minute.'
+                               'that was ended. Wait a minute, or unplug it and plug it back in.'
                                % (self.model.name, what))
 
     def send(self, message: bytes, paced_wait_s: Optional[float] = None) -> None:

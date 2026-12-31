@@ -246,8 +246,20 @@ class TestStaleReplyAfterAUsbFault:
         ])
         with pytest.raises(AdapterNotReady) as info:
             controller.command(b'\x14', timeout_s=3.0)
-        assert 'Unplug it and plug it back in, or wait a minute.' in str(info.value)
+        assert 'Wait a minute, or unplug it and plug it back in.' in str(info.value)
         assert controller.command(b'\x14', timeout_s=3.0) == 1
+        transport.assert_done()
+
+    def test_after_a_fault_of_our_own_a_silent_adapter_is_reported_in_two_seconds(self):
+        # A run turns its output off through the re-attach: no waiting for another program's order there.
+        silent = reattach_after_usb_fault_script()
+        init = next(i for i, step in enumerate(silent) if step == ('out', p.register_write_message(t.register_init_writes())))
+        controller, transport = attached([
+            ('out', p.command_message(b'\x14', T3S), TransportTimeout('OUT not accepted')),
+        ] + silent[:init + 1] + [('in', TransportTimeout('nothing'))])
+        for _ in range(2):
+            with pytest.raises(AdapterNotReady):
+                controller.command(b'\x14', timeout_s=3.0)
         transport.assert_done()
 
     def test_the_raw_instructions_header_not_taken_is_the_hung_adapter_too(self):

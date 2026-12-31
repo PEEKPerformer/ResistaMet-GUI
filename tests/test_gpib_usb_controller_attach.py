@@ -60,17 +60,19 @@ class TestWhatAKilledProgramLeaves:
         # §8.17: control requests answered, messages taken, no reply ever.
         rounds = int(LEFTOVER_WAIT_S / SHORT_WAIT_S + 0.5)
         controller, transport = self._attach(attach_script()[:2] + [self.INIT] + [self.NOTHING] * rounds)
-        with pytest.raises(AdapterNotReady, match='Unplug it and plug it back in, or wait a minute'):
+        with pytest.raises(AdapterNotReady, match='Wait a minute, or unplug it and plug it back in'):
             controller.attach()
         transport.assert_done()
 
     def test_an_adapter_that_takes_nothing_is_reported_the_same_way(self):
         # §8.17: once about 4 KB are queued it NAKs every packet.
         full = (*self.INIT, TransportTimeout('NAKed'))
-        rounds = int(LEFTOVER_WAIT_S / SHORT_WAIT_S + 0.5)
-        controller, transport = self._attach(attach_script()[:2] + [full] + [self.NOTHING, full] * rounds)
-        with pytest.raises(AdapterNotReady, match='Unplug it'):
+        # Each round is two waits, one for the message and one for an answer.
+        rounds = int(LEFTOVER_WAIT_S / (2 * SHORT_WAIT_S)) + 1
+        controller, transport = self._attach(attach_script()[:2] + [full, self.NOTHING] * rounds)
+        with pytest.raises(AdapterNotReady, match='unplug it'):
             controller.attach()
+        transport.assert_done()
 
     def test_a_refused_initialisation_is_its_own_error(self):
         controller, transport = self._attach(attach_script()[:2] + [
@@ -151,13 +153,21 @@ class TestAttach:
             controller.attach()
 
     def test_register_init_must_complete_26_writes(self):
-        # 24 of 26 is no answer to this message; the error names what came instead.
-        rounds = int(LEFTOVER_WAIT_S / SHORT_WAIT_S + 0.5)
-        nothing = ('in', TransportTimeout('nothing'), DRAIN_LENGTH)
-        script = attach_script()[:3] + [('in', regwrite_reply(24), DRAIN_LENGTH), nothing, attach_script()[2]]
-        controller = Controller(ScriptedTransport(script + [nothing] * (rounds - 1)), t.PID_HS, sleep=lambda s: None)
-        with pytest.raises(AdapterNotReady, match='last answer: 0901'):
-            controller.attach()
+        # It may be another program's answer, so one more look is taken: nothing better comes.
+        script = attach_script()[:3] + [('in', regwrite_reply(24), DRAIN_LENGTH),
+                                        ('in', TransportTimeout('nothing'), DRAIN_LENGTH),
+                                        STOP, ('in', TransportTimeout('nothing to drain'), DRAIN_LENGTH)]
+        transport = ScriptedTransport(script)
+        with pytest.raises(ProtocolError, match='24 of 26 register writes completed'):
+            Controller(transport, t.PID_HS, sleep=lambda s: None).attach()
+        transport.assert_done()
+
+    def test_the_answer_to_another_programs_register_writes_is_not_ours(self):
+        script = attach_script()
+        attached_by = ScriptedTransport(script[:3] + [('in', regwrite_reply(2), DRAIN_LENGTH)] + script[3:4]
+                                        + [('in', TransportTimeout('nothing'), DRAIN_LENGTH)] + script[4:])
+        Controller(attached_by, t.PID_HS, sleep=lambda s: None).attach()
+        attached_by.assert_done()
 
     def test_take_control_error_5_is_tolerated_but_error_3_is_not(self):
         attached([])  # error 5 scripted by default

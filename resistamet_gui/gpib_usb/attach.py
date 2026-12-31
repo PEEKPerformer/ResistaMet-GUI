@@ -74,22 +74,30 @@ class _AttachMixin:
         dropped, for as long as ``LEFTOVER_WAIT_S``. A program that failed to
         attach may have left the answer to this very message, so after any
         delay a look is taken for another one behind it: the last one counts.
+
+        After a fault of this program there is no such wait: what the failed
+        operation left has been drained, and a run may be about to turn its
+        output off.
         """
         link, message = self._link, p.register_write_message(writes)
+        limit_s = SHORT_WAIT_S if link.resync_pending else LEFTOVER_WAIT_S
         taken = self._offer(message)
-        waited_s, dropped, asked_after, ours, last = 0.0, 0, 0, None, ''
+        waited_s = 0.0 if taken else SHORT_WAIT_S
+        dropped, asked_after, ours, last, short = 0, 0, None, '', None
         while True:
             wait_s = DRAIN_WAIT_S if ours is not None else SHORT_WAIT_S
             reply = self._read_leftover(wait_s)
             if reply is None:
                 if ours is not None:
                     return link.raise_for_error(ours, 'register initialisation')
-                waited_s += wait_s
-                if waited_s >= LEFTOVER_WAIT_S:
+                if short is not None:
+                    raise ProtocolError(short)
+                first, waited_s = waited_s == 0, waited_s + wait_s
+                if waited_s >= limit_s:
                     link.resync_pending = True
                     raise link.hung('did not answer the initialisation within %.0f s%s' % (
                         waited_s, ' (last answer: %s)' % last if last else ''))
-                if waited_s == wait_s:
+                if first:
                     logger.info('%s: busy, probably with the last order of a program that was ended; waiting for it',
                                 link.model.name)
                 if dropped > asked_after:
@@ -98,7 +106,7 @@ class _AttachMixin:
             else:
                 if ours is not None:
                     dropped += 1
-                ours = self._answers_initialisation(reply, len(writes)) if taken else None
+                ours, short = self._answers_initialisation(reply, len(writes)) if taken else (None, None)
                 if ours is None:
                     dropped, last = dropped + 1, reply[:16].hex()
                     logger.info('%s: dropped an answer to another program: %s', link.model.name, last)
@@ -106,6 +114,7 @@ class _AttachMixin:
                     return link.raise_for_error(ours, 'register initialisation')
             if not taken:
                 taken = self._offer(message)
+                waited_s += 0 if taken else SHORT_WAIT_S
 
     def _offer(self, message: bytes) -> bool:
         """Whether the adapter took the message; it takes none while its buffer is full."""
@@ -116,13 +125,18 @@ class _AttachMixin:
         return True
 
     @staticmethod
-    def _answers_initialisation(reply: bytes, count: int) -> Optional[p.StatusBlock]:
-        """The status of a reply to ``count`` register writes; None for any other reply."""
+    def _answers_initialisation(reply: bytes, count: int) -> Tuple[Optional[p.StatusBlock], Optional[str]]:
+        """The status of a reply to ``count`` register writes, None for any other reply; and what is
+        wrong with a reply to another number of them, which may be ours or another program's."""
         try:
             status, completed = p.parse_register_write_reply(reply)
         except ProtocolError:
-            return None
-        return status if status.id == p.OP_REGISTER_WRITE and (completed == count or status.error) else None
+            return None, None
+        if status.id != p.OP_REGISTER_WRITE:
+            return None, None
+        if completed == count or status.error:
+            return status, None
+        return None, 'register initialisation: %d of %d register writes completed' % (completed, count)
 
     def _readiness_poll(self) -> None:
         reply = self._first_control()
