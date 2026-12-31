@@ -10,6 +10,8 @@ import time
 class Sample:
     name = ''
     noise = 3e-4        # of a reading, one standard deviation
+    #: Of the noise. Set where recorded words speak of the scatter; else each visit has its own.
+    seed = None
 
     def resistance(self) -> float:
         """What the voltmeter's leads see, in ohms."""
@@ -160,6 +162,32 @@ class Film(Sample):
         return {'x': self.x, 'y': self.y, 'angle': self.angle, 'spacing': self.spacing}
 
 
+class Chip(Film):
+    """A piece of ITO on glass, 10 mm square, and even.
+
+    86 ohm per square and 150 nm are of the test in which the agent's words were
+    recorded. The size is why it is here: the same film reads 7.6 % higher on so small a
+    piece than on a large one.
+    """
+
+    name = 'chip'
+    noise = 5e-5
+    seed = 1
+    SIDE = 10.0
+    SHEET = 86.0
+    THIN_BY = 0.0
+
+
+class Oxide(Sample):
+    """An oxide between two metal pads, far from anybody. 5 GOhm, as in the test in which
+    the agent's words were recorded; nothing is ever measured on it."""
+
+    name = 'oxide'
+
+    def resistance(self):
+        return 5e9
+
+
 class Square(Sample):
     """The same film, even, with a contact at each corner, for van der Pauw.
 
@@ -210,4 +238,4 @@ class BadContact(Sample):
         return self.OHMS + self.V0 / self.I0
 
 
-ALL = {kind.name: kind for kind in (Foam, Resistor, Film, Square, BadContact)}
+ALL = {kind.name: kind for kind in (Foam, Resistor, Film, Square, BadContact, Chip, Oxide)}

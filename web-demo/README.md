@@ -23,8 +23,13 @@ The website shows the release named in `RELEASE`. After a new release, raise it 
 | The Keithley | `resistamet_gui._simulator`, with a sample in its clips, a lamp and a cable: `runtime/bench.py` |
 | The samples | `runtime/samples.py`, each with its source, and with what was chosen |
 | **Open folder** | the browser downloads the file |
+| An AI agent | its words, recorded: `page/conversations.json`. Its calls are made again by `runtime/agent.py`, with the released tools and the token of an agent, so the limits are the program's |
 
 What the page says is in `page/words.js` and `page/index.html`. The drawings are in `page/scenes.js`.
+
+## The conversations
+
+The visitor's keys write a question that was asked in a blind test of the tools: any key is the next letters of it. The agent's words are from the same test (Claude Sonnet 5.6, 31 December 2026, in the simulator), whole and unchanged but for the name of the data file. The samples are those of the test, so that the numbers measured in the tab are the numbers in the words; `tests/tab.mjs` compares them. Who stops the run gets no recorded answer.
 
 ## Tests
 

@@ -216,7 +216,60 @@ export function contact() {
   return { group, leads: () => ({ hi: [left + 14, top - 5], lo: [left + wide - 14, top - 5], senseHi: [left + 30, top - 5], senseLo: [left + wide - 30, top - 5] }) };
 }
 
-export const SCENES = { foam, resistor, film, square, contact };
+// --- a small piece of film, and a probe that is put down on it ------------------
+
+const PROBE = { up: 0, down: 46, middle: 172, tips: [-36, -12, 12, 36] };
+
+export function chip() {
+  const group = el("g", { class: "scene chip" });
+  const { middle, tips, down } = PROBE;
+  const top = 232;
+  group.append(
+    el("path", { class: "coat", d: box(middle - 88, top, 176, 12, 121, { by: 0.6 }) }),
+    el("path", { class: "ito", d: sketched([[middle - 87, top - 2], [middle + 87, top - 2]], 122, { by: 0.3 }) }),
+    el("path", { class: "steel", d: box(middle - 122, top + 13, 244, 9, 123, { by: 0.5 }) }),
+    el("text", { class: "note", x: middle + 96, y: top + 6 }, "ITO"),
+  );
+  const probe = el("g", { class: "head", role: "button", tabindex: 0, "aria-label": "Probe with four tips: put it down on the film" });
+  probe.append(
+    el("rect", { class: "reach", x: middle - 74, y: 128, width: 148, height: 62 }),
+    ...tips.map((x, index) => el("path", { class: "needle", d: sketched([[middle + x, 172], [middle + x, 184]], 124 + index, { by: 0.2 }) })),
+    el("path", { class: "steel", d: box(middle - 52, 146, 104, 27, 130, { by: 0.8 }) }),
+    el("path", { class: "grip", d: box(middle - 22, 134, 44, 12, 131, { by: 0.6 }) }),
+  );
+  const arrow = el("path", { class: "pencil hint", d: "M286 146V190M278 181L286 191L294 181" });
+  group.append(probe, arrow);
+  let at = 0;
+  const lower = (to) => {
+    at = Math.max(0, Math.min(down, to));
+    probe.setAttribute("transform", `translate(0 ${at})`);
+    arrow.style.display = at > 4 ? "none" : "";
+  };
+  lower(0);
+  return {
+    group, probe, lower, down,
+    leads: () => {
+      const [hi, senseHi, senseLo, lo] = tips.map((x) => [middle + x, 147 + at]);
+      return { hi, lo, senseHi, senseLo };
+    },
+  };
+}
+
+// --- a capacitor in a lab where nobody is ------------------------------------------
+
+export function oxide() {
+  const group = el("g", { class: "scene oxide" });
+  const [left, top] = [84, 176];
+  group.append(
+    el("path", { class: "copper", d: box(left + 50, top, 76, 9, 141, { by: 0.5 }) }),
+    el("path", { class: "coat", d: box(left, top + 10, 176, 7, 142, { by: 0.4 }) }),
+    el("path", { class: "copper dull", d: box(left, top + 18, 176, 11, 143, { by: 0.6 }) }),
+    el("text", { class: "note", x: left + 88, y: top + 50, "text-anchor": "middle" }, "in the lab, nobody there"),
+  );
+  return { group, leads: () => ({ hi: [left + 88, top], lo: [left + 164, top + 20], senseHi: [left + 70, top], senseLo: [left + 150, top + 20] }) };
+}
+
+export const SCENES = { foam, resistor, film, square, contact, chip, oxide };
 
 // --- what is written under a sample: the results, as the program gave them ----------
 

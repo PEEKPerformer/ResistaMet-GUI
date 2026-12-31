@@ -1,8 +1,12 @@
 """What the worker calls."""
+import asyncio
+import json
+
 import serve
 from bench import Bench
 
-_backend = _bench = None
+_backend = _bench = _agent = None
+_asked = set()
 
 
 def start(page):
@@ -32,3 +36,20 @@ def close_socket(number):
 
 def bench(what, value):
     _bench.do(what, value)
+
+
+def agent(number, tool, given):
+    """One call of an AI agent. The tools are loaded with the first one."""
+    global _agent
+    if _agent is None:
+        from agent import Agent
+        _agent = Agent(_backend.app)
+
+    async def use():
+        said = await _agent.use(tool, json.loads(given))
+        _backend._post(request=number, status=200, headers={},
+                       body=json.dumps(said, default=str).encode())
+
+    task = asyncio.ensure_future(use())
+    _asked.add(task)
+    task.add_done_callback(_asked.discard)

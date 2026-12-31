@@ -58,5 +58,6 @@ self.onmessage = async ({ data }) => {
   if ("request" in data) python.request(data.request, data.method, data.path, data.headers, data.body ?? null);
   else if ("open" in data) python.open_socket(data.open, data.path);
   else if ("shut" in data) python.close_socket(data.shut);
+  else if ("agent" in data) python.agent(data.agent, data.tool, JSON.stringify(data.given));
   else if ("bench" in data) python.bench(data.bench, data.value ?? null);
 };
