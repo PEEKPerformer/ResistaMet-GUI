@@ -66,6 +66,7 @@ On 28 and 29 December 2026 each of the six ran on both instruments, 680 Ω at th
 | System | Connection | Tested |
 |---|---|---|
 | **Windows 10/11**, the installed app | NI-VISA, NI GPIB-USB-HS | **On a 2420**: all six measurements and every dialog on 18 September 2026 in a pre-release; four-point and sweep on 28 December |
+| **Windows 10**, from a script | The app's own driver, NI GPIB-USB-HS | **On a 2420**, 31 December 2026: all six measurements. On a 2400 with its output off: [killed programs, pulled plugs, changes of driver](bench_adapter.md). Not yet from the window, nor on Windows 11 |
 | **Mac with Apple silicon**, the installed app | The app's own driver, NI GPIB-USB-HS | **On a 2400**, 21 September 2026 in a pre-release. On 28 December all six through the same driver, from a script and not from the window |
 | **Linux**, the installed app | The app's own driver, NI GPIB-USB-HS | **On a 2420**, 30 December 2026: all six measurements, the window, and closing it in the middle of a run. Ubuntu 24.04 ran inside Windows (WSL), so not yet on a PC with Linux itself |
 | Mac with an Intel processor | | No. There is no app |

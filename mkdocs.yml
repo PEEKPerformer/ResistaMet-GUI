@@ -82,6 +82,7 @@ nav:
 not_in_nav: |
   sim_fidelity.md
   bench_state.md
+  bench_adapter.md
   design/
 
 plugins:
