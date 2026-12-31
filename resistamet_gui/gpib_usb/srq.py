@@ -14,6 +14,7 @@ with the controller lock released. ``Controller`` inherits it from
 the class for what has and has not run on hardware.
 """
 import logging
+import time
 from typing import Optional
 
 from . import protocol as p
@@ -123,8 +124,8 @@ class _SrqMixin:
         "is a push already queued?", which the interrupt endpoint cannot be
         asked without blocking -- libusb reads a timeout of 0 as no timeout
         at all -- so pretending to answer it would be wrong either way. The
-        timeout counts the interrupt reads alone, so it is the least time
-        waited, the writes adding their round trips. A ``GpibTimeout``
+        timeout is the least time waited; one slice and its write may come
+        on top. A ``GpibTimeout``
         means no request arrived in time.
         """
         if timeout_s is not None and not timeout_s > 0:
@@ -181,6 +182,7 @@ class _SrqMixin:
         #: Once SRQI has been seen: what is left of the wait for its push.
         after_srqi_ms: Optional[int] = None
         while True:
+            began = time.monotonic()
             if after_srqi_ms is None:
                 if self._arm_srq():
                     after_srqi_ms = max(1, int(round(SRQ_PUSH_AFTER_SRQI_S * 1000)))
@@ -192,14 +194,17 @@ class _SrqMixin:
             try:
                 return transport.interrupt_in(t.INTERRUPT_READ_LENGTH, slice_ms)
             except TransportTimeout as exc:
+                # What the slice really took: Windows rounds a wait up to its
+                # clock's tick of 15.6 ms, and the write before it takes its time.
+                spent_ms = max(slice_ms, int((time.monotonic() - began) * 1000))
                 if after_srqi_ms is not None:
-                    after_srqi_ms -= slice_ms
+                    after_srqi_ms -= spent_ms
                     if after_srqi_ms <= 0:
                         logger.info('%s: SRQI was set, and no push followed within %.3g s; the status '
                                     'byte is not known', self._link.model.name, SRQ_PUSH_AFTER_SRQI_S)
                         return None
                 else:
-                    remaining_ms -= slice_ms
+                    remaining_ms -= spent_ms
                     if remaining_ms <= 0:
                         raise GpibTimeout('no service request within %.3g s' % total_s) from exc
             except TransportGone as gone:
