@@ -67,7 +67,7 @@ On 28 and 29 December 2026 each of the six ran on both instruments, 680 Ω at th
 |---|---|---|
 | **Windows 10/11**, the installed app | NI-VISA, NI GPIB-USB-HS | **On a 2420**: all six measurements and every dialog on 18 September 2026 in a pre-release; four-point and sweep on 28 December |
 | **Mac with Apple silicon**, the installed app | The app's own driver, NI GPIB-USB-HS | **On a 2400**, 21 September 2026 in a pre-release. On 28 December all six through the same driver, from a script and not from the window |
-| **Linux**, the installed app | The app's own driver, NI GPIB-USB-HS | **No instrument has been measured with it.** The driver has met a 2400 once, in a virtual machine, 23 September 2026 |
+| **Linux**, the installed app | The app's own driver, NI GPIB-USB-HS | **On a 2420**, 30 December 2026: all six measurements, the window, and closing it in the middle of a run. Ubuntu 24.04 ran inside Windows (WSL), so not yet on a PC with Linux itself |
 | Mac with an Intel processor | | No. There is no app |
 | Any | RS-232, Ethernet, USB of a 2450 | No |
 | Any | Prologix or AR488 adapter | [Does not work yet](gpib.md#current-limitation-a-run-does-not-connect-through-it-yet) |

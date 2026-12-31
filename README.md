@@ -49,7 +49,7 @@ The installers are unsigned, so Windows and macOS warn you. Windows: **More info
 
 ## Can you trust it?
 
-Every kind of measurement ran on a real 2400 and 2420 with a 680 Ω resistor. Maps, and van der Pauw on a film, ran only in the simulator. The app for Linux has not measured with an instrument yet. The calculations are tested against ASTM F84 and F76. [What was tested, and what was not](https://bfer.land/ResistaMet-GUI/tested/)
+Every kind of measurement ran on a real 2400 and 2420 with a 680 Ω resistor. Maps, and van der Pauw on a film, ran only in the simulator. The app for Linux was tested on a real 2420, with Ubuntu running inside Windows. The calculations are tested against ASTM F84 and F76. [What was tested, and what was not](https://bfer.land/ResistaMet-GUI/tested/)
 
 ## More
 
