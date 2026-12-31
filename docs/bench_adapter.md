@@ -26,7 +26,7 @@ Windows 10 (build 19045), NI GPIB-USB-HS, Keithley 2400, NI-488.2 25.8 also inst
 | Changed while a program has the adapter open | Refused in both directions; the program goes on undisturbed |
 | 20 minutes without a pause | 73 552 questions, no wrong answer. Median 7 ms, longest 76 ms |
 | A program killed in the middle of a transfer | 80 of 80 times the next program works, without a hand on the cable. Mostly within 2 s. After a read of an instrument that has nothing to say it can take 40 s |
-| The plug pulled in the middle of a question | 4 of 4 times noticed at once. Plugged in again, the next connection works |
+| The plug pulled in the middle of a question | 12 of 12 times noticed at once. Plugged in again, the next connection works |
 | A second program | Is told that another program has the adapter. The first goes on |
 
 **The same resistor through both drivers.** On another PC with Windows 10 and a Keithley 2420, 680 Ω in 4-wire, 1 mA, 300 readings each time, one driver after the other:

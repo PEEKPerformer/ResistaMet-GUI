@@ -153,10 +153,9 @@ class TestAttach:
             controller.attach()
 
     def test_register_init_must_complete_26_writes(self):
-        # It may be another program's answer, so one more look is taken: nothing better comes.
-        script = attach_script()[:3] + [('in', regwrite_reply(24), DRAIN_LENGTH),
-                                        ('in', TransportTimeout('nothing'), DRAIN_LENGTH),
-                                        STOP, ('in', TransportTimeout('nothing to drain'), DRAIN_LENGTH)]
+        # The first may be another program's answer, and ours lost: it is asked once more.
+        asked = [attach_script()[2], ('in', regwrite_reply(24), DRAIN_LENGTH), ('in', TransportTimeout('nothing'), DRAIN_LENGTH)]
+        script = attach_script()[:2] + asked + asked + [STOP, ('in', TransportTimeout('nothing to drain'), DRAIN_LENGTH)]
         transport = ScriptedTransport(script)
         with pytest.raises(ProtocolError, match='24 of 26 register writes completed'):
             Controller(transport, t.PID_HS, sleep=lambda s: None).attach()

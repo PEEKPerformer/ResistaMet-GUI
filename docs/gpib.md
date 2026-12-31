@@ -69,10 +69,10 @@ The adapter is then on WinUSB, a driver that is part of Windows, and ResistaMet 
 
 With two adapters, one on each driver, **Automatic** reaches the one on ResistaMet's. For the other choose **NI-VISA**.
 
-With NI's driver installed, a command puts the adapter on ResistaMet's all the same. Close ResistaMet and every other program that measures. Then, in PowerShell run as administrator, with the instance id that Device Manager shows under **Details**:
+With NI's driver installed, a command puts the adapter on ResistaMet's all the same. Close ResistaMet and every other program that measures. Then, in PowerShell run as administrator, with your account's name in the path and the instance id that Device Manager shows under **Details**:
 
 ```powershell
-& "$env:LOCALAPPDATA\ResistaMet\resistamet-api\resistamet-api.exe" --adapter-driver use "USB\VID_3923&PID_709B\01234567"
+& "C:\Users\YOU\AppData\Local\ResistaMet\resistamet-api\resistamet-api.exe" --adapter-driver use "USB\VID_3923&PID_709B\01234567"
 ```
 
 ## NI GPIB-USB-HS on macOS and Linux

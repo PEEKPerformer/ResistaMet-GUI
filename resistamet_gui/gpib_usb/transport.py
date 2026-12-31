@@ -390,8 +390,22 @@ def _on_winusb() -> Optional[Callable[[Any], bool]]:
     if sys.platform != 'win32':
         return None
     from . import windows
-    ours = {(one.product_id, one.port) for one in windows.adapters() if one.on_winusb}
-    return lambda device: (device.idProduct, device.port_number) in ours
+    ours, others = {}, set()
+    for one in windows.adapters():
+        place = one.product_id, one.port
+        if one.on_winusb:
+            ours.setdefault(place, set()).add(one.instance_id.rpartition('\\')[2].upper())
+        else:
+            others.add(place)
+
+    def reachable(device: Any) -> bool:
+        place = device.idProduct, device.port_number
+        if place not in others:
+            return place in ours
+        # The same port number on two hubs: then the serial number tells them apart.
+        return (_serial_of(_import_usb(), device) or '').upper() in ours.get(place, ())
+
+    return reachable
 
 
 def _serial_of(usb: Any, device: Any) -> Optional[str]:

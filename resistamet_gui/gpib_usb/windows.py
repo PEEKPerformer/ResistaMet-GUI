@@ -478,7 +478,7 @@ def use_winusb(instance_id: str, timeout_s: float = 30.0) -> bool:
                 raise DriverChangeError(
                     "Windows reported success, but the adapter is on "
                     + (after.service or 'no driver' if after else 'no port') + " and not on WinUSB")
-        except Exception:
+        except BaseException:           # Ctrl+C on the command line too
             logger.exception("the adapter could not be put on WinUSB; giving it back")
             try:
                 _let_windows_choose(instance_id, adapter.has_other_driver, 60.0)
@@ -494,9 +494,11 @@ def give_back(instance_id: str, timeout_s: float = 60.0) -> bool:
 
     The device is taken out of Windows' list, as *Uninstall device* does, and
     looked for anew. No driver is deleted from the PC. One that a program has
-    open is left as it is.
+    open is left as it is, and so is one that is on another driver already.
     """
     before = find(instance_id)
+    if before is not None and before.service and not before.on_winusb:
+        return False
     with _stopped(instance_id):
         return _let_windows_choose(instance_id, before is None or before.has_other_driver, timeout_s)
 

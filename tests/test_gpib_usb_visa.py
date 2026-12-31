@@ -809,6 +809,17 @@ class TestBoardRegistry:
         # one for the miss above, one for this refresh.
         assert [info.serial for info in disposed] == ['AAA', 'AAA']
 
+    def test_a_board_in_use_whose_serial_number_cannot_be_read_is_the_same_board(self, enumeration, monkeypatch):
+        # Windows gives it to nobody while the adapter is open, this program included.
+        monkeypatch.setattr(transport, 'dispose_adapter', lambda info: None)
+        enumeration['adapters'] = [fake_adapter_info(serial='AAA', bus=1, address=9)]
+        registry = BoardRegistry(open_transport=lambda i: SimulatedAdapter({}), first_board=0)
+        controller = registry.acquire('0')
+        enumeration['adapters'] = [fake_adapter_info(serial=None, bus=1, address=9)]
+        registry.refresh()
+        assert registry.board_names() == ['0']
+        assert registry.acquire('0') is controller
+
     def test_a_board_in_use_keeps_its_controller_and_drops_the_duplicate(self, enumeration, monkeypatch):
         disposed: List[AdapterInfo] = []
         monkeypatch.setattr(transport, 'dispose_adapter', disposed.append)

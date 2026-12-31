@@ -166,6 +166,9 @@ class BoardRegistry:
             self._first_board = _linux_gpib_board_count()
         enumerated = transport.find_adapters()
         known = {_identity(board.info): name for name, board in self._boards.items()}
+        # Windows does not give the serial number of an adapter that is open, be it here.
+        known.update({('location', board.info.bus, board.info.address): name
+                      for name, board in self._boards.items() if board.busy and not board.gone})
         boards: Dict[str, _Board] = {}
         surplus: List[AdapterInfo] = []
         for info in enumerated:

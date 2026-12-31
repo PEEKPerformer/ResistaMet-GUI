@@ -1934,10 +1934,10 @@ measured codes", and the rows 0xf5-0xf8 of its table, now measured.
       for 0xfd. A message sent in the meantime was mostly never answered;
       sent again after the old replies, it was.
     With both handled in the attach (read what is there; listen up to 45 s,
-    dropping other replies; send the initialisation again after them) 30
-    kills in a row were followed by a working adapter: 23 of 25 in loops of
-    queries and writes after 0.2 to 1.5 s, the other two after 20 s; a read
-    under code 0xfc after 7.5 s, one under 0xfd after 40 s. A host that opens the adapter anew
+    dropping other replies; send the initialisation again after them) every
+    one of 80 kills was followed by a working adapter: in loops of queries
+    and writes after 0.2 to 1.5 s, twice after 20 s; after a read under
+    code 0xfc after 7.5 s, under 0xfd after 40 s. A host that opens the adapter anew
     does not say why a reply comes twice or a message is lost; the data
     toggles, which the host resets and the adapter does not, would do both,
     and were not looked at.

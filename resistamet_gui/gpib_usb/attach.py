@@ -36,7 +36,8 @@ logger = logging.getLogger(__name__.rpartition('.')[0] + '.controller')
 #: that waited for nothing was run twice by the adapter before it let go, each
 #: time for as long as its clock: 2 x 3.75 s for a VISA timeout of 3 s, 2 x 20 s
 #: for the 5 s that ResistaMet gives a reading. Why twice is not known. A sweep
-#: has a longer timeout, and is not waited for.
+#: has a longer timeout, and is not waited for. A stop is not looked at before the
+#: end: this program has switched nothing on by then.
 LEFTOVER_WAIT_S = 45.0
 #: Of these, at most, are read before the control requests are tried again.
 MAX_LEFTOVERS = 32
@@ -90,8 +91,8 @@ class _AttachMixin:
             if reply is None:
                 if ours is not None:
                     return link.raise_for_error(ours, 'register initialisation')
-                if short is not None:
-                    raise ProtocolError(short)
+                if short is not None and (asked_after or link.resync_pending):
+                    raise ProtocolError(short)      # asked twice, and it was not another program's answer
                 first, waited_s = waited_s == 0, waited_s + wait_s
                 if waited_s >= limit_s:
                     link.resync_pending = True

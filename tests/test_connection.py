@@ -154,6 +154,15 @@ class TestNoAdapter:
         assert (found.code, found.title) == ('no_adapter', title)
         assert step in found.next_step
 
+    def test_ni_visa_chosen_and_the_adapter_on_our_driver(self, bus, monkeypatch):
+        monkeypatch.setattr(connection.platform, 'system', lambda: 'Windows')
+        monkeypatch.setattr(connection.adapter_driver, 'adapters', lambda: [
+            GpibAdapter(instance_id='1', name='HS', driver='own', other_available=True)])
+        bus(listed=[SERIAL])
+        found = _failure(library='@ivi')
+        assert (found.code, found.title) == ('no_adapter', "The GPIB adapter is on ResistaMet's own driver")
+        assert 'Automatic' in found.next_step
+
     def test_a_serial_port_that_is_not_there(self, bus):
         bus(listed=['ASRL3::INSTR'])
         found = _failure(SERIAL)

@@ -312,6 +312,10 @@ def _no_adapter(s: _Subject) -> Tuple[str, str]:
     if s.system == 'Darwin' and s.attempt.visa_library != visa_backend.PY:
         return ("No GPIB adapter found",
                 "NI-VISA has no GPIB driver on a Mac: choose the pyvisa-py backend in Settings.")
+    if s.attempt.visa_library != visa_backend.PY and visa_backend.kind_of(s.attempt.rm) != 'py' \
+            and adapter_driver.is_there_one_on('own'):
+        return ("The GPIB adapter is on ResistaMet's own driver",
+                "Choose Automatic or pyvisa-py in Settings: NI-VISA cannot see it there.")
     if s.system == 'Windows' and visa_backend.kind_of(s.attempt.rm) == 'py':
         # The app brings pyvisa-py along, so that is what a PC without NI-VISA
         # has. It reaches an adapter on the app's own driver and no other.

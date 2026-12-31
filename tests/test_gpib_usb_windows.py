@@ -6,6 +6,7 @@ Windows 10 with a GPIB-USB-HS on 31 December 2026 (docs/bench_adapter.md).
 """
 import ctypes
 import logging
+import types
 
 import pytest
 
@@ -168,6 +169,10 @@ class TestGiveBack:
         assert w.give_back(HS) is False
         assert pc.service == ''
 
+    def test_one_that_is_on_nis_driver_is_not_touched(self, pc):
+        assert w.give_back(HS) is False
+        assert pc.calls == []
+
     def test_one_that_does_not_come_back_is_said(self, pc, monkeypatch):
         pc.service = 'WINUSB'
         monkeypatch.setattr(pc, 'CM_Reenumerate_DevNode', lambda *_args: None)
@@ -302,8 +307,41 @@ class TestTheApp:
 
         class InAnotherPort(Device):
             port_number = 3
+        monkeypatch.setattr(transport, '_import_usb', lambda: None)
+        monkeypatch.setattr(transport, '_serial_of', lambda _usb, _device: None)
         assert transport._on_winusb()(Device()) is False
         pc.service = 'WINUSB'
         # Told by its port, not opened: another program may have it open.
         assert transport._on_winusb()(Device()) is True
         assert transport._on_winusb()(InAnotherPort()) is False
+        # The same port number on two hubs, one adapter on each driver.
+        monkeypatch.setattr(w, 'adapters', lambda: pc.adapters() + [
+            w.WindowsAdapter(HS[:-1] + '9', 'NI GPIB-USB-HS', 'ni488k', True, port=2)])
+        assert transport._on_winusb()(Device()) is False            # NI's cannot be opened, so it has no number
+        monkeypatch.setattr(transport, '_serial_of', lambda _usb, _device: '01CEE482')
+        assert transport._on_winusb()(Device()) is True
+
+
+@pytest.mark.skipif(w.sys.platform != 'win32' or not w.is_administrator(), reason="asks Windows itself, as an administrator")
+class TestWindowsItself:
+    """On GitHub's Windows machines, without an adapter: a device that exists in this process only."""
+
+    @pytest.fixture
+    def device(self):
+        setup = w._windows().setup
+        setup.SetupDiCreateDeviceInfoW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.POINTER(w._Guid), ctypes.c_wchar_p,
+                                                   ctypes.c_void_p, ctypes.c_uint32, ctypes.POINTER(w._DevInfo)]
+        made = types.SimpleNamespace(devices=setup.SetupDiCreateDeviceInfoList(None, None),
+                                     device=w._DevInfo(size=ctypes.sizeof(w._DevInfo)))
+        usb_device = w._Guid(0x88BAE032, 0x5A81, 0x49F0, (ctypes.c_uint8 * 8)(*bytes.fromhex('BC3DA4FF138216D6')))
+        generate_id = 1
+        assert setup.SetupDiCreateDeviceInfoW(made.devices, 'RESISTAMETTEST', ctypes.byref(usb_device), None, None,
+                                              generate_id, ctypes.byref(made.device)), ctypes.get_last_error()
+        yield made
+        setup.SetupDiDestroyDeviceInfoList(made.devices)        # never registered, so nothing stays
+
+    def test_its_winusb_inf_has_what_is_chosen(self, device):
+        assert w._select_winusb(device).provider == 'Microsoft'
+
+    def test_the_usb_devices_can_be_listed(self):
+        assert all(w.is_ni_adapter(one.instance_id) for one in w.adapters())

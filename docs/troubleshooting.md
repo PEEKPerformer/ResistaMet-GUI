@@ -91,6 +91,10 @@ ResistaMet then reaches it through NI-VISA. Choose **Automatic** under **Setting
 
 Windows sees the adapter and has nothing that can use it. Press **Use this adapter** in **Settings ▸ Instrument**, or install NI's driver. [Which of the two](gpib.md#windows-without-nis-software)
 
+#### The GPIB adapter is on ResistaMet's own driver
+
+NI-VISA cannot see it there. Choose **Automatic** under **Settings ▸ Instrument ▸ More**, or [give the adapter back](gpib.md#windows-without-nis-software).
+
 #### Another program is using the adapter
 
 Its driver can only be changed while nothing has it open. Close NI MAX, LabVIEW and every other program that measures, then try again. ResistaMet itself can be the one, after it has measured through NI-VISA: start it again. Nothing was changed.

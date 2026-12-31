@@ -40,6 +40,7 @@ const MESSAGES = {
   "The chosen VISA library does not load": ["the-chosen-visa-library-does-not-load"],
   "The GPIB adapter has no driver": ["the-gpib-adapter-has-no-driver"],
   "The GPIB adapter is on NI's driver": ["the-gpib-adapter-is-on-nis-driver"],
+  "The GPIB adapter is on ResistaMet's own driver": ["the-gpib-adapter-is-on-resistamets-own-driver"],
   "Another program is using the adapter": ["another-program-is-using-the-adapter"],
   "No GPIB adapter found": ["no-gpib-adapter-found"],
   "There is no adapter GPIB1": ["there-is-no-adapter-gpib1"],
