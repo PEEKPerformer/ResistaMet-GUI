@@ -38,7 +38,9 @@ const WORDS = {
 const MESSAGES = {
   "No VISA library on this computer": ["no-visa-library-on-this-computer"],
   "The chosen VISA library does not load": ["the-chosen-visa-library-does-not-load"],
-  "NI-VISA is not installed": ["ni-visa-is-not-installed"],
+  "The GPIB adapter has no driver": ["the-gpib-adapter-has-no-driver"],
+  "The GPIB adapter is on NI's driver": ["the-gpib-adapter-is-on-nis-driver"],
+  "Another program is using the adapter": ["another-program-is-using-the-adapter"],
   "No GPIB adapter found": ["no-gpib-adapter-found"],
   "There is no adapter GPIB1": ["there-is-no-adapter-gpib1"],
   "The GPIB adapter did not open": ["the-gpib-adapter-did-not-open"],

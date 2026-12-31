@@ -25,7 +25,7 @@ test("an adapter without a driver is put to work with one button, and the bus is
   const asked = await withAdapter(page, "none");
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.openSettings("Instrument");
-  await expect(app.main).toContainText("Windows has no driver for it");
+  await expect(app.main).toContainText("The GPIB adapter has no driver");
   const listed = page.waitForRequest(/\/instruments\/resources/);
   await app.main.getByRole("button", { name: "Use this adapter" }).click();
   await listed;
@@ -35,11 +35,11 @@ test("an adapter without a driver is put to work with one button, and the bus is
 });
 
 test("a No to Windows' question changes nothing, and is said", async ({ app, page }) => {
-  await withAdapter(page, "none", { refuses: "Windows was not told Yes. Nothing was changed." });
+  await withAdapter(page, "none", { refuses: "Windows asked for an administrator, and nobody said Yes. Nothing was changed" });
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.openSettings("Instrument");
   await app.main.getByRole("button", { name: "Use this adapter" }).click();
-  await expect(app.main).toContainText("Nothing was changed.");
+  await expect(app.main).toContainText("Nothing was changed");
   await expect(app.main.getByRole("button", { name: "Use this adapter" })).toBeEnabled();
 });
 

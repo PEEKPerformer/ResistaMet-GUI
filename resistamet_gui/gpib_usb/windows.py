@@ -608,7 +608,7 @@ def as_administrator(command: List[str]) -> int:
             ole.CoUninitialize()
     if not done:
         if ctypes.get_last_error() == _ERROR_CANCELLED:
-            raise NotConfirmed("Windows asked for an administrator, and nobody said Yes", _ERROR_CANCELLED)
+            raise NotConfirmed("Windows asked for an administrator, and nobody said Yes. Nothing was changed", _ERROR_CANCELLED)
         raise _refused("asking for an administrator")
     try:
         if kernel.WaitForSingleObject(asked.process, _INFINITE) != _WAIT_OBJECT_0:

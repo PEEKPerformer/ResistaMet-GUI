@@ -6,16 +6,14 @@
 
 import { useState } from "react";
 import { useApi } from "../../app/AppContext";
-import { DocumentationLink } from "../../app/DocumentationLink";
 import { useKept } from "../../components/plot/useRemembered";
 import type { Mode } from "../../generated/settings";
-import { HELP } from "../../lib/documentation";
 import { MODE_LABEL } from "../../lib/fields";
 import { WIRING } from "../../lib/profileFields";
 import { sideOf, terminalsOf } from "../../lib/terminals";
 import { ApiError, reasonText } from "../../lib/apiError";
 import { Drawing, type Draw } from "../../frame";
-import type { ConnectionDiagnosis, InstrumentInfo, ScanReply, VisaBackend } from "../../generated/session";
+import type { InstrumentInfo, ScanReply, VisaBackend } from "../../generated/session";
 import { Plane } from "../../instrument/plane/Plane";
 import { identityOf } from "../../lib/idn";
 import { same } from "../../lib/overridesModel";
@@ -26,8 +24,8 @@ import { askInstrument, forgetInstrumentAsk, useInstrumentAsk } from "../../stat
 import { holdingStart } from "../../state/refusedText";
 import { useSession } from "../../state/session";
 import { Key, Notice, Reason, Segmented, TextField } from "../../ui";
-import { Adapter } from "./Adapter";
 import { useForm } from "./form";
+import { InTheWay } from "./InTheWay";
 import { Fact, Group, Section } from "./Section";
 import styles from "./settings.module.css";
 import { useAsk } from "./useAsk";
@@ -144,15 +142,12 @@ export function Instrument() {
         </div>
       </div>
 
-      {fault ? (
-        <Fault diagnosis={fault} />
-      ) : failed !== null ? (
+      <InTheWay diagnosis={fault ?? remark} held={held} onChanged={() => void scan()} />
+      {failed !== null && !fault ? (
         <Notice tone="attention" title="That did not work" action={<Key size="small" onClick={clear}>Close</Key>}>
           <p>{reasonText(failed)}</p>
         </Notice>
       ) : null}
-      {remark ? <Fault diagnosis={remark} /> : null}
-      <Adapter held={held} onChanged={() => void scan()} />
 
       {found || fault?.on_bus ? (
         <Group title="On the bus">
@@ -246,17 +241,6 @@ export function Instrument() {
 const reachOf =
   (limits: InstrumentInfo, hazardV: number): Draw =>
   (size) => <Plane face="small" {...size} limits={limits} ask={null} reported={{ source: false, limit: false }} output="off" reading={null} recent={null} hazardV={hazardV} />;
-
-export function Fault({ diagnosis }: { diagnosis: ConnectionDiagnosis }) {
-  return (
-    <Notice tone="attention" title={diagnosis.title}>
-      <p>
-        {diagnosis.next_step} <DocumentationLink place={HELP.notReached}>What to do</DocumentationLink>
-      </p>
-      {diagnosis.identity ? <p className={styles.quiet}>It answered: {diagnosis.identity}</p> : null}
-    </Notice>
-  );
-}
 
 function describeBackend({ kind, version, library }: VisaBackend): string {
   const name = kind === "ivi" ? "the vendor's VISA" : kind === "py" ? "pyvisa-py" : "an unknown VISA";

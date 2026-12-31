@@ -2,7 +2,7 @@
 title: "Install ResistaMet for the Keithley 2400: Windows, Mac, Linux"
 description: "Download and install ResistaMet for a Keithley 2400-series SourceMeter: Windows 10 and 11, Macs with Apple silicon, Linux, and the GPIB drivers."
 search:
-  boost: 4
+  boost: 4.4
 ---
 
 # Install ResistaMet

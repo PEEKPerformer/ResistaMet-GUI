@@ -8,4 +8,5 @@ export const DOCUMENTATION = "https://bfer.land/ResistaMet-GUI/";
 export const HELP = {
   outputLeftOn: "troubleshooting/#the-output-may-still-be-on",
   notReached: "troubleshooting/#what-a-failed-connection-says",
+  adapterDriver: "gpib/#windows-without-nis-software",
 } as const;
