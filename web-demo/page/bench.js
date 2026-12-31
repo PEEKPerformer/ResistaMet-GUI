@@ -42,6 +42,9 @@ const state = {
   hand: 0, strain: 0, deepest: 0, presses: 0, touched: false, pulledWhileOn: false, turnedDown: false, busy: false,
 };
 
+/** What can be put on the bench: the samples of the shelf, and the one for an agent. */
+const choices = () => document.querySelectorAll("#shelf button, #ask");
+
 function say(line) {
   if (line && $("caption").textContent !== line) $("caption").textContent = line;
 }
@@ -106,7 +109,7 @@ function clipIn(name) {
   const { about, link } = SAMPLES[name];
   $("about").replaceChildren(about);
   if (link) $("about").append(" ", Object.assign(document.createElement("a"), { textContent: link[0], href: link[1] }), ".");
-  for (const button of $("shelf").children) button.setAttribute("aria-pressed", String(button.dataset.sample === name));
+  for (const button of choices()) button.setAttribute("aria-pressed", String(button.dataset.sample === name));
   drawing.classList.remove("lifted");
   show();
 }
@@ -295,7 +298,7 @@ function runProgram() {
   async function change(name, again = false) {
     if (state.busy || (name === state.sample && !again)) return;
     state.busy = true;
-    for (const button of $("shelf").children) button.disabled = true;
+    for (const button of choices()) button.disabled = true;
     try {
       if (!state.plugged) turnPlug(true);
       if ((await ask("GET", "/session")).state !== "idle") {
@@ -306,7 +309,7 @@ function runProgram() {
       await prepare(name);
     } finally {
       state.busy = false;
-      for (const button of $("shelf").children) button.disabled = false;
+      for (const button of choices()) button.disabled = false;
     }
   }
 
@@ -551,7 +554,7 @@ function runProgram() {
         localStorage.removeItem("resistamet.cables");
         for (const key of ["resistamet.runs", "resistamet.failureSeen", "resistamet.warningsSeen"]) sessionStorage.removeItem(key);
         await prepare("foam");
-        for (const button of $("shelf").children) button.disabled = false;
+        for (const button of choices()) button.disabled = false;
       } catch (error) {
         console.error(error);
         say(LINES.failed);
@@ -559,13 +562,13 @@ function runProgram() {
     }
   });
 
-  for (const button of $("shelf").children) button.addEventListener("click", () => change(button.dataset.sample));
+  for (const button of choices()) button.addEventListener("click", () => change(button.dataset.sample));
   say(LINES.loading);
 }
 
 // --- the shelf --------------------------------------------------------------------
 
-const CROP = { foam: "26 192 180 100", resistor: "24 200 284 100", film: "52 166 240 240", square: "64 176 210 210", contact: "36 212 264 90", chip: "84 120 176 136" };
+const CROP = { foam: "26 192 180 100", resistor: "24 200 284 100", film: "52 166 240 240", square: "64 176 210 210", contact: "36 212 264 90" };
 for (const [name, { name: title, shelf = true }] of Object.entries(SAMPLES)) {
   if (!shelf) continue;
   const button = Object.assign(document.createElement("button"), { type: "button", disabled: true });

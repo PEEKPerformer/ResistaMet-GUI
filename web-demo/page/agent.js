@@ -170,7 +170,7 @@ export function conversation(sheet, { recorded, name, use, say, readings, next }
       if (gone) return;
       said[tool] = reached;
       const { text, no } = hears(reached.answer ?? {}, given);
-      heard.textContent = text;
+      heard.textContent = text || (counting ? `${readings()} readings` : "");
       step.className = no || reached.refused ? "no" : "done";
       if (reached.refused || (tool === "wait_for" && readings() < words.readings)) {
         // The recorded answer is about a run that went through.
@@ -181,8 +181,15 @@ export function conversation(sheet, { recorded, name, use, say, readings, next }
       }
     }
     await wait(still.matches ? 0 : 500);
-    await comes(reply, written(words.fit(answer, said)), follow, () => gone);
+    const blocks = written(words.fit(answer, said));
+    await comes(reply, blocks.slice(0, words.first), follow, () => gone);
     if (gone) return;
+    const more = Object.assign(make("button", "more", "Show the whole answer"), { type: "button" });
+    more.addEventListener("click", () => {
+      reading = true;
+      more.replaceWith(...blocks.slice(words.first));
+    });
+    reply.append(more);
     say(words.after);
     for (const [label, to] of words.next) offer(label, typeof to === "string" ? () => next(to) : null, to.href);
     // The result stands at the beginning of an answer.
