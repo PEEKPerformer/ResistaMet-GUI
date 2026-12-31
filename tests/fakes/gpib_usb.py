@@ -290,7 +290,7 @@ def attach_script(take_control_error: int = 5) -> List[Tuple[Any, ...]]:
     return [
         ('ctrl', (0x41, 0, 0, 16), SERIAL_REPLY),
         ('ctrl', (0x40, 0, 0, 16), READY),
-        ('out', p.register_write_message(t.register_init_writes())), ('in', regwrite_reply(26), 16),
+        ('out', p.register_write_message(t.register_init_writes())), ('in', regwrite_reply(26), DRAIN_LENGTH),
         ('out', p.interface_clear_message()), ('in', status_reply(0x0F), 12),
         ('out', p.register_write_message([t.REN_ON_WRITE])), ('in', regwrite_reply(1), 16),
         ('out', p.take_control_message(True)), ('in', status_reply(0x01, error=take_control_error), 12),

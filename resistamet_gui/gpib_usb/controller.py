@@ -182,7 +182,7 @@ from .attach import _AttachMixin
 # The constants of the mixins are re-exported: callers import them from here.
 from .link import (BUS_MIN_RATE_BPS, DEFAULT_INFINITE_WAIT_S, DRAIN_WAIT_S,  # noqa: F401
                    RECOVERY_WAIT_S, SHORT_WAIT_S, AdapterLink)
-from .protocol import AdapterGone, AdapterNotReady, GpibError, NoReply, ProtocolError, StatusBlock
+from .protocol import AdapterGone, AdapterNotReady, GpibError, ProtocolError, StatusBlock
 from .srq import SRQ_WAIT_SLICE_S, _SrqMixin
 from .transfers import (ADAPTER_OUT_BUFFER_BYTES, FRAMED_READ_MAX_BYTES, RAW_READ_MIN_BYTES,  # noqa: F401
                         RAW_READ_SLICE_S, RAW_REPLY_POLL_S, RAW_WRITE_MIN_BYTES, _TransferMixin)
@@ -327,17 +327,8 @@ class Controller(_AttachMixin, _SrqMixin, _TransferMixin):
                 self.serial_number = self._usb_b_serial()           # step 3 (USB-B)
             # Step 4 (monitor mask 0x0000) skipped: the interrupt endpoint is not used.
             # Own secondary addressing stays disabled (rows 20-22 of §2.6).
-            try:
-                self._link.register_write(                          # step 5
-                    t.register_init_writes(self._own_address, system_controller, self._t1_ns),
-                    'register initialisation')
-            except NoReply as exc:
-                # Seen on the bench (§8.17): a hung adapter answers every control
-                # request, swallows bulk messages until its FIFO fills and never
-                # replies. A USB reset does not clear it; only a power cycle does.
-                # Once its FIFO is full the message is not taken at all, which
-                # ``AdapterLink.send`` reports the same way.
-                raise self._link.hung('accepted the initialisation message but never replied') from exc
+            self._initialise(                                       # step 5
+                t.register_init_writes(self._own_address, system_controller, self._t1_ns))
             # Step 6 (monitor mask 0x10ff) skipped for the same reason.
             if system_controller:                                   # step 7
                 self._interface_clear()

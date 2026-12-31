@@ -28,7 +28,7 @@ class TestFaults:
             controller.write(22, b'A', timeout_s=3.0)
         assert controller.write(22, b'A', timeout_s=3.0) == 1
         transport.assert_done()
-        drain = [tm for kind, length, tm in transport.timeouts if kind == 'in' and length == DRAIN_LENGTH]
+        drain = [tm for kind, length, tm in transport.timeouts if (kind, length) == ('in', DRAIN_LENGTH) and tm < 1000]
         assert drain == [int(DRAIN_WAIT_S * 1000)]
         assert not [kind for kind, _, _ in transport.timeouts if kind == 'raw_in']
 
@@ -164,8 +164,8 @@ class TestFaults:
         transport.assert_done()
 
     def test_fault_during_the_reattach_drains_exactly_once_more(self):
-        bad_init = attach_script()[:4]
-        bad_init[3] = ('in', regwrite_reply(20), 16)               # malformed mid-attach
+        bad_init = attach_script()[:6]
+        bad_init[5] = ('in', h('0f 00'), 12)                       # malformed mid-attach
         controller, transport = attached([
             ('out', p.command_message(b'\x14', T3S)), ('in', h('0c 00'), 12),
             STOP, ('in', TransportTimeout('drained'), DRAIN_LENGTH),
@@ -220,7 +220,7 @@ class TestStaleReplyAfterAUsbFault:
             controller.command(b'\x14', timeout_s=3.0)
         assert controller.command(b'\x14', timeout_s=3.0) == 1
         transport.assert_done()
-        drain = [tm for kind, length, tm in transport.timeouts if kind == 'in' and length == DRAIN_LENGTH]
+        drain = [tm for kind, length, tm in transport.timeouts if (kind, length) == ('in', DRAIN_LENGTH) and tm < 1000]
         assert drain == [int(DRAIN_WAIT_S * 1000)]
 
     def test_a_stop_request_that_fails_is_a_fault(self):
@@ -246,7 +246,7 @@ class TestStaleReplyAfterAUsbFault:
         ])
         with pytest.raises(AdapterNotReady) as info:
             controller.command(b'\x14', timeout_s=3.0)
-        assert 'the adapter is hung. Unplug it and plug it back in.' in str(info.value)
+        assert 'Unplug it and plug it back in, or wait a minute.' in str(info.value)
         assert controller.command(b'\x14', timeout_s=3.0) == 1
         transport.assert_done()
 
@@ -256,7 +256,7 @@ class TestStaleReplyAfterAUsbFault:
         ])
         with pytest.raises(AdapterNotReady) as info:
             controller.read_raw(20480, timeout_s=3.0)
-        assert 'hung' in str(info.value)
+        assert 'the adapter hangs' in str(info.value)
         transport.assert_done()
 
     def test_a_write_whose_data_the_bus_does_not_take_stays_a_transfer_timeout(self):
@@ -297,7 +297,7 @@ class TestStaleReplyAfterAUsbFault:
         transport.assert_done()
 
     def test_a_usb_error_during_the_reattach_drains_once_more(self):
-        failed_attach = attach_script()[:3] + [('in', TransportError('EIO again'), 16)]
+        failed_attach = attach_script()[:3] + [('in', TransportError('EIO again'), DRAIN_LENGTH)]
         controller, transport = attached([
             ('out', p.command_message(b'\x14', T3S)), ('in', TransportError('EIO')),
         ] + CLEAR_HALTS + [STOP, ('in', status_reply(0x0C), DRAIN_LENGTH)] + failed_attach

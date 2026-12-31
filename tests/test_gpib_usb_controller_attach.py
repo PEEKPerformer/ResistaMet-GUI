@@ -5,12 +5,78 @@ import pytest
 
 from resistamet_gui.gpib_usb import protocol as p
 from resistamet_gui.gpib_usb import tables as t
-from resistamet_gui.gpib_usb.controller import IFC_SETTLE_S, PARSE_S, RECOVERY_WAIT_S, Controller
+from resistamet_gui.gpib_usb.attach import LEFTOVER_WAIT_S
+from resistamet_gui.gpib_usb.controller import IFC_SETTLE_S, PARSE_S, SHORT_WAIT_S, Controller
 from resistamet_gui.gpib_usb.protocol import AdapterNotReady, GpibError, ProtocolError
 from resistamet_gui.gpib_usb.transport import TransportTimeout
 from tests.fakes.gpib_usb import (DRAIN_LENGTH, NOT_READY, READY, SERIAL_REPLY, SHORT_MS, STOP, T3S,
                                   ScriptedTransport, address_listener, attach_script, attached, h,
                                   regread_reply, regwrite_reply, status_reply)
+
+
+class TestWhatAKilledProgramLeaves:
+    """GPIB-USB-HS 01CEE482 with a 2400, 31 December 2026: programs ended by the system in
+    the middle of a transfer. The old answers are those the adapter gave."""
+
+    INIT = ('out', p.register_write_message(t.register_init_writes()))
+    OURS = ('in', regwrite_reply(26), DRAIN_LENGTH)
+    #: The end of a read that waited for nothing: error 10, no data.
+    OLD_READ = ('in', h('38 00 20 0a 00 fc ff ff e0 1e 00 00 04 00 00 00'), DRAIN_LENGTH)
+    NOTHING = ('in', TransportTimeout('nothing'), DRAIN_LENGTH)
+
+    @staticmethod
+    def _attach(before_ifc):
+        transport = ScriptedTransport(before_ifc)
+        controller = Controller(transport, t.PID_HS, sleep=lambda s: None)
+        return controller, transport
+
+    def _works(self, first, init):
+        controller, transport = self._attach(first + init + attach_script()[4:])
+        controller.attach()
+        transport.assert_done()
+        return transport
+
+    def test_an_unread_answer_blocks_the_control_requests_until_it_is_read(self):
+        blocked = ('ctrl', (0x41, 0, 0, 16), TransportTimeout('blocked'))
+        unread = ('in', b'\x37' * 112, DRAIN_LENGTH)
+        self._works([blocked, unread, self.NOTHING] + attach_script()[:2], [self.INIT, self.OURS])
+
+    def test_an_old_read_is_waited_for_and_what_was_sent_meanwhile_is_sent_again(self):
+        self._works(attach_script()[:2], [
+            self.INIT, self.NOTHING, self.NOTHING, self.OLD_READ, self.NOTHING,
+            self.INIT, self.OURS, self.NOTHING])
+
+    def test_a_full_buffer_is_offered_the_message_again(self):
+        full = (*self.INIT, TransportTimeout('NAKed'))
+        self._works(attach_script()[:2], [full, self.OLD_READ, self.INIT, self.OURS, self.NOTHING])
+
+    def test_the_answer_to_an_attach_that_gave_up_is_not_ours(self):
+        # The same bytes; the one that comes last is the answer to this message.
+        transport = self._works(attach_script()[:2], [
+            self.INIT, self.NOTHING, self.OURS, self.OURS, self.NOTHING])
+        assert transport.sent.count(self.INIT[1]) == 1
+
+    def test_an_adapter_that_never_answers_is_reported_with_the_remedy(self):
+        # §8.17: control requests answered, messages taken, no reply ever.
+        rounds = int(LEFTOVER_WAIT_S / SHORT_WAIT_S + 0.5)
+        controller, transport = self._attach(attach_script()[:2] + [self.INIT] + [self.NOTHING] * rounds)
+        with pytest.raises(AdapterNotReady, match='Unplug it and plug it back in, or wait a minute'):
+            controller.attach()
+        transport.assert_done()
+
+    def test_an_adapter_that_takes_nothing_is_reported_the_same_way(self):
+        # §8.17: once about 4 KB are queued it NAKs every packet.
+        full = (*self.INIT, TransportTimeout('NAKed'))
+        rounds = int(LEFTOVER_WAIT_S / SHORT_WAIT_S + 0.5)
+        controller, transport = self._attach(attach_script()[:2] + [full] + [self.NOTHING, full] * rounds)
+        with pytest.raises(AdapterNotReady, match='Unplug it'):
+            controller.attach()
+
+    def test_a_refused_initialisation_is_its_own_error(self):
+        controller, transport = self._attach(attach_script()[:2] + [
+            self.INIT, ('in', regwrite_reply(3, error=4), DRAIN_LENGTH)])
+        with pytest.raises(GpibError):
+            controller.attach()
 
 
 class TestAttach:
@@ -69,35 +135,6 @@ class TestAttach:
         controller.interface_clear()
         assert naps == [IFC_SETTLE_S, IFC_SETTLE_S]
 
-    def test_hung_adapter_is_reported_with_the_replug_message(self):
-        # Seen on the bench: control requests answered, init accepted, no bulk reply ever.
-        script = attach_script()[:3] + [
-            ('in', TransportTimeout('no reply'), 16),
-            STOP,
-            ('in', TransportTimeout('still no reply'), 16),
-        ]
-        transport = ScriptedTransport(script)
-        controller = Controller(transport, t.PID_HS, sleep=lambda s: None)
-        with pytest.raises(AdapterNotReady) as info:
-            controller.attach()
-        assert 'Unplug' in str(info.value)
-        transport.assert_done()
-        assert [tm for kind, _, tm in transport.timeouts if kind == 'in'] == [SHORT_MS, int(RECOVERY_WAIT_S * 1000)]
-
-    def test_a_hung_adapter_whose_fifo_is_full_is_reported_with_the_replug_message_too(self):
-        # §8.17: once about 4 KB are queued the adapter NAKs every packet, so the initialisation
-        # message itself is not taken. That was a bare TransportTimeout.
-        script = attach_script()[:2] + [
-            ('out', p.register_write_message(t.register_init_writes()), TransportTimeout('NAKed')),
-        ]
-        transport = ScriptedTransport(script)
-        controller = Controller(transport, t.PID_HS, sleep=lambda s: None)
-        with pytest.raises(AdapterNotReady) as info:
-            controller.attach()
-        assert 'the adapter is hung. Unplug it and plug it back in.' in str(info.value)
-        assert isinstance(info.value.__cause__, TransportTimeout)
-        transport.assert_done()
-
     def test_never_ready_raises_after_50_polls(self):
         script = [('ctrl', (0x41, 0, 0, 16), SERIAL_REPLY)]
         script += [('ctrl', (0x40, 0, 0, 16), NOT_READY)] * 50
@@ -114,14 +151,13 @@ class TestAttach:
             controller.attach()
 
     def test_register_init_must_complete_26_writes(self):
-        script = attach_script()[:4]
-        script[3] = ('in', regwrite_reply(24), 16)
-        script += [STOP, ('in', TransportTimeout('drained'), DRAIN_LENGTH)]  # §8.2 resync
-        transport = ScriptedTransport(script)
-        controller = Controller(transport, t.PID_HS, sleep=lambda s: None)
-        with pytest.raises(ProtocolError):
+        # 24 of 26 is no answer to this message; the error names what came instead.
+        rounds = int(LEFTOVER_WAIT_S / SHORT_WAIT_S + 0.5)
+        nothing = ('in', TransportTimeout('nothing'), DRAIN_LENGTH)
+        script = attach_script()[:3] + [('in', regwrite_reply(24), DRAIN_LENGTH), nothing, attach_script()[2]]
+        controller = Controller(ScriptedTransport(script + [nothing] * (rounds - 1)), t.PID_HS, sleep=lambda s: None)
+        with pytest.raises(AdapterNotReady, match='last answer: 0901'):
             controller.attach()
-        transport.assert_done()
 
     def test_take_control_error_5_is_tolerated_but_error_3_is_not(self):
         attached([])  # error 5 scripted by default

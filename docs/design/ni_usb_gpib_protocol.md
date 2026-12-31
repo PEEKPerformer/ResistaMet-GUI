@@ -1915,7 +1915,32 @@ measured codes", and the rows 0xf5-0xf8 of its table, now measured.
     Unplugging and replugging the adapter fixed it at once. A driver
     should treat "the initialisation message was accepted but no reply
     arrived within 2 s, nor after a stop request" as this condition and
-    tell the user to power-cycle the adapter.
+    tell the user to power-cycle the adapter. (Superseded by 17a for an
+    adapter whose program was killed.)
+17a. **What a killed program leaves** **[bench]**. GPIB-USB-HS 01CEE482
+    with a 2400 on Windows 10 (WinUSB, libusb 1.0.30), 2026-12-31; programs
+    ended by the system in the middle of a transfer. Two states, neither
+    of which needs the adapter unplugged:
+    - *An answer that nobody read.* Killed in a loop of queries. Control
+      request 0x41 times out. Reading 0x84 (12, 16 or 112 bytes) frees the
+      adapter at once.
+    - *An order still under way.* Killed in a read (0x0a) of an instrument
+      with nothing to say. Control requests are answered; the stop request
+      gives `20 00 20 00 00 fc 00 00` and stops nothing; one or two bulk OUT
+      messages are taken, and no reply comes. The adapter goes on until its
+      device timeout expires, then sends the old reply
+      (`38 00 20 0a 00 fc ff ff e0 1e 00 00 04 00 00 00`) on 0x84, mostly
+      twice, one device timeout apart: 2 x 3.75 s for code 0xfc, 2 x 20 s
+      for 0xfd. A message sent in the meantime was mostly never answered;
+      sent again after the old replies, it was.
+    With both handled in the attach (read what is there; listen up to 45 s,
+    dropping other replies; send the initialisation again after them) 30
+    kills in a row were followed by a working adapter: 23 of 25 in loops of
+    queries and writes after 0.2 to 1.5 s, the other two after 20 s; a read
+    under code 0xfc after 7.5 s, one under 0xfd after 40 s. A host that opens the adapter anew
+    does not say why a reply comes twice or a message is lost; the data
+    toggles, which the host resets and the adapter does not, would do both,
+    and were not looked at.
 18. **Settle after IFC / REN before the first addressed command**
     **[bench]**. Observed
     on GPIB-USB-HS 01CEE482 with a Keithley 2400 at PAD 3, 2026-09-18: with

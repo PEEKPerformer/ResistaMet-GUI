@@ -155,7 +155,7 @@ The app sees only version 2. **Close version 1, KickStart and LabVIEW yourself.*
 
 ### The NI GPIB-USB adapter stops answering
 
-On a Mac or Linux. The window says **The GPIB adapter did not open**, the log *the adapter is hung*. Unplug it from USB and plug it back in. Nothing else helps.
+With the app's own driver. The window says **The GPIB adapter did not open**, the log *the adapter hangs, or is busy with the last order of a program that was ended*. After a crash it lets go by itself, at the latest after a minute: try again. If that does not help, unplug it from USB and plug it back in.
 
 <a id="a-timeout-takes-about-20-s-although-5-s-was-asked"></a>
 

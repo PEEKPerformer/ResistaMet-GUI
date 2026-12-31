@@ -1,14 +1,30 @@
-"""The model-specific steps 2 and 3 of the attach sequence (§2.8), part of ``Controller``.
+"""Steps 2, 3 and 5 of the attach sequence (§2.8), part of ``Controller``.
 
 The readiness poll and serial-number query of the HS family, the extra
-requests of the HS+, and the USB-B's serial number read from registers.
-``Controller.attach`` calls them in order; ``Controller`` inherits them
-from ``_AttachMixin``, which has no state of its own.
+requests of the HS+, the USB-B's serial number read from registers, and the
+register initialisation. ``Controller.attach`` calls them in order;
+``Controller`` inherits them from ``_AttachMixin``, which has no state of
+its own.
+
+**What a program that was killed leaves behind** (§8.17a, bench of
+2026-12-31). The adapter goes on with the order it was given, whoever gave it:
+
+* An answer nobody has read blocks it: control requests time out. Once the
+  answer has been read it works.
+* A read that waits for an instrument goes on until the adapter's own clock
+  ends it (20 s for a VISA timeout of 5 s). Until then it takes a message or
+  two and answers none. Then the old answer comes, and what it took in the
+  meantime is mostly lost: 4 of 4 initialisations were never answered.
+
+So the attach reads what lies there, listens through the old order and asks
+again after it, instead of taking the adapter for dead.
 """
 import logging
+from typing import Optional, Sequence, Tuple
 
 from . import protocol as p
 from . import tables as t
+from .link import DRAIN_WAIT_S, SHORT_WAIT_S
 from .protocol import AdapterNotReady, ProtocolError
 from .transport import TransportTimeout
 
@@ -16,11 +32,100 @@ from .transport import TransportTimeout
 logger = logging.getLogger(__name__.rpartition('.')[0] + '.controller')
 
 
+#: How long the attach listens for the end of an order of another program. A read
+#: that waited for nothing was run twice by the adapter before it let go, each
+#: time for as long as its clock: 2 x 3.75 s for a VISA timeout of 3 s, 2 x 20 s
+#: for the 5 s that ResistaMet gives a reading. Why twice is not known. A sweep
+#: has a longer timeout, and is not waited for.
+LEFTOVER_WAIT_S = 45.0
+#: Of these, at most, are read before the control requests are tried again.
+MAX_LEFTOVERS = 32
+
+
 class _AttachMixin:
-    """Steps 2 and 3 of ``Controller.attach`` (see the module docstring)."""
+    """Steps 2, 3 and 5 of ``Controller.attach`` (see the module docstring)."""
+
+    def _read_leftover(self, wait_s: float) -> Optional[bytes]:
+        """The next reply on the primary IN, whatever it answers; None when none comes."""
+        size = p.read_reply_buffer_size(p.MAX_TRANSFER_BYTES, self._link.transport.max_packet_size)
+        try:
+            return self._link.transport.bulk_in(size, int(wait_s * 1000))
+        except TransportTimeout:
+            return None
+
+    def _first_control(self) -> bytes:
+        """The serial-number query, after the unread answer that may stand in its way."""
+        try:
+            return self._link.control(t.SERIAL_NUMBER_QUERY)
+        except TransportTimeout:
+            for _ in range(MAX_LEFTOVERS):
+                left = self._read_leftover(DRAIN_WAIT_S)
+                if left is None:
+                    break
+                logger.info('%s: an answer to another program was still there (%d bytes): read and dropped',
+                            self._link.model.name, len(left))
+            return self._link.control(t.SERIAL_NUMBER_QUERY)
+
+    def _initialise(self, writes: Sequence[Tuple[int, int, int]]) -> None:
+        """Step 5: the register writes, past what another program left (module docstring).
+
+        An adapter with nothing left over answers at once, and this is one
+        exchange. Otherwise every reply that is not the one asked for is
+        dropped, for as long as ``LEFTOVER_WAIT_S``. A program that failed to
+        attach may have left the answer to this very message, so after any
+        delay a look is taken for another one behind it: the last one counts.
+        """
+        link, message = self._link, p.register_write_message(writes)
+        taken = self._offer(message)
+        waited_s, dropped, asked_after, ours, last = 0.0, 0, 0, None, ''
+        while True:
+            wait_s = DRAIN_WAIT_S if ours is not None else SHORT_WAIT_S
+            reply = self._read_leftover(wait_s)
+            if reply is None:
+                if ours is not None:
+                    return link.raise_for_error(ours, 'register initialisation')
+                waited_s += wait_s
+                if waited_s >= LEFTOVER_WAIT_S:
+                    link.resync_pending = True
+                    raise link.hung('did not answer the initialisation within %.0f s%s' % (
+                        waited_s, ' (last answer: %s)' % last if last else ''))
+                if waited_s == wait_s:
+                    logger.info('%s: busy, probably with the last order of a program that was ended; waiting for it',
+                                link.model.name)
+                if dropped > asked_after:
+                    # The old order has ended, and what was sent during it is lost.
+                    asked_after, taken = dropped, False
+            else:
+                if ours is not None:
+                    dropped += 1
+                ours = self._answers_initialisation(reply, len(writes)) if taken else None
+                if ours is None:
+                    dropped, last = dropped + 1, reply[:16].hex()
+                    logger.info('%s: dropped an answer to another program: %s', link.model.name, last)
+                elif not waited_s and not dropped:
+                    return link.raise_for_error(ours, 'register initialisation')
+            if not taken:
+                taken = self._offer(message)
+
+    def _offer(self, message: bytes) -> bool:
+        """Whether the adapter took the message; it takes none while its buffer is full."""
+        try:
+            self._link.transport.bulk_out(message, int(SHORT_WAIT_S * 1000))
+        except TransportTimeout:
+            return False
+        return True
+
+    @staticmethod
+    def _answers_initialisation(reply: bytes, count: int) -> Optional[p.StatusBlock]:
+        """The status of a reply to ``count`` register writes; None for any other reply."""
+        try:
+            status, completed = p.parse_register_write_reply(reply)
+        except ProtocolError:
+            return None
+        return status if status.id == p.OP_REGISTER_WRITE and (completed == count or status.error) else None
 
     def _readiness_poll(self) -> None:
-        reply = self._link.control(t.SERIAL_NUMBER_QUERY)
+        reply = self._first_control()
         try:
             self.serial_number = p.parse_serial_number(reply)
         except ProtocolError as exc:
