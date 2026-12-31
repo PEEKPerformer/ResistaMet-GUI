@@ -110,10 +110,15 @@ class TransportAccessDenied(TransportError):
     """
 
 
+class TransportInUse(TransportError):
+    """Another program has the adapter open. Plugging it out would take it away from that program."""
+
+
 #: libusb's code for access denied. The libusb-1.0 backend raises it as
 #: ``USBError('Access denied (insufficient permissions)', -3, EACCES)``; the
 #: libusb-0.1 backend passes -EACCES as the backend code and no errno.
 LIBUSB_ERROR_ACCESS = -3
+LIBUSB_ERROR_BUSY = -6
 
 
 def _is_stall(exc: Exception) -> bool:
@@ -131,19 +136,24 @@ def _is_access_denied(exc: Exception) -> bool:
             or getattr(exc, 'backend_error_code', None) in (LIBUSB_ERROR_ACCESS, -errno.EACCES))
 
 
-def _access_denied_message(device: Any, interface: int, exc: Exception) -> str:
-    """What to tell the user when the claim is refused: the cause, and on Linux the remedy."""
-    if sys.platform.startswith('linux'):
-        group = access_group(device)
-        if group is not None:
-            return ('cannot open the adapter: its USB device node %s belongs to the group %s, and this '
-                    'account is not in it (%s). Add it (sudo usermod -aG %s "$USER"), then log out and '
-                    'in again' % (_device_node(device), group, exc, group))
-        return ('cannot open the adapter: no permission on its USB device node %s (%s). Install the '
-                'udev rule in resistamet_gui/gpib_usb/README.md ("Linux"), reload the rules and '
-                'replug the adapter' % (_device_node(device) or 'under /dev/bus/usb', exc))
-    return ('cannot claim interface %d: the operating system denied access to the adapter (%s); '
-            'another program may have it open' % (interface, exc))
+def _is_in_use(exc: Exception) -> bool:
+    """Whether another program has the device. Linux says busy; Windows and macOS say access
+    denied, where no permission stands between a program and a USB device."""
+    return (getattr(exc, 'errno', None) == errno.EBUSY
+            or getattr(exc, 'backend_error_code', None) in (LIBUSB_ERROR_BUSY, -errno.EBUSY)
+            or (_is_access_denied(exc) and not sys.platform.startswith('linux')))
+
+
+def _access_denied_message(device: Any, exc: Exception) -> str:
+    """What to tell the user when Linux refuses the claim: the cause and the remedy."""
+    group = access_group(device)
+    if group is not None:
+        return ('cannot open the adapter: its USB device node %s belongs to the group %s, and this '
+                'account is not in it (%s). Add it (sudo usermod -aG %s "$USER"), then log out and '
+                'in again' % (_device_node(device), group, exc, group))
+    return ('cannot open the adapter: no permission on its USB device node %s (%s). Install the '
+            'udev rule in resistamet_gui/gpib_usb/README.md ("Linux"), reload the rules and '
+            'replug the adapter' % (_device_node(device) or 'under /dev/bus/usb', exc))
 
 
 def _device_node(device: Any) -> Optional[str]:
@@ -178,7 +188,7 @@ def access_refusal(info: 'AdapterInfo') -> Optional[str]:
     if not sys.platform.startswith('linux') or node is None or not os.path.exists(node) \
             or os.access(node, os.R_OK | os.W_OK):
         return None
-    return _access_denied_message(info, 0, PermissionError(errno.EACCES, os.strerror(errno.EACCES)))
+    return _access_denied_message(info, PermissionError(errno.EACCES, os.strerror(errno.EACCES)))
 
 
 def _carrying_codes(error: TransportError, exc: Exception) -> TransportError:
@@ -341,11 +351,12 @@ def find_adapters() -> List[AdapterInfo]:
     if usb is None or backend is None:
         return []
     found: List[AdapterInfo] = []
+    reachable = _on_winusb()
     try:
         devices = usb.core.find(find_all=True, backend=backend, idVendor=t.VENDOR_ID)
         for device in devices:
             model = t.MODELS.get(device.idProduct)
-            if model is None:
+            if model is None or not (reachable is None or reachable(device)):
                 continue
             found.append(AdapterInfo(
                 model=model.name,
@@ -366,6 +377,21 @@ def find_adapters() -> List[AdapterInfo]:
         logger.debug('USB enumeration failed: %s', exc)
     found.sort(key=lambda info: (info.bus, info.address))
     return found
+
+
+def _on_winusb() -> Optional[Callable[[Any], bool]]:
+    """On Windows, whether a device is on WinUSB; None elsewhere, where it is not asked.
+
+    libusb lists every device, also those on NI's driver, which it cannot
+    open. Such an adapter is NI-VISA's. The device is told by its model and
+    the port it is in, for which it need not be opened: one that another
+    program has open is still an adapter that is there.
+    """
+    if sys.platform != 'win32':
+        return None
+    from . import windows
+    ours = {(one.product_id, one.port) for one in windows.adapters() if one.on_winusb}
+    return lambda device: (device.idProduct, device.port_number) in ours
 
 
 def _serial_of(usb: Any, device: Any) -> Optional[str]:
@@ -434,8 +460,11 @@ class PyUsbTransport:
             usb.util.claim_interface(device, interface)
         except usb.core.USBError as exc:
             _dispose(usb, device)
-            if _is_access_denied(exc):
-                error: TransportError = TransportAccessDenied(_access_denied_message(device, interface, exc))
+            error: TransportError
+            if _is_in_use(exc):
+                error = TransportInUse('another program has the adapter open (interface %d: %s)' % (interface, exc))
+            elif _is_access_denied(exc):
+                error = TransportAccessDenied(_access_denied_message(device, exc))
             else:
                 kind = TransportGone if _is_gone(exc) else TransportError
                 error = kind('cannot claim interface %d: %s' % (interface, exc))

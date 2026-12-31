@@ -58,7 +58,7 @@ keeps the framed paths.
 |---|---|
 | macOS | Run on hardware (above) |
 | Linux | Run in an Ubuntu 26.04 arm64 virtual machine with the adapter passed through, 2026-09-23 (spec §10.11): the timeout expiries, NI's instructions and the service-request push came out as on macOS. Not run on a Linux machine of its own. See [Linux](#linux). |
-| Windows | Out of scope. NI-488.2 owns the device there; use NI-VISA. |
+| Windows | Run on Windows 10 with a GPIB-USB-HS and a 2400, 2026-12-31 ([results](../../docs/bench_adapter.md)). The adapter has to be on WinUSB, Microsoft's own driver, which `windows.py` puts it on and takes it off again. One that is on NI's driver is not seen here: use NI-VISA. Not tried with another adapter, nor on Windows 11. |
 
 **Operations.** On `GPIB<n>::<pad>[::<sad>]::INSTR`: read, write, device
 clear, trigger, serial poll, the REN line operations, timeouts and the

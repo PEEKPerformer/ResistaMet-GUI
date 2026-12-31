@@ -64,7 +64,7 @@ from . import tables as t
 from .boards import BoardRegistry
 from .controller import Controller
 from .protocol import AdapterGone, GpibError, GpibTimeout, NoListener
-from .transport import TransportAccessDenied, TransportError
+from .transport import TransportAccessDenied, TransportError, TransportInUse
 
 logger = logging.getLogger(__name__)
 
@@ -206,6 +206,9 @@ class NiUsbGpibSession(Session):
         except TransportAccessDenied as exc:
             logger.warning('GPIB%s: cannot open adapter: %s', self.parsed.board, exc)
             raise AccessDeniedError(str(exc)) from exc
+        except TransportInUse as exc:
+            logger.warning('GPIB%s: cannot open adapter: %s', self.parsed.board, exc)
+            raise OpenError(StatusCode.error_resource_busy)
         except Exception as exc:  # noqa: BLE001 - pyvisa expects an OpenError, whatever the USB stack threw
             logger.warning('GPIB%s: cannot open adapter: %s', self.parsed.board, exc)
             raise OpenError(StatusCode.error_system_error)

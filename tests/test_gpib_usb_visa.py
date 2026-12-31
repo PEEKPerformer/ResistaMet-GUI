@@ -26,7 +26,7 @@ from resistamet_gui.gpib_usb import controller as controller_module
 from resistamet_gui.gpib_usb import transport, visa_session
 from resistamet_gui.gpib_usb import boards
 from resistamet_gui.gpib_usb.boards import BoardRegistry
-from resistamet_gui.gpib_usb.transport import AdapterInfo, TransportAccessDenied, TransportError
+from resistamet_gui.gpib_usb.transport import AdapterInfo, TransportAccessDenied, TransportError, TransportInUse
 from resistamet_gui.gpib_usb.visa_session import GPIB_INSTR, NiUsbGpibDispatch
 from tests.fakes.gpib_usb import FakeClock, FakeInstrument, SimulatedAdapter, fake_adapter_info, h
 from tests.fakes.gpib_usb_visa import (Sentinel, enumeration, ni_instructions,  # noqa: F401
@@ -743,7 +743,7 @@ class TestDispatch:
         # "Unknown system error", and nothing else.
         def refused(info):
             raise TransportAccessDenied(transport._access_denied_message(
-                types.SimpleNamespace(bus=1, address=4), 0, OSError(13, 'Access denied (insufficient permissions)')))
+                types.SimpleNamespace(bus=1, address=4), OSError(13, 'Access denied (insufficient permissions)')))
         monkeypatch.setattr(sys, 'platform', 'linux')
         monkeypatch.setattr(visa_session, '_REGISTRY', BoardRegistry(open_transport=refused, first_board=0))
         with pytest.raises(pyvisa.errors.VisaIOError) as info:
@@ -754,6 +754,16 @@ class TestDispatch:
         assert 'no permission on its USB device node /dev/bus/usb/001/004' in message
         assert 'udev rule' in message and 'README' in message
         assert visa_session.registry()._boards['0'].sessions == 0   # nothing left counted open
+
+    def test_an_adapter_of_another_program_is_busy_when_opened_and_when_listed(self, rm, monkeypatch, adapter):
+        def taken(info):
+            raise TransportInUse('another program has the adapter open')
+        monkeypatch.setattr(visa_session, '_REGISTRY', BoardRegistry(open_transport=taken, first_board=0))
+        with pytest.raises(pyvisa.errors.VisaIOError) as info:
+            rm.open_resource('GPIB0::24::INSTR')
+        assert info.value.error_code == StatusCode.error_resource_busy
+        assert not [name for name in rm.list_resources() if name.startswith('GPIB0')]
+        assert visa_session.registry().in_use('0')
 
     def test_attach_failure_closes_the_transport(self, rm, monkeypatch, adapter):
         broken_sim = SimulatedAdapter({}, serial_reply=h('00 00 00 00 00'))

@@ -4,7 +4,9 @@ pyvisa can sit on two very different things: a vendor library (NI-VISA,
 Keysight IO Libraries, R&S VISA — the ``@ivi`` backend) or its own pure
 Python implementation (pyvisa-py, ``@py``). Left to itself pyvisa takes the
 vendor library when one is installed and falls back to pyvisa-py otherwise.
-That is right on the lab's Windows PCs. It is wrong on a Mac with NI-VISA
+That is right on a Windows PC whose GPIB adapter is on NI's driver; one on
+WinUSB (``gpib_usb/windows.py``) is reached by pyvisa-py, and the automatic
+choice takes that then. It is wrong on a Mac with NI-VISA
 installed but no GPIB driver behind it, where the instrument is reachable
 only through pyvisa-py (a Prologix adapter, a serial port, or the NI USB
 adapter driven from user space).
@@ -25,6 +27,7 @@ the adapter's own resource (``PRLGX-ASRL<n>::<device>::INTFC`` or
 import logging
 import os
 import re
+import sys
 import threading
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
@@ -96,6 +99,8 @@ def resource_manager(visa_library: str = AUTO,
     matter: the manager's interface is left as it is.
     """
     library = (visa_library or AUTO).strip()
+    if library == AUTO and adapter_on_winusb():
+        library = PY
     if library in (AUTO, PY):
         for hook in _PY_EXTENSIONS:
             # An extension only adds a route. One that fails must not take
@@ -110,6 +115,20 @@ def resource_manager(visa_library: str = AUTO,
     if gpib_interface is not None:
         open_gpib_interface(rm, gpib_interface)
     return rm
+
+
+def adapter_on_winusb() -> bool:
+    """Whether an NI adapter of this Windows PC is on WinUSB: then the way to it is
+    the app's own driver, also where NI-VISA is installed, which cannot see it.
+    False on every other system and in the simulator."""
+    if sys.platform != 'win32' or _ni_usb_disabled() or _simulating():
+        return False
+    try:
+        from .gpib_usb import windows
+        return any(adapter.on_winusb for adapter in windows.adapters())
+    except Exception as exc:
+        logger.warning("could not ask Windows for the driver of the GPIB adapter: %s", exc)
+        return False
 
 
 def open_gpib_interface(rm: Any, gpib_interface: str) -> bool:
@@ -280,7 +299,12 @@ def adapter_failure(rm: Any, board: int) -> Optional[str]:
     return _of_adapter(rm, board, 'failure')
 
 
-def _of_adapter(rm: Any, board: int, question: str) -> Optional[str]:
+def adapter_in_use(rm: Any, board: int) -> bool:
+    """Whether it was left out because another program has it open."""
+    return bool(_of_adapter(rm, board, 'in_use'))
+
+
+def _of_adapter(rm: Any, board: int, question: str) -> Any:
     """What the registry of our own adapters says of one; None for any other. Sends nothing."""
     if kind_of(rm) != 'py' or _ni_usb_disabled():
         return None

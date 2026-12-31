@@ -19,7 +19,7 @@ import pytest
 import resistamet_gui.gpib_usb as gpib_usb
 from resistamet_gui.gpib_usb import tables as t
 from resistamet_gui.gpib_usb import transport
-from resistamet_gui.gpib_usb.transport import (AdapterInfo, PyUsbTransport, TransportAccessDenied, TransportError,
+from resistamet_gui.gpib_usb.transport import (AdapterInfo, PyUsbTransport, TransportAccessDenied, TransportError, TransportInUse,
                                                 TransportGone, TransportStall, TransportTimeout)
 
 
@@ -119,6 +119,7 @@ FAKE: Dict[str, Any] = {}
 
 def install_fake_usb(monkeypatch, devices: List[FakeDevice], backend: Any = 'backend') -> Dict[str, Any]:
     """A minimal ``usb`` package: core.find, the error classes, util helpers, libusb1.get_backend."""
+    monkeypatch.setattr(transport, '_on_winusb', lambda: None)      # on Windows these are asked for
     usb = types.ModuleType('usb')
     core = types.ModuleType('usb.core')
     util = types.ModuleType('usb.util')
@@ -332,22 +333,26 @@ class TestPyUsbTransport:
         for page, text in typed.items():
             assert f"echo '{rule}' | sudo tee" in text, page.name
 
-    def test_a_claim_refused_elsewhere_says_access_was_denied(self, monkeypatch):
+    @pytest.mark.parametrize('system, error', [
+        # What each says of an adapter that another program has open.
+        ('win32', ('Access denied (insufficient permissions)', -3, errno.EACCES)),
+        ('darwin', ('Access denied (insufficient permissions)', -3, errno.EACCES)),
+        ('linux', ('Resource busy', -6, errno.EBUSY))])
+    def test_an_adapter_of_another_program_is_in_use(self, monkeypatch, system, error):
         device = HS()
         fake = install_fake_usb(monkeypatch, [device])
-        device.claim_error = fake['core'].USBError('Access denied (insufficient permissions)', -3, errno.EACCES)
-        monkeypatch.setattr(sys, 'platform', 'darwin')
-        with pytest.raises(TransportAccessDenied) as info:
+        device.claim_error = fake['core'].USBError(*error)
+        monkeypatch.setattr(sys, 'platform', system)
+        with pytest.raises(TransportInUse, match='another program has the adapter open'):
             PyUsbTransport(device, 0x02, 0x84)
-        assert 'denied access' in str(info.value) and 'udev' not in str(info.value)
 
-    def test_other_claim_failures_are_not_access_denied(self, monkeypatch):
+    def test_other_claim_failures_are_neither(self, monkeypatch):
         device = HS()
         fake = install_fake_usb(monkeypatch, [device])
-        device.claim_error = fake['core'].USBError('Resource busy', -6, errno.EBUSY)
+        device.claim_error = fake['core'].USBError('Pipe error', -9, errno.EPIPE)
         with pytest.raises(TransportError) as info:
             PyUsbTransport(device, 0x02, 0x84)
-        assert not isinstance(info.value, TransportAccessDenied)
+        assert type(info.value) is TransportError
 
     def test_control_in_uses_the_vendor_request_types(self, monkeypatch):
         device = HS()
