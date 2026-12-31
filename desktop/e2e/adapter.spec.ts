@@ -41,7 +41,7 @@ test("the instrument at this PC's address is asked at once", async ({ app, page 
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.openSettings("Instrument");
   await app.main.getByRole("button", { name: "Use this adapter" }).click();
-  await expect(app.main).toContainText("Keithley 2400");
+  await expect(app.main).toContainText("Keithley 2420");
   await expect(app.runBar).toContainText(/Output, read back/);
 });
 
