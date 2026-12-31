@@ -71,7 +71,7 @@ async function story() {
   assert(await page.locator("#drawing.on").count(), "the lamp stays lit without a cable");
   await page.locator(".plug").press("Enter");
   await press("Turn it off");
-  await says(page, "it is off");
+  await says(page, "output is off");
   assert.equal(await page.locator("#drawing.on").count(), 0);
   done("the cable");
 
@@ -97,7 +97,7 @@ async function story() {
 
   await clip("contact");
   await press(/^Start/);
-  await says(page, "It bends");
+  await says(page, "The line bends");
   assert.match(await written(), /curved 9\d\d\.\d+ Ω/);
   done(await written());
 
@@ -138,9 +138,9 @@ async function story() {
 /** The visitor puts the probe down, writes with whatever keys, and an agent measures. */
 async function conversation() {
   const page = await open();
-  await page.waitForSelector("#shelf [data-sample=chip]:enabled", { timeout: 60_000 });
-  await page.click("#shelf [data-sample=chip]");
-  await says(page, "put it down on the film");
+  await page.waitForSelector("#ask:enabled", { timeout: 60_000 });
+  await page.click("#ask");
+  await says(page, "Drag the probe down");
   await running(page);
   const app = page.frameLocator("#window iframe");
   const probe = await page.locator("#drawing .head .steel").boundingBox();
@@ -149,7 +149,7 @@ async function conversation() {
   await page.mouse.down();
   await page.mouse.move(x, y + 25, { steps: 5 });
   await page.mouse.up();
-  await says(page, "whatever keys you press");
+  await says(page, "Any keys will do");
   const recorded = JSON.parse(readFileSync(join(dist, "conversations.json"), "utf8"));
   const typed = page.locator(".typed");
   await page.keyboard.type("qwerty");
@@ -162,7 +162,7 @@ async function conversation() {
   assert.equal(await typed.textContent(), recorded.chip.question);
   await page.keyboard.press("Enter");
   await app.getByText("AI agent", { exact: true }).first().waitFor({ timeout: 20_000 });
-  assert(await page.locator("#drawing.on").count(), "the lamp is on while the agent measures");
+  await page.waitForSelector("#drawing.on", { timeout: 20_000 });      // the lamp, while the agent measures
   await page.waitForSelector(".after button", { timeout: 60_000 });
   const answer = await page.locator(".reply").innerText();
   // The words were recorded, the number beside them was measured just now.
@@ -172,14 +172,14 @@ async function conversation() {
   done(`an agent, asked: ${now} Ω/□`);
 
   await page.click(".after button");
-  await says(page, "You are at home");
+  await says(page, "you are at home");
   let lit = false;
   const watch = setInterval(async () => { lit ||= (await page.locator("#drawing.on").count().catch(() => 0)) > 0; }, 100);
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
   await page.waitForSelector(".after a", { timeout: 60_000 });
   clearInterval(watch);
-  assert.match(await page.locator(".steps .no").innerText(), /no, 30 V at most/);
+  assert.match(await page.locator(".steps .no").innerText(), /refused, 30 V at most/);
   assert.match(await page.locator(".reply").innerText(), /I haven't measured anything yet/);
   assert(!lit, "the lamp stays off");
   done("an agent, refused 60 V");
@@ -189,19 +189,20 @@ async function conversation() {
 /** A run of the agent is a run like any other: who stops it gets no recorded result. */
 async function stopped() {
   const page = await open();
-  await page.waitForSelector("#shelf [data-sample=chip]:enabled", { timeout: 60_000 });
-  await page.click("#shelf [data-sample=chip]");
+  await page.waitForSelector("#ask:enabled", { timeout: 60_000 });
+  await page.click("#ask");
+  await says(page, "Drag the probe down");
   await running(page);
   await page.locator("#drawing .head").press("Enter");
-  await says(page, "whatever keys you press");
+  await says(page, "Any keys will do");
   await page.keyboard.press("Enter");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => /[1-9]\d* readings/.test(document.querySelector(".steps")?.textContent ?? ""), null, { timeout: 30_000 });
   await page.frameLocator("#window iframe").getByRole("button", { name: /^Stop/ }).first().click();
-  await says(page, "it stays stopped");
+  await says(page, "there is no result");
   assert.equal(await page.locator(".reply").innerText(), "");
   await page.click(".after button");
-  await says(page, "put it down on the film");
+  await says(page, "Drag the probe down");
   done("an agent, stopped");
   await page.close();
 }

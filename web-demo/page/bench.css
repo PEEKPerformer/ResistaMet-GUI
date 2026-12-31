@@ -89,12 +89,22 @@ main.asking { grid-template-columns: 1fr 420px; }
 #caption { margin: 2px 0 0 16px; min-height: 3.9em; font-size: 18px; line-height: 1.3; text-wrap: pretty; }
 #about { margin: 0 0 0 16px; min-height: 2.6em; font-size: 14px; color: var(--ink-3); text-wrap: pretty; }
 
-#shelf { display: grid; grid-template-columns: repeat(6, 1fr); margin: 4px 0 0 12px; border-bottom: 1.5px solid var(--ink-3); }
+#ask {
+  margin: 8px 0 12px 16px; padding: 11px 16px 12px; border: 0; border-radius: 6px; background: var(--r); color: #fff; font: inherit; font-size: 19px; font-weight: 650;
+  cursor: pointer; transition: opacity 0.3s, transform 0.12s;
+}
+:root[data-theme="dark"] #ask { background: #c2520e; }
+#ask:hover:enabled { transform: translateY(-2px); }
+#ask:active:enabled { transform: translateY(1px); }
+#ask:disabled { opacity: 0.45; cursor: default; }
+.asking #ask { display: none; }
+
+#shelf { display: grid; grid-template-columns: repeat(5, 1fr); margin: 4px 0 0 12px; border-bottom: 1.5px solid var(--ink-3); }
 #shelf button {
   appearance: none; border: 0; background: none; color: var(--ink-3); font: inherit; font-size: 13px; line-height: 1.1;
   padding: 0 1px 4px; cursor: pointer; display: grid; grid-template-rows: 46px 2.2em; align-items: end; justify-items: center;
 }
-#shelf svg { width: 52px; height: 46px; transition: transform 0.18s; }
+#shelf svg { width: 60px; height: 46px; transition: transform 0.18s; }
 #shelf button:hover { color: var(--ink); }
 #shelf button:hover svg { transform: translateY(-4px); }
 #shelf button[aria-pressed="true"] { color: var(--ink); }
@@ -161,6 +171,8 @@ main.asking { grid-template-columns: 1fr 420px; }
 .reply table { border-collapse: collapse; font-size: 14px; line-height: 1.3; }
 .reply th, .reply td { text-align: left; vertical-align: top; padding: 4px 10px 4px 0; border-bottom: 1px solid var(--ink-3); font-weight: 400; }
 .reply th { color: var(--ink-3); }
+.more { appearance: none; padding: 0; border: 0; background: none; color: var(--ink-2); font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.more:hover { color: var(--r); }
 .coming::after { content: "▍"; color: var(--r); }
 .after { position: sticky; bottom: -12px; display: flex; flex-wrap: wrap; gap: 8px; margin: 0 -16px -12px; padding: 0 16px; background: var(--paper); }
 .after:has(*) { padding-block: 9px 12px; }
@@ -264,5 +276,5 @@ g.arm .reach { stroke-width: 34; }
 .recorded #window p { margin: 8px 0 0; color: var(--ink-2); }
 .recorded #bench { width: min(100%, 344px); }
 .recorded #drawing { width: 100%; height: auto; flex: none; }
-.recorded #shelf, .recorded #listen { display: none; }
+.recorded #shelf, .recorded #listen, .recorded #ask { display: none; }
 .recorded #caption, .recorded #about { margin-left: 0; }
