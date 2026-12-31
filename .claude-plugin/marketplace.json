@@ -1,0 +1,12 @@
+{
+  "name": "resistamet",
+  "description": "ResistaMet for AI agents",
+  "owner": { "name": "ResistaMet" },
+  "plugins": [
+    {
+      "name": "resistamet",
+      "source": "./plugins/resistamet",
+      "description": "How to plan, run and report a measurement with a Keithley 2400-series SourceMeter through ResistaMet."
+    }
+  ]
+}

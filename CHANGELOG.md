@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **One line on how to cite ResistaMet** is in the header of every data file: `software_citation`, below `software_version`.
+- **A skill for AI agents**: one page on how to plan a measurement and read its result. [How to install it](docs/mcp.md#set-it-up)
+- **The app for Linux has now measured with a real 2420**, with Ubuntu running inside Windows. [What was tested](docs/tested.md#systems)
 
 ### Fixed
 

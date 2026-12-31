@@ -30,6 +30,14 @@ An AI agent such as Claude can find the instrument, check settings, start a meas
     {"mcpServers": {"resistamet": {"command": "/path/to/venv/bin/resistamet-mcp"}}}
     ```
 
+4. Give it the skill, if you like: one page on how to plan a measurement and what its result does and does not say. In Claude Code:
+
+    ```text
+    /plugin install resistamet --marketplace PEEKPerformer/ResistaMet-GUI
+    ```
+
+    For another agent, add [this file](https://github.com/PEEKPerformer/ResistaMet-GUI/blob/main/plugins/resistamet/skills/resistamet/SKILL.md) to its instructions. In a blind test in the simulator, answers with the skill met 89 % of the points on a checklist. Without it Claude Sonnet 5.6 met 84 % and Opus 5.6 met 87 %. Another AI model was the judge.
+
 To try it without an instrument or a window, start `resistamet-api --simulate --no-watchdog --allow-agents` in a terminal instead of the app. Then nobody can answer the questions that need a person.
 
 ## What needs a person

@@ -1,0 +1,7 @@
+{
+  "name": "resistamet",
+  "description": "How to plan, run and report a measurement with a Keithley 2400-series SourceMeter through ResistaMet.",
+  "homepage": "https://bfer.land/ResistaMet-GUI/mcp/",
+  "repository": "https://github.com/PEEKPerformer/ResistaMet-GUI",
+  "license": "MIT"
+}
