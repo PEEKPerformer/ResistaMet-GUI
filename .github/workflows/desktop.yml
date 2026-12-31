@@ -109,6 +109,11 @@ jobs:
         if: runner.os == 'macOS'
         run: brew install libusb
 
+      - name: Fetch libusb (bundled with the frozen backend)
+        # libusb's own release, checked against its hash.
+        if: runner.os == 'Windows'
+        run: python tools/windows_libusb.py
+
       - name: Install the libraries of the window, and libusb
         if: runner.os == 'Linux'
         run: |
@@ -217,8 +222,7 @@ jobs:
 
       - name: The frozen backend can load its VISA stack
         # A frozen app has no Homebrew or apt path to find libusb on, so the
-        # NI GPIB-USB driver is only usable if the bundled copy loads. On
-        # Windows the adapter belongs to NI's driver and nothing is bundled.
+        # NI GPIB-USB driver is only usable if the bundled copy loads.
         shell: python
         run: |
           import json, os, re, subprocess, sys
@@ -235,8 +239,7 @@ jobs:
           for path in shipped:
               licence = os.path.join(os.path.dirname(path), "libusb-COPYING")
               assert os.path.isfile(licence), f"{path} is bundled without {licence}"
-          if os.name != "nt":
-              assert shipped, "no libusb in the bundle"
+          assert shipped, "no libusb in the bundle"
           done = subprocess.run([exe, "--check-visa", "--visa-library", "@py",
                                  "--config", "ci-config.json"],
                                 capture_output=True, text=True, timeout=120)
@@ -245,11 +248,8 @@ jobs:
           report = json.loads(done.stdout)
           assert report["backend"]["kind"] == "py", report["backend"]
           ni_usb = report["ni_usb"]
-          if os.name != "nt":
-              assert ni_usb["available"], ni_usb
-              assert ni_usb["libusb"], "the bundled libusb was not found"
-          else:
-              print("NI USB driver availability on this platform:", ni_usb["available"])
+          assert ni_usb["available"], ni_usb
+          assert ni_usb["libusb"], "the bundled libusb was not found"
 
       # --- the shell ---------------------------------------------------------
       - name: Set up Node

@@ -24,7 +24,7 @@ SOFTWARE.
 
 Written by tools/third_party.py. The numbers are those of the texts below.
 The source of a package under the MPL-2.0 is at https://crates.io/crates/ and its name.
-The Mac and Linux apps also have libusb 1.0 (LGPL-2.1), with its licence beside it: libusb-COPYING.
+The app also has libusb 1.0 (LGPL-2.1), with its licence beside it: libusb-COPYING.
 The Linux app has more libraries of Ubuntu, with theirs beside them: system-libraries-COPYING,
 and in the AppImage usr/share/doc.
 Of: backend 8bbee939bb4be209, page 6a337d574174d534, shell 2dd7f27992e611ef

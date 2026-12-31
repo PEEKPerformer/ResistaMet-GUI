@@ -225,7 +225,7 @@ def render(groups: list) -> str:
             _clean((ROOT / 'LICENSE.md').read_text('utf-8')), '',
             'Written by tools/third_party.py. The numbers are those of the texts below.',
             'The source of a package under the MPL-2.0 is at https://crates.io/crates/ and its name.',
-            'The Mac and Linux apps also have libusb 1.0 (LGPL-2.1), with its licence beside it: '
+            'The app also has libusb 1.0 (LGPL-2.1), with its licence beside it: '
             'libusb-COPYING.',
             'The Linux app has more libraries of Ubuntu, with theirs beside them: '
             'system-libraries-COPYING,',

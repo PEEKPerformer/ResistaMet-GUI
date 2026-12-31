@@ -61,7 +61,7 @@ _SYSTEM_LICENCES = "system-libraries-COPYING"
 
 
 def _libusb_binaries():
-    """The libusb shared library this spec bundles itself: macOS only.
+    """The libusb shared library this spec bundles itself, on macOS and Windows.
 
     pyusb loads the library at runtime by name; a frozen app has no Homebrew
     path to find it on, so it ships beside the executable and
@@ -76,15 +76,23 @@ def _libusb_binaries():
     * Linux: nothing from here. ``find_library`` answers with a soname
       (``libusb-1.0.so.0``), not a path, so there is no file to name.
       ``hook-usb`` resolves the soname and bundles the system library.
-    * Windows: nothing from here; the NI adapter belongs to NI's own driver
-      and the app goes through NI-VISA. ``hook-usb`` bundles a libusb DLL
-      only if the build machine has one, which the CI runner does not.
+    * Windows: ``build/libusb/bin/libusb-1.0.dll``, which
+      ``python tools/windows_libusb.py`` puts there. It serves an NI adapter
+      that is on WinUSB (``gpib_usb/windows.py``); one on NI's own driver is
+      reached through NI-VISA. Without the file the build stops: such an app
+      would offer the adapter and could not use it.
 
     Whichever of these put a libusb in the bundle, its licence goes with it
     or the build fails: see :func:`_require_libusb_licence`.
 
     Returns ``binaries`` in PyInstaller's tuple form.
     """
+    if sys.platform == "win32":
+        library = ROOT / "build" / "libusb" / "bin" / "libusb-1.0.dll"
+        if not library.is_file():
+            raise SystemExit("resistamet-api.spec: %s is missing. Run python tools/windows_libusb.py first."
+                             % library)
+        return [(str(library), ".")]
     if sys.platform != "darwin":
         return []
     import ctypes.util
@@ -176,7 +184,7 @@ def _require_libusb_licence(analysis):
         raise SystemExit(
             "resistamet-api.spec: %s would be bundled without the libusb licence. libusb is "
             "LGPL-2.1 and its COPYING must ship beside it as %s; none was found on this "
-            "build machine (looked beside the library's Homebrew keg and in "
+            "build machine (looked beside the library's folder, a Homebrew keg, and in "
             "/usr/share/doc/libusb-1.0-0)."
             % (", ".join(sorted(dest for dest, _ in bundled)), _LIBUSB_LICENCE))
     _bundle_text(analysis, _LIBUSB_LICENCE, _licence_text(licence))
