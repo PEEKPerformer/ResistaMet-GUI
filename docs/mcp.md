@@ -1,6 +1,6 @@
 ---
 title: "Measure with an AI agent: the ResistaMet MCP server"
-description: "Let an AI agent run a Keithley 2400-series SourceMeter through the Model Context Protocol, within limits that a person sets."
+description: "Let an AI agent run a Keithley 2400-series SourceMeter through the Model Context Protocol, within limits that a person sets. With a skill for Claude Code and others."
 ---
 
 # AI agents (MCP)

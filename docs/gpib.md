@@ -1,6 +1,6 @@
 ---
-title: "NI GPIB-USB-HS on a Mac, NI-VISA and pyvisa-py for a Keithley 2400"
-description: "Which adapter works on Windows, Mac and Linux, which VISA library to choose, how to ask what this PC finds, and what does not work yet."
+title: "NI GPIB-USB-HS on Linux, Mac and Windows with a Keithley 2400"
+description: "Which GPIB adapter works on Linux, Mac and Windows, NI-VISA or pyvisa-py, how to ask what this PC finds, and what does not work yet. On Linux without linux-gpib."
 ---
 
 # GPIB adapters and drivers for a Keithley 2400
