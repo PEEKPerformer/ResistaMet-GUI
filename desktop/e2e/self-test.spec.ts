@@ -89,7 +89,7 @@ test("once a year it is said, on every view, and one answer is enough", async ({
   });
   await app.open({ operator: "Ada", sample: "film 3" });
   await expect(app.main).toContainText("A self-test of this 2420 is due");
-  await expect(app.main).toContainText("The last one was on January 8, 2026");
+  await expect(app.main).toContainText("The last one was on Jan 8, 2026");
   await app.main.getByRole("button", { name: "Self-test", exact: true }).click();
   await expect(app.main.getByRole("heading", { name: "Self-test and log" })).toBeVisible();
   await expect(app.main).not.toContainText("is due");
