@@ -109,7 +109,8 @@ function Test() {
       ) : null}
       {/* Of this instrument: another one may have been connected since. */}
       {state?.result && state.result.instrument === instrument?.idn ? <Result result={state.result} /> : null}
-      {state?.result && state.result.instrument === instrument?.idn && !running && record?.next_resistor ? <Next next={record.next_resistor} /> : null}
+      {/* Once the record has this test in it: until then it would name what was just tested. */}
+      {state?.result && state.result.instrument === instrument?.idn && !running && record?.next_resistor && record.lines.some(({ file }) => file !== "" && file === state.result!.file) ? <Next next={record.next_resistor} /> : null}
     </Group>
   );
 }
@@ -164,7 +165,7 @@ function Result({ result }: { result: SelfTestResult }) {
           { id: "plus", head: "Positive", text: true, cell: ({ plus }) => way(plus) },
           { id: "minus", head: "Negative", text: true, cell: ({ minus }) => way(minus) },
           { id: "notices", head: "Shows errors from", cell: ({ from }) => from },
-          { id: "said", head: "", text: true, cell: ({ said }) => said },
+          { id: "said", head: "", text: true, long: true, cell: ({ said }) => said },
         ]}
       />
     </div>
@@ -195,7 +196,7 @@ function Log() {
         columns={[
           { id: "date", head: "Date", text: true, cell: ({ date }) => dayOf(date) },
           { id: "what", head: "What", text: true, cell: (line) => lineWords(line).what },
-          { id: "says", head: "", text: true, cell: (line) => lineWords(line).says },
+          { id: "says", head: "", text: true, long: true, cell: (line) => lineWords(line).says },
           { id: "user", head: "By", text: true, cell: ({ user }) => user },
         ]}
       />

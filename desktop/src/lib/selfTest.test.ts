@@ -57,8 +57,8 @@ test("turning the resistor round is asked for when one direction alone is wrong"
 });
 
 test("every kind of line in the log has its words", () => {
-  assert.deepEqual(lineWords(line({ sample: "10k-A", reason: "All right." })), { what: "Self-test", says: "10k-A: All right." });
-  assert.equal(lineWords(line({ sample: "10k-A", reason: "All right.", departures: "10k-A reads 1 % more than on 2026-01-08" })).says, "10k-A: All right. 10k-A reads 1 % more than on 2026-01-08.");
+  assert.deepEqual(lineWords(line({ sample: "10k-A", verdict: "pass", reason: "The ranges that were tested agree with each other, both ways: 1 mA to 1 A." })), { what: "Self-test", says: "10k-A, passed: 1 mA to 1 A." });
+  assert.equal(lineWords(line({ sample: "10k-A", verdict: "fail", reason: "Currents are wrong.", departures: "10k-A reads 1 % more than on 2026-01-08" })).says, "10k-A: Currents are wrong. 10k-A reads 1 % more than on 2026-01-08.");
   assert.equal(lineWords(line({ test: "Calibration", reason: "2009-01-21" })).what, "Calibrated");
   assert.match(lineWords(line({ test: "Calibration", reason: "2009-01-21" })).says, /21/);
   assert.deepEqual(lineWords(line({ test: "Note", reason: "Back from repair" })), { what: "Note", says: "Back from repair" });

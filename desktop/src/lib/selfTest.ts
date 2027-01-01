@@ -106,11 +106,14 @@ export function oneWayOnly(ranges: readonly RangeResult[]): boolean {
   return failed("plus") !== failed("minus");
 }
 
+/** How the backend words a pass, before the ranges. */
+const AGREE = "The ranges that were tested agree with each other, both ways: ";
+
 /** What a line of the log is, and what it says. */
 export function lineWords({ test, verdict, reason, sample, valid, departures }: Check): { what: string; says: string } {
   if (test === "Calibration") return { what: "Calibrated", says: calibratedOn(reason) };
   if (test === "Note") return { what: "Note", says: reason };
-  if (test === "Self-test") return { what: "Self-test", says: `${sample}: ${reason}${departures ? ` ${departures}.` : ""}` };
+  if (test === "Self-test") return { what: "Self-test", says: `${sample}${verdict === "pass" ? ", passed" : ""}: ${reason.replace(AGREE, "")}${departures ? ` ${departures}.` : ""}` };
   const how = verdict === "pass" ? "Passed" : verdict === "fail" ? "Failed" : "No result";
   return { what: "Resistor check", says: [sample, how, valid ? null : reason].filter(Boolean).join(", ") };
 }

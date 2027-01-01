@@ -27,6 +27,11 @@
   text-align: left;
 }
 
+.table td[data-long="true"] {
+  padding-block: 6px;
+  white-space: normal;
+}
+
 .table td button {
   height: 100%;
   font-weight: 600;

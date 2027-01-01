@@ -24,11 +24,11 @@ test("a resistor tests every range it reaches, and the log keeps it", async ({ a
   await expect(result.getByRole("table")).not.toContainText("wrong");
   for (const what of ["Current limit", "Voltage limit", "Four leads"]) await expect(result.getByRole("row", { name: new RegExp(`^${what} right right`) })).toBeVisible();
   const log = app.main.getByRole("table", { name: "Log" });
-  await expect(log).toContainText("100R-A: The ranges that were tested agree");
+  await expect(log).toContainText("100R-A, passed: 100 µA to 10 mA and 200 mV to 2 V.");
   await expect(app.main).not.toContainText("Write 100R-A on it");
 
   // A second one adds to it, and a name that is known brings its values back.
-  await expect(app.main).toContainText("Still not tested: 100 mA and 1 A. A 10 Ω, 10 W resistor on all four leads reaches them.");
+  await expect(app.main).toContainText("Still not tested: 10 µA and 20 V. A 10 kΩ, ½ W resistor reaches them.");
   await app.main.getByRole("button", { name: "Enter it" }).click();
   await expect(app.field("Resistor")).toHaveValue(/^10(\.0+)?$/);
   await expect(page.getByLabel("Its name, to compare next time")).toHaveValue("");

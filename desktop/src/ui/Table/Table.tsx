@@ -10,6 +10,8 @@ export interface Column<Row> {
   cell: (row: Row) => ReactNode;
   /** Text stands left, figures right. */
   text?: boolean | undefined;
+  /** Sentences: they wrap, where figures do not. */
+  long?: boolean | undefined;
   /** Left out in the smallest window. */
   minor?: boolean | undefined;
 }
@@ -58,7 +60,7 @@ export function Table<Row>({ label, columns, rows, rowKey, selected, onSelect, e
               onClick={onSelect ? () => onSelect(row) : undefined}
             >
               {columns.map((column, at) => (
-                <td key={column.id} data-text={column.text} data-minor={column.minor}>
+                <td key={column.id} data-text={column.text} data-long={column.long} data-minor={column.minor}>
                   {onSelect && at === 0 ? (
                     <button type="button" aria-pressed={key === selected}>
                       {column.cell(row)}
