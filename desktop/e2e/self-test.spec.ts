@@ -68,7 +68,7 @@ test("a range that failed is said beside Start, in words and without a box", asy
     await route.fulfill({ response: reply, json: { ...((await reply.json()) as object), self_test_found: found } });
   });
   await app.open({ operator: "Ada", sample: "film 3" });
-  for (const view of ["Current source", "Four-point probe", "Van der Pauw", "I-V sweep"] as const) {
+  for (const view of ["Current source", "Four-point probe", "van der Pauw", "I-V sweep"] as const) {
     await app.goTo(view);
     await expect(app.main.getByText(found)).toHaveCount(1);
     await expect(app.main.getByRole("button", { name: /^Start/ })).not.toHaveAttribute("aria-disabled", "true");
