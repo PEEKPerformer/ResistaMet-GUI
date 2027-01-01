@@ -49,6 +49,7 @@ export function startBlockers(facts: StartFacts): Blocker[] {
   if (facts.reachable === null) return [{ text: "The measurement backend has not answered yet.", passing: true }];
   if (facts.asking || facts.session?.state === "identifying") return [{ text: "The instrument is being identified.", passing: true }];
   if (facts.measuringLeads || facts.session?.state === "nulling") return [{ text: "The leads are being measured.", passing: true }];
+  if (facts.session?.state === "self_testing") return [{ text: "The self-test is going.", passing: true }];
   if (runGoing(facts.session)) {
     const { mode, test = null } = facts.session!;
     return [{ text: mode ? `The ${runTitle({ mode, test })} run has to end first.` : "The run has to end first." }];

@@ -13,6 +13,8 @@ test("an idle session closes without asking", () => {
   assert.deepEqual(decideClose(status("idle", "sweep")), { kind: "close" });
   // The window's own question when it opens is no run to be stopped.
   assert.deepEqual(decideClose(status("identifying", "sweep")), { kind: "close" });
+  // The mode is that of the run before it.
+  assert.deepEqual(decideClose(status("self_testing", "sweep")), { kind: "ask-self-test" });
 });
 
 test("every state that holds the instrument asks, naming the mode", () => {

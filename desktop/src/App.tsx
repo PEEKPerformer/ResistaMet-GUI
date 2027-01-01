@@ -11,6 +11,7 @@ import { Frame } from "./frame";
 import { runGoing } from "./lib/runState";
 import { followTheme } from "./lib/theme";
 import { useSession } from "./state/session";
+import { useFollowSelfTest } from "./state/selfTest";
 import { useFollowTests } from "./state/tests";
 import { useUi } from "./state/ui";
 import { componentOf } from "./views/registry";
@@ -41,6 +42,7 @@ function Workspace() {
   const [changingOperator, setChangingOperator] = useState(false);
   useTellSeenOff();
   useFollowTests(useApi());
+  useFollowSelfTest(useApi());
   const going = runGoing(status);
   useEffect(() => {
     if (going) setChangingOperator(false);

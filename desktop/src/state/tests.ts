@@ -6,6 +6,7 @@ import type { InstrumentLog, TestList } from "../generated/tests";
 import type { ApiClient } from "../lib/api";
 import { reasonText } from "../lib/apiError.ts";
 import { ReplyOrder } from "../lib/replyOrder.ts";
+import { useInstrumentRecord } from "./selfTest.ts";
 import { useSession } from "./session.ts";
 import { keepStored, newStore, stored, useStore } from "./store.ts";
 import { getUi, useUi } from "./ui.ts";
@@ -57,6 +58,8 @@ export async function readTests(api: Pick<ApiClient, "tests">, user: string): Pr
 export function useFollowTests(api: ApiClient): void {
   const { username } = useUi();
   const { backendReachable, lastRunEnded } = useSession();
+  // A self-test and a note are lines of the same logs.
+  const record = useInstrumentRecord();
   const reachable = backendReachable !== false;
   useEffect(() => {
     if (username !== null && reachable) void readTests(api, username);
@@ -69,7 +72,7 @@ export function useFollowTests(api: ApiClient): void {
     return () => {
       current = false;
     };
-  }, [api, username, reachable, lastRunEnded]);
+  }, [api, username, reachable, lastRunEnded, record]);
 }
 
 export function noteOpened(id: string): void {

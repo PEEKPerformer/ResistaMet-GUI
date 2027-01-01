@@ -15,6 +15,7 @@ import { FailedRun } from "./FailedRun";
 import styles from "./Incidents.module.css";
 import { OutputLeftOn } from "./OutputLeftOn";
 import { RunWarnings } from "./RunWarnings";
+import { SelfTestDue } from "./SelfTestDue";
 
 export function Incidents() {
   const session = useSession();
@@ -34,6 +35,7 @@ export function Incidents() {
       <RunWarnings />
       {commands.error ? <Notice tone="attention" title={commands.error} /> : null}
       <AgentChangedSettings />
+      <SelfTestDue />
     </div>
   );
 }

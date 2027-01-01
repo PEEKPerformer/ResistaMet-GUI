@@ -22,6 +22,7 @@ import { Folder } from "./Folder";
 import { FormContext, useForm, useNewForm } from "./form";
 import { Instrument } from "./Instrument";
 import { FieldSection, Section } from "./Section";
+import { SelfTest } from "./SelfTest";
 import { Sensor } from "./Sensor";
 import styles from "./settings.module.css";
 import { Version1 } from "./Version1";
@@ -30,7 +31,7 @@ import { Voltage } from "./Voltage";
 const MODES = Object.keys(MODE_FIELDS) as Mode[];
 
 const nav = (operator: string): { title: string | null; places: Place[] }[] => [
-  { title: null, places: ["instrument"] },
+  { title: null, places: ["instrument", "selftest"] },
   { title: `${operator}'s defaults`, places: [...MODES.map((mode): Place => `defaults:${mode}`), "tests"] },
   { title: operator, places: ["timing", "files", "sensor", "voltage"] },
   { title: "This PC", places: ["folder", "agents", "appearance"] },
@@ -92,6 +93,8 @@ function Place({ place }: { place: Place }): ReactNode {
   switch (place) {
     case "instrument":
       return <Instrument />;
+    case "selftest":
+      return <SelfTest />;
     case "tests":
       return (
         <Section title="Tests" note="A test is saved from its own screen. Files name the test and the version they were measured with.">

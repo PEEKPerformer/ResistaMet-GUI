@@ -32,8 +32,8 @@ export function usedElsewhere(status: Partial<Pick<SessionStatus, "in_use_elsewh
 }
 
 /** A run holds the instrument: measuring, paused, waiting for an answer or
- *  on its way down. Identifying it and measuring its cables hold it too, but
- *  are no run. */
+ *  on its way down. Identifying it, measuring its cables and a
+ *  self-test hold it too, but are no run. */
 export function runGoing(status: Pick<SessionStatus, "state"> | null): boolean {
-  return status !== null && !["idle", "identifying", "nulling"].includes(status.state);
+  return status !== null && !["idle", "identifying", "nulling", "self_testing"].includes(status.state);
 }

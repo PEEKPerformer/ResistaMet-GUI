@@ -60,7 +60,7 @@ export function useOutput(): OutputNow {
     offAt: here ? outputOffAt : null,
     unasked: here && outputUnasked,
     asking,
-    nulling: measuringLeads || status?.state === "nulling",
+    nulling: measuringLeads || status?.state === "nulling" || status?.state === "self_testing",
     address: at,
     now,
   });

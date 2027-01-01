@@ -75,7 +75,8 @@ export function CloseGuard() {
   };
 
   const held = heldOn(status, now);
-  const run = question.kind === "ask" ? `${question.mode ? `${MODE_LABEL[question.mode]} ` : ""}run` : null;
+  const testing = question.kind === "ask-self-test";
+  const run = testing ? "self-test" : question.kind === "ask" ? `${question.mode ? `${MODE_LABEL[question.mode]} ` : ""}run` : null;
   return (
     <Dialog
       title={run ? `Stop the ${run} and exit?` : "Exit without knowing whether a run is going?"}
@@ -92,7 +93,7 @@ export function CloseGuard() {
     >
       <p>
         {run ? "" : "The measurement backend is not answering. "}
-        Exiting stops {run ? "it" : "any run"}, turns the output off and closes the data file.
+        {testing ? "Exiting stops it and turns the output off. Nothing of it is kept." : `Exiting stops ${run ? "it" : "any run"}, turns the output off and closes the data file.`}
       </p>
       {held ? <p>{held}</p> : null}
     </Dialog>

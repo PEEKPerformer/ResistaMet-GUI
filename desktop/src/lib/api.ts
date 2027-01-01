@@ -24,6 +24,7 @@ import type {
   SessionStatus,
 } from "../generated/session";
 import type { Comparison, RunDetail, RunList } from "../generated/results";
+import type { InstrumentRecord, SelfTestPlan, SelfTestRequest, SelfTestState } from "../generated/self_test";
 import type { InstrumentChecks, Listed, SaveTest, TestList, TestRequest } from "../generated/tests";
 import type { MapEditRequest, MapEntry, MapImage, MapImageRegistration, SpotMap, SpotPreflight, SpotPreflightRequest } from "../generated/maps";
 import type { WiringStep } from "../instrument/circuit/vdpMoves";
@@ -457,6 +458,33 @@ export class ApiClient {
   /** Measure the leads, tips shorted. Turns the output on for a moment. */
   measureCableNull(username: string, testCurrentA: number): Promise<CableNull> {
     return this.request("POST", "/instruments/cable-null", { username, test_current_a: testCurrentA });
+  }
+
+  /** Which ranges of the connected instrument a resistor would test. */
+  selfTestPlan(ohms: number, watts: number): Promise<SelfTestPlan> {
+    return this.request("GET", `/instruments/self-test/plan?ohms=${ohms}&watts=${watts}`);
+  }
+
+  /** Turns the output on, up to 12 V, for about half a minute. */
+  startSelfTest(asked: SelfTestRequest): Promise<SelfTestState> {
+    return this.request("POST", "/instruments/self-test", asked);
+  }
+
+  selfTest(): Promise<SelfTestState> {
+    return this.request("GET", "/instruments/self-test");
+  }
+
+  /** The log of the instrument seen last; null before one has answered. */
+  instrumentRecord(user: string): Promise<InstrumentRecord | null> {
+    return this.request("GET", `/instruments/record?user=${encodeURIComponent(user)}`);
+  }
+
+  addInstrumentNote(username: string, text: string): Promise<InstrumentRecord | null> {
+    return this.request("POST", "/instruments/record/notes", { username, text });
+  }
+
+  answerReminder(username: string, answer: "later" | "never" | "yearly"): Promise<InstrumentRecord | null> {
+    return this.request("POST", "/instruments/record/reminder", { username, answer });
   }
 
   /** Put a simulated instrument in place of the real one, or take it away. */

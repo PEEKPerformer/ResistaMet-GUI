@@ -76,7 +76,7 @@ export interface OutputFacts {
   unasked: boolean;
   /** This window is asking who is there. */
   asking: boolean;
-  /** The leads are being measured, which is no run. */
+  /** The leads are being measured, or the instrument tests itself, which is no run. */
   nulling: boolean;
   /** The instrument's address; null while the settings are not read. */
   address: string | null;

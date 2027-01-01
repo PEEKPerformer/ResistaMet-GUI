@@ -9,6 +9,8 @@ export type CloseDecision =
   | { kind: "close" }
   /** A run would be stopped: the operator decides. */
   | { kind: "ask"; mode: SessionStatus["mode"] }
+  /** The instrument tests itself, which is no run and has no file. */
+  | { kind: "ask-self-test" }
   /** The backend did not say. A run cannot be ruled out, so ask. */
   | { kind: "ask-unknown" };
 
@@ -19,6 +21,7 @@ export function decideClose(status: SessionStatus | null): CloseDecision {
   // All else holds the instrument: a run, one parked on a prompt or still on
   // its way down, or the cables being measured.
   if (status.state === "idle" || status.state === "identifying") return { kind: "close" };
+  if (status.state === "self_testing") return { kind: "ask-self-test" };
   return { kind: "ask", mode: status.mode };
 }
 

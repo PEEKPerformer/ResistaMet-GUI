@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { InstrumentLog } from "../generated/tests";
-import { lastCheck, logOf, placeChecks } from "./checkLog.ts";
+import { lastCheck, logOf, placeChecks, resistorChecks } from "./checkLog.ts";
 
 const check = (over: Partial<InstrumentLog["checks"][number]> = {}): InstrumentLog["checks"][number] => ({
   date: "2026-12-27T14:05:00-05:00", user: "Ada", sample: "R-17", test: "standard_resistor_check v1", inputs: "", departures: "", headline: "Deviation from nominal",
@@ -30,4 +30,11 @@ test("zero is in the middle, above it reads high, and every bar is on the chart"
   assert.ok(placed[1]!.y! < 50 && placed[1]!.high > 0);
   assert.equal(placed[2]!.y, null);
   assert.ok(reach > 3);
+});
+
+test("a note and a day of calibration are no checks, and a self-test has a value of another kind", () => {
+  const checks = [check(), check({ test: "Self-test", verdict: "fail", reason: "Negative currents are wrong.", unit: "Ω", value: 1000 }), check({ test: "Calibration", verdict: null, reason: "2027-01-04" }), check({ test: "Note", verdict: null, reason: "moved" })];
+  assert.equal(lastCheck([{ ...LOGS[0]!, checks }], "K,MODEL 2400,77,x")?.how, "self-test failed");
+  assert.equal(resistorChecks(checks).length, 1);
+  assert.equal(lastCheck([{ ...LOGS[0]!, checks: checks.slice(2) }], "K,MODEL 2400,77,x"), null);
 });

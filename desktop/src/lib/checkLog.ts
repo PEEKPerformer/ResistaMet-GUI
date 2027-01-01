@@ -16,9 +16,17 @@ export const howItWent = ({ verdict, valid, reason }: Check): string =>
 
 export const dayOf = (date: string): string => new Date(date).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
+/** What is no check: a day of calibration and a note stand in the log as well. */
+const isCheck = ({ test }: Check): boolean => test !== "Calibration" && test !== "Note";
+const isSelfTest = ({ test }: Check): boolean => test === "Self-test";
+
+/** The checks with a resistor of known value, whose values go on one chart. */
+export const resistorChecks = (checks: readonly Check[]): Check[] => checks.filter((check) => isCheck(check) && !isSelfTest(check));
+
 export function lastCheck(logs: readonly InstrumentLog[], idn: string): { on: string; how: string } | null {
-  const last = logOf(logs, idn)?.checks.at(-1);
-  return last ? { on: dayOf(last.date), how: howItWent(last) } : null;
+  const last = logOf(logs, idn)?.checks.filter(isCheck).at(-1);
+  if (!last) return null;
+  return { on: dayOf(last.date), how: isSelfTest(last) ? `self-test ${last.verdict === "pass" ? "passed" : "failed"}` : howItWent(last) };
 }
 
 interface PlacedCheck {

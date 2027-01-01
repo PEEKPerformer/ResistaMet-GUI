@@ -1,7 +1,7 @@
 // The checks this instrument has had, one dot each, oldest left.
 
 import { Drawing } from "../../frame";
-import { dayOf, howItWent, logOf, placeChecks } from "../../lib/checkLog";
+import { dayOf, howItWent, logOf, placeChecks, resistorChecks } from "../../lib/checkLog";
 import { readout } from "../../lib/readout";
 import { useSession } from "../../state/session";
 import { useTests } from "../../state/tests";
@@ -14,9 +14,10 @@ export function CheckLog() {
   const { checks: logs } = useTests();
   // Before anything was connected, the only one there is.
   const log = instrument ? logOf(logs, instrument.idn) : logs.length === 1 ? logs[0]! : null;
-  const last = log?.checks.at(-1);
+  const checks = resistorChecks(log?.checks ?? []);
+  const last = checks.at(-1);
   if (!log || !last) return null;
-  const shown = log.checks.slice(-SHOWN);
+  const shown = checks.slice(-SHOWN);
   const said = last.value === null ? "" : `, ${readout({ value: last.value, u: last.uncertainty }, last.unit).text}`;
   return (
     <section className={styles.log} aria-label="Checks of this instrument">

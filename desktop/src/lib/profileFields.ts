@@ -5,6 +5,7 @@ import type { FieldSpec } from "./fields.ts";
 
 export type Section =
   | "instrument"
+  | "selftest"
   | "defaults"
   | "tests"
   | "timing"
@@ -19,6 +20,7 @@ export type Section =
 
 export const SECTION_LABEL: Record<Section, string> = {
   instrument: "Instrument",
+  selftest: "Self-test and log",
   defaults: "Defaults",
   tests: "Tests",
   timing: "Timing",

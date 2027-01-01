@@ -2,6 +2,7 @@
 // measured, and the run's commands. It is outside the views so that no view,
 // busy, broken or not open, can be in the way of Stop.
 
+import type { SelfTestState } from "../generated/self_test";
 import { useState } from "react";
 import { drawnOutput, RunBar, type Draw, type Fact } from "../frame";
 import { Plane } from "../instrument/plane/Plane";
@@ -17,6 +18,7 @@ import { useRunFacts } from "../state/runFacts";
 import { askInstrument, useInstrumentAsk, type InstrumentAsk } from "../state/instrumentAsk";
 import { getSeries } from "../state/samples";
 import { useSession, type SessionSnapshot } from "../state/session";
+import { useSelfTest } from "../state/selfTest";
 import { showPlace } from "../state/settingsPlace";
 import { useTests, type TestsState } from "../state/tests";
 import { setView } from "../state/ui";
@@ -61,6 +63,8 @@ export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommand
   const mine = status !== null && status.run_id !== null && (status.run_id === session.lastStart?.runId || status.run_id === reached);
   const { mark, field } = useMarking(reads && !lost, mine, (label) => void commands.send("mark", () => api.mark(label)));
 
+  const selfTest = useSelfTest();
+  const testing = status?.state === "self_testing";
   const { report } = useRunFacts(going ? status!.run_id : null);
   const reading = latest && readingFrom(latest);
   const drawLamp: Draw = (size) => (
@@ -81,8 +85,8 @@ export function AppRunBar({ stop, commands }: { stop: Stop; commands: RunCommand
       output={output}
       drawLamp={drawLamp}
       onConnect={() => (address === null ? toInstrument() : void askInstrument(api, address))}
-      facts={going ? runFacts(session, elapsed(latest?.elapsedS ?? null, now), now) : unanswered ? [noAnswer(unanswered)] : seen}
-      running={going || (output.state === "unknown" && output.mayBeOn)}
+      facts={going ? runFacts(session, elapsed(latest?.elapsedS ?? null, now), now) : testing ? testFacts(selfTest) : unanswered ? [noAnswer(unanswered)] : seen}
+      running={going || testing || (output.state === "unknown" && output.mayBeOn)}
       stopping={stop.asked || status?.state === "stopping"}
       stopFailed={stop.error ?? undefined}
       onStop={stop.send}
@@ -120,6 +124,8 @@ function runFacts({ status, runs, runStartedBy }: SessionSnapshot, time: string 
     ...(time === null || waiting ? [] : [{ label: "Elapsed", value: time }]),
   ];
 }
+
+const testFacts = (state: SelfTestState | null): Fact[] => [{ label: "Self-test", value: state?.running && state.of > 0 ? `${state.done} of ${state.of}` : "starting" }];
 
 /** The address is in the lamp beside it: said again, it left no room for what
  *  is wrong. */
