@@ -50,6 +50,7 @@ nav:
     - I-V sweep: iv-sweep.md
     - Constant voltage or current: source.md
     - Ready-made tests: tests.md
+    - Is my Keithley still right?: self-test.md
     - The window: desktop.md
   - Your data:
     - What the ± means: uncertainty.md

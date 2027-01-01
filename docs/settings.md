@@ -24,6 +24,8 @@ The names in `code font` are those in `config.json`, in [scripts](api.md) and in
 
 These belong to [the PC](#machine-local-settings), not to a person, and cannot change during a run.
 
+**Self-test and log**, the next page, has no settings but one: whether to be reminded [once a year](self-test.md#the-log). That goes by the instrument.
+
 ## The defaults for each measurement
 
 ### Resistance

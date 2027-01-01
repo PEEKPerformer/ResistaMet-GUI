@@ -41,6 +41,7 @@ On 28 and 29 December 2026 each of the six ran on both instruments, 680 Ω at th
 | **Four-point probe** | One spot, current one way and both ways. Rear terminals of a 2420 | Maps, the size correction, the check for edges, finding the current first |
 | **I-V sweep** | Voltage, up and back, 2-wire: 680.50 Ω on the 2420. 4-wire with the overvoltage protection. Current to 1 mA and back, 4-wire: 680.18 and 680.13 Ω on the 2420, 680.35 and 680.32 Ω on the 2400. Stop and quit in the middle of a leg | A swept current above 1 mA |
 | **van der Pauw** | All four wirings on the resistor, without moving leads: the commands and the arithmetic, not a film. Version 1.8.0 measured a copper foil (12 May 2026) with the same calculation | A real film with version 2 |
+| [**Self-test**](self-test.md) | On the 2420, 1 January 2027, 680 Ω, held below 1 V and 1 mA: it named the three current ranges it reached, negative, and no other. On a 2400 with open leads: it said that no resistor was there. **Not yet on a healthy instrument with a resistor** | Every model of the 2400 series, healthy and with one fault at a time |
 
 - In September 2026 a current sweep to 50 mA on a 2420 gave 10.15 Ω for a resistor of 10.08 Ω. [A possible cause](old-data.md#a-late-current-in-four-point-runs) has been corrected; the sweep has not been repeated.
 - The calculations are compared with the printed tables of ASTM F84 and the equations of F76, which needs no instrument. The edge effect away from the center of a film has never been compared with a measurement.

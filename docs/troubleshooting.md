@@ -219,7 +219,7 @@ The reason stands beside it. Press it to go to the field.
 
 For example *680 Ω forward, 43.7 kΩ reversed*. A sample has one resistance both ways. When at least half of the readings are like this, the run has no result. It is one of three: a **contact** that is loose or conducts better one way, a **sample** with a junction in it, or an **instrument** that loses negative currents.
 
-With the lamp at **Off**, take the sample off and connect a resistor you know. Measure it with the same settings.
+With the lamp at **Off**, take the sample off, connect a resistor, and start the [self-test](self-test.md). It tries every range in both directions. Or measure a resistor you know with the same settings:
 
 - *Its two directions agree:* it is a contact or the sample. Clean and press the contacts, measure again.
 - *They disagree as well:* it is not the sample. If a current of less than half of its range comes out right, it is the instrument.

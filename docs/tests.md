@@ -34,12 +34,12 @@ A test never changes the [voltage warning](safety.md#the-question-from-30-v), th
 
 ## Check your instrument
 
-Measure a known resistor with the **Standard-resistor check** before you trust an important number. It says **Pass** or **Fail**.
+The [self-test](self-test.md) tries every range in both directions with any resistor. Before you trust an important number, also measure a resistor of known value with the **Standard-resistor check**. It says **Pass** or **Fail**.
 
 <a id="the-log-of-the-instrument"></a>
-Each check adds a line to a log for this instrument, by its serial number: `instrument_checks/<model>_<serial>.csv` in the data folder. The bar at the top shows the last one.
+Each check adds a line to the [log](self-test.md#the-log) of this instrument, by its serial number: `instrument_checks/<model>_<serial>.csv` in the data folder. The bar at the top shows the last one.
 
-It measures with a positive current, so it does not find a fault at negative currents, [seen on one 2420](troubleshooting.md#the-two-directions-of-the-current-disagree). [The check for that](four-point.md#check-the-instrument) takes the four-point probe screen and the same resistor.
+It measures with a positive current, so it does not find a fault at negative currents, [seen on one 2420](troubleshooting.md#the-two-directions-of-the-current-disagree). The self-test does.
 
 ## Type the strain
 

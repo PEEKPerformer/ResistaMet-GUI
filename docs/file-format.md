@@ -61,7 +61,9 @@ Other files beside the runs:
 | `<map_id>_map_edits.json` | [Decisions about spots](#decisions-about-spots). **Do not delete** |
 | `<map_id>_spots.csv`, `<map_id>_rs.svg`, `.png` | What **Export** wrote: a row per spot, and the figure. A second export gets `-2` |
 | `<run>_steps.jsonl` | Steps of a test that somebody withdrew after the run, with the result worked out again. It counts in place of the one in the run's file |
-| `instrument_checks/<model>_<serial>.csv`, in the data folder | One line for each standard-resistor check |
+| `instrument_checks/<model>_<serial>.csv`, in the data folder | The [log of the instrument](self-test.md#the-log): a line for each self-test, standard-resistor check and note, and for a calibration that a self-test was the first to see |
+| `instrument_checks/<model>_<serial>/self-test_<time>.json` | Every reading of that self-test, its settings and the verdict by range |
+| `instrument_checks/<model>_<serial>.reminder.json` | What somebody answered to the yearly reminder |
 
 In an exported table a name that begins with `=`, `+`, `-` or `@` has an apostrophe in front, or a spreadsheet would take it for a formula. A run's own file has names as they were typed.
 
@@ -113,6 +115,7 @@ An HDF5 run is a CSV until it ends. If it cannot be converted or compressed, the
 | `simulated` | `true` for a simulated instrument. Absent from a measurement |
 | `instrument`, `gpib_address` | The reply to `*IDN?`, and the address |
 | `instrument_last_calibrated` | The day of the last calibration as the instrument has it stored, `2009-01-21`, from 2.1.0. Absent when it has none, for a 2450, and for a simulated instrument |
+| `instrument_last_self_test` | The day of its last [self-test](self-test.md) and how that went: `2027-01-08, pass`. Absent without one |
 | `line_frequency_hz` | The mains, as the instrument says it. Empty for van der Pauw, or when it did not answer |
 | `nplc` | Integration time in mains periods |
 | `sampling_rate_hz`, `settling_time_s` | As asked for. Not in a sweep or van der Pauw, which have times of their own |

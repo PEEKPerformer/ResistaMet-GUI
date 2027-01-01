@@ -97,7 +97,7 @@ One program drives one instrument and one run at a time. `GET /session` and ever
 | `state` | Meaning |
 |---|---|
 | `idle` | Nothing is running. Only now can a run, an identify or a scan start |
-| `identifying`, `nulling` | An identify, or a measurement of the cables with the output on |
+| `identifying`, `nulling`, `self_testing` | An identify; a measurement of the cables, or a self-test, with the output on |
 | `running` | A run is going |
 | `paused` | A paused run. **The output stays on** |
 | `awaiting_prompt` | The run waits for an [answer](#prompts) |
@@ -232,6 +232,12 @@ With `test`, `POST /settings/resolve` also says what the file will say of it, in
 | `POST /instruments/identify` | `{"address", "visa_library"?, "gpib_interface"?}` | `idn`, `model`, its limits, `output` (`off` when it said so, else `on`; null outside the 2400 series), `diagnosis` | 409 busy; 422; 503 |
 | `GET /instruments/cable-null` | | `{"cable_null"}`: `resistance_ohm`, `test_current_a`, `measured_at`, `measured_by`, `address`, or null | 403 |
 | `POST /instruments/cable-null` | `{"username", "test_current_a"}`, with the leads clipped together. **Turns the output on**: the current asked for flows, so nobody may hold them | The new record. A 2-wire run subtracts it from its readings when it is sent as `res_cable_null`; a 4-wire run never does | 403; 409 busy, or on the practice instrument; 422; 503 |
+| `GET /instruments/self-test/plan` | `?ohms`, `watts` of a resistor | `model`, `ranges` (`quantity`, `full_scale`, `tested`, `notices`: the error that would show, as a share), `seconds`. Sends nothing | 409 no instrument seen, or not of the 2400 series; 422 |
+| `POST /instruments/self-test` | `{"username", "ohms", "watts", "resistor": ""}`, with that resistor at the terminals. **Turns the output on**, up to 12 V. `POST /session/stop` ends it | **202** as the next one | 403 an agent; 409 busy; 422; 503 |
+| `GET /instruments/self-test` | | `running`, `done` `of` the settings, `result` (`verdict`, `headline`, `ranges` with `plus`, `minus`, `zero` and `said`, `ohms`, `since_last`, `file`, `not_kept`: why the log was not written), `problem` when there is none | |
+| `GET /instruments/record` | `?user` | Of the instrument seen last: `lines` of its [log](self-test.md#the-log), `last_self_test`, `last_calibrated`, `remind`, `reminders_off`. Null before one has answered | |
+| `POST /instruments/record/notes` | `{"username", "text"}` | The record, with the note | 403 an agent; 409; 422; 503 |
+| `POST /instruments/record/reminder` | `{"username", "answer"}`: `later` (a month), `never` or `yearly` | The record | 403 an agent; 409; 422; 503 |
 
 A scan and an identify put traffic on the bus. In a request `visa_library` may be `""`, `@ivi`, `@py` or the stored value, and `gpib_interface` a Prologix `…::INTFC` name or the stored value: that tries one before it is saved. A path to a library can only be stored, by the `ui` role.
 
@@ -417,7 +423,7 @@ A 503, and the 409 for a held lock, have a `diagnosis` beside the `detail`. So h
                "identity": null, "on_bus": ["GPIB0::10::INSTR"], "detail": "NotListed: …"}}
 ```
 
-`code` is `no_visa_library`, `no_adapter`, `adapter_without_driver` (Windows), `adapter_fault`, `no_answer`, `unsupported_model`, `wrong_command_set`, `busy_resistamet`, `busy_other_program`, `permission_denied`, `timeout`, `link_lost`, `bad_address`, `not_shorted` (what the cable null read is no cable) or `unknown`. [What each means](troubleshooting.md#what-a-failed-connection-says)
+`code` is `no_visa_library`, `no_adapter`, `adapter_without_driver` (Windows), `adapter_fault`, `no_answer`, `unsupported_model`, `wrong_command_set`, `busy_resistamet`, `busy_other_program`, `permission_denied`, `timeout`, `link_lost`, `bad_address`, `not_shorted` (what the cable null read is no cable), `other_resistor` (what the self-test reads is not the one entered) or `unknown`. [What each means](troubleshooting.md#what-a-failed-connection-says)
 
 ## A practice instrument
 
