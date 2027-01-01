@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **After a crash the GPIB adapter works again without being unplugged**, with the app's own driver. What the program that ended had left behind was taken for a hung adapter. In 134 of 134 trials, on Windows and on Linux, the next program could measure, mostly within 2 s, at the latest after 40 s. Not tried on a Mac.
 - **An adapter that another program has open is said to be in use.** The advice was to unplug it, which would have stopped the other program's measurement. On a Mac and Linux too.
+- **The Windows installer for all users (`.msi`) goes to Program Files also after the usual installer was there.** It went into the folder of one person again, because the usual uninstaller left that in the registry. For a PC that had 2.0.1 or older: [one line to type](docs/installation.md#for-all-users-of-a-windows-pc)
 - **Waiting for a service request ends when it should on Windows**, for scripts that use the driver. It took twice as long.
 
 ## [2.0.1] - 2026-12-31

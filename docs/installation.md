@@ -30,9 +30,19 @@ The files are not signed with a certificate that Windows or Apple knows, so both
 3. Install [the driver](#the-driver-for-the-instrument) if you have an instrument.
 4. Start **ResistaMet** from the Start menu. The first start can take more than a minute, because Windows checks the new files. If it says **The measurement backend did not start** (the part that measures), press **Try again**.
 
-**No Run anyway?** An administrator manages this PC and has to allow the program. For administrators there is `ResistaMet_2.0.1_x64_en-US.msi`, which installs for all users. Do not use it on a PC that has had the other installer.
+**No Run anyway?** An administrator manages this PC and has to allow the program. There is also [an installer for administrators](#for-all-users-of-a-windows-pc).
 
 If Microsoft's WebView2 is missing, the installer downloads it from the internet.
+
+### For all users of a Windows PC
+
+`ResistaMet_2.0.1_x64_en-US.msi` installs into `C:\Program Files\ResistaMet`, where only an administrator can change the app. Take it for a PC that several people use.
+
+**If the usual installer was there before,** remove that app first. Version 2.0.1 and older leave their folder in the registry, and the `.msi` would go there again. Type this once in PowerShell, as the person who had installed it:
+
+```powershell
+reg delete HKCU\Software\uconn\ResistaMet /f
+```
 
 ## Mac
 

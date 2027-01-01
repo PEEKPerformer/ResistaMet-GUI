@@ -84,11 +84,10 @@ test.beforeAll(async () => {
   await run("reg", ["add", policy, "/v", "resistamet-desktop.exe", "/d", `--remote-debugging-port=${PORT}`, "/f"]);
 });
 
-// First: on a machine that has had the other installer it does not go to
-// Program Files (docs/installation.md says so).
+const FOR_ALL = join(ProgramFiles, "ResistaMet", "resistamet-desktop.exe");
+
 test("the package for all users of a PC installs, starts and is removed", async () => {
-  const folder = join(ProgramFiles, "ResistaMet");
-  const exe = join(folder, "resistamet-desktop.exe");
+  const exe = FOR_ALL;
   await mkdir(SHOTS, { recursive: true });
   await run("msiexec", ["/i", MSI, "/qn", "/norestart", "/l*v", join(SHOTS, "msi.log")]);
   expect(existsSync(exe)).toBe(true);
@@ -210,5 +209,14 @@ test("the app is installed, measures, is closed in a run, updated and removed", 
     await expect.poll(() => existsSync(EXE) || existsSync(BACKEND), { timeout: 120_000 }).toBe(false);
     expect(await files(data, ".csv")).toHaveLength(RUNS + 1);
     expect(await files(APPDATA, "config.json").then((all) => all.filter((file) => file.includes("resistamet")))).toHaveLength(1);
+  });
+
+  await test.step("after it the package for all users goes to Program Files, where nobody else may write", async () => {
+    // The uninstaller used to leave the old folder in the registry, and the package went there again.
+    await run("msiexec", ["/i", MSI, "/qn", "/norestart", "/l*v", join(SHOTS, "msi-after-setup.log")]);
+    expect(existsSync(FOR_ALL)).toBe(true);
+    expect(existsSync(EXE)).toBe(false);
+    await run("msiexec", ["/x", MSI, "/qn", "/norestart"]);
+    expect(existsSync(FOR_ALL)).toBe(false);
   });
 });
