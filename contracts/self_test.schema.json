@@ -234,6 +234,17 @@
               "title": "Tested",
               "type": "boolean"
             },
+            "tried_to": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tried To"
+            },
             "zero": {
               "anyOf": [
                 {
@@ -255,7 +266,8 @@
             "quantity",
             "full_scale",
             "tested",
-            "notices"
+            "notices",
+            "tried_to"
           ],
           "title": "RangeResult",
           "type": "object"
@@ -410,6 +422,17 @@
               "title": "Tested",
               "type": "boolean"
             },
+            "tried_to": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tried To"
+            },
             "zero": {
               "anyOf": [
                 {
@@ -431,7 +454,8 @@
             "quantity",
             "full_scale",
             "tested",
-            "notices"
+            "notices",
+            "tried_to"
           ],
           "title": "RangeResult",
           "type": "object"
@@ -454,12 +478,17 @@
         "seconds": {
           "title": "Seconds",
           "type": "number"
+        },
+        "takes_watts": {
+          "title": "Takes Watts",
+          "type": "number"
         }
       },
       "required": [
         "model",
         "ranges",
-        "seconds"
+        "seconds",
+        "takes_watts"
       ],
       "title": "SelfTestPlan",
       "type": "object"
@@ -512,6 +541,10 @@
           "additionalProperties": false,
           "description": "What the next self-test with the same resistor is compared with: by four leads\nwhere they were on, for what two add is another thing every time.",
           "properties": {
+            "four_leads": {
+              "title": "Four Leads",
+              "type": "boolean"
+            },
             "ohms": {
               "title": "Ohms",
               "type": "number"
@@ -523,7 +556,8 @@
           },
           "required": [
             "ohms",
-            "within"
+            "within",
+            "four_leads"
           ],
           "title": "Compared",
           "type": "object"
@@ -658,6 +692,18 @@
               "default": "",
               "title": "Said",
               "type": "string"
+            },
+            "tried_at": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Tried At"
             }
           },
           "required": [
@@ -758,6 +804,17 @@
               "title": "Tested",
               "type": "boolean"
             },
+            "tried_to": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tried To"
+            },
             "zero": {
               "anyOf": [
                 {
@@ -779,7 +836,8 @@
             "quantity",
             "full_scale",
             "tested",
-            "notices"
+            "notices",
+            "tried_to"
           ],
           "title": "RangeResult",
           "type": "object"

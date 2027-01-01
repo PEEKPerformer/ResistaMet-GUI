@@ -5,9 +5,13 @@ import { expect, test } from "./harness/test.ts";
 test("a resistor tests every range it reaches, and the log keeps it", async ({ app, page }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.openSettings("Self-test and log");
-  await expect(app.main).toContainText("Tests 10 µA to 1 mA and 200 mV to 20 V, both ways");
+  await expect(app.main).toContainText("Tests 10 µA to 1 mA and 200 mV to 2 V, 20 V up to 10 V, both ways");
   await expect(app.main).toContainText("Not tested with it: 10 mA, 100 mA, 1 A, 3 A, 60 V.");
   await app.setField("Resistor", "100 Ω");
+  // What the one before it bears is not what this one does: a small one could burn.
+  await expect(app.main).toContainText("Enter the power it bears");
+  await expect(app.main.getByRole("button", { name: "Start the self-test" })).toBeDisabled();
+  await app.setField("Power it bears", "0.5 W");
   await app.main.getByRole("button", { name: "Call it 100R-A" }).click();
   await expect(app.main).toContainText("Write 100R-A on it and keep it");
   const start = app.main.getByRole("button", { name: "Start the self-test" });
@@ -61,6 +65,7 @@ test("Stop ends it, and nothing is kept", async ({ app }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.openSettings("Self-test and log");
   await app.setField("Resistor", "100 Ω");
+  await app.setField("Power it bears", "0.5 W");
   const start = app.main.getByRole("button", { name: "Start the self-test" });
   await expect(start).not.toHaveAttribute("aria-disabled", "true");
   await start.click();

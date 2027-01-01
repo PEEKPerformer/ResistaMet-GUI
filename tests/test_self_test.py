@@ -153,7 +153,14 @@ class TestTwoResistors:
             return {(r.quantity, r.full_scale) for r in plan(_MODELS[model], ohms, watts).ranges if r.tested}
         both = set().union(*(tested(*one) for one in PAIR))
         for ohms in (10.0, 22.0, 47.0, 100.0, 1e3, 1e4, 1e5, 1e6):
-            assert tested(ohms, 0.5) | tested(ohms, 10.0) <= both, ohms
+            assert tested(ohms, 0.5) | tested(ohms, 10.0) | tested(ohms, 100.0) <= both, ohms
+
+    @pytest.mark.parametrize('model', MODELS)
+    def test_to_near_the_top_but_where_that_is_more_than_ten_volts(self, model):
+        """What is wrong from half of a range on does not show below it."""
+        both = [r for one in PAIR for r in plan(_MODELS[model], *one).ranges if r.tested]
+        whole = {(r.quantity, r.full_scale) for r in both if r.to_the_top}
+        assert {(r.quantity, r.full_scale) for r in both} - whole <= {('V', 20.0)}
 
     @pytest.mark.parametrize('model', MODELS)
     def test_one_after_the_other_is_suggested_and_then_nothing(self, model):
@@ -170,9 +177,9 @@ class TestTwoResistors:
     def test_ten_ohms_are_compared_by_four_leads(self, seed):
         """What two leads add is 0.1 ohm one day and 0.5 the next: 4 % of it."""
         def compared(four, leads):
-            rng, made = random.Random(seed), plan(_MODELS['2420'], 10.0, 10.0, four_leads=four)
-            measure = made_up('2420', 10.0, 10.0, rng, leads=leads)
-            return judge(_MODELS['2420'], 10.0, 10.0, made, [measure(point) for point in made.points])
+            rng, made = random.Random(seed), plan(_MODELS['2420'], *PAIR[1], four_leads=four)
+            measure = made_up('2420', *PAIR[1], rng, leads=leads)
+            return judge(_MODELS['2420'], *PAIR[1], made, [measure(point) for point in made.points])
         days = [compared(True, leads) for leads in (0.1, 0.5)]
         assert [day.verdict for day in days] == ['pass', 'pass']
         then, now = (day.compare for day in days)
@@ -182,7 +189,7 @@ class TestTwoResistors:
 
     def test_four_leads_on_ten_ohms_are_not_called_right(self):
         """The leads hide what a lost one does there."""
-        verdict, _ = verdict_on('2420', 10.0, 10.0, leads=0.3)
+        verdict, _ = verdict_on('2420', *PAIR[1], leads=0.3)
         assert [f.name for f in verdict.functions] == ['current limit', 'voltage limit']
 
 

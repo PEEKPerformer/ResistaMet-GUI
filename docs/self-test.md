@@ -26,11 +26,11 @@ Any between 10 Ω and 1 MΩ. Before the start the app says which ranges yours re
 | Resistor | Ranges |
 |---|---|
 | 10 kΩ, ½ W, metal film | 1 µA to 1 mA, and 200 mV to 20 V |
-| 10 Ω, 10 W, on all four leads | 1 mA to 1 A |
+| 10 Ω, 50 W, on all four leads | 1 mA to 1 A |
 
-The 10 Ω one carries up to 0.5 A and gets warm. Under a result the app names the resistor that would add to it.
+The 10 Ω one takes 8 W for a few seconds. **Enter the power that is printed on yours:** a resistor is given at most a quarter of that, and a small one entered as a large one burns. With less than 32 W the 1 A range is tested only part of the way up. Under a result the app names the resistor that would add to it.
 
-**Give each a name**, write it on, and keep it. **Call it 10k-A** fills one in. Next time you pick it from the list, and the app says whether it reads as it did. If it does not:
+**Give each a name**, write it on, and keep it. **Call it 10k-A** fills one in. Next time you pick it from the list, and the app says whether it reads as it did on the last day it was tested. If it does not, test the other one in the same week, as you did then:
 
 | The other resistor | Most likely |
 |---|---|
@@ -41,7 +41,7 @@ Below 100 Ω use all four leads for this. What two leads add is another thing ev
 
 ## What it does
 
-A resistor has one value: on every range and in both directions. So the instrument is compared with itself. Each range is used up to near its top, both ways, and has to agree with the others to within Keithley's one-year accuracy.
+A resistor has one value: on every range and in both directions. So the instrument is compared with itself. Each range is used up to near its top, both ways, or as far as the resistor and 10 V allow: **20 V up to 10 V**. It has to agree with the others to within Keithley's one-year accuracy.
 
 Then it tries whether the **current limit** and the **voltage limit** hold, each at one value and both ways. They are what protects a sample. With **All four leads are on it** it also reads the resistor with four leads, which has to give the same as with two.
 
@@ -73,8 +73,8 @@ It was tried on simulated instruments of every model of the 2400 series, healthy
 <a id="the-log"></a>
 Each self-test and each [standard-resistor check](tests.md#check-your-instrument) adds a line. When the instrument has been calibrated since, the next self-test notes the day as well. You can add notes: *back from repair*. The log goes by the serial number and is the same for everybody who uses the data folder. Lines are only added.
 
-Every data file says how the last self-test before it went, and how each range did that **this** run used: [failed, not tested or passed](file-format.md#self_test_of_ranges_used-what-the-self-test-says-of-this-run). A run at 100 mA after a self-test up to 10 mA says *not tested*. Self-tests with different resistors count together: each range goes by the newest that tried it. A pass counts for a year, a failure until it is over.
+Every data file says how the last self-test before it went, and how each range did that **this** run used: [failed, not tested or passed](file-format.md#self_test_of_ranges_used-what-the-self-test-says-of-this-run). A run at 100 mA after a self-test up to 10 mA says *not tested*. Self-tests with different resistors count together: each range goes by the newest that tried it. A pass counts for a year from that day, a failure until it is over.
 
-**Before a run** the app says so in one line beside **Start** when your settings use a range or a limit that failed. You can start all the same. It says nothing of ranges that passed or were not tested, and nothing of a range the instrument will pick by itself. A new self-test that passes ends it if it would have seen the error: take the same resistor. So does a calibration.
+**Before a run** the app says so in one line beside **Start** when your settings use a range or a limit that failed. You can start all the same. It says nothing of ranges that passed or were not tested, and nothing of a range the instrument will pick by itself. A new self-test that passes ends it if it would have seen the error, by a resistor that goes as far up that range: take the same one. So does a calibration.
 
 **Once a year** the app reminds you of the next one, if this instrument has had a self-test before. It counts from that or from the last calibration. **In a month** and **Don't ask again** hold for everybody with this instrument. The switch is under the log.

@@ -56,8 +56,9 @@ LEADS_HIDE = 100.0
 #: What two leads and their contacts add can differ by this much between two tests, ohm.
 LEADS_DIFFER = 0.5
 #: Two ordinary resistors (ohm, W) that between them reach every range the self-test
-#: can, on every model of the series: the rest need more than 12 V.
-PAIR = ((10e3, 0.5), (10.0, 10.0))
+#: can, on every model of the series: the rest need more than 12 V. The second takes
+#: 0.9 A, which is 8 W, and is given no more than a quarter of what it bears.
+PAIR = ((10e3, 0.5), (10.0, 50.0))
 #: A range on which only an error larger than this would show counts as not tested.
 ROUGH = 0.5
 OHMS, WATTS = (10.0, 1e6), (0.05, 100.0)
@@ -103,11 +104,17 @@ class RangeResult(BaseModel):
     tested: bool
     #: An error as large as this would show, as a share of the reading.
     notices: Optional[float]
+    #: The most that was set on it, A or V: of what is above that, nothing is known.
+    tried_to: Optional[float]
     plus: Outcome = None
     minus: Outcome = None
     zero: Outcome = None
     #: What is wrong, in words; '' when nothing is.
     said: str = ''
+
+    @property
+    def to_the_top(self) -> bool:
+        return self.tried_to is not None and self.tried_to >= 0.99 * SHARE * self.full_scale
 
 
 class FunctionResult(BaseModel):
@@ -117,6 +124,8 @@ class FunctionResult(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
     name: Literal['current limit', 'voltage limit', 'four leads']
+    #: The limit that was tried, A or V; None for four leads.
+    tried_at: Optional[float] = None
     plus: Outcome = None
     minus: Outcome = None
     said: str = ''
@@ -149,8 +158,7 @@ class Verdict(NamedTuple):
     #: What the resistor comes to, and how well that is known, as a share.
     ohms: Optional[float]
     ohms_within: Optional[float]
-    #: The same, as the next test with this resistor is to be compared with it.
-    compare: Optional['_Resistor'] = None
+    compare: Optional['Compare'] = None
 
 
 def next_resistor(spec: ModelSpec, known: Sequence[RangeResult]) -> Optional[NextResistor]:
@@ -189,7 +197,8 @@ def plan(spec: ModelSpec, ohms: float, watts: float, max_volts: float = MAX_VOLT
             notices = on and min(_notices(quantity, volts, v, a, ohms, watts, model) for v, a in on)
             tested = on is not None and notices <= ROUGH
             results.append(RangeResult(quantity=quantity, full_scale=scale, tested=tested,
-                                       notices=notices if tested else None))
+                                       notices=notices if tested else None,
+                                       tried_to=share * scale if tested else None))
             if not tested:
                 continue
             for v, a in on:
@@ -250,6 +259,14 @@ class _Resistor(NamedTuple):
     within: float
 
 
+class Compare(NamedTuple):
+    """What the next test with the same resistor is to be compared with."""
+
+    ohms: float
+    within: float
+    four_leads: bool
+
+
 def judge(spec: ModelSpec, ohms: float, watts: float, planned: Plan,
           readings: Sequence[Reading]) -> Verdict:
     """The verdict on all the readings of ``planned``.
@@ -293,7 +310,7 @@ def judge(spec: ModelSpec, ohms: float, watts: float, planned: Plan,
 
 
 def _to_compare(model: str, resistor: '_Resistor', readings: Sequence[Reading], ranges: List[RangeResult],
-                functions: List[FunctionResult]) -> '_Resistor':
+                functions: List[FunctionResult]) -> 'Compare':
     """What the leads add is another thing every time. By four leads it is not in the
     value, where they are on and the ranges they were read on are right."""
     wrong = {(r.quantity, r.full_scale, sign) for r in ranges
@@ -304,8 +321,8 @@ def _to_compare(model: str, resistor: '_Resistor', readings: Sequence[Reading], 
                 for p, volts, amps, _ in readings if p.four_leads and volts and amps and not wrong & {
                     ('V', p.volts_range, p.sign), ('A', p.amps_range, p.sign)}]
         if good:
-            return _Resistor(math.fsum(r.ohms for r in good) / len(good), max(r.within for r in good))
-    return _Resistor(resistor.ohms, resistor.within + LEADS_DIFFER / resistor.ohms)
+            return Compare(math.fsum(r.ohms for r in good) / len(good), max(r.within for r in good), True)
+    return Compare(resistor.ohms, resistor.within + LEADS_DIFFER / resistor.ohms, False)
 
 
 def _judge_functions(model: str, resistor: '_Resistor', readings: Sequence[Reading],
@@ -333,7 +350,9 @@ def _judge_functions(model: str, resistor: '_Resistor', readings: Sequence[Readi
                 may += limit_on('measure V', volts, point.volts_range, model) / resistor.ohms
             words = format_current if quantity == 'A' else format_voltage
             right = abs(there - point.limit) <= may and limited
-            note('current limit' if quantity == 'A' else 'voltage limit', point.sign, right,
+            name = 'current limit' if quantity == 'A' else 'voltage limit'
+            found.setdefault(name, FunctionResult(name=name, tried_at=point.limit))
+            note(name, point.sign, right,
                  f"{words(there)} where {words(point.limit)} was the most"
                  + ("" if limited else ", and it does not say so"))
         elif point.four_leads and by_two.get(point._replace(four_leads=False)):
@@ -503,14 +522,17 @@ def scale_words(r: RangeResult) -> str:
 
 
 def spans_of(ranges: List[RangeResult]) -> str:
-    """The ranges that were tested, in words."""
+    """The ranges that were tested, in words; one that was not used to its top by itself."""
     spans = []
     for quantity in 'AV':
         runs = [list(run) for tested, run in itertools.groupby(
-            (r for r in ranges if r.quantity == quantity), key=lambda r: r.tested) if tested]
+            (r for r in ranges if r.quantity == quantity),
+            key=lambda r: (r.tested, None if r.to_the_top else r.full_scale)) if tested[0]]
         if runs:
             spans.append(', '.join(f"{scale_words(run[0])} to {scale_words(run[-1])}" if len(run) > 1 else
-                                   scale_words(run[0]) for run in runs))
+                                   scale_words(run[0]) + ('' if run[0].to_the_top else
+                                                          f" up to {range_words(quantity, run[0].tried_to)}")
+                                   for run in runs))
     return ' and '.join(spans)
 
 

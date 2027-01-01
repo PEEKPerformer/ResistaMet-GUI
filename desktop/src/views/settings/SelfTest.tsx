@@ -3,10 +3,10 @@
 
 import { useEffect, useState } from "react";
 import { useApi } from "../../app/AppContext";
-import type { NextResistor, RangeResult, SelfTestPlan, SelfTestResult } from "../../generated/self_test";
+import type { KnownResistor, NextResistor, RangeResult, SelfTestPlan, SelfTestResult } from "../../generated/self_test";
 import { reasonText } from "../../lib/apiError";
 import { dayOf } from "../../lib/checkLog";
-import { enteredAs, functionText, lineWords, nameFor, nextWords, noticesText, oneWayOnly, planWords, readsText, resistorOf, scaleText, sinceText, withOhms, type Resistor } from "../../lib/selfTest";
+import { enteredAs, functionText, lineWords, nameFor, nextWords, noticesText, oneWayOnly, planWords, rangeText, readsText, resistorOf, sinceText, withOhms, type Resistor } from "../../lib/selfTest";
 import { useRefused } from "../../state/refusedText";
 import { setInstrumentRecord, setResistor, setSelfTest, useInstrumentRecord, useResistor, useSelfTest } from "../../state/selfTest";
 import { useSession } from "../../state/session";
@@ -85,9 +85,10 @@ function Test() {
       {name !== "" && !known.some((one) => one.name === name) ? <p className={styles.quiet}>Write {name} on it and keep it: next time the app says whether anything has changed.</p> : null}
       <Switch label="All four leads are on it: try reading with four as well" checked={four} disabled={running} onChange={(on) => setResistor({ ...resistor, four: on })} />
       {problem ? <Reason>{problem}</Reason> : null}
+      {ohms !== null && watts === null ? <p>Enter the power it bears: a small one of this value could burn. It is printed on it, or in its data sheet.</p> : null}
       {plan ? (
         <p>
-          {planWords(plan).tests} {planWords(plan).not} {reaches ? "At most 12\u00a0V." : "One between 100 Ω and 100 kΩ does."}
+          {planWords(plan).tests} {planWords(plan).not} {reaches ? planWords(plan).most : "One between 100 Ω and 100 kΩ does."}
         </p>
       ) : null}
       <p>
@@ -110,17 +111,17 @@ function Test() {
       {/* Of this instrument: another one may have been connected since. */}
       {state?.result && state.result.instrument === instrument?.idn ? <Result result={state.result} /> : null}
       {/* Once the record has this test in it: until then it would name what was just tested. */}
-      {state?.result && state.result.instrument === instrument?.idn && !running && record?.next_resistor && record.lines.some(({ file }) => file !== "" && file === state.result!.file) ? <Next next={record.next_resistor} /> : null}
+      {state?.result && state.result.instrument === instrument?.idn && !running && record?.next_resistor && record.lines.some(({ file }) => file !== "" && file === state.result!.file) ? <Next next={record.next_resistor} known={known} /> : null}
     </Group>
   );
 }
 
 /** Said once, under a result: one resistor is a whole test, and a second adds to it. */
-function Next({ next }: { next: NextResistor }) {
+function Next({ next, known }: { next: NextResistor; known: readonly KnownResistor[] }) {
   return (
     <div className={styles.keys}>
       <p className={styles.quiet}>{nextWords(next)}</p>
-      <Key size="small" onClick={() => setResistor(resistorOf(next))}>
+      <Key size="small" onClick={() => setResistor(resistorOf(next, known))}>
         Enter it
       </Key>
     </div>
@@ -156,7 +157,7 @@ function Result({ result }: { result: SelfTestResult }) {
       <Table
         label="By range"
         rows={[
-          ...tested.map((range) => ({ ...range, what: scaleText(range), from: noticesText(range) })),
+          ...tested.map((range) => ({ ...range, what: rangeText(range), from: noticesText(range) })),
           ...result.functions.map((its) => ({ ...its, what: functionText(its), from: "" })),
         ]}
         rowKey={({ what }) => what}

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import type { Check, KnownResistor, RangeResult, SinceLast } from "../generated/self_test";
 import { dueText, lineWords, nameFor, nextWords, noticesText, oneWayOnly, ORDINARY, planWords, readsText, resistorFrom, resistorOf, scaleText, sinceText, withOhms } from "./selfTest.ts";
 
-const range = (full_scale: number, quantity: "A" | "V", over: Partial<RangeResult> = {}): RangeResult => ({ full_scale, quantity, tested: true, notices: 0.0042, plus: null, minus: null, zero: null, said: "", ...over });
+const range = (full_scale: number, quantity: "A" | "V", over: Partial<RangeResult> = {}): RangeResult => ({ full_scale, quantity, tested: true, notices: 0.0042, tried_to: 0.9 * full_scale, plus: null, minus: null, zero: null, said: "", ...over });
 const line = (over: Partial<Check>): Check => ({ date: "2027-01-08T10:00:00-05:00", user: "Ada", sample: "", test: "Self-test", inputs: "", departures: "", headline: "", value: null, unit: "", uncertainty: null, verdict: null, valid: true, reason: "", file: "", ...over });
 
 test("a range is called as the instrument calls it", () => {
@@ -12,8 +12,11 @@ test("a range is called as the instrument calls it", () => {
 
 test("what a resistor reaches is said before the start, and what it does not", () => {
   const ranges = [range(1e-5, "A"), range(1e-4, "A"), range(1, "A", { tested: false, notices: null }), range(0.2, "V"), range(60, "V", { tested: false, notices: null })];
-  assert.deepEqual(planWords({ model: "2420", ranges, seconds: 23 }), { tests: "Tests 10 µA to 100 µA and 200 mV, both ways, in about 30 s.", not: "Not tested with it: 1 A, 60 V." });
-  assert.equal(planWords({ model: "2420", ranges: [range(1, "A", { tested: false })], seconds: 1 }).tests, "This resistor reaches none of the ranges.");
+  assert.deepEqual(planWords({ model: "2420", ranges, seconds: 23, takes_watts: 0.01 }), { tests: "Tests 10 µA to 100 µA and 200 mV, both ways, in about 30 s.", not: "Not tested with it: 1 A, 60 V.", most: "At most 12\u00a0V." });
+  const half = [range(0.2, "V"), range(2, "V"), range(20, "V", { tried_to: 10 })];
+  assert.match(planWords({ model: "2420", ranges: half, seconds: 23, takes_watts: 8.1 }).tests, /^Tests 200 mV to 2 V, 20 V up to 10 V, both ways/);
+  assert.equal(planWords({ model: "2420", ranges: half, seconds: 23, takes_watts: 8.1 }).most, "At most 12\u00a0V, and 8.1 W in the resistor.");
+  assert.equal(planWords({ model: "2420", ranges: [range(1, "A", { tested: false })], seconds: 1, takes_watts: 0 }).tests, "This resistor reaches none of the ranges.");
   assert.equal(noticesText(ranges[0]!), "0.42 %");
 });
 
@@ -33,9 +36,14 @@ test("the same resistor as last time, and what a second one says of a change", (
 
 test("the next resistor is named with what it would add", () => {
   const some = [range(0.1, "A"), range(1, "A")];
-  assert.equal(nextWords({ ohms: 10, watts: 10, ranges: some }), "Still not tested: 100 mA and 1 A. A 10 Ω, 10 W resistor on all four leads reaches them.");
+  assert.equal(nextWords({ ohms: 10, watts: 50, ranges: some }), "Still not tested: 100 mA and 1 A. A 10 Ω, 50 W resistor on all four leads reaches them.");
   assert.equal(nextWords({ ohms: 10_000, watts: 0.5, ranges: [range(1e-6, "A")] }), "Still not tested: 1 µA. A 10 kΩ, ½ W resistor reaches it.");
-  assert.deepEqual(resistorOf({ ohms: 10, watts: 10, ranges: some }), { ohms: 10, watts: 10, name: "", four: true });
+  // What it bears is for the person to enter: the one that is on may be a small one.
+  const ten = { ohms: 10, watts: 50, ranges: some };
+  assert.deepEqual(resistorOf(ten, []), { ohms: 10, watts: null, name: "", four: true });
+  const small = known("10R-A", 10);
+  assert.equal(resistorOf(ten, [small]).watts, null);
+  assert.deepEqual(resistorOf(ten, [small, { ...small, name: "10R-B", watts: 50, four_leads: true }]), { ohms: 10, watts: 50, name: "10R-B", four: true });
 });
 
 test("a name is short, and nobody else's", () => {
@@ -43,11 +51,14 @@ test("a name is short, and nobody else's", () => {
   assert.equal(nameFor(10_000, [known("10k-A", 10_000), known("10k-B", 10_000)]), "10k-C");
 });
 
-test("another value does not keep the name of a resistor that is known", () => {
+test("another value keeps neither the name of a resistor that is known nor its power", () => {
   const mine = { ohms: 10_000, watts: 0.5, name: "10k-A", four: false };
   assert.equal(withOhms(mine, 100, [known("10k-A", 10_000)]).name, "");
   assert.equal(withOhms(mine, 10_000, [known("10k-A", 10_000)]).name, "10k-A");
+  assert.equal(withOhms(mine, 10_010, [known("10k-A", 10_000)]).name, "10k-A");
   assert.equal(withOhms(mine, 100, []).name, "10k-A");
+  const big = { ohms: 10, watts: 50, name: "", four: true };
+  assert.deepEqual([10.1, 47, 100, 1000, null].map((ohms) => withOhms(big, ohms, []).watts), [50, null, null, 0.5, null]);
 });
 
 test("turning the resistor round is asked for when one direction alone is wrong", () => {

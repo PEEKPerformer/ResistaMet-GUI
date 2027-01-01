@@ -26,19 +26,26 @@ export function resistorFrom(text: string | null): Resistor {
 const plain = (value: number, unit: string): string => formatEngineering(value, unit, 3).replace(/\.0+(?= )/, "").replace(/(\.\d*?)0+(?= )/, "$1");
 export const scaleText = ({ full_scale, quantity }: Pick<RangeResult, "full_scale" | "quantity">): string => plain(full_scale, quantity);
 
+/** Used to near its top; of the rest of a range nothing is known. */
+const toTheTop = ({ tried_to, full_scale }: RangeResult): boolean => tried_to !== null && tried_to >= 0.89 * full_scale;
+export const rangeText = (range: RangeResult): string => scaleText(range) + (toTheTop(range) || range.tried_to === null ? "" : ` up to ${plain(range.tried_to, range.quantity)}`);
+
 const span = (ranges: readonly RangeResult[]): string => {
-  const [first, last] = [ranges[0]!, ranges.at(-1)!];
-  return first === last ? scaleText(first) : `${scaleText(first)} to ${scaleText(last)}`;
+  const whole = ranges.filter(toTheTop);
+  const [first, last] = [whole[0], whole.at(-1)];
+  const spans = first === undefined ? [] : [first === last ? scaleText(first) : `${scaleText(first)} to ${scaleText(last!)}`];
+  return [...spans, ...ranges.filter((range) => !toTheTop(range)).map(rangeText)].join(", ");
 };
 
 /** What the plan reaches, and what it leaves out. */
-export function planWords({ ranges, seconds }: SelfTestPlan): { tests: string; not: string | null } {
+export function planWords({ ranges, seconds, takes_watts }: SelfTestPlan): { tests: string; not: string | null; most: string } {
   const of = (tested: boolean) => ranges.filter((range) => range.tested === tested);
   const spans = (["A", "V"] as const).map((quantity) => of(true).filter((range) => range.quantity === quantity)).filter((some) => some.length > 0);
   const left = of(false).map(scaleText);
-  if (spans.length === 0) return { tests: "This resistor reaches none of the ranges.", not: null };
+  const most = `At most 12\u00a0V${takes_watts > 0.125 ? `, and ${formatEngineering(takes_watts, "W", 2)} in the resistor` : ""}.`;
+  if (spans.length === 0) return { tests: "This resistor reaches none of the ranges.", not: null, most };
   const time = seconds < 50 ? `${10 * Math.ceil(seconds / 10)} s` : `${Math.ceil(seconds / 60)} min`;
-  return { tests: `Tests ${spans.map(span).join(" and ")}, both ways, in about ${time}.`, not: left.length > 0 ? `Not tested with it: ${left.join(", ")}.` : null };
+  return { tests: `Tests ${spans.map(span).join(" and ")}, both ways, in about ${time}.`, not: left.length > 0 ? `Not tested with it: ${left.join(", ")}.` : null, most };
 }
 
 /** With so little, what two leads add is most of a change. */
@@ -51,15 +58,33 @@ export function nextWords({ ohms, watts, ranges }: NextResistor): string {
   return `Still not tested: ${list}. A ${plain(ohms, "Ω")}, ${watts === 0.5 ? "½ W" : plain(watts, "W")} resistor${ohms < FEW_OHMS ? " on all four leads" : ""} reaches ${names.length > 1 ? "them" : "it"}.`;
 }
 
-export const resistorOf = ({ ohms, watts }: NextResistor): Resistor => ({ ohms, watts, name: "", four: ohms < FEW_OHMS });
+/** So far from it the backend takes it for another resistor too (resistors.py). */
+const same = (ohms: number | null, other: number | null): boolean => ohms !== null && other !== null && Math.abs(ohms / other - 1) <= 0.25;
+
+/** 10 V on this much is 0.125 W, which every resistor bears. */
+const BEARS_ALL = 800;
+
+/** What another resistor bears nobody knows: below, it could burn, and has to be entered. */
+const wattsOf = (ohms: number | null): number | null => (ohms !== null && ohms >= BEARS_ALL ? 0.5 : null);
+
 export const enteredAs = ({ ohms, watts, name, four_leads }: KnownResistor): Resistor => ({ ohms, watts, name, four: four_leads });
 
-/** Another value is another resistor: the name of a known one does not go with it. */
-export const withOhms = (resistor: Resistor, ohms: number | null, known: readonly KnownResistor[]): Resistor => ({
-  ...resistor,
-  ohms,
-  name: known.some((one) => one.name === resistor.name && one.ohms !== ohms) ? "" : resistor.name,
-});
+/** The one that is suggested: a known one of that value, if it bears as much. */
+export function resistorOf({ ohms, watts }: NextResistor, known: readonly KnownResistor[]): Resistor {
+  const mine = known.find((one) => same(one.ohms, ohms) && one.watts >= watts);
+  return mine ? enteredAs(mine) : { ohms, watts: wattsOf(ohms), name: "", four: ohms < FEW_OHMS };
+}
+
+/** Another value is another resistor: neither the name of a known one goes with it, nor what it bears. */
+export function withOhms(resistor: Resistor, ohms: number | null, known: readonly KnownResistor[]): Resistor {
+  const named = known.find((one) => one.name === resistor.name);
+  return {
+    ...resistor,
+    ohms,
+    watts: same(ohms, resistor.ohms) ? resistor.watts : wattsOf(ohms),
+    name: named !== undefined && !same(ohms, named.ohms) ? "" : resistor.name,
+  };
+}
 
 /** A name that is not taken, short enough to write on it: "10k-A", "10R-B". */
 export function nameFor(ohms: number, known: readonly KnownResistor[]): string {

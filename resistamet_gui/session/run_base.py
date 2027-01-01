@@ -20,7 +20,7 @@ from .run_files import create_base_path, data_root, finalize_failure, missing_ro
 from .run_header import ranges_set
 from .run_log import local_time
 from .run_state import Instrument
-from .self_test_cover import SelfTests, RangesUsed
+from .self_test_cover import RangesUsed, SelfTests
 from .state_check import StateCheck
 
 logger = logging.getLogger(__name__)

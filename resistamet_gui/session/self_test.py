@@ -12,7 +12,7 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Literal, NamedTuple, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import Field
 
@@ -66,6 +66,7 @@ class Compared(EventModel):
 
     ohms: float
     within: float
+    four_leads: bool
 
 
 class SelfTestResult(EventModel):
@@ -112,6 +113,8 @@ class SelfTestPlan(EventModel):
     ranges: List[RangeResult]
     #: About how long it takes.
     seconds: float
+    #: The most power that is in the resistor.
+    takes_watts: float
 
 
 class Stopped(Exception):
@@ -120,7 +123,12 @@ class Stopped(Exception):
 
 def planned_for(spec: ModelSpec, ohms: float, watts: float, four_leads: bool = False) -> SelfTestPlan:
     made = plan(spec, ohms, watts, four_leads=four_leads)
-    return SelfTestPlan(model=spec.model, ranges=made.ranges, seconds=_seconds(made))
+    return SelfTestPlan(model=spec.model, ranges=made.ranges, seconds=_seconds(made),
+                        takes_watts=max((_watts(p, ohms) for p in made.points), default=0.0))
+
+
+def _watts(point: Point, ohms: float) -> float:
+    return point.level ** 2 / ohms if point.source == 'V' else point.level ** 2 * ohms
 
 
 def _seconds(made: Plan) -> float:
@@ -383,7 +391,7 @@ class SelfTest:
                       if line.test == instrument_log.CALIBRATION), None)
         if result.last_calibrated and result.last_calibrated != known:
             instrument_log.add(self._data, idn, {
-                'user': result.user, 'test': instrument_log.CALIBRATION, 'reason': result.last_calibrated})
+                'date': result.date, 'user': result.user, 'test': instrument_log.CALIBRATION, 'reason': result.last_calibrated})
         instrument_log.add(self._data, idn, {
             'date': result.date, 'user': result.user, 'sample': result.resistor or format_resistance(result.ohms_entered),
             'test': instrument_log.SELF_TEST, 'definition': VERSION,

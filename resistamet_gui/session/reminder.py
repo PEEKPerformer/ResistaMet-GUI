@@ -85,7 +85,7 @@ def record(data_directory: Path, idn: str, last_calibrated: Optional[str], can_b
         days.append(date.fromisoformat(last_calibrated))
     due = tested is not None and today - max(days) > YEAR
     quiet = str(said.get('quiet_until', '')) >= today.isoformat()
-    tests = SelfTests.of(data_directory, idn, last_calibrated) if tested else None
+    tests = SelfTests.of(data_directory, idn, last_calibrated, today) if tested else None
     _, model, serial = ([part.strip() for part in idn.split(',')] + ['', '', ''])[:3]
     return InstrumentRecord(
         model=model, serial=serial, last_calibrated=last_calibrated, last_self_test=tested,

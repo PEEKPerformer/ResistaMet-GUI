@@ -56,6 +56,7 @@ export interface RangeResult {
   quantity: "A" | "V";
   said?: string;
   tested: boolean;
+  tried_to: number | null;
   zero?: ("pass" | "fail") | null;
 }
 /**
@@ -76,6 +77,7 @@ export interface SelfTestPlan {
   model: string;
   ranges: RangeResult[];
   seconds: number;
+  takes_watts: number;
 }
 /**
  * What a person enters. ``resistor`` is a label: with the same one as last
@@ -153,6 +155,7 @@ export interface SelfTestResult {
  * where they were on, for what two add is another thing every time.
  */
 export interface Compared {
+  four_leads: boolean;
   ohms: number;
   within: number;
 }
@@ -165,6 +168,7 @@ export interface FunctionResult {
   name: "current limit" | "voltage limit" | "four leads";
   plus?: ("pass" | "fail") | null;
   said?: string;
+  tried_at?: number | null;
 }
 /**
  * The same resistor in the self-test before this one.

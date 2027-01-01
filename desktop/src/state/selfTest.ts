@@ -6,6 +6,7 @@ import type { InstrumentRecord, SelfTestState } from "../generated/self_test";
 import type { ApiClient } from "../lib/api";
 import { resistorFrom, type Resistor } from "../lib/selfTest.ts";
 import { askInstrument } from "./instrumentAsk.ts";
+import { useProfileRevision } from "./profileRevision.ts";
 import { useSession } from "./session.ts";
 import { newKeptStore, newStore, useStore } from "./store.ts";
 import { useUi } from "./ui.ts";
@@ -34,6 +35,8 @@ export function useFollowSelfTest(api: ApiClient): void {
   const running = useSelfTest()?.running === true;
   const going = running || status?.state === "self_testing";
   const idn = instrument?.idn ?? null;
+  // The data folder, with the log in it, is a setting.
+  const revision = useProfileRevision();
 
   useEffect(() => {
     if (!reachable) return;
@@ -61,5 +64,5 @@ export function useFollowSelfTest(api: ApiClient): void {
     let current = true;
     api.instrumentRecord(username).then((found) => current && record.set(found), () => undefined);
     return () => void (current = false);
-  }, [api, username, reachable, going, idn, lastRunEnded]);
+  }, [api, username, reachable, going, idn, lastRunEnded, revision]);
 }
