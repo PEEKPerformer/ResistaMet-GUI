@@ -64,6 +64,8 @@ async function expectFocusStaysIn(dialog: Locator, app: App): Promise<void> {
 
 test("focus stays in the operator dialog and goes back where it was", async ({ app, page }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
+  // The lamp is a button until the instrument has answered, and takes the focus with it.
+  await expect(app.runBar).toContainText("Keithley 2420");
   // Opened from the keyboard: Safari gives a clicked button no focus to return.
   const change = app.rail.getByRole("button", { name: "Change operator" });
   await change.focus();
