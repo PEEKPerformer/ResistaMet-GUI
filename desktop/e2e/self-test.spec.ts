@@ -32,12 +32,14 @@ test("a resistor tests every range it reaches, and the log keeps it", async ({ a
   await expect(app.main).not.toContainText("Write 100R-A on it");
 
   // A second one adds to it, and a name that is known brings its values back.
-  await expect(app.main).toContainText("Still not tested: 10 µA and 20 V. A 10 kΩ, ½ W resistor reaches them.");
+  await expect(app.main).toContainText("Still not tested: 100 mA, 1 A and 20 V. A 10 Ω, 50 W resistor on all four leads reaches them.");
   await app.main.getByRole("button", { name: "Enter it" }).click();
   await expect(app.field("Resistor")).toHaveValue(/^10(\.0+)?$/);
+  await expect(app.field("Power it bears")).toHaveValue("");
   await expect(page.getByLabel("Its name, to compare next time")).toHaveValue("");
   await app.main.getByRole("group", { name: "Resistors with a name" }).getByRole("button", { name: "100R-A" }).click();
   await expect(app.field("Resistor")).toHaveValue(/^100(\.0+)?$/);
+  await expect(app.field("Power it bears")).toHaveValue(/^(500|0\.5)/);
   await expect(page.getByLabel("Its name, to compare next time")).toHaveValue("100R-A");
   await expect(app.runBar).toContainText("Off");
   await expect(app.runBar).toContainText("self-test passed");

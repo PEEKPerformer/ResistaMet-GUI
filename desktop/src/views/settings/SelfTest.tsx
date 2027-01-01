@@ -78,7 +78,7 @@ function Test() {
       ) : null}
       <div className={styles.line}>
         <NumberField label="Resistor" unit="Ω" value={ohms} min={10} max={1e6} digits={4} figures={7} disabled={running} onChange={(value) => setResistor(withOhms(resistor, value, known))} />
-        <NumberField label="Power it bears" unit="W" value={watts} min={0.05} max={100} digits={3} figures={6} disabled={running} onChange={(value) => setResistor({ ...resistor, watts: value })} />
+        <NumberField label="Power it bears" unit="W" ask={["W", "mW"]} value={watts} min={0.05} max={100} digits={3} figures={6} disabled={running} onChange={(value) => setResistor({ ...resistor, watts: value })} />
         <TextField label="Its name, to compare next time" figures={22} placeholder={suggested ?? ""} value={name} disabled={running} onChange={(value) => setResistor({ ...resistor, name: value.slice(0, 64) })} />
         {name === "" && suggested !== null && !running ? <Key onClick={() => setResistor({ ...resistor, name: suggested })}>Call it {suggested}</Key> : null}
       </div>
