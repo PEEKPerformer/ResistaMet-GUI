@@ -337,18 +337,24 @@ function runProgram() {
 
   async function prepareToAsk(name) {
     const { operator, start } = SAMPLES[name];
-    say(start ?? "");
     const recorded = fetch("./conversations.json").then((reply) => reply.json());
-    // They measure with the settings a new operator has, as in the recording.
-    const { users } = await ask("GET", "/users");
-    if (!users.includes(operator)) await ask("POST", "/users", { username: operator });
-    await openApp(name);
     const talk = async () => {
+      await ready;
       if (state.sample !== name) return;
       leave = conversation($("sheet"), { recorded: await recorded, name, use, say, readings: () => taken, next: (to) => change(to, true) });
     };
-    if (state.scene.probe) putDown(state.scene, talk);
-    else talk();
+    const open = async () => {
+      // They measure with the settings a new operator has, as in the recording.
+      const { users } = await ask("GET", "/users");
+      if (!users.includes(operator)) await ask("POST", "/users", { username: operator });
+      await openApp(name);
+    };
+    const ready = open();
+    // The probe can be taken as soon as the page says so; the app may still be opening.
+    const placed = state.scene.probe ? new Promise((down) => putDown(state.scene, down)) : Promise.resolve();
+    say(start ?? "");
+    placed.then(talk);
+    await ready;
   }
 
   /** The visitor takes the probe and puts it on the film. It stays there. */
