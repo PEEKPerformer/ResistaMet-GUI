@@ -1,5 +1,6 @@
 """The self-test and the instrument's record over the API: who may, and what comes back."""
 import time
+from datetime import datetime
 
 import pytest
 
@@ -55,7 +56,13 @@ def test_a_fault_is_in_the_reply_by_range(seen, fake_rm):
     assert [r['full_scale'] for r in result['ranges'] if r['minus'] == 'fail'] == [1e-5, 1e-4, 1e-3, 1e-2]
 
 
-def test_a_start_is_told_what_failed_and_nothing_else(seen, fake_rm):
+def test_a_start_is_told_what_failed_and_nothing_else(seen, fake_rm, monkeypatch):
+    class OneSecond(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2027, 1, 8, 9).astimezone()
+    monkeypatch.setattr(carried_out, 'datetime', OneSecond)     # both self-tests end in it
+
     def found(amps, **who):
         asked = {'mode': 'source_i', 'username': 'Ana', 'overrides': {
             'isource_current': amps, 'isource_voltage_range_auto': True}}

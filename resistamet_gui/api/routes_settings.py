@@ -473,7 +473,7 @@ def _self_test_found(session: MeasurementSession, mode: str, resolved: ResolvedR
         return None
     newest = session.self_test_state().result
     last = _last_self_test(data_root(resolved.settings['file']['data_directory']), known['idn'],
-                           newest and newest.date, int(time.monotonic() // 60))
+                           newest and newest.model_dump_json(), int(time.monotonic() // 60))
     try:
         return last and last.against_a_start(mode, resolved.settings['measurement'], spec.model,
                                              known['last_calibrated'])
@@ -484,6 +484,7 @@ def _self_test_found(session: MeasurementSession, mode: str, resolved: ResolvedR
 
 @lru_cache(maxsize=8)
 def _last_self_test(data: Path, idn: str, newest: Optional[str], minute: int) -> Optional[LastSelfTest]:
+    """``newest``: the result of the last one in this session, whole: two can have the same second."""
     return LastSelfTest.of(data, idn)
 
 
