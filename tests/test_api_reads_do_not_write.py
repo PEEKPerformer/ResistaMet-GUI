@@ -30,7 +30,9 @@ OLD_CONFIG = {
 
 _PATH_VALUES = {'username': 'alice', 'map_id': 'wafer7'}
 _QUERY = {'user': 'alice', 'path': 'alice/nothing.csv', 'id': 'alice/nothing.csv',
-          'mode': 'resistance', 'file': 'nothing.csv'}
+          'mode': 'resistance', 'file': 'nothing.csv', 'ohms': 1000, 'watts': 0.5}
+#: The one that has no answer before an instrument has given one.
+_NOT_YET = {'/instruments/self-test/plan'}
 #: The routes whose target, given the values above, does not exist.
 _NOT_FOUND = {'/results/file', '/results/summary', '/results/rows', '/results/run',
               '/maps/{map_id}', '/maps/{map_id}/image', '/maps/{map_id}/readings'}
@@ -59,7 +61,7 @@ def _get_everything(app):
             missing = (404,) if template in _NOT_FOUND else ()
             assert client.get(path).status_code in (200, 422) + missing, template
             status = client.get(path, params=_QUERY).status_code
-            assert status == (404 if template in _NOT_FOUND else 200), template
+            assert status == (404 if template in _NOT_FOUND else 409 if template in _NOT_YET else 200), template
             called.append(template)
     return called
 

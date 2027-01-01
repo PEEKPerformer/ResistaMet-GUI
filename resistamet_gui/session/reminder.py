@@ -1,0 +1,82 @@
+"""Once a year: this instrument has not been checked.
+
+Counted from the newest of its last calibration and its last self-test. What a
+person answers is kept beside the instrument's log, so it holds for everybody
+who measures with it, and on every PC that shares the data folder. No Qt here.
+"""
+import json
+import logging
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Literal, Optional
+
+from ..config import ConfigSaveError, write_json_atomically
+from . import instrument_log
+from .events import EventModel
+from .instrument_log import Check
+
+logger = logging.getLogger(__name__)
+
+YEAR, LATER = timedelta(days=365), timedelta(days=30)
+
+Answer = Literal['later', 'never', 'yearly']
+
+
+class InstrumentRecord(EventModel):
+    """What is known of the health of the instrument that was last seen."""
+
+    model: str
+    serial: str
+    last_calibrated: Optional[str]
+    last_self_test: Optional[Check]
+    #: Whether to say now that a self-test is due.
+    remind: bool
+    #: A person has said that they do not want to be reminded of this one.
+    reminders_off: bool
+    #: The log, oldest first: checks, self-tests, calibrations, notes.
+    lines: list[Check]
+
+
+def _path(data_directory: Path, idn: str) -> Path:
+    return instrument_log.folder_of(data_directory, idn).with_suffix('.reminder.json')
+
+
+def _answered(data_directory: Path, idn: str) -> dict:
+    try:
+        said = json.loads(_path(data_directory, idn).read_text(encoding='utf-8'))
+        return said if isinstance(said, dict) else {}
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        logger.warning("cannot read the reminder's answer: %s", exc)
+        return {}
+
+
+def answer(data_directory: Path, idn: str, said: Answer, today: Optional[date] = None) -> None:
+    """'later' is quiet for a month, 'never' until somebody says 'yearly'."""
+    until = (today or date.today()) + LATER
+    kept = {'later': {'quiet_until': until.isoformat()}, 'never': {'off': True}, 'yearly': {}}[said]
+    try:
+        write_json_atomically(str(_path(data_directory, idn)), kept)
+    except ConfigSaveError as exc:
+        logger.error("the reminder's answer was not kept: %s", exc)
+        raise
+
+
+def record(data_directory: Path, idn: str, last_calibrated: Optional[str], can_be_tested: bool,
+           today: Optional[date] = None) -> InstrumentRecord:
+    """``can_be_tested``: False for an instrument the self-test is not for, or a simulated one."""
+    today = today or date.today()
+    lines = instrument_log.lines_of(data_directory, idn)
+    tested = next((line for line in reversed(lines) if line.test == instrument_log.SELF_TEST), None)
+    said = _answered(data_directory, idn)
+    days = [line.date.date() for line in (tested,) if line]
+    if last_calibrated:
+        days.append(date.fromisoformat(last_calibrated))
+    due = not days or today - max(days) > YEAR
+    quiet = str(said.get('quiet_until', '')) >= today.isoformat()
+    _, model, serial = ([part.strip() for part in idn.split(',')] + ['', '', ''])[:3]
+    return InstrumentRecord(
+        model=model, serial=serial, last_calibrated=last_calibrated, last_self_test=tested,
+        remind=can_be_tested and due and not quiet and not said.get('off'),
+        reminders_off=bool(said.get('off')), lines=lines)

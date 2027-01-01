@@ -64,6 +64,7 @@ export interface ConnectionDiagnosis {
     | "link_lost"
     | "bad_address"
     | "not_shorted"
+    | "other_resistor"
     | "unknown";
   detail?: string;
   identity?: string | null;
@@ -248,7 +249,7 @@ export interface SessionStatus {
   run_id: string | null;
   simulated: boolean;
   started_by: string | null;
-  state: "idle" | "identifying" | "nulling" | "running" | "paused" | "awaiting_prompt" | "stopping";
+  state: "idle" | "identifying" | "nulling" | "self_testing" | "running" | "paused" | "awaiting_prompt" | "stopping";
   test: TestRef | null;
 }
 /**

@@ -427,6 +427,7 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
     from .routes_record import router as record_router
     from .routes_results import router as results_router
     from .routes_sensors import router as sensors_router
+    from .routes_self_test import router as self_test_router
     from .routes_session import router as session_router
     from .routes_settings import router as settings_router
     from .routes_spots import router as spots_router
@@ -459,6 +460,7 @@ def create_app(session: MeasurementSession, token: Optional[str] = None,
     app.include_router(maps_router)
     app.include_router(spots_router)
     app.include_router(tests_router)
+    app.include_router(self_test_router)
     app.include_router(events_router)
 
     @app.exception_handler(RequestValidationError)

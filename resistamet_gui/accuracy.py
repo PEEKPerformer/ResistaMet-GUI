@@ -528,6 +528,22 @@ def range_holding(quantity: str, value: float, model: str = _DEFAULT_MODEL) -> f
     return _pick_range(value, tables.get(model, tables[_DEFAULT_MODEL]), overrange=1.0).range_max
 
 
+def ranges_of(quantity: str, model: str) -> tuple[float, ...]:
+    """Full scale of each range of ``model``, the lowest first. ``quantity``: 'V' or 'A'."""
+    return tuple(spec.range_max for spec in {'V': _V_MEASURE, 'A': _I_MEASURE}[quantity][model])
+
+
+def limit_on(quantity: str, value: float, full_scale: float, model: str) -> float:
+    """How far off ``value`` may be by the datasheet, on the range ``full_scale``, at 1 PLC.
+
+    ``quantity``: 'source V', 'source A', 'measure V' or 'measure A'. The range is
+    given and never inferred: it is the one that is being judged.
+    """
+    table = {'source V': _V_SOURCE, 'source A': _I_SOURCE, 'measure V': _V_MEASURE,
+             'measure A': _I_MEASURE}[quantity][model]
+    return next(s for s in table if math.isclose(s.range_max, full_scale)).uncertainty(value)
+
+
 def voltage_uncertainty(voltage: float, model: str = _DEFAULT_MODEL, nplc: float = 1.0,
                         fixed_range: float | None = None, reversed_current: bool = False) -> float:
     """±σ_V for one voltage measurement (one-sigma equivalent, base unit V).

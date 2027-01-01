@@ -145,6 +145,7 @@
                 "link_lost",
                 "bad_address",
                 "not_shorted",
+                "other_resistor",
                 "unknown"
               ],
               "title": "Code",
@@ -362,6 +363,7 @@
                 "link_lost",
                 "bad_address",
                 "not_shorted",
+                "other_resistor",
                 "unknown"
               ],
               "title": "Code",
@@ -889,6 +891,7 @@
                 "link_lost",
                 "bad_address",
                 "not_shorted",
+                "other_resistor",
                 "unknown"
               ],
               "title": "Code",
@@ -1722,6 +1725,7 @@
             "idle",
             "identifying",
             "nulling",
+            "self_testing",
             "running",
             "paused",
             "awaiting_prompt",

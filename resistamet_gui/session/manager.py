@@ -21,6 +21,7 @@ import threading
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Callable, Dict, Iterator, List, Optional, get_args
 
 from .. import output_marker, simulator
@@ -42,6 +43,7 @@ from .emitter import EventEmitter
 from .events import InstrumentStatePayload
 from .instrument_lock import HeldInstrument, held_by_another, hold_instrument
 from .named_test import NamedTest
+from .self_test import SelfTest, SelfTestRequest, SelfTestState
 from .status import (InstrumentInfo, InUseElsewhere, OutputInDoubt, PendingPrompt, SensorReadout, SessionState,
                      SessionStatus, TestRef)
 from .vdp_run import VdpRun
@@ -118,6 +120,8 @@ class MeasurementSession:
         self._run_address = ''
         #: How often a stop was asked for, whether or not there was a run.
         self._stops = 0
+        #: The self-test that is going, or the last one.
+        self._self_test: Optional[SelfTest] = None
 
     def outputs_in_doubt(self) -> List[output_marker.Marker]:
         """The outputs that may be on with nobody in charge of them.
@@ -363,7 +367,7 @@ class MeasurementSession:
         return run_id
 
     def stop(self) -> None:
-        """Ask the run to wind down. Safe to call when nothing is running."""
+        """Ask the run to wind down, or the self-test. Safe to call when nothing is running."""
         self._end_run(lambda run, control: run.stop_measurement())
 
     def abort(self) -> None:
@@ -381,6 +385,10 @@ class MeasurementSession:
         waits here while that run ends and another begins leaves the other alone.
         A start that is under way is answered for in start()."""
         self._stops += 1
+        # Counted first: start_self_test looks at the count after it has set the test.
+        test = self._self_test
+        if test is not None and test.running:
+            test.stop()
         control = self._control
         if control is None:
             return
@@ -554,6 +562,58 @@ class MeasurementSession:
             raise null.error
         return null.record
 
+    def start_self_test(self, ask: SelfTestRequest, address: str, data_directory: Path,
+                        visa_library: str = '', gpib_interface: str = '') -> None:
+        """Start one on a thread of its own; ``self_test_state`` follows it.
+
+        Raises ``SessionBusy`` unless idle, and ``InstrumentBusy`` when another
+        process holds the address. A stop that is asked for while this waits
+        holds for this test, as in ``start``.
+        """
+        stops = self._stops
+        self._wait_for_identify()
+        with self._lock:
+            if self._state != 'idle':
+                raise SessionBusy(f"session is {self._state}")
+            held = HeldInstrument(address)
+            self._recovering = output_marker.pending(address)
+            test = SelfTest(ask, address, data_directory, visa_library, gpib_interface)
+            before = self._self_test, self._thread
+            self._state, self._self_test = 'self_testing', test
+            self._thread = threading.Thread(target=self._carry_out, args=(test, held),
+                                            name='resistamet-self-test', daemon=True)
+            if self._stops != stops:
+                test.stop()
+        try:
+            self._thread.start()
+        except Exception:
+            held.release()
+            with self._lock:
+                self._state, self._recovering = 'idle', None
+                self._self_test, self._thread = before
+            raise
+
+    def _carry_out(self, test: SelfTest, held: HeldInstrument) -> None:
+        self._say('self_test_started', "Self-test of the instrument started.")
+        try:
+            test.run()
+        finally:
+            held.release()
+            with self._lock:
+                self._state, self._recovering = 'idle', None
+        if not test.output_off:
+            self._say('output_unverified', OUTPUT_UNVERIFIED, level='warning')
+        if test.result:
+            self._say('self_test_ended', f"Self-test: {test.result.headline}",
+                      level='info' if test.result.verdict == 'pass' else 'warning')
+        else:
+            self._say('self_test_ended', "Self-test ended without a result"
+                      + (f": {test.problem.message}" if test.problem else ": stopped."))
+
+    def self_test_state(self) -> SelfTestState:
+        test = self._self_test
+        return test.state if test else SelfTestState(running=False, done=0, of=0, result=None, problem=None)
+
     def settled_state(self) -> str:
         """The state, once an identify that is under way is over: for a request
         that is refused during a run."""
@@ -619,7 +679,7 @@ class MeasurementSession:
             else:
                 simulator.stop_practice()
             # Not the instrument that is there now, nor what it reported.
-            self._instrument = self._instrument_state = None
+            self._instrument = self._instrument_state = self._self_test = None
 
     def read_sensor(self, driver: str, address: str) -> SensorReadout:
         """Open an auxiliary sensor, read it once and close it again.

@@ -1,0 +1,308 @@
+"""A self-test carried out on simulated instruments, and what it leaves behind:
+a line in the instrument's log, the readings, a line in the files after it.
+"""
+import json
+import time
+from datetime import date, timedelta
+
+import pytest
+
+from resistamet_gui import output_marker
+from resistamet_gui.instrument import _MODELS
+from resistamet_gui.session import ListSink, MeasurementSession, instrument_log, reminder
+from resistamet_gui.session import self_test as carried_out
+from resistamet_gui.session.manager import SessionBusy
+from resistamet_gui._simulator import FakeKeithley
+from resistamet_gui.self_test import HELD_AT
+from resistamet_gui.session.self_test import SelfTestRequest
+from tests.test_last_calibrated import _run
+from tests.test_self_test import the_2420
+
+ADDRESS = 'GPIB0::24::INSTR'
+IDN = 'KEITHLEY INSTRUMENTS INC.,MODEL 2420,9999999,C30   Mar 17 2006 09:29:29/A02  /SIM'
+MODELS = sorted(model for model, spec in _MODELS.items() if spec.family == '2400')
+
+
+@pytest.fixture(autouse=True)
+def _at_once(monkeypatch):
+    monkeypatch.setattr(carried_out, 'SETTLE_S', 0.0)
+
+
+@pytest.fixture
+def sink():
+    return ListSink()
+
+
+@pytest.fixture
+def session(sink):
+    made = MeasurementSession(sink)
+    yield made
+    made.close(timeout=5.0)
+
+
+def _ask(**changed):
+    return SelfTestRequest(**{'username': 'Ana', 'ohms': 1000.0, 'watts': 0.5, 'resistor': '1k, drawer', **changed})
+
+
+def _wait(session, timeout=20.0):
+    deadline = time.time() + timeout
+    while session.state != 'idle' and time.time() < deadline:
+        time.sleep(0.01)
+    return session.self_test_state()
+
+
+@pytest.fixture
+def tested(session, fake_rm, tmp_path):
+    """Carries one out, and returns its end."""
+    fake_rm._idn = IDN
+
+    def go(ohms=1000.0, on_open=None, **asked):
+        fake_rm._dut_r = ohms
+        fake_rm.on_open = on_open or (lambda dev: None)
+        session.start_self_test(_ask(**asked), ADDRESS, tmp_path)
+        return _wait(session)
+    return go
+
+
+class TestOnASimulatedInstrument:
+    @pytest.mark.parametrize('model', MODELS)
+    def test_every_model_passes(self, tested, fake_rm, model):
+        fake_rm._idn = f'KEITHLEY INSTRUMENTS INC.,MODEL {model},9999999,C30 /SIM'
+        state = tested()
+        assert state.problem is None and state.result.verdict == 'pass', state.problem
+        assert abs(state.result.ohms - 1000) < 1
+        assert state.done == state.of > 30
+
+    def test_the_lab_s_2420(self, tested):
+        result = tested(on_open=lambda dev: setattr(dev, 'ammeter', the_2420)).result
+        assert result.headline == "Negative currents are wrong on the 10 \u00b5A, 100 \u00b5A, 1 mA and 10 mA ranges."
+
+    def test_a_source_that_runs_away_is_held_where_the_resistor_bears_it(self, tested, fake_rm):
+        """Its ammeter never reads what is asked for, so it gives all it may."""
+        flowed = []
+
+        def meter(amps, top):
+            flowed.append(amps)
+            return max(amps, -0.5 * top)
+        tested(on_open=lambda dev: setattr(dev, 'ammeter', meter))
+        protection = [float(cmd.split()[1]) for _, cmd in fake_rm.opened[-1].command_log
+                      if cmd.startswith(':SENS:VOLT:PROT ')]
+        assert protection and max(protection) <= HELD_AT
+
+    @pytest.mark.parametrize('reads', [0.3, 0.1])
+    def test_a_voltmeter_that_reads_too_little_is_held_by_the_current(self, tested, fake_rm, monkeypatch, reads):
+        """Its source follows it, and put 100 V on a kilohm in the simulator."""
+        there, real = [], FakeKeithley._at_the_terminals
+
+        def noted(dev, *args):
+            volts, amps, reached = real(dev, *args)
+            there.append(abs(volts))
+            return volts, amps, reached
+        monkeypatch.setattr(FakeKeithley, '_at_the_terminals', noted)
+        state = tested(on_open=lambda dev: setattr(dev, 'voltmeter', lambda volts, top: volts * (
+            reads if 20 < top < 22 else 1)))
+        assert state.result.verdict == 'fail' and max(there) < 20
+
+    def test_never_more_than_ten_volts_and_the_output_is_off_at_the_end(self, tested, fake_rm):
+        tested()
+        dev = fake_rm.opened[-1]
+        volts = [abs(float(cmd.split()[1])) for _, cmd in dev.command_log if cmd.startswith(':SOUR:VOLT ')]
+        assert 0 < max(volts) <= 10.0
+        assert dev.state['outp'] is False and output_marker.pending(ADDRESS) is None
+
+    def test_the_rear_stays_selected(self, tested, fake_rm):
+        result = tested(on_open=lambda dev: dev.set_terminals('REAR')).result
+        assert result.terminals == 'rear' and fake_rm.opened[-1].state['rout_term'] == 'REAR'
+
+    def test_the_calibration_is_not_touched(self, tested, fake_rm):
+        tested()
+        assert [cmd for _, cmd in fake_rm.opened[-1].command_log if 'CAL' in cmd] == [':CAL:PROT:DATE?']
+
+
+class TestThatItCannotBeDone:
+    def test_open_leads(self, tested, tmp_path):
+        state = tested(ohms=float('inf'))
+        assert state.result is None and state.problem.code == 'other_resistor'
+        assert state.problem.title == "No resistor at the FRONT terminals"
+        assert instrument_log.lines_of(tmp_path, IDN) == []
+
+    def test_another_resistor(self, tested):
+        assert tested(ohms=4700.0).problem.title == "The resistor reads 4.7 k\u03a9, and 1 k\u03a9 was entered"
+
+    def test_a_2450(self, tested, fake_rm):
+        fake_rm._idn = 'KEITHLEY INSTRUMENTS,MODEL 2450,04000000,1.7.12b'
+        assert tested().problem.code == 'unsupported_model'
+        assert not any(cmd == ':OUTP ON' for _, cmd in fake_rm.opened[-1].command_log)
+
+    def test_a_link_that_is_lost(self, tested, sink):
+        state = tested(on_open=lambda dev: setattr(dev, 'wait', lambda s: dev.drop_link()))
+        assert state.result is None and state.problem.code in ('link_lost', 'unknown', 'timeout')
+        assert output_marker.pending(ADDRESS) is not None
+        assert 'output_unverified' in [event.payload['code'] for event in sink.of_type('log')]
+
+    def test_stopped(self, session, tested, fake_rm, tmp_path):
+        state = tested(on_open=lambda dev: setattr(dev, 'wait', lambda s: session.stop()))
+        assert (state.running, state.result, state.problem) == (False, None, None)
+        assert fake_rm.opened[-1].state['outp'] is False
+        assert instrument_log.lines_of(tmp_path, IDN) == []
+
+    def test_a_stop_while_the_start_still_waits_holds_for_it(self, session, fake_rm, tmp_path, monkeypatch):
+        """For an identify, or for the instrument to be let go of: no output goes on after it."""
+        monkeypatch.setattr(session, '_wait_for_identify', session.stop)
+        fake_rm._dut_r = 1000.0
+        session.start_self_test(_ask(), ADDRESS, tmp_path)
+        state = _wait(session)
+        assert (state.running, state.result, state.problem) == (False, None, None)
+        assert not any(cmd == ':OUTP ON' for dev in fake_rm.opened for _, cmd in dev.command_log)
+
+    def test_nothing_else_starts_meanwhile(self, session, fake_rm, tmp_path):
+        refused = []
+
+        def meanwhile(_):
+            if not refused:
+                for start in (lambda: session.identify(ADDRESS),
+                              lambda: session.start_self_test(_ask(), ADDRESS, tmp_path)):
+                    with pytest.raises(SessionBusy, match='self_testing'):
+                        start()
+                    refused.append(True)
+        fake_rm._dut_r = 1000.0
+        fake_rm.on_open = lambda dev: setattr(dev, 'wait', meanwhile)
+        session.start_self_test(_ask(), ADDRESS, tmp_path)
+        assert session.status()['state'] == 'self_testing'
+        assert _wait(session).result.verdict == 'pass' and refused == [True, True]
+
+
+class TestWhatIsKept:
+    def test_a_line_and_the_readings(self, tested, tmp_path):
+        result = tested().result
+        (line,) = instrument_log.lines_of(tmp_path, IDN)
+        assert (line.test, line.user, line.sample, line.verdict) == ('Self-test', 'Ana', '1k, drawer', 'pass')
+        assert line.reason == result.headline and line.file == result.file
+        kept = json.loads((tmp_path / result.file).read_text(encoding='utf-8'))
+        assert len(kept['readings']) >= 30 and kept['verdict'] == 'pass' and kept['self_test_version'] == 1
+
+    def test_the_same_resistor_as_last_time(self, tested):
+        assert tested().result.since_last is None
+        assert tested(ohms=1000.5).result.since_last.notable is False
+        changed = tested(ohms=1020.0).result.since_last
+        assert changed.notable and changed.change == pytest.approx(0.0195, abs=0.002)
+        assert tested(ohms=1020.0, resistor='another').result.since_last is None
+
+    def test_two_without_a_name_are_not_compared(self, tested):
+        tested(resistor='')
+        assert tested(ohms=1030.0, resistor=' ').result.since_last is None
+
+    def test_a_calibration_is_noted_once(self, tested, tmp_path):
+        for day in ('2009,01,21', '2009,01,21', '2027,02,03'):
+            tested(on_open=lambda dev: setattr(dev, 'calibration_date', day))
+        assert [line.reason for line in instrument_log.lines_of(tmp_path, IDN) if line.test == 'Calibration'] == [
+            '2009-01-21', '2027-02-03']
+
+    def test_a_log_that_began_with_resistor_checks_goes_on(self, tested, tmp_path):
+        """The columns are those of the lines the standard-resistor check writes."""
+        instrument_log.add(tmp_path, IDN, {
+            'user': 'Ana', 'sample': 'R7', 'test': 'standard_resistor_check v1', 'definition': 'x', 'inputs': '',
+            'departures': '', 'headline': 'Deviation from nominal', 'value': 0.1, 'unit': '%', 'uncertainty': 0.2,
+            'verdict': 'pass', 'valid': True, 'reason': '', 'file': 'a.csv'})
+        tested()
+        lines = instrument_log.lines_of(tmp_path, IDN)
+        assert [line.test for line in lines] == ['standard_resistor_check v1', 'Self-test']
+        # Version 2.0 draws every value there as a deviation in percent.
+        assert lines[1].value is None
+
+    def test_a_log_that_is_open_elsewhere_does_not_cost_the_result(self, tested, monkeypatch):
+        """Excel on Windows holds a file it has open."""
+        def held(*_):
+            raise PermissionError(13, 'Permission denied')
+        monkeypatch.setattr(instrument_log, 'add', held)
+        state = tested()
+        assert state.problem is None and state.result.verdict == 'pass'
+        assert 'Permission denied' in state.result.not_kept and state.result.file
+
+    def test_a_folder_that_cannot_be_written(self, session, fake_rm, tmp_path):
+        fake_rm._idn, fake_rm._dut_r = IDN, 1000.0
+        (tmp_path / 'instrument_checks').write_text('a file where the folder should be')
+        session.start_self_test(_ask(), ADDRESS, tmp_path)
+        result = _wait(session).result
+        assert (result.verdict, result.file) == ('pass', '') and result.not_kept
+
+    @pytest.mark.parametrize('mode', ['resistance', 'vdp', 'sweep'])
+    def test_the_files_after_it_say_so(self, tested, tmp_path, mode):
+        _, before = _run(mode, tmp_path)
+        assert 'instrument_last_self_test' not in before
+        tested()
+        _, after = _run(mode, tmp_path)
+        assert after['instrument_last_self_test'] == f'{date.today()}, pass'
+
+
+class TestALogThatSomebodyEdited:
+    def _log(self, tmp_path):
+        instrument_log.add(tmp_path, IDN, {'test': 'Note', 'reason': 'first'})
+        return instrument_log.folder_of(tmp_path, IDN).with_suffix('.csv')
+
+    def _reasons(self, tmp_path):
+        return [line.reason for line in instrument_log.lines_of(tmp_path, IDN)]
+
+    def test_saved_with_semicolons(self, tmp_path):
+        log = self._log(tmp_path)
+        log.write_text('\ufeff' + log.read_text(encoding='utf-8').replace(',', ';').replace(
+            IDN.replace(',', ';'), '"' + IDN + '"'), encoding='utf-8')
+        instrument_log.add(tmp_path, IDN, {'test': 'Note', 'reason': 'second'})
+        assert self._reasons(tmp_path) == ['first', 'second'] and len(list(log.parent.iterdir())) == 1
+
+    def test_without_an_end_to_its_last_line(self, tmp_path):
+        log = self._log(tmp_path)
+        log.write_bytes(log.read_bytes().rstrip())
+        instrument_log.add(tmp_path, IDN, {'test': 'Note', 'reason': 'second'})
+        assert self._reasons(tmp_path) == ['first', 'second']
+
+    @pytest.mark.parametrize('left', ['', 'something else entirely\n1\n'])
+    def test_no_longer_ours_is_left_alone_and_a_new_one_begun(self, tmp_path, left):
+        log = self._log(tmp_path)
+        log.write_text(left)
+        for reason in ('second', 'third'):
+            instrument_log.add(tmp_path, IDN, {'test': 'Note', 'reason': reason})
+        assert log.read_text() == left and self._reasons(tmp_path) == ['second', 'third']
+
+    def test_a_date_without_its_offset(self, tmp_path):
+        log = self._log(tmp_path)
+        first = log.read_text().splitlines()[1].split(',')[0]
+        log.write_text(log.read_text().replace(first, '2026-01-02T10:00:00'))
+        instrument_log.add(tmp_path, IDN, {'test': 'Note', 'reason': 'second'})
+        assert self._reasons(tmp_path) == ['first', 'second']
+
+
+class TestReminder:
+    TODAY = date(2027, 1, 8)
+
+    def _record(self, tmp_path, calibrated=None, can=True, today=TODAY):
+        return reminder.record(tmp_path, IDN, calibrated, can, today)
+
+    def test_a_year_after_the_calibration(self, tmp_path):
+        assert self._record(tmp_path, '2009-01-21').remind
+        assert not self._record(tmp_path, '2026-02-01').remind
+        assert self._record(tmp_path, None).remind         # never checked, as far as anybody knows
+
+    def test_a_self_test_counts_for_a_year(self, tested, tmp_path):
+        tested()
+        assert not self._record(tmp_path, '2009-01-21', today=date.today()).remind
+        assert self._record(tmp_path, '2009-01-21', today=date.today() + timedelta(days=366)).remind
+
+    def test_what_a_person_answers(self, tmp_path):
+        reminder.answer(tmp_path, IDN, 'later', self.TODAY)
+        assert not self._record(tmp_path).remind
+        assert not self._record(tmp_path, today=self.TODAY + timedelta(days=30)).remind
+        assert self._record(tmp_path, today=self.TODAY + timedelta(days=31)).remind
+        reminder.answer(tmp_path, IDN, 'never', self.TODAY)
+        off = self._record(tmp_path, today=self.TODAY + timedelta(days=5000))
+        assert (off.remind, off.reminders_off) == (False, True)
+        reminder.answer(tmp_path, IDN, 'yearly', self.TODAY)
+        assert self._record(tmp_path).remind
+
+    def test_not_for_one_that_cannot_be_tested(self, tmp_path):
+        assert not self._record(tmp_path, can=False).remind
+
+    def test_an_answer_that_cannot_be_read_is_none(self, tmp_path):
+        reminder.answer(tmp_path, IDN, 'never', self.TODAY)
+        reminder._path(tmp_path, IDN).write_text('{"off": tr')
+        assert self._record(tmp_path).remind

@@ -1,0 +1,711 @@
+{
+  "definitions": {
+    "InstrumentRecord": {
+      "$defs": {
+        "Check": {
+          "description": "One line of a log. ``date`` is ISO 8601 with its offset; ``value`` and\n``uncertainty`` are in ``unit`` and null when the check gave no result.",
+          "properties": {
+            "date": {
+              "format": "date-time",
+              "title": "Date",
+              "type": "string"
+            },
+            "departures": {
+              "title": "Departures",
+              "type": "string"
+            },
+            "file": {
+              "title": "File",
+              "type": "string"
+            },
+            "headline": {
+              "title": "Headline",
+              "type": "string"
+            },
+            "inputs": {
+              "title": "Inputs",
+              "type": "string"
+            },
+            "reason": {
+              "title": "Reason",
+              "type": "string"
+            },
+            "sample": {
+              "title": "Sample",
+              "type": "string"
+            },
+            "test": {
+              "title": "Test",
+              "type": "string"
+            },
+            "uncertainty": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Uncertainty"
+            },
+            "unit": {
+              "title": "Unit",
+              "type": "string"
+            },
+            "user": {
+              "title": "User",
+              "type": "string"
+            },
+            "valid": {
+              "title": "Valid",
+              "type": "boolean"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Value"
+            },
+            "verdict": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Verdict"
+            }
+          },
+          "required": [
+            "date",
+            "user",
+            "sample",
+            "test",
+            "inputs",
+            "departures",
+            "headline",
+            "value",
+            "unit",
+            "uncertainty",
+            "verdict",
+            "valid",
+            "reason",
+            "file"
+          ],
+          "title": "Check",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "What is known of the health of the instrument that was last seen.",
+      "properties": {
+        "last_calibrated": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Last Calibrated"
+        },
+        "last_self_test": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Check"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "lines": {
+          "items": {
+            "$ref": "#/$defs/Check"
+          },
+          "title": "Lines",
+          "type": "array"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "remind": {
+          "title": "Remind",
+          "type": "boolean"
+        },
+        "reminders_off": {
+          "title": "Reminders Off",
+          "type": "boolean"
+        },
+        "serial": {
+          "title": "Serial",
+          "type": "string"
+        }
+      },
+      "required": [
+        "model",
+        "serial",
+        "last_calibrated",
+        "last_self_test",
+        "remind",
+        "reminders_off",
+        "lines"
+      ],
+      "title": "InstrumentRecord",
+      "type": "object"
+    },
+    "SelfTestPlan": {
+      "$defs": {
+        "RangeResult": {
+          "additionalProperties": false,
+          "description": "One range in the verdict. ``plus`` and ``minus`` are the directions, and\n``zero`` is the reading at nothing; None is not tested.",
+          "properties": {
+            "full_scale": {
+              "title": "Full Scale",
+              "type": "number"
+            },
+            "minus": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pass",
+                    "fail"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Minus"
+            },
+            "notices": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Notices"
+            },
+            "plus": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pass",
+                    "fail"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Plus"
+            },
+            "quantity": {
+              "enum": [
+                "A",
+                "V"
+              ],
+              "title": "Quantity",
+              "type": "string"
+            },
+            "said": {
+              "default": "",
+              "title": "Said",
+              "type": "string"
+            },
+            "tested": {
+              "title": "Tested",
+              "type": "boolean"
+            },
+            "zero": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pass",
+                    "fail"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Zero"
+            }
+          },
+          "required": [
+            "quantity",
+            "full_scale",
+            "tested",
+            "notices"
+          ],
+          "title": "RangeResult",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Which ranges a resistor would test, before anything is measured.",
+      "properties": {
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "ranges": {
+          "items": {
+            "$ref": "#/$defs/RangeResult"
+          },
+          "title": "Ranges",
+          "type": "array"
+        },
+        "seconds": {
+          "title": "Seconds",
+          "type": "number"
+        }
+      },
+      "required": [
+        "model",
+        "ranges",
+        "seconds"
+      ],
+      "title": "SelfTestPlan",
+      "type": "object"
+    },
+    "SelfTestRequest": {
+      "additionalProperties": false,
+      "description": "What a person enters. ``resistor`` is a label: with the same one as last\ntime, the change since then is worth saying.",
+      "properties": {
+        "ohms": {
+          "maximum": 1000000.0,
+          "minimum": 10.0,
+          "title": "Ohms",
+          "type": "number"
+        },
+        "resistor": {
+          "default": "",
+          "maxLength": 64,
+          "title": "Resistor",
+          "type": "string"
+        },
+        "username": {
+          "maxLength": 64,
+          "minLength": 1,
+          "title": "Username",
+          "type": "string"
+        },
+        "watts": {
+          "maximum": 100.0,
+          "minimum": 0.05,
+          "title": "Watts",
+          "type": "number"
+        }
+      },
+      "required": [
+        "username",
+        "ohms",
+        "watts"
+      ],
+      "title": "SelfTestRequest",
+      "type": "object"
+    },
+    "SelfTestState": {
+      "$defs": {
+        "ConnectionDiagnosis": {
+          "additionalProperties": false,
+          "description": "What is wrong, what to check next, and what was found on the way.",
+          "properties": {
+            "address": {
+              "default": "",
+              "title": "Address",
+              "type": "string"
+            },
+            "code": {
+              "enum": [
+                "no_visa_library",
+                "no_adapter",
+                "adapter_without_driver",
+                "adapter_fault",
+                "no_answer",
+                "unsupported_model",
+                "wrong_command_set",
+                "busy_resistamet",
+                "busy_other_program",
+                "permission_denied",
+                "timeout",
+                "link_lost",
+                "bad_address",
+                "not_shorted",
+                "other_resistor",
+                "unknown"
+              ],
+              "title": "Code",
+              "type": "string"
+            },
+            "detail": {
+              "default": "",
+              "title": "Detail",
+              "type": "string"
+            },
+            "identity": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Identity"
+            },
+            "next_step": {
+              "title": "Next Step",
+              "type": "string"
+            },
+            "on_bus": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "On Bus"
+            },
+            "title": {
+              "title": "Title",
+              "type": "string"
+            }
+          },
+          "required": [
+            "code",
+            "title",
+            "next_step"
+          ],
+          "title": "ConnectionDiagnosis",
+          "type": "object"
+        },
+        "RangeResult": {
+          "additionalProperties": false,
+          "description": "One range in the verdict. ``plus`` and ``minus`` are the directions, and\n``zero`` is the reading at nothing; None is not tested.",
+          "properties": {
+            "full_scale": {
+              "title": "Full Scale",
+              "type": "number"
+            },
+            "minus": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pass",
+                    "fail"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Minus"
+            },
+            "notices": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Notices"
+            },
+            "plus": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pass",
+                    "fail"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Plus"
+            },
+            "quantity": {
+              "enum": [
+                "A",
+                "V"
+              ],
+              "title": "Quantity",
+              "type": "string"
+            },
+            "said": {
+              "default": "",
+              "title": "Said",
+              "type": "string"
+            },
+            "tested": {
+              "title": "Tested",
+              "type": "boolean"
+            },
+            "zero": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pass",
+                    "fail"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Zero"
+            }
+          },
+          "required": [
+            "quantity",
+            "full_scale",
+            "tested",
+            "notices"
+          ],
+          "title": "RangeResult",
+          "type": "object"
+        },
+        "SelfTestResult": {
+          "additionalProperties": false,
+          "properties": {
+            "date": {
+              "title": "Date",
+              "type": "string"
+            },
+            "file": {
+              "title": "File",
+              "type": "string"
+            },
+            "headline": {
+              "title": "Headline",
+              "type": "string"
+            },
+            "instrument": {
+              "title": "Instrument",
+              "type": "string"
+            },
+            "last_calibrated": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Last Calibrated"
+            },
+            "not_kept": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Not Kept"
+            },
+            "ohms": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ohms"
+            },
+            "ohms_entered": {
+              "title": "Ohms Entered",
+              "type": "number"
+            },
+            "ohms_within": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ohms Within"
+            },
+            "ranges": {
+              "items": {
+                "$ref": "#/$defs/RangeResult"
+              },
+              "title": "Ranges",
+              "type": "array"
+            },
+            "resistor": {
+              "title": "Resistor",
+              "type": "string"
+            },
+            "since_last": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/SinceLast"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "terminals": {
+              "enum": [
+                "front",
+                "rear"
+              ],
+              "title": "Terminals",
+              "type": "string"
+            },
+            "user": {
+              "title": "User",
+              "type": "string"
+            },
+            "verdict": {
+              "enum": [
+                "pass",
+                "fail"
+              ],
+              "title": "Verdict",
+              "type": "string"
+            },
+            "watts": {
+              "title": "Watts",
+              "type": "number"
+            }
+          },
+          "required": [
+            "date",
+            "user",
+            "instrument",
+            "last_calibrated",
+            "terminals",
+            "resistor",
+            "ohms_entered",
+            "watts",
+            "ohms",
+            "ohms_within",
+            "since_last",
+            "verdict",
+            "headline",
+            "ranges",
+            "file",
+            "not_kept"
+          ],
+          "title": "SelfTestResult",
+          "type": "object"
+        },
+        "SinceLast": {
+          "additionalProperties": false,
+          "description": "The same resistor in the self-test before this one.",
+          "properties": {
+            "change": {
+              "title": "Change",
+              "type": "number"
+            },
+            "date": {
+              "title": "Date",
+              "type": "string"
+            },
+            "notable": {
+              "title": "Notable",
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "date",
+            "change",
+            "notable"
+          ],
+          "title": "SinceLast",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "description": "Where the self-test is, or how the last one of this program went.",
+      "properties": {
+        "done": {
+          "title": "Done",
+          "type": "integer"
+        },
+        "of": {
+          "title": "Of",
+          "type": "integer"
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ConnectionDiagnosis"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SelfTestResult"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "running": {
+          "title": "Running",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "running",
+        "done",
+        "of",
+        "result",
+        "problem"
+      ],
+      "title": "SelfTestState",
+      "type": "object"
+    }
+  }
+}

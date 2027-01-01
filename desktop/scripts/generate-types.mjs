@@ -219,6 +219,7 @@ async function main() {
     "maps.ts": await definitionTypes("maps"),
     "session.ts": await definitionTypes("session"),
     "tests.ts": await definitionTypes("tests"),
+    "self_test.ts": await definitionTypes("self_test"),
     "results.ts": await definitionTypes("results"),
   };
   mkdirSync(outDir, { recursive: true });

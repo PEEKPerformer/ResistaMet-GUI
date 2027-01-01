@@ -84,6 +84,7 @@ export interface ConnectionDiagnosis {
     | "link_lost"
     | "bad_address"
     | "not_shorted"
+    | "other_resistor"
     | "unknown";
   detail?: string;
   identity?: string | null;

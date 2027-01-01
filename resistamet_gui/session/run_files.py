@@ -113,7 +113,7 @@ def missing_rows(exporter) -> str:
 
 def open_exporter(base_path, mode, settings, username, sample_name, instrument_idn, start_time,
                    aux_columns=None, aux_units=None, effective=None, spot=None, say=None,
-                   said=None, last_calibrated=None):
+                   said=None, last_calibrated=None, last_self_test=None):
     """Build the run's exporter. Returns (exporter, primary filename).
 
     ``effective``: settings the instrument reported back after configuration,
@@ -125,6 +125,7 @@ def open_exporter(base_path, mode, settings, username, sample_name, instrument_i
     ``said``: the run's ``events.said``.
 
     ``last_calibrated``: the day stored in the instrument, None without one.
+    ``last_self_test``: the day of the last one, and how it went.
 
     ``say``: the run's ``events.log``, for what the exporter has to tell the
     operator (see ``make_exporter``).
@@ -138,6 +139,7 @@ def open_exporter(base_path, mode, settings, username, sample_name, instrument_i
         settings=settings,
         instrument_idn=instrument_idn,
         last_calibrated=last_calibrated,
+        last_self_test=last_self_test,
         start_time=datetime.fromtimestamp(start_time),
         aux_columns=aux_columns,
         effective=effective,

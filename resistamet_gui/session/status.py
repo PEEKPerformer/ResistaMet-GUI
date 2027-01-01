@@ -19,13 +19,13 @@ from ..schema.connection import ConnectionDiagnosis
 from .cable_null import CableNullRecord
 from .events import EventModel, InstrumentStatePayload
 
-#: ``idle``; ``identifying`` and ``nulling`` while ``identify`` or a cable null
-#: holds the bus; the rest belong to a run. ``awaiting_prompt`` and ``paused``
+#: ``idle``; ``identifying``, ``nulling`` and ``self_testing`` while ``identify``, a cable
+#: null or a self-test holds the bus; the rest belong to a run. ``awaiting_prompt`` and ``paused``
 #: are read off the run's control.
-SessionState = Literal['idle', 'identifying', 'nulling', 'running', 'paused',
+SessionState = Literal['idle', 'identifying', 'nulling', 'self_testing', 'running', 'paused',
                        'awaiting_prompt', 'stopping']
 #: The states in which there is no run.
-NO_RUN = ('idle', 'identifying', 'nulling')
+NO_RUN = ('idle', 'identifying', 'nulling', 'self_testing')
 
 
 class PendingPrompt(EventModel):

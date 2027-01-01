@@ -10,13 +10,13 @@ from ..formatting import fault_words
 from ..instrument import Keithley2400
 from ..system_utils import SleepInhibitor
 from ..timing import steady_clock
-from . import touch_safety
+from . import instrument_log, touch_safety
 from .bring_up import identify, reset, side_of
 from .configure import asked_state, rejected_settings
 from .control import OK_REASONS, RunStopped
 from .instrument_lock import HeldInstrument, InstrumentBusy
 from .read_back import SettingsCheck
-from .run_files import create_base_path, finalize_failure, missing_rows, open_exporter
+from .run_files import create_base_path, data_root, finalize_failure, missing_rows, open_exporter
 from .run_log import local_time
 from .run_state import Instrument
 from .state_check import StateCheck
@@ -298,13 +298,23 @@ class RunBase:
             base_path=base_path, mode=self.mode, settings=self.settings,
             username=self.username, sample_name=self.sample_name,
             instrument_idn=instrument.idn, last_calibrated=instrument.last_calibrated,
-            start_time=start_time,
+            last_self_test=self._last_self_test(instrument), start_time=start_time,
             say=self._events.log, said=self._events.said, **recorded)
         self._events.emit('file_opened', {
             'path': self.filename, 'columns': list(self.exporter.columns),
             'units': list(self.exporter.units)})
         names = ", ".join(p.name for p in self.exporter.output_paths)
         self._events.log('file_opened', f"Data file: {names}")
+
+    def _last_self_test(self, instrument: Instrument) -> Optional[str]:
+        """Its day and how it went, by the instrument's log; None without one."""
+        try:
+            last = instrument_log.last_self_test(
+                data_root(self.settings['file']['data_directory']), instrument.idn)
+        except OSError as exc:
+            logger.warning("cannot read the instrument's log: %s", exc)
+            return None
+        return last and f"{last.date.date()}, {last.verdict}"
 
     # --- the way out
 

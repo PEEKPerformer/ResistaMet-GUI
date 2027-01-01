@@ -23,6 +23,7 @@ FaultCode = Literal[
     'link_lost',           # the adapter or the connection went away
     'bad_address',         # not a VISA resource name
     'not_shorted',         # it answered, and the cable null it read is none
+    'other_resistor',      # it answered, and what the self-test reads is not the resistor entered
     'unknown',
 ]
 

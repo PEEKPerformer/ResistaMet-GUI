@@ -166,6 +166,7 @@
                 "link_lost",
                 "bad_address",
                 "not_shorted",
+                "other_resistor",
                 "unknown"
               ],
               "title": "Code",
