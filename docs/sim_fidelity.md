@@ -173,7 +173,8 @@ the 100 Ω traces add about 0.15 Ω.
 - **Reopening the instrument**: every `open_resource` returns one just switched
   on. A real one keeps its settings, and its output, between sessions; a test
   gets that with `FakeResourceManager.keep_instrument`.
-- **Drift, front-panel state, calibration data, saved setups.**
+- **Drift, front-panel state, calibration data, saved setups.** Asked for the
+  day of its last calibration (`:CAL:PROT:DATE?`), it answers `0,0,0`, which is none.
 - **Four-point with the current reversed has no trace among the fixtures.** It
   ran on a 2400 and on the 2420 on 28 December 2026 at 0.5 mA. An attempt on the
   2420 on 30 April 2026, at 10 kΩ, reached the voltage limit in the negative

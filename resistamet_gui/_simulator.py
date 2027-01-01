@@ -325,6 +325,9 @@ class FakeKeithley:
         #: source's voltage limit then does is not known, and not modelled.
         self.sense_lead_off = False
         self._idn = idn
+        #: The day of the last calibration, as the instrument answers it: a real
+        #: 2420 said "2009,01,21". A simulated one was never calibrated.
+        self.calibration_date = "0,0,0"
         self._noise_rsd = float(noise_rsd)
         # Seeded so test runs that opt in are still deterministic per-process.
         self._noise_rng = random.Random(0xC0FFEE)
@@ -609,6 +612,8 @@ class FakeKeithley:
             return f'{code},"{_ERRORS.get(code, "No error")}"'
         if header == ":STAT:MEAS:COND":
             return "0"                                 # not modelled
+        if header == ":CAL:PROT:DATE":
+            return self.calibration_date
         if header == ":READ":
             return self._compute_read()
         if header in _STEPS:

@@ -267,6 +267,7 @@ def build_metadata(
     effective: Optional[Dict[str, Any]] = None,
     spot: Optional[Dict[str, Any]] = None,
     said: Optional[RunLog] = None,
+    last_calibrated: Optional[str] = None,
 ) -> Dict[str, Any]:
     """The header block of a run's file, whichever exporter writes it.
 
@@ -279,6 +280,8 @@ def build_metadata(
     (``SpotRecord.header``).
 
     ``said``: what the run has said up to here (``EventEmitter.said``).
+
+    ``last_calibrated``: the day stored in the instrument; no line without one.
 
     ``settings['test']`` is the record of the test the run carries out
     (``testdefs.resolve``). ``settings['client']`` is the program that asked
@@ -299,6 +302,8 @@ def build_metadata(
         'software_modified': build.dirty,
         'instrument': instrument_idn,
     }
+    if last_calibrated:
+        meta['instrument_last_calibrated'] = last_calibrated
     if is_simulating():
         meta['simulated'] = True
     aux = _AUX if mode in AUX_LOG_MODES and run.m.get('aux_log_enabled') else ()

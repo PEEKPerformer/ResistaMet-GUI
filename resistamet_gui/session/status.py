@@ -72,6 +72,9 @@ class InstrumentInfo(EventModel):
     source_limits: Optional[List[Tuple[float, float]]] = None
     #: The overvoltage protection it can be set to, in V, the lowest first.
     protection_steps: Optional[List[float]] = None
+    #: The day of the last calibration that is stored in the instrument, as
+    #: 2009-01-21; None when it gives none.
+    last_calibrated: Optional[str] = None
 
 
 class OutputInDoubt(EventModel):

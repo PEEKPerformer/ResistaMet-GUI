@@ -112,6 +112,7 @@ An HDF5 run is a CSV until it ends. If it cannot be converted or compressed, the
 | `software_citation` | How to cite ResistaMet, from 2.0.1. The [DOI](citation.md) stands for all versions |
 | `simulated` | `true` for a simulated instrument. Absent from a measurement |
 | `instrument`, `gpib_address` | The reply to `*IDN?`, and the address |
+| `instrument_last_calibrated` | The day of the last calibration as the instrument has it stored, `2009-01-21`, from 2.1.0. Absent when it has none, for a 2450, and for a simulated instrument |
 | `line_frequency_hz` | The mains, as the instrument says it. Empty for van der Pauw, or when it did not answer |
 | `nplc` | Integration time in mains periods |
 | `sampling_rate_hz`, `settling_time_s` | As asked for. Not in a sweep or van der Pauw, which have times of their own |

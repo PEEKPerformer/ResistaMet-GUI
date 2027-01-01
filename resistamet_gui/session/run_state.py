@@ -45,6 +45,8 @@ class Instrument:
     #: The model's limits; None for one outside the known table. Information
     #: only: the instrument enforces its own ranges.
     spec: Optional[ModelSpec]
+    #: The day it was last calibrated, by its own memory; None when it has none.
+    last_calibrated: Optional[str] = None
 
     @property
     def model(self) -> str:

@@ -613,6 +613,18 @@
           "title": "Idn",
           "type": "string"
         },
+        "last_calibrated": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Last Calibrated"
+        },
         "max_power_w": {
           "anyOf": [
             {

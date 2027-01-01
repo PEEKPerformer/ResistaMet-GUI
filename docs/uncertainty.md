@@ -5,7 +5,7 @@ description: "Whether the ± that ResistaMet shows may go into a paper, how to w
 
 # What the ± means
 
-**May it go into a paper? Yes, if you write what it is:** one standard uncertainty (k = 1), and what it leaves out. It holds for an instrument that was calibrated within the last year, has been on for an hour, stands at 18 to 28 °C and has auto zero on, because Keithley states its accuracy for that. Auto zero is on **Once** by default, but for four-point and van der Pauw: in a long run the zero can then drift away.
+**May it go into a paper? Yes, if you write what it is:** one standard uncertainty (k = 1), and what it leaves out. It holds for an instrument that was calibrated within the last year, has been on for an hour, stands at 18 to 28 °C and has auto zero on, because Keithley states its accuracy for that. **Settings ▸ Instrument** and the file (`instrument_last_calibrated`) have the day of the last calibration that is stored in an instrument of the 2400 series. Whoever only checked it may not have stored one. Auto zero is on **Once** by default, but for four-point and van der Pauw: in a long run the zero can then drift away.
 
 To copy and change (the numbers are from the simulated instrument):
 

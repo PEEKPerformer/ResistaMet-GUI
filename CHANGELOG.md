@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **On Windows an NI GPIB-USB-HS works without NI's software.** When Windows has no driver for the adapter, **Settings ▸ Instrument** offers **Use this adapter**: Windows asks once for an administrator, and the instrument answers. Nothing is downloaded, and the PC does not restart. LabVIEW and NI MAX cannot use the adapter then; it can be given back. A PC with NI's driver goes on as before. [How it works](docs/gpib.md#windows-without-nis-software), [what was tested](docs/bench_adapter.md)
+- **When the instrument was last calibrated.** The instruments of the 2400 series store the day. **Settings ▸ Instrument** shows it, and every data file has it as `instrument_last_calibrated`. It is only read, never changed. The ± counts on a calibration within the last year: [what the ± means](docs/uncertainty.md)
 
 ### Fixed
 

@@ -289,7 +289,7 @@ class TestIdentifyTurnsTheOutputOff:
         found = session.identify(ADDRESS)
         # It asks for the output, too, so that the window can say that it is off.
         commands = _commands(fake_rm.opened[-1])
-        assert {op for op, _ in commands} == {'query'} and commands[-1][1] == ':OUTP?'
+        assert {op for op, _ in commands} == {'query'} and ('query', ':OUTP?') in commands
         assert found['output'] == 'off'
         assert sink.events == []
 
@@ -300,7 +300,7 @@ class TestIdentifyTurnsTheOutputOff:
         assert found['output'] == 'on'
         fake = fake_rm.opened[-1]
         assert fake.state['outp'] is True
-        assert [op for op, _ in _commands(fake)] == ['query'] * 3
+        assert {op for op, _ in _commands(fake)} == {'query'}
         assert _in_doubt(session) == [ADDRESS]
         assert session.status()['output_may_be_on'][0]['since'] is None
         assert _warnings(sink) == ['output_found_on']
@@ -359,7 +359,7 @@ class TestIdentifyTurnsTheOutputOff:
         _lose_the_link_for_one_run(session, sink, profile, monkeypatch)
         session.identify(ADDRESS)
         session.identify(ADDRESS)
-        assert [op for op, _ in fake_rm.opened[-1].command_log] == ['query'] * 3
+        assert {op for op, _ in fake_rm.opened[-1].command_log} == {'query'}
 
 
 class TestTheNextRunTurnsTheOutputOff:

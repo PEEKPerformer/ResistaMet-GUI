@@ -49,17 +49,18 @@ def confirm_output_off(keithley, control, events) -> None:
 
 
 def identify(keithley, events, address: str) -> Instrument:
-    """Ask what is there, and send its model and limits."""
+    """Ask what is there, and send its model, limits and last calibration."""
     idn = keithley.query("*IDN?").strip()
     events.log('connected', f"Connected to: {idn}")
     spec = keithley.detect_model()
-    instrument = Instrument(idn, spec)
+    instrument = Instrument(idn, spec, keithley.last_calibrated(spec))
     try:
         events.emit('instrument_connected', {
             'address': address,
             'idn': idn,
             'model': instrument.model,
             **limits_of(spec),
+            'last_calibrated': instrument.last_calibrated,
         })
     except Exception:
         pass

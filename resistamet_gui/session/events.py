@@ -76,6 +76,9 @@ class InstrumentConnectedPayload(EventModel):
     #: rising. Up to a corner's voltage, up to its current.
     source_limits: Optional[List[Tuple[float, float]]] = None
     protection_steps: Optional[List[float]] = None
+    #: The day of the last calibration that is stored in the instrument, as
+    #: 2009-01-21; None when it gives none.
+    last_calibrated: Optional[str] = None
 
 
 class LineFrequencyPayload(EventModel):

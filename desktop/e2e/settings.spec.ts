@@ -322,3 +322,16 @@ test.describe("without an instrument", () => {
     await expect(badge).toBeHidden({ timeout: 15_000 });
   });
 });
+
+test("the page on the instrument says when it was last calibrated, where it knows", async ({ app, page }) => {
+  await app.open({ operator: "Ada", sample: "film 3" });
+  await app.openSettings("Instrument");
+  await expect(app.main).toContainText("Firmware");
+  await expect(app.main).not.toContainText("Last calibrated");      // the simulated one never was
+  await page.route("**/instruments/identify", async (route) => {
+    const reply = await route.fetch();
+    await route.fulfill({ response: reply, json: { ...(await reply.json()), last_calibrated: "2009-01-21" } });
+  });
+  await app.main.getByRole("button", { name: "Ask again" }).click();
+  await expect(app.main).toContainText(/Last calibrated\s*January 21, 2009/);
+});

@@ -111,7 +111,7 @@ One program drives one instrument and one run at a time. `GET /session` and ever
 | `pending_prompt` | The fields of the `prompt` event, or null |
 | `can_pause` | Whether a pause would be taken |
 | `reading_ends_at` | When the reading under way should be over (Unix time), if it takes 2 s or more. **Nothing cuts a reading short:** a stop takes effect then, with the output on until it does. A sweep reads a whole leg at once |
-| `instrument` | `address`, `idn`, `model`, `max_source_v`, `max_source_i`, `max_power_w`, `source_limits`, `protection_steps` of the instrument seen last. The limits are null for an unknown model |
+| `instrument` | `address`, `idn`, `model`, `max_source_v`, `max_source_i`, `max_power_w`, `source_limits`, `protection_steps`, `last_calibrated` of the instrument seen last. The limits are null for an unknown model, and `last_calibrated` (`2009-01-21`) where the instrument has no day stored |
 | `instrument_state` | The newest [`instrument_state`](#event-types) event |
 | `output_may_be_on` | [Outputs that may be on](#an-output-left-on) with nobody in charge. Empty when all is well |
 | `in_use_elsewhere` | `{address, program, output_on}` while another ResistaMet has the instrument |

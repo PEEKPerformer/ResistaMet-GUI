@@ -518,6 +518,7 @@ class MeasurementSession:
                         if output == 'on':
                             output_marker.found_on(address)
                             self._say('output_found_on', OUTPUT_FOUND_ON, level='warning')
+                    last_calibrated = instrument.last_calibrated(spec)
                 except Exception as exc:
                     raise ConnectFailed(diagnose(exc, address, instrument)) from exc
                 finally:
@@ -527,6 +528,7 @@ class MeasurementSession:
                 'idn': idn,
                 'model': spec.model if spec else None,
                 **limits_of(spec),
+                'last_calibrated': last_calibrated,
             }
             self._instrument = InstrumentInfo(**found)
             return {**self._instrument.model_dump(), 'output': output}

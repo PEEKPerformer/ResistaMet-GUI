@@ -2,6 +2,7 @@ import logging
 import re
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
+from datetime import date
 from typing import Any, Dict, Iterator, NamedTuple, Optional, Tuple
 
 import pyvisa
@@ -320,6 +321,30 @@ class Keithley2400(VisaInstrument):
         except Exception:
             spec = None
         return spec or parse_model_from_idn(before or '')
+
+    def last_calibrated(self, spec: Optional[ModelSpec]) -> Optional[str]:
+        """The day of its last calibration as the instrument has it, '2009-01-21'.
+
+        None when it has none, or is not of the 2400 series. Whoever calibrates it
+        enters the day; one who only checked it may not have. The question reads,
+        with the calibration locked too (service manual 2420-902-01, B-4). Without
+        its question mark it writes, so no other :CAL command belongs here.
+
+        To be asked before the *CLS of a run: a firmware that does not know it
+        says nothing, and keeps the error. It is given a second, not five.
+        """
+        if spec is None or spec.family != '2400':
+            return None
+        given, self.dev.timeout = self.dev.timeout, min(self.dev.timeout, 1000)
+        try:
+            year, month, day = (int(part) for part in self.query(":CAL:PROT:DATE?").split(','))
+            return date(year, month, day).isoformat()
+        except Exception as exc:    # a link that is gone says so at the next command
+            logger.info("no calibration date from the instrument: %s", exc)
+            return None
+        finally:
+            self.dev.timeout = given
+            self._drop_late_answer()
 
     def setup_sweep(self, source_func: str, start: float, stop: float, step: float,
                      compliance: float, nplc: float, source_delay: float = 0.0):

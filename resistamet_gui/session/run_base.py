@@ -297,7 +297,8 @@ class RunBase:
         self.exporter, self.filename = open_exporter(
             base_path=base_path, mode=self.mode, settings=self.settings,
             username=self.username, sample_name=self.sample_name,
-            instrument_idn=instrument.idn, start_time=start_time,
+            instrument_idn=instrument.idn, last_calibrated=instrument.last_calibrated,
+            start_time=start_time,
             say=self._events.log, said=self._events.said, **recorded)
         self._events.emit('file_opened', {
             'path': self.filename, 'columns': list(self.exporter.columns),

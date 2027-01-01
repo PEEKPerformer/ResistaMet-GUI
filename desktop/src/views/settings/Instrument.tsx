@@ -15,7 +15,7 @@ import { ApiError, reasonText } from "../../lib/apiError";
 import { Drawing, type Draw } from "../../frame";
 import type { InstrumentInfo, ScanReply, VisaBackend } from "../../generated/session";
 import { Plane } from "../../instrument/plane/Plane";
-import { identityOf } from "../../lib/idn";
+import { calibratedOn, identityOf } from "../../lib/idn";
 import { same } from "../../lib/overridesModel";
 import { wiringOf, type Wiring } from "../../lib/profileEdits";
 import { formatEngineering } from "../../lib/format";
@@ -122,6 +122,7 @@ export function Instrument() {
             <>
               <Fact label="Serial number" value={identityOf(instrument.idn).serial ?? "not given"} />
               <Fact label="Firmware" value={identityOf(instrument.idn).firmware ?? "not given"} />
+              {instrument.last_calibrated ? <Fact label="Last calibrated" value={calibratedOn(instrument.last_calibrated)} /> : null}
               {instrument.max_source_v !== null && instrument.max_source_i !== null ? (
                 <Fact
                   label="Reaches"

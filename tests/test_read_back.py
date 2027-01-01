@@ -373,7 +373,7 @@ def test_only_a_reading_is_waited_for_as_long_as_a_reading_takes(run, mode, sett
     outcome = run(mode, before=before, nplc=10.0, filter_enabled=True, filter_count=10, **settings)
     assert outcome.ended['output_verified'] is True
     assert min(given['reading']) > 7000
-    assert given['other'] == {5000}
+    assert given['other'] == {1000, 5000}     # a second for the day of the last calibration
 
 
 def test_the_local_key_changes_one_setting_by_itself(run):  # noqa: F811

@@ -102,6 +102,7 @@ export interface IdentifyReply {
   address: string;
   diagnosis: ConnectionDiagnosis | null;
   idn: string;
+  last_calibrated?: string | null;
   max_power_w: number | null;
   max_source_i: number | null;
   max_source_v: number | null;
@@ -268,6 +269,7 @@ export interface InUseElsewhere {
 export interface InstrumentInfo {
   address: string;
   idn: string;
+  last_calibrated?: string | null;
   max_power_w: number | null;
   max_source_i: number | null;
   max_source_v: number | null;
