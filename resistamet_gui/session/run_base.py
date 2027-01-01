@@ -20,7 +20,7 @@ from .run_files import create_base_path, data_root, finalize_failure, missing_ro
 from .run_header import ranges_set
 from .run_log import local_time
 from .run_state import Instrument
-from .self_test_cover import LastSelfTest, RangesUsed
+from .self_test_cover import SelfTests, RangesUsed
 from .state_check import StateCheck
 
 logger = logging.getLogger(__name__)
@@ -92,7 +92,7 @@ class RunBase:
         # What the run holds, from the step that opens it to _cleanup.
         self.keithley = None
         self.exporter = None
-        self._last_self_test: Optional[LastSelfTest] = None
+        self._self_tests: Optional[SelfTests] = None
         self._ranges_used: Optional[RangesUsed] = None
         #: Holds every reading against what the run asked for; from the
         #: configure step on.
@@ -298,15 +298,15 @@ class RunBase:
         start_time, self._started = time.time(), steady_clock()
         base_path = create_base_path(self.settings['file']['data_directory'], self.username,
                                      self.sample_name, self.mode, source_label)
-        self._last_self_test = LastSelfTest.of(
-            data_root(self.settings['file']['data_directory']), instrument.idn)
+        self._self_tests = SelfTests.of(
+            data_root(self.settings['file']['data_directory']), instrument.idn, instrument.last_calibrated)
         self.exporter, self.filename = open_exporter(
             base_path=base_path, mode=self.mode, settings=self.settings,
             username=self.username, sample_name=self.sample_name,
             instrument_idn=instrument.idn, last_calibrated=instrument.last_calibrated,
-            last_self_test=self._last_self_test and self._last_self_test.words(), start_time=start_time,
+            last_self_test=self._self_tests and self._self_tests.words(), start_time=start_time,
             say=self._events.log, said=self._events.said, **recorded)
-        if self._last_self_test and self._last_self_test.ranges:
+        if self._self_tests and self._self_tests.ranges:
             self._ranges_used = RangesUsed(self.exporter.columns, ranges_set(
                 self.mode, self.settings['measurement'], self._events.said), instrument.spec.model)
             self.exporter.on_row = self._ranges_used.add
@@ -370,7 +370,7 @@ class RunBase:
                 footer['marks_unwritten'] = "; ".join(leftover_marks)
             footer['read_back'] = self._settings_check.footer()
             if self._ranges_used:
-                footer['self_test_of_ranges_used'] = self._ranges_used.against(self._last_self_test.ranges)
+                footer['self_test_of_ranges_used'] = self._ranges_used.against(self._self_tests.ranges)
             self._add_to_footer(footer)
             self.exporter.finalize(footer)
             # Compression replaces run.csv with run.csv.gz. From here on every

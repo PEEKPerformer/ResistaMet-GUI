@@ -102,6 +102,163 @@
           ],
           "title": "Check",
           "type": "object"
+        },
+        "KnownResistor": {
+          "additionalProperties": false,
+          "description": "One with a name, as it was last entered.",
+          "properties": {
+            "date": {
+              "title": "Date",
+              "type": "string"
+            },
+            "four_leads": {
+              "title": "Four Leads",
+              "type": "boolean"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            },
+            "ohms": {
+              "title": "Ohms",
+              "type": "number"
+            },
+            "watts": {
+              "title": "Watts",
+              "type": "number"
+            }
+          },
+          "required": [
+            "name",
+            "ohms",
+            "watts",
+            "four_leads",
+            "date"
+          ],
+          "title": "KnownResistor",
+          "type": "object"
+        },
+        "NextResistor": {
+          "additionalProperties": false,
+          "description": "One more resistor, and the ranges that only it would add.",
+          "properties": {
+            "ohms": {
+              "title": "Ohms",
+              "type": "number"
+            },
+            "ranges": {
+              "items": {
+                "$ref": "#/$defs/RangeResult"
+              },
+              "title": "Ranges",
+              "type": "array"
+            },
+            "watts": {
+              "title": "Watts",
+              "type": "number"
+            }
+          },
+          "required": [
+            "ohms",
+            "watts",
+            "ranges"
+          ],
+          "title": "NextResistor",
+          "type": "object"
+        },
+        "RangeResult": {
+          "additionalProperties": false,
+          "description": "One range in the verdict. ``plus`` and ``minus`` are the directions, and\n``zero`` is the reading at nothing; None is not tested.",
+          "properties": {
+            "full_scale": {
+              "title": "Full Scale",
+              "type": "number"
+            },
+            "minus": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pass",
+                    "fail"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Minus"
+            },
+            "notices": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Notices"
+            },
+            "plus": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pass",
+                    "fail"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Plus"
+            },
+            "quantity": {
+              "enum": [
+                "A",
+                "V"
+              ],
+              "title": "Quantity",
+              "type": "string"
+            },
+            "said": {
+              "default": "",
+              "title": "Said",
+              "type": "string"
+            },
+            "tested": {
+              "title": "Tested",
+              "type": "boolean"
+            },
+            "zero": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pass",
+                    "fail"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Zero"
+            }
+          },
+          "required": [
+            "quantity",
+            "full_scale",
+            "tested",
+            "notices"
+          ],
+          "title": "RangeResult",
+          "type": "object"
         }
       },
       "additionalProperties": false,
@@ -139,6 +296,16 @@
           "title": "Model",
           "type": "string"
         },
+        "next_resistor": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NextResistor"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "remind": {
           "title": "Remind",
           "type": "boolean"
@@ -146,6 +313,13 @@
         "reminders_off": {
           "title": "Reminders Off",
           "type": "boolean"
+        },
+        "resistors": {
+          "items": {
+            "$ref": "#/$defs/KnownResistor"
+          },
+          "title": "Resistors",
+          "type": "array"
         },
         "serial": {
           "title": "Serial",
@@ -159,6 +333,8 @@
         "last_self_test",
         "remind",
         "reminders_off",
+        "resistors",
+        "next_resistor",
         "lines"
       ],
       "title": "InstrumentRecord",
@@ -332,6 +508,26 @@
     },
     "SelfTestState": {
       "$defs": {
+        "Compared": {
+          "additionalProperties": false,
+          "description": "What the next self-test with the same resistor is compared with: by four leads\nwhere they were on, for what two add is another thing every time.",
+          "properties": {
+            "ohms": {
+              "title": "Ohms",
+              "type": "number"
+            },
+            "within": {
+              "title": "Within",
+              "type": "number"
+            }
+          },
+          "required": [
+            "ohms",
+            "within"
+          ],
+          "title": "Compared",
+          "type": "object"
+        },
         "ConnectionDiagnosis": {
           "additionalProperties": false,
           "description": "What is wrong, what to check next, and what was found on the way.",
@@ -470,6 +666,30 @@
           "title": "FunctionResult",
           "type": "object"
         },
+        "Other": {
+          "additionalProperties": false,
+          "description": "What another resistor says of a change: it has changed ``as_much``, or ``not`` at all.",
+          "properties": {
+            "changed": {
+              "enum": [
+                "as_much",
+                "not"
+              ],
+              "title": "Changed",
+              "type": "string"
+            },
+            "name": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "changed"
+          ],
+          "title": "Other",
+          "type": "object"
+        },
         "RangeResult": {
           "additionalProperties": false,
           "description": "One range in the verdict. ``plus`` and ``minus`` are the directions, and\n``zero`` is the reading at nothing; None is not tested.",
@@ -567,6 +787,16 @@
         "SelfTestResult": {
           "additionalProperties": false,
           "properties": {
+            "compare": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Compared"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
             "date": {
               "title": "Date",
               "type": "string"
@@ -695,6 +925,7 @@
             "watts",
             "ohms",
             "ohms_within",
+            "compare",
             "since_last",
             "verdict",
             "headline",
@@ -710,6 +941,10 @@
           "additionalProperties": false,
           "description": "The same resistor in the self-test before this one.",
           "properties": {
+            "calibrated_since": {
+              "title": "Calibrated Since",
+              "type": "boolean"
+            },
             "change": {
               "title": "Change",
               "type": "number"
@@ -721,12 +956,29 @@
             "notable": {
               "title": "Notable",
               "type": "boolean"
+            },
+            "other": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Other"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "within": {
+              "title": "Within",
+              "type": "number"
             }
           },
           "required": [
             "date",
             "change",
-            "notable"
+            "within",
+            "notable",
+            "calibrated_since",
+            "other"
           ],
           "title": "SinceLast",
           "type": "object"

@@ -12,9 +12,13 @@ from pathlib import Path
 from typing import Literal, Optional
 
 from ..config import ConfigSaveError, write_json_atomically
-from . import instrument_log
+from ..instrument import ModelSpec
+from ..self_test import NextResistor, next_resistor
+from . import instrument_log, resistors
 from .events import EventModel
 from .instrument_log import Check
+from .resistors import KnownResistor
+from .self_test_cover import SelfTests
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +38,10 @@ class InstrumentRecord(EventModel):
     remind: bool
     #: A person has said that they do not want to be reminded of this one.
     reminders_off: bool
+    #: The resistors with a name that somebody tested with, on any instrument here, the last used first.
+    resistors: list[KnownResistor]
+    #: The resistor that would add the most to the ranges that were tested; None when none would.
+    next_resistor: Optional[NextResistor]
     #: The log, oldest first: checks, self-tests, calibrations, notes.
     lines: list[Check]
 
@@ -65,8 +73,9 @@ def answer(data_directory: Path, idn: str, said: Answer, today: Optional[date] =
 
 
 def record(data_directory: Path, idn: str, last_calibrated: Optional[str], can_be_tested: bool,
-           today: Optional[date] = None) -> InstrumentRecord:
-    """``can_be_tested``: False for an instrument the self-test is not for, or a simulated one."""
+           today: Optional[date] = None, spec: Optional[ModelSpec] = None) -> InstrumentRecord:
+    """``can_be_tested``: False for an instrument the self-test is not for, or a simulated one.
+    ``spec``: the model's limits, where there is a self-test for it."""
     today = today or date.today()
     lines = instrument_log.lines_of(data_directory, idn)
     tested = next((line for line in reversed(lines) if line.test == instrument_log.SELF_TEST), None)
@@ -76,8 +85,10 @@ def record(data_directory: Path, idn: str, last_calibrated: Optional[str], can_b
         days.append(date.fromisoformat(last_calibrated))
     due = tested is not None and today - max(days) > YEAR
     quiet = str(said.get('quiet_until', '')) >= today.isoformat()
+    tests = SelfTests.of(data_directory, idn, last_calibrated) if tested else None
     _, model, serial = ([part.strip() for part in idn.split(',')] + ['', '', ''])[:3]
     return InstrumentRecord(
         model=model, serial=serial, last_calibrated=last_calibrated, last_self_test=tested,
         remind=can_be_tested and due and not quiet and not said.get('off'),
-        reminders_off=bool(said.get('off')), lines=lines)
+        reminders_off=bool(said.get('off')), resistors=resistors.known(data_directory),
+        next_resistor=next_resistor(spec, tests and tests.ranges or ()) if spec else None, lines=lines)

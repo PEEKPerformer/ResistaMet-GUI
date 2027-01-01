@@ -93,7 +93,7 @@ def instrument_record(user: str, request: Request, session: MeasurementSession =
         return None
     found, spec = _seen(session)
     return reminder.record(_data_directory(request, user), found['idn'], found['last_calibrated'],
-                           can_be_tested=spec is not None and not is_simulating())
+                           can_be_tested=spec is not None and not is_simulating(), spec=spec)
 
 
 @router.post("/instruments/record/notes", dependencies=[Depends(_at_the_window), Depends(refuse_unread_settings)])

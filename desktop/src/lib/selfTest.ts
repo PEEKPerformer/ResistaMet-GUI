@@ -1,7 +1,7 @@
 // The self-test in words: what a resistor would test, what came out, and what
 // a line of the instrument's log says.
 
-import type { Check, FunctionResult, InstrumentRecord, RangeResult, SelfTestPlan, SelfTestResult } from "../generated/self_test";
+import type { Check, FunctionResult, InstrumentRecord, KnownResistor, NextResistor, RangeResult, SelfTestPlan, SelfTestResult } from "../generated/self_test";
 import { dayOf } from "./checkLog.ts";
 import { formatEngineering, toSignificant } from "./format.ts";
 import { calibratedOn } from "./idn.ts";
@@ -14,8 +14,8 @@ export interface Resistor {
   four: boolean;
 }
 
-/** What a person is likely to have, and what reaches the most ranges. */
-export const ORDINARY: Resistor = { ohms: 1000, watts: 0.5, name: "", four: false };
+/** The first of the two that reach every range between them (self_test.py, PAIR). */
+export const ORDINARY: Resistor = { ohms: 10_000, watts: 0.5, name: "", four: false };
 
 export function resistorFrom(text: string | null): Resistor {
   const kept = JSON.parse(text ?? "null") as Partial<Resistor> | null;
@@ -23,8 +23,8 @@ export function resistorFrom(text: string | null): Resistor {
 }
 
 /** "10 µA", and not "10.00 µA". */
-export const scaleText = ({ full_scale, quantity }: Pick<RangeResult, "full_scale" | "quantity">): string =>
-  formatEngineering(full_scale, quantity, 3).replace(/\.0+(?= )/, "").replace(/(\.\d*?)0+(?= )/, "$1");
+const plain = (value: number, unit: string): string => formatEngineering(value, unit, 3).replace(/\.0+(?= )/, "").replace(/(\.\d*?)0+(?= )/, "$1");
+export const scaleText = ({ full_scale, quantity }: Pick<RangeResult, "full_scale" | "quantity">): string => plain(full_scale, quantity);
 
 const span = (ranges: readonly RangeResult[]): string => {
   const [first, last] = [ranges[0]!, ranges.at(-1)!];
@@ -41,6 +41,35 @@ export function planWords({ ranges, seconds }: SelfTestPlan): { tests: string; n
   return { tests: `Tests ${spans.map(span).join(" and ")}, both ways, in about ${time}.`, not: left.length > 0 ? `Not tested with it: ${left.join(", ")}.` : null };
 }
 
+/** With so little, what two leads add is most of a change. */
+const FEW_OHMS = 100;
+
+/** What is still not tested, and the resistor that would test it. */
+export function nextWords({ ohms, watts, ranges }: NextResistor): string {
+  const names = ranges.map(scaleText);
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+  return `Still not tested: ${list}. A ${plain(ohms, "Ω")}, ${watts === 0.5 ? "½ W" : plain(watts, "W")} resistor${ohms < FEW_OHMS ? " on all four leads" : ""} reaches ${names.length > 1 ? "them" : "it"}.`;
+}
+
+export const resistorOf = ({ ohms, watts }: NextResistor): Resistor => ({ ohms, watts, name: "", four: ohms < FEW_OHMS });
+export const enteredAs = ({ ohms, watts, name, four_leads }: KnownResistor): Resistor => ({ ohms, watts, name, four: four_leads });
+
+/** Another value is another resistor: the name of a known one does not go with it. */
+export const withOhms = (resistor: Resistor, ohms: number | null, known: readonly KnownResistor[]): Resistor => ({
+  ...resistor,
+  ohms,
+  name: known.some((one) => one.name === resistor.name && one.ohms !== ohms) ? "" : resistor.name,
+});
+
+/** A name that is not taken, short enough to write on it: "10k-A", "10R-B". */
+export function nameFor(ohms: number, known: readonly KnownResistor[]): string {
+  const value = ohms >= 1e6 ? `${toSignificant(ohms / 1e6, 3)}M` : ohms >= 1000 ? `${toSignificant(ohms / 1000, 3)}k` : `${toSignificant(ohms, 3)}R`;
+  const short = value.replace(/(\.\d*?)0+(?=[MkR])/, "$1").replace(/\.(?=[MkR])/, "");
+  const taken = new Set(known.map(({ name }) => name));
+  const letter = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"].find((one) => !taken.has(`${short}-${one}`));
+  return `${short}-${letter ?? known.length + 1}`;
+}
+
 /** What is no range, as it stands under the ranges. */
 export const functionText = ({ name }: Pick<FunctionResult, "name">): string => ({ "current limit": "Current limit", "voltage limit": "Voltage limit", "four leads": "Four leads" })[name];
 
@@ -55,12 +84,20 @@ export function readsText({ ohms, ohms_entered }: Pick<SelfTestResult, "ohms" | 
   return ohms === null ? "" : `The resistor reads ${formatEngineering(ohms, "Ω")}; ${formatEngineering(ohms_entered, "Ω")} was entered.`;
 }
 
-/** The same resistor as last time: worth saying when it reads otherwise. */
-export function sinceText({ since_last, resistor }: Pick<SelfTestResult, "since_last" | "resistor">): string | null {
+/** The same resistor as last time, and when it reads otherwise, what may have
+ *  changed: a second resistor that was tested then and now can tell. */
+export function sinceText({ since_last, resistor }: Pick<SelfTestResult, "since_last" | "resistor">): { says: string; why: string | null } | null {
   if (since_last === null) return null;
-  const { change, notable, date } = since_last;
-  if (!notable) return `${resistor} reads as it did on ${dayOf(date)}.`;
-  return `${resistor} reads ${percent(Math.abs(change))} ${change > 0 ? "more" : "less"} than on ${dayOf(date)}. It has changed, or the whole instrument has.`;
+  const { change, within, notable, date, calibrated_since, other } = since_last;
+  if (!notable) return { says: `${resistor} reads as it did on ${dayOf(date)}, to within ${percent(within)}.`, why: null };
+  const why = calibrated_since
+    ? "The instrument has been calibrated since."
+    : other?.changed === "as_much"
+      ? `${other.name} has changed alike, so it is most likely the instrument.`
+      : other?.changed === "not"
+        ? `${other.name} has not changed, so it is most likely ${resistor}, or a range that only it uses.`
+        : "The resistor has changed, or the instrument has. A second one that was tested then can tell.";
+  return { says: `${resistor} reads ${percent(Math.abs(change))} ${change > 0 ? "more" : "less"} than on ${dayOf(date)}`, why };
 }
 
 /** One direction wrong and the other right can be the resistor's contact. */
@@ -70,10 +107,10 @@ export function oneWayOnly(ranges: readonly RangeResult[]): boolean {
 }
 
 /** What a line of the log is, and what it says. */
-export function lineWords({ test, verdict, reason, sample, valid }: Check): { what: string; says: string } {
+export function lineWords({ test, verdict, reason, sample, valid, departures }: Check): { what: string; says: string } {
   if (test === "Calibration") return { what: "Calibrated", says: calibratedOn(reason) };
   if (test === "Note") return { what: "Note", says: reason };
-  if (test === "Self-test") return { what: "Self-test", says: reason };
+  if (test === "Self-test") return { what: "Self-test", says: `${sample}: ${reason}${departures ? ` ${departures}.` : ""}` };
   const how = verdict === "pass" ? "Passed" : verdict === "fail" ? "Failed" : "No result";
   return { what: "Resistor check", says: [sample, how, valid ? null : reason].filter(Boolean).join(", ") };
 }

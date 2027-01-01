@@ -189,7 +189,7 @@ What would this run use, and what is wrong with it? Nothing is opened.
 | `warnings` | What the run will warn about, with the `keys` it comes from; never makes `ok` false. A rate it cannot reach, four-point power, an aux sensor or `stop_on_compliance` where the measurement has none, a cable null in 4-wire, a moving filter where it uses a repeat filter, a silicon temperature outside F84 |
 | `derived` | `max_rate_hz`; for a sweep `sweep_points`, `sweep_duration_s`; for van der Pauw `vdp_wiring_s`; for four-point `worst_case_power_w` |
 | `hazard` | The voltage question for the role that asks: `hazardous`, `voltage_v`, `threshold_v`, `reason`, `explanation`, `asked_v` (below `voltage_v` only in 4-wire), `will_prompt`, `silenced`, `silenced_until`, `silenced_up_to_v`. Null when the voltage has an error |
-| `self_test_found` | A sentence when the last [self-test](self-test.md) of the instrument found a range or a limit wrong that this run would use. Else null. Never makes `ok` false |
+| `self_test_found` | A sentence when a [self-test](self-test.md) of the instrument found a range or a limit wrong that this run would use. Else null. Never makes `ok` false |
 | `agent_limits` | `{"ok", "violations"}`, as an agent would get it. Null when the settings have errors |
 
 #### Unreadable settings
@@ -236,7 +236,7 @@ With `test`, `POST /settings/resolve` also says what the file will say of it, in
 | `GET /instruments/self-test/plan` | `?ohms`, `watts` of a resistor, `four_leads` (false) | `model`, `ranges` (`quantity`, `full_scale`, `tested`, `notices`: the error that would show, as a share), `seconds`. Sends nothing | 409 no instrument seen, or not of the 2400 series; 422 |
 | `POST /instruments/self-test` | `{"username", "ohms", "watts", "resistor": "", "four_leads": false}`, with that resistor at the terminals. **Turns the output on**, up to 12 V. `POST /session/stop` ends it | **202** as the next one | 403 an agent; 409 busy; 422; 503 |
 | `GET /instruments/self-test` | | `running`, `done` `of` the settings, `result` (`verdict`, `headline`, `ranges` with `plus`, `minus`, `zero` and `said`, `functions`: the limits and four leads, `ohms`, `since_last`, `file`, `not_kept`: why the log was not written), `problem` when there is none | |
-| `GET /instruments/record` | `?user` | Of the instrument seen last: `lines` of its [log](self-test.md#the-log), `last_self_test`, `last_calibrated`, `remind`, `reminders_off`. Null before one has answered | |
+| `GET /instruments/record` | `?user` | Of the instrument seen last: `lines` of its [log](self-test.md#the-log), `last_self_test`, `last_calibrated`, `remind`, `reminders_off`, `resistors` with a name, and the `next_resistor` that would add ranges. Null before one has answered | |
 | `POST /instruments/record/notes` | `{"username", "text"}` | The record, with the note | 403 an agent; 409; 422; 503 |
 | `POST /instruments/record/reminder` | `{"username", "answer"}`: `later` (a month), `never` or `yearly` | The record | 403 an agent; 409; 422; 503 |
 

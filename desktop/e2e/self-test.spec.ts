@@ -5,10 +5,11 @@ import { expect, test } from "./harness/test.ts";
 test("a resistor tests every range it reaches, and the log keeps it", async ({ app, page }) => {
   await app.open({ operator: "Ada", sample: "film 3" });
   await app.openSettings("Self-test and log");
-  await expect(app.main).toContainText("Tests 10 µA to 10 mA and 200 mV to 20 V, both ways");
-  await expect(app.main).toContainText("Not tested with it: 100 mA, 1 A, 3 A, 60 V.");
+  await expect(app.main).toContainText("Tests 10 µA to 1 mA and 200 mV to 20 V, both ways");
+  await expect(app.main).toContainText("Not tested with it: 10 mA, 100 mA, 1 A, 3 A, 60 V.");
   await app.setField("Resistor", "100 Ω");
-  await page.getByLabel("Its name, to compare next time").fill("100 in the drawer");
+  await app.main.getByRole("button", { name: "Call it 100R-A" }).click();
+  await expect(app.main).toContainText("Write 100R-A on it and keep it");
   const start = app.main.getByRole("button", { name: "Start the self-test" });
   await expect(app.main).toContainText("Tests 100 µA to 10 mA");
   await app.main.getByRole("switch", { name: /All four leads/ }).check();
@@ -23,7 +24,17 @@ test("a resistor tests every range it reaches, and the log keeps it", async ({ a
   await expect(result.getByRole("table")).not.toContainText("wrong");
   for (const what of ["Current limit", "Voltage limit", "Four leads"]) await expect(result.getByRole("row", { name: new RegExp(`^${what} right right`) })).toBeVisible();
   const log = app.main.getByRole("table", { name: "Log" });
-  await expect(log).toContainText("Self-test");
+  await expect(log).toContainText("100R-A: The ranges that were tested agree");
+  await expect(app.main).not.toContainText("Write 100R-A on it");
+
+  // A second one adds to it, and a name that is known brings its values back.
+  await expect(app.main).toContainText("Still not tested: 100 mA and 1 A. A 10 Ω, 10 W resistor on all four leads reaches them.");
+  await app.main.getByRole("button", { name: "Enter it" }).click();
+  await expect(app.field("Resistor")).toHaveValue(/^10(\.0+)?$/);
+  await expect(page.getByLabel("Its name, to compare next time")).toHaveValue("");
+  await app.main.getByRole("group", { name: "Resistors with a name" }).getByRole("button", { name: "100R-A" }).click();
+  await expect(app.field("Resistor")).toHaveValue(/^100(\.0+)?$/);
+  await expect(page.getByLabel("Its name, to compare next time")).toHaveValue("100R-A");
   await expect(app.runBar).toContainText("Off");
   await expect(app.runBar).toContainText("self-test passed");
 

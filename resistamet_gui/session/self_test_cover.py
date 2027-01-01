@@ -1,4 +1,4 @@
-"""What the last self-test says about the ranges that a run used, or would use.
+"""What the self-tests say about the ranges that a run used, or would use.
 
 A self-test reaches the ranges its resistor allows, and may find one of them
 wrong and the rest right. So "pass" or "fail" alone says nothing about a file:
@@ -7,15 +7,16 @@ were taken on did. Before a start it is said only when one that would be used ha
 """
 import json
 import logging
-from datetime import date
+import math
+from datetime import date, timedelta
 from pathlib import Path
-from typing import Any, Dict, Iterator, List, Mapping, Optional, Sequence, Set, Tuple
+from typing import Any, Dict, Iterator, List, Mapping, NamedTuple, Optional, Sequence, Set, Tuple
 
-from pydantic import TypeAdapter, ValidationError
+from pydantic import TypeAdapter
 
 from ..accuracy import range_holding
 from ..calculations_sweep import points_one_way
-from ..self_test import FunctionResult, RangeResult, listed, range_words, spans_of
+from ..self_test import FunctionResult, RangeResult, function_words, headline_of, listed, range_words, spans_of
 from . import instrument_log
 from .run_header import ranges_set
 from .run_log import RunLog
@@ -32,71 +33,182 @@ _COLUMNS = {
     **dict.fromkeys(('V', 'V_meas', 'V_plus', 'V_minus', 'V_pos', 'V_neg'), ('V', 'measure'))}
 
 
-class LastSelfTest:
-    """The last one in the instrument's log. ``ranges`` is None when its file is gone."""
+#: A pass counts for a year, back from the last self-test; a failure until it is over.
+_YEAR = timedelta(days=365)
+#: So many self-tests are looked at, for the log may be on a network drive.
+_MANY = 20
+#: A pass ends a failure that it would have seen: on a test about as fine.
+_AS_FINE = 1.5
+#: Resistors so near to each other try a limit at the same place.
+_ALIKE = 0.25
 
-    def __init__(self, line: instrument_log.Check, kept: Optional[Mapping[str, Any]]):
-        self._line = line
-        self._terminals = (kept or {}).get('terminals')
-        self.ranges: Optional[List[RangeResult]] = None
-        self._functions: List[FunctionResult] = []
-        try:
-            if kept:
-                self.ranges = TypeAdapter(List[RangeResult]).validate_python(kept.get('ranges'))
-                self._functions = TypeAdapter(List[FunctionResult]).validate_python(kept.get('functions', []))
-        except ValidationError as exc:
-            logger.warning("cannot read the ranges of %s: %s", line.file, exc)
+_WAYS = {1: 'plus', -1: 'minus', 0: 'zero'}
+
+
+class _Test(NamedTuple):
+    """One self-test, as its file has it."""
+
+    line: instrument_log.Check
+    terminals: Optional[str]
+    ohms: float
+    ranges: List[RangeResult]
+    functions: List[FunctionResult]
+
+    @property
+    def day(self) -> date:
+        return self.line.date.date()
 
     @classmethod
-    def of(cls, data: Path, idn: str) -> Optional['LastSelfTest']:
+    def read(cls, data: Path, line: instrument_log.Check) -> Optional['_Test']:
+        try:
+            kept = json.loads((data / line.file).read_text(encoding='utf-8')) if line.file else None
+            return kept and cls(line, kept.get('terminals'), float(kept['ohms_entered']),
+                                TypeAdapter(List[RangeResult]).validate_python(kept['ranges']),
+                                TypeAdapter(List[FunctionResult]).validate_python(kept['functions']))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+            logger.warning("cannot read %s: %s", line.file, exc)
+            return None
+
+
+class SelfTests:
+    """What the self-tests of one instrument come to together, since it was calibrated.
+
+    One resistor does not reach every range, so the newest test alone says too
+    little. Each direction of each range goes by the newest test that tried it. But
+    a coarse pass does not end what a finer test found: 10 ohm shows 17 % on the
+    1 mA range, 10 kohm 0.5 %.
+
+    ``ranges`` is None when no test counts, or the files are gone.
+    """
+
+    def __init__(self, last: instrument_log.Check, tests: Sequence[_Test]):
+        self._last, self._tests = last, tests                   # the newest first
+        #: (quantity, full scale, way) -> what counts, and the test that says so.
+        self._found: Dict[Tuple[str, float, str], Tuple[str, _Test, RangeResult]] = {}
+        #: (limit, way) -> the test in which it did not hold.
+        self._failed: Dict[Tuple[str, str], _Test] = {}
+        self._merge_ranges()
+        self._merge_functions()
+        self.ranges: Optional[List[RangeResult]] = self._merged() or None
+
+    @classmethod
+    def of(cls, data: Path, idn: str, last_calibrated: Optional[str]) -> Optional['SelfTests']:
         """None without one, or when the log cannot be read."""
         try:
-            line = instrument_log.last_self_test(data, idn)
+            lines = [line for line in instrument_log.lines_of(data, idn) if line.test == instrument_log.SELF_TEST]
         except OSError as exc:
             logger.warning("cannot read the instrument's log: %s", exc)
             return None
-        if line is None:
+        if not lines:
             return None
-        try:
-            kept = json.loads((data / line.file).read_text(encoding='utf-8')) if line.file else None
-        except (OSError, ValueError) as exc:
-            logger.warning("cannot read %s: %s", line.file, exc)
-            kept = None
-        return cls(line, kept if isinstance(kept, dict) else None)
+        since = [line for line in lines[:-_MANY - 1:-1]
+                 if not last_calibrated or line.date.date().isoformat() >= last_calibrated]
+        return cls(lines[-1], [test for test in (_Test.read(data, line) for line in since) if test])
+
+    def _merge_ranges(self) -> None:
+        passed: Dict[Tuple[str, float, str], float] = {}        # how fine, of the newer ones
+        for test in self._tests:
+            for result in test.ranges:
+                for way in _WAYS.values():
+                    key, outcome = (result.quantity, result.full_scale, way), getattr(result, way)
+                    had = self._found.get(key)
+                    if outcome is None or result.notices is None or (had and had[0] == 'fail'):
+                        continue
+                    finer = had is None or _AS_FINE * result.notices < had[2].notices
+                    if outcome == 'fail':
+                        if _AS_FINE * result.notices < passed.get(key, math.inf):
+                            self._found[key] = (outcome, test, result)
+                        continue
+                    passed[key] = min(result.notices, passed.get(key, math.inf))
+                    if finer and self._last.date.date() - test.day <= _YEAR:
+                        self._found[key] = (outcome, test, result)
+
+    def _merge_functions(self) -> None:
+        passed: Dict[Tuple[str, str], List[float]] = {}
+        for test in self._tests:
+            for function in test.functions:
+                for way in ('plus', 'minus'):
+                    key, outcome = (function.name, way), getattr(function, way)
+                    if outcome == 'pass':
+                        passed.setdefault(key, []).append(test.ohms)
+                    elif outcome == 'fail' and not any(
+                            function.name == 'four leads' or abs(test.ohms / ohms - 1) <= _ALIKE
+                            for ohms in passed.get(key, ())):
+                        self._failed.setdefault(key, test)
+
+    def _merged(self, of: Optional[_Test] = None) -> List[RangeResult]:
+        """The ranges with what counts of each; ``of``: only what counts from that test."""
+        merged: Dict[Tuple[str, float], RangeResult] = {}
+        for (quantity, scale, way), (outcome, test, result) in self._found.items():
+            one = merged.setdefault((quantity, scale), RangeResult(
+                quantity=quantity, full_scale=scale, tested=of is None, notices=None))
+            if of is None or test is of:
+                one.tested = True
+                setattr(one, way, outcome)
+                one.notices = max(result.notices, one.notices or 0)
+                one.said = one.said or (result.said if outcome == 'fail' else '')
+        return [merged[key] for key in sorted(merged)]
 
     def words(self) -> str:
-        """For the header: the day, how it went, and on what."""
-        said = f"{self._line.date.date()}, {self._line.verdict}"
-        if self._terminals:
-            said += f" at the {self._terminals}"
-        if self._line.verdict == 'pass':
-            return f"{said}: {spans_of(self.ranges)}" if self.ranges else said
-        return f"{said}: {self._line.reason}"
+        """For the header: of each test that still counts the day, how it went, and on what."""
+        said = [self._words_of(test) for test in self._tests if test.line is self._last or self._counts(test)]
+        if not self._tests or self._tests[0].line is not self._last:
+            how = '' if self._last.verdict == 'pass' else f": {self._last.reason}"
+            said.insert(0, f"{self._last.date.date()}, {self._last.verdict}{how}")
+        return '; '.join(said)
 
-    def against_a_start(self, mode: str, measurement: Mapping[str, Any], model: str,
-                        last_calibrated: Optional[str]) -> Optional[str]:
-        """What it found wrong that a run with these settings would use, in a
-        sentence or two. None without anything, and once the instrument has been
-        calibrated since. In auto range the meter's range is not known before
-        the start, and nothing is said of it."""
-        day = self._line.date.date()
-        if not self.ranges or (last_calibrated and date.fromisoformat(last_calibrated) > day):
+    def _counts(self, test: _Test) -> bool:
+        return any(test is one for _, one, _ in self._found.values()) or any(
+            test is one for one in self._failed.values())
+
+    def _words_of(self, test: _Test) -> str:
+        """In its own words, unless a later test has ended some of what it found."""
+        at = f" at the {test.terminals}" if test.terminals else ''
+        if test.line.verdict == 'pass':
+            return f"{test.day}, pass{at}: {spans_of(test.ranges)}"
+        found = {(r.quantity, r.full_scale, way) for r in test.ranges for way in _WAYS.values()
+                 if getattr(r, way) == 'fail'} | {(f.name, way) for f in test.functions for way in ('plus', 'minus')
+                                                 if getattr(f, way) == 'fail'}
+        still = {key for key, (outcome, one, _) in self._found.items() if outcome == 'fail' and one is test} | {
+            key for key, one in self._failed.items() if one is test}
+        if still == found:
+            return f"{test.day}, fail{at}: {test.line.reason}"
+        mine = self._merged(test)
+        if not still:
+            return f"{test.day}, pass{at}: {spans_of(mine)}"
+        wrong = [function_words(FunctionResult(name=name, **{
+            way: 'fail' for way in ('plus', 'minus') if (name, way) in still}))
+            for name in dict.fromkeys(f.name for f in test.functions) if {(name, 'plus'), (name, 'minus')} & still]
+        if any('fail' in (r.plus, r.minus, r.zero) for r in mine):
+            wrong.insert(0, headline_of(mine))
+        return f"{test.day}, fail{at}: {' '.join(wrong)}"
+
+    def against_a_start(self, mode: str, measurement: Mapping[str, Any], model: str) -> Optional[str]:
+        """What is wrong that a run with these settings would use, in a sentence or
+        two; None without anything. In auto range the meter's range is not known
+        before the start, and nothing is said of it."""
+        if not self.ranges:
             return None
         used, limit, signs = _planned(mode, measurement, model)
-        wrong: Dict[Tuple[str, int], List[str]] = {}
-        sure = False        # of two explanations that fit, a range may be right
-        for quantity, scale, sign, outcome, result in used.outcomes(self.ranges):
-            if outcome == 'fail':
-                wrong.setdefault((quantity, sign), []).append(range_words(quantity, scale))
-                sure = sure or not result.said.startswith('perhaps')
-        found = [f"the {listed(names)} range{'s' if len(names) > 1 else ''} wrong for "
-                 f"{'positive' if sign > 0 else 'negative'} {'currents' if quantity == 'A' else 'voltages'}"
-                 for (quantity, sign), names in wrong.items()]
-        test = f"self-test of {day.day} {day:%B %Y}"
-        said = [f"The {test} found {'' if sure else 'perhaps '}{listed(found)}."] if found else []
-        if any(f.name == limit and 'fail' in [f.plus if sign > 0 else f.minus for sign in signs]
-               for f in self._functions):
-            said.append(f"The {limit} did not hold{'' if found else f' in the {test}'}.")
+        said = []
+        limits = [self._failed[key] for key in ((limit, _WAYS[sign]) for sign in signs) if key in self._failed]
+        for test in self._tests:
+            wrong: Dict[Tuple[str, int], List[str]] = {}
+            sure = False        # of two explanations that fit, a range may be right
+            for quantity, scale, sign, outcome, _ in used.outcomes(self.ranges):
+                by = [self._found.get((quantity, scale, way)) for way in (_WAYS[sign], 'zero')]
+                by = [one[2] for one in by if one and one[0] == 'fail' and one[1] is test]
+                if outcome == 'fail' and by:
+                    wrong.setdefault((quantity, sign), []).append(range_words(quantity, scale))
+                    sure = sure or not by[0].said.startswith('perhaps')
+            found = [f"the {listed(names)} range{'s' if len(names) > 1 else ''} wrong for "
+                     f"{'positive' if sign > 0 else 'negative'} {'currents' if quantity == 'A' else 'voltages'}"
+                     for (quantity, sign), names in wrong.items()]
+            title = f"self-test of {test.day.day} {test.day:%B %Y}"
+            if found:
+                said.append(f"The {title} found {'' if sure else 'perhaps '}{listed(found)}.")
+            if any(one is test for one in limits):
+                said.append(f"The {limit} did not hold{'' if found else f' in the {title}'}.")
         return ' '.join(said) or None
 
 

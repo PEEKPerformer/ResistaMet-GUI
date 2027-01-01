@@ -17,7 +17,27 @@ The self-test in ResistaMet takes one ordinary resistor and about half a minute.
 
 At most 12 V is at the terminals. If the instrument itself cannot measure its voltage it can be more; the limits then hold it below 20 V. **Stop** ends the test, and nothing is kept then.
 
-**Which resistor?** 1 kΩ and ½ W tests the current ranges from 10 µA to 10 mA and the voltage ranges up to 20 V. 10 kΩ tests those from 1 µA to 1 mA. Metal film is best. What you type may be off by a quarter. Before the start the app says which ranges yours reaches.
+## Which resistor
+
+Any between 10 Ω and 1 MΩ. Before the start the app says which ranges yours reaches. What you type may be off by a quarter.
+
+**One is a whole test.** Two reach every range that 12 V can test, on every model:
+
+| Resistor | Ranges |
+|---|---|
+| 10 kΩ, ½ W, metal film | 1 µA to 1 mA, and 200 mV to 20 V |
+| 10 Ω, 10 W, on all four leads | 1 mA to 1 A |
+
+The 10 Ω one carries up to 0.5 A and gets warm. Under a result the app names the resistor that would add to it.
+
+**Give each a name**, write it on, and keep it. **Call it 10k-A** fills one in. Next time you pick it from the list, and the app says whether it reads as it did. If it does not:
+
+| The other resistor | Most likely |
+|---|---|
+| has changed by as much | the instrument |
+| has not changed | the resistor, or a range that only it uses |
+
+Below 100 Ω use all four leads for this. What two leads add is another thing every time, and on 10 Ω that is a few percent.
 
 ## What it does
 
@@ -41,9 +61,9 @@ When two ranges are named, one of them can be right.
 ## What it does not do
 
 - **It is no calibration and no certificate.** For that the instrument goes to a laboratory.
-- **It does not see an error that all ranges share.** Compare what the resistor reads with what is printed on it. Better still, give it a name and use the same one next time: then the app says how much it has changed since.
-- **Ranges the resistor does not reach** stay untested, above all the high currents. 100 Ω that bears 1 W or more reaches the 100 mA range.
-- **Not tried at all:** the pair of terminals that is not selected, noise, and anything above 12 V. Four leads only when you say that they are on.
+- **It does not see an error that all ranges share.** Compare what the resistor reads with what is printed on it, and with [last time](#which-resistor).
+- **It never sees an error that voltage and current share.** If both read 1 % too much, the resistor is the same. Only a multimeter or a calibration shows that.
+- **Not tried at all:** the pair of terminals that is not selected, noise, and anything above 12 V: the top voltage ranges, and 3 A or 5 A. Four leads only when you say that they are on, and from 100 Ω up.
 - **A 2450** cannot be tested yet.
 
 It was tried on simulated instruments of every model of the 2400 series, healthy and with one fault at a time, and on [one real 2420](tested.md), whose fault it found.
@@ -53,8 +73,8 @@ It was tried on simulated instruments of every model of the 2400 series, healthy
 <a id="the-log"></a>
 Each self-test and each [standard-resistor check](tests.md#check-your-instrument) adds a line. When the instrument has been calibrated since, the next self-test notes the day as well. You can add notes: *back from repair*. The log goes by the serial number and is the same for everybody who uses the data folder. Lines are only added.
 
-Every data file says how the last self-test before it went, and how each range did that **this** run used: [failed, not tested or passed](file-format.md#self_test_of_ranges_used-what-the-self-test-says-of-this-run). A run at 100 mA after a self-test up to 10 mA says *not tested*.
+Every data file says how the last self-test before it went, and how each range did that **this** run used: [failed, not tested or passed](file-format.md#self_test_of_ranges_used-what-the-self-test-says-of-this-run). A run at 100 mA after a self-test up to 10 mA says *not tested*. Self-tests with different resistors count together: each range goes by the newest that tried it. A pass counts for a year, a failure until it is over.
 
-**Before a run** the app says so in one line beside **Start** when your settings use a range or a limit that failed. You can start all the same. It says nothing of ranges that passed or were not tested, and nothing of a range the instrument will pick by itself. A new self-test that passes ends it, and so does a calibration.
+**Before a run** the app says so in one line beside **Start** when your settings use a range or a limit that failed. You can start all the same. It says nothing of ranges that passed or were not tested, and nothing of a range the instrument will pick by itself. A new self-test that passes ends it if it would have seen the error: take the same resistor. So does a calibration.
 
 **Once a year** the app reminds you of the next one, if this instrument has had a self-test before. It counts from that or from the last calibration. **In a month** and **Don't ask again** hold for everybody with this instrument. The switch is under the log.

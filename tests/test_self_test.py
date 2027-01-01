@@ -11,7 +11,7 @@ import pytest
 
 from resistamet_gui.accuracy import limit_on, ranges_of
 from resistamet_gui.instrument import _MODELS
-from resistamet_gui.self_test import MAX_VOLTS, Reading, judge, plan
+from resistamet_gui.self_test import MAX_VOLTS, PAIR, Reading, judge, next_resistor, plan
 
 MODELS = sorted(model for model, spec in _MODELS.items() if spec.family == '2400')
 RESISTORS = ((10.0, 5.0), (100.0, 0.25), (1000.0, 0.5), (4700.0, 0.25), (1e5, 0.25), (1e6, 0.25))
@@ -36,10 +36,11 @@ def the_2420(amps, top):
     return -scale * (y0 + (y1 - y0) * (share - x0) / (x1 - x0))
 
 
-def made_up(model, ohms, watts, rng, ammeter=None, voltmeter=None, tempco=150e-6, limits=True, sense=0.0):
+def made_up(model, ohms, watts, rng, ammeter=None, voltmeter=None, tempco=150e-6, limits=True, sense=0.0, leads=0.0):
     """Measures a point, each gain and zero drawn from inside the one-year limits.
 
-    ``limits``: whether they hold. ``sense``: what a lost sense lead takes off, as a share."""
+    ``limits``: whether they hold. ``sense``: what a lost sense lead takes off, as a share.
+    ``leads``: what two leads add, ohm."""
     error = {}
     for quantity in ('source V', 'source A', 'measure V', 'measure A'):
         for top in ranges_of(quantity[-1], model):
@@ -77,7 +78,7 @@ def made_up(model, ohms, watts, rng, ammeter=None, voltmeter=None, tempco=150e-6
         top = point.volts_range if point.source == 'V' else point.amps_range
         given = off(f'source {point.source}', steered(point.level, top) if point.source == 'A' else point.level, top)
         about = given if point.source == 'V' else given * ohms
-        warm = ohms * (1 + tempco * 70 * about ** 2 / ohms / watts)
+        warm = ohms * (1 + tempco * 70 * about ** 2 / ohms / watts) + (0.0 if point.four_leads else leads)
         volts, amps = (given, given / warm) if point.source == 'V' else (given * warm, given)
         limited = False
         if point.limit is not None and limits:
@@ -142,6 +143,47 @@ class TestPlan:
 
     def test_ten_amps_of_a_2430_are_for_pulses_and_not_listed(self):
         assert 10.0 not in [r.full_scale for r in plan(_MODELS['2430'], 10.0, 5.0).ranges]
+
+
+class TestTwoResistors:
+    @pytest.mark.parametrize('model', MODELS)
+    def test_the_pair_tests_all_that_twelve_volts_can(self, model):
+        """Nothing that can be had does more: 10 ohm to 1 Mohm, up to 50 W."""
+        def tested(ohms, watts):
+            return {(r.quantity, r.full_scale) for r in plan(_MODELS[model], ohms, watts).ranges if r.tested}
+        both = set().union(*(tested(*one) for one in PAIR))
+        for ohms in (10.0, 22.0, 47.0, 100.0, 1e3, 1e4, 1e5, 1e6):
+            assert tested(ohms, 0.5) | tested(ohms, 10.0) <= both, ohms
+
+    @pytest.mark.parametrize('model', MODELS)
+    def test_one_after_the_other_is_suggested_and_then_nothing(self, model):
+        spec = _MODELS[model]
+        known, asked = plan(spec, 1000.0, 0.5).ranges, []
+        while (suggested := next_resistor(spec, known)) is not None:
+            asked.append(suggested.ohms)
+            assert not {(r.quantity, r.full_scale) for r in suggested.ranges} & {
+                (r.quantity, r.full_scale) for r in known if r.tested}
+            known = [*known, *suggested.ranges]
+        assert asked in ([10.0], [10.0, 10e3])
+
+    @pytest.mark.parametrize('seed', range(8))
+    def test_ten_ohms_are_compared_by_four_leads(self, seed):
+        """What two leads add is 0.1 ohm one day and 0.5 the next: 4 % of it."""
+        def compared(four, leads):
+            rng, made = random.Random(seed), plan(_MODELS['2420'], 10.0, 10.0, four_leads=four)
+            measure = made_up('2420', 10.0, 10.0, rng, leads=leads)
+            return judge(_MODELS['2420'], 10.0, 10.0, made, [measure(point) for point in made.points])
+        days = [compared(True, leads) for leads in (0.1, 0.5)]
+        assert [day.verdict for day in days] == ['pass', 'pass']
+        then, now = (day.compare for day in days)
+        assert abs(now.ohms / then.ohms - 1) < 1e-4 and now.within < 0.006
+        then, now = (compared(False, leads).compare for leads in (0.1, 0.5))
+        assert 0.03 < now.ohms / then.ohms - 1 < then.within + now.within
+
+    def test_four_leads_on_ten_ohms_are_not_called_right(self):
+        """The leads hide what a lost one does there."""
+        verdict, _ = verdict_on('2420', 10.0, 10.0, leads=0.3)
+        assert [f.name for f in verdict.functions] == ['current limit', 'voltage limit']
 
 
 @pytest.mark.parametrize('model', MODELS)

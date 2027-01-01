@@ -3,10 +3,10 @@
 
 import { useEffect, useState } from "react";
 import { useApi } from "../../app/AppContext";
-import type { RangeResult, SelfTestPlan, SelfTestResult } from "../../generated/self_test";
+import type { NextResistor, RangeResult, SelfTestPlan, SelfTestResult } from "../../generated/self_test";
 import { reasonText } from "../../lib/apiError";
 import { dayOf } from "../../lib/checkLog";
-import { functionText, lineWords, noticesText, oneWayOnly, planWords, readsText, scaleText, sinceText, type Resistor } from "../../lib/selfTest";
+import { enteredAs, functionText, lineWords, nameFor, nextWords, noticesText, oneWayOnly, planWords, readsText, resistorOf, scaleText, sinceText, withOhms, type Resistor } from "../../lib/selfTest";
 import { useRefused } from "../../state/refusedText";
 import { setInstrumentRecord, setResistor, setSelfTest, useInstrumentRecord, useResistor, useSelfTest } from "../../state/selfTest";
 import { useSession } from "../../state/session";
@@ -17,6 +17,8 @@ import styles from "./settings.module.css";
 import { useAsk } from "./useAsk";
 
 const SHOWN = 12;
+/** So many of the resistors with a name can be picked. */
+const PICKED = 6;
 
 export function SelfTest() {
   const { instrument } = useSession();
@@ -53,6 +55,9 @@ function Test() {
   const { busy, error, ask } = useAsk();
   const running = state?.running === true;
   const { ohms, watts, name, four } = resistor;
+  const record = useInstrumentRecord();
+  const known = record?.resistors ?? [];
+  const suggested = ohms === null ? null : nameFor(ohms, known);
   // Text that a field would not take: the test would be for the number before it.
   const refused = useRefused("profile").length > 0;
   const reaches = plan?.ranges.some(({ tested }) => tested) ?? false;
@@ -62,11 +67,22 @@ function Test() {
     });
   return (
     <Group title="Self-test">
+      {known.length > 0 ? (
+        <div className={styles.keys} role="group" aria-label="Resistors with a name">
+          {known.slice(0, PICKED).map((one) => (
+            <Key key={one.name} size="small" aria-pressed={one.name === name && one.ohms === ohms} disabled={running} onClick={() => setResistor(enteredAs(one))}>
+              {one.name}
+            </Key>
+          ))}
+        </div>
+      ) : null}
       <div className={styles.line}>
-        <NumberField label="Resistor" unit="Ω" value={ohms} min={10} max={1e6} digits={4} figures={7} disabled={running} onChange={(value) => setResistor({ ...resistor, ohms: value })} />
+        <NumberField label="Resistor" unit="Ω" value={ohms} min={10} max={1e6} digits={4} figures={7} disabled={running} onChange={(value) => setResistor(withOhms(resistor, value, known))} />
         <NumberField label="Power it bears" unit="W" value={watts} min={0.05} max={100} digits={3} figures={6} disabled={running} onChange={(value) => setResistor({ ...resistor, watts: value })} />
-        <TextField label="Its name, to compare next time" figures={22} placeholder="1k in the drawer" value={name} disabled={running} onChange={(value) => setResistor({ ...resistor, name: value.slice(0, 64) })} />
+        <TextField label="Its name, to compare next time" figures={22} placeholder={suggested ?? ""} value={name} disabled={running} onChange={(value) => setResistor({ ...resistor, name: value.slice(0, 64) })} />
+        {name === "" && suggested !== null && !running ? <Key onClick={() => setResistor({ ...resistor, name: suggested })}>Call it {suggested}</Key> : null}
       </div>
+      {name !== "" && !known.some((one) => one.name === name) ? <p className={styles.quiet}>Write {name} on it and keep it: next time the app says whether anything has changed.</p> : null}
       <Switch label="All four leads are on it: try reading with four as well" checked={four} disabled={running} onChange={(on) => setResistor({ ...resistor, four: on })} />
       {problem ? <Reason>{problem}</Reason> : null}
       {plan ? (
@@ -93,7 +109,20 @@ function Test() {
       ) : null}
       {/* Of this instrument: another one may have been connected since. */}
       {state?.result && state.result.instrument === instrument?.idn ? <Result result={state.result} /> : null}
+      {state?.result && state.result.instrument === instrument?.idn && !running && record?.next_resistor ? <Next next={record.next_resistor} /> : null}
     </Group>
+  );
+}
+
+/** Said once, under a result: one resistor is a whole test, and a second adds to it. */
+function Next({ next }: { next: NextResistor }) {
+  return (
+    <div className={styles.keys}>
+      <p className={styles.quiet}>{nextWords(next)}</p>
+      <Key size="small" onClick={() => setResistor(resistorOf(next))}>
+        Enter it
+      </Key>
+    </div>
   );
 }
 
@@ -115,8 +144,13 @@ function Result({ result }: { result: SelfTestResult }) {
         </p>
       )}
       <p>
-        {readsText(result)} {since}
+        {readsText(result)} {since?.why === null ? since.says : null}
       </p>
+      {since?.why ? (
+        <Notice tone="attention" title={since.says}>
+          <p>{since.why}</p>
+        </Notice>
+      ) : null}
       {result.not_kept ? <Reason>It is not in the log: {result.not_kept}</Reason> : null}
       <Table
         label="By range"

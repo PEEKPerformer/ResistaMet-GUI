@@ -163,10 +163,6 @@ def _lines(path: Path) -> Iterator[Tuple[Check, str]]:
                 continue
 
 
-def last_self_test(data_directory: Path, idn: str) -> Optional[Check]:
-    return next((line for line in reversed(lines_of(data_directory, idn)) if line.test == SELF_TEST), None)
-
-
 def read(data_directory: Path, newest: int = 100) -> InstrumentChecks:
     """The logs, each cut to its ``newest`` lines."""
     found = []

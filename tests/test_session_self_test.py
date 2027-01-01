@@ -3,7 +3,7 @@ a line in the instrument's log, the readings, a line in the files after it.
 """
 import json
 import time
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -16,7 +16,7 @@ from resistamet_gui.session.manager import SessionBusy
 from resistamet_gui._simulator import FakeKeithley
 from resistamet_gui.self_test import HELD_AT
 from resistamet_gui.session.self_test import SelfTestRequest
-from resistamet_gui.session.self_test_cover import LastSelfTest
+from resistamet_gui.session.self_test_cover import SelfTests
 from tests.test_last_calibrated import _run
 from tests.test_self_test import the_2420
 
@@ -58,10 +58,10 @@ def tested(session, fake_rm, tmp_path):
     """Carries one out, and returns its end."""
     fake_rm._idn = IDN
 
-    def go(ohms=1000.0, on_open=None, **asked):
+    def go(ohms=1000.0, on_open=None, ohms_entered=1000.0, **asked):
         fake_rm._dut_r = ohms
         fake_rm.on_open = on_open or (lambda dev: None)
-        session.start_self_test(_ask(**asked), ADDRESS, tmp_path)
+        session.start_self_test(_ask(ohms=ohms_entered, **asked), ADDRESS, tmp_path)
         return _wait(session)
     return go
 
@@ -225,6 +225,42 @@ class TestWhatIsKept:
         assert changed.notable and changed.change == pytest.approx(0.0195, abs=0.002)
         assert tested(ohms=1020.0, resistor='another').result.since_last is None
 
+    def test_a_second_resistor_says_which_has_changed(self, tested, monkeypatch):
+        """Of a year: the instrument changes both alike, and a resistor only itself."""
+        days = iter(['2027-01-08', '2027-01-08', '2028-01-08', '2028-01-08', '2029-01-08', '2029-01-08'])
+
+        class Then(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return datetime.fromisoformat(f'{day}T10:00:00').astimezone()
+        monkeypatch.setattr(carried_out, 'datetime', Then)
+
+        def since(name, nominal, reads):
+            return tested(ohms=reads, resistor=name, ohms_entered=nominal).result.since_last
+        for day, (name, reads) in zip(days, [
+                ('10k-A', 1000.0), ('1k-B', 680.0), ('10k-A', 1020.0), ('1k-B', 693.6),
+                ('10k-A', 1020.0), ('1k-B', 720.0)]):
+            found = since(name, 1000.0 if name == '10k-A' else 680.0, reads)
+            if day == '2027-01-08':
+                assert found is None
+            elif (day, name) == ('2028-01-08', '10k-A'):
+                assert found.notable and found.other is None        # the other is not tested yet
+            elif day == '2028-01-08':
+                assert (found.other.name, found.other.changed) == ('10k-A', 'as_much')
+            elif name == '1k-B':
+                assert (found.other.name, found.other.changed) == ('10k-A', 'not')
+
+    def test_another_value_by_the_same_name_is_another_resistor(self, tested):
+        tested()
+        assert tested(ohms=100.0, ohms_entered=100.0).result.since_last is None
+
+    def test_a_calibration_in_between_is_said(self, tested, tmp_path):
+        tested()
+        on = f'{date.today() + timedelta(days=1):%Y,%m,%d}'
+        found = tested(ohms=1020.0, on_open=lambda dev: setattr(dev, 'calibration_date', on)).result
+        assert found.since_last.notable and found.since_last.calibrated_since
+        assert instrument_log.lines_of(tmp_path, IDN)[-1].departures.startswith('1k, drawer reads 2 % more than on 20')
+
     def test_two_without_a_name_are_not_compared(self, tested):
         tested(resistor='')
         assert tested(ohms=1030.0, resistor=' ').result.since_last is None
@@ -349,15 +385,85 @@ class TestALogThatSomebodyEdited:
         assert self._reasons(tmp_path) == ['first', 'second']
 
 
-def _last(tmp_path, ranges, functions=(), on='2027-01-08', reason=''):
-    """A self-test that is in the log, with these results."""
-    kept = [{'quantity': q, 'full_scale': f, 'tested': True, 'notices': 0.01, 'plus': plus, 'minus': minus,
+def _last(tmp_path, ranges, functions=(), on='2027-01-08', reason='', ohms=1e3, notices=0.01, calibrated=None):
+    """A self-test that is in the log, with these results, and all there are with it."""
+    kept = [{'quantity': q, 'full_scale': f, 'tested': True, 'notices': notices, 'plus': plus, 'minus': minus,
              'zero': None, 'said': said} for q, f, plus, minus, said in ranges]
-    (tmp_path / 'st.json').write_text(json.dumps({'terminals': 'front', 'ranges': kept, 'functions': [
+    file = f'{on}_{ohms:g}.json'
+    (tmp_path / file).write_text(json.dumps({'terminals': 'front', 'ohms_entered': ohms, 'ranges': kept, 'functions': [
         {'name': n, 'plus': plus, 'minus': minus, 'said': ''} for n, plus, minus in functions]}))
-    instrument_log.add(tmp_path, IDN, {'date': f'{on}T09:00:00+01:00', 'test': 'Self-test', 'verdict': 'fail',
-                                       'reason': reason, 'file': 'st.json'})
-    return LastSelfTest.of(tmp_path, IDN)
+    failed = 'fail' in str([*ranges, *functions])
+    instrument_log.add(tmp_path, IDN, {'date': f'{on}T09:00:00+01:00', 'test': 'Self-test', 'file': file,
+                                       'verdict': 'fail' if failed else 'pass', 'reason': reason})
+    return SelfTests.of(tmp_path, IDN, calibrated)
+
+
+class TestSeveralResistors:
+    """Each range goes by the newest self-test that tried it about as finely."""
+    LOW = [('A', 1e-3, 'pass', 'pass', ''), ('A', 1e-2, 'pass', 'pass', ''), ('V', 2.0, 'pass', 'pass', '')]
+    HIGH = [('A', 1e-3, 'pass', 'pass', ''), ('A', 0.1, 'pass', 'pass', ''), ('A', 1.0, 'pass', 'pass', '')]
+
+    @staticmethod
+    def _with(ranges, scale, plus='pass', minus='fail'):
+        return [(q, f, plus, minus, said) if f == scale else (q, f, p, m, said) for q, f, p, m, said in ranges]
+
+    def _outcomes(self, tests):
+        return {r.full_scale: (r.plus, r.minus) for r in tests.ranges if r.quantity == 'A'}
+
+    def test_two_reach_more_than_one(self, tmp_path):
+        _last(tmp_path, self.LOW, on='2027-01-08')
+        tests = _last(tmp_path, self.HIGH, on='2027-01-09', ohms=10.0)
+        assert set(self._outcomes(tests)) == {1e-3, 1e-2, 0.1, 1.0}
+        assert tests.words() == ('2027-01-09, pass at the front: 1 mA to 1 A; '
+                                 '2027-01-08, pass at the front: 1 mA to 10 mA and 2 V')
+
+    def test_another_resistor_does_not_end_what_it_did_not_try(self, tmp_path):
+        _last(tmp_path, self._with(self.HIGH, 1.0), on='2027-01-08', ohms=10.0, reason='1 A is wrong.')
+        tests = _last(tmp_path, self.LOW, on='2027-01-09')
+        assert self._outcomes(tests)[1.0] == ('pass', 'fail')
+        assert tests.words().endswith('; 2027-01-08, fail at the front: 1 A is wrong.')
+        said = tests.against_a_start('source_i', {**DEFAULT_SETTINGS['measurement'], 'isource_current': -0.5}, '2420')
+        assert said == "The self-test of 8 January 2027 found the 1 A range wrong for negative currents."
+
+    def test_a_coarse_pass_does_not_end_what_a_fine_test_found(self, tmp_path):
+        _last(tmp_path, self._with(self.LOW, 1e-3), on='2027-01-08', notices=0.005)
+        tests = _last(tmp_path, self.HIGH, on='2027-01-09', ohms=10.0, notices=0.17)
+        assert self._outcomes(tests)[1e-3] == ('pass', 'fail')
+        tests = _last(tmp_path, self.LOW, on='2027-01-10', notices=0.006)       # as fine, and right
+        assert self._outcomes(tests)[1e-3] == ('pass', 'pass') and 'fail' not in tests.words()
+        tests = _last(tmp_path, self.HIGH, on='2027-01-11', ohms=10.0, notices=0.17)
+        assert self._outcomes(tests)[1e-3] == ('pass', 'pass')
+
+    def test_what_is_over_is_not_said_again(self, tmp_path):
+        both = self._with(self._with(self.LOW, 1e-3), 1e-2)
+        _last(tmp_path, both, on='2027-01-08', reason='Both are wrong.')
+        tests = _last(tmp_path, self.LOW[:1], on='2027-01-09')
+        assert tests.words() == ('2027-01-09, pass at the front: 1 mA; 2027-01-08, fail at the front: '
+                                 'Negative currents are wrong on the 10 mA range.')
+
+    def test_a_pass_counts_for_a_year_and_a_failure_until_it_is_over(self, tmp_path):
+        _last(tmp_path, self._with(self.HIGH, 1.0), on='2025-06-01', ohms=10.0)
+        tests = _last(tmp_path, self.LOW, on='2027-01-08')
+        assert self._outcomes(tests) == {1e-3: ('pass', 'pass'), 1e-2: ('pass', 'pass'), 1.0: (None, 'fail')}
+        # A newer pass ends it, though it is too old to count itself.
+        _last(tmp_path, self.HIGH, on='2025-07-01', ohms=10.0)
+        assert 1.0 not in self._outcomes(SelfTests.of(tmp_path, IDN, None))
+
+    def test_nothing_from_before_a_calibration(self, tmp_path):
+        _last(tmp_path, self._with(self.HIGH, 1.0), on='2027-01-08', ohms=10.0)
+        tests = _last(tmp_path, self.LOW, on='2027-02-08', calibrated='2027-02-01')
+        assert set(self._outcomes(tests)) == {1e-3, 1e-2} and 'fail' not in tests.words()
+        assert SelfTests.of(tmp_path, IDN, '2027-03-01').ranges is None
+
+    def test_a_limit_is_tried_elsewhere_with_another_resistor(self, tmp_path):
+        def says():
+            return SelfTests.of(tmp_path, IDN, None).against_a_start(
+                'source_v', {**DEFAULT_SETTINGS['measurement'], 'vsource_voltage': -1.0}, '2420')
+        _last(tmp_path, self.LOW, [('current limit', 'pass', 'fail')], on='2027-01-08')
+        _last(tmp_path, self.HIGH, [('current limit', 'pass', 'pass')], on='2027-01-09', ohms=10.0)
+        assert says() == "The current limit did not hold in the self-test of 8 January 2027."
+        _last(tmp_path, self.LOW, [('current limit', 'pass', 'pass')], on='2027-01-10', ohms=1.1e3)
+        assert says() is None
 
 
 class TestBeforeAStart:
@@ -368,10 +474,11 @@ class TestBeforeAStart:
 
     @pytest.fixture
     def says(self, tmp_path):
-        last = _last(tmp_path, self.WRONG)
+        _last(tmp_path, self.WRONG)
 
         def ask(mode, calibrated=None, **changed):
-            return last.against_a_start(mode, {**DEFAULT_SETTINGS['measurement'], **changed}, '2420', calibrated)
+            return SelfTests.of(tmp_path, IDN, calibrated).against_a_start(
+                mode, {**DEFAULT_SETTINGS['measurement'], **changed}, '2420')
         return ask
 
     def test_only_in_the_direction_that_failed(self, says):
@@ -411,14 +518,14 @@ class TestBeforeAStart:
 
     def test_of_two_explanations_it_is_not_sure(self, tmp_path):
         last = _last(tmp_path, [('A', 1e-3, 'pass', 'fail', 'perhaps reads low')])
-        said = last.against_a_start('vdp', {**DEFAULT_SETTINGS['measurement'], 'vdp_current': 5e-4}, '2420', None)
+        said = last.against_a_start('vdp', {**DEFAULT_SETTINGS['measurement'], 'vdp_current': 5e-4}, '2420')
         assert 'found perhaps the 1 mA range wrong' in said
 
     def test_the_limit_that_protects_the_sample(self, tmp_path):
         last = _last(tmp_path, [('A', 1e-3, 'pass', 'pass', '')], [('current limit', 'pass', 'fail')])
 
         def says(mode, **changed):
-            return last.against_a_start(mode, {**DEFAULT_SETTINGS['measurement'], **changed}, '2420', None)
+            return last.against_a_start(mode, {**DEFAULT_SETTINGS['measurement'], **changed}, '2420')
         assert says('source_v', vsource_voltage=-1.0) == (
             "The current limit did not hold in the self-test of 8 January 2027.")
         assert says('source_v', vsource_voltage=1.0) is None and says('source_i', isource_current=-1e-3) is None

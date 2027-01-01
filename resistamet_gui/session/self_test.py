@@ -28,6 +28,7 @@ from . import instrument_log
 from .bring_up import select_after_reset
 from .configure import protect_the_output, rejected_settings
 from .events import EventModel
+from .resistors import SinceLast, Value, since_last
 from .samples import measured
 
 logger = logging.getLogger(__name__)
@@ -59,13 +60,12 @@ class SelfTestRequest(EventModel):
     four_leads: bool = False
 
 
-class SinceLast(EventModel):
-    """The same resistor in the self-test before this one."""
+class Compared(EventModel):
+    """What the next self-test with the same resistor is compared with: by four leads
+    where they were on, for what two add is another thing every time."""
 
-    date: str
-    #: How much more it reads now, as a share, and whether that is more than both tests leave open.
-    change: float
-    notable: bool
+    ohms: float
+    within: float
 
 
 class SelfTestResult(EventModel):
@@ -81,6 +81,7 @@ class SelfTestResult(EventModel):
     ohms: Optional[float]
     #: How well ``ohms`` is known, as a share.
     ohms_within: Optional[float]
+    compare: Optional[Compared]
     since_last: Optional[SinceLast]
     verdict: Literal['pass', 'fail']
     headline: str
@@ -132,6 +133,15 @@ def _seconds(made: Plan) -> float:
 def _setting(point: Point):
     """What of a point is set before the output goes on."""
     return point._replace(level=0.0)
+
+
+def _change_words(result: SelfTestResult) -> str:
+    """For the log: a change of the resistor that is worth a word."""
+    since = result.since_last
+    if since is None or not since.notable:
+        return ''
+    return (f"{result.resistor} reads {abs(since.change) * 100:.2g} % {'more' if since.change > 0 else 'less'} "
+            f"than on {since.date[:10]}")
 
 
 class SelfTest:
@@ -334,7 +344,9 @@ class SelfTest:
         """The result, and the log's line. What the disk refuses is said in the result."""
         ask, now = self._ask, datetime.now().astimezone()
         folder = instrument_log.folder_of(self._data, idn)
-        path = folder / f"self-test_{now:%Y-%m-%d_%H%M%S}.json"
+        name = f"self-test_{now:%Y-%m-%d_%H%M%S}"
+        names = itertools.chain([name], (f"{name}-{n}" for n in itertools.count(2)))
+        path = next(path for path in (folder / f"{one}.json" for one in names) if not path.exists())
         try:
             before = instrument_log.lines_of(self._data, idn)
         except OSError:
@@ -343,7 +355,10 @@ class SelfTest:
             date=now.isoformat(timespec='seconds'), user=ask.username, instrument=idn,
             last_calibrated=last_calibrated, terminals='rear' if self._rear else 'front',
             resistor=ask.resistor.strip(), ohms_entered=ask.ohms, watts=ask.watts, ohms=verdict.ohms,
-            ohms_within=verdict.ohms_within, since_last=self._since_last(before, verdict),
+            ohms_within=verdict.ohms_within,
+            compare=verdict.compare and Compared(**verdict.compare._asdict()),
+            since_last=verdict.compare and since_last(
+                self._data, before, ask.resistor.strip(), ask.ohms, Value(now, *verdict.compare), last_calibrated),
             verdict=verdict.verdict, headline=verdict.headline, ranges=verdict.ranges,
             functions=verdict.functions,
             file=path.relative_to(self._data).as_posix(), not_kept=None)
@@ -370,26 +385,9 @@ class SelfTest:
             instrument_log.add(self._data, idn, {
                 'user': result.user, 'test': instrument_log.CALIBRATION, 'reason': result.last_calibrated})
         instrument_log.add(self._data, idn, {
-            'user': result.user, 'sample': result.resistor or format_resistance(result.ohms_entered),
+            'date': result.date, 'user': result.user, 'sample': result.resistor or format_resistance(result.ohms_entered),
             'test': instrument_log.SELF_TEST, 'definition': VERSION,
             'inputs': f"ohms = {result.ohms_entered:g}; watts = {result.watts:g}; terminals = {result.terminals}"
                       f"; leads = {4 if self._ask.four_leads else 2}",
-            'headline': "Ranges against each other", 'verdict': result.verdict, 'reason': result.headline,
+            'departures': _change_words(result), 'headline': "Ranges against each other", 'verdict': result.verdict, 'reason': result.headline,
             'file': result.file})
-
-    def _since_last(self, before: List[instrument_log.Check], verdict) -> Optional[SinceLast]:
-        """Against the last test with the resistor of this name; one without a name is any."""
-        name = self._ask.resistor.strip()
-        if not name or verdict.ohms is None:
-            return None
-        for line in reversed(before):
-            if line.test != instrument_log.SELF_TEST or line.sample != name or not line.file:
-                continue
-            try:
-                last = json.loads((self._data / line.file).read_text(encoding='utf-8'))
-                change = verdict.ohms / last['ohms'] - 1
-                return SinceLast(date=line.date.isoformat(), change=change,
-                                 notable=abs(change) > verdict.ohms_within + last['ohms_within'])
-            except (OSError, ValueError, KeyError, TypeError, ZeroDivisionError) as exc:
-                logger.warning("cannot compare with %s: %s", line.file, exc)
-        return None

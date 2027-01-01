@@ -33,7 +33,7 @@ from ..session.bring_up import side_of
 from ..session.manager import MeasurementSession, SessionBusy
 from ..session.cable_null import CableNullRecord, last_measured
 from ..session.run_files import data_root
-from ..session.self_test_cover import LastSelfTest
+from ..session.self_test_cover import SelfTests
 from ..session.status import CableNullReply, IdentifyReply, ScanReply
 from ..session.vdp_run import wiring_protocol
 from ..simulator import is_practising
@@ -416,7 +416,7 @@ def resolve(body: ResolveRequest, request: Request,
     ``hazard`` (``HazardPreview``) is the touch-safety check as a start by
     this role would make it, and whether that start would stop to ask.
 
-    ``self_test_found`` is a sentence when the instrument's last self-test
+    ``self_test_found`` is a sentence when the instrument's self-tests
     found a range or a limit wrong that this run would use; else None.
 
     With ``test``, ``settings.test`` (``TestRecord``) is what the run's file
@@ -472,20 +472,20 @@ def _self_test_found(session: MeasurementSession, mode: str, resolved: ResolvedR
     if spec is None:
         return None
     newest = session.self_test_state().result
-    last = _last_self_test(data_root(resolved.settings['file']['data_directory']), known['idn'],
-                           newest and newest.model_dump_json(), int(time.monotonic() // 60))
+    tests = _self_tests(data_root(resolved.settings['file']['data_directory']), known['idn'],
+                        known['last_calibrated'], newest and newest.model_dump_json(), int(time.monotonic() // 60))
     try:
-        return last and last.against_a_start(mode, resolved.settings['measurement'], spec.model,
-                                             known['last_calibrated'])
+        return tests and tests.against_a_start(mode, resolved.settings['measurement'], spec.model)
     except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
         logger.warning("the self-test was not held against the settings: %r", exc)
         return None
 
 
 @lru_cache(maxsize=8)
-def _last_self_test(data: Path, idn: str, newest: Optional[str], minute: int) -> Optional[LastSelfTest]:
+def _self_tests(data: Path, idn: str, last_calibrated: Optional[str], newest: Optional[str],
+                minute: int) -> Optional[SelfTests]:
     """``newest``: the result of the last one in this session, whole: two can have the same second."""
-    return LastSelfTest.of(data, idn)
+    return SelfTests.of(data, idn, last_calibrated)
 
 
 @router.get("/instruments/resources")

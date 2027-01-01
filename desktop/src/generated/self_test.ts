@@ -10,8 +10,10 @@ export interface InstrumentRecord {
   last_self_test: Check | null;
   lines: Check[];
   model: string;
+  next_resistor: NextResistor | null;
   remind: boolean;
   reminders_off: boolean;
+  resistors: KnownResistor[];
   serial: string;
 }
 /**
@@ -34,14 +36,13 @@ export interface Check {
   value: number | null;
   verdict: string | null;
 }
-
 /**
- * Which ranges a resistor would test, before anything is measured.
+ * One more resistor, and the ranges that only it would add.
  */
-export interface SelfTestPlan {
-  model: string;
+export interface NextResistor {
+  ohms: number;
   ranges: RangeResult[];
-  seconds: number;
+  watts: number;
 }
 /**
  * One range in the verdict. ``plus`` and ``minus`` are the directions, and
@@ -57,7 +58,25 @@ export interface RangeResult {
   tested: boolean;
   zero?: ("pass" | "fail") | null;
 }
+/**
+ * One with a name, as it was last entered.
+ */
+export interface KnownResistor {
+  date: string;
+  four_leads: boolean;
+  name: string;
+  ohms: number;
+  watts: number;
+}
 
+/**
+ * Which ranges a resistor would test, before anything is measured.
+ */
+export interface SelfTestPlan {
+  model: string;
+  ranges: RangeResult[];
+  seconds: number;
+}
 /**
  * What a person enters. ``resistor`` is a label: with the same one as last
  * time, the change since then is worth saying.
@@ -110,6 +129,7 @@ export interface ConnectionDiagnosis {
   title: string;
 }
 export interface SelfTestResult {
+  compare: Compared | null;
   date: string;
   file: string;
   functions: FunctionResult[];
@@ -129,6 +149,14 @@ export interface SelfTestResult {
   watts: number;
 }
 /**
+ * What the next self-test with the same resistor is compared with: by four leads
+ * where they were on, for what two add is another thing every time.
+ */
+export interface Compared {
+  ohms: number;
+  within: number;
+}
+/**
  * Something the instrument does that is no range: whether a limit holds the
  * source, whether four leads read as two.
  */
@@ -142,7 +170,17 @@ export interface FunctionResult {
  * The same resistor in the self-test before this one.
  */
 export interface SinceLast {
+  calibrated_since: boolean;
   change: number;
   date: string;
   notable: boolean;
+  other: Other | null;
+  within: number;
+}
+/**
+ * What another resistor says of a change: it has changed ``as_much``, or ``not`` at all.
+ */
+export interface Other {
+  changed: "as_much" | "not";
+  name: string;
 }

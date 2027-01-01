@@ -115,7 +115,7 @@ An HDF5 run is a CSV until it ends. If it cannot be converted or compressed, the
 | `simulated` | `true` for a simulated instrument. Absent from a measurement |
 | `instrument`, `gpib_address` | The reply to `*IDN?`, and the address |
 | `instrument_last_calibrated` | The day of the last calibration as the instrument has it stored, `2009-01-21`, from 2.1.0. Absent when it has none, for a 2450, and for a simulated instrument |
-| `instrument_last_self_test` | The day of its last [self-test](self-test.md), how that went, and on which ranges: `2027-01-08, pass at the front: 10 µA to 10 mA and 200 mV to 20 V`, or what it found. For the ranges of this run see [`self_test_of_ranges_used`](#self_test_of_ranges_used-what-the-self-test-says-of-this-run). Absent without one |
+| `instrument_last_self_test` | The day of its last [self-test](self-test.md), how that went, and on which ranges: `2027-01-08, pass at the front: 10 µA to 10 mA and 200 mV to 20 V`, or what it found. Several that count together are parted by `;`, the newest first. For the ranges of this run see [`self_test_of_ranges_used`](#self_test_of_ranges_used-what-the-self-test-says-of-this-run). Absent without one |
 | `line_frequency_hz` | The mains, as the instrument says it. Empty for van der Pauw, or when it did not answer |
 | `nplc` | Integration time in mains periods |
 | `sampling_rate_hz`, `settling_time_s` | As asked for. Not in a sweep or van der Pauw, which have times of their own |
@@ -299,7 +299,7 @@ From 2.1.0, when the instrument has had a [self-test](self-test.md). It lists th
 | `not_tested` | The resistor did not reach this range. Nothing is known |
 | `passed` | It agreed with the other ranges |
 
-A line without ranges is absent. In auto range the range is worked out from the reading. The list goes by the last self-test before the run, and only if its own file is still there.
+A line without ranges is absent. In auto range the range is worked out from the reading. Each range goes by the newest [self-test](self-test.md#which-resistor) that tried it since the instrument was calibrated. A pass counts for a year back from the last self-test, a failure until a test that would have seen it passes.
 
 ### `instrument_state.*`: what the instrument reported
 

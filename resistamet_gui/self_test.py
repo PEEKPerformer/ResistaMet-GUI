@@ -14,6 +14,7 @@ Pure: numbers in, verdict out. ``session/self_test.py`` does the measuring.
 """
 from __future__ import annotations
 
+import itertools
 import math
 from typing import Any, Dict, List, Literal, NamedTuple, Optional, Sequence, Tuple
 
@@ -50,6 +51,13 @@ LIMIT_RANGE, LIMIT_VALUE = 0.003, 0.0002
 LEADS = 5.0
 #: How well the same setting repeats within minutes, as a share.
 SAME = 0.002
+#: With a smaller resistor those leads hide what a lost sense lead does, ohm.
+LEADS_HIDE = 100.0
+#: What two leads and their contacts add can differ by this much between two tests, ohm.
+LEADS_DIFFER = 0.5
+#: Two ordinary resistors (ohm, W) that between them reach every range the self-test
+#: can, on every model of the series: the rest need more than 12 V.
+PAIR = ((10e3, 0.5), (10.0, 10.0))
 #: A range on which only an error larger than this would show counts as not tested.
 ROUGH = 0.5
 OHMS, WATTS = (10.0, 1e6), (0.05, 100.0)
@@ -123,6 +131,16 @@ class Plan(NamedTuple):
         return any(r.tested for r in self.ranges)
 
 
+class NextResistor(BaseModel):
+    """One more resistor, and the ranges that only it would add."""
+
+    model_config = ConfigDict(extra='forbid')
+
+    ohms: float
+    watts: float
+    ranges: List[RangeResult]
+
+
 class Verdict(NamedTuple):
     verdict: Outcome
     headline: str
@@ -131,14 +149,27 @@ class Verdict(NamedTuple):
     #: What the resistor comes to, and how well that is known, as a share.
     ohms: Optional[float]
     ohms_within: Optional[float]
+    #: The same, as the next test with this resistor is to be compared with it.
+    compare: Optional['_Resistor'] = None
+
+
+def next_resistor(spec: ModelSpec, known: Sequence[RangeResult]) -> Optional[NextResistor]:
+    """Which of the ``PAIR`` adds the most to the ranges that are ``known``; None when neither does."""
+    done = {(r.quantity, r.full_scale) for r in known if r.tested}
+    adds = [NextResistor(ohms=ohms, watts=watts, ranges=[
+        r for r in plan(spec, ohms, watts).ranges if r.tested and (r.quantity, r.full_scale) not in done])
+        for ohms, watts in PAIR]
+    best = max(adds, key=lambda one: len(one.ranges))
+    return best if best.ranges else None
 
 
 def plan(spec: ModelSpec, ohms: float, watts: float, max_volts: float = MAX_VOLTS,
          max_amps: float = math.inf, four_leads: bool = False) -> Plan:
     """What to measure on this model with this resistor, and which ranges that tests.
 
-    The ranges first, by two leads. Then, on the one that is known best, whether
-    a limit holds the source, and with ``four_leads`` the same resistor once more.
+    First, on the range that is known best and while the resistor is cold, whether a
+    limit holds the source, and with ``four_leads`` the resistor by all four. Then the
+    ranges, by two leads.
     """
     model = spec.model
 
@@ -168,7 +199,7 @@ def plan(spec: ModelSpec, ohms: float, watts: float, max_volts: float = MAX_VOLT
                 points.update({p: None for p in (
                     Point('V', 0.0, v, a), Point('V', volts / 3, v, a), Point('V', -volts / 3, v, a),
                     Point('A', share * scale, v, a), Point('A', -share * scale, v, a))})
-    return Plan([*sorted(points, key=_order), *_functions(points, results, ohms, four_leads)], results)
+    return Plan([*_functions(points, results, ohms, four_leads), *sorted(points, key=_order)], results)
 
 
 def _functions(points, ranges: List[RangeResult], ohms: float, four_leads: bool) -> List[Point]:
@@ -239,26 +270,47 @@ def judge(spec: ModelSpec, ohms: float, watts: float, planned: Plan,
                     key=lambda one: one[:3])
     _, off, _, resistor, found = likely[0]
     ranges = [found.outcome(r) for r in planned.ranges]
-    headlines = [_headline(ranges)]
+    headlines = [headline_of(ranges)]
     for _, other, _, value, rival in likely[1:]:
         if not _agree(value, resistor) and (other < 0.2 or other < 2 * off):
             says = [rival.outcome(r) for r in planned.ranges]
-            if _headline(says) not in headlines:
-                headlines.append(_headline(says))
+            if headline_of(says) not in headlines:
+                headlines.append(headline_of(says))
                 ranges = [_either(*pair) for pair in zip(ranges, says)]
     if len(headlines) > 1:
         headlines = [f"Either: {' Or: '.join(headlines)} A resistor of known value can tell."]
     if abs(resistor.ohms / ohms - 1) > UNUSUAL:
         headlines[1:] = [f"The resistor reads {format_resistance(resistor.ohms)}, not {format_resistance(ohms)}: "
                          "it is another, or all ranges are wrong alike."]
-    functions = _judge_functions(spec.model, resistor, readings)
+    warm = max(_heating(r.point.level if r.point.source == 'V' else r.point.level * ohms, ohms, watts)
+               for r in readings)
+    functions = _judge_functions(spec.model, resistor, readings, warm)
     failed = [f for f in functions if 'fail' in (f.plus, f.minus)]
-    headline = ' '.join([headlines[0]] * bool(least or not failed) + [_function_words(f) for f in failed]
+    headline = ' '.join([headlines[0]] * bool(least or not failed) + [function_words(f) for f in failed]
                         + headlines[1:])
-    return Verdict('fail' if least or failed else 'pass', headline, ranges, functions, *resistor)
+    return Verdict('fail' if least or failed else 'pass', headline, ranges, functions, *resistor,
+                   _to_compare(spec.model, resistor, readings, ranges, functions))
 
 
-def _judge_functions(model: str, resistor: '_Resistor', readings: Sequence[Reading]) -> List[FunctionResult]:
+def _to_compare(model: str, resistor: '_Resistor', readings: Sequence[Reading], ranges: List[RangeResult],
+                functions: List[FunctionResult]) -> '_Resistor':
+    """What the leads add is another thing every time. By four leads it is not in the
+    value, where they are on and the ranges they were read on are right."""
+    wrong = {(r.quantity, r.full_scale, sign) for r in ranges
+             for sign, way in ((1, r.plus), (-1, r.minus)) if 'fail' in (way, r.zero)}
+    if not any(f.name == 'four leads' and 'fail' in (f.plus, f.minus) for f in functions):
+        good = [_Resistor(volts / amps, abs(limit_on('measure V', volts, p.volts_range, model) / volts)
+                          + abs(limit_on('measure A', amps, p.amps_range, model) / amps))
+                for p, volts, amps, _ in readings if p.four_leads and volts and amps and not wrong & {
+                    ('V', p.volts_range, p.sign), ('A', p.amps_range, p.sign)}]
+        if good:
+            return _Resistor(math.fsum(r.ohms for r in good) / len(good), max(r.within for r in good))
+    return _Resistor(resistor.ohms, resistor.within + LEADS_DIFFER / resistor.ohms)
+
+
+def _judge_functions(model: str, resistor: '_Resistor', readings: Sequence[Reading],
+                     warm: float) -> List[FunctionResult]:
+    """``warm``: by how much the resistor may have changed while the ranges were tried, as a share."""
     found: Dict[str, FunctionResult] = {}
 
     def note(name, sign: int, right: bool, said: str) -> None:
@@ -287,12 +339,14 @@ def _judge_functions(model: str, resistor: '_Resistor', readings: Sequence[Readi
         elif point.four_leads and by_two.get(point._replace(four_leads=False)):
             # Against the same setting by two leads: what the ranges are off by is in both.
             two, four = by_two[point._replace(four_leads=False)], volts / amps if amps else math.inf
-            note('four leads', point.sign, -SAME * two <= two - four <= SAME * two + LEADS,
-                 f"{format_resistance(four)}, and {format_resistance(two)} with two")
+            right = -(SAME + warm) * two <= two - four <= (SAME + warm) * two + LEADS
+            if not right or resistor.ohms > 0.9 * LEADS_HIDE:
+                note('four leads', point.sign, right,
+                     f"{format_resistance(four)}, and {format_resistance(two)} with two")
     return list(found.values())
 
 
-def _function_words(f: FunctionResult) -> str:
+def function_words(f: FunctionResult) -> str:
     if f.name == 'four leads':
         return "With four leads the resistor reads otherwise than with two: a sense lead is off, or that input is faulty."
     ways = [way for way, outcome in (("positive", f.plus), ("negative", f.minus)) if outcome == 'fail']
@@ -450,16 +504,21 @@ def scale_words(r: RangeResult) -> str:
 
 def spans_of(ranges: List[RangeResult]) -> str:
     """The ranges that were tested, in words."""
-    tested = [[r for r in ranges if r.tested and r.quantity == quantity] for quantity in 'AV']
-    return ' and '.join(f"{scale_words(rows[0])} to {scale_words(rows[-1])}" if len(rows) > 1 else scale_words(rows[0])
-                        for rows in tested if rows)
+    spans = []
+    for quantity in 'AV':
+        runs = [list(run) for tested, run in itertools.groupby(
+            (r for r in ranges if r.quantity == quantity), key=lambda r: r.tested) if tested]
+        if runs:
+            spans.append(', '.join(f"{scale_words(run[0])} to {scale_words(run[-1])}" if len(run) > 1 else
+                                   scale_words(run[0]) for run in runs))
+    return ' and '.join(spans)
 
 
-def _headline(ranges: List[RangeResult]) -> str:
+def headline_of(ranges: List[RangeResult]) -> str:
     tested = [r for r in ranges if r.tested]
     failed = [r for r in tested if 'fail' in (r.plus, r.minus, r.zero)]
     if not failed:
-        return f"The ranges that were tested agree with each other, both ways: {spans_of(tested)}."
+        return f"The ranges that were tested agree with each other, both ways: {spans_of(ranges)}."
     for name in ("positive", "negative"):
         wrong = {q: [(r.plus if name == "positive" else r.minus) == 'fail' for r in tested if r.quantity == q]
                  for q in 'AV'}
