@@ -23,7 +23,7 @@ from ..connection import ConnectFailed, diagnose
 from ..formatting import fault_words, format_resistance
 from ..instrument import Keithley2400, ModelSpec, limits_of
 from ..schema.connection import ConnectionDiagnosis
-from ..self_test import HELD_AT, OHMS, WATTS, Plan, Point, RangeResult, Reading, judge, plan
+from ..self_test import HELD_AT, OHMS, WATTS, FunctionResult, Plan, Point, RangeResult, Reading, judge, plan
 from . import instrument_log
 from .bring_up import select_after_reset
 from .configure import protect_the_output, rejected_settings
@@ -55,6 +55,8 @@ class SelfTestRequest(EventModel):
     ohms: float = Field(ge=OHMS[0], le=OHMS[1])
     watts: float = Field(ge=WATTS[0], le=WATTS[1])
     resistor: str = Field(default='', max_length=64)
+    #: All four leads are on it, so that reading it with four can be tried as well.
+    four_leads: bool = False
 
 
 class SinceLast(EventModel):
@@ -83,6 +85,8 @@ class SelfTestResult(EventModel):
     verdict: Literal['pass', 'fail']
     headline: str
     ranges: List[RangeResult]
+    #: What is no range: the limits, and four leads.
+    functions: List[FunctionResult]
     #: The file with every reading, from the data folder; '' when it could not be written.
     file: str
     #: Why the log or that file was not written; None when both were.
@@ -113,8 +117,8 @@ class Stopped(Exception):
     """A person ended it. Nothing is kept."""
 
 
-def planned_for(spec: ModelSpec, ohms: float, watts: float) -> SelfTestPlan:
-    made = plan(spec, ohms, watts)
+def planned_for(spec: ModelSpec, ohms: float, watts: float, four_leads: bool = False) -> SelfTestPlan:
+    made = plan(spec, ohms, watts, four_leads=four_leads)
     return SelfTestPlan(model=spec.model, ranges=made.ranges, seconds=_seconds(made))
 
 
@@ -126,7 +130,8 @@ def _seconds(made: Plan) -> float:
 
 
 def _setting(point: Point):
-    return point.source, point.volts_range, point.amps_range
+    """What of a point is set before the output goes on."""
+    return point._replace(level=0.0)
 
 
 class SelfTest:
@@ -200,7 +205,7 @@ class SelfTest:
         calibration_lost = bool(int(float(self._instrument.query(":STAT:QUES:COND?"))) & 1 << 8)
         last_calibrated = self._instrument.last_calibrated(spec)
         self._rear = select_after_reset(self._instrument, spec) == 'rear'
-        made = plan(spec, self._ask.ohms, self._ask.watts)
+        made = plan(spec, self._ask.ohms, self._ask.watts, four_leads=self._ask.four_leads)
         if not made.reaches_any:
             raise ConnectFailed(ConnectionDiagnosis(
                 code='other_resistor', title="This resistor reaches no range",
@@ -220,7 +225,7 @@ class SelfTest:
     def _measure(self, points) -> List[Reading]:
         readings = []
         for setting, group in itertools.groupby(points, _setting):
-            readings += self._at(Point(setting[0], 0.0, *setting[1:]), list(group))
+            readings += self._at(setting, list(group))
         return readings
 
     def _at(self, setting: Point, points: List[Point]) -> List[Reading]:
@@ -229,7 +234,8 @@ class SelfTest:
         self._go_on()
         commands = [
             "*RST", *([":ROUT:TERM REAR"] if self._rear else []),
-            ":SYST:AZER:STAT ON", ":SENS:FUNC:CONC ON", ":OUTP:SMOD HIMP", ":SYST:RSEN OFF",
+            ":SYST:AZER:STAT ON", ":SENS:FUNC:CONC ON", ":OUTP:SMOD HIMP",
+            f":SYST:RSEN {'ON' if setting.four_leads else 'OFF'}",
             ":SENS:FUNC 'VOLT:DC','CURR:DC'", ":FORM:ELEM VOLT,CURR,STAT", ":TRIG:DEL 0",
             ":SENS:VOLT:NPLC 1", ":SENS:CURR:NPLC 1", ":SENS:AVER OFF"]
         # A source follows its own meter. One that reads too little is held by the
@@ -238,13 +244,13 @@ class SelfTest:
         # after one that lets it be chosen.
         largest = max(abs(point.level) for point in points)
         if setting.source == 'V':
-            most = max(SPARE * largest / self._ask.ohms, 0.0011 * setting.amps_range)
+            most = setting.limit or max(SPARE * largest / self._ask.ohms, 0.0011 * setting.amps_range)
             commands += [
                 ":SOUR:FUNC VOLT", f":SOUR:VOLT:RANG {setting.volts_range:g}", ":SOUR:VOLT 0",
                 f":SENS:CURR:PROT {1.05 * setting.amps_range:g}", f":SENS:CURR:RANG {setting.amps_range:g}",
                 f":SENS:CURR:PROT {min(1.05 * setting.amps_range, most):.6g}"]
         else:
-            most = min(SPARE * largest * self._ask.ohms, HELD_AT)
+            most = setting.limit or min(SPARE * largest * self._ask.ohms, HELD_AT)
             commands += [
                 ":SOUR:FUNC CURR", f":SOUR:CURR:RANG {setting.amps_range:g}", ":SOUR:CURR 0",
                 f":SENS:VOLT:RANG {setting.volts_range:g}",
@@ -308,7 +314,7 @@ class SelfTest:
         """A third of the best range, both ways: is it about the resistor that was entered?"""
         best = min((r for r in made.ranges if r.tested and r.quantity == 'A'), key=lambda r: r.notices)
         low = min((p for p in made.points if p.source == 'V' and p.level > 0
-                   and p.amps_range == best.full_scale), key=lambda p: p.level)
+                   and p.amps_range == best.full_scale and p.limit is None), key=lambda p: p.level)
         read = [abs(r.volts / r.amps) if r.amps else math.inf
                 for r in self._at(low._replace(level=0.0), [low, low._replace(level=-low.level)])]
         self._done = 0
@@ -339,6 +345,7 @@ class SelfTest:
             resistor=ask.resistor.strip(), ohms_entered=ask.ohms, watts=ask.watts, ohms=verdict.ohms,
             ohms_within=verdict.ohms_within, since_last=self._since_last(before, verdict),
             verdict=verdict.verdict, headline=verdict.headline, ranges=verdict.ranges,
+            functions=verdict.functions,
             file=path.relative_to(self._data).as_posix(), not_kept=None)
         try:
             folder.mkdir(parents=True, exist_ok=True)
@@ -365,7 +372,8 @@ class SelfTest:
         instrument_log.add(self._data, idn, {
             'user': result.user, 'sample': result.resistor or format_resistance(result.ohms_entered),
             'test': instrument_log.SELF_TEST, 'definition': VERSION,
-            'inputs': f"ohms = {result.ohms_entered:g}; watts = {result.watts:g}; terminals = {result.terminals}",
+            'inputs': f"ohms = {result.ohms_entered:g}; watts = {result.watts:g}; terminals = {result.terminals}"
+                      f"; leads = {4 if self._ask.four_leads else 2}",
             'headline': "Ranges against each other", 'verdict': result.verdict, 'reason': result.headline,
             'file': result.file})
 

@@ -292,6 +292,11 @@
       "additionalProperties": false,
       "description": "What a person enters. ``resistor`` is a label: with the same one as last\ntime, the change since then is worth saying.",
       "properties": {
+        "four_leads": {
+          "default": false,
+          "title": "Four Leads",
+          "type": "boolean"
+        },
         "ohms": {
           "maximum": 1000000.0,
           "minimum": 10.0,
@@ -408,6 +413,63 @@
           "title": "ConnectionDiagnosis",
           "type": "object"
         },
+        "FunctionResult": {
+          "additionalProperties": false,
+          "description": "Something the instrument does that is no range: whether a limit holds the\nsource, whether four leads read as two.",
+          "properties": {
+            "minus": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pass",
+                    "fail"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Minus"
+            },
+            "name": {
+              "enum": [
+                "current limit",
+                "voltage limit",
+                "four leads"
+              ],
+              "title": "Name",
+              "type": "string"
+            },
+            "plus": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pass",
+                    "fail"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "title": "Plus"
+            },
+            "said": {
+              "default": "",
+              "title": "Said",
+              "type": "string"
+            }
+          },
+          "required": [
+            "name"
+          ],
+          "title": "FunctionResult",
+          "type": "object"
+        },
         "RangeResult": {
           "additionalProperties": false,
           "description": "One range in the verdict. ``plus`` and ``minus`` are the directions, and\n``zero`` is the reading at nothing; None is not tested.",
@@ -512,6 +574,13 @@
             "file": {
               "title": "File",
               "type": "string"
+            },
+            "functions": {
+              "items": {
+                "$ref": "#/$defs/FunctionResult"
+              },
+              "title": "Functions",
+              "type": "array"
             },
             "headline": {
               "title": "Headline",
@@ -630,6 +699,7 @@
             "verdict",
             "headline",
             "ranges",
+            "functions",
             "file",
             "not_kept"
           ],

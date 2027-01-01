@@ -461,8 +461,8 @@ export class ApiClient {
   }
 
   /** Which ranges of the connected instrument a resistor would test. */
-  selfTestPlan(ohms: number, watts: number): Promise<SelfTestPlan> {
-    return this.request("GET", `/instruments/self-test/plan?ohms=${ohms}&watts=${watts}`);
+  selfTestPlan(ohms: number, watts: number, fourLeads: boolean): Promise<SelfTestPlan> {
+    return this.request("GET", `/instruments/self-test/plan?ohms=${ohms}&watts=${watts}&four_leads=${fourLeads}`);
   }
 
   /** Turns the output on, up to 12 V, for about half a minute. */

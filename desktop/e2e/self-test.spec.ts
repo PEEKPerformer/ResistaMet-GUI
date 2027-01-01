@@ -11,6 +11,8 @@ test("a resistor tests every range it reaches, and the log keeps it", async ({ a
   await page.getByLabel("Its name, to compare next time").fill("100 in the drawer");
   const start = app.main.getByRole("button", { name: "Start the self-test" });
   await expect(app.main).toContainText("Tests 100 µA to 10 mA");
+  await app.main.getByRole("switch", { name: /All four leads/ }).check();
+  await expect(app.main).toContainText("with 4-WIRE SENSE HI and LO on it as well");
   await expect(start).not.toHaveAttribute("aria-disabled", "true");
   await start.click();
   await expect(app.main.getByRole("button", { name: /Testing, \d+ of \d+/ })).toBeVisible();
@@ -19,6 +21,7 @@ test("a resistor tests every range it reaches, and the log keeps it", async ({ a
   await expect(result).toContainText("Passed.", { timeout: 40_000 });
   await expect(result).toContainText("The resistor reads 100.0 Ω; 100.0 Ω was entered.");
   await expect(result.getByRole("table")).not.toContainText("wrong");
+  for (const what of ["Current limit", "Voltage limit", "Four leads"]) await expect(result.getByRole("row", { name: new RegExp(`^${what} right right`) })).toBeVisible();
   const log = app.main.getByRole("table", { name: "Log" });
   await expect(log).toContainText("Self-test");
   await expect(app.runBar).toContainText("Off");

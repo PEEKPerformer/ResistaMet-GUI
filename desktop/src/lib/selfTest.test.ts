@@ -46,7 +46,8 @@ test("the reminder says since when", () => {
 });
 
 test("the resistor of last time is kept, and nonsense is not", () => {
-  assert.deepEqual(resistorFrom('{"ohms":680,"watts":0.25,"name":"x"}'), { ohms: 680, watts: 0.25, name: "x" });
+  assert.deepEqual(resistorFrom('{"ohms":680,"watts":0.25,"name":"x"}'), { ohms: 680, watts: 0.25, name: "x", four: false });
+  assert.equal(resistorFrom('{"ohms":680,"watts":0.25,"name":"x","four":true}').four, true);
   assert.equal(resistorFrom(null), ORDINARY);
   assert.equal(resistorFrom('{"ohms":"many"}'), ORDINARY);
 });

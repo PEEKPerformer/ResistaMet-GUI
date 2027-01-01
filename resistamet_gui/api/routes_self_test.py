@@ -50,6 +50,7 @@ def _seen(session: MeasurementSession):
 
 @router.get("/instruments/self-test/plan")
 def self_test_plan(ohms: float = Query(ge=OHMS[0], le=OHMS[1]), watts: float = Query(ge=WATTS[0], le=WATTS[1]),
+                   four_leads: bool = False,
                    session: MeasurementSession = Depends(get_session),
                    role: str = Depends(require_token)) -> SelfTestPlan:
     """Which ranges of the connected instrument a resistor would test. Sends nothing to it."""
@@ -57,7 +58,7 @@ def self_test_plan(ohms: float = Query(ge=OHMS[0], le=OHMS[1]), watts: float = Q
     if spec is None:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
                              detail="the self-test is for the 2400 series")
-    return planned_for(spec, ohms, watts)
+    return planned_for(spec, ohms, watts, four_leads)
 
 
 @router.get("/instruments/self-test")

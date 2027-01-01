@@ -36,8 +36,10 @@ def the_2420(amps, top):
     return -scale * (y0 + (y1 - y0) * (share - x0) / (x1 - x0))
 
 
-def made_up(model, ohms, watts, rng, ammeter=None, voltmeter=None, tempco=150e-6):
-    """Measures a point, each gain and zero drawn from inside the one-year limits."""
+def made_up(model, ohms, watts, rng, ammeter=None, voltmeter=None, tempco=150e-6, limits=True, sense=0.0):
+    """Measures a point, each gain and zero drawn from inside the one-year limits.
+
+    ``limits``: whether they hold. ``sense``: what a lost sense lead takes off, as a share."""
     error = {}
     for quantity in ('source V', 'source A', 'measure V', 'measure A'):
         for top in ranges_of(quantity[-1], model):
@@ -57,20 +59,39 @@ def made_up(model, ohms, watts, rng, ammeter=None, voltmeter=None, tempco=150e-6
         return level * min(shares, key=lambda share: abs(ammeter(share * level, top) - level)
                            if math.isfinite(ammeter(share * level, top)) else abs(share - 1))
 
+    def held(point, volts, amps, warm):
+        """A limit goes by its own meter, and may be off by as much as the datasheet adds."""
+        quantity, top, there = (('measure A', point.amps_range, amps) if point.source == 'V' else
+                                ('measure V', point.volts_range, volts))
+        gain, zero = error[quantity, top]
+        at = math.copysign(point.limit, point.level) + rng.uniform(-1, 1) * (0.003 * top + 0.0002 * point.limit)
+        meter = ammeter if point.source == 'V' else voltmeter
+        most = (at - zero) / (1 + gain)
+        if meter and math.isfinite(meter(there, top)) and abs(meter(there, top)) < abs(there):
+            most *= there / meter(there, top)
+        if abs(there) <= abs(most):
+            return volts, amps, False
+        return (most * warm, most, True) if point.source == 'V' else (most, most / warm, True)
+
     def measure(point):
         top = point.volts_range if point.source == 'V' else point.amps_range
         given = off(f'source {point.source}', steered(point.level, top) if point.source == 'A' else point.level, top)
         about = given if point.source == 'V' else given * ohms
         warm = ohms * (1 + tempco * 70 * about ** 2 / ohms / watts)
         volts, amps = (given, given / warm) if point.source == 'V' else (given * warm, given)
+        limited = False
+        if point.limit is not None and limits:
+            volts, amps, limited = held(point, volts, amps, warm)
+        if point.four_leads:
+            volts *= 1 - sense
         volts, amps = off('measure V', volts, point.volts_range), off('measure A', amps, point.amps_range)
         return Reading(point, voltmeter(volts, point.volts_range) if voltmeter else volts,
-                       ammeter(amps, point.amps_range) if ammeter else amps)
+                       ammeter(amps, point.amps_range) if ammeter else amps, limited)
     return measure
 
 
 def verdict_on(model, ohms, watts, seed=0, **faults):
-    rng, made = random.Random(seed), plan(_MODELS[model], ohms, watts)
+    rng, made = random.Random(seed), plan(_MODELS[model], ohms, watts, four_leads=True)
     resistor = ohms * rng.uniform(0.95, 1.05)
     measure = made_up(model, resistor, watts, rng, tempco=rng.choice((50e-6, 150e-6, -250e-6)), **faults)
     return judge(_MODELS[model], ohms, watts, made, [measure(point) for point in made.points]), resistor
@@ -136,9 +157,26 @@ class TestFaults:
     @pytest.mark.parametrize('seed', range(5))
     def test_the_lab_s_2420(self, seed):
         verdict, _ = verdict_on('2420', 1000.0, 0.5, seed, ammeter=the_2420)
-        assert verdict.headline == "Negative currents are wrong on the 10 \u00b5A, 100 \u00b5A, 1 mA and 10 mA ranges."
+        assert verdict.headline == (
+            "Negative currents are wrong on the 10 \u00b5A, 100 \u00b5A, 1 mA and 10 mA ranges. "
+            "The current limit does not hold in the negative direction.")
         assert wrong(verdict) == [(scale, ['minus']) for scale in CURVE_2420] and not wrong(verdict, 'V')
         assert verdict.ranges[2].said.startswith("negative currents: reads 2")
+
+    @pytest.mark.parametrize('seed', range(5))
+    def test_limits_that_do_not_hold(self, seed):
+        verdict, _ = verdict_on('2400', 1000.0, 0.5, seed, limits=False)
+        assert verdict.headline == "The current limit does not hold. The voltage limit does not hold."
+        assert not wrong(verdict) and not wrong(verdict, 'V')
+        assert "where 600 \u00b5A was the most, and it does not say so" in verdict.functions[0].said
+
+    @pytest.mark.parametrize('seed', range(5))
+    def test_a_sense_lead_that_is_off(self, seed):
+        """It read 0.30 V for 0.34 V on a real 2400 and a real 2420, without a flag."""
+        verdict, _ = verdict_on('2400', 1000.0, 0.5, seed, sense=0.11)
+        assert verdict.verdict == 'fail' and verdict.headline.startswith("With four leads the resistor reads otherwise")
+        assert [(f.name, f.plus, f.minus) for f in verdict.functions] == [
+            ('current limit', 'pass', 'pass'), ('voltage limit', 'pass', 'pass'), ('four leads', 'fail', 'fail')]
 
     def test_a_relay_that_is_worn(self):
         """A 2400 on a repairer's page: its 1 uA range was 132 % off at +1 uA."""
@@ -161,7 +199,7 @@ class TestFaults:
 
     def test_one_direction_wrong_all_through_is_decided_by_the_resistor_entered(self):
         verdict, _ = verdict_on('2400', 1000.0, 0.5, ammeter=lambda amps, top: amps * (0.5 if amps < 0 else 1))
-        assert verdict.headline == "Current and voltage do not fit together in the negative direction."
+        assert verdict.headline.startswith("Current and voltage do not fit together in the negative direction.")
 
     def test_and_left_open_where_that_does_not_decide(self):
         """8 % is less than resistors differ from what is printed on them."""

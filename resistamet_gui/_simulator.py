@@ -322,8 +322,9 @@ class FakeKeithley:
         self.dut_voltage_offset = dut_voltage_offset
         self.lead_resistance_ohms = lead_resistance_ohms
         #: SENSE HI is off the resistor: with 4-wire sense the voltage source
-        #: reads 0 V and raises its output (manual 2-7). What a current
-        #: source's voltage limit then does is not known, and not modelled.
+        #: reads 0 V and raises its output (manual 2-7). A current source reads
+        #: too little, as both real ones did: 0.30 V for 0.34 V (2026-12-28). What
+        #: its voltage limit then does is not modelled.
         self.sense_lead_off = False
         self._idn = idn
         #: The day of the last calibration, as the instrument answers it: a real
@@ -338,6 +339,8 @@ class FakeKeithley:
         self.stuck_at: Optional[float] = None
         #: A constant was not valid at power-up: bit 8 of the questionable register.
         self.calibration_lost = False
+        #: The limits are taken and do nothing.
+        self.limits_fail = False
         self._noise_rsd = float(noise_rsd)
         # Seeded so test runs that opt in are still deterministic per-process.
         self._noise_rng = random.Random(0xC0FFEE)
@@ -707,6 +710,8 @@ class FakeKeithley:
         the lower one.
         """
         state, sense = self.state, f"sens_{function}"
+        if self.limits_fail:
+            return math.inf, _COMPLIANCE
         compliance, full_scale = abs(state[sense + "_prot"]), state[sense + "_rang"]
         if full_scale < compliance and not (state[sense + "_rang_auto"] or self._auto_ohms()):
             return full_scale, _RANGE_COMPLIANCE
@@ -727,15 +732,17 @@ class FakeKeithley:
             level = self._steered_by(self.voltmeter, level, self._meter_range("volt"), self._limits["V"][1])
             volts, drive = level, level - emf
             amps = drive / sensed if sensed else math.copysign(math.inf if drive else 0.0, drive)
-            if abs(amps) > limit:
-                amps, reached = math.copysign(limit, amps), {bit}
+            if abs(self._read_by(self.ammeter, amps, "curr")) > limit:
+                amps, reached = self._steered_by(self.ammeter, math.copysign(limit, amps),
+                                                 self._meter_range("curr"), abs(amps)), {bit}
                 volts = amps * sensed + emf
         else:
             limit, bit = self._limit("volt")
             level = self._steered_by(self.ammeter, level, self._meter_range("curr"), limit / (sensed or 1e-9))
             amps, volts = level, (level * sensed if level else 0.0) + emf
-            if abs(volts) > limit:
-                volts, reached = math.copysign(limit, volts), {bit}
+            if abs(self._read_by(self.voltmeter, volts, "volt")) > limit:
+                volts, reached = self._steered_by(self.voltmeter, math.copysign(limit, volts),
+                                                  self._meter_range("volt"), abs(volts)), {bit}
                 amps = (volts - emf) / sensed if sensed else level
 
         output, protection = volts + amps * unsensed, self.state["sour_volt_prot"]
@@ -746,6 +753,9 @@ class FakeKeithley:
             amps = (output - emf) / path if path else amps
             volts = output if sensed == math.inf else amps * sensed + emf
         return volts, amps, reached
+
+    def _read_by(self, meter, there: float, function: str) -> float:
+        return there if meter is None else meter(there, self._meter_range(function))
 
     def _meter_range(self, function: str) -> float:
         """The range a quantity is measured on: its source's where that is what is
@@ -795,10 +805,10 @@ class FakeKeithley:
         else:
             volts = self._apply_noise(volts)
 
-        if self.ammeter:
-            amps = self.ammeter(amps, self._meter_range("curr"))
-        if self.voltmeter:
-            volts = self.voltmeter(volts, self._meter_range("volt"))
+        if self.sense_lead_off and state["syst_rsen"] and source == "CURR":
+            volts *= 0.89
+        amps = self._read_by(self.ammeter, amps, "curr")
+        volts = self._read_by(self.voltmeter, volts, "volt")
 
         def element(name, measured):
             if self._measures(name) or (ohms and name != source):

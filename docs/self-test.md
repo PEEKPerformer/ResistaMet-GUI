@@ -23,10 +23,14 @@ At most 12 V is at the terminals. If the instrument itself cannot measure its vo
 
 A resistor has one value: on every range and in both directions. So the instrument is compared with itself. Each range is used up to near its top, both ways, and has to agree with the others to within Keithley's one-year accuracy.
 
+Then it tries whether the **current limit** and the **voltage limit** hold, each at one value and both ways. They are what protects a sample. With **All four leads are on it** it also reads the resistor with four leads, which has to give the same as with two.
+
 | It says | It means |
 |---|---|
 | **Passed** | The ranges that were tested agree with each other. An error of the size in **Shows errors from** would have shown |
 | **Negative currents are wrong on the …** | Do not use those ranges in that direction. Turn the resistor round and test again: if the same direction is wrong, it is the instrument and not a contact |
+| **The current limit does not hold** | More flows than the limit allows. Do not rely on it for a sample that can be damaged |
+| **With four leads the resistor reads otherwise** | A sense lead is off or broken, or that input is faulty |
 | **Either: … Or: …** | Two explanations fit. A resistor of known value decides |
 | a range is not in the table | It was not tested. That is no pass |
 | **The instrument puts out … where 0 V was set** | Its output has failed. Switch it off at its own switch before you touch anything |
@@ -39,7 +43,7 @@ When two ranges are named, one of them can be right.
 - **It is no calibration and no certificate.** For that the instrument goes to a laboratory.
 - **It does not see an error that all ranges share.** Compare what the resistor reads with what is printed on it. Better still, give it a name and use the same one next time: then the app says how much it has changed since.
 - **Ranges the resistor does not reach** stay untested, above all the high currents. 100 Ω that bears 1 W or more reaches the 100 mA range.
-- **Not tried at all:** four leads, the pair of terminals that is not selected, whether the voltage and current limits hold, noise, and anything above 12 V.
+- **Not tried at all:** the pair of terminals that is not selected, noise, and anything above 12 V. Four leads only when you say that they are on.
 - **A 2450** cannot be tested yet.
 
 It was tried on simulated instruments of every model of the 2400 series, healthy and with one fault at a time, and on [one real 2420](tested.md), whose fault it found.

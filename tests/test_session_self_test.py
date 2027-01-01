@@ -75,7 +75,22 @@ class TestOnASimulatedInstrument:
 
     def test_the_lab_s_2420(self, tested):
         result = tested(on_open=lambda dev: setattr(dev, 'ammeter', the_2420)).result
-        assert result.headline == "Negative currents are wrong on the 10 \u00b5A, 100 \u00b5A, 1 mA and 10 mA ranges."
+        assert result.headline == (
+            "Negative currents are wrong on the 10 \u00b5A, 100 \u00b5A, 1 mA and 10 mA ranges. "
+            "The current limit does not hold in the negative direction.")
+
+    def test_limits_that_do_nothing(self, tested):
+        result = tested(on_open=lambda dev: setattr(dev, 'limits_fail', True)).result
+        assert result.headline == "The current limit does not hold. The voltage limit does not hold."
+
+    def test_four_leads(self, tested, fake_rm):
+        """Only when they are on: with two, remote sense would read nothing."""
+        assert [f.name for f in tested().result.functions] == ['current limit', 'voltage limit']
+        assert ':SYST:RSEN ON' not in [cmd for _, cmd in fake_rm.opened[-1].command_log]
+        good = tested(four_leads=True).result
+        assert good.verdict == 'pass' and good.functions[-1].name == 'four leads'
+        bad = tested(four_leads=True, on_open=lambda dev: setattr(dev, 'sense_lead_off', True)).result
+        assert bad.verdict == 'fail' and 'sense lead' in bad.headline
 
     def test_a_source_that_runs_away_is_held_where_the_resistor_bears_it(self, tested, fake_rm):
         """Its ammeter never reads what is asked for, so it gives all it may."""

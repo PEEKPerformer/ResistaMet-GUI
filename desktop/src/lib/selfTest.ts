@@ -1,7 +1,7 @@
 // The self-test in words: what a resistor would test, what came out, and what
 // a line of the instrument's log says.
 
-import type { Check, InstrumentRecord, RangeResult, SelfTestPlan, SelfTestResult } from "../generated/self_test";
+import type { Check, FunctionResult, InstrumentRecord, RangeResult, SelfTestPlan, SelfTestResult } from "../generated/self_test";
 import { dayOf } from "./checkLog.ts";
 import { formatEngineering, toSignificant } from "./format.ts";
 import { calibratedOn } from "./idn.ts";
@@ -10,14 +10,16 @@ export interface Resistor {
   ohms: number | null;
   watts: number | null;
   name: string;
+  /** All four leads are on it. */
+  four: boolean;
 }
 
 /** What a person is likely to have, and what reaches the most ranges. */
-export const ORDINARY: Resistor = { ohms: 1000, watts: 0.5, name: "" };
+export const ORDINARY: Resistor = { ohms: 1000, watts: 0.5, name: "", four: false };
 
 export function resistorFrom(text: string | null): Resistor {
   const kept = JSON.parse(text ?? "null") as Partial<Resistor> | null;
-  return typeof kept?.ohms === "number" && typeof kept.watts === "number" ? { ohms: kept.ohms, watts: kept.watts, name: String(kept.name ?? "") } : ORDINARY;
+  return typeof kept?.ohms === "number" && typeof kept.watts === "number" ? { ohms: kept.ohms, watts: kept.watts, name: String(kept.name ?? ""), four: kept.four === true } : ORDINARY;
 }
 
 /** "10 µA", and not "10.00 µA". */
@@ -38,6 +40,9 @@ export function planWords({ ranges, seconds }: SelfTestPlan): { tests: string; n
   const time = seconds < 50 ? `${10 * Math.ceil(seconds / 10)} s` : `${Math.ceil(seconds / 60)} min`;
   return { tests: `Tests ${spans.map(span).join(" and ")}, both ways, in about ${time}.`, not: left.length > 0 ? `Not tested with it: ${left.join(", ")}.` : null };
 }
+
+/** What is no range, as it stands under the ranges. */
+export const functionText = ({ name }: Pick<FunctionResult, "name">): string => ({ "current limit": "Current limit", "voltage limit": "Voltage limit", "four leads": "Four leads" })[name];
 
 const percent = (share: number): string => `${toSignificant(100 * share, 2)} %`;
 

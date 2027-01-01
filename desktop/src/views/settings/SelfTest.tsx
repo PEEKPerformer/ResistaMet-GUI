@@ -6,7 +6,7 @@ import { useApi } from "../../app/AppContext";
 import type { RangeResult, SelfTestPlan, SelfTestResult } from "../../generated/self_test";
 import { reasonText } from "../../lib/apiError";
 import { dayOf } from "../../lib/checkLog";
-import { lineWords, noticesText, oneWayOnly, planWords, readsText, scaleText, sinceText, type Resistor } from "../../lib/selfTest";
+import { functionText, lineWords, noticesText, oneWayOnly, planWords, readsText, scaleText, sinceText, type Resistor } from "../../lib/selfTest";
 import { useRefused } from "../../state/refusedText";
 import { setInstrumentRecord, setResistor, setSelfTest, useInstrumentRecord, useResistor, useSelfTest } from "../../state/selfTest";
 import { useSession } from "../../state/session";
@@ -28,18 +28,18 @@ export function SelfTest() {
   );
 }
 
-function usePlan({ ohms, watts }: Resistor): { plan: SelfTestPlan | null; problem: string | null } {
+function usePlan({ ohms, watts, four }: Resistor): { plan: SelfTestPlan | null; problem: string | null } {
   const api = useApi();
   const [answer, setAnswer] = useState<{ plan: SelfTestPlan | null; problem: string | null }>({ plan: null, problem: null });
   useEffect(() => {
     if (ohms === null || watts === null) return setAnswer({ plan: null, problem: null });
     let current = true;
-    api.selfTestPlan(ohms, watts).then(
+    api.selfTestPlan(ohms, watts, four).then(
       (plan) => current && setAnswer({ plan, problem: null }),
       (reason: unknown) => current && setAnswer({ plan: null, problem: reasonText(reason) }),
     );
     return () => void (current = false);
-  }, [api, ohms, watts]);
+  }, [api, ohms, watts, four]);
   return answer;
 }
 
@@ -52,13 +52,13 @@ function Test() {
   const { plan, problem } = usePlan(resistor);
   const { busy, error, ask } = useAsk();
   const running = state?.running === true;
-  const { ohms, watts, name } = resistor;
+  const { ohms, watts, name, four } = resistor;
   // Text that a field would not take: the test would be for the number before it.
   const refused = useRefused("profile").length > 0;
   const reaches = plan?.ranges.some(({ tested }) => tested) ?? false;
   const start = () =>
     void ask("start", async () => {
-      if (username !== null && ohms !== null && watts !== null) setSelfTest(await api.startSelfTest({ username, ohms, watts, resistor: name }));
+      if (username !== null && ohms !== null && watts !== null) setSelfTest(await api.startSelfTest({ username, ohms, watts, resistor: name, four_leads: four }));
     });
   return (
     <Group title="Self-test">
@@ -67,6 +67,7 @@ function Test() {
         <NumberField label="Power it bears" unit="W" value={watts} min={0.05} max={100} digits={3} figures={6} disabled={running} onChange={(value) => setResistor({ ...resistor, watts: value })} />
         <TextField label="Its name, to compare next time" figures={22} placeholder="1k in the drawer" value={name} disabled={running} onChange={(value) => setResistor({ ...resistor, name: value.slice(0, 64) })} />
       </div>
+      <Switch label="All four leads are on it: try reading with four as well" checked={four} disabled={running} onChange={(on) => setResistor({ ...resistor, four: on })} />
       {problem ? <Reason>{problem}</Reason> : null}
       {plan ? (
         <p>
@@ -76,7 +77,7 @@ function Test() {
       <p>
         {status?.practice
           ? "The simulated instrument has a resistor of 100 Ω on it."
-          : "Put it between INPUT/OUTPUT HI and LO, with two leads and no sample, at the terminals that are selected on the instrument."}
+          : `Put it between INPUT/OUTPUT HI and LO${four ? ", with 4-WIRE SENSE HI and LO on it as well," : ","} and no sample, at the terminals that are selected on the instrument.`}
       </p>
       <div className={styles.keys}>
         <LiveKey kind="primary" disabled={running || busy !== null || !reaches || refused || status?.state !== "idle"} onClick={start}>
@@ -119,13 +120,16 @@ function Result({ result }: { result: SelfTestResult }) {
       {result.not_kept ? <Reason>It is not in the log: {result.not_kept}</Reason> : null}
       <Table
         label="By range"
-        rows={tested}
-        rowKey={(range) => `${range.quantity}${range.full_scale}`}
+        rows={[
+          ...tested.map((range) => ({ ...range, what: scaleText(range), from: noticesText(range) })),
+          ...result.functions.map((its) => ({ ...its, what: functionText(its), from: "" })),
+        ]}
+        rowKey={({ what }) => what}
         columns={[
-          { id: "range", head: "Range", text: true, cell: scaleText },
+          { id: "range", head: "Range", text: true, cell: ({ what }) => what },
           { id: "plus", head: "Positive", text: true, cell: ({ plus }) => way(plus) },
           { id: "minus", head: "Negative", text: true, cell: ({ minus }) => way(minus) },
-          { id: "notices", head: "Shows errors from", cell: noticesText },
+          { id: "notices", head: "Shows errors from", cell: ({ from }) => from },
           { id: "said", head: "", text: true, cell: ({ said }) => said },
         ]}
       />

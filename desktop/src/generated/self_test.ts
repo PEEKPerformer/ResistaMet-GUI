@@ -63,6 +63,7 @@ export interface RangeResult {
  * time, the change since then is worth saying.
  */
 export interface SelfTestRequest {
+  four_leads?: boolean;
   ohms: number;
   resistor?: string;
   username: string;
@@ -111,6 +112,7 @@ export interface ConnectionDiagnosis {
 export interface SelfTestResult {
   date: string;
   file: string;
+  functions: FunctionResult[];
   headline: string;
   instrument: string;
   last_calibrated: string | null;
@@ -125,6 +127,16 @@ export interface SelfTestResult {
   user: string;
   verdict: "pass" | "fail";
   watts: number;
+}
+/**
+ * Something the instrument does that is no range: whether a limit holds the
+ * source, whether four leads read as two.
+ */
+export interface FunctionResult {
+  minus?: ("pass" | "fail") | null;
+  name: "current limit" | "voltage limit" | "four leads";
+  plus?: ("pass" | "fail") | null;
+  said?: string;
 }
 /**
  * The same resistor in the self-test before this one.

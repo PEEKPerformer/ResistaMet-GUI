@@ -41,6 +41,15 @@ SURELY = 5
 NEARLY = 2
 #: Farther than this from what is printed on it a resistor is seldom.
 UNUSUAL = 0.1
+#: A limit that is tried is this share of what would flow, or stand there, without it.
+HELD_TO = 2 / 3
+#: By the datasheet a limit may be off by this much more than the meter: of its range,
+#: and of its value.
+LIMIT_RANGE, LIMIT_VALUE = 0.003, 0.0002
+#: The most that two ordinary leads add to the resistor, ohm.
+LEADS = 5.0
+#: How well the same setting repeats within minutes, as a share.
+SAME = 0.002
 #: A range on which only an error larger than this would show counts as not tested.
 ROUGH = 0.5
 OHMS, WATTS = (10.0, 1e6), (0.05, 100.0)
@@ -57,6 +66,14 @@ class Point(NamedTuple):
     level: float
     volts_range: float
     amps_range: float
+    #: Of the other quantity, where that is to hold the source; else None.
+    limit: Optional[float] = None
+    #: With remote sense: all four leads are on the resistor.
+    four_leads: bool = False
+
+    @property
+    def sign(self) -> int:
+        return (self.level > 0) - (self.level < 0)
 
 
 class Reading(NamedTuple):
@@ -85,6 +102,18 @@ class RangeResult(BaseModel):
     said: str = ''
 
 
+class FunctionResult(BaseModel):
+    """Something the instrument does that is no range: whether a limit holds the
+    source, whether four leads read as two."""
+
+    model_config = ConfigDict(extra='forbid')
+
+    name: Literal['current limit', 'voltage limit', 'four leads']
+    plus: Outcome = None
+    minus: Outcome = None
+    said: str = ''
+
+
 class Plan(NamedTuple):
     points: List[Point]
     ranges: List[RangeResult]       # with no outcome yet
@@ -98,14 +127,19 @@ class Verdict(NamedTuple):
     verdict: Outcome
     headline: str
     ranges: List[RangeResult]
+    functions: List[FunctionResult]
     #: What the resistor comes to, and how well that is known, as a share.
     ohms: Optional[float]
     ohms_within: Optional[float]
 
 
 def plan(spec: ModelSpec, ohms: float, watts: float, max_volts: float = MAX_VOLTS,
-         max_amps: float = math.inf) -> Plan:
-    """What to measure on this model with this resistor, and which ranges that tests."""
+         max_amps: float = math.inf, four_leads: bool = False) -> Plan:
+    """What to measure on this model with this resistor, and which ranges that tests.
+
+    The ranges first, by two leads. Then, on the one that is known best, whether
+    a limit holds the source, and with ``four_leads`` the same resistor once more.
+    """
     model = spec.model
 
     def has(volts_range: float, amps_range: float) -> bool:
@@ -134,7 +168,20 @@ def plan(spec: ModelSpec, ohms: float, watts: float, max_volts: float = MAX_VOLT
                 points.update({p: None for p in (
                     Point('V', 0.0, v, a), Point('V', volts / 3, v, a), Point('V', -volts / 3, v, a),
                     Point('A', share * scale, v, a), Point('A', -share * scale, v, a))})
-    return Plan(sorted(points, key=_order), results)
+    return Plan([*sorted(points, key=_order), *_functions(points, results, ohms, four_leads)], results)
+
+
+def _functions(points, ranges: List[RangeResult], ohms: float, four_leads: bool) -> List[Point]:
+    """The settings for what is no range: at the top of the best ammeter's range."""
+    best = min((r for r in ranges if r.tested and r.quantity == 'A'), key=lambda r: r.notices, default=None)
+    if best is None:
+        return []
+    top = max((p for p in points if p.source == 'A' and p.amps_range == best.full_scale), key=lambda p: p.level)
+    volts = top.level * ohms
+    return [
+        *(top._replace(source='V', level=sign * volts, limit=HELD_TO * top.level) for sign in (1, -1)),
+        *(top._replace(level=sign * top.level, limit=HELD_TO * volts) for sign in (1, -1)),
+        *(top._replace(level=sign * top.level, four_leads=True) for sign in (1, -1) if four_leads)]
 
 
 def _order(point: Point):
@@ -183,8 +230,9 @@ def judge(spec: ModelSpec, ohms: float, watts: float, planned: Plan,
     """
     values = _values(spec.model, ohms, watts, readings)
     if not values:
-        return Verdict('fail', "No reading makes sense.", planned.ranges, None, None)
-    tried = [(_Findings(spec.model, value, watts, readings), value) for value in values]
+        return Verdict('fail', "No reading makes sense.", planned.ranges, [], None, None)
+    by_range = [r for r in readings if r.point.limit is None and not r.point.four_leads]
+    tried = [(_Findings(spec.model, value, watts, by_range), value) for value in values]
     least = min(found.count for found, _ in tried)
     likely = sorted(((found.count > least, abs(math.log(value.ohms / ohms)), value.within, value, found)
                      for found, value in tried if found.count <= least + (least and NEARLY)),
@@ -201,9 +249,54 @@ def judge(spec: ModelSpec, ohms: float, watts: float, planned: Plan,
     if len(headlines) > 1:
         headlines = [f"Either: {' Or: '.join(headlines)} A resistor of known value can tell."]
     if abs(resistor.ohms / ohms - 1) > UNUSUAL:
-        headlines[0] += (f" The resistor reads {format_resistance(resistor.ohms)}, not {format_resistance(ohms)}: "
-                         "it is another, or all ranges are wrong alike.")
-    return Verdict('fail' if least else 'pass', headlines[0], ranges, *resistor)
+        headlines[1:] = [f"The resistor reads {format_resistance(resistor.ohms)}, not {format_resistance(ohms)}: "
+                         "it is another, or all ranges are wrong alike."]
+    functions = _judge_functions(spec.model, resistor, readings)
+    failed = [f for f in functions if 'fail' in (f.plus, f.minus)]
+    headline = ' '.join([headlines[0]] * bool(least or not failed) + [_function_words(f) for f in failed]
+                        + headlines[1:])
+    return Verdict('fail' if least or failed else 'pass', headline, ranges, functions, *resistor)
+
+
+def _judge_functions(model: str, resistor: '_Resistor', readings: Sequence[Reading]) -> List[FunctionResult]:
+    found: Dict[str, FunctionResult] = {}
+
+    def note(name, sign: int, right: bool, said: str) -> None:
+        result = found.setdefault(name, FunctionResult(name=name))
+        setattr(result, 'plus' if sign > 0 else 'minus', 'pass' if right else 'fail')
+        if not right:
+            way = f"{'positive' if sign > 0 else 'negative'}: {said}"
+            result.said = '; '.join(filter(None, (result.said, way)))
+    by_two = {r.point: r.volts / r.amps for r in readings if r.amps}
+    for point, volts, amps, limited in readings:
+        flows = volts / resistor.ohms
+        if point.limit is not None:
+            # What is really there, by the other meter for a current: the limit goes by its own.
+            there, scale = ((abs(flows), point.amps_range) if point.source == 'V' else
+                            (abs(volts), point.volts_range))
+            quantity = 'A' if point.source == 'V' else 'V'
+            may = (limit_on(f'measure {quantity}', point.limit, scale, model) + LIMIT_RANGE * scale
+                   + LIMIT_VALUE * point.limit + point.limit * resistor.within)
+            if quantity == 'A':
+                may += limit_on('measure V', volts, point.volts_range, model) / resistor.ohms
+            words = format_current if quantity == 'A' else format_voltage
+            right = abs(there - point.limit) <= may and limited
+            note('current limit' if quantity == 'A' else 'voltage limit', point.sign, right,
+                 f"{words(there)} where {words(point.limit)} was the most"
+                 + ("" if limited else ", and it does not say so"))
+        elif point.four_leads and by_two.get(point._replace(four_leads=False)):
+            # Against the same setting by two leads: what the ranges are off by is in both.
+            two, four = by_two[point._replace(four_leads=False)], volts / amps if amps else math.inf
+            note('four leads', point.sign, -SAME * two <= two - four <= SAME * two + LEADS,
+                 f"{format_resistance(four)}, and {format_resistance(two)} with two")
+    return list(found.values())
+
+
+def _function_words(f: FunctionResult) -> str:
+    if f.name == 'four leads':
+        return "With four leads the resistor reads otherwise than with two: a sense lead is off, or that input is faulty."
+    ways = [way for way, outcome in (("positive", f.plus), ("negative", f.minus)) if outcome == 'fail']
+    return f"The {f.name} does not hold{'' if len(ways) == 2 else f' in the {ways[0]} direction'}."
 
 
 def _either(one: RangeResult, other: RangeResult) -> RangeResult:
@@ -221,7 +314,7 @@ def _values(model, ohms, watts, readings) -> List[_Resistor]:
     """What the precise readings say the resistor is, each joined with all that agree with it."""
     seen = []
     for point, volts, amps, _ in readings:
-        if point.source == 'V' and point.level and volts and amps and 0 < volts / amps < math.inf:
+        if point.source == 'V' and point.level and point.limit is None and volts and amps and 0 < volts / amps < math.inf:
             expected = abs(volts) / ohms
             seen.append(_Resistor(volts / amps, (
                 limit_on('measure V', volts, point.volts_range, model) / abs(volts)
