@@ -453,7 +453,7 @@ class TestStatus:
         # The output is as it was then, and no part of what the instrument is.
         assert found.pop('output') == 'off'
         assert session.status()['instrument'] == found
-        assert sorted(found) == ['address', 'idn', 'max_power_w', 'max_source_i',
+        assert sorted(found) == ['address', 'idn', 'last_calibrated', 'max_power_w', 'max_source_i',
                                  'max_source_v', 'model', 'protection_steps', 'source_limits']
         assert found['source_limits'] == [(21.0, 3.15), (63.0, 1.05)]       # the fake is a 2420
 
