@@ -299,7 +299,7 @@ From 2.1.0, when the instrument has had a [self-test](self-test.md). It lists th
 | `not_tested` | The resistor did not reach this range, or not as far up as the run went: `20 V positive above 10 V`. Nothing is known |
 | `passed` | It agreed with the other ranges |
 
-A line without ranges is absent. In auto range the range is worked out from the reading. Each range goes by the newest [self-test](self-test.md#which-resistor) that tried it since the instrument was calibrated. A pass counts for a year, a failure until a test that would have seen it passes. When the file of a self-test that failed is gone, older passes do not count.
+A line without ranges is absent. In auto range the range is worked out from the reading. Each range goes by the newest [self-test](self-test.md#which-resistor) that tried it since the instrument was calibrated. A pass counts for a year, a failure until a test that would have seen it passes. When the file of a self-test that failed is gone, the ranges that its resistor reaches are `not_tested` until one as good passes.
 
 ### `instrument_state.*`: what the instrument reported
 

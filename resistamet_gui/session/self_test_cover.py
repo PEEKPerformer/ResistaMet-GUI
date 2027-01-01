@@ -16,8 +16,11 @@ from pydantic import TypeAdapter
 
 from ..accuracy import range_holding
 from ..calculations_sweep import points_one_way
-from ..self_test import FunctionResult, RangeResult, function_words, headline_of, listed, range_words, spans_of
+from ..instrument import ModelSpec, parse_model_from_idn
+from ..self_test import (FunctionResult, RangeResult, function_words, headline_of, listed, plan, range_words,
+                         spans_of)
 from . import instrument_log
+from .resistors import entered
 from .run_header import ranges_set
 from .run_log import RunLog
 from .run_statistics import number
@@ -48,8 +51,8 @@ _WAYS = {1: 'plus', -1: 'minus', 0: 'zero'}
 
 
 class _Test(NamedTuple):
-    """One self-test, as its file has it; ``lost`` with nothing but its line when the file
-    cannot be read."""
+    """One self-test, as its file has it. When that cannot be read it is ``lost``: of one
+    that failed ``ranges`` then are those its resistor reaches, without an outcome."""
 
     line: instrument_log.Check
     terminals: Optional[str]
@@ -69,18 +72,21 @@ class _Test(NamedTuple):
                                                  if getattr(f, way) == 'fail'}
 
     @classmethod
-    def read(cls, data: Path, line: instrument_log.Check) -> '_Test':
+    def read(cls, data: Path, line: instrument_log.Check, spec: Optional[ModelSpec]) -> '_Test':
         try:
             kept = json.loads((data / line.file).read_text(encoding='utf-8')) if line.file else {}
             return cls(line, kept.get('terminals'), TypeAdapter(List[RangeResult]).validate_python(kept['ranges']),
                        TypeAdapter(List[FunctionResult]).validate_python(kept['functions']))
         except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
             logger.warning("cannot read the self-test %r: %s", line.file, exc)
-            return cls(line, None, [], [], lost=True)
+            resistor = entered(line) if line.verdict != 'pass' else None
+            reached = plan(spec, resistor.ohms, resistor.watts).ranges if spec and resistor else []
+            return cls(line, None, reached, [], lost=True)
 
 
 class _Found(NamedTuple):
-    """What counts of one direction of a range, or of a limit."""
+    """What counts of one direction of a range, or of a limit. ``outcome`` is 'unknown' where
+    a test that failed tried it and its file is gone."""
 
     outcome: str
     test: _Test
@@ -119,7 +125,8 @@ class SelfTests:
         since = [line for line in reversed(lines)
                  if not last_calibrated or line.date.date().isoformat() >= last_calibrated]
         oldest_failure = max((at for at, line in enumerate(since) if line.verdict != 'pass'), default=-1)
-        return cls(lines[-1], [_Test.read(data, line) for line in since[:max(_MANY, oldest_failure + 1)]],
+        spec = parse_model_from_idn(idn)
+        return cls(lines[-1], [_Test.read(data, line, spec) for line in since[:max(_MANY, oldest_failure + 1)]],
                    today or date.today())
 
     def _counts_still(self, test: _Test) -> bool:
@@ -127,19 +134,17 @@ class SelfTests:
 
     def _merge(self) -> None:
         passes: Dict[Tuple, List[Any]] = {}         # of the newer tests
-        unknown = False     # what a newer test found wrong is not known: an older pass says nothing
         for test in self._tests:
-            unknown = unknown or (test.lost and test.line.verdict != 'pass')
             for key, outcome, result in _each(test):
                 had = self._found.get(key)
-                if had and had.outcome == 'fail':
+                if outcome == 'pass':
+                    passes.setdefault(key, []).append(result)
+                if had and (had.outcome == 'fail' or (had.outcome == 'unknown' and outcome != 'fail')):
                     continue
-                if outcome == 'fail':
+                if outcome != 'pass':
                     if not any(_would_have_seen(one, result) for one in passes.get(key, ())):
                         self._found[key] = _Found(outcome, test, result)
-                    continue
-                passes.setdefault(key, []).append(result)
-                if isinstance(result, RangeResult) and self._counts_still(test) and not unknown and (
+                elif isinstance(result, RangeResult) and self._counts_still(test) and (
                         had is None or _says_more(result, had.result)):
                     self._found[key] = _Found(outcome, test, result)
 
@@ -147,7 +152,7 @@ class SelfTests:
         """The ranges with what counts of each; ``of``: only what counts from that test."""
         merged: Dict[Tuple[str, float], RangeResult] = {}
         for key, (outcome, test, result) in self._found.items():
-            if not isinstance(result, RangeResult):
+            if outcome == 'unknown' or not isinstance(result, RangeResult):
                 continue
             one = merged.setdefault(key[:2], RangeResult(
                 quantity=key[0], full_scale=key[1], tested=of is None, notices=None, tried_to=None))
@@ -163,8 +168,7 @@ class SelfTests:
         """For the header: of each test that still counts the day, how it went, and on what."""
         counting = {id(found.test) for found in self._found.values()}
         said = [self._words_of(test) for test in self._tests
-                if test.line is self._last or id(test) in counting
-                or (test.lost and test.line.verdict != 'pass' and self._counts_still(test))]
+                if test.line is self._last or id(test) in counting]
         if not self._tests or self._tests[0].line is not self._last:        # from before a calibration
             said.insert(0, self._words_of(_Test(self._last, None, [], [], lost=True)))
         return '; '.join(said)
@@ -180,8 +184,8 @@ class SelfTests:
         if not still:
             return f"{said}, since tested again; passed: {spans_of(self._merged(test))}"
         mine = self._merged(test)
-        wrong = [function_words(FunctionResult(name=f.name, **{
-            way: 'fail' for way in ('plus', 'minus') if (f.name, way) in still}))
+        wrong = [function_words(f.model_copy(update={
+            way: 'fail' if (f.name, way) in still else None for way in ('plus', 'minus')}))
             for f in test.functions if {(f.name, 'plus'), (f.name, 'minus')} & still]
         in_ranges = [r for r in mine if 'fail' in (r.plus, r.minus, r.zero)]
         if in_ranges:
@@ -193,7 +197,7 @@ class SelfTests:
         """What is wrong that a run with these settings would use, in a sentence or
         two; None without anything. In auto range the meter's range is not known
         before the start, and nothing is said of it."""
-        if not self.ranges:
+        if not any(found.outcome == 'fail' for found in self._found.values()):
             return None
         used, limit, signs = _planned(mode, measurement, model)
         said = []
@@ -202,7 +206,7 @@ class SelfTests:
         for test in self._tests:
             wrong: Dict[Tuple[str, int], List[str]] = {}
             sure = False        # of two explanations that fit, a range may be right
-            for quantity, scale, sign, outcome, _ in used.outcomes(self.ranges):
+            for quantity, scale, sign, outcome, _ in used.outcomes(self.ranges or ()):
                 by = [self._found.get((quantity, scale, way)) for way in (_WAYS[sign], 'zero')]
                 by = [one.result for one in by if one and one.outcome == 'fail' and one.test is test]
                 if outcome == 'fail' and by:
@@ -221,10 +225,17 @@ class SelfTests:
 
 def _each(test: _Test) -> Iterator[Tuple[Tuple, str, Any]]:
     """Each direction that it tried, of a range or a limit, how it went, and the result it is in."""
+    if test.lost:
+        for result in test.ranges:
+            for way in _WAYS.values() if result.tested else ():
+                yield (result.quantity, result.full_scale, way), 'unknown', result
+        return
     for result in (*test.ranges, *test.functions):
         of_range = isinstance(result, RangeResult)
         for way in _WAYS.values() if of_range else ('plus', 'minus'):
             outcome = getattr(result, way)
+            if not of_range and result.name == 'four leads':
+                outcome = outcome or 'pass'     # not found wrong: see _would_have_seen
             if outcome is not None:
                 yield ((result.quantity, result.full_scale, way) if of_range else (result.name, way)), outcome, result
 
@@ -232,8 +243,9 @@ def _each(test: _Test) -> Iterator[Tuple[Tuple, str, Any]]:
 def _would_have_seen(passed: Any, failed: Any) -> bool:
     """Whether the test that passed was as good as the older one that failed."""
     if isinstance(failed, FunctionResult):
-        return failed.tried_at is None or passed.tried_at is not None and abs(
-            passed.tried_at / failed.tried_at - 1) <= _ALIKE
+        share = passed.tried_at / failed.tried_at
+        # The larger the resistor, the more of it a lost sense lead takes off than two leads add.
+        return share >= 1 - _ALIKE and (share <= 1 + _ALIKE or failed.name == 'four leads')
     return passed.notices <= _AS_FINE * failed.notices and passed.tried_to >= _AS_FAR * failed.tried_to
 
 

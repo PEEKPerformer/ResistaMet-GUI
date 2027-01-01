@@ -19,7 +19,10 @@ export const ORDINARY: Resistor = { ohms: 10_000, watts: 0.5, name: "", four: fa
 
 export function resistorFrom(text: string | null): Resistor {
   const kept = JSON.parse(text ?? "null") as Partial<Resistor> | null;
-  return typeof kept?.ohms === "number" && typeof kept.watts === "number" ? { ohms: kept.ohms, watts: kept.watts, name: String(kept.name ?? ""), four: kept.four === true } : ORDINARY;
+  if (typeof kept?.ohms !== "number") return ORDINARY;
+  // Another one may be on since, and a small one could burn: its power is entered again.
+  const watts = kept.ohms >= BEARS_ALL && typeof kept.watts === "number" ? kept.watts : wattsOf(kept.ohms);
+  return { ohms: kept.ohms, watts, name: String(kept.name ?? ""), four: kept.four === true };
 }
 
 /** "10 µA", and not "10.00 µA". */
@@ -42,7 +45,7 @@ export function planWords({ ranges, seconds, takes_watts }: SelfTestPlan): { tes
   const of = (tested: boolean) => ranges.filter((range) => range.tested === tested);
   const spans = (["A", "V"] as const).map((quantity) => of(true).filter((range) => range.quantity === quantity)).filter((some) => some.length > 0);
   const left = of(false).map(scaleText);
-  const most = `At most 12\u00a0V${takes_watts > 0.125 ? `, and ${formatEngineering(takes_watts, "W", 2)} in the resistor` : ""}.`;
+  const most = `At most 12\u00a0V.${takes_watts > 0.125 ? ` The resistor takes up to ${plain(takes_watts, "W")} for a few seconds: be sure that it is the right one.` : ""}`;
   if (spans.length === 0) return { tests: "This resistor reaches none of the ranges.", not: null, most };
   const time = seconds < 50 ? `${10 * Math.ceil(seconds / 10)} s` : `${Math.ceil(seconds / 60)} min`;
   return { tests: `Tests ${spans.map(span).join(" and ")}, both ways, in about ${time}.`, not: left.length > 0 ? `Not tested with it: ${left.join(", ")}.` : null, most };
@@ -53,13 +56,13 @@ const FEW_OHMS = 100;
 
 /** What is still not tested, and the resistor that would test it. */
 export function nextWords({ ohms, watts, ranges }: NextResistor): string {
-  const names = ranges.map(scaleText);
+  const names = ranges.map((range) => [scaleText(range), range.said].filter(Boolean).join(" "));
   const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
   return `Still not tested: ${list}. A ${plain(ohms, "Ω")}, ${watts === 0.5 ? "½ W" : plain(watts, "W")} resistor${ohms < FEW_OHMS ? " on all four leads" : ""} reaches ${names.length > 1 ? "them" : "it"}.`;
 }
 
-/** So far from it the backend takes it for another resistor too (resistors.py). */
-const same = (ohms: number | null, other: number | null): boolean => ohms !== null && other !== null && Math.abs(ohms / other - 1) <= 0.25;
+/** By as much as 0.25 the backend takes it for the same resistor too (resistors.py). */
+const same = (ohms: number | null, other: number | null, within = 0.25): boolean => ohms !== null && other !== null && Math.abs(ohms / other - 1) <= within;
 
 /** 10 V on this much is 0.125 W, which every resistor bears. */
 const BEARS_ALL = 800;
@@ -71,7 +74,7 @@ export const enteredAs = ({ ohms, watts, name, four_leads }: KnownResistor): Res
 
 /** The one that is suggested: a known one of that value, if it bears as much. */
 export function resistorOf({ ohms, watts }: NextResistor, known: readonly KnownResistor[]): Resistor {
-  const mine = known.find((one) => same(one.ohms, ohms) && one.watts >= watts);
+  const mine = known.find((one) => same(one.ohms, ohms) && (ohms >= BEARS_ALL || one.watts >= watts));
   return mine ? enteredAs(mine) : { ohms, watts: wattsOf(ohms), name: "", four: ohms < FEW_OHMS };
 }
 
@@ -81,7 +84,8 @@ export function withOhms(resistor: Resistor, ohms: number | null, known: readonl
   return {
     ...resistor,
     ohms,
-    watts: same(ohms, resistor.ohms) ? resistor.watts : wattsOf(ohms),
+    // 12 Ω is the next value one can buy after 10 Ω.
+    watts: same(ohms, resistor.ohms, 0.05) ? resistor.watts : wattsOf(ohms),
     name: named !== undefined && !same(ohms, named.ohms) ? "" : resistor.name,
   };
 }

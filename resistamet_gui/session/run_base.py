@@ -306,7 +306,7 @@ class RunBase:
             instrument_idn=instrument.idn, last_calibrated=instrument.last_calibrated,
             last_self_test=self._self_tests and self._self_tests.words(), start_time=start_time,
             say=self._events.log, said=self._events.said, **recorded)
-        if self._self_tests and self._self_tests.ranges:
+        if self._self_tests:
             self._ranges_used = RangesUsed(self.exporter.columns, ranges_set(
                 self.mode, self.settings['measurement'], self._events.said), instrument.spec.model)
             self.exporter.on_row = self._ranges_used.add
@@ -370,7 +370,7 @@ class RunBase:
                 footer['marks_unwritten'] = "; ".join(leftover_marks)
             footer['read_back'] = self._settings_check.footer()
             if self._ranges_used:
-                footer['self_test_of_ranges_used'] = self._ranges_used.against(self._self_tests.ranges)
+                footer['self_test_of_ranges_used'] = self._ranges_used.against(self._self_tests.ranges or ())
             self._add_to_footer(footer)
             self.exporter.finalize(footer)
             # Compression replaces run.csv with run.csv.gz. From here on every

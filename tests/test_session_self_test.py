@@ -367,9 +367,10 @@ class TestTheRangesOfARun:
     def test_the_file_of_the_test_is_gone(self, tested, tmp_path):
         result = tested().result
         (tmp_path / result.file).unlink()
+        found = self._after(tmp_path, isource_current=5e-4)
+        assert list(found) == ['not_tested'] and '1 mA positive' in found['not_tested']
         _, meta = _run('source_i', tmp_path)
         assert meta['instrument_last_self_test'] == f'{date.today()}, pass'
-        assert not [key for key in meta if key.startswith('self_test_of')]
 
 
 class TestALogThatSomebodyEdited:
@@ -417,11 +418,12 @@ def _of(tmp_path, calibrated=None, today=TODAY):
 
 
 def _last(tmp_path, ranges, functions=(), on='2027-01-08', reason='', notices=0.01, share=0.9, calibrated=None,
-          lost=False):
+          lost=False, ohms=10e3, watts=0.5):
     """A self-test that is in the log, with these results, and all there are with it.
 
     ``ranges``: (quantity, full scale, plus, minus, said); ``functions``: (name, plus, minus,
-    at). ``share``: how far up the ranges it went. ``lost``: without its file."""
+    at). ``share``: how far up the ranges it went. ``lost``: without its file, so that the
+    resistor says what it can have tried."""
     kept = [{'quantity': q, 'full_scale': f, 'tested': True, 'notices': notices, 'tried_to': share * f, 'plus': plus,
              'minus': minus, 'zero': None, 'said': said} for q, f, plus, minus, said in ranges]
     file = f'{on}_{len(list(tmp_path.iterdir()))}.json'
@@ -430,6 +432,7 @@ def _last(tmp_path, ranges, functions=(), on='2027-01-08', reason='', notices=0.
             {'name': n, 'plus': plus, 'minus': minus, 'said': '', 'tried_at': at} for n, plus, minus, at in functions]}))
     failed = 'fail' in str([*ranges, *functions])
     instrument_log.add(tmp_path, IDN, {'date': f'{on}T09:00:00+01:00', 'test': 'Self-test', 'file': file,
+                                       'inputs': f'ohms = {ohms:g}; watts = {watts:g}; terminals = front; leads = 2',
                                        'verdict': 'fail' if failed else 'pass', 'reason': reason})
     return _of(tmp_path, calibrated)
 
@@ -521,13 +524,38 @@ class TestSeveralResistors:
         assert used.against(_last(tmp_path, self.HIGH, on='2027-01-07').ranges) == {'passed': '100 mA positive'}
 
     def test_a_failure_without_its_file(self, tmp_path):
-        """What it found is in its line alone: no older pass may stand in for it."""
+        """What it found is in its line alone: of what its resistor reaches, here up to
+        1 mA, no other pass says anything unless it would have seen it too."""
         _last(tmp_path, self.LOW, on='2027-01-08')
         tests = _last(tmp_path, self._with(self.LOW, 1e-3), on='2027-01-09', reason='1 mA is wrong.', lost=True)
-        assert tests.ranges is None and tests.words() == '2027-01-09, fail: 1 mA is wrong.'
-        tests = _last(tmp_path, self.HIGH[1:], on='2027-01-10')
-        assert set(self._outcomes(tests)) == {0.1, 1.0}
-        assert tests.words() == '2027-01-10, pass at the front: 100 mA to 1 A; 2027-01-09, fail: 1 mA is wrong.'
+        assert set(self._outcomes(tests)) == {1e-2}
+        assert tests.words() == ('2027-01-09, fail: 1 mA is wrong.; '
+                                 '2027-01-08, pass at the front: 1 mA to 10 mA and 2 V')
+        tests = _last(tmp_path, self.HIGH, on='2027-01-10', notices=0.17)
+        assert set(self._outcomes(tests)) == {1e-2, 0.1, 1.0}
+        assert '2027-01-09, fail: 1 mA is wrong.' in tests.words()
+        tests = _last(tmp_path, self.LOW[:1], on='2027-01-11', notices=0.005)
+        assert self._outcomes(tests)[1e-3] == ('pass', 'pass')
+
+    def test_a_lost_test_does_not_bring_back_what_was_over(self, tmp_path):
+        _last(tmp_path, self._with(self.LOW, 1e-3), on='2027-01-07')
+        _last(tmp_path, self.LOW, on='2027-01-08')
+        tests = _last(tmp_path, self._with(self.LOW, 2.0), on='2027-01-09', lost=True)
+        assert 1e-3 not in self._outcomes(tests)
+
+    def test_a_limit_that_does_not_hold_is_said_for_longer_than_a_year(self, tmp_path):
+        _last(tmp_path, self.LOW, [('current limit', 'pass', 'fail', 6e-4)], on='2026-01-08')
+        tests = _of(tmp_path, today=date(2028, 1, 1))
+        assert tests.ranges is None
+        assert tests.against_a_start('source_v', {**DEFAULT_SETTINGS['measurement'], 'vsource_voltage': -1.0},
+                                     '2420') == "The current limit did not hold in the self-test of 8 January 2026."
+
+    def test_a_sense_lead_that_was_forgotten_is_over_when_it_is_on(self, tmp_path):
+        """On 10 ohm four leads cannot be called right, but they are not wrong any more."""
+        ranges = self.HIGH[:1]
+        _last(tmp_path, ranges, [('four leads', 'fail', 'fail', 10.0)], on='2027-01-08', reason='A lead is off.')
+        assert 'A lead is off.' in _last(tmp_path, ranges, on='2027-01-08').words()     # by two leads
+        assert 'fail' not in _last(tmp_path, ranges, [('four leads', None, None, 10.1)], on='2027-01-09').words()
 
     def test_a_pass_without_its_file_takes_nothing_away(self, tmp_path):
         _last(tmp_path, self.LOW, on='2027-01-08')

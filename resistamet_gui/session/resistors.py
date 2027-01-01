@@ -64,25 +64,25 @@ class Value(NamedTuple):
     four_leads: bool
 
 
-def _entered(line: Check) -> Optional[KnownResistor]:
-    """The resistor on a self-test's line; None for a line without one, or one without a name."""
+def entered(line: Check) -> Optional[KnownResistor]:
+    """The resistor on a self-test's line, its name '' where it has none; None on another line."""
     said = dict(part.split(' = ', 1) for part in line.inputs.split('; ') if ' = ' in part)
     try:
         ohms, watts = float(said['ohms']), float(said['watts'])
     except (KeyError, ValueError):
         return None
-    if line.test != instrument_log.SELF_TEST or line.sample in ('', format_resistance(ohms)):
+    if line.test != instrument_log.SELF_TEST:
         return None
-    return KnownResistor(name=line.sample, ohms=ohms, watts=watts, four_leads=said.get('leads') == '4',
-                         date=line.date.isoformat())
+    return KnownResistor(name='' if line.sample == format_resistance(ohms) else line.sample, ohms=ohms, watts=watts,
+                         four_leads=said.get('leads') == '4', date=line.date.isoformat())
 
 
 def _named(lines: Sequence[Check]) -> List[KnownResistor]:
     """Each once, the one that was used last first."""
     found = {}
     for line in reversed(lines):
-        resistor = _entered(line)
-        if resistor is not None:
+        resistor = entered(line)
+        if resistor is not None and resistor.name:
             found.setdefault(resistor.name, resistor)
     return list(found.values())
 
@@ -97,7 +97,7 @@ def _values(data: Path, lines: Sequence[Check], name: str, ohms: float, four_lea
     """What each self-test with this resistor made of it, the newest first. Between two
     leads and four is what the leads add: on a small resistor that is no comparison."""
     for line in reversed(lines):
-        resistor = _entered(line)
+        resistor = entered(line)
         if resistor is None or resistor.name != name or not line.file or abs(resistor.ohms / ohms - 1) > _ANOTHER:
             continue
         try:

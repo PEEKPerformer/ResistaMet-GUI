@@ -28,7 +28,7 @@ Any between 10 Ω and 1 MΩ. Before the start the app says which ranges yours re
 | 10 kΩ, ½ W, metal film | 1 µA to 1 mA, and 200 mV to 20 V |
 | 10 Ω, 50 W, on all four leads | 1 mA to 1 A |
 
-The 10 Ω one takes 8 W for a few seconds. **Enter the power that is printed on yours:** a resistor is given at most a quarter of that, and a small one entered as a large one burns. With less than 32 W the 1 A range is tested only part of the way up. Under a result the app names the resistor that would add to it.
+The 10 Ω one takes up to 1 A and 10 W for a few seconds. **Enter the power that is printed on yours:** a resistor is given at most a quarter of that, and a small one entered as a large one burns. With less than 33 W the 1 A range is tested only part of the way up. Under a result the app names the resistor that would add to it.
 
 **Give each a name**, write it on, and keep it. **Call it 10k-A** fills one in. Next time you pick it from the list, and the app says whether it reads as it did on the last day it was tested. If it does not, test the other one in the same week, as you did then:
 

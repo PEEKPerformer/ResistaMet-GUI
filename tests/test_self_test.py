@@ -169,9 +169,15 @@ class TestTwoResistors:
         while (suggested := next_resistor(spec, known)) is not None:
             asked.append(suggested.ohms)
             assert not {(r.quantity, r.full_scale) for r in suggested.ranges} & {
-                (r.quantity, r.full_scale) for r in known if r.tested}
+                (r.quantity, r.full_scale) for r in known if r.to_the_top}
             known = [*known, *suggested.ranges]
         assert asked in ([10.0], [10.0, 10e3])
+
+    def test_what_was_tried_to_half_is_still_to_be_tested(self):
+        spec = _MODELS['2420']
+        known = [*plan(spec, 10e3, 0.5).ranges, *plan(spec, 10.0, 10.0).ranges]
+        found = next_resistor(spec, known)
+        assert [(r.full_scale, r.said) for r in found.ranges] == [(1.0, 'above 500 mA')]
 
     @pytest.mark.parametrize('seed', range(8))
     def test_ten_ohms_are_compared_by_four_leads(self, seed):
@@ -190,7 +196,9 @@ class TestTwoResistors:
     def test_four_leads_on_ten_ohms_are_not_called_right(self):
         """The leads hide what a lost one does there."""
         verdict, _ = verdict_on('2420', *PAIR[1], leads=0.3)
-        assert [f.name for f in verdict.functions] == ['current limit', 'voltage limit']
+        assert [(f.name, f.plus) for f in verdict.functions] == [
+            ('current limit', 'pass'), ('voltage limit', 'pass'), ('four leads', None)]
+        assert verdict.verdict == 'pass' and 'too small' in verdict.functions[-1].said
 
 
 @pytest.mark.parametrize('model', MODELS)

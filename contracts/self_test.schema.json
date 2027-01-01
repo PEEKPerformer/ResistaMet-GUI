@@ -694,20 +694,13 @@
               "type": "string"
             },
             "tried_at": {
-              "anyOf": [
-                {
-                  "type": "number"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "default": null,
-              "title": "Tried At"
+              "title": "Tried At",
+              "type": "number"
             }
           },
           "required": [
-            "name"
+            "name",
+            "tried_at"
           ],
           "title": "FunctionResult",
           "type": "object"

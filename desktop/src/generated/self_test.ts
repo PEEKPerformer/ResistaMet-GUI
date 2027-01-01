@@ -168,7 +168,7 @@ export interface FunctionResult {
   name: "current limit" | "voltage limit" | "four leads";
   plus?: ("pass" | "fail") | null;
   said?: string;
-  tried_at?: number | null;
+  tried_at: number;
 }
 /**
  * The same resistor in the self-test before this one.

@@ -57,7 +57,7 @@ LEADS_HIDE = 100.0
 LEADS_DIFFER = 0.5
 #: Two ordinary resistors (ohm, W) that between them reach every range the self-test
 #: can, on every model of the series: the rest need more than 12 V. The second takes
-#: 0.9 A, which is 8 W, and is given no more than a quarter of what it bears.
+#: 1 A, which is 10 W, and is given no more than a quarter of what it bears.
 PAIR = ((10e3, 0.5), (10.0, 50.0))
 #: A range on which only an error larger than this would show counts as not tested.
 ROUGH = 0.5
@@ -124,8 +124,8 @@ class FunctionResult(BaseModel):
     model_config = ConfigDict(extra='forbid')
 
     name: Literal['current limit', 'voltage limit', 'four leads']
-    #: The limit that was tried, A or V; None for four leads.
-    tried_at: Optional[float] = None
+    #: The limit that was tried, A or V; for four leads the resistor, ohm.
+    tried_at: float
     plus: Outcome = None
     minus: Outcome = None
     said: str = ''
@@ -162,11 +162,16 @@ class Verdict(NamedTuple):
 
 
 def next_resistor(spec: ModelSpec, known: Sequence[RangeResult]) -> Optional[NextResistor]:
-    """Which of the ``PAIR`` adds the most to the ranges that are ``known``; None when neither does."""
-    done = {(r.quantity, r.full_scale) for r in known if r.tested}
+    """Which of the ``PAIR`` adds the most to the ranges that are ``known``; None when neither
+    does. Of a range that is known part of the way ``said`` has from where on it adds."""
+    done: Dict[Key, float] = {}
+    for r in known:
+        if r.tested:
+            done[r.quantity, r.full_scale] = max(r.tried_to, done.get((r.quantity, r.full_scale), 0.0))
     adds = [NextResistor(ohms=ohms, watts=watts, ranges=[
-        r for r in plan(spec, ohms, watts).ranges if r.tested and (r.quantity, r.full_scale) not in done])
-        for ohms, watts in PAIR]
+        r.model_copy(update={'said': f"above {range_words(r.quantity, so_far)}" if so_far else ''})
+        for r, so_far in ((r, done.get((r.quantity, r.full_scale), 0.0)) for r in plan(spec, ohms, watts).ranges)
+        if r.tested and so_far < 0.9 * r.tried_to]) for ohms, watts in PAIR]
     best = max(adds, key=lambda one: len(one.ranges))
     return best if best.ranges else None
 
@@ -331,7 +336,7 @@ def _judge_functions(model: str, resistor: '_Resistor', readings: Sequence[Readi
     found: Dict[str, FunctionResult] = {}
 
     def note(name, sign: int, right: bool, said: str) -> None:
-        result = found.setdefault(name, FunctionResult(name=name))
+        result = found[name]
         setattr(result, 'plus' if sign > 0 else 'minus', 'pass' if right else 'fail')
         if not right:
             way = f"{'positive' if sign > 0 else 'negative'}: {said}"
@@ -359,9 +364,12 @@ def _judge_functions(model: str, resistor: '_Resistor', readings: Sequence[Readi
             # Against the same setting by two leads: what the ranges are off by is in both.
             two, four = by_two[point._replace(four_leads=False)], volts / amps if amps else math.inf
             right = -(SAME + warm) * two <= two - four <= (SAME + warm) * two + LEADS
+            tried = found.setdefault('four leads', FunctionResult(name='four leads', tried_at=resistor.ohms))
             if not right or resistor.ohms > 0.9 * LEADS_HIDE:
                 note('four leads', point.sign, right,
                      f"{format_resistance(four)}, and {format_resistance(two)} with two")
+            elif not tried.said:
+                tried.said = "the resistor is too small to tell"
     return list(found.values())
 
 
