@@ -63,6 +63,8 @@ resistamet-api --check-visa bus --visa-library @py     # try a choice without st
 
 Plug in the adapter and open **Settings ▸ Instrument**. When Windows has no driver for it, the app says so and offers **Use this adapter**. Windows asks once for an administrator. Nothing is downloaded, and the PC does not restart.
 
+**On a PC that several people use, install the app for all users first**, with [the `.msi`](installation.md). The usual installer puts the app in your own folder, where any program you run can change it, and on **Yes** Windows runs a part of the app as administrator. The `.msi` puts it in `C:\Program Files\ResistaMet`, where only an administrator can change it. Not on a PC that has had the usual installer: there the `.msi` takes the old folder again, even after the app was removed.
+
 The adapter is then on WinUSB, a driver that is part of Windows, and ResistaMet talks to it directly. **LabVIEW, NI MAX and other programs cannot use it any more.** If you need them, install NI-VISA and NI-488.2 instead. With NI's driver on the PC, the app uses that and offers nothing.
 
 **To give the adapter back** when NI's driver is installed too: the same place, **Give it back to NI's driver**. Or in Device Manager: right-click the adapter, **Uninstall device**, then **Action ▸ Scan for hardware changes**.
