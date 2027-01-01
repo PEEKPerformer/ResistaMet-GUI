@@ -71,7 +71,7 @@ function Test() {
       {problem ? <Reason>{problem}</Reason> : null}
       {plan ? (
         <p>
-          {planWords(plan).tests} {planWords(plan).not} {reaches ? "At most 12 V." : "One between 100 Ω and 100 kΩ does."}
+          {planWords(plan).tests} {planWords(plan).not} {reaches ? "At most 12\u00a0V." : "One between 100 Ω and 100 kΩ does."}
         </p>
       ) : null}
       <p>

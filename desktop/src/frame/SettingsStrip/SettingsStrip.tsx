@@ -29,13 +29,15 @@ export interface SettingsStripProps {
   reasons: readonly StartReason[];
   /** What Start will do, where the plane does not say it: "at 6.0, 16.0 mm". */
   note?: string | undefined;
+  /** What to know before this Start, set off from the note. It stops nothing. */
+  heed?: string | null | undefined;
   onStart: () => void;
   /** Enter starts wherever the focus is not on something else. */
   enter?: boolean | undefined;
 }
 
 export function SettingsStrip(props: SettingsStripProps) {
-  const { children, more, moreOpen = false, onMore, startLabel = "Start", reasons, note, onStart, enter } = props;
+  const { children, more, moreOpen = false, onMore, startLabel = "Start", reasons, note, heed, onStart, enter } = props;
   const why = useId();
   const [first, ...others] = reasons;
   const off = first !== undefined;
@@ -61,6 +63,7 @@ export function SettingsStrip(props: SettingsStripProps) {
         <div className={styles.why} id={why}>
           {off && first.text ? <Reason onGo={first.onGo}>{first.text}</Reason> : null}
           {!off && note ? <p>{note}</p> : null}
+          {!off && heed ? <p className={styles.heed}>{heed}</p> : null}
           {others.length > 0 ? <p>and {others.length} more</p> : null}
         </div>
         {/* Not `disabled`: it keeps its place in the tab order, and with it

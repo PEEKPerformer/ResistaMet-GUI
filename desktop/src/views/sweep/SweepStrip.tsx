@@ -90,6 +90,7 @@ export function SweepStrip({ sample, terminals, run, reasons, note, onStart, kee
       startLabel="Start sweep"
       reasons={reasons}
       note={note}
+      heed={run.resolved?.self_test_found}
       onStart={onStart}
       enter={run.again}
       moreOpen={form.moreOpen}

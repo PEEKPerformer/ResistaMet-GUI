@@ -44,6 +44,10 @@
   text-align: right;
 }
 
+.heed {
+  color: var(--ink);
+}
+
 .why button {
   text-align: right;
 }

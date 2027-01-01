@@ -28,6 +28,7 @@ export function SettingsOfNext({ run, after, note }: { run: Run; after: string |
       key={run.resets}
       reasons={waiting("start") ? [{ text: "Starting" }] : reasons}
       note={note}
+      heed={run.resolved?.self_test_found}
       onStart={() => void run.start()}
       enter={run.again}
       moreOpen={more}

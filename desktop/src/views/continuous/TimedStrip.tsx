@@ -54,6 +54,7 @@ export function TimedStrip({ mode, run, after }: Props) {
     <SettingsStrip
       reasons={run.commands.waiting("start") ? [{ text: "" }] : reasons}
       note={[useOutputAt(run), startNote(run.resolved)].filter(Boolean).join(" ") || undefined}
+      heed={run.resolved?.self_test_found}
       onStart={() => void run.start()}
       enter={run.again}
       moreOpen={open}
