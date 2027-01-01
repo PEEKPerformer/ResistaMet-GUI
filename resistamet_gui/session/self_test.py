@@ -17,6 +17,7 @@ from typing import Any, Dict, List, Literal, NamedTuple, Optional
 from pydantic import Field
 
 from .. import output_marker
+from ..accuracy import ranges_of
 from ..build_info import build_info
 from ..connection import ConnectFailed, diagnose
 from ..formatting import fault_words, format_resistance
@@ -39,6 +40,8 @@ READINGS, SETTLE_S = 3, 0.1
 SPARE = 1.33
 #: How far the resistor may be from what was entered.
 ABOUT = 0.25
+#: No setting of the self-test puts as much at the terminals, V.
+AWAY = 20.0
 #: The bits of the status word that say the source was held by a limit
 #: (user's manual 18-50, 18-51): compliance, and range compliance.
 _LIMITED = 1 << 3 | 1 << 16
@@ -193,6 +196,8 @@ class SelfTest:
                 next_step="A 2450 and other instruments cannot be tested with it yet.", identity=idn,
                 address=self._address))
         self._limits = limits_of(spec)
+        # What it found at power-up (user's manual 15-15): bit 8, a constant that is not valid.
+        calibration_lost = bool(int(float(self._instrument.query(":STAT:QUES:COND?"))) & 1 << 8)
         last_calibrated = self._instrument.last_calibrated(spec)
         self._rear = select_after_reset(self._instrument, spec) == 'rear'
         made = plan(spec, self._ask.ohms, self._ask.watts)
@@ -201,9 +206,13 @@ class SelfTest:
                 code='other_resistor', title="This resistor reaches no range",
                 next_step="Use one between 100 \u03a9 and 100 k\u03a9.", address=self._address))
         self._of = len(made.points)
+        self._does_it_run_away(spec)
         self._is_it_there(made)
         readings = self._measure(made.points)
         verdict = judge(spec, self._ask.ohms, self._ask.watts, made, readings)
+        if calibration_lost:
+            verdict = verdict._replace(verdict='fail', headline=(
+                "The instrument says that its calibration data are not valid. " + verdict.headline))
         return self._keep(idn, last_calibrated, verdict)
 
     # --- the instrument
@@ -256,6 +265,8 @@ class SelfTest:
             time.sleep(SETTLE_S)
             reply = k.query(":READ?").strip()
             readings.append(self._reading(point, reply))
+            if not abs(readings[-1].volts) < AWAY:
+                self._runs_away(readings[-1].volts, point)
             self._raw.append({**point._asdict(), 'reply': reply})
             self._done += 1
         if not k.turn_output_off():
@@ -276,6 +287,22 @@ class SelfTest:
     def _go_on(self) -> None:
         if self._stop.is_set():
             raise Stopped()
+
+    def _does_it_run_away(self, spec: ModelSpec) -> None:
+        """0 V, before anything else. Of 13 faulty ones that repairers describe, 8 put out
+        a fixed voltage whatever was set, up to 240 V, some with the output off as well.
+        With a resistor on them that is a burn, and no range to judge."""
+        volts_range = next(top for top in ranges_of('V', spec.model) if top >= AWAY)
+        self._at(Point('V', 0.0, volts_range, 1e-4), [Point('V', 0.0, volts_range, 1e-4)])
+        self._done = 0
+
+    def _runs_away(self, volts: float, point: Point) -> None:
+        there = f"{volts:.0f} V" if math.isfinite(volts) else f"more than {1.05 * point.volts_range:.0f} V"
+        raise ConnectFailed(ConnectionDiagnosis(
+            code='output_runs_away', address=self._address,
+            title=f"The instrument puts out {there} where {point.level:.2g} {point.source} was set",
+            next_step="Switch it off with its own power switch before you touch the leads or the resistor: "
+                      "the voltage can be there with the output off. It needs repair."))
 
     def _is_it_there(self, made: Plan) -> None:
         """A third of the best range, both ways: is it about the resistor that was entered?"""

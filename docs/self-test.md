@@ -29,6 +29,8 @@ A resistor has one value: on every range and in both directions. So the instrume
 | **Negative currents are wrong on the …** | Do not use those ranges in that direction. Turn the resistor round and test again: if the same direction is wrong, it is the instrument and not a contact |
 | **Either: … Or: …** | Two explanations fit. A resistor of known value decides |
 | a range is not in the table | It was not tested. That is no pass |
+| **The instrument puts out … where 0 V was set** | Its output has failed. Switch it off at its own switch before you touch anything |
+| **No resistor at the … terminals** | The resistor is not there, or the output does not reach the terminals. Try the other pair |
 
 When two ranges are named, one of them can be right.
 
@@ -36,7 +38,8 @@ When two ranges are named, one of them can be right.
 
 - **It is no calibration and no certificate.** For that the instrument goes to a laboratory.
 - **It does not see an error that all ranges share.** Compare what the resistor reads with what is printed on it. Better still, give it a name and use the same one next time: then the app says how much it has changed since.
-- **Ranges the resistor does not reach** stay untested, above all the high currents.
+- **Ranges the resistor does not reach** stay untested, above all the high currents. 100 Ω that bears 1 W or more reaches the 100 mA range.
+- **Not tried at all:** four leads, the pair of terminals that is not selected, whether the voltage and current limits hold, noise, and anything above 12 V.
 - **A 2450** cannot be tested yet.
 
 It was tried on simulated instruments of every model of the 2400 series, healthy and with one fault at a time, and on [one real 2420](tested.md), whose fault it found.

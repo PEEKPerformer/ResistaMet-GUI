@@ -423,7 +423,7 @@ A 503, and the 409 for a held lock, have a `diagnosis` beside the `detail`. So h
                "identity": null, "on_bus": ["GPIB0::10::INSTR"], "detail": "NotListed: …"}}
 ```
 
-`code` is `no_visa_library`, `no_adapter`, `adapter_without_driver` (Windows), `adapter_fault`, `no_answer`, `unsupported_model`, `wrong_command_set`, `busy_resistamet`, `busy_other_program`, `permission_denied`, `timeout`, `link_lost`, `bad_address`, `not_shorted` (what the cable null read is no cable), `other_resistor` (what the self-test reads is not the one entered) or `unknown`. [What each means](troubleshooting.md#what-a-failed-connection-says)
+`code` is `no_visa_library`, `no_adapter`, `adapter_without_driver` (Windows), `adapter_fault`, `no_answer`, `unsupported_model`, `wrong_command_set`, `busy_resistamet`, `busy_other_program`, `permission_denied`, `timeout`, `link_lost`, `bad_address`, `not_shorted` (what the cable null read is no cable), `other_resistor` (what the self-test reads is not the one entered), `output_runs_away` (far more is at the terminals than it set) or `unknown`. [What each means](troubleshooting.md#what-a-failed-connection-says)
 
 ## A practice instrument
 

@@ -110,6 +110,26 @@ class TestOnASimulatedInstrument:
         assert 0 < max(volts) <= 10.0
         assert dev.state['outp'] is False and output_marker.pending(ADDRESS) is None
 
+    @pytest.mark.parametrize('volts', [-241.0, 92.0, 23.0])
+    def test_an_output_that_is_stuck_ends_it_at_the_first_reading(self, tested, fake_rm, sink, volts):
+        """The commonest failure repairers describe. Nothing else is set, and it is no question of ranges."""
+        state = tested(on_open=lambda dev: setattr(dev, 'stuck_at', volts))
+        assert state.result is None and state.problem.code == 'output_runs_away'
+        assert "power switch" in state.problem.next_step
+        said = [cmd for _, cmd in fake_rm.opened[-1].command_log]
+        assert said.count(':OUTP ON') == said.count(':READ?') == 1
+
+    def test_an_output_that_gets_stuck_on_the_way(self, tested, fake_rm):
+        def breaks(dev):
+            readings = []
+            dev.wait = lambda s: readings.append(s) or (len(readings) == 12 and setattr(dev, 'stuck_at', 140.0))
+        assert tested(on_open=breaks).problem.code == 'output_runs_away'
+
+    def test_calibration_data_that_are_lost_fail_it_whatever_it_reads(self, tested):
+        result = tested(on_open=lambda dev: setattr(dev, 'calibration_lost', True)).result
+        assert result.verdict == 'fail'
+        assert result.headline.startswith("The instrument says that its calibration data are not valid.")
+
     def test_the_rear_stays_selected(self, tested, fake_rm):
         result = tested(on_open=lambda dev: dev.set_terminals('REAR')).result
         assert result.terminals == 'rear' and fake_rm.opened[-1].state['rout_term'] == 'REAR'

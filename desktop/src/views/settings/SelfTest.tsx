@@ -86,7 +86,7 @@ function Test() {
       </div>
       {error ? <Reason>{error}</Reason> : null}
       {state?.problem ? (
-        <Notice tone="attention" title={state.problem.title}>
+        <Notice tone={state.problem.code === "output_runs_away" ? "alarm" : "attention"} title={state.problem.title}>
           <p>{state.problem.next_step}</p>
         </Notice>
       ) : null}

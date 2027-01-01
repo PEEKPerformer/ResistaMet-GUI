@@ -334,6 +334,10 @@ class FakeKeithley:
         #: of the same quantity follows its meter, so it goes wrong with it.
         self.ammeter: Optional[Callable[[float, float], float]] = None
         self.voltmeter: Optional[Callable[[float, float], float]] = None
+        #: The output stage has failed: this voltage is there, whatever is set.
+        self.stuck_at: Optional[float] = None
+        #: A constant was not valid at power-up: bit 8 of the questionable register.
+        self.calibration_lost = False
         self._noise_rsd = float(noise_rsd)
         # Seeded so test runs that opt in are still deterministic per-process.
         self._noise_rng = random.Random(0xC0FFEE)
@@ -620,6 +624,8 @@ class FakeKeithley:
         if header == ":SYST:ERR":
             code = self._error_queue.popleft() if self._error_queue else 0
             return f'{code},"{_ERRORS.get(code, "No error")}"'
+        if header == ":STAT:QUES:COND":
+            return str(self.calibration_lost << 8)
         if header == ":STAT:MEAS:COND":
             return "0"                                 # not modelled
         if header == ":CAL:PROT:DATE":
@@ -714,6 +720,8 @@ class FakeKeithley:
         open circuit, and ``unsensed`` the rest of the current's path.
         """
         emf, reached = self.dut_voltage_offset, set()
+        if self.stuck_at is not None:
+            return self.stuck_at, self.stuck_at / (sensed + unsensed), {_COMPLIANCE}
         if self.state["sour_func"] == "VOLT":
             limit, bit = self._limit("curr")
             level = self._steered_by(self.voltmeter, level, self._meter_range("volt"), self._limits["V"][1])

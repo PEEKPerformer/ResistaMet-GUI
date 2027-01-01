@@ -24,6 +24,7 @@ FaultCode = Literal[
     'bad_address',         # not a VISA resource name
     'not_shorted',         # it answered, and the cable null it read is none
     'other_resistor',      # it answered, and what the self-test reads is not the resistor entered
+    'output_runs_away',    # the self-test set next to nothing, and far more is there
     'unknown',
 ]
 
