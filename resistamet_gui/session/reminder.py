@@ -1,6 +1,7 @@
-"""Once a year: this instrument has not been checked.
+"""Once a year: this instrument's self-test is due again.
 
-Counted from the newest of its last calibration and its last self-test. What a
+Only for an instrument that has had one: nobody is asked for a thing they have
+never used. Counted from the newer of it and the last calibration. What a
 person answers is kept beside the instrument's log, so it holds for everybody
 who measures with it, and on every PC that shares the data folder. No Qt here.
 """
@@ -70,10 +71,10 @@ def record(data_directory: Path, idn: str, last_calibrated: Optional[str], can_b
     lines = instrument_log.lines_of(data_directory, idn)
     tested = next((line for line in reversed(lines) if line.test == instrument_log.SELF_TEST), None)
     said = _answered(data_directory, idn)
-    days = [line.date.date() for line in (tested,) if line]
+    days = [tested.date.date()] if tested else []
     if last_calibrated:
         days.append(date.fromisoformat(last_calibrated))
-    due = not days or today - max(days) > YEAR
+    due = tested is not None and today - max(days) > YEAR
     quiet = str(said.get('quiet_until', '')) >= today.isoformat()
     _, model, serial = ([part.strip() for part in idn.split(',')] + ['', '', ''])[:3]
     return InstrumentRecord(

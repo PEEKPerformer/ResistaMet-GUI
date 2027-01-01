@@ -40,9 +40,7 @@ test("every kind of line in the log has its words", () => {
 });
 
 test("the reminder says since when", () => {
-  assert.match(dueText({ last_calibrated: "2009-01-21", last_self_test: null }), /last calibrated on .*2009/);
-  assert.match(dueText({ last_calibrated: "2009-01-21", last_self_test: line({}) }), /^The last self-test was on /);
-  assert.equal(dueText({ last_calibrated: null, last_self_test: null }), "No self-test and no calibration are in its log.");
+  assert.match(dueText({ last_self_test: line({}) }), /^The last one was on /);
 });
 
 test("the resistor of last time is kept, and nonsense is not", () => {

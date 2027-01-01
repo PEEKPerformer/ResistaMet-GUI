@@ -384,6 +384,7 @@ def _register_reads(server: MCPServer, backend: Backend, shown: ShownPrompt) -> 
             'warnings': resolved.get('warnings', []),
             'agent_limits': limits,
             'hazard': hazard,
+            'self_test_found': resolved.get('self_test_found'),
             'derived': resolved.get('derived'),
             'settings': {key: measurement[key] for key in keys if key in measurement},
         }

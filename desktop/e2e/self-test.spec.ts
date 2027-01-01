@@ -61,11 +61,26 @@ test("Stop ends it, and nothing is kept", async ({ app }) => {
   await expect(app.main.getByRole("table", { name: "Log" })).toContainText("Nothing yet.");
 });
 
+test("a range that failed is said beside Start, in words and without a box", async ({ app, page }) => {
+  const found = "The self-test of 8 January 2027 found the 1 mA range wrong for negative currents.";
+  await page.route("**/settings/resolve", async (route) => {
+    const reply = await route.fetch();
+    await route.fulfill({ response: reply, json: { ...((await reply.json()) as object), self_test_found: found } });
+  });
+  await app.open({ operator: "Ada", sample: "film 3" });
+  for (const view of ["Current source", "Four-point probe", "Van der Pauw", "I-V sweep"] as const) {
+    await app.goTo(view);
+    await expect(app.main.getByText(found)).toHaveCount(1);
+    await expect(app.main.getByRole("button", { name: /^Start/ })).not.toHaveAttribute("aria-disabled", "true");
+  }
+});
+
 test("once a year it is said, on every view, and one answer is enough", async ({ app, page }) => {
   // A simulated instrument is never due; the real one's record is put in its place.
   let remind = true;
   const asked: unknown[] = [];
-  const record = () => ({ model: "MODEL 2420", serial: "77", last_calibrated: "2009-01-21", last_self_test: null, remind, reminders_off: !remind, lines: [] });
+  const LAST = { date: "2026-01-08T09:00:00+00:00", user: "Ada", sample: "1k", test: "Self-test", inputs: "", departures: "", headline: "", value: null, unit: "", uncertainty: null, verdict: "pass", valid: true, reason: "", file: "" };
+  const record = () => ({ model: "MODEL 2420", serial: "77", last_calibrated: "2009-01-21", last_self_test: LAST, remind, reminders_off: !remind, lines: [] });
   await page.route("**/instruments/record?*", (route) => route.fulfill({ json: record() }));
   await page.route("**/instruments/record/reminder", (route) => {
     asked.push((route.request().postDataJSON() as { answer: string }).answer);
@@ -74,7 +89,7 @@ test("once a year it is said, on every view, and one answer is enough", async ({
   });
   await app.open({ operator: "Ada", sample: "film 3" });
   await expect(app.main).toContainText("A self-test of this 2420 is due");
-  await expect(app.main).toContainText("last calibrated on January 21, 2009");
+  await expect(app.main).toContainText("The last one was on January 8, 2026");
   await app.main.getByRole("button", { name: "Self-test", exact: true }).click();
   await expect(app.main.getByRole("heading", { name: "Self-test and log" })).toBeVisible();
   await expect(app.main).not.toContainText("is due");

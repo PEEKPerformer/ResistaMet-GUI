@@ -7,8 +7,11 @@ Resolution is exposed deliberately. A client should be able to ask "what would
 this run actually use, and does it have problems?" without starting anything,
 which is also how a UI shows validation before the Start button.
 """
+import logging
 import os
 import time
+from functools import lru_cache
+from pathlib import Path
 from typing import Any, Dict, List, Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -16,18 +19,21 @@ from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from .. import adapter_driver, connection, visa_backend
 from ..gpib_usb.windows import DriverChangeError
+from ..instrument import parse_model_from_idn
 from ..safety import HAZARD_KEYS, may_go_unasked
 from ..schema.connection import AdapterDriverReply, GpibAdaptersReply
 from ..schema.describe import fixed_values, key_descriptions
 from ..schema.hazard import preview as hazard_preview
 from ..schema.profile import SECTION_MODELS, section_issues
-from ..schema.resolve import allowed_override_keys, resolve_run_settings
+from ..schema.resolve import ResolvedRun, allowed_override_keys, resolve_run_settings
 from ..schema.settings_common import InstrumentSettings, SafetySettings
 from ..schema.settings_modes import (MODE_MODELS, PROMPT_TIMEOUT_MAX_S, ResistanceSettings,
                                      RunRequest, TestRequest, Username, has_an_address)
 from ..session.bring_up import side_of
 from ..session.manager import MeasurementSession, SessionBusy
 from ..session.cable_null import CableNullRecord, last_measured
+from ..session.run_files import data_root
+from ..session.self_test_cover import LastSelfTest
 from ..session.status import CableNullReply, IdentifyReply, ScanReply
 from ..session.vdp_run import wiring_protocol
 from ..simulator import is_practising
@@ -36,6 +42,7 @@ from .app import (UI_ROLE, agent_limit_verdict, busy_as_conflict, config_status,
                   json_safe, refuse_unknown_user, refuse_unread_settings, require_token)
 from .routes_tests import named_definition
 
+logger = logging.getLogger(__name__)
 router = APIRouter(tags=["settings"])
 
 #: The machine-local keys that say which instrument a run is talking to, and
@@ -409,6 +416,9 @@ def resolve(body: ResolveRequest, request: Request,
     ``hazard`` (``HazardPreview``) is the touch-safety check as a start by
     this role would make it, and whether that start would stop to ask.
 
+    ``self_test_found`` is a sentence when the instrument's last self-test
+    found a range or a limit wrong that this run would use; else None.
+
     With ``test``, ``settings.test`` (``TestRecord``) is what the run's file
     would say of it: the inputs, every departure from what the test fixes,
     and what the pre-checks found. An input that is missing or wrong, and a
@@ -450,7 +460,31 @@ def resolve(body: ResolveRequest, request: Request,
                     for i in resolved.issues],
         'warnings': [warning.model_dump() for warning in resolved.warnings],
         'hazard': None if hazard is None else hazard.model_dump(),
+        'self_test_found': _self_test_found(session, body.mode, resolved) if resolved.ok else None,
     }
+
+
+def _self_test_found(session: MeasurementSession, mode: str, resolved: ResolvedRun) -> Optional[str]:
+    """Goes by the log in the data folder, which can be on a network drive: read
+    again after a self-test, and else at most once a minute."""
+    known = session.instrument_at(resolved.settings['measurement'].get('gpib_address'))
+    spec = parse_model_from_idn(known['idn']) if known else None
+    if spec is None:
+        return None
+    newest = session.self_test_state().result
+    last = _last_self_test(data_root(resolved.settings['file']['data_directory']), known['idn'],
+                           newest and newest.date, int(time.monotonic() // 60))
+    try:
+        return last and last.against_a_start(mode, resolved.settings['measurement'], spec.model,
+                                             known['last_calibrated'])
+    except (KeyError, TypeError, ValueError, ArithmeticError) as exc:
+        logger.warning("the self-test was not held against the settings: %r", exc)
+        return None
+
+
+@lru_cache(maxsize=8)
+def _last_self_test(data: Path, idn: str, newest: Optional[str], minute: int) -> Optional[LastSelfTest]:
+    return LastSelfTest.of(data, idn)
 
 
 @router.get("/instruments/resources")

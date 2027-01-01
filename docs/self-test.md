@@ -55,4 +55,6 @@ Each self-test and each [standard-resistor check](tests.md#check-your-instrument
 
 Every data file says how the last self-test before it went, and how each range did that **this** run used: [failed, not tested or passed](file-format.md#self_test_of_ranges_used-what-the-self-test-says-of-this-run). A run at 100 mA after a self-test up to 10 mA says *not tested*.
 
-**Once a year** the app reminds you, counted from the last calibration or self-test. **In a month** and **Don't ask again** hold for everybody with this instrument. The switch is under the log.
+**Before a run** the app says so in one line beside **Start** when your settings use a range or a limit that failed. You can start all the same. It says nothing of ranges that passed or were not tested, and nothing of a range the instrument will pick by itself. A new self-test that passes ends it, and so does a calibration.
+
+**Once a year** the app reminds you of the next one, if this instrument has had a self-test before. It counts from that or from the last calibration. **In a month** and **Don't ask again** hold for everybody with this instrument. The switch is under the log.

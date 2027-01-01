@@ -78,8 +78,5 @@ export function lineWords({ test, verdict, reason, sample, valid }: Check): { wh
   return { what: "Resistor check", says: [sample, how, valid ? null : reason].filter(Boolean).join(", ") };
 }
 
-/** Why it is time, for the reminder. */
-export function dueText({ last_calibrated, last_self_test }: Pick<InstrumentRecord, "last_calibrated" | "last_self_test">): string {
-  if (last_self_test) return `The last self-test was on ${dayOf(last_self_test.date)}.`;
-  return last_calibrated ? `It was last calibrated on ${calibratedOn(last_calibrated)}, and no self-test is in its log.` : "No self-test and no calibration are in its log.";
-}
+/** When the last one was, for the reminder. */
+export const dueText = ({ last_self_test }: Pick<InstrumentRecord, "last_self_test">): string => (last_self_test ? `The last one was on ${dayOf(last_self_test.date)}.` : "");

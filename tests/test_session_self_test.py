@@ -8,6 +8,7 @@ from datetime import date, timedelta
 import pytest
 
 from resistamet_gui import output_marker
+from resistamet_gui.constants import DEFAULT_SETTINGS
 from resistamet_gui.instrument import _MODELS
 from resistamet_gui.session import ListSink, MeasurementSession, instrument_log, reminder
 from resistamet_gui.session import self_test as carried_out
@@ -15,6 +16,7 @@ from resistamet_gui.session.manager import SessionBusy
 from resistamet_gui._simulator import FakeKeithley
 from resistamet_gui.self_test import HELD_AT
 from resistamet_gui.session.self_test import SelfTestRequest
+from resistamet_gui.session.self_test_cover import LastSelfTest
 from tests.test_last_calibrated import _run
 from tests.test_self_test import the_2420
 
@@ -347,21 +349,98 @@ class TestALogThatSomebodyEdited:
         assert self._reasons(tmp_path) == ['first', 'second']
 
 
+def _last(tmp_path, ranges, functions=(), on='2027-01-08', reason=''):
+    """A self-test that is in the log, with these results."""
+    kept = [{'quantity': q, 'full_scale': f, 'tested': True, 'notices': 0.01, 'plus': plus, 'minus': minus,
+             'zero': None, 'said': said} for q, f, plus, minus, said in ranges]
+    (tmp_path / 'st.json').write_text(json.dumps({'terminals': 'front', 'ranges': kept, 'functions': [
+        {'name': n, 'plus': plus, 'minus': minus, 'said': ''} for n, plus, minus in functions]}))
+    instrument_log.add(tmp_path, IDN, {'date': f'{on}T09:00:00+01:00', 'test': 'Self-test', 'verdict': 'fail',
+                                       'reason': reason, 'file': 'st.json'})
+    return LastSelfTest.of(tmp_path, IDN)
+
+
+class TestBeforeAStart:
+    """One sentence when a range that failed would be used, and none otherwise."""
+    WRONG = [('A', 1e-4, 'pass', 'fail', ''), ('A', 1e-3, 'pass', 'fail', ''), ('A', 1e-2, 'pass', 'pass', ''),
+             ('V', 2.0, 'fail', 'pass', '')]
+    NEGATIVE = "The self-test of 8 January 2027 found the 1 mA range wrong for negative currents."
+
+    @pytest.fixture
+    def says(self, tmp_path):
+        last = _last(tmp_path, self.WRONG)
+
+        def ask(mode, calibrated=None, **changed):
+            return last.against_a_start(mode, {**DEFAULT_SETTINGS['measurement'], **changed}, '2420', calibrated)
+        return ask
+
+    def test_only_in_the_direction_that_failed(self, says):
+        assert says('source_i', isource_current=-5e-4, isource_voltage_range_auto=True) == self.NEGATIVE
+        assert says('source_i', isource_current=5e-4, isource_voltage_range_auto=True) is None
+
+    def test_a_range_that_passed_or_was_not_tested_is_no_news(self, says):
+        for amps in (-5e-3, -0.5):
+            assert says('source_i', isource_current=amps, isource_voltage_range_auto=True) is None
+
+    def test_a_reversed_current_uses_both(self, says):
+        reversed_ = dict(fpp_current=5e-4, fpp_voltage_range_auto=True, fpp_autoselect_current=False)
+        assert says('four_point', fpp_delta_mode=True, **reversed_) == self.NEGATIVE
+        assert says('four_point', fpp_delta_mode=False, **reversed_) is None
+        assert says('vdp', vdp_current=5e-4, vdp_voltage_range_auto=True) == self.NEGATIVE
+
+    def test_a_sweep_uses_each_range_on_its_way(self, says):
+        swept = dict(sweep_source='current', sweep_start=-5e-4, sweep_stop=5e-4, sweep_step=5e-5)
+        assert says('sweep', **swept) == (
+            "The self-test of 8 January 2027 found the 100 \u00b5A and 1 mA ranges wrong for negative currents.")
+        assert says('sweep', **{**swept, 'sweep_start': 0.0}) is None
+
+    def test_the_range_of_the_meter_where_it_is_set(self, says):
+        fixed = dict(vsource_voltage=-0.1, vsource_current_compliance=1e-3)
+        assert says('source_v', vsource_current_range_auto=False, **fixed) == self.NEGATIVE
+        assert says('source_v', vsource_current_range_auto=True, **fixed) is None
+        assert 'the 2 V range wrong for positive voltages' in says('source_v', vsource_voltage=1.0)
+
+    def test_nothing_in_auto_range_or_before_the_current_is_found(self, says):
+        assert says('resistance', res_auto_range=True) is None
+        assert says('four_point', fpp_current=-5e-4, fpp_autoselect_current=True) is None
+
+    def test_over_once_it_has_been_calibrated(self, says):
+        settings = dict(isource_current=-5e-4, isource_voltage_range_auto=True)
+        assert says('source_i', '2027-02-01', **settings) is None
+        assert says('source_i', '2009-01-21', **settings) == self.NEGATIVE
+
+    def test_of_two_explanations_it_is_not_sure(self, tmp_path):
+        last = _last(tmp_path, [('A', 1e-3, 'pass', 'fail', 'perhaps reads low')])
+        said = last.against_a_start('vdp', {**DEFAULT_SETTINGS['measurement'], 'vdp_current': 5e-4}, '2420', None)
+        assert 'found perhaps the 1 mA range wrong' in said
+
+    def test_the_limit_that_protects_the_sample(self, tmp_path):
+        last = _last(tmp_path, [('A', 1e-3, 'pass', 'pass', '')], [('current limit', 'pass', 'fail')])
+
+        def says(mode, **changed):
+            return last.against_a_start(mode, {**DEFAULT_SETTINGS['measurement'], **changed}, '2420', None)
+        assert says('source_v', vsource_voltage=-1.0) == (
+            "The current limit did not hold in the self-test of 8 January 2027.")
+        assert says('source_v', vsource_voltage=1.0) is None and says('source_i', isource_current=-1e-3) is None
+
+
 class TestReminder:
-    TODAY = date(2027, 1, 8)
+    TODAY = date(2028, 3, 1)
 
     def _record(self, tmp_path, calibrated=None, can=True, today=TODAY):
         return reminder.record(tmp_path, IDN, calibrated, can, today)
 
-    def test_a_year_after_the_calibration(self, tmp_path):
-        assert self._record(tmp_path, '2009-01-21').remind
-        assert not self._record(tmp_path, '2026-02-01').remind
-        assert self._record(tmp_path, None).remind         # never checked, as far as anybody knows
+    @pytest.fixture(autouse=True)
+    def _tested_once(self, tmp_path):
+        _last(tmp_path, [])
 
-    def test_a_self_test_counts_for_a_year(self, tested, tmp_path):
-        tested()
-        assert not self._record(tmp_path, '2009-01-21', today=date.today()).remind
-        assert self._record(tmp_path, '2009-01-21', today=date.today() + timedelta(days=366)).remind
+    def test_nobody_is_asked_for_what_they_have_never_used(self, tmp_path):
+        assert not reminder.record(tmp_path / 'other', IDN, '2009-01-21', True, self.TODAY).remind
+
+    def test_a_year_after_the_last_one_or_the_calibration(self, tmp_path):
+        assert self._record(tmp_path, '2009-01-21').remind and self._record(tmp_path, None).remind
+        assert not self._record(tmp_path, today=date(2028, 1, 8)).remind
+        assert not self._record(tmp_path, '2027-06-01').remind
 
     def test_what_a_person_answers(self, tmp_path):
         reminder.answer(tmp_path, IDN, 'later', self.TODAY)

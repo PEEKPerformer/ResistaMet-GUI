@@ -183,7 +183,7 @@ function Log() {
         </Key>
       </form>
       <Switch
-        label="Remind once a year, counted from the last calibration or self-test"
+        label="Remind a year after the last self-test or calibration"
         checked={!record.reminders_off}
         disabled={busy !== null}
         onChange={(on) => void ask("reminder", async () => setInstrumentRecord(await api.answerReminder(username, on ? "yearly" : "never")))}

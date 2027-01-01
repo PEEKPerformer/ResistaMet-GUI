@@ -67,6 +67,8 @@ export interface Resolved {
    *  reach, a four-point power above its warning threshold). Never blocks. */
   warnings: SettingsWarning[];
   hazard: HazardPreview | null;
+  /** In a sentence: what the last self-test found wrong that this run would use. */
+  self_test_found: string | null;
 }
 
 interface ModeSchema {

@@ -472,9 +472,9 @@ def _headline(ranges: List[RangeResult]) -> str:
         kind = (f"{ways[0].capitalize()} {what}s are" if len(ways) == 1 else
                 f"{what.capitalize()}s are" if ways else f"The {what} zero is")
         groups.setdefault(kind, []).append(scale_words(r))
-    return ' '.join(f"{kind} wrong on the {_listed(names)} range{'s' if len(names) > 1 else ''}."
+    return ' '.join(f"{kind} wrong on the {listed(names)} range{'s' if len(names) > 1 else ''}."
                     for kind, names in groups.items())
 
 
-def _listed(names: List[str]) -> str:
+def listed(names: List[str]) -> str:
     return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"

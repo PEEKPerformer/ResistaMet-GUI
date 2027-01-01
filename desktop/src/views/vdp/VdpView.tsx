@@ -71,7 +71,7 @@ function Idle({ run }: { run: Run }) {
           {measured ? <Groups result={vdp.result!} /> : null}
         </>
       }
-      strip={<SettingsOfNext run={run} after={after} note={[at, first || high === null ? null : `${high.title}. ${high.asks}`].filter(Boolean).join(" ") || undefined} />}
+      strip={<SettingsOfNext run={run} after={after} note={[at, first || high === null ? null : `${high.title}. ${high.asks}`, resolved?.self_test_found].filter(Boolean).join(" ") || undefined} />}
     >
       {run.commands.error ? <Notice tone="alarm" title={run.commands.error} /> : null}
       {first && high !== null ? (

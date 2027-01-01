@@ -1,5 +1,6 @@
 // What is said beside Start of a run the backend will take: a voltage that can
-// hurt, and whether the run will stop to ask about it; a rate it cannot reach.
+// hurt, and whether the run will stop to ask about it; a range that failed its
+// self-test; a rate it cannot reach.
 // In a few words: the question about the voltage, with the sample in view,
 // comes after Start.
 
@@ -7,7 +8,7 @@ import type { Resolved } from "../api";
 import type { HazardPreview } from "../../generated/settings";
 
 export function startNote(resolved: Resolved | null): string | undefined {
-  return [hazardNote(resolved), rateNote(resolved)].filter(Boolean).join(" ") || undefined;
+  return [hazardNote(resolved), resolved?.self_test_found, rateNote(resolved)].filter(Boolean).join(" ") || undefined;
 }
 
 /** The rate there will be, once more is asked for than these settings allow:

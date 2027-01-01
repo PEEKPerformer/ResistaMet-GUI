@@ -189,6 +189,7 @@ What would this run use, and what is wrong with it? Nothing is opened.
 | `warnings` | What the run will warn about, with the `keys` it comes from; never makes `ok` false. A rate it cannot reach, four-point power, an aux sensor or `stop_on_compliance` where the measurement has none, a cable null in 4-wire, a moving filter where it uses a repeat filter, a silicon temperature outside F84 |
 | `derived` | `max_rate_hz`; for a sweep `sweep_points`, `sweep_duration_s`; for van der Pauw `vdp_wiring_s`; for four-point `worst_case_power_w` |
 | `hazard` | The voltage question for the role that asks: `hazardous`, `voltage_v`, `threshold_v`, `reason`, `explanation`, `asked_v` (below `voltage_v` only in 4-wire), `will_prompt`, `silenced`, `silenced_until`, `silenced_up_to_v`. Null when the voltage has an error |
+| `self_test_found` | A sentence when the last [self-test](self-test.md) of the instrument found a range or a limit wrong that this run would use. Else null. Never makes `ok` false |
 | `agent_limits` | `{"ok", "violations"}`, as an agent would get it. Null when the settings have errors |
 
 #### Unreadable settings
