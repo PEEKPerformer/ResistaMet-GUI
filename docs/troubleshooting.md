@@ -91,6 +91,10 @@ ResistaMet then reaches it through NI-VISA. Choose **Automatic** under **Setting
 
 Windows sees the adapter and has nothing that can use it. Press **Use this adapter** in **Settings ▸ Instrument**, or install NI's driver. [Which of the two](gpib.md#windows-without-nis-software)
 
+#### This PC does not allow a new driver for the adapter
+
+A rule of the organisation that manages the PC forbids it, to administrators too. Ask its IT department, or install NI's driver with them.
+
 #### The GPIB adapter is on ResistaMet's own driver
 
 NI-VISA cannot see it there. Choose **Automatic** under **Settings ▸ Instrument ▸ More**, or [give the adapter back](gpib.md#windows-without-nis-software).

@@ -32,6 +32,8 @@ The files are not signed with a certificate that Windows or Apple knows, so both
 
 **No Run anyway?** An administrator manages this PC and has to allow the program. There is also [an installer for administrators](#for-all-users-of-a-windows-pc).
 
+**Windows 11 says that Smart App Control blocked the app?** It lets no unsigned program through, and ResistaMet is not signed. There is no exception for a single program, only switching Smart App Control off for the whole PC, under **Windows Security ▸ App & browser control**. Windows is less protected then. Or use another PC.
+
 If Microsoft's WebView2 is missing, the installer downloads it from the internet.
 
 ### For all users of a Windows PC

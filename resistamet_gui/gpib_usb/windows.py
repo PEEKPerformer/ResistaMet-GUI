@@ -58,6 +58,8 @@ _INSTANCE = re.compile(r'USB\\VID_%04X&PID_([0-9A-F]{4})\\[^\\]+' % t.VENDOR_ID,
 _64_BIT = ctypes.sizeof(ctypes.c_void_p) == 8
 _INVALID_HANDLE = ctypes.c_void_p(-1).value
 _ERROR_BUSY = 170
+#: An organisation's policy forbids a new driver for the device, to administrators too.
+_ERROR_DEVICE_INSTALL_BLOCKED = 0xE0000248
 _CR_REMOVE_VETOED, _CM_REMOVE_UI_NOT_OK, _CM_SETUP_DEVNODE_READY = 0x17, 1, 0
 _DIGCF_PRESENT, _DIGCF_ALLCLASSES = 0x02, 0x04
 _SPDRP_DEVICEDESC, _SPDRP_SERVICE, _SPDRP_CLASS, _SPDRP_CLASSGUID = 0x00, 0x04, 0x07, 0x08
@@ -89,6 +91,14 @@ class AdapterInUse(DriverChangeError):
     def __init__(self) -> None:
         super().__init__("Another program is using the adapter. Close it and try again. "
                          "Nothing was changed", _ERROR_BUSY)
+
+
+class NotAllowedHere(DriverChangeError):
+    """A rule of the organisation that manages the PC forbids it. Nobody at the PC can change that."""
+
+    def __init__(self) -> None:
+        super().__init__("The organisation that manages this PC does not allow a new driver for the adapter. "
+                         "Ask its IT department. Nothing was changed", _ERROR_DEVICE_INSTALL_BLOCKED)
 
 
 class _Guid(ctypes.Structure):
@@ -230,6 +240,8 @@ def _refused(what: str) -> DriverChangeError:
     code = ctypes.get_last_error()
     if code == _ERROR_ACCESS_DENIED:
         return NeedsAdministrator(f"{what}: this needs the rights of an administrator", code)
+    if code & 0xffffffff == _ERROR_DEVICE_INSTALL_BLOCKED:
+        return NotAllowedHere()
     said = ctypes.FormatError(code).strip() if code < 0x80000000 else ''
     return DriverChangeError(f"{what}: Windows answered error 0x{code & 0xffffffff:X}"
                              + (f" ({said})" if said else ''), code)
@@ -578,6 +590,8 @@ def change(step: str, instance_id: str, command: List[str]) -> bool:
     code = as_administrator([*command, step, instance_id])
     if code == _ERROR_BUSY:
         raise AdapterInUse()
+    if code == _ERROR_DEVICE_INSTALL_BLOCKED:
+        raise NotAllowedHere()
     if code not in (_DONE, _DONE_RESTART):
         said = ctypes.FormatError(code).strip() if _FAILED < code < 0x80000000 else ''
         raise DriverChangeError(f"Windows did not change the driver (0x{code:X}{f': {said}' if said else ''})", code)

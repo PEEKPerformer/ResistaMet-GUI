@@ -232,6 +232,11 @@ class TestThroughAnAdministrator:
         with pytest.raises(w.DriverChangeError, match=said):
             w.change(w.USE, HS, ['app.exe'])
 
+    def test_a_rule_of_the_organisation_is_said_in_words(self, asked):
+        asked[1].append(0xE0000248)
+        with pytest.raises(w.NotAllowedHere, match='does not allow a new driver .* IT department'):
+            w.change(w.USE, HS, ['app.exe'])
+
     def test_an_administrator_needs_no_helper(self, pc, monkeypatch):
         monkeypatch.setattr(w, 'as_administrator', lambda *_args: pytest.fail('asked'))
         assert w.change(w.USE, HS, ['app.exe']) is False
