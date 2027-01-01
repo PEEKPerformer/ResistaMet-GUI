@@ -440,17 +440,26 @@ def _off(share: float) -> str:
     return f"{percent:.{0 if percent >= 10 else 1 if percent >= 1 else 2}f} % {'high' if share > 0 else 'low'}"
 
 
+def range_words(quantity: str, full_scale: float) -> str:
+    return (format_current if quantity == 'A' else format_voltage)(full_scale)
+
+
 def scale_words(r: RangeResult) -> str:
-    return (format_current if r.quantity == 'A' else format_voltage)(r.full_scale)
+    return range_words(r.quantity, r.full_scale)
+
+
+def spans_of(ranges: List[RangeResult]) -> str:
+    """The ranges that were tested, in words."""
+    tested = [[r for r in ranges if r.tested and r.quantity == quantity] for quantity in 'AV']
+    return ' and '.join(f"{scale_words(rows[0])} to {scale_words(rows[-1])}" if len(rows) > 1 else scale_words(rows[0])
+                        for rows in tested if rows)
 
 
 def _headline(ranges: List[RangeResult]) -> str:
     tested = [r for r in ranges if r.tested]
     failed = [r for r in tested if 'fail' in (r.plus, r.minus, r.zero)]
     if not failed:
-        spans = [f"{scale_words(rows[0])} to {scale_words(rows[-1])}" if len(rows) > 1 else scale_words(rows[0])
-                 for rows in ([r for r in tested if r.quantity == q] for q in 'AV') if rows]
-        return f"The ranges that were tested agree with each other, both ways: {' and '.join(spans)}."
+        return f"The ranges that were tested agree with each other, both ways: {spans_of(tested)}."
     for name in ("positive", "negative"):
         wrong = {q: [(r.plus if name == "positive" else r.minus) == 'fail' for r in tested if r.quantity == q]
                  for q in 'AV'}

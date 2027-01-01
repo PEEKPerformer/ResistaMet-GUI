@@ -39,12 +39,12 @@ def _does_not_know_it(dev):
     dev._dispatch_query = dispatch
 
 
-def _run(mode, tmp_path):
+def _run(mode, tmp_path, **changed):
     """Two or three readings of a mode. Returns the events and the file's header."""
     settings = copy.deepcopy({key: DEFAULT_SETTINGS[key] for key in ('measurement', 'display', 'output')})
     settings['file'] = {'auto_save_interval': 60, 'data_directory': str(tmp_path)}
     settings['measurement'].update({'settling_time': 0.0, 'sampling_rate': 100.0, 'fpp_samples': 2,
-                                    'vdp_settling_s': 0.0})
+                                    'vdp_settling_s': 0.0, **changed})
     control, sink = RunControl(), ListSink()
 
     def go_on(event):

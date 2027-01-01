@@ -10,15 +10,17 @@ from ..formatting import fault_words
 from ..instrument import Keithley2400
 from ..system_utils import SleepInhibitor
 from ..timing import steady_clock
-from . import instrument_log, touch_safety
+from . import touch_safety
 from .bring_up import identify, reset, side_of
 from .configure import asked_state, rejected_settings
 from .control import OK_REASONS, RunStopped
 from .instrument_lock import HeldInstrument, InstrumentBusy
 from .read_back import SettingsCheck
 from .run_files import create_base_path, data_root, finalize_failure, missing_rows, open_exporter
+from .run_header import ranges_set
 from .run_log import local_time
 from .run_state import Instrument
+from .self_test_cover import LastSelfTest, RangesUsed
 from .state_check import StateCheck
 
 logger = logging.getLogger(__name__)
@@ -90,6 +92,8 @@ class RunBase:
         # What the run holds, from the step that opens it to _cleanup.
         self.keithley = None
         self.exporter = None
+        self._last_self_test: Optional[LastSelfTest] = None
+        self._ranges_used: Optional[RangesUsed] = None
         #: Holds every reading against what the run asked for; from the
         #: configure step on.
         self._state_check = None
@@ -294,27 +298,23 @@ class RunBase:
         start_time, self._started = time.time(), steady_clock()
         base_path = create_base_path(self.settings['file']['data_directory'], self.username,
                                      self.sample_name, self.mode, source_label)
+        self._last_self_test = LastSelfTest.of(
+            data_root(self.settings['file']['data_directory']), instrument.idn)
         self.exporter, self.filename = open_exporter(
             base_path=base_path, mode=self.mode, settings=self.settings,
             username=self.username, sample_name=self.sample_name,
             instrument_idn=instrument.idn, last_calibrated=instrument.last_calibrated,
-            last_self_test=self._last_self_test(instrument), start_time=start_time,
+            last_self_test=self._last_self_test and self._last_self_test.words(), start_time=start_time,
             say=self._events.log, said=self._events.said, **recorded)
+        if self._last_self_test and self._last_self_test.ranges:
+            self._ranges_used = RangesUsed(self.exporter.columns, ranges_set(
+                self.mode, self.settings['measurement'], self._events.said), instrument.spec.model)
+            self.exporter.on_row = self._ranges_used.add
         self._events.emit('file_opened', {
             'path': self.filename, 'columns': list(self.exporter.columns),
             'units': list(self.exporter.units)})
         names = ", ".join(p.name for p in self.exporter.output_paths)
         self._events.log('file_opened', f"Data file: {names}")
-
-    def _last_self_test(self, instrument: Instrument) -> Optional[str]:
-        """Its day and how it went, by the instrument's log; None without one."""
-        try:
-            last = instrument_log.last_self_test(
-                data_root(self.settings['file']['data_directory']), instrument.idn)
-        except OSError as exc:
-            logger.warning("cannot read the instrument's log: %s", exc)
-            return None
-        return last and f"{last.date.date()}, {last.verdict}"
 
     # --- the way out
 
@@ -369,6 +369,8 @@ class RunBase:
             if leftover_marks:
                 footer['marks_unwritten'] = "; ".join(leftover_marks)
             footer['read_back'] = self._settings_check.footer()
+            if self._ranges_used:
+                footer['self_test_of_ranges_used'] = self._ranges_used.against(self._last_self_test.ranges)
             self._add_to_footer(footer)
             self.exporter.finalize(footer)
             # Compression replaces run.csv with run.csv.gz. From here on every

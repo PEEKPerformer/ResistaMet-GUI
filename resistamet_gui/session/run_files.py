@@ -125,7 +125,7 @@ def open_exporter(base_path, mode, settings, username, sample_name, instrument_i
     ``said``: the run's ``events.said``.
 
     ``last_calibrated``: the day stored in the instrument, None without one.
-    ``last_self_test``: the day of the last one, and how it went.
+    ``last_self_test``: the day of the last one, how it went and on what.
 
     ``say``: the run's ``events.log``, for what the exporter has to tell the
     operator (see ``make_exporter``).

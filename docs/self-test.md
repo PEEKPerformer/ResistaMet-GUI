@@ -53,6 +53,6 @@ It was tried on simulated instruments of every model of the 2400 series, healthy
 <a id="the-log"></a>
 Each self-test and each [standard-resistor check](tests.md#check-your-instrument) adds a line. When the instrument has been calibrated since, the next self-test notes the day as well. You can add notes: *back from repair*. The log goes by the serial number and is the same for everybody who uses the data folder. Lines are only added.
 
-Every data file says how the last self-test before it went: `instrument_last_self_test`.
+Every data file says how the last self-test before it went, and how each range did that **this** run used: [failed, not tested or passed](file-format.md#self_test_of_ranges_used-what-the-self-test-says-of-this-run). A run at 100 mA after a self-test up to 10 mA says *not tested*.
 
 **Once a year** the app reminds you, counted from the last calibration or self-test. **In a month** and **Don't ask again** hold for everybody with this instrument. The switch is under the log.

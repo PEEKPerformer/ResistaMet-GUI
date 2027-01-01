@@ -238,6 +238,14 @@ LINES: Dict[str, tuple] = {
         Line('range.measure', lambda run: 'auto'),
     ),
 }
+
+
+def ranges_set(mode: str, measurement: Mapping[str, Any], said: RunLog) -> Dict[str, Any]:
+    """The ``range.*`` lines of the header: a number where the range was set."""
+    run = _Run(mode, measurement, said)
+    return {line.key: line.source(run) for line in LINES.get(mode, ()) if line.key.startswith('range.')}
+
+
 _AUX = (
     Line('params.aux_sensor_driver', 'aux_driver'),
     Line('params.aux_sensor_address', 'aux_address'),
@@ -283,7 +291,7 @@ def build_metadata(
     ``said``: what the run has said up to here (``EventEmitter.said``).
 
     ``last_calibrated``: the day stored in the instrument; no line without one.
-    ``last_self_test``: the day of the last one in its log and how it went; the same.
+    ``last_self_test``: the last one in its log, in words; the same.
 
     ``settings['test']`` is the record of the test the run carries out
     (``testdefs.resolve``). ``settings['client']`` is the program that asked

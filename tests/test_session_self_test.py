@@ -267,7 +267,47 @@ class TestWhatIsKept:
         assert 'instrument_last_self_test' not in before
         tested()
         _, after = _run(mode, tmp_path)
-        assert after['instrument_last_self_test'] == f'{date.today()}, pass'
+        assert after['instrument_last_self_test'] == (
+            f'{date.today()}, pass at the front: 10 \u00b5A to 10 mA and 200 mV to 20 V')
+
+
+class TestTheRangesOfARun:
+    """A pass says nothing about a range that was not tested, nor a fail about one that is right."""
+
+    def _after(self, tmp_path, mode='source_i', **changed):
+        _, meta = _run(mode, tmp_path, **changed)
+        return {key.partition('.')[2]: value for key, value in meta.items()
+                if key.startswith('self_test_of_ranges_used.')}
+
+    def test_one_that_was_not_tested(self, tested, tmp_path, fake_rm):
+        tested()
+        fake_rm._dut_r = 10.0
+        found = self._after(tmp_path, isource_current=0.05, isource_voltage_range_auto=True)
+        assert found == {'not_tested': '100 mA positive', 'passed': '2 V positive'}
+
+    @pytest.mark.parametrize('amps, outcome', [(5e-4, 'passed'), (-5e-4, 'failed')])
+    def test_one_that_is_wrong_in_one_direction(self, tested, tmp_path, amps, outcome):
+        tested(on_open=lambda dev: setattr(dev, 'ammeter', the_2420))
+        found = self._after(tmp_path, isource_current=amps, isource_voltage_range_auto=True)
+        assert ('1 mA ' + ('positive' if amps > 0 else 'negative')) in found[outcome]
+
+    def test_a_reversed_current_goes_both_ways(self, tested, tmp_path):
+        tested(on_open=lambda dev: setattr(dev, 'ammeter', the_2420))
+        found = self._after(tmp_path, 'four_point', fpp_current=5e-4, fpp_delta_mode=True)
+        assert found['failed'] == '1 mA negative' and '1 mA positive' in found['passed']
+
+    @pytest.mark.parametrize('mode', ['resistance', 'source_v', 'four_point', 'vdp', 'sweep'])
+    def test_every_kind_of_run_says_it(self, tested, tmp_path, mode):
+        assert self._after(tmp_path, mode) == {}
+        tested()
+        assert self._after(tmp_path, mode)
+
+    def test_the_file_of_the_test_is_gone(self, tested, tmp_path):
+        result = tested().result
+        (tmp_path / result.file).unlink()
+        _, meta = _run('source_i', tmp_path)
+        assert meta['instrument_last_self_test'] == f'{date.today()}, pass'
+        assert not [key for key in meta if key.startswith('self_test_of')]
 
 
 class TestALogThatSomebodyEdited:

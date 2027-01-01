@@ -773,6 +773,8 @@ class _BaseExporter:
         self._say = say
         self._row_count = 0
         self._finalized = False
+        #: Is given each row once it is in the file.
+        self.on_row: Optional[Callable[[List[Any]], None]] = None
 
     def _tell(self, code: str, message: str, level: str = 'warning') -> None:
         """What the operator should know and the run can go on with."""
@@ -811,6 +813,11 @@ class _BaseExporter:
             self.refused_rows += 1
             raise
         self._row_count += 1
+        if self.on_row is not None:
+            try:
+                self.on_row(row)
+            except Exception as exc:    # the row is in the file: no reason to call it lost
+                logger.warning("a row was not looked at: %r", exc)
 
     def flush(self) -> None:
         """Every row is on the disk already: see that they can be found."""

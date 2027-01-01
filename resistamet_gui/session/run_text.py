@@ -52,7 +52,7 @@ _END_KEYS = ('ended_at', 'total_samples', 'duration_s', 'end_reason', 'marks_unw
              'rows_unwritten', 'replaced_rows')
 _END_BLOCKS = ('instrument_state.', 'read_back.', 'spot_stats.', 'statistics.', 'sweep_result.',
                'sweep_incomplete.', 'vdp_result.', 'current_used.', 'test_state.', 'test_result.',
-               'test_steps.')
+               'test_steps.', 'self_test_of_ranges_used.')
 
 _CHUNK = 1 << 20
 _ROWS = 4096

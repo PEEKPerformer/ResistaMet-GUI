@@ -115,7 +115,7 @@ An HDF5 run is a CSV until it ends. If it cannot be converted or compressed, the
 | `simulated` | `true` for a simulated instrument. Absent from a measurement |
 | `instrument`, `gpib_address` | The reply to `*IDN?`, and the address |
 | `instrument_last_calibrated` | The day of the last calibration as the instrument has it stored, `2009-01-21`, from 2.1.0. Absent when it has none, for a 2450, and for a simulated instrument |
-| `instrument_last_self_test` | The day of its last [self-test](self-test.md) and how that went: `2027-01-08, pass`. Absent without one |
+| `instrument_last_self_test` | The day of its last [self-test](self-test.md), how that went, and on which ranges: `2027-01-08, pass at the front: 10 µA to 10 mA and 200 mV to 20 V`, or what it found. For the ranges of this run see [`self_test_of_ranges_used`](#self_test_of_ranges_used-what-the-self-test-says-of-this-run). Absent without one |
 | `line_frequency_hz` | The mains, as the instrument says it. Empty for van der Pauw, or when it did not answer |
 | `nplc` | Integration time in mains periods |
 | `sampling_rate_hz`, `settling_time_s` | As asked for. Not in a sweep or van der Pauw, which have times of their own |
@@ -288,6 +288,18 @@ One row for each wiring that was measured, both directions in it. **A wiring tha
 | `lost` | The setting that did not hold later |
 | `in_doubt` | **Which readings may not be what was asked for.** Most look like any other. The run's number does not count: no test result, no value in Results, no spot of a map unless a person chooses it |
 | `local_key_pressed` | When LOCAL was pressed and every setting still held |
+
+### `self_test_of_ranges_used.*`: what the self-test says of this run
+
+From 2.1.0, when the instrument has had a [self-test](self-test.md). It lists the ranges that the readings were taken on, each with its direction: `100 mA positive, 2 V positive`.
+
+| Key | |
+|---|---|
+| `failed` | The self-test found this range wrong in this direction |
+| `not_tested` | The resistor did not reach this range. Nothing is known |
+| `passed` | It agreed with the other ranges |
+
+A line without ranges is absent. In auto range the range is worked out from the reading. The list goes by the last self-test before the run, and only if its own file is still there.
 
 ### `instrument_state.*`: what the instrument reported
 
